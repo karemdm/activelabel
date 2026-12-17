@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from fastapi import Request
 
 from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Job, JobManager
+from activelabel.jobs.jobs import BUSY, BUSY_MESSAGE, Job, JobManager
 from activelabel.jobs.scheduler import Limits, Scheduler
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.core.errors import ApiError
@@ -109,17 +111,32 @@ class AppState:
             training: Also count training runs, exports and pre-annotations.
         """
         if self.jobs.active(project_id):
-            raise ApiError(
-                409,
-                "busy",
-                "An activity of this project is still running: wait for it or cancel it, then try again.",
-            )
+            raise ApiError(409, BUSY, BUSY_MESSAGE)
         if training and self.runner.has_active(project_id):
             raise ApiError(
                 409,
                 "busy_training",
                 "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
             )
+
+    @contextmanager
+    def idle(self, project_id: int, training: bool = False) -> Iterator[None]:
+        """Hold the project's admission lock, check it is idle (:meth:`busy`) and act inside the block.
+
+        A request that writes the project's files directly (delete, restore, apply...) does it inside this
+        block, so no job is queued between the check and the write (:meth:`JobManager.submit_if_idle` takes
+        the same lock).
+
+        Args:
+            project_id: Id of the project.
+            training: Also count training runs, exports and pre-annotations.
+
+        Yields:
+            Nothing: the block runs with the lock held.
+        """
+        with self.jobs.admission(project_id):
+            self.busy(project_id, training)
+            yield
 
     def cancel_job(self, job_id: str) -> Job:
         """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).

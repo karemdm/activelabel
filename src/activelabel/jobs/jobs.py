@@ -22,11 +22,17 @@ from functools import partial
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED, RUNNING
+from activelabel.core.locks import KeyLockRegistry
 from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.scheduler import LIGHT, Limits, Scheduler
+from activelabel.jobs.tool_job import JobRunning
 
 LOG = logging.getLogger(__name__)
+
+#: Code and text of the refusal to start an activity on a project that already has one queued or running.
+BUSY = "busy"
+BUSY_MESSAGE = "An activity of this project is still running: wait for it or cancel it, then try again."
 
 #: Cancel flag of the job that runs in the current thread (None outside a job).
 _CURRENT_CANCEL: ContextVar[threading.Event | None] = ContextVar("activelabel_job_cancel", default=None)
@@ -243,7 +249,50 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._cancel: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
+        self._admission = KeyLockRegistry()
         self._keep = keep
+
+    def admission(self, project_id: int) -> threading.RLock:
+        """The admission lock of a project: held while checking that it is idle and acting on it.
+
+        Whoever checks :meth:`active` and then queues a job or writes the project's files holds this lock
+        around both, so two requests cannot both find the project idle. :meth:`submit_if_idle` holds it.
+
+        Args:
+            project_id: the project.
+
+        Returns:
+            Its re-entrant lock (the same one every time).
+        """
+        return self._admission.lock_for(project_id)
+
+    def submit_if_idle(
+        self,
+        project_id: int,
+        kind: str,
+        function: JobFunction,
+        params: dict[str, Any] | None = None,
+        device: str = LIGHT,
+    ) -> Job:
+        """Queue a job only when the project has none queued or running, as one step.
+
+        Args:
+            project_id: project the job belongs to.
+            kind: what the job does.
+            function: the work (see :meth:`submit`).
+            params: say what the job is about.
+            device: lane of the job (see :meth:`submit`).
+
+        Returns:
+            The job, in the queued state.
+
+        Raises:
+            JobRunning: ``busy`` when the project already has a job queued or running (HTTP 409).
+        """
+        with self.admission(project_id):
+            if self.active(project_id):
+                raise JobRunning(BUSY, BUSY_MESSAGE)
+            return self.submit(project_id, kind, function, params, device)
 
     def submit(
         self,

@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from races import start_blocked
 
 from activelabel.core.config import Settings
 from activelabel.images.manifest import ImageRecord, Manifest
@@ -86,3 +87,20 @@ def test_cancel_job_of_an_unknown_id_raises_key_error(state: AppState) -> None:
     with pytest.raises(KeyError):
         state.cancel_job("nothing")
     state.runner.shutdown()
+
+
+def test_idle_holds_the_admission_lock_so_no_job_is_queued_inside_the_block(state: AppState) -> None:
+    errors: list[BaseException] = []
+    with state.idle(1, training=True):  # a direct write of the project's files in progress
+        submitting = start_blocked(lambda: state.jobs.submit_if_idle(1, "pull", lambda progress: {}), errors)
+    submitting.join(5)
+    assert not errors and len(state.jobs.list(1)) == 1
+
+
+def test_idle_refuses_a_busy_project_with_a_409(state: AppState) -> None:
+    gate = threading.Event()
+    state.jobs.submit(1, "import", lambda progress: gate.wait(5) and {})
+    with pytest.raises(ApiError) as caught, state.idle(1):
+        pass
+    gate.set()
+    assert (caught.value.status_code, caught.value.code) == (409, "busy")

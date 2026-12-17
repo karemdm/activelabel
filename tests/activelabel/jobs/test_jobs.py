@@ -3,9 +3,11 @@ import threading
 import time
 
 import pytest
+from races import start, start_blocked
 
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.jobs import (
+    BUSY,
     CANCELLED,
     DONE,
     FAILED,
@@ -21,6 +23,7 @@ from activelabel.jobs.jobs import (
     readable_error,
 )
 from activelabel.jobs.scheduler import CPU, Limits, Scheduler
+from activelabel.jobs.tool_job import JobRunning
 from activelabel.sync.contract import ToolError
 
 
@@ -369,3 +372,46 @@ def test_failure_fields_carry_the_code_and_values_the_interface_translates():
         "error_params": {"limit": 90},
     }
     assert failure_fields(ValueError("x")) == {"error": "x", "error_code": "", "error_params": {}}
+
+
+def test_submit_if_idle_queues_a_job_when_the_project_is_idle():
+    manager = JobManager()
+    job = manager.submit_if_idle(1, "import", lambda progress: {"ok": True})
+    assert wait(job).status == DONE and job.result == {"ok": True}
+
+
+def test_submit_if_idle_refuses_a_second_job_of_the_same_project_with_busy():
+    manager = JobManager()
+    gate = threading.Event()
+    first = manager.submit_if_idle(1, "import", lambda progress: gate.wait(5) and {})
+    with pytest.raises(JobRunning) as caught:
+        manager.submit_if_idle(1, "sync", lambda progress: {})
+    assert caught.value.code == BUSY
+    assert manager.submit_if_idle(2, "sync", lambda progress: {}).project_id == 2  # other projects go on
+    gate.set()
+    wait(first)
+
+
+def test_two_concurrent_submits_queue_one_job_and_refuse_the_other(monkeypatch):
+    manager, gate = JobManager(), threading.Event()
+    checking, go_on = threading.Event(), threading.Event()
+    original = manager.active
+
+    def first_check_waits(project_id):  # the first submit stops between its check and its queueing
+        found = original(project_id)
+        if not checking.is_set():
+            checking.set()
+            go_on.wait(5)
+        return found
+
+    monkeypatch.setattr(manager, "active", first_check_waits)
+    errors: list[BaseException] = []
+    first = start(lambda: manager.submit_if_idle(1, "pull", lambda progress: gate.wait(5) and {}), errors)
+    assert checking.wait(5)
+    second = start_blocked(lambda: manager.submit_if_idle(1, "pull", lambda progress: {}), errors)
+    go_on.set()
+    first.join(5)
+    second.join(5)
+    gate.set()
+    assert len(manager.list(1)) == 1
+    assert [type(e) for e in errors] == [JobRunning] and errors[0].code == BUSY
