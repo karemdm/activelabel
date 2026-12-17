@@ -2,7 +2,8 @@
 /* The home page: the list of projects (#862). Its List mode is a table (projects_table.js, #1383); its Blocks mode a
  * grid of cards with a cover of three of its images, its type, its numbers, how far its steps are and the next one.
  * The list comes from GET /projects; the model and steps 4-6 of a row or card are read later, a few at a time, so
- * they never hold the page back. */
+ * they never hold the page back. Only the mode on screen reads (the rows in List, the cards in view in Blocks), and
+ * each project is read once: both modes share the result (#1600). */
 import { TASKS, taskBadge, taskName } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
@@ -48,24 +49,28 @@ export async function initProjects() {
   const status = el('p', { class: 'pl-status', role: 'status' });
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
-  const known = new Map();
+  const cache = detailsCache();
   const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS, localStorage), tsort: DEFAULT_TABLE_SORT };
   const detailsOf = (p) => {
-    const read = known.get(p.id) || {};
-    const steps = projectSteps(p, read.details);
-    return { steps, next: nextStep(steps), model: read.model || '' };
+    const read = cache.known.get(p.id);
+    const steps = projectSteps(p, read && read.details);
+    return { steps, next: nextStep(steps), model: (read && read.model) || '' };
   };
+  const rowsWatcher = once(() => watchRows(projects, cache, (p) => refreshRow(tableBox, p, detailsOf(p))));
+  const cardsWatcher = once(() => watchCards(cards, cache));
   const apply = () => {
     const list = state.view === 'list' || isPhone();
     const filtered = filterProjects(projects, state);
     grid.hidden = list;
     tableBox.hidden = !list;
     if (list) {
+      rowsWatcher.start();
       fill(tableBox, projectsTable({
         projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, actions,
       }));
     } else {
       fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)));
+      cardsWatcher.start();
     }
     toolbar.node.classList.toggle('is-list', list);
     status.textContent = t('projects.shown', { n: num(filtered.length), total: num(projects.length) });
@@ -75,7 +80,7 @@ export async function initProjects() {
   const redraw = (p) => {
     const card = projectCard(p, actions);
     fill(items.get(p), card);
-    loadCardDetails(p, card).catch(() => {});
+    loadCardDetails(p, card, cache).catch(() => {});
     apply();
   };
   const toolbar = projectToolbar(projects, state, apply);
@@ -86,8 +91,12 @@ export async function initProjects() {
   root.removeAttribute('aria-live');
   fill(root, toolbar.node, status, none, tableBox, grid);
   apply();
-  watchCards(cards);
-  watchRows(projects, known, (p) => refreshRow(tableBox, p, detailsOf(p)));
+}
+
+/** A function that runs its work the first time `start` is called, and never again. */
+function once(work) {
+  let started = false;
+  return { start: () => { if (!started) { started = true; work(); } } };
 }
 
 /** Asks for the name of the project again and deletes it with all its files. */
@@ -96,7 +105,7 @@ async function deleteProject(p) {
   if (!ok) return;
   try {
     await api('DELETE', `/projects/${p.id}`, { json: { confirm_name: p.name } });
-    location.reload();
+    location.reload();   // the page is built again: nothing of the project stays in its reads
   } catch (err) {
     toastError(err);
   }
@@ -316,15 +325,37 @@ export async function readDetails(p) {
 }
 
 /**
+ * What was read of the projects, so the table and the cards ask the API once per project: the details (versions,
+ * trainings, models) and the three images of the cover. Reads that are under way are shared too.
+ * @returns {{known: Map<number, {details: object, model: string}>, details: (p: object) => Promise<{details: object, model: string}>, cover: (p: object) => Promise<object|null>}}
+ *   `known` holds the details already read; `details` and `cover` read once and answer the same promise after.
+ */
+export function detailsCache() {
+  const known = new Map();
+  const reads = new Map();
+  const covers = new Map();
+  const details = (p) => {
+    if (!reads.has(p.id)) reads.set(p.id, readDetails(p).then((read) => { known.set(p.id, read); return read; }));
+    return reads.get(p.id);
+  };
+  const cover = (p) => {
+    if (!covers.has(p.id)) covers.set(p.id, api('GET', `/projects/${p.id}/images?limit=3`).catch(() => null));
+    return covers.get(p.id);
+  };
+  return { known, details, cover };
+}
+
+/**
  * Reads the details of a card (its cover, its versions, trainings and models) and draws them in. A failed read
  * leaves the neutral cover and the dash: the card stays right about what the list said.
  * @param {object} p The project.
  * @param {HTMLElement} card Its card.
+ * @param {ReturnType<typeof detailsCache>} [cache] What was read already (a new one by default).
  * @returns {Promise<void>} Resolves once the card is drawn.
  */
-export async function loadCardDetails(p, card) {
+export async function loadCardDetails(p, card, cache = detailsCache()) {
   const base = `/projects/${p.id}`;
-  const [images, read] = await Promise.all([api('GET', `${base}/images?limit=3`).catch(() => null), readDetails(p)]);
+  const [images, read] = await Promise.all([cache.cover(p), cache.details(p)]);
   const media = card.querySelectorAll('.pc-media');
   ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
     media[i].appendChild(el('img', { src: `/api${base}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
@@ -337,30 +368,30 @@ export async function loadCardDetails(p, card) {
 
 /**
  * Reads the model and the steps of every project for the table, DETAIL_READS at a time, and calls `drawn` as each
- * one arrives.
+ * one arrives (at once for one the cards read already).
  * @param {object[]} projects The projects.
- * @param {Map<number, {details: object, model: string}>} known Filled with what is read, by project id.
- * @param {(p: object) => void} drawn Called with a project once it is in `known`.
+ * @param {ReturnType<typeof detailsCache>} cache Where the reads are kept, by project id.
+ * @param {(p: object) => void} drawn Called with a project once its details are in the cache.
  */
-function watchRows(projects, known, drawn) {
+function watchRows(projects, cache, drawn) {
   const waiting = [...projects];
   const pump = () => {
     const p = waiting.shift();
     if (!p) return;
-    readDetails(p).then((read) => { known.set(p.id, read); drawn(p); }).catch(() => {}).finally(pump);
+    cache.details(p).then(() => drawn(p)).catch(() => {}).finally(pump);
   };
   for (let i = 0; i < DETAIL_READS; i += 1) pump();
 }
 
 /** Reads the details of each card once it is in view, DETAIL_READS at a time. */
-function watchCards(cards) {
+function watchCards(cards, cache) {
   const waiting = [];
   let reading = 0;
   const pump = () => {
     while (reading < DETAIL_READS && waiting.length) {
       const [p, card] = waiting.shift();
       reading += 1;
-      loadCardDetails(p, card).catch(() => {}).finally(() => { reading -= 1; pump(); });
+      loadCardDetails(p, card, cache).catch(() => {}).finally(() => { reading -= 1; pump(); });
     }
   };
   const queue = (pair) => { waiting.push(pair); pump(); };
