@@ -7,17 +7,13 @@ import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
-import { dataTable, tableDate } from '../shell/data_table.js';
+import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
-import { num, t, tn } from '../shell/i18n.js';
+import { LOCALE, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 
-/** How many class chips a row shows by name; the rest are counted in a "+N" pill. */
-export const CHIPS_SHOWN = 3;
-/** How many squares the compact (medium width) class cell draws. */
-export const SQUARES_SHOWN = 6;
-
-export { tableDate };
+/** How many colour dots the class cell draws; the pill beside them has the total. */
+export const DOTS_SHOWN = 8;
 
 /**
  * How many images of the project are annotated, and the share of its images.
@@ -38,21 +34,49 @@ function classSquare(p, name) {
 }
 
 /**
- * The classes of a row: up to CHIPS_SHOWN chips with their name and a "+N" pill (its tooltip has every name); on a
- * medium screen the same cell shows SQUARES_SHOWN squares and the total. A regression project has targets, not
- * classes, so its cell is a dash.
+ * The classes of a row: up to DOTS_SHOWN colour dots (each with its name as the tooltip) and the total in a pill whose
+ * tooltip lists every name. A regression project has targets, not classes, so its cell is a dash.
  * @param {{task: string, classes?: string[], class_colors?: Record<string, string>}} p The project.
  * @returns {HTMLElement|string} The cell.
  */
 export function classesCell(p) {
   const names = p.classes || [];
   if (p.task === 'regression' || !names.length) return '—';
-  const rest = names.length - CHIPS_SHOWN;
-  const chips = names.slice(0, CHIPS_SHOWN).map((name) =>
-    el('span', { class: 'pt-chip', title: name }, classSquare(p, name), el('span', { class: 'pt-chip-name' }, name)));
-  return el('span', { class: 'pt-classes', title: names.join(', ') },
-    el('span', { class: 'pt-chips-full' }, ...chips, rest > 0 ? el('span', { class: 'pt-more' }, `+${num(rest)}`) : null),
-    el('span', { class: 'pt-chips-compact' }, ...names.slice(0, SQUARES_SHOWN).map((name) => classSquare(p, name)), el('span', { class: 'pt-total' }, num(names.length))));
+  const dots = names.slice(0, DOTS_SHOWN).map((name) => {
+    const dot = classSquare(p, name);
+    dot.setAttribute('title', name);
+    return dot;
+  });
+  return el('span', { class: 'pt-classes' },
+    el('span', { class: 'pt-dots' }, ...dots),
+    el('span', { class: 'pt-total', title: names.join(', ') }, num(names.length)));
+}
+
+/**
+ * The current model of a row: "#3 · 0.81", the metric's name as the tooltip; a dash without a model.
+ * @param {string} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3".
+ * @returns {HTMLElement} The cell's content.
+ */
+export function modelCell(line) {
+  const m = /^(#\d+) · (.+) (\S+)$/.exec(line || '');
+  return el('span', { class: 'pt-model', title: m ? m[2] : null }, m ? `${m[1]} · ${m[3]}` : line || '—');
+}
+
+/**
+ * A moment as the Updated column writes it: the short date with the year and the time, like "4 dez 2026, 16:39".
+ * @param {string} iso The moment as the server writes it.
+ * @returns {{date: string, time: string, full: string}} The date, the time and the exact moment with seconds for the
+ *   tooltip (all empty when the moment cannot be read).
+ */
+export function updatedParts(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
+  const month = new Intl.DateTimeFormat(LOCALE, { month: 'short' }).format(d).replace(/\.$/, '');
+  return {
+    date: `${d.getDate()} ${month} ${d.getFullYear()}`,
+    time: d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false }),
+    full: d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'medium', hour12: false }),
+  };
 }
 
 /**
@@ -108,7 +132,7 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
     { key: 'classes', label: t('projects.col_classes'), cell: classesCell },
     { key: 'images', label: t('projects.col_images'), numeric: true, value: (p) => (p.counts || {}).active || 0, cell: (p) => num((p.counts || {}).active || 0) },
     { key: 'annotated', label: t('projects.col_annotated'), numeric: true, value: (p) => annotatedOf(p).n, cell: (p) => `${num(annotatedOf(p).n)} · ${num(annotatedOf(p).pct)}%` },
-    { key: 'model', label: t('projects.col_model'), cell: (p) => el('span', { class: 'pt-model' }, detailsOf(p).model || '—'), secondary: true },
+    { key: 'model', label: t('projects.col_model'), cell: (p) => modelCell(detailsOf(p).model), secondary: true },
     { key: 'step', label: t('projects.col_step'), cell: (p) => stepsCell(detailsOf(p).steps, detailsOf(p).next), secondary: true },
     { key: 'updated', label: t('projects.col_updated'), value: (p) => String(p.updated || p.created || ''), cell: (p) => updatedCell(p) },
     { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => projectMenu(p, 'pt-menu', actions) },
@@ -118,10 +142,10 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
   });
 }
 
-/** The date of the last update: the date and the time (the time hides on a medium screen), the full text on hover. */
+/** The date of the last update: the date and the time (the time hides on a narrow screen), the exact moment on hover. */
 function updatedCell(p) {
-  const { date, time, full } = tableDate(p.updated || p.created);
-  return el('span', { class: 'pt-updated', title: full || null }, date, time ? el('span', { class: 'pt-time' }, ` ${time}`) : null);
+  const { date, time, full } = updatedParts(p.updated || p.created);
+  return el('span', { class: 'pt-updated', title: full || null }, date, time ? el('span', { class: 'pt-time' }, `, ${time}`) : null);
 }
 
 /**
@@ -134,7 +158,7 @@ export function refreshRow(table, p, d) {
   const row = table.querySelector(`tr[data-key="${p.id}"]`);
   if (!row) return;
   const model = row.querySelector('.pt-model');
-  if (model) model.textContent = d.model || '—';
+  if (model) model.replaceWith(modelCell(d.model));
   const steps = row.querySelector('.pt-steps');
   if (steps) steps.replaceWith(stepsCell(d.steps, d.next));
   const sub = row.querySelector('.pt-sub');
