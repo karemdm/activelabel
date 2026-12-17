@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.training.environment import weights_cache
-from activelabel.web.api.workspace.features import ENVIRONMENT_KINDS
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.features_report import ENVIRONMENT_KINDS
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")

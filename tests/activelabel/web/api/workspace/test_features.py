@@ -9,7 +9,7 @@ from training_fakes import wait_for
 
 from activelabel.core import optional
 from activelabel.training.environment.setup import TrainingEnvironment
-from activelabel.web.api.workspace.features import folder_size
+from activelabel.training.storage import folder_size
 
 
 def _make_environment(workspace: Path) -> Path:

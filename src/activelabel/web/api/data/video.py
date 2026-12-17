@@ -27,9 +27,9 @@ from activelabel.images.video import (
 )
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
-from activelabel.web.api.workspace.tasks import task_for_ui
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.task_view import task_for_ui
 from activelabel.workspace.tasks_store import TaskStore, check_job_size, clean_name
 
 LOG = logging.getLogger(__name__)

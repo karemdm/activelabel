@@ -22,8 +22,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
-from activelabel.training.models.store import ModelStore
-from activelabel.training.runs.store import QUEUED, RUNNING, RunStore
+from activelabel.web.core.dataset_usage import runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.tasks_store import TaskStore
@@ -91,75 +90,6 @@ def _numbers(runs: list[int]) -> str:
         The numbers as text (``#1, #2``, as the screens name the runs).
     """
     return ", ".join(f"#{n}" for n in runs)
-
-
-def runs_using(state: AppState, project_id: int, version: int) -> tuple[list[int], list[int]]:
-    """Numbers of the unfinished and of the finished training runs that use a dataset version.
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        version: Number of the dataset version.
-
-    Returns:
-        ``(unfinished, finished)``: numbers of the runs that use the version.
-    """
-    runs = RunStore(state.store.dir(project_id))
-    active: list[int] = []
-    finished: list[int] = []
-    for run in reversed(runs.list()):
-        try:
-            if runs.config(run["number"]).dataset != version:
-                continue
-        except (OSError, ValueError):
-            continue  # a run whose configuration is unreadable cannot name its version
-        (active if run["status"] in (QUEUED, RUNNING) else finished).append(run["number"])
-    return active, finished
-
-
-def versions_using_images(state: AppState, project_id: int, image_ids: set[str]) -> dict[str, Any]:
-    """The dataset versions that hold any of the images, with the runs and models that depend on them.
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        image_ids: Ids of the images (for example those of a task).
-
-    Returns:
-        ``{versions, details, images, active_runs, runs, models}``: the version numbers (oldest first), one
-        ``{version, images}`` per version with its number of affected images, how many distinct images are
-        affected, the numbers of the queued or running runs, of the finished runs, and of the models saved
-        from those runs. Empty lists when no version uses the images.
-    """
-    store = DatasetStore(state.store.dir(project_id))
-    details: list[dict[str, int]] = []
-    affected: set[str] = set()
-    active: list[int] = []
-    finished: list[int] = []
-    for card in reversed(store.versions()):
-        try:
-            hit = image_ids.intersection(store.image_ids(card["version"]))
-        except (DatasetNotFound, CodedError):
-            continue
-        if not hit:
-            continue
-        details.append({"version": card["version"], "images": len(hit)})
-        affected |= hit
-        now, done = runs_using(state, project_id, card["version"])
-        active += now
-        finished += done
-    runs = sorted(set(finished))
-    models = [
-        m["number"] for m in reversed(ModelStore(state.store.dir(project_id)).list()) if m.get("run") in runs
-    ]
-    return {
-        "versions": [d["version"] for d in details],
-        "details": details,
-        "images": len(affected),
-        "active_runs": sorted(set(active)),
-        "runs": runs,
-        "models": models,
-    }
 
 
 def _store(state: AppState, project_id: int) -> DatasetStore:

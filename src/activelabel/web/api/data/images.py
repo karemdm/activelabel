@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
-from activelabel.web.api.data.annotations import keep_uploaded_annotations
+from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads

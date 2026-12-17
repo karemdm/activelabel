@@ -11,48 +11,14 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel.core import optional
-from activelabel.curation.similarity.job import KIND as SIMILARITY_KIND
-from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import remove_tree
-from activelabel.training.inference.box_masks import KIND as BOX_MASKS_KIND
-from activelabel.training.runs.spec import RUNNER_KINDS
-from activelabel.training.storage import folder_size
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.features_report import ENVIRONMENT_KINDS, features_report
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
-#: Kinds of job that use the training environment (it cannot be removed while one waits or runs).
-ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
-
-
-def _report(state: AppState) -> dict[str, Any]:
-    """The optional parts and the training environment.
-
-    Args:
-        state: The shared state of the application.
-
-    Returns:
-        ``{fiftyone, training_environment}`` (see :func:`features`).
-    """
-    env = TrainingEnvironment(state.settings.workspace)
-    exists = env.exists()
-    return {
-        "fiftyone": {
-            "installed": optional.FIFTYONE,
-            "version": optional.version("fiftyone"),
-            "install": optional.FIFTYONE_INSTALL,
-            "provides": list(optional.FIFTYONE_PROVIDES),
-        },
-        "training_environment": {
-            "exists": exists,
-            "path": str(env.path),
-            "bytes": folder_size(env.path) if exists else 0,
-            "packages": env.installed() if exists else {},
-        },
-    }
 
 
 @router.get("/features")
@@ -66,7 +32,7 @@ def features(state: AppState = STATE) -> dict[str, Any]:
         ``{fiftyone: {installed, version, install, provides}, training_environment: {exists, path, bytes,
         packages}}``: ``install`` is the command that adds FiftyOne; ``provides`` the features it brings.
     """
-    return _report(state)
+    return features_report(state)
 
 
 class RemoveEnvironment(BaseModel):
@@ -100,4 +66,4 @@ def remove_environment(body: RemoveEnvironment, state: AppState = STATE) -> dict
             "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
         )
     remove_tree(TrainingEnvironment(state.settings.workspace).path)
-    return _report(state)
+    return features_report(state)
