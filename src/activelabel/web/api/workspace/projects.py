@@ -9,25 +9,19 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from activelabel import annotations as ann
+from activelabel.annotations.project_changes import DecisionRequired, change_project
+from activelabel.core.errors import CodedError
 from activelabel.core.optional import FIFTYONE
 from activelabel.core.storage import DamagedFile
+from activelabel.core.textcheck import message_of
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.names import recorded_name
-from activelabel.labels.model import (
-    AnnotationSet,
-    annotations_lock,
-    annotations_path,
-    load_annotations,
-    save_annotations,
-)
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
-from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState
-from activelabel.workspace.backups import make_backup
 from activelabel.workspace.class_merge import merge_project_classes
 from activelabel.workspace.projects import (
     Project,
@@ -37,7 +31,7 @@ from activelabel.workspace.projects import (
     check_new_project_needs,
     clean_classes,
 )
-from activelabel.workspace.renames import case_renames, rename_classes, rename_project_classes
+from activelabel.workspace.renames import rename_project_classes
 
 router = APIRouter(prefix="/api")
 
@@ -223,59 +217,6 @@ def get_project(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     return project_overview(state, state.project(project_id))
 
 
-def _counts(annotations: AnnotationSet) -> tuple[int, int]:
-    """Images with labels and labels of a ground truth.
-
-    Args:
-        annotations: The ground truth.
-
-    Returns:
-        ``(images with labels, labels)``.
-    """
-    return sum(1 for v in annotations.images.values() if v), sum(len(v) for v in annotations.images.values())
-
-
-def _classes_used(annotations: AnnotationSet, keep: set[str]) -> dict[str, dict[str, Any]]:
-    """Classes of the ground truth that are not in ``keep`` (lower case): name -> labels and image ids.
-
-    Args:
-        annotations: The ground truth.
-        keep: Class names to keep (lower case).
-
-    Returns:
-        The other classes the labels use, each with its label count and image ids.
-    """
-    used: dict[str, dict[str, Any]] = {}
-    for image_id, labels in annotations.images.items():
-        for lb in labels:
-            if lb.label.lower() not in keep:
-                entry = used.setdefault(lb.label, {"labels": 0, "ids": set()})
-                entry["labels"] += 1
-                entry["ids"].add(image_id)
-    return used
-
-
-def _with_classes(annotations: AnnotationSet, project: Project) -> AnnotationSet:
-    """The ground truth with the class list of the project (so ``class_names`` never lags behind).
-
-    Labels whose class differs from a project class only in case take the project's spelling: a class
-    renamed that way (``cat`` -> ``Cat``) keeps its labels, and a version never gets both names.
-
-    Args:
-        annotations: The ground truth; changed in place.
-        project: The project, with its class list already updated.
-
-    Returns:
-        ``annotations``, with the project's class list and spelling.
-    """
-    annotations.classes = list(project.classes)
-    spelling = {c.lower(): c for c in project.classes}
-    for labels in annotations.images.values():
-        for label in labels:
-            label.label = spelling.get(label.label.lower(), label.label)
-    return annotations
-
-
 @router.patch("/projects/{project_id}")
 def update_project(project_id: int, body: ProjectChanges, state: AppState = STATE) -> dict[str, Any]:
     """Change name, description, task, classes, keypoint schema (names, pairs, skeleton) or label attributes.
@@ -324,8 +265,7 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
     )
     state.busy(project_id, training=changes_labels)  # a run or pre-annotation reads the type and classes
     _check_mode_change(state, project, body)
-    with annotations_lock(state.store.dir(project_id)):
-        return _update_project_locked(project_id, body, state)
+    return _update_project_locked(project_id, body, state)
 
 
 def _mode_changes(project: Project, body: ProjectChanges) -> bool:
@@ -368,110 +308,22 @@ def _check_mode_change(state: AppState, project: Project, body: ProjectChanges) 
         )
 
 
-def _task_decision(
-    body: ProjectChanges, ground_truth: AnnotationSet | None
-) -> tuple[dict[str, Any] | None, AnnotationSet | None]:
-    """What a change of task does to the annotations: refuse without a decision, else apply it.
+def _decision_error(exc: CodedError) -> ApiError:
+    """The API error of a refused change: 409 when a decision is missing, else 400.
 
     Args:
-        body: The fields to change.
-        ground_truth: The annotations of the project (None when the task does not change).
+        exc: The error of :func:`~activelabel.annotations.project_changes.change_project`.
 
     Returns:
-        ``(result, converted)``: the summary of the decision (None when nothing was decided) and the
-        converted annotations (None unless the decision was to convert).
-
-    Raises:
-        ApiError: 409 ``task_change_annotations`` without a decision.
-        ApiError: 400 ``annotations_not_convertible``.
+        The API error, with the code and params of ``exc``.
     """
-    result: dict[str, Any] | None = None
-    converted: AnnotationSet | None = None
-    if ground_truth and ground_truth.images and ground_truth.task is not body.task and body.task is not None:
-        images, labels = _counts(ground_truth)
-        old, new = ground_truth.task, body.task
-        possible = ann.conversion_possible(old, new)
-        if body.annotations is None:
-            raise ApiError(
-                409,
-                "task_change_annotations",
-                (
-                    f"This project has annotations for {old.value.capitalize()} ({images} images). "
-                    f"Changing the task to {new.value.capitalize()} needs a decision about them."
-                ),
-                from_task=old.value,
-                to_task=new.value,
-                images=images,
-                labels=labels,
-                options=["convert", "discard"] if possible else ["discard"],
-            )
-        if body.annotations == "convert":
-            converted = ann.convert_annotations(ground_truth, new)
-            if converted is None:
-                raise ApiError(
-                    400,
-                    "annotations_not_convertible",
-                    f"Annotations for {old.value} cannot be converted to {new.value}.",
-                    from_task=old.value,
-                    to_task=new.value,
-                )
-            result = dict(zip(("images", "labels"), _counts(converted), strict=True))
-        else:
-            result = {"images": images, "labels": labels}
-        result = {"action": body.annotations, **result}
-    return result, converted
-
-
-def _classes_decision(
-    body: ProjectChanges, current: AnnotationSet | None
-) -> tuple[dict[str, int] | None, AnnotationSet | None]:
-    """What removing classes does to the labels that use them: refuse without a decision, else clean them.
-
-    Args:
-        body: The fields to change (``classes`` and ``classes_action``).
-        current: The annotations the new classes are checked against (None: the project has none).
-
-    Returns:
-        ``(classes_result, cleaned)``: the counts of what was removed and the annotations without those
-        labels (both None when no class in use is removed).
-
-    Raises:
-        ApiError: 409 ``classes_in_use`` without a decision.
-    """
-    classes_result: dict[str, int] | None = None
-    cleaned: AnnotationSet | None = None
-    assert body.classes is not None
-    keep = {c.lower() for c in body.classes}
-    used = _classes_used(current, keep) if current else {}
-    if used:
-        if body.classes_action is None:
-            names = ", ".join(used)
-            n_labels = sum(u["labels"] for u in used.values())
-            n_images = len({i for u in used.values() for i in u["ids"]})
-            raise ApiError(
-                409,
-                "classes_in_use",
-                (
-                    f"The classes {names} are used by {n_labels} annotations in {n_images} images."
-                    if len(used) > 1
-                    else f"The class {names} is used by {n_labels} annotations in {n_images} images."
-                ),
-                classes=[
-                    {"name": n, "labels": u["labels"], "images": len(u["ids"])} for n, u in used.items()
-                ],
-                options=["remove_annotations"],
-            )
-        assert current is not None
-        kept_images = {k: [lb for lb in v if lb.label.lower() in keep] for k, v in current.images.items()}
-        removed = sum(len(v) for v in current.images.values()) - sum(len(v) for v in kept_images.values())
-        touched = sum(1 for k, v in kept_images.items() if len(v) != len(current.images[k]))
-        cleaned = AnnotationSet(current.task, current.classes, kept_images, current.source)
-        classes_result = {"removed_labels": removed, "images": touched}
-    return classes_result, cleaned
+    if isinstance(exc, DecisionRequired):
+        return ApiError(409, exc.code, message_of(exc), **exc.params)
+    return coded_error(exc)
 
 
 def _update_project_locked(project_id: int, body: ProjectChanges, state: AppState) -> dict[str, Any]:
-    """Change a project while the annotations lock is held (see :func:`update_project`).
+    """Change a project through the domain and describe the result (see :func:`update_project`).
 
     Args:
         project_id: Id of the project.
@@ -481,51 +333,30 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
     Returns:
         The project (see :func:`project_overview`).
     """
-    project = state.project(project_id)
     changes = body.model_dump(exclude_none=True, exclude={"annotations", "classes_action"})
     if "keypoint_flip_pairs" in body.model_fields_set:  # null is a value here: the pairs are not defined
         changes["keypoint_flip_pairs"] = body.keypoint_flip_pairs
-    project_dir = state.store.dir(project_id)
-    ground_truth = load_annotations(project_dir) if "task" in changes else None
-    result, converted = (
-        _task_decision(body, ground_truth)
-        if ground_truth
-        and ground_truth.images
-        and ground_truth.task is not body.task
-        and body.task is not None
-        else (None, None)
-    )
-    classes_result: dict[str, int] | None = None
-    cleaned: AnnotationSet | None = None
-    if body.classes is not None and not (result is not None and converted is None):  # not after a discard
-        classes_result, cleaned = _classes_decision(body, converted or load_annotations(project_dir))
-    old_classes = list(project.classes)
-    before = project.effective_segmentation_mode()
     try:
-        project = state.store.update(project_id, **changes)
+        change = change_project(
+            state.store,
+            project_id,
+            changes,
+            task=body.task,
+            classes=body.classes,
+            annotations=body.annotations,
+            classes_action=body.classes_action,
+        )
+    except CodedError as exc:
+        raise _decision_error(exc) from exc
     except ValueError as exc:
         raise bad_request(exc) from exc
-    rename_classes(project_dir, case_renames(old_classes, project.classes))  # ``cat`` to ``Cat``
-    if converted is not None:
-        save_annotations(project_dir, _with_classes(cleaned or converted, project))
-    elif result is not None:
-        make_backup(project_dir, "task")
-        annotations_path(project_dir).unlink()
-    elif cleaned is not None:
-        make_backup(project_dir, "classes")
-        save_annotations(project_dir, _with_classes(cleaned, project))
-    elif body.classes is not None or body.task is not None:
-        current = load_annotations(project_dir)  # one without images needed no decision: it just follows
-        if current is not None and (current.classes != project.classes or current.task is not project.task):
-            current.task = project.task
-            save_annotations(project_dir, _with_classes(current, project))
-    overview = project_overview(state, project)
-    if before == "semantic" and project.effective_segmentation_mode() == "instance":
+    overview = project_overview(state, change.project)
+    if change.mode_to_instance:
         overview["warnings"] = [{"code": "segmentation_mode_overlap", "params": {}}]
-    if result is not None:
-        overview["annotations_result"] = result
-    if classes_result is not None:
-        overview["classes_result"] = classes_result
+    if change.annotations_result is not None:
+        overview["annotations_result"] = change.annotations_result
+    if change.classes_result is not None:
+        overview["classes_result"] = change.classes_result
     return overview
 
 

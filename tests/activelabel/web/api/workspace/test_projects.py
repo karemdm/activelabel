@@ -13,7 +13,6 @@ from activelabel.fiftyone_bridge.names import record_name
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
-    annotations_lock,
     load_annotations,
     save_annotations,
 )
@@ -330,20 +329,6 @@ def test_project_update_waits_for_running_jobs_and_keeps_annotations(tmp_path):
         assert load_annotations(state.store.dir(1)) is not None
     finally:
         release.set()
-
-
-def test_project_update_holds_the_annotations_lock(tmp_path, monkeypatch):
-    client, state, _ = setup(tmp_path)
-    held = []
-    real = projects_api.make_backup
-
-    def backup(project_dir, reason=""):
-        held.append(annotations_lock(project_dir)._is_owned())  # noqa: SLF001 - held since the load
-        return real(project_dir, reason)
-
-    monkeypatch.setattr(projects_api, "make_backup", backup)
-    r = client.patch("/api/projects/1", json={"task": "detection", "annotations": "discard"})
-    assert r.status_code == 200 and held == [True]
 
 
 def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, monkeypatch):
