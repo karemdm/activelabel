@@ -154,9 +154,9 @@ def unlink(project_id: int, tool: str, state: AppState = STATE) -> dict[str, boo
         ``{unlinked: true}``.
     """
     state.project(project_id)
-    state.busy(project_id)  # a running comparison or sync could write the link again
-    if not links.remove_link(state.store.dir(project_id), tool):
-        raise ApiError(404, "not_linked", f"This project is not linked to {tool}.", tool=tool)
+    with state.idle(project_id):  # a running comparison or sync could write the link again
+        if not links.remove_link(state.store.dir(project_id), tool):
+            raise ApiError(404, "not_linked", f"This project is not linked to {tool}.", tool=tool)
     return {"unlinked": True}
 
 
@@ -237,7 +237,7 @@ def plan(project_id: int, tool: str, body: PlanBody | None = None, state: AppSta
     remote = remote_adapter(tool)
     remote_id = str(body.remote_id) if body.remote_id not in (None, "") else None
     job = partial(_plan_job, state, project_id, tool, settings, remote, body, remote_id)
-    return state.jobs.submit(project_id, "sync_plan", job).as_dict()
+    return state.jobs.submit_if_idle(project_id, "sync_plan", job).as_dict()
 
 
 def _apply_job(
@@ -337,4 +337,4 @@ def apply(
     ):
         raise ApiError(400, "resolution_invalid", "Resolutions and default must be 'local' or 'remote'.")
     job = partial(_apply_job, state, project_id, tool, settings, remote, plan_id, body)
-    return state.jobs.submit(project_id, "sync_apply", job).as_dict()
+    return state.jobs.submit_if_idle(project_id, "sync_apply", job).as_dict()

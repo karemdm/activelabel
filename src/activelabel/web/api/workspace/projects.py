@@ -453,14 +453,14 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
     project = state.project(project_id)
     if body.confirm_name.strip() != project.name:
         raise ApiError(400, "name_mismatch", "The name does not match; nothing was deleted.")
-    state.busy(project_id, training=True)
-    project_dir = state.store.dir(project_id)
-    recorded = recorded_name(project_dir)
-    try:
-        state.store.delete(project_id)
-    except ProjectNotFound:  # another request deleted it after the check above
-        state.project(project_id)  # raises the same 404 as an unknown project
-        raise
+    with state.idle(project_id, training=True):
+        project_dir = state.store.dir(project_id)
+        recorded = recorded_name(project_dir)
+        try:
+            state.store.delete(project_id)
+        except ProjectNotFound:  # another request deleted it after the check above
+            state.project(project_id)  # raises the same 404 as an unknown project
+            raise
     if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
         drop_fiftyone_dataset(project_dir, project_id, recorded)
     return {"deleted": project_id}

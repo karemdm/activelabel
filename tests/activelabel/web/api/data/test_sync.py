@@ -4,12 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 from api_client import make_client, upload
+from races import start
 from sample_images import make_image
 from sync_fakes import box
 
 from activelabel.annotations import links
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, load_annotations, save_annotations
+from activelabel.web.api.data import sync as sync_api
 from activelabel.web.core import remote_status
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -333,3 +335,31 @@ def test_unsent_changes_count_the_images_edited_here_and_never_contact_the_tool(
         == 200
     )
     assert env.client.get(path).json() == {"linked": True, "count": 1, "images": [env.ids["img0.png"]]}
+
+
+def test_two_concurrent_syncs_queue_one_job_and_answer_409_busy_to_the_other(env, monkeypatch):
+    """#1585: both requests found the project idle and both queued a job."""
+    configure(env)
+    release, checking, go_on = threading.Event(), threading.Event(), threading.Event()
+    monkeypatch.setattr(sync_api, "_plan_job", lambda *args: release.wait(10) and None)
+    original = env.state.jobs.active
+
+    def first_check_waits(project_id):  # the first request stops in its check until the second is answered
+        found = original(project_id)
+        if not checking.is_set():
+            checking.set()
+            go_on.wait(5)
+        return found
+
+    monkeypatch.setattr(env.state.jobs, "active", first_check_waits)
+    answers, errors, url = [], [], f"/api/projects/{env.pid}/sync/cvat"
+    first = start(lambda: answers.append(env.client.post(url, json={})), errors)
+    assert checking.wait(5)
+    answers.append(env.client.post(url, json={}))
+    go_on.set()
+    first.join(5)
+    release.set()
+    assert not errors
+    assert sorted(a.status_code for a in answers) == [200, 409]
+    assert next(a for a in answers if a.status_code == 409).json()["code"] == "busy"
+    assert len(env.state.jobs.list(env.pid)) == 1

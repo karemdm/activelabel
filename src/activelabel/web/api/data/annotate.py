@@ -241,7 +241,7 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
     except ValueError as exc:
         raise bad_request(exc) from exc
     job = partial(_send_job, state, project, tool, settings, body, image_ids)
-    return state.jobs.submit(project_id, "annotate_send", job).as_dict()
+    return state.jobs.submit_if_idle(project_id, "annotate_send", job).as_dict()
 
 
 def _pull_job(
@@ -328,7 +328,7 @@ def pull(
     tool = session_tool(session["tool"])
     settings = tool_settings(state, session["tool"])
     job = partial(_pull_job, state, project, tool, settings, session, session_id, auto_apply=apply == "auto")
-    return state.jobs.submit(project_id, "annotate_pull", job).as_dict()
+    return state.jobs.submit_if_idle(project_id, "annotate_pull", job).as_dict()
 
 
 @router.post("/projects/{project_id}/annotate/{session_id}/apply")
@@ -344,8 +344,8 @@ def apply_session(project_id: int, session_id: str, state: AppState = STATE) -> 
         ``{applied}``: the counts of what was applied.
     """
     _session(state, project_id, session_id)
-    state.busy(project_id)
-    return {"applied": _apply_pulled(state, project_id, session_id)}
+    with state.idle(project_id):
+        return {"applied": _apply_pulled(state, project_id, session_id)}
 
 
 def _apply_pulled(state: AppState, project_id: int, session_id: str) -> dict[str, Any]:
@@ -395,11 +395,11 @@ def undo_apply(project_id: int, session_id: str, state: AppState = STATE) -> dic
             409 ``undo_changed_since`` when the annotations changed after the apply (the copy would undo
             that too).
     """
-    state.busy(project_id)
-    try:
-        return flow.undo_apply(state.store, project_id, session_id)
-    except (CodedError, sessions.SessionNotFound) as exc:
-        raise _flow_error(exc) from exc
+    with state.idle(project_id):
+        try:
+            return flow.undo_apply(state.store, project_id, session_id)
+        except (CodedError, sessions.SessionNotFound) as exc:
+            raise _flow_error(exc) from exc
 
 
 @router.get("/projects/{project_id}/annotate/prefs")
