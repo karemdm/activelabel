@@ -18,8 +18,8 @@ from activelabel.curation.label_check import job as label_job
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
-from activelabel.web.api.curation.scope_actions import Scope, scope_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.map_scope import Scope, scope_image_ids
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")

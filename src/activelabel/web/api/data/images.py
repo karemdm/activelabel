@@ -7,22 +7,17 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, UploadFile
+from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from activelabel.images.ingest import check_folder, ingest_files, ingest_folder, thumbnail
+from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
-from activelabel.images.tags import forget_images
 from activelabel.jobs.jobs import Progress
-from activelabel.labels.model import (
-    annotations_lock,
-    load_annotations,
-    save_annotations,
-)
 from activelabel.web.api.data.annotations import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.state import AppState
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -45,20 +40,6 @@ class ImageIds(BaseModel):
 
 
 # -- images -------------------------------------------------------------------
-def ingest_uploads(manifest: Manifest, files: list[UploadFile]) -> tuple[dict[str, Any], list[str]]:
-    """Store uploaded files with the ingest code; returns the report and the ids actually added, in order.
-
-    Args:
-        manifest: The image manifest of the project.
-        files: The uploaded files.
-
-    Returns:
-        ``(report, ids)``: the ingest report and the ids actually added, in order.
-    """
-    report = ingest_files(manifest, [(f.filename or "image", f.file) for f in files])
-    return report.as_dict(), report.ids
-
-
 @router.post("/projects/{project_id}/images")
 def upload_images(project_id: int, files: UPLOADS, state: AppState = STATE) -> dict[str, Any]:
     """Add uploaded images and .zip archives as a new task (the interface sends them in chunks).
@@ -278,36 +259,3 @@ def delete_images(project_id: int, body: ImageIds, state: AppState = STATE) -> d
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Deleting cannot be undone: confirm it first.")
     return {"deleted": delete_image_files(state, project_id, body.ids)}
-
-
-def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
-    """Delete images for good: files, thumbnails, annotations, tags and their place in a task.
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        ids: The images to delete.
-
-    Returns:
-        How many images were deleted.
-    """
-    state.busy(project_id, training=True)
-    manifest = state.manifest(project_id)
-    project_dir = state.store.dir(project_id)
-    tasks = TaskStore(project_dir)
-    with tasks.locked():
-        tasks.load()  # migrate first, then take the images out
-        known = manifest.load()
-        ids = [i for i in dict.fromkeys(ids) if i in known]  # only this project's images reach the disk
-        deleted = manifest.delete(ids)
-        tasks.remove_images(ids)
-    for image_id in ids:
-        (project_dir / "thumbs" / f"{image_id}.jpg").unlink(missing_ok=True)
-    with annotations_lock(project_dir):
-        annotations = load_annotations(project_dir)
-        if annotations and any(i in annotations.images for i in ids):
-            for image_id in ids:
-                annotations.images.pop(image_id, None)
-            save_annotations(project_dir, annotations)
-    forget_images(project_dir, ids)
-    return deleted

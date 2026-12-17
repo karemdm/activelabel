@@ -10,9 +10,9 @@ from pydantic import BaseModel
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.web.api.data.datasets import versions_using_images
-from activelabel.web.api.data.images import delete_image_files
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.image_ops import delete_image_files
 from activelabel.web.core.state import AppState
 from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
 
