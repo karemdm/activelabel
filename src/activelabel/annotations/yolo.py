@@ -190,7 +190,7 @@ def parse_yolo(ctx: ParseContext, files: list[Path]) -> None:
         ctx.files.append(rel)
         for number, line in enumerate(text.splitlines(), 1):
             if line.strip():
-                label = _line(ctx, line, names, kpt, missing, pose_hint, f"{rel}:{number}: {line[:40]}")
+                label = parse_line(ctx, line, names, kpt, missing, pose_hint, f"{rel}:{number}: {line[:40]}")
                 if label is not None:
                     ctx.add_label(rec, label)
     if missing:
@@ -269,7 +269,7 @@ def _is_pose(ctx: ParseContext, vals: list[float], pose_hint: bool, where: str) 
     return pose_hint
 
 
-def _line(
+def parse_line(
     ctx: ParseContext,
     line: str,
     names: dict[int, str] | None,

@@ -24,10 +24,16 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.coco import _annotation
+from activelabel.annotations.coco import parse_annotation
 from activelabel.annotations.context import ParseContext, declared_size
-from activelabel.annotations.xmlformats import UNSUPPORTED_SHAPES, _f, _shape, read_xml
-from activelabel.annotations.yolo import _line, is_names_file, load_names, majority_is_pose, read_label_texts
+from activelabel.annotations.xmlformats import UNSUPPORTED_SHAPES, parse_shape, read_xml, to_number
+from activelabel.annotations.yolo import (
+    is_names_file,
+    load_names,
+    majority_is_pose,
+    parse_line,
+    read_label_texts,
+)
 from activelabel.labels.model import Label
 
 TRAILING_NUMBER = re.compile(r"(\d+)$")
@@ -221,8 +227,8 @@ def _read_grid(root: ET.Element) -> _Grid:
         grid.relative = bool(first_text or filter_text) and _task_numbered(
             root, grid.start, grid.step, grid.last
         )
-        grid.width = _f(task.findtext("original_size/width"))
-        grid.height = _f(task.findtext("original_size/height"))
+        grid.width = to_number(task.findtext("original_size/width"))
+        grid.height = to_number(task.findtext("original_size/height"))
     return grid
 
 
@@ -258,7 +264,7 @@ def _read_cvat_video(ctx: ParseContext, root: ET.Element) -> None:
                 continue
             shape.set("label", name)
             w, h = grid.size(rec.width, rec.height)
-            label = _shape(ctx, shape, w, h, f"track {track_id} frame {frame}")
+            label = parse_shape(ctx, shape, w, h, f"track {track_id} frame {frame}")
             if label is not None:
                 ctx.add_label(rec, replace(label, track=track_id))
     for image in root.findall("image"):
@@ -272,7 +278,7 @@ def _read_cvat_video(ctx: ParseContext, root: ET.Element) -> None:
         ctx.labels.setdefault(rec.id, [])
         w, h = grid.size(rec.width, rec.height)
         for shape in image:
-            label = _shape(ctx, shape, w, h, f"frame {frame}")
+            label = parse_shape(ctx, shape, w, h, f"frame {frame}")
             if label is not None:
                 ctx.add_label(rec, label)
     if seen:
@@ -383,7 +389,7 @@ def parse_yolo_frames(ctx: ParseContext, files: list[Path]) -> None:
         ctx.files.append(path.name)
         for line in text.splitlines():
             if line.strip():
-                label = _line(ctx, line, names, kpt, missing, pose_hint, f"{path.name}: {line[:40]}")
+                label = parse_line(ctx, line, names, kpt, missing, pose_hint, f"{path.name}: {line[:40]}")
                 if label is not None:
                     ctx.add_label(rec, label)
     if missing:
@@ -483,7 +489,7 @@ def _read_coco_frames(ctx: ParseContext, data: dict[str, Any]) -> None:
         if entry is None:
             continue
         rec, width, height = entry
-        label = _annotation(ctx, ann, cats, width, height, rec.name)
+        label = parse_annotation(ctx, ann, cats, width, height, rec.name)
         if label is not None:
             track = _int(ann.get("track_id", ann.get("instance_id")))
             ctx.add_label(rec, replace(label, track=track))

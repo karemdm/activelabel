@@ -16,16 +16,16 @@ from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.pixel_stats import pixel_stats, pixel_warnings, slots_of
-from activelabel.datasets.placement import _flatten, _missing_pairs, assign
-from activelabel.datasets.plan import Plan, _part_stats, _slot_warnings, regression_strata, usable_labels
+from activelabel.datasets.placement import assign, flatten_groups, missing_pairs
+from activelabel.datasets.plan import Plan, part_stats, regression_strata, slot_warnings, usable_labels
 from activelabel.datasets.target_stats import target_stats, target_warnings
 from activelabel.datasets.video_gaps import (
-    _chunks,
-    _gap_ids,
-    _pieces,
-    _seconds,
-    _video_gaps,
-    _video_meta,
+    chunks,
+    find_video_gaps,
+    gap_ids,
+    seconds_in_video,
+    segments_per_video,
+    video_meta,
     video_report,
 )
 from activelabel.images.curation_record import curation_path, load_duplicate_of
@@ -62,7 +62,7 @@ def _quality(attempt: _Attempt, classes_of: dict[str, set[str]], total: int) -> 
     Returns:
         ``(some requested part is too small, missing (part, class) pairs)``.
     """
-    return _too_few(attempt.slots, total), _missing_pairs(attempt.slots, classes_of)
+    return _too_few(attempt.slots, total), missing_pairs(attempt.slots, classes_of)
 
 
 @dataclass
@@ -124,8 +124,10 @@ class _Splitter:
         position, frames_of = self.position, self.frames_of
         segment_of: dict[str, tuple[str, int]] = {}
         for video in sorted(split_ids):
-            pieces = _pieces(len({c for i in frames_of[video] for c in self.classes_of[i]}), self.smallest())
-            for number, (a, b) in enumerate(_chunks(len(frames_of[video]), pieces)):
+            pieces = segments_per_video(
+                len({c for i in frames_of[video] for c in self.classes_of[i]}), self.smallest()
+            )
+            for number, (a, b) in enumerate(chunks(len(frames_of[video]), pieces)):
                 for i in frames_of[video][a:b]:
                     segment_of[i] = (video, number)
         groups = build_groups(
@@ -161,7 +163,7 @@ class _Splitter:
                         rest="pool",
                     )["pool"]
                 )
-            parts = {p: _flatten(placed.get(p, []), position) for p in PARTS}
+            parts = {p: flatten_groups(placed.get(p, []), position) for p in PARTS}
             slots = [({"part": p}, parts[p], options.split[p] / 100) for p in PARTS]
         else:
             pool = free
@@ -185,8 +187,8 @@ class _Splitter:
             by_fold = assign(
                 pool, {str(n): 1 / options.kfold for n in range(options.kfold)}, rng, pinned=into
             )
-            folds = [_flatten(by_fold[str(n)], position) for n in range(options.kfold)]
-            parts = {"test": _flatten(test_groups, position)}
+            folds = [flatten_groups(by_fold[str(n)], position) for n in range(options.kfold)]
+            parts = {"test": flatten_groups(test_groups, position)}
             slots = [({"part": "test"}, parts["test"], test_share)]
             slots += [({"part": "fold", "fold": n}, folds[n], k_share) for n in range(options.kfold)]
         largest = max(groups, key=lambda g: len(g.images))
@@ -248,7 +250,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         options.group_by, manifest, candidates, options.folder_level, options.group_csv
     )
     bonds += named
-    names, fps = _video_meta(project_dir, tasks)
+    names, fps = video_meta(project_dir, tasks)
     frames_of = _frames_by_video(candidates, manifest, position)
     test_share = options.split["test"] / 100
     shares = {p: options.split[p] / 100 for p in PARTS if options.split[p] > 0}
@@ -570,9 +572,9 @@ def _stats(
         or ``pixels`` (segmentation).
     """
     if folds is None:
-        stats: dict[str, Any] = {p: _part_stats(parts[p], labels) for p in PARTS}
+        stats: dict[str, Any] = {p: part_stats(parts[p], labels) for p in PARTS}
     else:
-        stats = {"test": _part_stats(parts["test"], labels), "folds": [_part_stats(f, labels) for f in folds]}
+        stats = {"test": part_stats(parts["test"], labels), "folds": [part_stats(f, labels) for f in folds]}
     if project.task is Task.REGRESSION:  # the values of the targets, part by part (#961)
         stats["targets"] = target_stats(slots_of(parts, folds), labels, project.classes)
         warnings += target_warnings(stats["targets"])
@@ -606,11 +608,11 @@ def _gap(
         ``{video: frame ids left out}`` and the gaps of each cut video.
     """
     cut_frames = {v: frames_of[v] for v in final.split}
-    times = {i: _seconds(manifest[i], fps) for ids in cut_frames.values() for i in ids}
-    gaps = _video_gaps(cut_frames, times, duplicate_of, gap_seconds)
+    times = {i: seconds_in_video(manifest[i], fps) for ids in cut_frames.values() for i in ids}
+    gaps = find_video_gaps(cut_frames, times, duplicate_of, gap_seconds)
     gap: dict[str, set[str]] = {}
     for kept, losing in _guards(final):
-        for video, near in _gap_ids(cut_frames, times, kept, losing, gaps).items():
+        for video, near in gap_ids(cut_frames, times, kept, losing, gaps).items():
             gap.setdefault(video, set()).update(near)
     return gap, gaps
 
@@ -640,7 +642,7 @@ def _part_warnings(
     parts_wanted = sum(share > 0 for _, _, share in slots)
     warnings: list[dict[str, Any]] = []
     for key, ids, share in slots:
-        warnings += _slot_warnings(
+        warnings += slot_warnings(
             key,
             ids,
             share,

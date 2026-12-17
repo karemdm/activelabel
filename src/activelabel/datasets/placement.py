@@ -313,7 +313,7 @@ def assign(
     return placement.out
 
 
-def _flatten(groups: list[Group], position: dict[str, int]) -> list[str]:
+def flatten_groups(groups: list[Group], position: dict[str, int]) -> list[str]:
     """Image ids of some groups, in candidate order.
 
     Args:
@@ -326,7 +326,7 @@ def _flatten(groups: list[Group], position: dict[str, int]) -> list[str]:
     return sorted((i for g in groups for i in g.images), key=position.__getitem__)
 
 
-def _missing_pairs(
+def missing_pairs(
     slots: list[tuple[dict[str, Any], list[str], float]], classes_of: dict[str, set[str]]
 ) -> int:
     """How many (part, class) pairs are empty: a part with a share above 0 that lacks a class of the split.

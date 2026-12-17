@@ -60,7 +60,7 @@ def _text(node: ET.Element, tag: str) -> str:
     return (child.text or "").strip() if child is not None and child.text else ""
 
 
-def _f(value: str | None, default: float = 0.0) -> float:
+def to_number(value: str | None, default: float = 0.0) -> float:
     """Convert a text to a number.
 
     Args:
@@ -123,8 +123,8 @@ def parse_voc(ctx: ParseContext, files: list[Path]) -> None:
         width, height = _size(
             ctx,
             rec,
-            _f(_text(size, "width")) if size is not None else 0,
-            _f(_text(size, "height")) if size is not None else 0,
+            to_number(_text(size, "width")) if size is not None else 0,
+            to_number(_text(size, "height")) if size is not None else 0,
             rec.name,
         )
         for obj in root.findall("object"):
@@ -132,7 +132,7 @@ def parse_voc(ctx: ParseContext, files: list[Path]) -> None:
             if not name or bnd is None:
                 ctx.problem("unsupported_annotation", f"{rec.name}: object without name or box")
                 continue
-            x0, y0, x1, y1 = (_f(_text(bnd, k)) for k in ("xmin", "ymin", "xmax", "ymax"))
+            x0, y0, x1, y1 = (to_number(_text(bnd, k)) for k in ("xmin", "ymin", "xmax", "ymax"))
             box = ctx.box(x0, y0, x1 - x0, y1 - y0, width, height, rec.name)
             if box is not None:
                 ctx.add_label(rec, Label(name, bbox=box))
@@ -152,7 +152,7 @@ def _points(text: str) -> list[tuple[float, float]]:
     for pair in text.split(";"):
         if pair.strip():
             a, _, b = pair.partition(",")
-            pts.append((_f(a), _f(b)))
+            pts.append((to_number(a), to_number(b)))
     return pts
 
 
@@ -186,9 +186,11 @@ def parse_cvat(ctx: ParseContext, files: list[Path]) -> None:
             rec = ctx.match(name)
             if rec is None or not ctx.claim(rec, name):
                 continue
-            width, height = _size(ctx, rec, _f(image.get("width")), _f(image.get("height")), name)
+            width, height = _size(
+                ctx, rec, to_number(image.get("width")), to_number(image.get("height")), name
+            )
             for shape in image:
-                parsed = _shape(ctx, shape, width, height, name)
+                parsed = parse_shape(ctx, shape, width, height, name)
                 if parsed is not None:
                     parsed.attributes = _values(shape)
                     ctx.add_label(rec, parsed)
@@ -232,7 +234,9 @@ def _values(shape: ET.Element) -> dict[str, str | float | bool] | None:
     return found or None
 
 
-def _shape(ctx: ParseContext, shape: ET.Element, width: float, height: float, where: str) -> Label | None:
+def parse_shape(
+    ctx: ParseContext, shape: ET.Element, width: float, height: float, where: str
+) -> Label | None:
     """Label for one CVAT shape, or None when it cannot be used.
 
     Args:
@@ -256,9 +260,9 @@ def _shape(ctx: ParseContext, shape: ET.Element, width: float, height: float, wh
     if kind == "tag":
         return Label(name)
     if kind == "box":
-        x0, y0, x1, y1 = (_f(shape.get(k)) for k in ("xtl", "ytl", "xbr", "ybr"))
+        x0, y0, x1, y1 = (to_number(shape.get(k)) for k in ("xtl", "ytl", "xbr", "ybr"))
         # CVAT keeps the corners before the turn; a rotated box is read as the box that encloses it
-        x0, y0, x1, y1 = enclosing_box([x0, y0, x1, y1], _f(shape.get("rotation")))
+        x0, y0, x1, y1 = enclosing_box([x0, y0, x1, y1], to_number(shape.get("rotation")))
         box = ctx.box(x0, y0, x1 - x0, y1 - y0, width, height, where)
         return Label(name, bbox=box) if box else None
     if kind == "polygon":

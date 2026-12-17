@@ -134,7 +134,7 @@ class Plan:
         }
 
 
-def _part_stats(ids: list[str], labels: dict[str, list[Label]]) -> dict[str, Any]:
+def part_stats(ids: list[str], labels: dict[str, list[Label]]) -> dict[str, Any]:
     """Counts of one part: images, images without labels and objects per class.
 
     Args:
@@ -153,7 +153,7 @@ def _part_stats(ids: list[str], labels: dict[str, list[Label]]) -> dict[str, Any
     return {"images": len(ids), "background": background, "objects": dict(sorted(objects.items()))}
 
 
-def _slot_warnings(
+def slot_warnings(
     key: dict[str, Any],
     ids: list[str],
     fraction: float,
