@@ -233,3 +233,53 @@ test('#1053: the card of a regression project counts targets, not classes', () =
   assert.ok(!labels('regression').includes('Classes'));
   assert.ok(labels('detection').includes('Classes'));
 });
+
+/** Opens the page with a fetch that counts the calls by path, lets the reads settle and returns the root and the counts. */
+async function renderCounting(projects) {
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calls.push(String(url).split('?')[0]);
+    const body = url === '/api/projects' ? projects : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const page = document.getElementById('projects-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'projects-root';
+  document.body.appendChild(root);
+  try {
+    await initProjects();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } finally {
+    globalThis.fetch = real;
+  }
+  return { root, calls, reads: () => calls.filter((c) => c !== '/api/projects'), done: () => { root.remove(); if (page) page.id = 'projects-root'; } };
+}
+
+test('#1600: List reads 3 things per project; Blocks adds the cover only; going back and forth reads nothing again', async () => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  const list = await renderCounting(SAMPLE);
+  assert.equal(list.reads().length, 9);
+  assert.ok(list.reads().every((c) => !c.endsWith('/images')));
+  assert.equal(new Set(list.reads()).size, 9);
+  window.localStorage.setItem(VIEW_KEY, 'grid');
+  const blocks = await renderCounting(SAMPLE);
+  assert.equal(blocks.reads().length, 12);   // 3 reads + the cover, once per card, not twice
+  assert.equal(blocks.reads().filter((c) => c.endsWith('/images')).length, 3);
+  const before = blocks.calls.length;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('no new read expected'); };
+  try {
+    blocks.root.querySelector('.pl-view [data-view="list"]').click();
+    blocks.root.querySelector('.pl-view [data-view="grid"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(blocks.calls.length, before);
+  list.done();
+  blocks.done();
+  window.localStorage.clear();
+});
