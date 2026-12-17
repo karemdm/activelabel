@@ -35,6 +35,27 @@ JOB_TYPES = {
 EventType = Literal["training", "version", "import", "map", "preannotate", "sync", "export", "other"]
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
+StatusFilter = Literal["all", "failed", "done", "stopped"]
+
+
+def _passes_status(event: dict[str, Any], status: str) -> bool:
+    """Whether an event matches the status filter.
+
+    Args:
+        event: An event of the history.
+        status: ``all``, ``failed`` (failures only), ``done`` (finished work, data versions apart) or
+            ``stopped`` (failed or cancelled).
+
+    Returns:
+        True when the event is kept.
+    """
+    if status == "failed":
+        return event["status"] == FAILED
+    if status == "done":
+        return event["status"] == DONE and event["type"] != "version"
+    if status == "stopped":
+        return event["status"] in (FAILED, "cancelled")
+    return True
 
 
 def _seconds_between(start: str, end: str) -> float | None:
@@ -187,7 +208,7 @@ def activity_history(
     project: int | None = None,
     event_type: Annotated[EventType | None, Query(alias="type")] = None,
     period: Literal["today", "7d", "30d", "all"] = "all",
-    status: Literal["all", "failed"] = "all",
+    status: StatusFilter = "all",
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     state: AppState = STATE,
@@ -198,7 +219,8 @@ def activity_history(
         project: Only the events of this project.
         event_type: Only this type of event (query name ``type``).
         period: ``today`` (last 24 hours), ``7d``, ``30d`` or ``all``.
-        status: ``failed`` keeps only the failures.
+        status: ``failed`` keeps only the failures, ``done`` the finished work except data versions,
+            ``stopped`` the failed and cancelled ones.
         limit: Events per page.
         offset: Events to skip.
         state: The shared state of the application.
@@ -218,7 +240,7 @@ def activity_history(
         for e in events
         if (project is None or e["project_id"] == project)
         and (event_type is None or e["type"] == event_type)
-        and (status == "all" or e["status"] == FAILED)
+        and _passes_status(e, status)
         and e["when"] >= since
     ]
     kept.sort(key=lambda e: (e["when"], e["id"]), reverse=True)

@@ -1,37 +1,104 @@
 // @ts-check
-/* The Activity page (#1387), /activity: the tabs "Running" (with how many jobs run or wait) and "History". The
- * tab is kept in the address (#running, #history) so a link opens it; without one the page opens on Running when
- * a job runs or waits and on History otherwise (#1582). Both panels stay on the page, so the count of the first
- * tab keeps following the queue while the second is open. */
+/* The Activity page (#1590), /activity: one list of the jobs of every project, newest first, with the chips All,
+ * Running (and how many run or wait), Done, Failed or cancelled and Versions, and the Project select. The jobs that
+ * run or wait come from GET /api/queue every 3 s; the finished ones from GET /api/activity/history, 50 at a time
+ * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
+ * link keep them; the old #running and #history addresses open the chips that took their place. */
+import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
-import { historyPanel } from './activity_history.js';
-import { runningPanel } from './activity_running.js';
+import { poll } from '../shell/poll.js';
+import { emptyState, errorState } from '../shell/widgets.js';
+import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
+import { fromEvent, fromQueue, jobRow } from './activity_rows.js';
+import { cancelJob, menuItems, moveJob, readQueue } from './activity_running.js';
 
-const TABS = ['running', 'history'];
+/** What the rows of the menu do; each one reads the queue again afterwards. */
+const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
 
-/**
- * The tab the page opens on.
- * @param {string} hash The address hash (`#running`, `#history` or anything else).
- * @param {number} active How many jobs run or wait.
- * @returns {string} The tab of the hash when it names one, else Running with jobs and History without.
- */
-export function firstTab(hash, active) {
-  const named = hash.replace('#', '');
-  if (TABS.includes(named)) return named;
-  return active > 0 ? 'running' : 'history';
+/** The lines of the queue the filters keep. */
+const queueLines = (s) => (s.filters.project ? s.queue.filter((r) => String(r.project_id) === s.filters.project) : s.queue).map(fromQueue);
+
+/** The chips: the chosen one is pressed and Running carries how many jobs run or wait. */
+function drawChips(s) {
+  const count = s.queue.length;
+  [...s.chips.children].forEach((chip) => {
+    const key = /** @type {HTMLElement} */ (chip).dataset.status || '';
+    chip.setAttribute('aria-pressed', String(key === s.filters.status));
+    chip.textContent = key === 'running' && count ? `${t('activity.chip_running')} (${num(count)})` : t(`activity.chip_${key}`);
+  });
 }
 
-/** Marks one tab as the current one and shows its panel only. */
-function select(tabs, panels, name) {
-  TABS.forEach((key) => {
-    const on = key === name;
-    tabs[key].setAttribute('aria-selected', String(on));
-    tabs[key].tabIndex = on ? 0 : -1;
-    tabs[key].classList.toggle('active', on);
-    panels[key].hidden = !on;
-  });
-  history.replaceState(null, '', `#${name}`);
+/** The list for the chosen chip: the live jobs first (All, Running), then the finished events. */
+function drawList(s) {
+  const { status } = s.filters;
+  const live = status === 'all' || status === 'running' ? queueLines(s) : [];
+  const done = status === 'running' ? [] : s.events;
+  const pending = (status === 'running' && !s.queueSeen) || (status !== 'running' && s.loading && !s.events.length);
+  if ((status === 'running' && s.queueFailed) || (status !== 'running' && s.failed)) {
+    fill(s.body, errorState({ text: t('activity.failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => { loadEvents(s, false); s.poller.start(); } }, t('activity.retry'))));
+    return;
+  }
+  if (pending) { fill(s.body, el('p', { class: 'muted act-note' }, t('common.loading'))); return; }
+  if (!live.length && !done.length) { fill(s.body, emptyState('check', { text: t(`activity.empty_${status}`), compact: true })); return; }
+  const rows = live.map((line) => jobRow(line, () => menuItems(line, act, queueLines(s))));
+  rows.push(...done.map((e) => { const line = fromEvent(e); return jobRow(line, () => menuItems(line, act, [])); }));
+  const more = status !== 'running' && s.events.length < s.total
+    ? el('div', { class: 'act-more-row' }, el('button', { type: 'button', class: 'btn', 'data-act': 'more', disabled: s.loading, onclick: () => loadEvents(s, true) }, t('activity.load_more')))
+    : null;
+  fill(s.body, el('ul', { class: 'plain act-list' }, ...rows), more);
+}
+
+/** Reads a page of finished events (the first one again unless `more`). */
+async function loadEvents(s, more) {
+  if (s.filters.status === 'running') return;
+  const asked = filtersHref(s.filters);
+  s.loading = true;
+  s.failed = false;
+  if (!more) { s.events = []; s.total = 0; }
+  drawList(s);
+  try {
+    const page = await api('GET', historyPath(s.filters, s.events.length));
+    if (asked !== filtersHref(s.filters)) return;   // the person chose something else meanwhile
+    s.events = more ? [...s.events, ...page.items] : page.items;
+    s.total = page.total;
+  } catch { s.failed = true; }
+  s.loading = false;
+  drawList(s);
+}
+
+/** One read of the queue: the count of the chip and the live rows; a job that left it adds to the finished ones.
+ *  The list is not drawn again while a row menu is open or when nothing changed, so a menu never vanishes. */
+async function readLive(s) {
+  const ids = (rows) => rows.map((r) => r.id).join();
+  const before = { ids: ids(s.queue), sig: s.sig };
+  try {
+    s.queue = await readQueue();
+    s.queueFailed = false;
+  } catch { s.queueFailed = true; }
+  s.sig = JSON.stringify(s.queue.map((r) => [r.id, r.status, r.position, r.done, r.total])) + s.queueFailed;
+  const first = !s.queueSeen;
+  s.queueSeen = true;
+  drawChips(s);
+  if (s.body.querySelector('[aria-expanded="true"]') || (!first && s.sig === before.sig)) return;
+  if (!first && s.filters.status !== 'running' && ids(s.queue) !== before.ids) await loadEvents(s, false);
+  else drawList(s);
+}
+
+/** Changes a filter, keeps it in the address (no new history entry) and shows the new list. */
+function choose(s, change) {
+  s.filters = { ...s.filters, ...change };
+  history.replaceState(null, '', filtersHref(s.filters));
+  s.select.value = s.filters.project;
+  drawChips(s);
+  loadEvents(s, false);
+  drawList(s);
+}
+
+/** The Project select: all projects, then each by name. */
+function fillProjects(s) {
+  fill(s.select, el('option', { value: '' }, t('activity.f_project_all')), ...s.projects.map((p) => el('option', { value: String(p.id) }, p.name)));
+  s.select.value = s.filters.project;
 }
 
 /**
@@ -41,32 +108,21 @@ function select(tabs, panels, name) {
 export function initActivity() {
   const root = document.getElementById('activity-root');
   if (!root) return;
-  const label = (key, count) => (key === 'running' ? `${t('activity.tab_running')}${count == null ? '' : ` (${num(count)})`}` : t('activity.tab_history'));
-  const tabs = Object.fromEntries(TABS.map((key) => [key, el('button', { type: 'button', class: 'tab', role: 'tab', id: `act-tab-${key}`, 'aria-controls': `act-panel-${key}` }, label(key, null))]));
-  const explicit = TABS.includes(location.hash.replace('#', ''));
-  let chosen = explicit;
-  const running = runningPanel((rows) => {
-    tabs.running.textContent = label('running', rows.length);
-    if (!chosen) { chosen = true; open(firstTab('', rows.length)); }
-  }, () => open('history'));
-  const panels = { running, history: el('div', { id: 'act-panel-history', role: 'tabpanel', 'aria-labelledby': 'act-tab-history' }) };
-  running.id = 'act-panel-running';
-  running.setAttribute('role', 'tabpanel');
-  running.setAttribute('aria-labelledby', 'act-tab-running');
-  let loaded = false;
-  const open = (key) => {
-    if (key === 'history' && !loaded) { loaded = true; panels.history.append(historyPanel()); }
-    select(tabs, panels, key);
-  };
-  Object.entries(tabs).forEach(([key, tab]) => { tab.onclick = () => open(key); });
-  const list = el('div', { class: 'tabs act-tabs', role: 'tablist', 'aria-label': t('activity.tabs') }, tabs.running, tabs.history);
-  list.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = TABS[(TABS.indexOf(document.activeElement === tabs.history ? 'history' : 'running') + 1) % TABS.length];
-    open(next);
-    tabs[next].focus();
-  });
-  fill(root, list, running, panels.history);
-  if (explicit) open(firstTab(location.hash, 0));
-  else TABS.forEach((key) => { panels[key].hidden = true; });
+  const filters = readFilters(location.search, location.hash);
+  history.replaceState(null, '', filtersHref(filters));
+  const s = { filters, projects: [], queue: [], events: [], total: 0, loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', poller: /** @type {any} */ (null),
+    chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
+    select: el('select', { id: 'act-project', 'data-filter': 'project' }),
+    body: el('div', { class: 'act-panel', 'aria-live': 'polite' }) };
+  s.chips.append(...STATUSES.map((key) => el('button', { type: 'button', class: 'act-chip', 'data-status': key, onclick: () => choose(s, { status: key }) })));
+  s.select.onchange = () => choose(s, { project: s.select.value });
+  fill(root, el('div', { class: 'act-bar' }, s.chips, el('label', { class: 'act-filter', for: 'act-project' }, el('span', { class: 'muted' }, t('activity.f_project')), s.select)), s.body);
+  fillProjects(s);
+  drawChips(s);
+  s.poller = poll(() => readLive(s), { every: 3000, tries: Infinity, node: s.body });
+  act.move = async (row, to) => { await moveJob(row, to); s.poller.start(); };
+  act.cancel = async (row) => { await cancelJob(row); s.poller.start(); };
+  api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {});
+  loadEvents(s, false);
+  s.poller.start();
 }

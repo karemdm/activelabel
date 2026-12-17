@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { durationText, fromEvent, fromQueue, jobRow } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
+
+setMessages({
+  'job.kind.training': 'Training', 'activity.type_map': 'Map', 'activity.status_failed': 'Failed', 'activity.status_done': 'Done',
+  'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'activity.actions': 'Actions for {what}',
+}, 'en');
+const none = () => [];
+
+test('a running job shows its name as a link, the project, the status and the progress', () => {
+  const line = fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats', started: '2026-12-01T10:00:00Z' });
+  const row = jobRow(line, none);
+  assert.equal(row.querySelector('a.act-name').textContent, 'Training');
+  assert.equal(row.querySelector('a.act-name').getAttribute('href'), '/projects/3#training');
+  assert.equal(row.querySelector('.act-project').textContent, 'Cats');
+  assert.match(row.querySelector('.act-state').textContent, /Running.*25%/);
+  assert.ok(row.querySelector('.act-when').textContent.length > 0);
+});
+
+test('a waiting job says its place; a failed event never shows its raw kind and keeps the error as a title', () => {
+  const waiting = jobRow(fromQueue({ id: 'w', kind: 'training', status: 'queued', position: 2, done: 0, total: 0, project_id: 3, project_name: 'Cats' }), none);
+  assert.match(waiting.querySelector('.act-state').textContent, /Waiting · #2/);
+  const failed = jobRow(fromEvent({ id: 'j', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, error: 'boom' }), none);
+  assert.equal(failed.querySelector('.act-name').textContent, 'Map');
+  assert.equal(failed.querySelector('a.act-name'), null);
+  assert.ok(!failed.textContent.includes('curation_map'));
+  assert.equal(failed.querySelector('.act-state [title]').getAttribute('title'), 'boom');
+  assert.equal(failed.querySelector('.act-state .act-status.st-failed').textContent, 'Failed');
+});
+
+test('the duration is a clock, or a dash when unknown', () => {
+  assert.equal(durationText({ duration: 125 }), '2:05');
+  assert.equal(durationText({ duration: null }), '—');
+});

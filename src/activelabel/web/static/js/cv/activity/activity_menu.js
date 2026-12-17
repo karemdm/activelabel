@@ -57,14 +57,14 @@ export function recentRow(event) {
 const section = (title, rows) => el('section', { class: 'act-menu-section' }, el('h3', null, title), el('ul', null, ...rows));
 
 /**
- * Where "See all activity" leads: the tab the Activity page itself opens on.
+ * Where "See all activity" leads: the Running chip of the Activity page when jobs run or wait, else the whole list.
  * @param {object[]} rows The running and waiting jobs.
- * @param {boolean} failed Whether the queue could not be read (the page decides then).
+ * @param {boolean} failed Whether the queue could not be read (the whole list then).
  * @returns {string} The address.
  */
 export function seeAllHref(rows, failed) {
   if (failed) return '/activity';
-  return rows.length ? '/activity#running' : '/activity#history';
+  return rows.length ? '/activity?status=running' : '/activity';
 }
 
 /**

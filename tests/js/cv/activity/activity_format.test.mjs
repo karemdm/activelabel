@@ -42,3 +42,19 @@ test('the status is a dot and a word', () => {
   assert.equal(mark.className, 'act-status st-failed');
   assert.equal(mark.textContent, 'Failed');
 });
+
+test('a job is named in the language of the interface, never by its internal kind', () => {
+  setMessages({ 'job.kind.training': 'Training', 'job.kind.sync_plan_generic': 'Comparing with the remote project', 'activity.type_other': 'Other', 'activity.type_map': 'Map' }, 'en');
+  assert.equal(format.jobName('training'), 'Training');
+  assert.equal(format.jobName('sync_plan', 'sync'), 'Comparing with the remote project');
+  assert.equal(format.jobName('curation_map', 'map'), 'Map');
+  assert.equal(format.jobName('something_new'), 'Other');
+});
+
+test('a job leads to the tab of its project that shows its work, unless it has none or the project is gone', () => {
+  assert.equal(format.kindHref('training', { project_id: 3, project_name: 'Cats' }), '/projects/3#training');
+  assert.equal(format.kindHref('analyze', { project_id: 3, project_name: 'Cats' }), '/projects/3#explore/map');
+  assert.equal(format.kindHref('fiftyone', { project_id: 3, project_name: 'Cats' }), '');
+  assert.equal(format.kindHref('training', { project_id: 3, project_deleted: true }), '');
+  assert.equal(format.kindHref('import_project', { project_id: 0 }), '');
+});
