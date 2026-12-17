@@ -49,238 +49,272 @@ export function choiceText(entry) {
   return parts.join(' · ');
 }
 
+/**
+ * The state of the Next images block.
+ * @typedef {object} NextImagesState
+ * @property {{ctx: object, projectId: number, jobStarted: (job: object) => Promise<void>}} page The project page.
+ * @property {{openImages: (ids: string[], text: string) => void, preannotate: () => void,
+ *   computeMap: (button: HTMLButtonElement) => void, showOnMap?: (ids: string[]) => void}} ways What the block opens.
+ * @property {*} ctx The context of the project page (`project`, `openWhenDone`, ...).
+ * @property {number} projectId The project.
+ * @property {(job: object) => Promise<void>} jobStarted Follows a job the block started.
+ * @property {HTMLElement} node The block.
+ * @property {HTMLElement} live The polite live region that says what a round found.
+ * @property {*} data The last answer of the server (runs, rounds, pool, ...); null before the first read.
+ * @property {*} result The images of the last suggestion; null when there is none to show.
+ * @property {boolean} busy Whether a suggestion is being computed.
+ * @property {{run: number|null, strategy: string, diversity: string, count: string, emptyShare: number,
+ *   touched?: boolean, diversityTouched?: boolean}} form The choices of the form.
+ * @property {*} roundSort How the table of rounds is sorted; null for the default.
+ */
+
 /** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate(), computeMap(button)}. Returns {node, load}. */
 export function nextImagesBlock(page, ways) {
-  const fm = { page, ways, roundSort: null };
-  fm.suggestFn = () => suggest(fm);
-  fm.openInImagesFn = () => openInImages(fm);
-  fm.sendToFiftyoneFn = () => sendToFiftyone(fm);
-  fm.annotateInAppFn = () => annotateInApp(fm);
-  fm.reviewFn = () => review(fm);
-  fm.loadFn = () => load(fm);
-
-  nextImagesBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn };
+  /** @type {NextImagesState} */
+  const block = {
+    page, ways, roundSort: null,
+    ctx: page.ctx,
+    projectId: page.projectId,
+    jobStarted: page.jobStarted,
+    node: el('div', { class: 'al' }),
+    live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
+    data: null,
+    result: null,
+    busy: false,
+    form: { run: null, strategy: '', diversity: 'none', count: '', emptyShare: 0 },
+  };
+  draw(block);
+  return { node: block.node, load: () => load(block) };
 }
 
-function nextImagesBlockStage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.projectId = fm.page.projectId;
-  fm.jobStarted = fm.page.jobStarted;
-  fm.node = el('div', { class: 'al' });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.data = null;
-  fm.result = null;
-  fm.busy = false;
-  fm.form = { run: null, strategy: '', diversity: 'none', count: '', emptyShare: 0 };
-  draw(fm);
+/** @param {NextImagesState} block */
+function runOf(block) {
+  return (block.data.runs || []).find((r) => r.number === block.form.run) || null;
 }
-
-function runOf(fm) {
-  return (fm.data.runs || []).find((r) => r.number === fm.form.run) || null;
+/** @param {NextImagesState} block */
+function hasObjects(block) {
+  return OBJECT_KINDS.includes((runOf(block) || {}).kind);
 }
-function hasObjects(fm) {
-  return OBJECT_KINDS.includes((runOf(fm) || {}).kind);
+/** @param {NextImagesState} block */
+function canFiftyone(block) {
+  return !fiftyoneMissing() && !!block.ctx.project && !['keypoints', 'regression'].includes(block.ctx.project.task);
 }
-function canFiftyone(fm) {
-  return !fiftyoneMissing() && !!fm.ctx.project && !['keypoints', 'regression'].includes(fm.ctx.project.task);
-}
-async function load(fm) {
+/** @param {NextImagesState} block */
+async function load(block) {
   try {
-    fm.data = await api('GET', `/projects/${fm.projectId}/active-learning`);
+    block.data = await api('GET', `/projects/${block.projectId}/active-learning`);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return;
   }
-  if (fm.form.run != null && !runOf(fm)) fm.form.run = null;
-  if (fm.form.run == null && fm.data.runs.length && !fm.form.touched) fm.form.run = fm.data.runs[0].number;
-  const run = runOf(fm);
-  if (run && !run.strategies.includes(fm.form.strategy)) fm.form.strategy = run.strategies[0] || '';
-  fm.form.diversity = pickDiversity(fm);
-  if (!fm.form.count) fm.form.count = String(fm.data.default_count);
-  draw(fm);
+  if (block.form.run != null && !runOf(block)) block.form.run = null;
+  if (block.form.run == null && block.data.runs.length && !block.form.touched) block.form.run = block.data.runs[0].number;
+  const run = runOf(block);
+  if (run && !run.strategies.includes(block.form.strategy)) block.form.strategy = run.strategies[0] || '';
+  block.form.diversity = pickDiversity(block);
+  if (!block.form.count) block.form.count = String(block.data.default_count);
+  draw(block);
 }
 /** Whether a diversity method can be used with the similarity map the project has: `typical` needs its clusters,
- *  the others its embeddings, and `none` a run to rank by. */
-function usable(fm, method) {
-  if (method === 'none') return fm.form.run != null;
-  return method === 'typical' ? !!fm.data.clusters : !!fm.data.embeddings;
+ *  the others its embeddings, and `none` a run to rank by.
+ *  @param {NextImagesState} block */
+function usable(block, method) {
+  if (method === 'none') return block.form.run != null;
+  return method === 'typical' ? !!block.data.clusters : !!block.data.embeddings;
 }
 /** The diversity to show: the one chosen if it can be used, else the best the map allows (typical per cluster, then
- *  k-center, then none). */
-function pickDiversity(fm) {
-  if (fm.form.diversityTouched && usable(fm, fm.form.diversity)) return fm.form.diversity;
-  return ['typical', 'kcenter'].find((m) => usable(fm, m)) || 'none';
+ *  k-center, then none).
+ *  @param {NextImagesState} block */
+function pickDiversity(block) {
+  if (block.form.diversityTouched && usable(block, block.form.diversity)) return block.form.diversity;
+  return ['typical', 'kcenter'].find((m) => usable(block, m)) || 'none';
 }
-/** The help under the diversity: of the method chosen, and why `typical` or the whole group is off, with the link to the map. */
-function diversityHint(fm) {
-  const reason = !fm.data.embeddings ? t('al.needs_map') : !fm.data.clusters ? t('al.needs_clusters') : '';
-  return el('span', null, fm.data.embeddings ? tr(`al.method_help.${fm.form.diversity}`, '') : '', reason ? ` ${reason} ` : '',
+/** The help under the diversity: of the method chosen, and why `typical` or the whole group is off, with the link to the map.
+ *  @param {NextImagesState} block */
+function diversityHint(block) {
+  const reason = !block.data.embeddings ? t('al.needs_map') : !block.data.clusters ? t('al.needs_clusters') : '';
+  return el('span', null, block.data.embeddings ? tr(`al.method_help.${block.form.diversity}`, '') : '', reason ? ` ${reason} ` : '',
     reason ? el('a', { href: '#explore/map', id: 'al-go-map' }, t('al.go_map')) : null);
 }
-/** What keeps the suggestion from running, or null. */
-function blocker(fm) {
-  if (!fm.data.pool) return t('al.all_done');
-  if (fm.form.run == null && !fm.data.embeddings) return t('al.needs_something');
-  if (fm.form.run == null && fm.form.diversity === 'none') return t('al.needs_diversity');
-  if (parseCount(fm.form.count, fm.data.max_count) == null) return t('al.count_invalid', { most: num(fm.data.max_count) });
+/** What keeps the suggestion from running, or null.
+ *  @param {NextImagesState} block */
+function blocker(block) {
+  if (!block.data.pool) return t('al.all_done');
+  if (block.form.run == null && !block.data.embeddings) return t('al.needs_something');
+  if (block.form.run == null && block.form.diversity === 'none') return t('al.needs_diversity');
+  if (parseCount(block.form.count, block.data.max_count) == null) return t('al.count_invalid', { most: num(block.data.max_count) });
   return null;
 }
-async function suggest(fm) {
-  fm.busy = true;
-  draw(fm);
+/** @param {NextImagesState} block */
+async function suggest(block) {
+  block.busy = true;
+  draw(block);
   try {
-    const share = hasObjects(fm) ? { empty_share: fm.form.emptyShare } : {};
-    fm.result = await api('POST', `/projects/${fm.projectId}/active-learning/suggest`, { json: {
-      run: fm.form.run, strategy: fm.form.strategy, diversity: fm.form.diversity, count: parseCount(fm.form.count, fm.data.max_count), ...share,
+    const share = hasObjects(block) ? { empty_share: block.form.emptyShare } : {};
+    block.result = await api('POST', `/projects/${block.projectId}/active-learning/suggest`, { json: {
+      run: block.form.run, strategy: block.form.strategy, diversity: block.form.diversity, count: parseCount(block.form.count, block.data.max_count), ...share,
     } });
-    fm.result.choice = { run: fm.form.run, strategy: fm.result.strategy, diversity: fm.form.diversity, ...(fm.result.empty_share > 0 ? { empty_share: fm.result.empty_share } : {}) };
-    fm.live.textContent = tn('al.result', fm.result.items.length, { pool: num(fm.result.pool) });
+    block.result.choice = { run: block.form.run, strategy: block.result.strategy, diversity: block.form.diversity, ...(block.result.empty_share > 0 ? { empty_share: block.result.empty_share } : {}) };
+    block.live.textContent = tn('al.result', block.result.items.length, { pool: num(block.result.pool) });
   } catch (err) {
-    if (err.code === 'similarity_map_needed') { toast(t('al.needs_clusters_error'), 'error', 8000); load(fm); } else toastError(err);
+    if (err.code === 'similarity_map_needed') { toast(t('al.needs_clusters_error'), 'error', 8000); load(block); } else toastError(err);
   }
-  fm.busy = false;
-  draw(fm);
+  block.busy = false;
+  draw(block);
 }
-/** Keeps the batch as a round (the same batch twice is one round) and gives it back. */
-async function startRound(fm) {
-  const answer = await api('POST', `/projects/${fm.projectId}/active-learning/rounds`, { json: {
-    images: fm.result.items.map((x) => x.id), ...fm.result.choice,
+/** Keeps the batch as a round (the same batch twice is one round) and gives it back.
+ *  @param {NextImagesState} block */
+async function startRound(block) {
+  const answer = await api('POST', `/projects/${block.projectId}/active-learning/rounds`, { json: {
+    images: block.result.items.map((x) => x.id), ...block.result.choice,
   } });
   if (answer.new) toast(t('al.round_started', { n: answer.round.number }), 'success', 4000);
-  load(fm);
+  load(block);
   return answer.round;
 }
-async function openInImages(fm) {
+/** @param {NextImagesState} block */
+async function openInImages(block) {
   try {
-    const round = await startRound(fm);
-    fm.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
+    const round = await startRound(block);
+    block.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
   } catch (err) { toastError(err); }
 }
-async function sendToFiftyone(fm) {
+/** @param {NextImagesState} block */
+async function sendToFiftyone(block) {
   if (sayFiftyoneMissing()) return;
   const tab = reserveTab(t('cur.fo_waiting'));
   try {
-    const round = await startRound(fm);
-    const started = await api('POST', `/projects/${fm.projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: round.images } });
-    if (started && started.id) fm.ctx.openWhenDone.set(started.id, tab); else dropTab(tab);
+    const round = await startRound(block);
+    const started = await api('POST', `/projects/${block.projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: round.images } });
+    if (started && started.id) block.ctx.openWhenDone.set(started.id, tab); else dropTab(tab);
     toast(t('al.fo_started'), 'info', 4000);
-    await fm.jobStarted(started);
+    await block.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** Opens the annotator on the queue of one round (only its images, in the order they were chosen). */
-function annotateAt(fm, number) {
-  window.location.assign(annotatorPath(fm.projectId, { round: number }));
+/** Opens the annotator on the queue of one round (only its images, in the order they were chosen).
+ *  @param {NextImagesState} block */
+function annotateAt(block, number) {
+  window.location.assign(annotatorPath(block.projectId, { round: number }));
 }
-async function annotateInApp(fm) {
+/** @param {NextImagesState} block */
+async function annotateInApp(block) {
   try {
-    annotateAt(fm, (await startRound(fm)).number);
+    annotateAt(block, (await startRound(block)).number);
   } catch (err) { toastError(err); }
 }
-async function openRound(fm, entry) {
+/** @param {NextImagesState} block */
+async function openRound(block, entry) {
   try {
-    const round = await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`);
-    fm.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
+    const round = await api('GET', `/projects/${block.projectId}/active-learning/rounds/${entry.number}`);
+    block.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
   } catch (err) { toastError(err); }
 }
-/** Opens the Explore map with the images of a batch (a suggestion not yet kept, or a round) as the selection. */
-function showOnMap(fm, ids) {
-  fm.ways.showOnMap(ids);
+/** Opens the Explore map with the images of a batch (a suggestion not yet kept, or a round) as the selection.
+ *  @param {NextImagesState} block */
+function showOnMap(block, ids) {
+  block.ways.showOnMap(ids);
 }
-async function openRoundOnMap(fm, entry) {
+/** @param {NextImagesState} block */
+async function openRoundOnMap(block, entry) {
   try {
-    showOnMap(fm, (await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`)).images);
+    showOnMap(block, (await api('GET', `/projects/${block.projectId}/active-learning/rounds/${entry.number}`)).images);
   } catch (err) { toastError(err); }
 }
-async function review(fm) {
+/** @param {NextImagesState} block */
+async function review(block) {
   try {
     /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
-    const items = ((await api('GET', `/projects/${fm.projectId}/active-learning/review`)).items || []).slice(0, fm.data.max_count);
-    if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(fm); return; }
-    fm.ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
+    const items = ((await api('GET', `/projects/${block.projectId}/active-learning/review`)).items || []).slice(0, block.data.max_count);
+    if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(block); return; }
+    block.ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
   } catch (err) { toastError(err); }
 }
 function field(id, label, control, hint) {
   return el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
 }
-/** Whether nothing yet ranks the images: no similarity map and no pre-annotation with confidences. */
-function missingPrerequisite(fm) {
-  return !fm.data.embeddings && !fm.data.runs.length;
+/** Whether nothing yet ranks the images: no similarity map and no pre-annotation with confidences.
+ *  @param {NextImagesState} block */
+function missingPrerequisite(block) {
+  return !block.data.embeddings && !block.data.runs.length;
 }
-/** The single panel shown instead of the form while nothing ranks the images: what is missing and the two ways to fix it. */
-function prerequisiteNode(fm) {
+/** The single panel shown instead of the form while nothing ranks the images: what is missing and the two ways to fix it.
+ *  @param {NextImagesState} block */
+function prerequisiteNode(block) {
   return el('div', { class: 'al-missing', id: 'al-missing' },
     el('p', null, t('al.missing')),
     el('div', { class: 'pre-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => fm.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
-      el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: fm.ways.preannotate }, t('al.preannotate'))));
+      el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
+      el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate'))));
 }
-function formNode(fm) {
-  const run = runOf(fm);
+/** @param {NextImagesState} block */
+function formNode(block) {
+  const run = runOf(block);
   const runSel = el('select', { id: 'al-run', class: 'tr-select', onchange: (e) => {
-    fm.form.touched = true;
-    fm.form.run = e.target.value === '' ? null : Number(e.target.value);
-    const r = runOf(fm);
-    fm.form.strategy = r ? r.strategies[0] || '' : '';
-    fm.result = null;
-    draw(fm);
+    block.form.touched = true;
+    block.form.run = e.target.value === '' ? null : Number(e.target.value);
+    const r = runOf(block);
+    block.form.strategy = r ? r.strategies[0] || '' : '';
+    block.result = null;
+    draw(block);
   } },
-  ...fm.data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === fm.form.run }, runText(r))),
-  el('option', { value: '', selected: fm.form.run == null }, t('al.run_none')));
-  const runHint = !fm.data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', fm.data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
+  ...block.data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === block.form.run }, runText(r))),
+  el('option', { value: '', selected: block.form.run == null }, t('al.run_none')));
+  const runHint = !block.data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', block.data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
   const strategySel = run && run.strategies.length
-    ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { fm.form.strategy = e.target.value; fm.result = null; draw(fm); } },
-      ...run.strategies.map((s) => el('option', { value: s, selected: s === fm.form.strategy }, tr(`al.strategy.${s}`, s))))
+    ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { block.form.strategy = e.target.value; block.result = null; draw(block); } },
+      ...run.strategies.map((s) => el('option', { value: s, selected: s === block.form.strategy }, tr(`al.strategy.${s}`, s))))
     : null;
-  const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { fm.form.diversityTouched = true; fm.form.diversity = e.target.value; fm.result = null; draw(fm); } },
-    ...fm.data.methods.map((m) => el('option', { value: m, selected: m === fm.form.diversity, disabled: !usable(fm, m) }, tr(`al.method.${m}`, m))));
-  const emptySel = hasObjects(fm)
-    ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { fm.form.emptyShare = Number(e.target.value); fm.result = null; draw(fm); } },
-      ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === fm.form.emptyShare },
+  const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { block.form.diversityTouched = true; block.form.diversity = e.target.value; block.result = null; draw(block); } },
+    ...block.data.methods.map((m) => el('option', { value: m, selected: m === block.form.diversity, disabled: !usable(block, m) }, tr(`al.method.${m}`, m))));
+  const emptySel = hasObjects(block)
+    ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { block.form.emptyShare = Number(e.target.value); block.result = null; draw(block); } },
+      ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === block.form.emptyShare },
         s ? t('al.empty_share_pct', { pct: num(Math.round(s * 100)) }) : t('al.empty_share_none'))))
     : null;
-  const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(fm.data.max_count), step: '1', value: fm.form.count,
-    'aria-invalid': parseCount(fm.form.count, fm.data.max_count) == null ? 'true' : null,
-    onchange: (e) => { fm.form.count = e.target.value; draw(fm); } });
-  const stop = blocker(fm);
+  const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(block.data.max_count), step: '1', value: block.form.count,
+    'aria-invalid': parseCount(block.form.count, block.data.max_count) == null ? 'true' : null,
+    onchange: (e) => { block.form.count = e.target.value; draw(block); } });
+  const stop = blocker(block);
   return el('div', null,
     el('div', { class: 'pre-form al-form' },
       field('al-run', t('al.run'), runSel, runHint),
-      strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${fm.form.strategy}`, '')) : null,
-      field('al-diversity', t('al.diversity'), methodSel, diversityHint(fm)),
+      strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${block.form.strategy}`, '')) : null,
+      field('al-diversity', t('al.diversity'), methodSel, diversityHint(block)),
       emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
       field('al-count', t('al.count'), countInput, null)),
-    !fm.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: fm.ways.preannotate }, t('al.go_preannotate'))) : null,
+    !block.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
     el('div', { class: 'pre-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: fm.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: fm.suggestFn }, icon('star', 16), t('al.suggest')),
+      el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('star', 16), t('al.suggest')),
       stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
 }
-function resultNode(fm) {
-  if (!fm.result) return null;
-  const items = fm.result.items.map((x) => ({ id: x.id, name: x.name }));
+/** @param {NextImagesState} block */
+function resultNode(block) {
+  if (!block.result) return null;
+  const items = block.result.items.map((x) => ({ id: x.id, name: x.name }));
   return el('div', { class: 'al-result' },
-    el('p', { class: 'report-line ok' }, icon('check'), tn(fm.result.kind ? 'al.result' : 'al.result_diversity', fm.result.items.length, { pool: num(fm.result.pool) })),
-    fm.result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(fm.result.empty || 0) })) : null,
+    el('p', { class: 'report-line ok' }, icon('check'), tn(block.result.kind ? 'al.result' : 'al.result_diversity', block.result.items.length, { pool: num(block.result.pool) })),
+    block.result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(block.result.empty || 0) })) : null,
     el('div', { class: 'cur-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-annotate', onclick: fm.annotateInAppFn }, t('al.annotate_app')),
-      el('button', { type: 'button', class: 'btn', id: 'al-open', onclick: fm.openInImagesFn }, t('al.open_images')),
-      fm.data.embeddings ? el('button', { type: 'button', class: 'btn', id: 'al-on-map', onclick: () => showOnMap(fm, items.map((x) => x.id)) }, t('al.on_map')) : null,
-      canFiftyone(fm) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: fm.sendToFiftyoneFn }, t('al.open_fiftyone')) : null),
+      el('button', { type: 'button', class: 'btn primary', id: 'al-annotate', onclick: () => annotateInApp(block) }, t('al.annotate_app')),
+      el('button', { type: 'button', class: 'btn', id: 'al-open', onclick: () => openInImages(block) }, t('al.open_images')),
+      block.data.embeddings ? el('button', { type: 'button', class: 'btn', id: 'al-on-map', onclick: () => showOnMap(block, items.map((x) => x.id)) }, t('al.on_map')) : null,
+      canFiftyone(block) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: () => sendToFiftyone(block) }, t('al.open_fiftyone')) : null),
     el('p', { class: 'hint' }, t('al.round_hint')),
-    el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...fm.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
-      el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(fm.projectId, items, i) },
-        el('img', { src: `/api/projects/${fm.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
+    el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...block.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
+      el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(block.projectId, items, i) },
+        el('img', { src: `/api/projects/${block.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
       el('div', { class: 'thumb-meta' },
         el('span', { class: 'thumb-name', title: x.name }, `${i + 1}. ${x.name}`),
         typeof x.uncertainty === 'number' ? el('span', { class: 'al-score', title: t('al.uncertainty_help') }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })) : null)))));
 }
-function reviewNode(fm) {
+/** @param {NextImagesState} block */
+function reviewNode(block) {
   return el('section', { class: 'pre-section', 'aria-labelledby': 'al-review-h' },
     el('h3', { id: 'al-review-h' }, t('al.review_title')),
-    fm.data.review
+    block.data.review
       ? el('div', { class: 'cur-actions' },
-        el('span', null, tn('al.review_text', fm.data.review)),
-        el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: fm.reviewFn }, t('al.review_open')))
+        el('span', null, tn('al.review_text', block.data.review)),
+        el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: () => review(block) }, t('al.review_open')))
       : el('p', { class: 'muted' }, t('al.review_none')));
 }
 function metricText(metric, value) {
@@ -293,8 +327,9 @@ function afterCell(r) {
   return el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
     delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null);
 }
-/** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row. */
-function roundsTable(fm, list) {
+/** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row.
+ *  @param {NextImagesState} block */
+function roundsTable(block, list) {
   /** @type {import('../../shell/data_table.js').Column[]} */
   const columns = [
     { key: 'number', label: '#', numeric: true, value: (r) => r.number },
@@ -305,30 +340,32 @@ function roundsTable(fm, list) {
     { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
     { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
       cell: (r) => el('span', { class: 'row-actions' },
-        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(fm, r.number) }, t('al.annotate_app')),
-        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open')),
-        fm.data.embeddings ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.on_map_aria', { n: r.number }), onclick: () => openRoundOnMap(fm, r) }, t('al.on_map')) : null) },
+        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(block, r.number) }, t('al.annotate_app')),
+        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(block, r) }, t('al.round_open')),
+        block.data.embeddings ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.on_map_aria', { n: r.number }), onclick: () => openRoundOnMap(block, r) }, t('al.on_map')) : null) },
   ];
-  return dataTable({ columns, rows: list, sort: fm.roundSort, onSort: (sort) => { fm.roundSort = sort; draw(fm); },
+  return dataTable({ columns, rows: list, sort: block.roundSort, onSort: (sort) => { block.roundSort = sort; draw(block); },
     rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });
 }
-function roundsNode(fm) {
-  const list = fm.data.rounds || [];
+/** @param {NextImagesState} block */
+function roundsNode(block) {
+  const list = block.data.rounds || [];
   if (!list.length) return el('section', { class: 'pre-section' }, el('h3', null, t('al.rounds_title')), el('p', { class: 'muted' }, t('al.rounds_none')));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
     el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
     el('p', { class: 'muted' }, t('al.rounds_intro')),
-    roundsTable(fm, list));
+    roundsTable(block, list));
 }
-function draw(fm) {
-  if (!fm.data) { fill(fm.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
-  fill(fm.node,
+/** @param {NextImagesState} block */
+function draw(block) {
+  if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
+  fill(block.node,
     el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
       el('h3', { id: 'al-h' }, t('al.title')),
-      missingPrerequisite(fm) ? null : el('p', { class: 'muted' }, tn('al.intro', fm.data.pool, { done: num(fm.data.annotated) })),
-      missingPrerequisite(fm) ? prerequisiteNode(fm) : formNode(fm),
-      resultNode(fm)),
-    reviewNode(fm),
-    roundsNode(fm),
-    fm.live);
+      missingPrerequisite(block) ? null : el('p', { class: 'muted' }, tn('al.intro', block.data.pool, { done: num(block.data.annotated) })),
+      missingPrerequisite(block) ? prerequisiteNode(block) : formNode(block),
+      resultNode(block)),
+    reviewNode(block),
+    roundsNode(block),
+    block.live);
 }

@@ -63,6 +63,63 @@ export function specOf(row) {
   return out;
 }
 
+/** The field of an attribute's default value, made for its type: a checkbox, a list of its options or a text.
+ *  @param {*} row The row of the attribute (changed in place).
+ *  @param {number} n Its position, for the labels.
+ *  @returns {HTMLElement} The field. */
+function defaultField(row, n) {
+  const label = t('attr.default_of', { n: n + 1 });
+  if (row.type === 'bool') {
+    const box = el('input', { type: 'checkbox', 'aria-label': label });
+    box.checked = row.default === true || row.default === 'true';
+    box.addEventListener('change', () => { row.default = box.checked; });
+    return el('label', { class: 'ds-check attr-default' }, box, el('span', null, t('attr.default_true')));
+  }
+  if (row.type === 'choice') {
+    const options = parseOptions(row.options);
+    const select = el('select', { 'aria-label': label }, el('option', { value: '' }, t('attr.first_option')),
+      ...options.map((o) => el('option', { value: o }, o)));
+    select.value = options.includes(row.default) ? row.default : '';
+    select.addEventListener('change', () => { row.default = select.value; });
+    return select;
+  }
+  const input = el('input', { type: row.type === 'number' ? 'number' : 'text', step: 'any', 'aria-label': label,
+    placeholder: t('attr.default_ph'), value: String(row.default ?? '') });
+  input.addEventListener('input', () => { row.default = input.value; });
+  return input;
+}
+
+/** The classes an attribute is for (none chosen: all of them). The classes are read when the list is opened: the
+ *  dialog's class chips may have changed since.
+ *  @param {*} row The row of the attribute (changed in place).
+ *  @param {number} n Its position, for the labels.
+ *  @param {function(): string[]} getClasses The classes chosen in the dialog now.
+ *  @returns {HTMLElement} A closed list with a checkbox per class. */
+function classPicker(row, n, getClasses) {
+  const summary = el('span', null, '');
+  const say = () => { summary.textContent = row.classes.length ? row.classes.join(', ') : t('attr.all_classes'); };
+  const boxes = el('div', { class: 'attr-class-list' });
+  const fillBoxes = () => {
+    const classes = getClasses();
+    fill(boxes, ...(classes.length ? classes.map((c) => {
+      const box = el('input', { type: 'checkbox', value: c });
+      box.checked = row.classes.some((x) => x.toLowerCase() === c.toLowerCase());
+      box.addEventListener('change', () => {
+        row.classes = [...boxes.querySelectorAll('input:checked')].map((b) => b.value);
+        say();
+      });
+      return el('label', { class: 'ds-check' }, box, el('span', null, c));
+    }) : [el('p', { class: 'hint' }, t('attr.no_classes'))]));
+  };
+  const node = el('details', { class: 'attr-classes' },
+    el('summary', { 'aria-label': t('attr.classes_of', { n: n + 1 }) }, summary),
+    el('p', { class: 'hint' }, t('attr.classes_hint')), boxes);
+  node.addEventListener('toggle', () => { if (node.open) fillBoxes(); });
+  say();
+  fillBoxes();
+  return node;
+}
+
 /** The attribute editor of the project dialog.
  *  @param {object[]} initial The project's attributes (`project.json`).
  *  @param {function(): string[]} getClasses The classes chosen in the dialog now (an attribute may be for some).
@@ -71,54 +128,6 @@ export function attributeEditor(initial, getClasses) {
   const rows = (initial || []).map(rowOf);
   const list = el('ul', { class: 'attr-rows', id: 'e-attr-rows' });
   const empty = el('p', { class: 'hint', id: 'e-attr-empty' }, t('attr.none'));
-
-  const defaultField = (row, n) => {
-    const label = t('attr.default_of', { n: n + 1 });
-    if (row.type === 'bool') {
-      const box = el('input', { type: 'checkbox', 'aria-label': label });
-      box.checked = row.default === true || row.default === 'true';
-      box.addEventListener('change', () => { row.default = box.checked; });
-      return el('label', { class: 'ds-check attr-default' }, box, el('span', null, t('attr.default_true')));
-    }
-    if (row.type === 'choice') {
-      const options = parseOptions(row.options);
-      const select = el('select', { 'aria-label': label }, el('option', { value: '' }, t('attr.first_option')),
-        ...options.map((o) => el('option', { value: o }, o)));
-      select.value = options.includes(row.default) ? row.default : '';
-      select.addEventListener('change', () => { row.default = select.value; });
-      return select;
-    }
-    const input = el('input', { type: row.type === 'number' ? 'number' : 'text', step: 'any', 'aria-label': label,
-      placeholder: t('attr.default_ph'), value: String(row.default ?? '') });
-    input.addEventListener('input', () => { row.default = input.value; });
-    return input;
-  };
-
-  /* the classes are read when the list is opened: the dialog's class chips may have changed since */
-  const classPicker = (row, n) => {
-    const summary = el('span', null, '');
-    const say = () => { summary.textContent = row.classes.length ? row.classes.join(', ') : t('attr.all_classes'); };
-    const boxes = el('div', { class: 'attr-class-list' });
-    const fillBoxes = () => {
-      const classes = getClasses();
-      fill(boxes, ...(classes.length ? classes.map((c) => {
-        const box = el('input', { type: 'checkbox', value: c });
-        box.checked = row.classes.some((x) => x.toLowerCase() === c.toLowerCase());
-        box.addEventListener('change', () => {
-          row.classes = [...boxes.querySelectorAll('input:checked')].map((b) => b.value);
-          say();
-        });
-        return el('label', { class: 'ds-check' }, box, el('span', null, c));
-      }) : [el('p', { class: 'hint' }, t('attr.no_classes'))]));
-    };
-    const node = el('details', { class: 'attr-classes' },
-      el('summary', { 'aria-label': t('attr.classes_of', { n: n + 1 }) }, summary),
-      el('p', { class: 'hint' }, t('attr.classes_hint')), boxes);
-    node.addEventListener('toggle', () => { if (node.open) fillBoxes(); });
-    say();
-    fillBoxes();
-    return node;
-  };
 
   const draw = () => {
     empty.hidden = rows.length > 0;
@@ -144,7 +153,7 @@ export function attributeEditor(initial, getClasses) {
           el('button', { type: 'button', class: 'btn small', 'aria-label': t('attr.remove_of', { n: n + 1 }),
             onclick: () => { rows.splice(n, 1); draw(); } }, t('kp.remove_short'))),
         el('div', { class: 'attr-more' },
-          classPicker(row, n),
+          classPicker(row, n, getClasses),
           el('label', { class: 'ds-check', title: t('attr.mutable_hint') }, mutable, el('span', null, t('attr.mutable')))));
     }));
   };
