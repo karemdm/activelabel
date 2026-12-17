@@ -87,6 +87,8 @@
   "projects.description_title": "Edit the description",
   "projects.export": "Export",
   "projects.export_failed": "The export of {name} did not finish.",
+  "projects.export_activity": "See the Activity",
+  "projects.export_running": "Exporting…",
   "projects.delete": "Delete",
   "projects.step_todo": "to do",
   "projects.step_done": "done",
