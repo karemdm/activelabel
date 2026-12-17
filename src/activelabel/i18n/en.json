@@ -4029,6 +4029,7 @@
   "activity.tab_running": "Running",
   "activity.tab_history": "History",
   "activity.running_empty": "Nothing running.",
+  "activity.see_history": "See full history →",
   "activity.running_failed": "Could not read the queue.",
   "activity.history_failed": "Could not read the history.",
   "activity.history_empty": "No events in this period.",

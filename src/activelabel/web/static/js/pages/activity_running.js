@@ -11,8 +11,9 @@ import { num, t, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { dataTable } from '../shell/data_table.js';
 import { toastError } from '../shell/toast.js';
-import { emptyState, errorState, progressBar } from '../shell/widgets.js';
+import { errorState, progressBar } from '../shell/widgets.js';
 import { openDetails } from './activity_detail.js';
+import { recentRow } from '../cv/activity/activity_menu.js';
 import { projectCell, relativeTime, statusDot } from '../cv/activity/activity_format.js';
 
 /**
@@ -117,19 +118,36 @@ function wireDrops(box, act, rows) {
   });
 }
 
+/** Finished events the tab lists when nothing runs. */
+const RECENT = 5;
+
+/**
+ * What the tab says when nothing runs: a short line, the last finished events and the link to the History tab.
+ * @param {object[]} recent The latest finished events (newest first).
+ * @param {() => void} onHistory Opens the History tab.
+ * @returns {HTMLElement} The block.
+ */
+export function idleBlock(recent, onHistory) {
+  return el('div', { class: 'act-idle' },
+    el('p', { class: 'muted' }, icon('check', 16), ' ', t('activity.running_empty')),
+    recent.length ? el('ul', { class: 'plain act-idle-list' }, ...recent.map(recentRow)) : null,
+    el('a', { href: '#history', 'data-act': 'full-history', onclick: (e) => { e.preventDefault(); onHistory(); } }, t('activity.see_history')));
+}
+
 /**
  * The tab's content.
  * @param {(rows: object[]) => void} onRows Called with the rows after each read (the tab shows their count).
+ * @param {() => void} [onHistory] Opens the History tab (the link of the empty tab).
  * @returns {HTMLElement} The panel; it reads the queue while it is on the page.
  */
-export function runningPanel(onRows) {
+export function runningPanel(onRows, onHistory = () => {}) {
   const box = el('div', { class: 'act-panel', 'aria-live': 'polite' });
   const act = { dragging: null, move: null, cancel: null };
-  const state = { rows: [], failed: false };
+  const state = { rows: [], failed: false, recent: [], seen: false, hadRows: false };
   const draw = () => {
     const { rows } = state;
     if (state.failed) { fill(box, errorState({ text: t('activity.running_failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => poller.start() }, t('activity.retry')))); return; }
-    if (!rows.length) { fill(box, emptyState('check', { text: t('activity.running_empty'), compact: true })); return; }
+    if (!rows.length) { fill(box, idleBlock(state.recent, onHistory)); return; }
     const table = dataTable({ columns: columns(act, rows), rows, rowKey: (r) => r.id, rowClass: (r) => `st-${r.status}`, caption: t('activity.tab_running'), className: 'act-table' });
     fill(box, table);
     wireDrops(box, act, rows);
@@ -140,6 +158,9 @@ export function runningPanel(onRows) {
       const device = new Map(snapshot.items.map((i) => [i.id, i.device || '']));
       state.rows = rowsFromQueue(snapshot).map((r) => ({ ...r, device: device.get(r.id) || '' }));
       state.failed = false;
+      if (!state.rows.length && (!state.seen || state.hadRows)) state.recent = (await api('GET', `/activity/history?limit=${RECENT}`).catch(() => ({ items: [] }))).items || [];
+      state.hadRows = state.rows.length > 0;
+      state.seen = true;
     } catch { state.failed = true; }
     draw();
     onRows(state.failed ? [] : state.rows);

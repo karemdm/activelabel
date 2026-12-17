@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initActivity } = await import('../../../src/activelabel/web/static/js/pages/activity.js');
+const { firstTab, initActivity } = await import('../../../src/activelabel/web/static/js/pages/activity.js');
 
 setMessages({
   'activity.tab_running': 'Running', 'activity.tab_history': 'History', 'activity.running_empty': 'Nothing running.', 'activity.history_empty': 'No events.', 'activity.clear_filters': 'Clear filters',
@@ -35,6 +35,7 @@ test('the page has the Running tab with its count and opens History from the add
     [`GET /api/activity/history?limit=50&offset=0`]: { items: [], total: 0 },
   }, async () => {
     document.body.innerHTML = '<div id="activity-root"></div>';
+    window.location.hash = '#running';
     initActivity();
     await settle();
     const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -48,6 +49,40 @@ test('the page has the Running tab with its count and opens History from the add
     assert.equal(document.getElementById('act-panel-running').hidden, true);
     assert.equal(window.location.hash, '#history');
     document.body.innerHTML = '';
+    window.location.hash = '';
+  });
+});
+
+test('the first tab is History with nothing running or waiting and Running otherwise; the hash wins', () => {
+  assert.equal(firstTab('', 0), 'history');
+  assert.equal(firstTab('', 2), 'running');
+  assert.equal(firstTab('#running', 0), 'running');
+  assert.equal(firstTab('#history', 3), 'history');
+  assert.equal(firstTab('#other', 1), 'running');
+});
+
+test('without an explicit tab the page opens on History when idle and on Running when a job waits', async () => {
+  const history = { items: [{ id: 'j1', type: 'training', status: 'done', when: new Date().toISOString() }], total: 1 };
+  const answers = (items) => ({ 'GET /api/queue': { items }, 'GET /api/projects': [], 'GET /api/activity/history': history });
+  await withApi(answers([]), async () => {
+    document.body.innerHTML = '<div id="activity-root"></div>';
+    initActivity();
+    await settle();
+    assert.equal(document.getElementById('act-tab-history').getAttribute('aria-selected'), 'true');
+    assert.equal(document.getElementById('act-panel-history').hidden, false);
+    assert.match(document.getElementById('act-panel-running').textContent, /Nothing running\./);
+    assert.ok(document.querySelector('[data-act="full-history"]'));
+    document.body.innerHTML = '';
+    window.location.hash = '';
+  });
+  await withApi(answers([{ id: 'w', project_id: 1, project_name: 'Cats', kind: 'preannotate', status: 'queued', device: 'cpu', position: 1, done: 0, total: 0 }]), async () => {
+    document.body.innerHTML = '<div id="activity-root"></div>';
+    initActivity();
+    await settle();
+    assert.equal(document.getElementById('act-tab-running').getAttribute('aria-selected'), 'true');
+    assert.equal(document.getElementById('act-panel-history').hidden, true);
+    document.body.innerHTML = '';
+    window.location.hash = '';
   });
 });
 
