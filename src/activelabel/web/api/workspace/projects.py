@@ -368,23 +368,23 @@ def _check_mode_change(state: AppState, project: Project, body: ProjectChanges) 
         )
 
 
-def _update_project_locked(project_id: int, body: ProjectChanges, state: AppState) -> dict[str, Any]:
-    """Change a project while the annotations lock is held (see :func:`update_project`).
+def _task_decision(
+    body: ProjectChanges, ground_truth: AnnotationSet | None
+) -> tuple[dict[str, Any] | None, AnnotationSet | None]:
+    """What a change of task does to the annotations: refuse without a decision, else apply it.
 
     Args:
-        project_id: Id of the project.
         body: The fields to change.
-        state: The shared state of the application.
+        ground_truth: The annotations of the project (None when the task does not change).
 
     Returns:
-        The project (see :func:`project_overview`).
+        ``(result, converted)``: the summary of the decision (None when nothing was decided) and the
+        converted annotations (None unless the decision was to convert).
+
+    Raises:
+        HTTPException: 409 ``task_change_annotations`` without a decision.
+        ApiError: 400 ``annotations_not_convertible``.
     """
-    project = state.project(project_id)
-    changes = body.model_dump(exclude_none=True, exclude={"annotations", "classes_action"})
-    if "keypoint_flip_pairs" in body.model_fields_set:  # null is a value here: the pairs are not defined
-        changes["keypoint_flip_pairs"] = body.keypoint_flip_pairs
-    project_dir = state.store.dir(project_id)
-    ground_truth = load_annotations(project_dir) if "task" in changes else None
     result: dict[str, Any] | None = None
     converted: AnnotationSet | None = None
     if ground_truth and ground_truth.images and ground_truth.task is not body.task and body.task is not None:
@@ -421,39 +421,88 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
         else:
             result = {"images": images, "labels": labels}
         result = {"action": body.annotations, **result}
+    return result, converted
+
+
+def _classes_decision(
+    body: ProjectChanges, current: AnnotationSet | None
+) -> tuple[dict[str, int] | None, AnnotationSet | None]:
+    """What removing classes does to the labels that use them: refuse without a decision, else clean them.
+
+    Args:
+        body: The fields to change (``classes`` and ``classes_action``).
+        current: The annotations the new classes are checked against (None: the project has none).
+
+    Returns:
+        ``(classes_result, cleaned)``: the counts of what was removed and the annotations without those
+        labels (both None when no class in use is removed).
+
+    Raises:
+        HTTPException: 409 ``classes_in_use`` without a decision.
+    """
+    classes_result: dict[str, int] | None = None
+    cleaned: AnnotationSet | None = None
+    assert body.classes is not None
+    keep = {c.lower() for c in body.classes}
+    used = _classes_used(current, keep) if current else {}
+    if used:
+        if body.classes_action is None:
+            names = ", ".join(used)
+            n_labels = sum(u["labels"] for u in used.values())
+            n_images = len({i for u in used.values() for i in u["ids"]})
+            raise HTTPException(
+                409,
+                {
+                    "code": "classes_in_use",
+                    "message": (
+                        f"The classes {names} are used by {n_labels} annotations in {n_images} images."
+                        if len(used) > 1
+                        else f"The class {names} is used by {n_labels} annotations in {n_images} images."
+                    ),
+                    "classes": [
+                        {"name": n, "labels": u["labels"], "images": len(u["ids"])} for n, u in used.items()
+                    ],
+                    "options": ["remove_annotations"],
+                },
+            )
+        assert current is not None
+        kept_images = {k: [lb for lb in v if lb.label.lower() in keep] for k, v in current.images.items()}
+        removed = sum(len(v) for v in current.images.values()) - sum(len(v) for v in kept_images.values())
+        touched = sum(1 for k, v in kept_images.items() if len(v) != len(current.images[k]))
+        cleaned = AnnotationSet(current.task, current.classes, kept_images, current.source)
+        classes_result = {"removed_labels": removed, "images": touched}
+    return classes_result, cleaned
+
+
+def _update_project_locked(project_id: int, body: ProjectChanges, state: AppState) -> dict[str, Any]:
+    """Change a project while the annotations lock is held (see :func:`update_project`).
+
+    Args:
+        project_id: Id of the project.
+        body: The fields to change.
+        state: The shared state of the application.
+
+    Returns:
+        The project (see :func:`project_overview`).
+    """
+    project = state.project(project_id)
+    changes = body.model_dump(exclude_none=True, exclude={"annotations", "classes_action"})
+    if "keypoint_flip_pairs" in body.model_fields_set:  # null is a value here: the pairs are not defined
+        changes["keypoint_flip_pairs"] = body.keypoint_flip_pairs
+    project_dir = state.store.dir(project_id)
+    ground_truth = load_annotations(project_dir) if "task" in changes else None
+    result, converted = (
+        _task_decision(body, ground_truth)
+        if ground_truth
+        and ground_truth.images
+        and ground_truth.task is not body.task
+        and body.task is not None
+        else (None, None)
+    )
     classes_result: dict[str, int] | None = None
     cleaned: AnnotationSet | None = None
     if body.classes is not None and not (result is not None and converted is None):  # not after a discard
-        current = converted or load_annotations(project_dir)
-        keep = {c.lower() for c in body.classes}
-        used = _classes_used(current, keep) if current else {}
-        if used:
-            if body.classes_action is None:
-                names = ", ".join(used)
-                n_labels = sum(u["labels"] for u in used.values())
-                n_images = len({i for u in used.values() for i in u["ids"]})
-                raise HTTPException(
-                    409,
-                    {
-                        "code": "classes_in_use",
-                        "message": (
-                            f"The classes {names} are used by {n_labels} annotations in {n_images} images."
-                            if len(used) > 1
-                            else f"The class {names} is used by {n_labels} annotations in {n_images} images."
-                        ),
-                        "classes": [
-                            {"name": n, "labels": u["labels"], "images": len(u["ids"])}
-                            for n, u in used.items()
-                        ],
-                        "options": ["remove_annotations"],
-                    },
-                )
-            assert current is not None
-            kept_images = {k: [lb for lb in v if lb.label.lower() in keep] for k, v in current.images.items()}
-            removed = sum(len(v) for v in current.images.values()) - sum(len(v) for v in kept_images.values())
-            touched = sum(1 for k, v in kept_images.items() if len(v) != len(current.images[k]))
-            cleaned = AnnotationSet(current.task, current.classes, kept_images, current.source)
-            classes_result = {"removed_labels": removed, "images": touched}
+        classes_result, cleaned = _classes_decision(body, converted or load_annotations(project_dir))
     old_classes = list(project.classes)
     before = project.effective_segmentation_mode()
     try:
