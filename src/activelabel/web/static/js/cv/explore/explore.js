@@ -40,262 +40,339 @@ export function exploreQuery(o) {
 }
 
 /**
+ * @typedef {object} Tabs The tabs of a step.
+ * @property {HTMLElement} node The tab bar and its panels.
+ * @property {(id: string, count: number|null) => void} setCount Shows a count on a tab.
+ * @property {(id: string) => void} select Opens a tab.
+ */
+
+/**
+ * What the project page gives the step.
+ * @typedef {object} ExplorePage
+ * @property {Record<string, any>} ctx The context the steps share.
+ * @property {number} projectId The project.
+ * @property {() => void} renderStepper Draws the step bar again.
+ * @property {() => void} refreshProject Reads the project again.
+ * @property {(job: {id?: string}) => Promise<void>|void} jobStarted Tells the page a job started.
+ * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => Tabs} tabsView Makes a step's tabs.
+ */
+
+/**
+ * What the step keeps: the page's fields, its blocks, the map it read and what the grid shows.
+ * @typedef {object} ExploreState
+ * @property {ExplorePage} page What the project page gives the step.
+ * @property {Record<string, any>} ctx The context the steps share.
+ * @property {number} projectId The project.
+ * @property {HTMLElement} node The step's section.
+ * @property {{id?: string, name?: string, pair?: {border: string[]}}|null} similar The neighbours of an image, or the border of two classes.
+ * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
+ * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
+ * @property {string} scope The cluster or drawn group the grid shows.
+ * @property {number|null} task The task whose map and images are shown (null: every image).
+ * @property {import('../map/cluster_scope.js').ScopeInfo} mapInfo What the map says of its clusters.
+ * @property {Promise<void>|null} mapPromise The reading of the map, once asked.
+ * @property {boolean} mapDone Whether the map was read.
+ * @property {string} [mapMade] The map and its version at the last reading (undefined before the first).
+ * @property {boolean} [summaryRead] Whether the summary of the step was read.
+ * @property {(() => void)[]} listeners What to tell when the map changes.
+ * @property {Record<string, any>|null} summary The summary of the Curation endpoint.
+ * @property {number} filterTotal The images of the filter now shown.
+ * @property {HTMLElement} toolbar The toolbar over the grid.
+ * @property {HTMLElement} similarBox The line that says which image the neighbours are of.
+ * @property {ReturnType<typeof selectionLine>} selLine The selection line.
+ * @property {ReturnType<typeof scopeActions>} scopeActions The actions of a scope.
+ * @property {ReturnType<typeof scopeRow>} scopeRow The scope picker above the grid.
+ * @property {ReturnType<typeof scopeRow>} mapScope The scope picker in the bar of the map.
+ * @property {ReturnType<typeof taskPicker>} taskPicker The task picker.
+ * @property {ReturnType<typeof uniquenessBlock>} uniq The uniqueness block.
+ * @property {ReturnType<typeof similarBandBlock>} similarBand The block of similar images.
+ * @property {ReturnType<typeof videoClipsBlock>} videoClips The video block.
+ * @property {ReturnType<typeof textSearchBlock>} txt The text search block.
+ * @property {ReturnType<typeof similarityBlock>} sim The similarity map block.
+ * @property {ReturnType<typeof classPairsBlock>} pairs The class pairs block.
+ * @property {ReturnType<typeof imageGrid>} grid The grid of images.
+ * @property {Tabs} sections The tabs.
+ * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls.
+ */
+
+/**
  * The Explore step.
- * @param {object} page What the project page gives each step (`ctx`, `projectId`, `renderStepper`, `tabsView`,
- *   `showTab`, `refreshProject`, `jobStarted`...).
+ * @param {ExplorePage} page What the project page gives the step.
  * @returns {object} The panel: its `node`, `mounted`, `mount`, `refresh`, and what the other steps use of the map:
  *   `loadMap(force)`, `mapRead()`, `mapReady()`, `points()`, `mapInfo()`, `compute(button)`, `onMap(fn)` and
  *   `showSimilar(image)`.
  */
 export function explorePanel(page) {
-  const fm = { page };
-  stage1(fm);
-  stage2(fm);
-  return fm.panel;
+  /** @type {Partial<ExploreState>} */
+  const init = {
+    page, ctx: page.ctx, projectId: page.projectId,
+    node: el('section', { class: 'panel', id: 'panel-explore', hidden: true, 'aria-labelledby': 'h-explore' }),
+    similar: null, // {id, name}: the neighbours of an image (#613); {pair}: the border of two classes (#969)
+    textFilter: null, // a text search or the images of one zero-shot class (#624)
+    mapKey: '', // the map and its model: the text search and the class pairs depend on them
+    scope: ALL, // the cluster or drawn group the grid shows (#1288), see cluster_scope.js
+    task: null, // the task whose map and images are shown (#1293; null: every image), see map_task.js
+    mapInfo: { total: 0, clusters: [], noise: 0 },
+    mapPromise: null,
+    mapDone: false,
+    listeners: [],
+    summary: null,
+    filterTotal: 0,
+    toolbar: el('div', { class: 'toolbar' }),
+    similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
+  };
+  const state = /** @type {ExploreState} */ (init);
+  buildBlocks(state);
+  buildPanel(state);
+  return state.panel;
 }
 
-function stage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.projectId = fm.page.projectId;
-  fm.node = el('section', { class: 'panel', id: 'panel-explore', hidden: true, 'aria-labelledby': 'h-explore' });
-  fm.similar = null; // {id, name}: the neighbours of an image (#613); {pair}: the border of two classes (#969)
-  fm.textFilter = null; // a text search or the images of one zero-shot class (#624)
-  fm.mapKey = ''; // the map and its model: the text search and the class pairs depend on them
-  fm.scope = ALL; // the cluster or drawn group the grid shows (#1288), see cluster_scope.js
-  fm.task = null; // the task whose map and images are shown (#1293; null: every image), see map_task.js
-  fm.mapInfo = { total: 0, clusters: [], noise: 0 };
-  fm.mapPromise = null;
-  fm.mapDone = false;
-  fm.listeners = [];
-  fm.summary = null;
-  fm.filterTotal = 0;
-  fm.selLine = selectionLine({ scope: () => scopeLabel(fm.taskPicker.name(), fm.scope, fm.mapInfo) });
-  fm.toolbar = el('div', { class: 'toolbar' });
-  fm.similarBox = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
-  fm.scopeActions = scopeActions({ projectId: fm.projectId, task: () => fm.task, onDone: () => after(fm), onCheck: (scope, name) => checkLabels(fm, scope, name) });
-  fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
-  fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
-  fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); }, onKept: (n) => fm.selLine.from('task', n) }, task) });
-  fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
-  fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onOpen: (items, i) => openLightbox(fm.projectId, items, i, { similar: fm.sim.ready() ? (img) => showSimilar(fm, img, 'similar') : null, changed: () => after(fm) }) });
-  fm.videoClips = videoClipsBlock({
-    projectId: fm.projectId, ctx: fm.ctx, jobStarted: fm.page.jobStarted, onChange: () => after(fm),
-    openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
+/**
+ * Makes the blocks of the step: the scope and task pickers, the map, the text search, the uniqueness and the others.
+ * @param {ExploreState} state The step.
+ */
+function buildBlocks(state) {
+  state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo) });
+  state.scopeActions = scopeActions({ projectId: state.projectId, task: () => state.task, onDone: () => after(state), onCheck: (scope, name) => checkLabels(state, scope, name) });
+  state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope), actions: state.scopeActions });
+  state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
+  state.taskPicker = taskPicker({ projectId: state.projectId, task: () => state.task, onChange: (task) => changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.taskPicker.draw(); }, reload: () => { state.sim.load(); return state.grid.reload(); }, onKept: (n) => state.selLine.from('task', n) }, task) });
+  state.uniq = uniquenessBlock({ projectId: state.projectId, onChange: () => { state.grid.reload(); state.videoClips.load(); } });
+  state.similarBand = similarBandBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onOpen: (items, i) => openLightbox(state.projectId, items, i, { similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }) });
+  state.videoClips = videoClipsBlock({
+    projectId: state.projectId, ctx: state.ctx, jobStarted: state.page.jobStarted, onChange: () => after(state),
+    openImages: (ids, text) => { state.ctx.panels.images.showIds(ids, null, text); state.page.showTab('images', true); },
   });
-  fm.txt = textSearchBlock({
-    ...fm.page,
+  state.txt = textSearchBlock({
+    ...state.page,
     onFilter: (q) => {
-      fm.textFilter = q;
-      if (q) { fm.similar = null; drawSimilar(fm); }
-      fm.grid.reload();
+      state.textFilter = q;
+      if (q) { state.similar = null; drawSimilar(state); }
+      state.grid.reload();
     },
   });
-  fm.sim = similarityBlock({
-    ...fm.page,
-    tools: el('div', { class: 'sim-bar' }, fm.taskPicker.node, fm.mapScope.node), task: () => fm.task,
-    actions: fm.scopeActions,
-    onCheck: (scope, name) => checkLabels(fm, scope, name),
-    scope: () => fm.scope,
-    onScope: (scope) => setScope(fm, scope),
-    onSelection: (ids) => openSelection(fm, ids),
-    onView: (scope) => openGallery(fm, scope),
-    onAnnotate: (ids) => annotateSelection(fm, ids),
-    onOpen: (image) => openLightbox(fm.projectId, [image], 0),
-    onMap: (info) => takeMap(fm, info),
+  state.sim = similarityBlock({
+    ...state.page,
+    tools: el('div', { class: 'sim-bar' }, state.taskPicker.node, state.mapScope.node), task: () => state.task,
+    actions: state.scopeActions,
+    onCheck: (scope, name) => checkLabels(state, scope, name),
+    scope: () => state.scope,
+    onScope: (scope) => setScope(state, scope),
+    onSelection: (ids) => openSelection(state, ids),
+    onView: (scope) => openGallery(state, scope),
+    onAnnotate: (ids) => annotateSelection(state, ids),
+    onOpen: (image) => openLightbox(state.projectId, [image], 0),
+    onMap: (info) => takeMap(state, info),
   });
-  fm.pairs = classPairsBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onPair: (pair) => showSimilar(fm, { pair }, 'map') });
+  state.pairs = classPairsBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onPair: (pair) => showSimilar(state, { pair }, 'map') });
 }
 
-function stage2(fm) {
-  fm.grid = imageGrid({
-    projectId: fm.projectId,
+/**
+ * Makes the grid and the tabs, fills the step's section and makes the panel the page calls.
+ * @param {ExploreState} state The step.
+ */
+function buildPanel(state) {
+  state.grid = imageGrid({
+    projectId: state.projectId,
     selectable: true,
-    query: () => exploreQuery({ similar: fm.similar, textFilter: fm.textFilter, uniqueness: fm.uniq.query(), scope: fm.scope, task: fm.task }),
-    onSelect: (sel) => { fm.selLine.selected(sel.size); drawToolbar(fm); },
-    onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
-    onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img, 'similar') : null, changed: () => after(fm) }),
-    targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
-    onValue: () => fm.page.refreshProject(),
+    query: () => exploreQuery({ similar: state.similar, textFilter: state.textFilter, uniqueness: state.uniq.query(), scope: state.scope, task: state.task }),
+    onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
+    onLoad: (total) => { state.filterTotal = total; state.scopeRow.shown(total); drawToolbar(state); },
+    onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
+    targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
+    onValue: () => state.page.refreshProject(),
   });
-  clearOnEscape({ node: fm.node, grid: fm.grid, map: fm.sim });   // Esc: the drawing first, then the selection (#1334)
-  fm.sections = fm.page.tabsView('explore', t('explore.sections'), [
-    { id: 'map', label: t('explore.tab.map'), nodes: [fm.sim.node, fm.pairs.node] },
-    { id: 'search', label: t('explore.tab.search'), nodes: [fm.txt.node] },
-    { id: 'similar', label: t('explore.tab.similar'), nodes: [fm.similarBand.node] },
-    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [fm.uniq.node, fm.videoClips.node] },
+  clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
+  state.sections = state.page.tabsView('explore', t('explore.sections'), [
+    { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node] },
+    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node] },
+    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node] },
+    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.videoClips.node] },
   ], 'map');
-  fill(fm.node,
+  fill(state.node,
     el('h2', { id: 'h-explore' }, t('step.explore')),
-    fm.sections.node,
-    el('div', { class: 'exp-browse' }, fm.similarBox, fm.txt.filterLine, fm.uniq.controls, fm.scopeRow.node, fm.toolbar, fm.selLine.node, fm.grid.node));
-  fm.panel = {
-    node: fm.node,
+    state.sections.node,
+    el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.uniq.controls, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
+  state.panel = {
+    node: state.node,
     mounted: false,
-    mount: () => Promise.allSettled([loadMap(fm), fm.taskPicker.load(), fm.uniq.load(), fm.videoClips.load(), fm.txt.load(), loadPairs(fm), loadSummary(fm), fm.grid.reload()]), // a skeleton shows meanwhile (#1103)
-    refresh: () => { loadMap(fm, true); fm.taskPicker.load(); fm.uniq.load(); fm.videoClips.load(); fm.txt.load(); loadPairs(fm); loadSummary(fm); fm.grid.reload(); },
-    loadMap: (force = false) => loadMap(fm, force),
-    mapRead: () => fm.mapDone,
-    mapReady: () => fm.sim.ready(),
-    points: () => fm.sim.points(),
-    mapInfo: () => fm.mapInfo,
-    compute: (button) => fm.sim.compute(button),
-    onMap: (fn) => { fm.listeners.push(fn); },
-    showSimilar: (img) => showSimilar(fm, img, 'similar'),
-    showPicks: (ids) => showPicks(fm, ids),
+    mount: () => Promise.allSettled([loadMap(state), state.taskPicker.load(), state.uniq.load(), state.videoClips.load(), state.txt.load(), loadPairs(state), loadSummary(state), state.grid.reload()]), // a skeleton shows meanwhile (#1103)
+    refresh: () => { loadMap(state, true); state.taskPicker.load(); state.uniq.load(); state.videoClips.load(); state.txt.load(); loadPairs(state); loadSummary(state); state.grid.reload(); },
+    loadMap: (force = false) => loadMap(state, force),
+    mapRead: () => state.mapDone,
+    mapReady: () => state.sim.ready(),
+    points: () => state.sim.points(),
+    mapInfo: () => state.mapInfo,
+    compute: (button) => state.sim.compute(button),
+    onMap: (fn) => { state.listeners.push(fn); },
+    showSimilar: (img) => showSimilar(state, img, 'similar'),
+    showPicks: (ids) => showPicks(state, ids),
   };
 }
 
-/** Reads the map once (another step may ask first: Curation shows its preview), or again with `force`. */
-function loadMap(fm, force = false) {
-  if (fm.mapPromise && !force) return fm.mapPromise;
-  fm.mapPromise = fm.sim.load().finally(() => { fm.mapDone = true; drawBand(fm); tell(fm); });
-  return fm.mapPromise;
+/** Reads the map once (another step may ask first: Curation shows its preview), or again with `force`. @param {ExploreState} state The step. */
+function loadMap(state, force = false) {
+  if (state.mapPromise && !force) return state.mapPromise;
+  state.mapPromise = state.sim.load().finally(() => { state.mapDone = true; drawBand(state); tell(state); });
+  return state.mapPromise;
 }
-/** Tells the other steps that the map changed (or was read). */
-function tell(fm) { fm.listeners.forEach((fn) => fn()); }
-/** The pairs of classes the map mixes up (#969): classification projects only. */
-function loadPairs(fm) {
-  if (!fm.pairs) return undefined;   // the map block reports its first state while the step is built
-  const classified = !!(fm.ctx.project && fm.ctx.project.task === 'classification');
-  fm.pairs.node.hidden = !classified;
-  return classified ? fm.pairs.load() : undefined;
+/** Tells the other steps that the map changed (or was read). @param {ExploreState} state The step. */
+function tell(state) { state.listeners.forEach((fn) => fn()); }
+/** The pairs of classes the map mixes up (#969): classification projects only. @param {ExploreState} state The step. */
+function loadPairs(state) {
+  if (!state.pairs) return undefined;   // the map block reports its first state while the step is built
+  const classified = !!(state.ctx.project && state.ctx.project.task === 'classification');
+  state.pairs.node.hidden = !classified;
+  return classified ? state.pairs.load() : undefined;
 }
 /* the groups of similar images (#1324) come with the curation summary */
-async function loadSummary(fm) {
-  try { fm.summary = await api('GET', `/projects/${fm.projectId}/curation`); } catch { fm.summary = null; }
-  fm.summaryRead = true;
-  drawBand(fm);
+/** @param {ExploreState} state The step. */
+async function loadSummary(state) {
+  try { state.summary = await api('GET', `/projects/${state.projectId}/curation`); } catch { state.summary = null; }
+  state.summaryRead = true;
+  drawBand(state);
 }
 /* the band of similar images: review only, in its own tab; it needs the map's embeddings */
-function drawBand(fm) {
-  const similar = fm.summary && fm.summary.similar;
-  fm.similarBand.set(similar, fm.summaryRead && fm.mapDone ? fm.sim.ready() : null);   // null: still loading (#1358)
-  if (fm.sections) fm.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
+/** @param {ExploreState} state The step. */
+function drawBand(state) {
+  const similar = state.summary && state.summary.similar;
+  state.similarBand.set(similar, state.summaryRead && state.mapDone ? state.sim.ready() : null);   // null: still loading (#1358)
+  if (state.sections) state.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
 }
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists. */
-function takeMap(fm, { ready, noise, model, version, total, clusters, drawn }) {
-  if (fm.uniq) fm.uniq.setMap(ready);
-  if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
+/** @param {ExploreState} state The step. */
+function takeMap(state, { ready, noise, model, version, total, clusters, drawn }) {
+  if (state.uniq) state.uniq.setMap(ready);
+  if (`${ready}|${model || ''}` !== state.mapKey) { state.mapKey = `${ready}|${model || ''}`; state.txt.load(); loadPairs(state); }
   const made = `${ready}|${version || ''}`;
-  if (fm.summaryRead && fm.mapMade !== undefined && made !== fm.mapMade) loadSummary(fm);   // a map was (re)computed: its groups of similar images are new (#1541)
-  fm.mapMade = made;
-  fm.mapInfo = { total, clusters, noise, drawn };
-  if (!scopeExists(fm.scope, fm.mapInfo)) {
-    if (fm.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
-    fm.scope = ALL;
-    if (fm.grid) fm.grid.reload();   // the block reports its first map while the step is built, before the grid
+  if (state.summaryRead && state.mapMade !== undefined && made !== state.mapMade) loadSummary(state);   // a map was (re)computed: its groups of similar images are new (#1541)
+  state.mapMade = made;
+  state.mapInfo = { total, clusters, noise, drawn };
+  if (!scopeExists(state.scope, state.mapInfo)) {
+    if (state.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
+    state.scope = ALL;
+    if (state.grid) state.grid.reload();   // the block reports its first map while the step is built, before the grid
   }
   const shown = { ready: !!ready, clusters: (clusters || []).length };
-  if (fm.ctx.map?.ready !== shown.ready || fm.ctx.map?.clusters !== shown.clusters) { fm.ctx.map = shown; fm.page.renderStepper(); }
-  queueMicrotask(() => { drawScopes(fm); drawBand(fm); tell(fm); });   // the block calls this while it is built, before `sim` exists
+  if (state.ctx.map?.ready !== shown.ready || state.ctx.map?.clusters !== shown.clusters) { state.ctx.map = shown; state.page.renderStepper(); }
+  queueMicrotask(() => { drawScopes(state); drawBand(state); tell(state); });   // the block calls this while it is built, before `sim` exists
 }
-/** Draws the scope in both of its places: the line above the grid and the bar of the map. */
-function drawScopes(fm) {
-  fm.scopeRow.draw(fm.mapInfo, fm.scope);
-  fm.mapScope.draw(fm.mapInfo, fm.scope);
-  fm.sim.refresh();
+/** Draws the scope in both of its places: the line above the grid and the bar of the map. @param {ExploreState} state The step. */
+function drawScopes(state) {
+  state.scopeRow.draw(state.mapInfo, state.scope);
+  state.mapScope.draw(state.mapInfo, state.scope);
+  state.sim.refresh();
 }
-/** Shows the images of one scope of the map (#1288). */
-function setScope(fm, scope) {
-  fm.scope = scope;
-  drawScopes(fm);
-  fm.grid.reload();
+/** Shows the images of one scope of the map (#1288). @param {ExploreState} state The step. */
+function setScope(state, scope) {
+  state.scope = scope;
+  drawScopes(state);
+  state.grid.reload();
 }
-/** The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster. */
-async function openGallery(fm, scope) {
+/** The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster. @param {ExploreState} state The step. */
+async function openGallery(state, scope) {
   try {
-    const ids = await scopeImageIds(fm.projectId, scope, fm.task);
-    showGallery(fm, ids, scopeName(scope, fm.mapInfo), {
-      step: (direction) => nextCluster(fm, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
+    const ids = await scopeImageIds(state.projectId, scope, state.task);
+    showGallery(state, ids, scopeName(scope, state.mapInfo), {
+      step: (direction) => nextCluster(state, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
     });
   } catch (err) { toastError(err); }
 }
 /** "View images" of the selection on the map (#1529): the same gallery over the map, with the images picked all marked;
  *  Esc closes it and the map keeps the selection. */
-function openSelection(fm, ids) {
-  showGallery(fm, ids, t('sel.gallery_title'), {});
+/** @param {ExploreState} state The step. */
+function openSelection(state, ids) {
+  showGallery(state, ids, t('sel.gallery_title'), {});
 }
-/** Opens the gallery of the step on `ids`; `extra` adds what only a cluster has (the arrows to the next one). */
-function showGallery(fm, ids, title, extra) {
+/** Opens the gallery of the step on `ids`; `extra` adds what only a cluster has (the arrows to the next one). @param {ExploreState} state The step. */
+function showGallery(state, ids, title, extra) {
   openMapGallery({
-    projectId: fm.projectId, ids, title,
-    host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
-    onChange: () => after(fm), onAnnotate: (marked) => annotateSelection(fm, marked),
-    bulk: fm.ctx.project && fm.ctx.project.task === 'classification' ? { project: () => fm.ctx.project, changed: () => after(fm) } : null,
+    projectId: state.projectId, ids, title,
+    host: state.node.parentElement, below: state.sections.node.querySelector('.step-tabs'),
+    onChange: () => after(state), onAnnotate: (marked) => annotateSelection(state, marked),
+    bulk: state.ctx.project && state.ctx.project.task === 'classification' ? { project: () => state.ctx.project, changed: () => after(state) } : null,
     ...extra,
   });
 }
-/** "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none). */
-function annotateSelection(fm, ids) {
+/** "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none). @param {ExploreState} state The step. */
+function annotateSelection(state, ids) {
   return annotateImages({
-    projectId: fm.projectId, ids, task: fm.ctx.project && fm.ctx.project.task,
-    openRounds: () => { if (fm.ctx.subtabs.annotations) fm.ctx.subtabs.annotations.select('rounds'); fm.page.showTab('annotations', true); },
+    projectId: state.projectId, ids, task: state.ctx.project && state.ctx.project.task,
+    openRounds: () => { if (state.ctx.subtabs.annotations) state.ctx.subtabs.annotations.select('rounds'); state.page.showTab('annotations', true); },
   });
 }
-/** The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster. */
-async function nextCluster(fm, scope, direction) {
-  const list = fm.mapInfo.clusters.map((c) => clusterScope(c.group));
+/** The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster. @param {ExploreState} state The step. */
+async function nextCluster(state, scope, direction) {
+  const list = state.mapInfo.clusters.map((c) => clusterScope(c.group));
   const at = scopeCluster(scope) == null ? -1 : list.indexOf(scope);
   if (at < 0) return null;
   const next = list[(at + direction + list.length) % list.length];
-  return { scope: next, title: scopeName(next, fm.mapInfo), ids: await scopeImageIds(fm.projectId, next, fm.task) };
+  return { scope: next, title: scopeName(next, state.mapInfo), ids: await scopeImageIds(state.projectId, next, state.task) };
 }
 /** "Show similar" (#613): the grid keeps this image and the ones closest to it on the map; with `{pair}` it keeps
  *  the border images of a pair of classes, the most similar first (#969). `tab` is the tab to show. */
-function showSimilar(fm, img, tab) {
-  fm.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
-  fm.textFilter = null;
-  fm.txt.clear();
-  drawSimilar(fm);
-  fm.sections.select(tab);
-  if (fm.ctx.tab !== 'explore' && fm.page.showTab) fm.page.showTab('explore');
-  fm.grid.reload();
+/** @param {ExploreState} state The step. */
+function showSimilar(state, img, tab) {
+  state.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
+  state.textFilter = null;
+  state.txt.clear();
+  drawSimilar(state);
+  state.sections.select(tab);
+  if (state.ctx.tab !== 'explore' && state.page.showTab) state.page.showTab('explore');
+  state.grid.reload();
 }
 /** "View on the map" of a round (#1409): the Map tab opens with the images of the round as the selection (the bar counts
  *  them); the ones the map does not have are left out. */
-async function showPicks(fm, ids) {
-  fm.sections.select('map');
-  fm.page.showTab('explore', true);
-  await loadMap(fm);
-  if (!fm.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);
+/** @param {ExploreState} state The step. */
+async function showPicks(state, ids) {
+  state.sections.select('map');
+  state.page.showTab('explore', true);
+  await loadMap(state);
+  if (!state.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);
 }
-function drawSimilar(fm) {
-  fm.similarBox.hidden = !fm.similar;
-  fill(fm.similarBox, fm.similar
-    ? [el('span', null, fm.similar.pair ? borderText(fm.similar.pair) : t('cur.similar_to', { name: fm.similar.name })),
-      el('button', { type: 'button', class: 'btn small', onclick: () => { fm.similar = null; drawSimilar(fm); fm.grid.reload(); } }, t('cur.similar_clear'))]
+/** @param {ExploreState} state The step. */
+function drawSimilar(state) {
+  state.similarBox.hidden = !state.similar;
+  fill(state.similarBox, state.similar
+    ? [el('span', null, state.similar.pair ? borderText(state.similar.pair) : t('cur.similar_to', { name: state.similar.name })),
+      el('button', { type: 'button', class: 'btn small', onclick: () => { state.similar = null; drawSimilar(state); state.grid.reload(); } }, t('cur.similar_clear'))]
     : []);
 }
 /* "Check labels" on a scope (#1291): the check is a part of Curation, which opens on it */
-function checkLabels(fm, scope, name) {
-  const curation = fm.ctx.panels && fm.ctx.panels.curation;
+/** @param {ExploreState} state The step. */
+function checkLabels(state, scope, name) {
+  const curation = state.ctx.panels && state.ctx.panels.curation;
   if (!curation) return;
-  if (fm.ctx.subtabs && fm.ctx.subtabs.curation) fm.ctx.subtabs.curation.select('labelcheck');
-  fm.page.showTab('curation');
-  curation.checkScope(scope, name, fm.task);
+  if (state.ctx.subtabs && state.ctx.subtabs.curation) state.ctx.subtabs.curation.select('labelcheck');
+  state.page.showTab('curation');
+  curation.checkScope(scope, name, state.task);
 }
-function drawToolbar(fm) {
-  const n = fm.grid.selected.size;
-  redraw(fm.toolbar,
-    el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(fm.grid, fm.selLine) }, t('cur.select_all_n', { n: num(fm.filterTotal) })),
-    n ? el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => fm.grid.setSelected([]) }, t('cur.clear')) : null,
-    n ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(fm)) }, t('cur.exclude')) : null);
+/** @param {ExploreState} state The step. */
+function drawToolbar(state) {
+  const n = state.grid.selected.size;
+  redraw(state.toolbar,
+    el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
+    n ? el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')) : null,
+    n ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')) : null);
 }
 /* the images changed (excluded, tagged, a value set): the project, this grid and the Curation step follow */
-async function after(fm) {
-  await fm.page.refreshProject();
-  fm.grid.reload();
-  loadMap(fm, true);   // the map: its clusters' coverage, the images it still has, and whether it is outdated
-  loadSummary(fm);   // the groups of similar images lose the images that went
-  const curation = fm.ctx.panels && fm.ctx.panels.curation;
+/** @param {ExploreState} state The step. */
+async function after(state) {
+  await state.page.refreshProject();
+  state.grid.reload();
+  loadMap(state, true);   // the map: its clusters' coverage, the images it still has, and whether it is outdated
+  loadSummary(state);   // the groups of similar images lose the images that went
+  const curation = state.ctx.panels && state.ctx.panels.curation;
   if (curation && curation.mounted) curation.refresh();
 }
-async function exclude(fm) {
-  const ids = [...fm.grid.selected];
+/** @param {ExploreState} state The step. */
+async function exclude(state) {
+  const ids = [...state.grid.selected];
   try {
-    const r = await api('POST', `/projects/${fm.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
+    const r = await api('POST', `/projects/${state.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
     toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 5000);
-    await after(fm);
+    await after(state);
   } catch (err) { toastError(err); }
 }

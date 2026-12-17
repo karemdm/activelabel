@@ -43,191 +43,232 @@ export function gridQuery(filter) {
   return { status: 'active', textQuery: filter.textQuery, textCount: filter.textCount };
 }
 
+/**
+ * What the step gives the block.
+ * @typedef {object} TextSearchPage
+ * @property {number} projectId The project.
+ * @property {Record<string, any>} [ctx] The context the steps share.
+ * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
+ * @property {(filter: Record<string, any>|null) => void} [onFilter] Asks the grid to show a search or a class.
+ */
+
+/**
+ * What the block keeps: the page's fields, its nodes, the answer of the server and what is typed.
+ * @typedef {object} TextSearchBlock
+ * @property {TextSearchPage} page What the step gives the block.
+ * @property {number} projectId The project.
+ * @property {Record<string, any>|undefined} ctx The context the steps share.
+ * @property {TextSearchPage['jobStarted']} jobStarted Tells the step a job started.
+ * @property {TextSearchPage['onFilter']} onFilter Asks the grid to show a search or a class.
+ * @property {HTMLElement} node The block's section.
+ * @property {HTMLElement} filterLine The line that says what the grid shows.
+ * @property {HTMLElement} live The line read aloud.
+ * @property {{available: Record<string, any>, search: Record<string, any>, zero_shot: Record<string, any>}} data The last answer of the endpoint.
+ * @property {Record<string, any>|null} filter What the grid shows now.
+ * @property {string} query The description being typed.
+ * @property {string|null} template The prompt of the classes being typed (null: the server's default).
+ * @property {number} count The images a search keeps in the grid.
+ * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
+ * @property {() => Promise<boolean>} readFn Reads the state.
+ * @property {(e: Event) => Promise<void>} startSearchFn Starts a text search.
+ * @property {(e: Event) => Promise<void>} startZeroShotFn Starts the zero-shot classification.
+ * @property {() => *} loadFn Starts reading the state.
+ */
+
 /** The text and zero-shot block. `page` gives {projectId, ctx, jobStarted, onFilter}; `onFilter(filter)` asks the grid
  *  to show a search ({textQuery, textCount}), the images of one suggested class ({zeroShot}) or everything (null).
  *  Returns {node, filterLine, load, clear, filter}. */
 export function textSearchBlock(page) {
-  const fm = { page };
-  fm.readFn = () => read(fm);
-  fm.startSearchFn = (e) => startSearch(fm, e);
-  fm.startZeroShotFn = (e) => startZeroShot(fm, e);
-  fm.loadFn = () => load(fm);
-
-  textSearchBlockStage1(fm);
+  const block = /** @type {TextSearchBlock} */ ({
+    page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onFilter: page.onFilter,
+    data: { available: {}, search: {}, zero_shot: {} },
+    filter: null, // what the grid shows now
+    query: '', // the description being typed
+    template: null, // the prompt of the classes being typed (null: the server's default)
+    count: 48,
+    readFn: () => read(block), startSearchFn: (e) => startSearch(block, e), startZeroShotFn: (e) => startZeroShot(block, e), loadFn: () => load(block),
+  });
+  mountBlock(block);
   return {
-    node: fm.node,
-    filterLine: fm.filterLine,
-    load: fm.loadFn,
+    node: block.node,
+    filterLine: block.filterLine,
+    load: block.loadFn,
     /** Drop the filter without asking the grid again (the step changed its own filter). */
-    clear: () => { fm.filter = null; drawFilter(fm); },
-    filter: () => gridQuery(fm.filter),
+    clear: () => { block.filter = null; drawFilter(block); },
+    filter: () => gridQuery(block.filter),
   };
 }
 
-function textSearchBlockStage1(fm) {
-  fm.projectId = fm.page.projectId;
-  fm.ctx = fm.page.ctx;
-  fm.jobStarted = fm.page.jobStarted;
-  fm.onFilter = fm.page.onFilter;
-  fm.node = el('section', { class: 'ts', 'aria-labelledby': 'h-ts' });
-  fm.filterLine = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.data = { available: {}, search: {}, zero_shot: {} };
-  fm.filter = null; // what the grid shows now
-  fm.query = ''; // the description being typed
-  fm.template = null; // the prompt of the classes being typed (null: the server's default)
-  fm.count = 48;
-  fm.poller = poll(fm.readFn, { every: 1500, node: fm.node });
-  draw(fm);
+/**
+ * Makes the nodes of the block, starts its poller and draws it.
+ * @param {TextSearchBlock} block The block.
+ */
+function mountBlock(block) {
+  block.node = el('section', { class: 'ts', 'aria-labelledby': 'h-ts' });
+  block.filterLine = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
+  block.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  block.poller = poll(block.readFn, { every: 1500, node: block.node });
+  draw(block);
 }
 
-function setFilter(fm, next) {
-  fm.filter = next;
-  drawFilter(fm);
-  draw(fm);   // the buttons that depend on the filter ("Show in the grid", the pressed class)
-  if (fm.onFilter) fm.onFilter(gridQuery(fm.filter));
+/** @param {TextSearchBlock} block The block. */
+function setFilter(block, next) {
+  block.filter = next;
+  drawFilter(block);
+  draw(block);   // the buttons that depend on the filter ("Show in the grid", the pressed class)
+  if (block.onFilter) block.onFilter(gridQuery(block.filter));
 }
-async function read(fm) {
-  const was = fm.data.search && fm.data.search.status;
+/** @param {TextSearchBlock} block The block. */
+async function read(block) {
+  const was = block.data.search && block.data.search.status;
   try {
-    const got = (await api('GET', `/projects/${fm.projectId}/curation/text-search`)) || {};
-    fm.data = { available: got.available || {}, search: got.search || {}, zero_shot: got.zero_shot || {} };
+    const got = (await api('GET', `/projects/${block.projectId}/curation/text-search`)) || {};
+    block.data = { available: got.available || {}, search: got.search || {}, zero_shot: got.zero_shot || {} };
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return false;
   }
-  if (fm.template == null) fm.template = (fm.data.zero_shot && fm.data.zero_shot.template) || fm.data.available.template || '';
-  if (!fm.query && fm.data.search) fm.query = fm.data.search.asked || fm.data.search.query || '';
-  const search = fm.data.search || {};
-  if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(fm, { textQuery: search.query, textCount: fm.count });  // a new result: show it
-  else if (fm.filter && !fm.data.available.ready) setFilter(fm, null);   // the map changed: nothing left to show
-  draw(fm);
-  return isActiveJob(fm.data.search) || isActiveJob(fm.data.zero_shot);
+  if (block.template == null) block.template = (block.data.zero_shot && block.data.zero_shot.template) || block.data.available.template || '';
+  if (!block.query && block.data.search) block.query = block.data.search.asked || block.data.search.query || '';
+  const search = block.data.search || {};
+  if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(block, { textQuery: search.query, textCount: block.count });  // a new result: show it
+  else if (block.filter && !block.data.available.ready) setFilter(block, null);   // the map changed: nothing left to show
+  draw(block);
+  return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot);
 }
-function load(fm) {
-  return fm.poller.start();
+/** @param {TextSearchBlock} block The block. */
+function load(block) {
+  return block.poller.start();
 }
-async function startSearch(fm, e) {
+/** @param {TextSearchBlock} block The block. */
+async function startSearch(block, e) {
   e.preventDefault();
-  if (!fm.query.trim()) { toast(t('ts.query_empty'), 'error', 4000); return; }
+  if (!block.query.trim()) { toast(t('ts.query_empty'), 'error', 4000); return; }
   try {
-    fm.data.search = await api('POST', `/projects/${fm.projectId}/curation/text-search`, { json: { query: fm.query } });
+    block.data.search = await api('POST', `/projects/${block.projectId}/curation/text-search`, { json: { query: block.query } });
     toast(t('ts.started'), 'info', 3000);
-    draw(fm);
-    fm.poller.start(800);
+    draw(block);
+    block.poller.start(800);
   } catch (err) {
     toastError(err);
-    load(fm);
+    load(block);
   }
 }
-async function startZeroShot(fm, e) {
+/** @param {TextSearchBlock} block The block. */
+async function startZeroShot(block, e) {
   e.preventDefault();
   try {
-    fm.data.zero_shot = await api('POST', `/projects/${fm.projectId}/curation/zero-shot`, { json: { template: fm.template } });
+    block.data.zero_shot = await api('POST', `/projects/${block.projectId}/curation/zero-shot`, { json: { template: block.template } });
     toast(t('ts.zs_started'), 'info', 3000);
-    draw(fm);
-    fm.poller.start(800);
+    draw(block);
+    block.poller.start(800);
   } catch (err) {
     toastError(err);
-    load(fm);
+    load(block);
   }
 }
-async function cancel(fm, kind) {
+/** @param {TextSearchBlock} block The block. */
+async function cancel(block, kind) {
   try {
-    await api('POST', `/projects/${fm.projectId}/curation/${kind}/cancel`);
-    load(fm);
+    await api('POST', `/projects/${block.projectId}/curation/${kind}/cancel`);
+    load(block);
   } catch (err) { toastError(err); }
 }
-async function openApp(fm, view) {
+/** @param {TextSearchBlock} block The block. */
+async function openApp(block, view) {
   if (sayFiftyoneMissing()) return;
-  const tab = fm.ctx ? reserveTab(t('cur.fo_waiting')) : null;
+  const tab = block.ctx ? reserveTab(t('cur.fo_waiting')) : null;
   try {
-    const job = await api('POST', `/projects/${fm.projectId}/fiftyone`, { json: { view } });
-    if (job && job.id && fm.ctx) fm.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
+    const job = await api('POST', `/projects/${block.projectId}/fiftyone`, { json: { view } });
+    if (job && job.id && block.ctx) block.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
     toast(t('cur.fo_starting'), 'info', 4000);
-    if (fm.jobStarted) await fm.jobStarted(job);
+    if (block.jobStarted) await block.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-function drawFilter(fm) {
-  fm.filterLine.hidden = !fm.filter;
-  if (!fm.filter) { fill(fm.filterLine); return; }
-  const text = fm.filter.zeroShot ? t('ts.filter_class', { name: fm.filter.zeroShot }) : t('ts.filter_query', { query: fm.filter.textQuery });
-  fill(fm.filterLine, el('span', null, text),
-    el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-clear', onclick: () => setFilter(fm, null) }, t('ts.filter_clear')));
+/** @param {TextSearchBlock} block The block. */
+function drawFilter(block) {
+  block.filterLine.hidden = !block.filter;
+  if (!block.filter) { fill(block.filterLine); return; }
+  const text = block.filter.zeroShot ? t('ts.filter_class', { name: block.filter.zeroShot }) : t('ts.filter_query', { query: block.filter.textQuery });
+  fill(block.filterLine, el('span', null, text),
+    el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-clear', onclick: () => setFilter(block, null) }, t('ts.filter_clear')));
 }
-function searchPart(fm) {
-  const search = fm.data.search || {};
+/** @param {TextSearchBlock} block The block. */
+function searchPart(block) {
+  const search = block.data.search || {};
   const active = isActiveJob(search);
-  const input = el('input', { id: 'ts-query', type: 'text', value: fm.query, maxlength: String(MAX_TEXT), autocomplete: 'off', placeholder: t('ts.query_placeholder'), oninput: (e) => { fm.query = e.target.value; } });
+  const input = el('input', { id: 'ts-query', type: 'text', value: block.query, maxlength: String(MAX_TEXT), autocomplete: 'off', placeholder: t('ts.query_placeholder'), oninput: (e) => { block.query = e.target.value; } });
   const countSel = el('select', { id: 'ts-count', class: 'tr-select', onchange: (e) => {
-    fm.count = Number(e.target.value);
-    if (fm.filter && fm.filter.textQuery) setFilter(fm, { ...fm.filter, textCount: fm.count });
-  } }, ...COUNTS.map((n) => el('option', { value: String(n), selected: n === fm.count }, num(n))));
+    block.count = Number(e.target.value);
+    if (block.filter && block.filter.textQuery) setFilter(block, { ...block.filter, textCount: block.count });
+  } }, ...COUNTS.map((n) => el('option', { value: String(n), selected: n === block.count }, num(n))));
   const status = statusText(search, 'search');
   const done = !!(search.query && search.images);   // the last result stays shown while a new search runs
   return el('div', { class: 'ts-part' },
     el('h4', null, t('ts.search_title')),
-    el('form', { class: 'cur-actions ts-form', onsubmit: fm.startSearchFn },
+    el('form', { class: 'cur-actions ts-form', onsubmit: block.startSearchFn },
       el('label', { for: 'ts-query', class: 'ts-label' }, t('ts.query_label')), input,
       el('label', { for: 'ts-count', class: 'sim-device' }, t('ts.count_label'), ' ', countSel),
       el('button', { type: 'submit', class: 'btn', disabled: active }, t('ts.search')),
-      active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(fm, 'text-search') }, t('ts.cancel')) : null),
+      active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(block, 'text-search') }, t('ts.cancel')) : null),
     el('p', { class: 'hint' }, t('ts.query_hint')),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     done ? el('div', { class: 'cur-actions' },
       el('span', null, tn('ts.search_done', search.images || 0, { query: search.query })),
-      !(fm.filter && fm.filter.textQuery === search.query)
-        ? el('button', { type: 'button', class: 'btn', 'data-act': 'ts-show', onclick: () => setFilter(fm, { textQuery: search.query, textCount: fm.count }) }, t('ts.show'))
+      !(block.filter && block.filter.textQuery === search.query)
+        ? el('button', { type: 'button', class: 'btn', 'data-act': 'ts-show', onclick: () => setFilter(block, { textQuery: search.query, textCount: block.count }) }, t('ts.show'))
         : null,
-      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(fm, SEARCH_VIEW) }, t('ts.open_fo')))) : null,
+      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, SEARCH_VIEW) }, t('ts.open_fo')))) : null,
     search.outdated ? el('p', { class: 'sim-note' }, icon('info'), t('ts.outdated')) : null,
     search.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), t('ts.fo_failed', { error: search.fiftyone_error })) : null);
 }
-function zeroShotPart(fm) {
-  const zs = fm.data.zero_shot || {};
-  const classes = fm.data.available.classes || [];
+/** @param {TextSearchBlock} block The block. */
+function zeroShotPart(block) {
+  const zs = block.data.zero_shot || {};
+  const classes = block.data.available.classes || [];
   if (!classes.length) return el('div', { class: 'ts-part' }, el('h4', null, t('ts.zs_title')), el('p', { class: 'hint' }, t('ts.zs_needs_classes')));
   const active = isActiveJob(zs);
-  const input = el('input', { id: 'ts-template', type: 'text', value: fm.template || '', maxlength: String(MAX_TEXT), autocomplete: 'off', oninput: (e) => { fm.template = e.target.value; } });
+  const input = el('input', { id: 'ts-template', type: 'text', value: block.template || '', maxlength: String(MAX_TEXT), autocomplete: 'off', oninput: (e) => { block.template = e.target.value; } });
   const status = statusText(zs, 'zs');
   const summary = zs.summary || [];
   return el('div', { class: 'ts-part' },
     el('h4', null, t('ts.zs_title')),
-    el('form', { class: 'cur-actions ts-form', onsubmit: fm.startZeroShotFn },
+    el('form', { class: 'cur-actions ts-form', onsubmit: block.startZeroShotFn },
       el('label', { for: 'ts-template', class: 'ts-label' }, t('ts.template_label')), input,
       el('button', { type: 'submit', class: 'btn', disabled: active }, t('ts.zs_start')),
-      active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(fm, 'zero-shot') }, t('ts.cancel')) : null),
+      active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(block, 'zero-shot') }, t('ts.cancel')) : null),
     el('p', { class: 'hint' }, t('ts.template_hint', { classes: classes.join(', ') })),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     summary.length ? el('p', null, tn('ts.zs_done', zs.images || 0)) : null,
     summary.length ? el('div', { class: 'issue-chips ts-classes', role: 'group', 'aria-label': t('ts.zs_filter') },
       ...summary.map((row) => {
-        const on = !!(fm.filter && fm.filter.zeroShot === row.name);
+        const on = !!(block.filter && block.filter.zeroShot === row.name);
         return el('button', {
           type: 'button', class: `chip-btn${on ? ' active' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-act': 'ts-class', 'data-class': row.name,
           disabled: !row.images, title: t('ts.zs_class_help', { confidence: percent(row.confidence) }),
           onclick: () => {
-            setFilter(fm, on ? null : { zeroShot: row.name });
-            const again = [...fm.node.querySelectorAll('[data-act="ts-class"]')].find((b) => b.dataset.class === row.name);
+            setFilter(block, on ? null : { zeroShot: row.name });
+            const again = [.../** @type {NodeListOf<HTMLElement>} */ (block.node.querySelectorAll('[data-act="ts-class"]'))].find((b) => b.dataset.class === row.name);
             if (again) again.focus();   // drawn again: the focus stays on the class
           },
         }, el('span', null, row.name), el('span', { class: 'count' }, num(row.images)));
       })) : null,
     summary.length ? el('div', { class: 'cur-actions' },
       el('span', { class: 'muted' }, t('ts.zs_apart')),
-      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(fm, ZERO_SHOT_VIEW) }, t('ts.open_fo')))) : null,
+      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, ZERO_SHOT_VIEW) }, t('ts.open_fo')))) : null,
     zs.outdated ? el('p', { class: 'sim-note' }, icon('info'), t('ts.outdated')) : null,
     zs.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), t('ts.fo_failed', { error: zs.fiftyone_error })) : null);
 }
-function draw(fm) {
-  const available = fm.data.available || {};
-  fm.live.textContent = statusText(fm.data.search, 'search') || statusText(fm.data.zero_shot, 'zs');
+/** @param {TextSearchBlock} block The block. */
+function draw(block) {
+  const available = block.data.available || {};
+  block.live.textContent = statusText(block.data.search, 'search') || statusText(block.data.zero_shot, 'zs');
   const why = unavailableText(available);
-  fill(fm.node,
+  fill(block.node,
     el('h3', { id: 'h-ts' }, t('ts.title')),
     el('p', { class: 'muted' }, t('ts.intro')),
     why ? el('p', { class: 'hint', 'data-act': 'ts-unavailable' }, icon('info'), why) : null,
-    available.ready ? el('div', { class: 'ts-parts' }, searchPart(fm), zeroShotPart(fm)) : null,
+    available.ready ? el('div', { class: 'ts-parts' }, searchPart(block), zeroShotPart(block)) : null,
     available.ready && available.label ? el('p', { class: 'muted' }, t('ts.model_used', { model: available.label })) : null,
-    fm.live);
+    block.live);
 }

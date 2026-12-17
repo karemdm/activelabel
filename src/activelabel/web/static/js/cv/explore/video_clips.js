@@ -88,54 +88,80 @@ export function parseDistance(text) {
   return Number.isFinite(value) && value > 0 && value <= 1 ? value : NaN;
 }
 
+/**
+ * What the Curation step gives the block.
+ * @typedef {object} VideoClipsPage
+ * @property {number} projectId The project.
+ * @property {Record<string, any>} [ctx] The context the steps share.
+ * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
+ * @property {() => void} [onChange] Called after frames were excluded or restored.
+ * @property {(ids: string[], text: string) => void} openImages Shows frames in the gallery.
+ */
+
+/**
+ * What the block keeps: the page's fields, its node and what is open.
+ * @typedef {object} VideoClipsBlock
+ * @property {VideoClipsPage} page What the step gives the block.
+ * @property {number} projectId The project.
+ * @property {Record<string, any>|undefined} ctx The context the steps share (`openWhenDone`).
+ * @property {((job: {id?: string}) => Promise<void>|void)|undefined} jobStarted Tells the step a job started.
+ * @property {(() => void)|undefined} onChange Called after frames were excluded or restored.
+ * @property {(ids: string[], text: string) => void} openImages Shows frames in the gallery.
+ * @property {HTMLElement} node The block's section.
+ * @property {Map<string, Record<string, any>>} timelines Video id to its timeline answer, once loaded.
+ * @property {Set<string>} opened Videos whose timeline is open.
+ * @property {Set<string>} listed Videos whose list of clips with objects is open.
+ * @property {number|null} distance The distance that decides what a clip is, or null for the default.
+ * @property {string} distanceText What is typed in the distance field.
+ * @property {boolean} distanceError Whether that text is not a valid distance.
+ * @property {Record<string, any>[]} videos The videos the endpoint lists.
+ * @property {string} base The endpoint of the block.
+ * @property {(video: Record<string, any>) => HTMLElement} cardFn Draws the card of a video.
+ * @property {() => Promise<void>} loadFn Reads the videos and draws the block.
+ */
+
 /** The video block. `page` gives {projectId, ctx, jobStarted, onChange, openImages}; `onChange()` is called after frames
  *  were excluded or restored, `openImages(ids, text)` shows those frames in the gallery. Returns {node, load}. */
 export function videoClipsBlock(page) {
-  const fm = { page };
-  fm.cardFn = (video) => card(fm, video);
-  fm.loadFn = () => load(fm);
-
-  videoClipsBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn };
+  const block = /** @type {VideoClipsBlock} */ ({
+    page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onChange: page.onChange, openImages: page.openImages,
+    node: el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true }),
+    timelines: new Map(), // video id -> the timeline answer, once loaded
+    opened: new Set(), // videos whose timeline is open (kept when the block is drawn again)
+    listed: new Set(), // videos whose list of clips with objects is open (kept the same way)
+    distance: null,
+    distanceText: '',
+    distanceError: false,
+    videos: [],
+    base: `/projects/${page.projectId}/curation/video`,
+    cardFn: (video) => card(block, video),
+    loadFn: () => load(block),
+  });
+  return { node: block.node, load: block.loadFn };
 }
 
-function videoClipsBlockStage1(fm) {
-  fm.projectId = fm.page.projectId;
-  fm.ctx = fm.page.ctx;
-  fm.jobStarted = fm.page.jobStarted;
-  fm.onChange = fm.page.onChange;
-  fm.openImages = fm.page.openImages;
-  fm.node = el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true });
-  fm.timelines = new Map(); // video id -> the timeline answer, once loaded
-  fm.opened = new Set(); // videos whose timeline is open (kept when the block is drawn again)
-  fm.listed = new Set(); // videos whose list of clips with objects is open (kept the same way)
-  fm.distance = null;
-  fm.distanceText = '';
-  fm.distanceError = false;
-  fm.videos = [];
-  fm.base = `/projects/${fm.projectId}/curation/video`;
+/** @param {VideoClipsBlock} block The block. */
+function query(block) {
+  return (block.distance == null ? '' : `?distance=${encodeURIComponent(block.distance)}`);
 }
-
-function query(fm) {
-  return (fm.distance == null ? '' : `?distance=${encodeURIComponent(fm.distance)}`);
-}
-async function load(fm) {
+/** @param {VideoClipsBlock} block The block. */
+async function load(block) {
   let data;
   try {
-    data = await api('GET', `${fm.base}${query(fm)}`);
+    data = await api('GET', `${block.base}${query(block)}`);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return;
   }
-  fm.videos = (data && data.videos) || [];
-  fm.timelines.clear();
-  draw(fm);
+  block.videos = (data && data.videos) || [];
+  block.timelines.clear();
+  draw(block);
 }
-/** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. */
-async function restore(fm, video, clip) {
-  const body = { clip, distance: fm.distance };
+/** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. @param {VideoClipsBlock} block The block. */
+async function restore(block, video, clip) {
+  const body = { clip, distance: block.distance };
   try {
-    const plan = await api('POST', `${fm.base}/${video.id}/restore`, { json: { ...body, apply: false } });
+    const plan = await api('POST', `${block.base}/${video.id}/restore`, { json: { ...body, apply: false } });
     if (!plan.count) { toast(t('vclip.nothing_to_restore'), 'info', 4000); return; }
     const ok = await confirmDialog({
       title: t('vclip.restore_title'),
@@ -143,19 +169,20 @@ async function restore(fm, video, clip) {
       confirmLabel: t('vclip.restore'),
     });
     if (!ok) return;
-    const done = await api('POST', `${fm.base}/${video.id}/restore`, { json: { ...body, apply: true } });
+    const done = await api('POST', `${block.base}/${video.id}/restore`, { json: { ...body, apply: true } });
     toast(tn('vclip.restored_n', done.changed), 'success', 5000);
-    if (fm.onChange) fm.onChange();
-    await load(fm);
+    if (block.onChange) block.onChange();
+    await load(block);
   } catch (err) { toastError(err); }
 }
-async function showTimeline(fm, video, box) {
-  if (!fm.timelines.has(video.id)) {
+/** @param {VideoClipsBlock} block The block. */
+async function showTimeline(block, video, box) {
+  if (!block.timelines.has(video.id)) {
     try {
-      fm.timelines.set(video.id, await api('GET', `${fm.base}/${video.id}${query(fm)}`));
+      block.timelines.set(video.id, await api('GET', `${block.base}/${video.id}${query(block)}`));
     } catch (err) { toastError(err); return; }
   }
-  const groups = byClip(buckets(fm.timelines.get(video.id).frames));
+  const groups = byClip(buckets(block.timelines.get(video.id).frames));
   fill(box, el('div', { class: 'vstrip', role: 'img', 'aria-label': t('vclip.strip_label', { name: video.name }) },
     ...groups.map((g) => el('span', { class: 'vstrip-clip', title: t('vclip.clip_n', { n: g.clip + 1 }) },
       ...g.cells.map((c) => el('span', {
@@ -165,51 +192,56 @@ async function showTimeline(fm, video, box) {
       }))))),
   el('p', { class: 'hint' }, t('vclip.strip_help')));
 }
-function controls(fm, video) {
+/** @param {VideoClipsBlock} block The block. */
+function controls(block, video) {
   if (!video.excluded) return null;
   return el('div', { class: 'vclip-controls' },
-    el('button', { type: 'button', class: 'btn', onclick: once(() => restore(fm, video, null)) }, t('vclip.restore_all')));
+    el('button', { type: 'button', class: 'btn', onclick: once(() => restore(block, video, null)) }, t('vclip.restore_all')));
 }
-function clipRow(fm, video, clip) {
+/** @param {VideoClipsBlock} block The block. */
+function clipRow(block, video, clip) {
   return el('tr', null,
-    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${fm.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
+    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${block.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
     el('th', { scope: 'row' }, t('vclip.clip_n', { n: clip.index + 1 })),
     el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
     el('td', null, num(clip.active), clip.excluded ? el('span', { class: 'muted' }, ` / ${num(clip.count)}`) : null),
     el('td', null, num(clip.near_duplicates)),
     el('td', null, clip.uniqueness == null ? '—' : nf2.format(clip.uniqueness)),
     el('td', null, el('div', { class: 'vclip-actions' },
-      clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(fm, video, clip.index)) }, t('vclip.restore_clip')) : null)));
+      clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(block, video, clip.index)) }, t('vclip.restore_clip')) : null)));
 }
-async function openVideos(fm, view) {
+/** @param {VideoClipsBlock} block The block. */
+async function openVideos(block, view) {
   if (sayFiftyoneMissing()) return;
-  const tab = fm.ctx ? reserveTab(t('cur.fo_waiting')) : null;
+  const tab = block.ctx ? reserveTab(t('cur.fo_waiting')) : null;
   try {
-    const job = await api('POST', `${fm.base}/fiftyone`, { json: { view } });
-    if (job && job.id && fm.ctx) fm.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
+    const job = await api('POST', `${block.base}/fiftyone`, { json: { view } });
+    if (job && job.id && block.ctx) block.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
     toast(t('cur.fo_starting'), 'info', 4000);
-    if (fm.jobStarted) await fm.jobStarted(job);
+    if (block.jobStarted) await block.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-function objectRow(fm, video, clip) {
+/** @param {VideoClipsBlock} block The block. */
+function objectRow(block, video, clip) {
   return el('tr', null,
-    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${fm.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
+    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${block.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
     el('th', { scope: 'row' }, clip.label),
     el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
     el('td', null, num(clip.count)),
     el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${tn('vclip.pre_n', clip.preannotations)}`) : null),
     el('td', null, el('div', { class: 'vclip-actions' },
-      el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => fm.openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => block.openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
       fiftyoneButton(el('button', {
-        type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(fm, classView(clip.label))),
+        type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(block, classView(clip.label))),
       }, t('vclip.fo_class'))))));
 }
-function objectsPart(fm, video) {
+/** @param {VideoClipsBlock} block The block. */
+function objectsPart(block, video) {
   const objects = video.objects || [];
   return el('details', {
     class: 'vclip-details vclip-objects',
-    open: fm.listed.has(video.id),
-    ontoggle: (e) => { if (e.target.open) fm.listed.add(video.id); else fm.listed.delete(video.id); },
+    open: block.listed.has(video.id),
+    ontoggle: (e) => { if (e.target.open) block.listed.add(video.id); else block.listed.delete(video.id); },
   },
     el('summary', null, t('vclip.objects_title', { n: num(objects.length) })),
     el('p', { class: 'hint' }, objects.length ? t('vclip.objects_help') : t('vclip.objects_none')),
@@ -218,15 +250,16 @@ function objectsPart(fm, video) {
         el('thead', null, el('tr', null,
           el('th', null, ''), el('th', null, t('vclip.col_class')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_count')),
           el('th', null, t('vclip.col_objects')), el('th', null, ''))),
-        el('tbody', null, ...objects.map((c) => objectRow(fm, video, c))))) : null);
+        el('tbody', null, ...objects.map((c) => objectRow(block, video, c))))) : null);
 }
-function card(fm, video) {
+/** @param {VideoClipsBlock} block The block. */
+function card(block, video) {
   const box = el('div', { class: 'vclip-timeline' });
   const details = el('details', {
     class: 'vclip-details',
-    open: fm.opened.has(video.id),
+    open: block.opened.has(video.id),
     ontoggle: (e) => {
-      if (e.target.open) { fm.opened.add(video.id); showTimeline(fm, video, box); } else fm.opened.delete(video.id);
+      if (e.target.open) { block.opened.add(video.id); showTimeline(block, video, box); } else block.opened.delete(video.id);
     },
   }, el('summary', null, t('vclip.timeline')), box);
   const basis = t(`vclip.basis.${video.basis}`);
@@ -239,43 +272,45 @@ function card(fm, video) {
       }),
       video.fps ? ` · ${t('vclip.fps', { fps: nf1.format(video.fps) })}` : '', ` · ${basis}`),
     video.basis === 'none' ? el('p', { class: 'sim-note' }, t('vclip.no_signal')) : null,
-    controls(fm, video),
+    controls(block, video),
     details,
     el('div', { class: 'table-wrap' },
       el('table', { class: 'vclip-table' },
         el('thead', null, el('tr', null,
           el('th', null, ''), el('th', null, t('vclip.col_clip')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_active')),
           el('th', null, t('vclip.col_dups')), el('th', null, t('vclip.col_uniq')), el('th', null, ''))),
-        el('tbody', null, ...video.clips.map((c) => clipRow(fm, video, c))))),
-    objectsPart(fm, video));
+        el('tbody', null, ...video.clips.map((c) => clipRow(block, video, c))))),
+    objectsPart(block, video));
 }
-function applyDistance(fm, text) {
-  fm.distanceText = text;
+/** @param {VideoClipsBlock} block The block. */
+function applyDistance(block, text) {
+  block.distanceText = text;
   const value = parseDistance(text);
-  fm.distanceError = Number.isNaN(value);
-  if (fm.distanceError) { draw(fm); return; }
-  fm.distance = value;
-  load(fm);
+  block.distanceError = Number.isNaN(value);
+  if (block.distanceError) { draw(block); return; }
+  block.distance = value;
+  load(block);
 }
-function draw(fm) {
-  fm.node.hidden = fm.videos.length === 0;
-  if (fm.node.hidden) { fill(fm.node); return; }
+/** @param {VideoClipsBlock} block The block. */
+function draw(block) {
+  block.node.hidden = block.videos.length === 0;
+  if (block.node.hidden) { fill(block.node); return; }
   const input = el('input', {
-    id: 'vclip-distance', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: fm.distanceText,
-    placeholder: t('vclip.distance_default'), 'aria-invalid': fm.distanceError ? 'true' : null, 'aria-describedby': 'vclip-distance-help',
+    id: 'vclip-distance', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: block.distanceText,
+    placeholder: t('vclip.distance_default'), 'aria-invalid': block.distanceError ? 'true' : null, 'aria-describedby': 'vclip-distance-help',
   });
-  fill(fm.node,
+  fill(block.node,
     el('h3', { id: 'h-vclips' }, t('vclip.title')),
     el('p', { class: 'muted' }, t('vclip.intro')),
     el('div', { class: 'vclip-controls' },
-      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(fm, FRAMES_VIEW)) }, t('vclip.fo_frames'))),
+      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(block, FRAMES_VIEW)) }, t('vclip.fo_frames'))),
       fiftyoneButton(el('button', {
-        type: 'button', class: 'btn', disabled: !fm.videos.some((v) => (v.objects || []).length), onclick: once(() => openVideos(fm, OBJECTS_VIEW)),
+        type: 'button', class: 'btn', disabled: !block.videos.some((v) => (v.objects || []).length), onclick: once(() => openVideos(block, OBJECTS_VIEW)),
       }, t('vclip.fo_clips')))),
-    el('form', { class: 'vclip-distance', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyDistance(fm, input.value); } },
+    el('form', { class: 'vclip-distance', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyDistance(block, input.value); } },
       el('label', { for: 'vclip-distance' }, t('vclip.distance_label')), input,
       el('button', { type: 'submit', class: 'btn' }, t('vclip.distance_apply'))),
-    el('p', { class: fm.distanceError ? 'tr-form-error' : 'hint', id: 'vclip-distance-help', role: fm.distanceError ? 'alert' : null },
-      fm.distanceError ? t('vclip.distance_invalid') : t('vclip.distance_help')),
-    ...fm.videos.map(fm.cardFn));
+    el('p', { class: block.distanceError ? 'tr-form-error' : 'hint', id: 'vclip-distance-help', role: block.distanceError ? 'alert' : null },
+      block.distanceError ? t('vclip.distance_invalid') : t('vclip.distance_help')),
+    ...block.videos.map(block.cardFn));
 }

@@ -8,6 +8,29 @@ import { nf2, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 
+/**
+ * What the block keeps: the page's fields, its nodes, the answer of the server and what is chosen.
+ * @typedef {object} UniquenessBlock
+ * @property {{projectId: number, onChange?: () => void}} page What the step gives the block.
+ * @property {number} projectId The project.
+ * @property {(() => void)|undefined} onChange Called when the grid must be asked again.
+ * @property {HTMLElement} node The block's section.
+ * @property {HTMLElement} controls The sort and filter controls.
+ * @property {HTMLElement} live The line read aloud.
+ * @property {Record<string, any>} state The last answer of the endpoint (`status`, `scored`, ...).
+ * @property {boolean} mapReady Whether the similarity map exists: the scores are made from its embeddings.
+ * @property {string} sort The chosen sort (one of SORTS).
+ * @property {number|null} below Keep only the images below this value, or null.
+ * @property {string} belowText What is typed in the "below" field.
+ * @property {boolean} belowError Whether that text is not a number from 0 to 1.
+ * @property {boolean} hadScores Whether scores existed at the last read.
+ * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
+ * @property {() => Promise<boolean>} readFn Reads the state.
+ * @property {() => Promise<void>} cancelFn Cancels the job.
+ * @property {() => *} loadFn Starts reading the state.
+ * @property {() => {sort: string, uniqueBelow: number|null}} queryFn The sort and filter for the grid.
+ */
+
 export const SORTS = ['', 'uniqueness_desc', 'uniqueness_asc'];
 
 /** The line that says where the scoring is. */
@@ -29,142 +52,145 @@ export function parseBelow(text) {
 /** The uniqueness block. `page` gives {projectId, onChange}. Returns {node, controls, load, setMap, query}.
  *  `onChange()` is called when the grid must be asked again (a new sort or filter, or scores that appeared or went). */
 export function uniquenessBlock(page) {
-  const fm = { page };
-  fm.readFn = () => read(fm);
-  fm.cancelFn = () => cancel(fm);
-  fm.loadFn = () => load(fm);
-  fm.queryFn = () => query(fm);
-
-  uniquenessBlockStage1(fm);
+  const block = /** @type {UniquenessBlock} */ ({
+    page, projectId: page.projectId, onChange: page.onChange, state: {}, mapReady: false, sort: '', below: null, belowText: '', belowError: false, hadScores: false,
+    readFn: () => read(block), cancelFn: () => cancel(block), loadFn: () => load(block), queryFn: () => query(block),
+  });
+  mountBlock(block);
   return {
-    node: fm.node, controls: fm.controls, load: fm.loadFn, query: fm.queryFn,
+    node: block.node, controls: block.controls, load: block.loadFn, query: block.queryFn,
     /** Tells whether the similarity map exists: the scores are made from its embeddings. */
-    setMap(ready) { if (ready !== fm.mapReady) { fm.mapReady = ready; draw(fm); } },
+    setMap(ready) { if (ready !== block.mapReady) { block.mapReady = ready; draw(block); } },
     /** Keeps only the images below this value, or every image with null (#865: the low-uniqueness tile). */
-    filterBelow(value) { applyBelow(fm, value == null ? '' : nf2.format(value)); },
+    filterBelow(value) { applyBelow(block, value == null ? '' : nf2.format(value)); },
   };
 }
 
-function uniquenessBlockStage1(fm) {
-  fm.projectId = fm.page.projectId;
-  fm.onChange = fm.page.onChange;
-  fm.node = el('section', { class: 'uniq', 'aria-labelledby': 'h-uniq' });
-  fm.controls = el('div', { class: 'uniq-controls', hidden: true });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.state = {};
-  fm.mapReady = false; // the similarity map exists: the scores are made from its embeddings
-  fm.sort = '';
-  fm.below = null;
-  fm.belowText = '';
-  fm.belowError = false;
-  fm.hadScores = false;
-  fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
-  draw(fm);
+/**
+ * Makes the nodes of the block, starts its poller and draws it.
+ * @param {UniquenessBlock} block The block.
+ */
+function mountBlock(block) {
+  block.node = el('section', { class: 'uniq', 'aria-labelledby': 'h-uniq' });
+  block.controls = el('div', { class: 'uniq-controls', hidden: true });
+  block.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  block.poller = poll(block.readFn, { every: 2000, node: block.node });
+  draw(block);
 }
 
-function hasScores(fm) {
-  return (fm.state.scored || 0) > 0;
+/** @param {UniquenessBlock} block The block. */
+function hasScores(block) {
+  return (block.state.scored || 0) > 0;
 } // the grid sorts and filters on the server: only the count is needed
-function query(fm) {
-  return ({ sort: fm.sort, uniqueBelow: fm.below });
+/** @param {UniquenessBlock} block The block. */
+function query(block) {
+  return ({ sort: block.sort, uniqueBelow: block.below });
 }
-function changed(fm) { if (fm.onChange) fm.onChange(); }
-async function read(fm) {
-  const was = fm.state.status;
+/** @param {UniquenessBlock} block The block. */
+function changed(block) { if (block.onChange) block.onChange(); }
+/** @param {UniquenessBlock} block The block. */
+async function read(block) {
+  const was = block.state.status;
   try {
-    fm.state = (await api('GET', `/projects/${fm.projectId}/curation/uniqueness?scores=false`)) || {};   // the light answer, how many scored (#902)
+    block.state = (await api('GET', `/projects/${block.projectId}/curation/uniqueness?scores=false`)) || {};   // the light answer, how many scored (#902)
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return false;
   }
-  const has = hasScores(fm);
-  const stale = !has && (fm.sort || fm.below != null);   // nothing left to sort or filter by
-  if (stale) { fm.sort = ''; fm.below = null; fm.belowText = ''; fm.belowError = false; }
-  draw(fm);
-  if (stale || has !== fm.hadScores || (was !== fm.state.status && fm.state.status === 'done')) {
-    fm.hadScores = has;
-    changed(fm);
+  const has = hasScores(block);
+  const stale = !has && (block.sort || block.below != null);   // nothing left to sort or filter by
+  if (stale) { block.sort = ''; block.below = null; block.belowText = ''; block.belowError = false; }
+  draw(block);
+  if (stale || has !== block.hadScores || (was !== block.state.status && block.state.status === 'done')) {
+    block.hadScores = has;
+    changed(block);
   }
-  return isActiveJob(fm.state);
+  return isActiveJob(block.state);
 }
-function load(fm) {
-  return fm.poller.start();
+/** @param {UniquenessBlock} block The block. */
+function load(block) {
+  return block.poller.start();
 }
-async function start(fm, button) {
+/** @param {UniquenessBlock} block The block. */
+async function start(block, button) {
   button.disabled = true;
   try {
-    fm.state = await api('POST', `/projects/${fm.projectId}/curation/uniqueness`);
+    block.state = await api('POST', `/projects/${block.projectId}/curation/uniqueness`);
     toast(t('uniq.started'), 'info', 4000);
-    draw(fm);
-    fm.poller.start(1000);
+    draw(block);
+    block.poller.start(1000);
   } catch (err) {
     toastError(err);
     button.disabled = false;
   }
 }
-async function cancel(fm) {
+/** @param {UniquenessBlock} block The block. */
+async function cancel(block) {
   try {
-    fm.state = await api('POST', `/projects/${fm.projectId}/curation/uniqueness/cancel`);
-    load(fm);
+    block.state = await api('POST', `/projects/${block.projectId}/curation/uniqueness/cancel`);
+    load(block);
   } catch (err) { toastError(err); }
 }
-function applyBelow(fm, text) {
-  fm.belowText = text;
+/** @param {UniquenessBlock} block The block. */
+function applyBelow(block, text) {
+  block.belowText = text;
   const value = parseBelow(text);
-  fm.belowError = Number.isNaN(value);
-  if (fm.belowError) { drawControls(fm); return; }
-  fm.below = value;
-  drawControls(fm);
-  changed(fm);
+  block.belowError = Number.isNaN(value);
+  if (block.belowError) { drawControls(block); return; }
+  block.below = value;
+  drawControls(block);
+  changed(block);
 }
-function drawControls(fm) {
-  fm.controls.hidden = !hasScores(fm);
-  if (!hasScores(fm)) { fill(fm.controls); return; }
-  const sortSel = el('select', { id: 'uniq-sort', class: 'tr-select', onchange: (e) => { fm.sort = e.target.value; drawControls(fm); changed(fm); } },
-    ...SORTS.map((s) => el('option', { value: s, selected: s === fm.sort }, t(`uniq.sort.${s || 'none'}`))));
+/** @param {UniquenessBlock} block The block. */
+function drawControls(block) {
+  block.controls.hidden = !hasScores(block);
+  if (!hasScores(block)) { fill(block.controls); return; }
+  const sortSel = el('select', { id: 'uniq-sort', class: 'tr-select', onchange: (e) => { block.sort = e.target.value; drawControls(block); changed(block); } },
+    ...SORTS.map((s) => el('option', { value: s, selected: s === block.sort }, t(`uniq.sort.${s || 'none'}`))));
   const input = el('input', {
-    id: 'uniq-below', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: fm.belowText, placeholder: nf2.format(0.3),
-    'aria-invalid': fm.belowError ? 'true' : null, 'aria-describedby': 'uniq-below-help',
+    id: 'uniq-below', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: block.belowText, placeholder: nf2.format(0.3),
+    'aria-invalid': block.belowError ? 'true' : null, 'aria-describedby': 'uniq-below-help',
   });
-  const clear = () => { fm.below = null; fm.belowError = false; applyBelow(fm, ''); };
-  const form = el('form', { class: 'uniq-below', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyBelow(fm, input.value); } },
+  const clear = () => { block.below = null; block.belowError = false; applyBelow(block, ''); };
+  const form = el('form', { class: 'uniq-below', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyBelow(block, input.value); } },
     el('label', { for: 'uniq-below' }, t('uniq.below_label')),
     input,
     el('button', { type: 'submit', class: 'btn' }, t('uniq.below_apply')),
-    fm.below != null ? el('button', { type: 'button', class: 'btn', onclick: clear }, t('uniq.below_clear')) : null);
-  fill(fm.controls,
+    block.below != null ? el('button', { type: 'button', class: 'btn', onclick: clear }, t('uniq.below_clear')) : null);
+  fill(block.controls,
     el('div', { class: 'uniq-row' },
       el('label', { class: 'uniq-sort', for: 'uniq-sort' }, t('uniq.sort_label'), ' ', sortSel),
       form),
-    el('p', { class: fm.belowError ? 'tr-form-error' : 'hint', id: 'uniq-below-help', role: fm.belowError ? 'alert' : null },
-      fm.belowError ? t('uniq.below_invalid') : t('uniq.below_help')));
+    el('p', { class: block.belowError ? 'tr-form-error' : 'hint', id: 'uniq-below-help', role: block.belowError ? 'alert' : null },
+      block.belowError ? t('uniq.below_invalid') : t('uniq.below_help')));
 }
-function draw(fm) {
-  const active = isActiveJob(fm.state);
-  const has = hasScores(fm);
-  const blocked = !fm.mapReady && !active;
+/** @param {UniquenessBlock} block The block. */
+function draw(block) {
+  const active = isActiveJob(block.state);
+  const has = hasScores(block);
+  const blocked = !block.mapReady && !active;
   const startBtn = el('button', {
-    type: 'button', class: 'btn', disabled: active || !fm.mapReady,
-    'aria-describedby': blocked ? 'uniq-reason' : null, onclick: (e) => start(fm, e.currentTarget),
+    type: 'button', class: 'btn', disabled: active || !block.mapReady,
+    'aria-describedby': blocked ? 'uniq-reason' : null, onclick: (e) => start(block, e.currentTarget),
   }, has ? t('uniq.recompute') : t('uniq.compute'));
   const actions = el('div', { class: 'cur-actions' }, startBtn,
-    active ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelFn }, t('uniq.cancel')) : null);
-  const status = statusText(fm.state);
-  fm.live.textContent = status;
+    active ? el('button', { type: 'button', class: 'btn', onclick: block.cancelFn }, t('uniq.cancel')) : null);
+  const status = statusText(block.state);
+  block.live.textContent = status;
   const body = [];
   if (has) {
-    body.push(el('p', null, tn('uniq.summary', fm.state.scored), fm.state.missing ? ` ${t('uniq.missing', { n: num(fm.state.missing) })}` : ''));
-    if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
-    if (fm.state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
-    if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: fm.state.fiftyone_error })));
+    body.push(el('p', null, tn('uniq.summary', block.state.scored), block.state.missing ? ` ${t('uniq.missing', { n: num(block.state.missing) })}` : ''));
+    if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
+    if (block.state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
+    if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: block.state.fiftyone_error })));
   }
-  fill(fm.node,
+  fill(block.node,
     el('h3', { id: 'h-uniq' }, t('uniq.title')),
     el('p', { class: 'muted' }, t('uniq.intro')),
     actions,
     blocked ? el('p', { class: 'hint', id: 'uniq-reason' }, t('uniq.needs_map')) : null,
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     ...body,
-    fm.live);
-  drawControls(fm);
+    block.live);
+  drawControls(block);
 }
