@@ -32,46 +32,64 @@ function chart(title, rows, note) {
 }
 
 /**
+ * What the block keeps: the answer, the class rows and the button that shows all of them.
+ * @typedef {object} DistributionsBlock
+ * @property {Record<string, any>} data The answer of the distributions endpoint.
+ * @property {boolean} classification Whether the project is a classification one (images per class, not objects).
+ * @property {{name: string, images: number, objects: number}[]} classes The classes, as the endpoint lists them.
+ * @property {boolean} all Whether every class is shown, not the first {@link SHOWN}.
+ * @property {HTMLElement} classBox Where the class chart is drawn.
+ * @property {HTMLButtonElement} more The button that shows all the classes or fewer.
+ * @property {{label: string, value: number}[]} perImage The rows of "objects per image".
+ * @property {{label: string, value: number}[]} sizes The rows of "box sizes".
+ */
+
+/**
  * The Curation block "Distribution of the annotations".
  * @param {object|null} data The answer of the distributions endpoint.
  * @returns {HTMLElement|null} The block, or null when there is nothing to show (no images or no annotations).
  */
 export function distributionsBlock(data) {
-  const fm = { data };
-  if (!fm.data || !fm.data.images || !(fm.data.annotated > 0)) return null;
-  distributionsBlockStage1(fm);
+  if (!data || !data.images || !(data.annotated > 0)) return null;
+  const block = /** @type {DistributionsBlock} */ ({ data });
+  fillBars(block);
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
-    el('p', { class: 'muted' }, tn('dist.summary', fm.data.images, { annotated: num(fm.data.annotated), without: num(fm.data.without_annotations) })),
+    el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(block.data.without_annotations) })),
     el('div', { class: 'dist-grid' },
-      el('div', null, fm.classBox, fm.more),
-      fm.classification ? null : chart(t('dist.per_image'), fm.perImage, t('dist.per_image_note')),
-      fm.data.box_area && fm.data.boxes ? chart(t('dist.box_sizes'), fm.sizes, t('dist.box_sizes_note', { boxes: num(fm.data.boxes) })) : null));
+      el('div', null, block.classBox, block.more),
+      block.classification ? null : chart(t('dist.per_image'), block.perImage, t('dist.per_image_note')),
+      block.data.box_area && block.data.boxes ? chart(t('dist.box_sizes'), block.sizes, t('dist.box_sizes_note', { boxes: num(block.data.boxes) })) : null));
 }
 
-function distributionsBlockStage1(fm) {
-  fm.classification = fm.data.task === 'classification';
-  fm.classes = fm.data.classes || [];
-  fm.all = false;
-  fm.classBox = el('div');
-  fm.more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { fm.all = !fm.all; paint(fm); } });
-  paint(fm);
-  fm.perImage = (fm.data.objects_per_image || []).map((b) => ({ label: b.key, value: b.images }));
-  fm.sizes = (fm.data.box_area || []).map((b) => ({ label: tr(`dist.area.${b.key}`, b.key), value: b.objects }));
+/**
+ * Makes the class bars and the other charts' rows from the answer.
+ * @param {DistributionsBlock} block The block.
+ */
+function fillBars(block) {
+  block.classification = block.data.task === 'classification';
+  block.classes = block.data.classes || [];
+  block.all = false;
+  block.classBox = el('div');
+  block.more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { block.all = !block.all; paint(block); } });
+  paint(block);
+  block.perImage = (block.data.objects_per_image || []).map((b) => ({ label: b.key, value: b.images }));
+  block.sizes = (block.data.box_area || []).map((b) => ({ label: tr(`dist.area.${b.key}`, b.key), value: b.objects }));
 }
 
-function paint(fm) {
-  const rows = fm.classes.map((c) => ({
+/** @param {DistributionsBlock} block The block. */
+function paint(block) {
+  const rows = block.classes.map((c) => ({
     label: c.name,
-    value: fm.classification ? c.images : c.objects,
-    text: fm.classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
+    value: block.classification ? c.images : c.objects,
+    text: block.classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
     title: tn('dist.class_title', c.images, { name: c.name, objects: num(c.objects) }),
   }));
-  fill(fm.classBox, chart(fm.classification ? t('dist.images_per_class') : t('dist.objects_per_class'), fm.all ? rows : rows.slice(0, SHOWN),
-    fm.classification ? null : t('dist.classes_note')));
-  fm.more.hidden = rows.length <= SHOWN;
-  fm.more.textContent = fm.all ? t('ds.show_less') : t('ds.show_all', { n: num(rows.length) });
-  fm.more.setAttribute('aria-expanded', String(fm.all));
+  fill(block.classBox, chart(block.classification ? t('dist.images_per_class') : t('dist.objects_per_class'), block.all ? rows : rows.slice(0, SHOWN),
+    block.classification ? null : t('dist.classes_note')));
+  block.more.hidden = rows.length <= SHOWN;
+  block.more.textContent = block.all ? t('ds.show_less') : t('ds.show_all', { n: num(rows.length) });
+  block.more.setAttribute('aria-expanded', String(block.all));
 }
 
 /**

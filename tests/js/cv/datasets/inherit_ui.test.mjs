@@ -14,34 +14,34 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const VERSIONS = [{ version: 3, options: {} }, { version: 1, options: {} }];
 
 test('baseFields starts from the latest version, with the test locked', () => {
-  const nv = { fm: { versions: VERSIONS }, from: null };
-  baseFields(nv);
-  assert.equal(nv.baseSel.value, '3');
-  assert.deepEqual([...nv.baseSel.options].map((o) => o.value), ['', '3', '1']);
-  assert.equal(nv.lockBox.checked, true);
-  assert.equal(nv.lockRow.hidden, false);
+  const state = { step: { versions: VERSIONS }, from: null };
+  baseFields(state);
+  assert.equal(state.baseSel.value, '3');
+  assert.deepEqual([...state.baseSel.options].map((o) => o.value), ['', '3', '1']);
+  assert.equal(state.lockBox.checked, true);
+  assert.equal(state.lockRow.hidden, false);
   const body = {};
-  baseBody(nv, body);
+  baseBody(state, body);
   assert.deepEqual(body, { base_version: 3, lock_test: true });
 });
 
 test('baseFields starts from the version the dialog was opened from; None sends nothing and hides the lock', () => {
-  const nv = { fm: { versions: VERSIONS }, from: { version: 1 } };
-  baseFields(nv);
-  assert.equal(baseVersion(nv).version, 1);
-  nv.baseSel.value = '';
-  syncBase(nv);
-  assert.equal(nv.lockRow.hidden, true);
+  const state = { step: { versions: VERSIONS }, from: { version: 1 } };
+  baseFields(state);
+  assert.equal(baseVersion(state).version, 1);
+  state.baseSel.value = '';
+  syncBase(state);
+  assert.equal(state.lockRow.hidden, true);
   const body = {};
-  baseBody(nv, body);
+  baseBody(state, body);
   assert.deepEqual(body, {});
 });
 
 test('baseFields has no row without a version', () => {
-  const nv = { fm: { versions: [] }, from: null };
-  baseFields(nv);
-  assert.equal(nv.baseRow, null);
-  assert.equal(baseVersion(nv), null);
+  const state = { step: { versions: [] }, from: null };
+  baseFields(state);
+  assert.equal(state.baseRow, null);
+  assert.equal(baseVersion(state), null);
 });
 
 test('inheritRows counts, per part, the images kept from the version and the new ones', () => {

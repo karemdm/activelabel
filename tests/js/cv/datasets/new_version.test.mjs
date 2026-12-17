@@ -24,7 +24,7 @@ async function open(tasks) {
   const calls = [];
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
-    reload: async () => calls.push('reload'), showTab: () => {}, page: {},
+    reload: async () => calls.push('reload'), showTab: () => {}, page: {}, node: document.body,
   };
   try {
     await openNewVersion(fm, document.body, null);

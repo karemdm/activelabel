@@ -13,96 +13,135 @@ import { normSizes, trainBlockReason } from './version_card.js';
 import { versionsTable } from './versions_table.js';
 
 /**
+ * What the project page gives this step.
+ * @typedef {object} DatasetsPage
+ * @property {Record<string, any>} ctx The context the steps share (`jobs`, `watchers`, `panels`, `versions`, ...).
+ * @property {number} projectId The project.
+ * @property {() => void} renderStepper Draws the step bar again.
+ * @property {(tab: string) => void} showTab Opens another step.
+ */
+
+/**
+ * What the step keeps: the page's fields, its nodes, the versions read and how the list is drawn.
+ * @typedef {object} DatasetsState
+ * @property {DatasetsPage} page What the project page gives the step.
+ * @property {Record<string, any>} ctx The context the steps share.
+ * @property {number} projectId The project.
+ * @property {() => void} renderStepper Draws the step bar again.
+ * @property {(tab: string) => void} showTab Opens another step.
+ * @property {HTMLElement} node The step's section.
+ * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls (`mount`, `refresh`, `count`, ...).
+ * @property {HTMLElement} listBox Where the list of versions is drawn.
+ * @property {boolean} loaded Whether the list was read at least once.
+ * @property {{version: number, [field: string]: any}[]} versions The versions, newest first.
+ * @property {Set<number>} open The versions unfolded.
+ * @property {{key: string, dir: 'ascending'|'descending'}} sort The column the table is sorted by.
+ * @property {HTMLButtonElement} newBtn The "New version" button of the header.
+ * @property {(trigger: HTMLElement|null, from?: {version: number}|null) => Promise<void>} openNew Opens the dialog of a new version.
+ * @property {() => Promise<void>} reload Reads the list again.
+ * @property {(v: {version: number}) => Promise<void>} remove Deletes a version after asking.
+ */
+
+/**
  * The Data split step: the list of dataset versions and the dialog that makes a new one.
- * @param {object} page What the project page gives each step (`ctx`, `projectId`, `renderStepper`, `showTab`).
+ * @param {DatasetsPage} page What the project page gives each step.
  * @returns {object} The panel: its `node` and the functions the page calls (`mount`, `refresh`, `count`, ...).
  */
 export function datasetsPanel(page) {
-  const fm = { page };
-
-  stage1(fm);
-  return fm.panel;
+  const state = /** @type {DatasetsState} */ ({
+    page, ctx: page.ctx, projectId: page.projectId, renderStepper: page.renderStepper, showTab: page.showTab,
+  });
+  buildPanel(state);
+  return state.panel;
 }
 
-function stage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.projectId = fm.page.projectId;
-  fm.renderStepper = fm.page.renderStepper;
-  fm.showTab = fm.page.showTab;
-  fm.node = el('section', { class: 'panel', id: 'panel-datasets', 'aria-labelledby': 'h-datasets' });
-  fm.panel = { node: fm.node, mounted: false };
-  fm.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
-  fm.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
-  fm.versions = [];
-  fm.open = new Set();   // the versions unfolded (the newest at first)
-  fm.sort = { key: 'version', dir: 'descending' };
-  fm.ctx.watchers.push(() => downloadFinished(fm.projectId, fm.ctx.jobs));
+/**
+ * Makes the step's nodes and the functions the page calls.
+ * @param {DatasetsState} state The step.
+ */
+function buildPanel(state) {
+  state.node = el('section', { class: 'panel', id: 'panel-datasets', 'aria-labelledby': 'h-datasets' });
+  state.panel = { node: state.node, mounted: false };
+  state.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
+  state.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
+  state.versions = [];
+  state.open = new Set();   // the versions unfolded (the newest at first)
+  state.sort = { key: 'version', dir: 'descending' };
+  state.ctx.watchers.push(() => downloadFinished(state.projectId, state.ctx.jobs));
   /* warnings go into a few groups: one line says how many, the list opens on demand */
-  fm.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'ds-new', onclick: once(() => openNewVersion(fm, fm.newBtn)) }, icon('plus', 16), t('ds.new'));
-  add(fm.node,
+  state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'ds-new', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'));
+  add(state.node,
     el('div', { class: 'ds-head' },
       el('div', null, el('h2', { id: 'h-datasets' }, t('step.datasets')), el('p', { class: 'muted' }, t('ds.intro'))),
-      fm.newBtn),
-    fm.listBox);
-  fm.panel.mount = () => load(fm);
-  fm.panel.refresh = () => load(fm);
-  fm.panel.show = () => draw(fm); // coming back after a run started: the primary moves from the newest version to "New version"
+      state.newBtn),
+    state.listBox);
+  state.panel.mount = () => load(state);
+  state.panel.refresh = () => load(state);
+  state.panel.show = () => draw(state); // coming back after a run started: the primary moves from the newest version to "New version"
   /** Number of versions for the step's status line, before the panel is opened. */
-  fm.panel.count = async () => {
+  state.panel.count = async () => {
     try {
-      fm.ctx.versions = (await api('GET', `/projects/${fm.projectId}/datasets`)).versions || [];
-      fm.ctx.datasetCount = fm.ctx.versions.length;
-      fm.renderStepper();
+      state.ctx.versions = (await api('GET', `/projects/${state.projectId}/datasets`)).versions || [];
+      state.ctx.datasetCount = state.ctx.versions.length;
+      state.renderStepper();
     } catch (err) { /* the status stays "no versions" */ }
   };
-  fm.openNew = (trigger, from) => openNewVersion(fm, trigger, from);
-  fm.reload = () => load(fm);
-  fm.remove = (v) => remove(fm, v);
+  state.openNew = (trigger, from) => openNewVersion(state, trigger, from);
+  state.reload = () => load(state);
+  state.remove = (v) => remove(state, v);
 }
 
-function leadVersion(fm) {
-  const v = fm.versions[0];
-  return v && !fm.ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
+/** @param {DatasetsState} state The step.
+ * @returns {number|null} The newest version when training should start from it, else null. */
+function leadVersion(state) {
+  const v = state.versions[0];
+  return v && !state.ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
 }
 
-function draw(fm) {
-  if (!fm.loaded) return;
-  const lead = leadVersion(fm);
-  fm.newBtn.hidden = !fm.versions.length;
-  fm.newBtn.classList.toggle('primary', lead == null);
-  fill(fm.listBox, fm.versions.length
-    ? versionsTable(fm, fm.versions, {
-      open: fm.open, sort: fm.sort, lead,
-      toggle: (n) => { if (fm.open.has(n)) fm.open.delete(n); else fm.open.add(n); draw(fm); },
-      onSort: (sort) => { fm.sort = sort; draw(fm); },
+/** @param {DatasetsState} state The step. */
+function draw(state) {
+  if (!state.loaded) return;
+  const lead = leadVersion(state);
+  state.newBtn.hidden = !state.versions.length;
+  state.newBtn.classList.toggle('primary', lead == null);
+  fill(state.listBox, state.versions.length
+    ? versionsTable(state, state.versions, {
+      open: state.open, sort: state.sort, lead,
+      toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); },
+      onSort: (sort) => { state.sort = sort; draw(state); },
     })
     : emptyState('images', t('ds.empty'),
-      el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(fm, fm.newBtn)) }, icon('plus', 16), t('ds.new'))));
+      el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'))));
 }
 
-async function load(fm) {
+/** @param {DatasetsState} state The step. */
+async function load(state) {
   try {
-    const d = await api('GET', `/projects/${fm.projectId}/datasets`);
-    fm.versions = (d.versions || []).slice().sort((a, b) => b.version - a.version);
+    const d = await api('GET', `/projects/${state.projectId}/datasets`);
+    state.versions = (d.versions || []).slice().sort((a, b) => b.version - a.version);
     /* the primary depends on whether the project has a run: opened first, this step asks for the count itself */
-    if (fm.ctx.runCount == null && fm.ctx.panels.training) await fm.ctx.panels.training.count();
+    if (state.ctx.runCount == null && state.ctx.panels.training) await state.ctx.panels.training.count();
   } catch (err) {
     toastError(err);
-    if (!fm.loaded) fill(fm.listBox, errorState(err.message, el('button', { type: 'button', class: 'btn', onclick: once(() => load(fm)) }, t('ovc.retry'))));
+    if (!state.loaded) fill(state.listBox, errorState(err.message, el('button', { type: 'button', class: 'btn', onclick: once(() => load(state)) }, t('ovc.retry'))));
     return;
   }
-  fm.ctx.datasetCount = fm.versions.length;
-  fm.ctx.versions = fm.versions;   // the overview lists the newest (#861)
-  if (!fm.loaded && fm.versions.length) fm.open.add(fm.versions[0].version);   // the newest shows its details at first
-  fm.loaded = true;
-  draw(fm);
-  fm.renderStepper();
+  state.ctx.datasetCount = state.versions.length;
+  state.ctx.versions = state.versions;   // the overview lists the newest (#861)
+  if (!state.loaded && state.versions.length) state.open.add(state.versions[0].version);   // the newest shows its details at first
+  state.loaded = true;
+  draw(state);
+  state.renderStepper();
 }
 
-async function remove(fm, v) {
+/**
+ * @param {DatasetsState} state The step.
+ * @param {{version: number}} v The version to delete.
+ */
+async function remove(state, v) {
   const ok = await confirmDialog({ title: t('ds.delete_title', { n: v.version }), text: t('ds.delete_text'), confirmLabel: t('ds.delete') });
   if (!ok) return;
-  const send = (extra) => api('DELETE', `/projects/${fm.projectId}/datasets/${v.version}`, { json: { confirm: true, ...extra } });
+  const send = (extra) => api('DELETE', `/projects/${state.projectId}/datasets/${v.version}`, { json: { confirm: true, ...extra } });
   try {
     try {
       await send({});
@@ -118,9 +157,9 @@ async function remove(fm, v) {
       await send({ confirm_runs: true });
     }
     toast(t('ds.deleted', { n: v.version }), 'success', 3000);
-    fm.ctx.panels.images.forgetDataset(v.version);
+    state.ctx.panels.images.forgetDataset(v.version);
   } catch (err) {
     toastError(err);
   }
-  await load(fm);
+  await load(state);
 }
