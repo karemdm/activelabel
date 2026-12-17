@@ -7,60 +7,60 @@ import { num, t } from '../../shell/i18n.js';
 
 /**
  * Builds the "start from" choice of the dialog: a version select (the latest one, or the version the dialog was
- * opened from) and the switch that locks the test part. Sets `nv.baseSel`, `nv.lockBox`, `nv.lockRow` and
- * `nv.baseRow` (null when the project has no version yet).
- * @param {any} nv The state of the new-version dialog (`fm.versions`, `from`).
+ * opened from) and the switch that locks the test part. Sets `state.baseSel`, `state.lockBox`, `state.lockRow` and
+ * `state.baseRow` (null when the project has no version yet).
+ * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog (`step.versions`, `from`).
  * @returns {void}
  */
-export function baseFields(nv) {
-  const versions = nv.fm.versions || [];
-  nv.baseSel = el('select', { id: 'ds-base', 'aria-describedby': 'ds-base-help' },
+export function baseFields(state) {
+  const versions = state.step.versions || [];
+  state.baseSel = el('select', { id: 'ds-base', 'aria-describedby': 'ds-base-help' },
     el('option', { value: '' }, t('ds.base_none')),
     ...versions.map((v) => el('option', { value: String(v.version) }, t('ds.base_option', { n: num(v.version) }))));
-  const start = nv.from ? nv.from.version : (versions[0] || {}).version;
-  nv.baseSel.value = start != null && versions.some((v) => v.version === start) ? String(start) : '';
-  nv.lockBox = el('input', { type: 'checkbox', id: 'ds-lock-test', role: 'switch', checked: true });
-  nv.lockRow = el('div', { class: 'field ds-switch' },
-    el('label', { for: 'ds-lock-test', class: 'ds-check' }, nv.lockBox, el('span', null, t('ds.lock_test'))),
+  const start = state.from ? state.from.version : (versions[0] || {}).version;
+  state.baseSel.value = start != null && versions.some((v) => v.version === start) ? String(start) : '';
+  state.lockBox = el('input', { type: 'checkbox', id: 'ds-lock-test', role: 'switch', checked: true });
+  state.lockRow = el('div', { class: 'field ds-switch' },
+    el('label', { for: 'ds-lock-test', class: 'ds-check' }, state.lockBox, el('span', null, t('ds.lock_test'))),
     el('p', { class: 'muted ds-help' }, t('ds.lock_test_help')));
-  nv.baseRow = versions.length
+  state.baseRow = versions.length
     ? el('fieldset', { class: 'field ds-base' }, el('legend', null, t('ds.base')),
-      el('div', { class: 'field ds-num' }, el('label', { for: 'ds-base' }, t('ds.base_label')), nv.baseSel),
-      el('p', { class: 'muted ds-help', id: 'ds-base-help' }, t('ds.base_help')), nv.lockRow)
+      el('div', { class: 'field ds-num' }, el('label', { for: 'ds-base' }, t('ds.base_label')), state.baseSel),
+      el('p', { class: 'muted ds-help', id: 'ds-base-help' }, t('ds.base_help')), state.lockRow)
     : null;
-  syncBase(nv);
+  syncBase(state);
 }
 
 /**
  * The version the new one starts from, or null.
- * @param {any} nv The state of the new-version dialog.
+ * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog.
  * @returns {any|null} That version (`version`, `options`...), or null when none is chosen.
  */
-export function baseVersion(nv) {
-  const n = Number(nv.baseSel.value);
-  return n > 0 ? (nv.fm.versions || []).find((v) => v.version === n) || null : null;
+export function baseVersion(state) {
+  const n = Number(state.baseSel.value);
+  return n > 0 ? (state.step.versions || []).find((v) => v.version === n) || null : null;
 }
 
 /**
  * Shows the test-lock switch only when a version is chosen.
- * @param {any} nv The state of the new-version dialog.
+ * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog.
  * @returns {void}
  */
-export function syncBase(nv) {
-  nv.lockRow.hidden = !baseVersion(nv);
+export function syncBase(state) {
+  state.lockRow.hidden = !baseVersion(state);
 }
 
 /**
  * Adds the chosen version to the body sent to the server.
- * @param {any} nv The state of the new-version dialog.
+ * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog.
  * @param {Record<string, any>} body The body of the preview or of the new version (changed in place).
  * @returns {void}
  */
-export function baseBody(nv, body) {
-  const base = baseVersion(nv);
+export function baseBody(state, body) {
+  const base = baseVersion(state);
   if (!base) return;
   body.base_version = base.version;
-  body.lock_test = nv.lockBox.checked;
+  body.lock_test = state.lockBox.checked;
 }
 
 /**
