@@ -13,7 +13,7 @@ setMessages({
   'activity.chip_all': 'All', 'activity.chip_running': 'Running', 'activity.chip_done': 'Done', 'activity.chip_failed': 'Failed or cancelled', 'activity.chip_versions': 'Versions',
   'activity.f_project': 'Project', 'activity.f_project_all': 'All projects', 'activity.empty_running': 'Nothing running right now.', 'activity.empty_all': 'No activity yet.',
   'activity.load_more': 'Load more', 'activity.type_map': 'Map', 'activity.type_version': 'Version', 'activity.status_done': 'Done', 'activity.status_failed': 'Failed',
-  'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'common.loading': 'Loading',
+  'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'common.loading': 'Loading', 'activity.live_started': '{what} started', 'activity.live_ended': '{what} is no longer running',
 }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
@@ -83,4 +83,79 @@ test('the filter comes back from the address, and an old #running link opens the
 test('without #activity-root the page draws nothing', () => {
   document.body.innerHTML = '';
   assert.doesNotThrow(() => initActivity());
+});
+
+const ev = (id) => ({ ...EVENT, id, status: 'done' });
+const page = (ids, total) => ({ items: ids.map(ev), total });
+
+/** An API whose queue and history the test changes; `hold` makes a history read wait for `release()`. */
+async function withLive(state, body) {
+  const calls = [];
+  const real = globalThis.fetch;
+  const realTimeout = globalThis.setTimeout;
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  globalThis.setTimeout = (fn, ms, ...rest) => realTimeout(fn, ms === 3000 ? 30 : ms, ...rest);
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.startsWith('/api/activity/history')) {
+      const offset = Number(new URL(u, 'http://x').searchParams.get('offset'));
+      const answer = state.history(offset);
+      if (state.hold && offset > 0) await new Promise((r) => { state.release = r; });
+      return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+    }
+    const answer = u.startsWith('/api/queue') ? { items: state.queue } : [{ id: 1, name: 'Cats' }];
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  try { await body(calls); } finally { globalThis.fetch = real; globalThis.setTimeout = realTimeout; document.body.innerHTML = ''; window.history.replaceState(null, '', '/activity'); }
+}
+const ids = () => [...document.querySelectorAll('.act-row')].map((r) => r.dataset.job);
+
+/** Waits for the poller's next 3 s tick (the test shortens the wait to 30 ms). */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+test('a refresh while a job progresses keeps the focus, the rows and the loaded pages, and announces only starts and ends', async () => {
+  const state = { queue: [{ ...RUNNING }], history: (o) => (o ? page(['e3', 'e4'], 4) : page(['e1', 'e2'], 4)) };
+  await withLive(state, async () => {
+    open('/activity');
+    await settle();
+    document.querySelector('[data-act="more"]').click();
+    await settle();
+    assert.deepEqual(ids(), ['r', 'e1', 'e2', 'e3', 'e4']);
+    const row = document.querySelector('.act-row');
+    const button = row.querySelector('.act-actions button');
+    button.focus();
+    const status = document.querySelector('[role="status"]');
+    assert.ok(!document.querySelector('.act-panel').hasAttribute('aria-live'));
+    state.queue = [{ ...RUNNING, done: 3 }];
+    await tick();
+    assert.equal(document.activeElement, button);
+    assert.equal(document.querySelector('.act-row'), row);
+    assert.match(row.textContent, /75%/);
+    assert.deepEqual(ids(), ['r', 'e1', 'e2', 'e3', 'e4']);
+    assert.equal(status.textContent, '');
+    state.queue = [];
+    state.history = (o) => (o ? page(['e3', 'e4'], 5) : page(['new', 'e1', 'e2'], 5));
+    await tick();
+    assert.deepEqual(ids(), ['new', 'e1', 'e2', 'e3', 'e4']);
+    assert.match(status.textContent, /no longer running/);
+  });
+});
+
+test('a stale history answer is dropped when another chip was chosen meanwhile', async () => {
+  const state = { queue: [], hold: true, history: (o) => (o ? page(['old1'], 99) : page(['e1'], 99)) };
+  await withLive(state, async () => {
+    open('/activity?status=done');
+    await settle();
+    document.querySelector('[data-act="more"]').click();   // page 2 waits for the server
+    await settle();
+    const late = state.release;
+    state.hold = false;
+    state.history = () => page(['f1'], 1);
+    document.querySelector('.act-chip[data-status="failed"]').click();
+    await settle();
+    late();
+    await settle();
+    assert.deepEqual(ids(), ['f1']);
+  });
 });

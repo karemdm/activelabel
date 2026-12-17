@@ -4043,6 +4043,8 @@
   "activity.f_project": "Projeto",
   "activity.f_project_all": "Todos os projetos",
   "activity.load_more": "Carregar mais",
+  "activity.live_started": "{what} começou",
+  "activity.live_ended": "{what} não está mais em execução",
   "activity.type_training": "Treino",
   "activity.type_version": "Versão",
   "activity.type_import": "Importação",
