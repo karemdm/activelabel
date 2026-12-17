@@ -31,7 +31,7 @@ from activelabel.training.inference.export import ModelExports
 from activelabel.training.inference.prediction import Predictions
 from activelabel.training.runs.children import ChildRuns
 from activelabel.training.runs.quality import quality_alerts
-from activelabel.training.runs.ranking import EpochClock, _finished_or_gone, _report_step, _Target, run_models
+from activelabel.training.runs.ranking import EpochClock, Target, finished_or_gone, report_step, run_models
 from activelabel.training.runs.recovery import RESTART_CODE, Recovery
 from activelabel.training.runs.spec import build_spec, environment_text, recorded_packages, val_image_count
 from activelabel.training.runs.store import (
@@ -232,7 +232,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         """
         job_id = self._jobs.submit(project_id, kind, function, params, device=self._lane(device)).id
         with self._lock:
-            for old in [k for k in self._tool_cancels if _finished_or_gone(self.tool_job(k))]:
+            for old in [k for k in self._tool_cancels if finished_or_gone(self.tool_job(k))]:
                 del self._tool_cancels[old]  # finished (or dropped from the job list) tools need no cancel
             if on_cancel is not None:
                 self._tool_cancels[job_id] = on_cancel
@@ -451,7 +451,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         env.ensure(
             list(dict.fromkeys([*packages, *EXTRA_PACKAGES])),
             progress.check,
-            partial(_report_step, store, number, progress),
+            partial(report_step, store, number, progress),
         )
         progress.check()
 
@@ -505,5 +505,5 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         store.update(number, phase="training")
         clock = EpochClock(int(spec["params"]["epochs"]))
         clock.report(progress)
-        target = _Target(run_dir, run_dir / "log.txt", lambda **f: store.update(number, **f), clock)
+        target = Target(run_dir, run_dir / "log.txt", lambda **f: store.update(number, **f), clock)
         self._train(key, target, progress, [python, str(script), str(spec_file)], tmp, spec)

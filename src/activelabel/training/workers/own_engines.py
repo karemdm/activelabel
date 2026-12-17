@@ -20,13 +20,13 @@ try:
     from activelabel.training.workers.own_decode import (
         MASK_THRESHOLD,
         MAX_MASKED,
-        _first_tensor,
-        _numpy,
-        _softmax,
+        as_numpy,
         corners_of,
         find_protos,
+        first_tensor,
         oriented_corners,
         semantic_of,
+        softmax_scores,
         to_array,
         yolo_decode,
         yolo_masks,
@@ -36,13 +36,13 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from own_decode import (  # type: ignore[no-redef]
         MASK_THRESHOLD,
         MAX_MASKED,
-        _first_tensor,
-        _numpy,
-        _softmax,
+        as_numpy,
         corners_of,
         find_protos,
+        first_tensor,
         oriented_corners,
         semantic_of,
+        softmax_scores,
         to_array,
         yolo_decode,
         yolo_masks,
@@ -128,10 +128,10 @@ class YoloEngine:
         policy = "letterbox" if self.kind != "classification" else "center_crop"
         forward = self.augmented if self.augment and self.augmented is not None else self.forward
         raw = forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1)))
-        out = _first_tensor(raw)
+        out = first_tensor(raw)
         if self.kind == "classification":
-            values = _numpy(out)[0]
-            return {"probabilities": _softmax(values).tolist(), "logits": values.tolist()}
+            values = as_numpy(out)[0]
+            return {"probabilities": softmax_scores(values).tolist(), "logits": values.tolist()}
         if self.kind == "instance":
             return self.segments(raw, out, (width, height))
         if self.kind == "obb":
@@ -229,7 +229,7 @@ class OnnxEngine:
         out = self.session.run(None, {self.input: array})[0]
         if self.kind == "classification":
             values = np.asarray(out).reshape(-1)
-            return {"probabilities": _softmax(values).tolist(), "logits": values.tolist()}
+            return {"probabilities": softmax_scores(values).tolist(), "logits": values.tolist()}
         width, height = image.size
         logits = torch.from_numpy(np.asarray(out, dtype="float32"))
         return semantic_of(logits, width, height, int(s["size"]), str(s["resize"]))
@@ -277,9 +277,9 @@ class BoxesEngine:
         size, policy = int(s["size"]), str(s["resize"])
         array = to_array(image, size, policy, s["mean"], s["std"])
         outs = self.session.run(None, {self.input: array if self.batched else array[0]})
-        scores = _numpy(outs[self.roles["scores"]]).reshape(-1)
+        scores = as_numpy(outs[self.roles["scores"]]).reshape(-1)
         keep = scores >= self.threshold
-        boxes = _numpy(outs[self.roles["boxes"]]).reshape(-1, 4)[keep]
+        boxes = as_numpy(outs[self.roles["boxes"]]).reshape(-1, 4)[keep]
         labels = np.asarray(outs[self.roles["labels"]]).reshape(-1)[keep].astype(int)
         found: dict[str, Any] = {
             "boxes": fitting.unfit_boxes(boxes, width, height, size, policy).tolist(),
@@ -289,10 +289,10 @@ class BoxesEngine:
             "masks": None,
         }
         if self.kind == "keypoints" and "keypoints" in self.roles:
-            points = _numpy(outs[self.roles["keypoints"]])[keep]
+            points = as_numpy(outs[self.roles["keypoints"]])[keep]
             found["keypoints"] = fitting.unfit_points(points, width, height, size, policy).tolist()
         if self.kind == "instance" and "masks" in self.roles:
-            probabilities = torch.from_numpy(_numpy(outs[self.roles["masks"]])[keep].astype("float32"))
+            probabilities = torch.from_numpy(as_numpy(outs[self.roles["masks"]])[keep].astype("float32"))
             if probabilities.ndim == 4 and tuple(probabilities.shape[-2:]) != (size, size):
                 probabilities = torch.nn.functional.interpolate(
                     probabilities, size=(size, size), mode="bilinear", align_corners=False
@@ -476,11 +476,11 @@ class HfEngine:
         logits = self.model(pixel_values=torch.from_numpy(array).to(device)).logits
         if self.kind == "classification":
             values = logits[0].cpu().numpy()
-            return {"probabilities": _softmax(values).tolist(), "logits": values.tolist()}
+            return {"probabilities": softmax_scores(values).tolist(), "logits": values.tolist()}
         return semantic_of(logits, width, height, int(s["size"]), str(s["resize"]))
 
 
-def _input_of(own: dict[str, Any], found_size: int | None, fallback: int) -> dict[str, Any]:
+def input_of(own: dict[str, Any], found_size: int | None, fallback: int) -> dict[str, Any]:
     """The input settings to use: the person's, else what the file says, else the fallback side.
 
     Args:
@@ -500,7 +500,7 @@ def _input_of(own: dict[str, Any], found_size: int | None, fallback: int) -> dic
     }
 
 
-def _needs(own: dict[str, Any], kind: str, categories: list[str]) -> list[str]:
+def missing_settings(own: dict[str, Any], kind: str, categories: list[str]) -> list[str]:
     """Settings still missing to run the model.
 
     Args:

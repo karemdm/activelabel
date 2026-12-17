@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from activelabel.training.catalog.smp import _SMP_LIMITS
+from activelabel.training.catalog.smp import SMP_LIMITS
 from activelabel.training.catalog.types import (
-    _CLASS_WEIGHTS,
-    _HF,
-    _SAMPLING,
-    _SCORE_THRESH,
-    _SEG_LOSS,
-    _TRAINABLE_LAYERS,
+    CLASS_WEIGHTS,
+    HF,
+    SAMPLING,
+    SCORE_THRESH,
+    SEG_LOSS,
+    TRAINABLE_LAYERS,
     ModelSpec,
 )
 
@@ -65,7 +65,7 @@ _HF_OBJECT = {
 _HF_SEG = {"optimizer": "adamw", "lr": 0.00006, "batch_size": 4}
 #: The whole encoder of a transformers detector trains in fine-tuning: the number of stages is fixed.
 _HF_TRAINABLE = replace(
-    _TRAINABLE_LAYERS,
+    TRAINABLE_LAYERS,
     default=5,
     min=5,
     max=5,
@@ -73,7 +73,7 @@ _HF_TRAINABLE = replace(
 )
 
 
-def _hf(entry: tuple[str, str, str, str, str, str, int, float | None]) -> ModelSpec:
+def hf_spec(entry: tuple[str, str, str, str, str, str, int, float | None]) -> ModelSpec:
     """A Hugging Face transformers model, trained by the segmentation or the detection worker.
 
     Args:
@@ -91,14 +91,12 @@ def _hf(entry: tuple[str, str, str, str, str, str, int, float | None]) -> ModelS
         (ptype,),
         "transformers",
         kind,
-        _HF,
+        HF,
         size,
         notes=_HF_LICENCE_NOTE if key in ("segformer", "mask2former") else "",
-        params=(_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS)
-        if semantic
-        else (_HF_TRAINABLE, _SCORE_THRESH, _SAMPLING),
+        params=(CLASS_WEIGHTS, SAMPLING, SEG_LOSS) if semantic else (_HF_TRAINABLE, SCORE_THRESH, SAMPLING),
         defaults=_HF_SEG if semantic else _HF_OBJECT,
-        limits=_SMP_LIMITS if semantic else {},
+        limits=SMP_LIMITS if semantic else {},
         arch=arch,
         variant=variant,
         params_m=millions,

@@ -47,7 +47,7 @@ def test_forget_tool_answers_removed(tmp_path: Path) -> None:
 def test_unconfigured_tool_is_refused(tmp_path: Path) -> None:
     client, state = make_client(tmp_path)
     try:
-        annotate_tools._settings(state, "cvat")
+        annotate_tools.tool_settings(state, "cvat")
     except ApiError as error:
         assert (error.status_code, error.code) == (400, "tool_not_configured")
     else:

@@ -13,7 +13,7 @@ from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import QUEUED, RunBusy, RunNotFound
-from activelabel.web.api.model.training import _store, _summary, start_run
+from activelabel.web.api.model.training import run_store, run_summary, start_run
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -43,7 +43,7 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
     Returns:
         ``{lines}``: the end of the log.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         folder = store._require(number)  # noqa: SLF001 - folder of an existing run
     except RunNotFound:
@@ -89,7 +89,7 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
     Returns:
         The run with its configuration, metrics and results.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         run = store.get(number)
         metrics = store.metrics(number)
@@ -99,7 +99,7 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
                 metrics = store.metrics(number, current)
             except RunNotFound:
                 metrics = []
-        summary = _summary(store, run)
+        summary = run_summary(store, run)
         return {
             **summary,
             "config": None if "config_error" in summary else store.config(number).to_dict(),
@@ -125,7 +125,7 @@ def describe_run(
     Returns:
         The run as the list shows it.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     fields = {k: body[k] for k in RUN_LABELS if k in body}
     if not fields:
         raise ApiError(400, "run_labels_missing", "Send a name, a note or tags.")
@@ -135,7 +135,7 @@ def describe_run(
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
     except ValueError as error:
         raise bad_request(error) from None
-    return _summary(store, run)
+    return run_summary(store, run)
 
 
 @router.get("/projects/{project_id}/runs/{number}/children/{child}")
@@ -151,7 +151,7 @@ def get_child(project_id: int, number: int, child: str, state: AppState = STATE)
     Returns:
         The child with its configuration, metrics and results.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         entry = next((c for c in store.get(number).get("children") or [] if c.get("id") == child), None)
         if entry is None:
@@ -181,7 +181,7 @@ def delete_run(
     Returns:
         ``{deleted: true}``.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this run.")
     try:
@@ -207,7 +207,7 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     Returns:
         The run, queued, with ``resumes`` (``{at, from_epoch}`` per resume).
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         check_resume(state.store.dir(project_id), store, number)
         run = store.get(number)
@@ -233,7 +233,7 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         phase="",
     )
     start_run(state, project_id, number)
-    return _summary(store, store.get(number))
+    return run_summary(store, store.get(number))
 
 
 @router.post("/projects/{project_id}/runs/{number}/cancel")
@@ -248,9 +248,9 @@ def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     Returns:
         The run.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         state.runner.cancel(project_id, number)
-        return _summary(store, store.get(number))
+        return run_summary(store, store.get(number))
     except RunNotFound:
         raise ApiError(404, "run_not_found", "This run does not exist.") from None

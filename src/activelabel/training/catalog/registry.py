@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from activelabel.training.catalog.hf import HF_MODELS, _hf
-from activelabel.training.catalog.smp import _smp_models
-from activelabel.training.catalog.torchvision import _classification, _regressor, _torchvision_models
+from activelabel.training.catalog.hf import HF_MODELS, hf_spec
+from activelabel.training.catalog.smp import smp_models
+from activelabel.training.catalog.torchvision import classification_models, regressor, torchvision_models
 from activelabel.training.catalog.types import ModelSpec
-from activelabel.training.catalog.yolo import _yolo_models
+from activelabel.training.catalog.yolo import yolo_models
 
 MODELS: tuple[ModelSpec, ...] = tuple(
-    _classification()
-    + [_regressor(m) for m in _classification()]
-    + _torchvision_models()
-    + _smp_models()
-    + [_hf(e) for e in HF_MODELS]
-    + _yolo_models()
+    classification_models()
+    + [regressor(m) for m in classification_models()]
+    + torchvision_models()
+    + smp_models()
+    + [hf_spec(e) for e in HF_MODELS]
+    + yolo_models()
 )
 _BY_ID = {m.id: m for m in MODELS}
 

@@ -14,7 +14,7 @@ from activelabel.core.storage import write_json
 from activelabel.jobs.jobs import Progress
 from activelabel.training.environment.processes import PROGRESS_EVERY, ProcessRunner, RunnerError
 from activelabel.training.environment.setup import TrainingEnvError
-from activelabel.training.runs.ranking import _drop_metrics_after, _Target
+from activelabel.training.runs.ranking import Target, drop_metrics_after
 from activelabel.training.runs.spec import selection_key
 
 
@@ -58,7 +58,7 @@ class WorkerTraining(ProcessRunner):
     def _train(
         self,
         key: tuple[int, int],
-        target: _Target,
+        target: Target,
         progress: Progress,
         cmd: list[str],
         tmp: Path,
@@ -95,7 +95,7 @@ class WorkerTraining(ProcessRunner):
             raise RunnerError("The training process ended without results.")
 
     @staticmethod
-    def _final_value(target: _Target, results: dict[str, Any], metric: str) -> None:
+    def _final_value(target: Target, results: dict[str, Any], metric: str) -> None:
         """Make the value of the training's best epoch the one the final evaluation measured (#1107).
 
         A worker that scores its epochs one way and evaluates the best weights another way (YOLO: Ultralytics'
@@ -116,7 +116,7 @@ class WorkerTraining(ProcessRunner):
         self,
         text: str,
         log: IO[str],
-        target: _Target,
+        target: Target,
         progress: Progress,
         metric_key: str,
         state: dict[str, Any],
@@ -179,7 +179,7 @@ class WorkerTraining(ProcessRunner):
             log.write(text + "\n")
             log.flush()
         elif kind == "resumed":
-            _drop_metrics_after(target.dir / "metrics.jsonl", int(event.get("epoch") or 0))
+            drop_metrics_after(target.dir / "metrics.jsonl", int(event.get("epoch") or 0))
             target.clock.resumed(progress, int(event.get("epoch") or 0))
             log.write(f"resumed after epoch {event.get('epoch')}\n")
             log.flush()
