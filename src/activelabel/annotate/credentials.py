@@ -6,17 +6,20 @@ The secret (password or API token) is never written to a file, logged or returne
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import keyring
+from keyring.errors import KeyringError, PasswordDeleteError
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
 from activelabel.sync.contract import TOOLS, ToolError, ToolSettings
 
+log = logging.getLogger(__name__)
 SERVICE = "activelabel"
 NEEDS = {
     "fiftyone": [],
@@ -77,7 +80,10 @@ def _get_secret(tool: str, url: str) -> str:
         return ""
     try:
         return str(keyring.get_password(SERVICE, _key(tool, url)) or "")
-    except Exception:  # noqa: BLE001 - no usable keyring: behave as "no secret"
+    except KeyringError:
+        log.warning(
+            "Keyring unavailable: no secret read for tool %s, treated as not configured", tool, exc_info=True
+        )
         return ""
 
 
@@ -233,8 +239,10 @@ def forget(workspace: Path, tool: str) -> bool:
             try:
                 keyring.delete_password(SERVICE, _key(tool, url))
                 removed = True
-            except Exception:  # noqa: BLE001, S110 - nothing stored
-                pass
+            except PasswordDeleteError:
+                log.debug("No secret stored for tool %s to delete", tool)
+            except KeyringError:
+                log.warning("Keyring failed to delete the secret of tool %s", tool, exc_info=True)
         return removed
 
 

@@ -18,7 +18,18 @@ from dataset_cases import (
 )
 
 from activelabel.core.storage import write_json
+from activelabel.datasets.video_gaps import video_meta
 from activelabel.images.curation_record import curation_path
+from activelabel.workspace.tasks_store import ImageTask
+
+
+def test_a_damaged_video_store_is_logged_and_fps_comes_from_the_tasks(tmp_path, caplog):
+    (tmp_path / "videos.json").write_text("{not json", encoding="utf-8")
+    task = ImageTask(1, "Clip", "2026-01-01T00:00:00", source={"video": "v1", "fps": 25})
+    with caplog.at_level("WARNING", logger="activelabel.datasets.video_gaps"):
+        names, fps = video_meta(tmp_path, [task])
+    assert names == {} and fps == {"v1": 25.0}
+    assert "Video store" in caplog.text and "damaged" in caplog.text
 
 
 def test_video_frames_never_split(tmp_path):

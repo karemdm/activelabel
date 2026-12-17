@@ -1,4 +1,5 @@
 import pytest
+from keyring.errors import PasswordDeleteError
 from sync_fakes import FakeRemote
 
 from activelabel.annotate import credentials
@@ -17,7 +18,7 @@ class FakeKeyring:
 
     def delete_password(self, service, key):
         if (service, key) not in self.store:
-            raise KeyError(key)
+            raise PasswordDeleteError(key)
         del self.store[(service, key)]
 
 

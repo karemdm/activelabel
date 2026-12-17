@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.core.storage import DamagedFile
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
@@ -82,7 +83,15 @@ def video_of(project_dir: Path, task: ImageTask) -> tuple[Path, dict[str, Any]] 
     try:
         info = store.get(str(source["video"]))
         path = store.file(info)
-    except Exception:  # noqa: BLE001 - video gone: send the frames as images
+    except KeyError:
+        return None  # video gone: send the frames as images
+    except DamagedFile:
+        log.warning(
+            "Video store of %s is damaged: sending the frames of task %s as images",
+            project_dir,
+            task.id,
+            exc_info=True,
+        )
         return None
     return (path, {**source, "name": info.name}) if path.exists() else None
 
