@@ -50,7 +50,7 @@
 .sync-error:empty { display: none; }
 .sync-error .report-line { margin: 0; color: var(--danger-text); }
 .sync-hint { margin: 0; align-self: center; }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .conflict { grid-template-columns: 72px minmax(0, 1fr); }
   .conflict-thumb { width: 72px; height: 54px; }
   .conflict .seg { grid-column: 1 / -1; display: flex; }

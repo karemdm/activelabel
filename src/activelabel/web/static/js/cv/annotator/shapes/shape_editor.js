@@ -8,6 +8,7 @@
  * editor does not change. On a narrow screen (below 768 px) the shapes are read only, with a notice. The pointer
  * work is in shape_drag.js; the tools (Select and Box) in tools.js. With the Box tool a drag (or two clicks) draws a new box
  * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. */
+import { SMALL_QUERY } from '../../../shell/breakpoints.js';
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
@@ -18,7 +19,7 @@ import { dragTo, startDrag } from './shape_drag.js';
 /** How long after the last arrow key the nudged box is handed over as one change, in ms. */
 export const NUDGE_WAIT = 600;
 /** The width under which the shapes are read only. */
-export const NARROW = '(max-width: 767px)';
+export const NARROW = SMALL_QUERY;
 
 /**
  * How a label looks: its tag and whether it is dimmed (a review below the threshold).

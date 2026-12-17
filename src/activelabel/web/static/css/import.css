@@ -7,7 +7,7 @@
 #import-root [hidden] { display: none; }
 .import-source h2, .import-list h2, .import-side h2 { margin-top: 0; font-size: var(--text-lg); }
 .import-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
-@media (min-width: 1001px) { .import-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); } .import-side { position: sticky; top: 4.5rem; } }
+@media (min-width: 961px) { .import-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); } .import-side { position: sticky; top: 4.5rem; } }
 .import-list-head { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: var(--space-3); }
 .import-list-head h2 { margin: 0; }
 .import-list-head input[type="search"] { flex: 1 1 240px; max-width: 420px; }
@@ -38,7 +38,7 @@
 .result-facts dd { margin: 0; font-weight: 600; }
 .origin-badge { background: var(--bg-sunken); }
 .origin-badge:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .import-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .import-table, .import-table tbody, .import-table tr, .import-table td { display: block; width: 100%; }
   .import-table tr { border: 1px solid var(--border-default); border-radius: var(--radius-sm); margin-bottom: 0.6rem; padding: 0.4rem 0.2rem; }

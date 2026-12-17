@@ -9,6 +9,7 @@
  * (cv/annotator/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
  * queue every time. Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
+import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -120,7 +121,7 @@ function build(root, project, items, scope, tasks, back) {
   a.float.setUndo(false);
   refreshUnsent(a);
   refreshPending(a);
-  if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a); // the queue opens over the canvas there
+  if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a); // the queue opens over the canvas there
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   return a;

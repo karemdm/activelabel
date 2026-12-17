@@ -1,5 +1,6 @@
 // @ts-check
 /* The page that imports a whole project from CVAT: choose the server and project, check, then import. */
+import { DRAWER_QUERY } from '../shell/breakpoints.js';
 import { taskBadge, taskPicker } from '../cv/common/names.js';
 import { INTEGRATIONS_URL, jobMessage, statusText, toolName } from '../integrations/tools.js';
 import { api, jobFailure } from '../shell/api.js';
@@ -190,7 +191,7 @@ function select(fm, item) {
   });
   const side = fm.listBox.querySelector('#import-side');
   drawSide(fm, side);
-  if (window.matchMedia('(max-width: 1000px)').matches && side) side.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (window.matchMedia(DRAWER_QUERY).matches && side) side.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function drawSide(fm, side) {
   const item = fm.state.selected;

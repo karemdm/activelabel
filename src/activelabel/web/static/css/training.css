@@ -75,7 +75,7 @@ table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2)
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
-@media (min-width: 900px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }
+@media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }
 .tr-select { width: 100%; }
 /* the size (or variant) of the model (#632): one row of equal buttons, a radio group; on a phone at most four
    per row (EfficientNet B0-B7 in two rows), never the tall column of .seg. The scale under it names both ends. */
@@ -125,10 +125,10 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 
 /* project dialog: keypoint names, left/right pairs and skeleton lines (#315) */
 .kp-grid { display: grid; gap: var(--space-4); }
-@media (min-width: 900px) { .kp-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } }
+@media (min-width: 961px) { .kp-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } }
 .kp-editor textarea { width: 100%; }
 .kp-details { display: grid; gap: var(--space-4); }
-@media (min-width: 900px) { .kp-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+@media (min-width: 961px) { .kp-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
 .kp-block h4 { margin: 0 0 var(--space-1); }
 .kp-rows { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-2); }
 .kp-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -176,7 +176,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-cmp .tr-cmp-box.primary { cursor: default; }
 .tr-cmp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
 .tr-cmp-count { margin: 0; font-weight: 600; }
-@media (max-width: 600px) { .tr-cmp-rows { max-height: none; overflow-y: visible; } .tr-cmp-arch { flex-basis: 100%; } }
+@media (max-width: 767px) { .tr-cmp-rows { max-height: none; overflow-y: visible; } .tr-cmp-arch { flex-basis: 100%; } }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger-text); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-text); font-weight: 600; overflow-wrap: anywhere; }
 .form-actions > .tr-count-foot { flex: 1 0 100%; margin: 0; }
 .form-actions > .tr-blocked, .form-actions > .tr-form-error { flex: 1 0 100%; margin: 0; }   /* #1090: the refusal of Start sits above the buttons, in view */
@@ -420,7 +420,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 @media (max-width: 960px) {
   .ov-cards { grid-template-columns: 1fr; }
 }
-@media (max-width: 560px) {
+@media (max-width: 480px) {
   .ov-head .btn.primary { flex: 1; justify-content: center; }
   .ov-check { flex-wrap: wrap; }
   .ov-check-text { flex-basis: calc(100% - 40px); }
@@ -446,7 +446,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .step-tab-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .step-tab-group + .step-tab-group { padding-left: var(--space-5); border-left: 1px solid var(--border-default); }
 .step-tab-group-label { padding-right: var(--space-1); font-size: var(--text-2xs); font-weight: var(--weight-semibold); color: var(--text-tertiary); }
-@media (max-width: 560px) {
+@media (max-width: 480px) {
   /* one group per row, the tabs as pills: nothing scrolls and the open tab keeps its mark */
   .step-tabs.is-grouped { flex-direction: column; align-items: stretch; gap: var(--space-2); padding-bottom: var(--space-3); }
   .step-tab-group + .step-tab-group { padding-left: 0; border-left: 0; }
@@ -460,7 +460,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-section > h3 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
 .pre-section > .muted { margin: 0 0 var(--space-3); }
 .pre-form { display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1fr) auto minmax(150px, 0.6fr); gap: var(--space-3) var(--space-4); align-items: start; }
-@media (max-width: 1100px) { .pre-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+@media (max-width: 1279px) { .pre-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
 .pre-note { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
 .pre-note.warn { color: var(--warning-text); }
 .pre-note.ok { color: var(--success-text); }
@@ -546,7 +546,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 
 /* phones and small tablets: every target is at least 44x44 px (#334), not only 44 px high. Kept last so it
    wins over the fixed sizes above; the look on a desktop does not change. */
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .icon-btn, .icon-btn.small, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
   .task-tab, .pl-search input, .rt-search { min-height: 44px; }
   .icon-btn, .icon-btn.small { width: 44px; height: 44px; }

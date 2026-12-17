@@ -134,7 +134,7 @@
    number the person chose with the slider (4 to 12); on a medium screen the filters are a drawer and the columns stay
    automatic, on a phone there are 3 */
 .gallery-grid .thumb-grid { --thumb-min: 112px; }
-@media (min-width: 1025px) { .gallery-grid.has-cols .thumb-grid { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); } }
+@media (min-width: 961px) { .gallery-grid.has-cols .thumb-grid { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); } }
 .thumb-labels .lb-chip { display: none; }
 .thumb-labels .lb-shape { stroke-width: 1.5; }
 .thumb-labels .lb-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-width: 1px; }
@@ -169,7 +169,7 @@
 .gf-search-panel { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .gf-search-panel .icon { left: calc(var(--space-4) + var(--space-2)); }
 .gf-search-bar { display: none; flex: 0 1 240px; min-width: 140px; }
-@media (min-width: 761px) and (max-width: 1024px) {
+@media (min-width: 768px) and (max-width: 960px) {
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gf-toggle { display: inline-flex; }
   .gf-search-bar { display: flex; }
@@ -179,7 +179,7 @@
   .gf-panel.is-open { display: block; position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: 300px; max-height: none; border-radius: 0; box-shadow: var(--shadow-lg); }
   .gf-close { display: inline-flex; float: right; margin: var(--space-2); }
 }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gf-main { display: contents; }   /* the bar with the Filters button comes first, the panel opens below it */
   .gf-bar { order: -1; }

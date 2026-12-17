@@ -14,6 +14,15 @@
    Type: system fonts only (nothing is downloaded). Numbers, metrics, ids and file names use --font-mono
    with tabular-nums. No uppercase in the app (it breaks pt accents and names like mAP50-95). */
 
+/* Breakpoints (a media query cannot use a variable, so each file writes the number; the scripts take theirs from
+   js/shell/breakpoints.js and tests/activelabel/web/test_visual_system.py allows only these):
+     max-width 480   phone
+     max-width 767   small screen (min-width 768 above it)
+     max-width 960   the sidebar is a drawer (min-width 961 above it)
+     max-width 1279  not yet wide (min-width 1280 above it)
+   The projects table only: max-width 1439 drops its model-steps column and min-width 1680 gives the columns the
+   widths of the design. */
+
 :root {
   /* ---------- primitives: cool "graphite" greys ---------- */
   --gray-0: #ffffff;

@@ -33,7 +33,7 @@
 .ds-fold-5 { background: var(--series-6); }
 .ds-card-balance > summary { cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); }
 .ds-card-balance[open] > summary { margin-bottom: var(--space-2); }
-@media (max-width: 560px) {
+@media (max-width: 480px) {
   /* on a phone the card keeps the shares as numbers, one column per part, with no sideways scroll */
   .ds-card-balance .dist-balance { overflow: visible; }
   .ds-card-balance .dist-balance-head, .ds-card-balance .dist-balance-row { min-width: 0; grid-template-columns: minmax(60px, 1fr) repeat(var(--parts), minmax(2.75rem, auto)); }
@@ -71,7 +71,7 @@
 
 dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-@media (min-width: 900px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; } }
+@media (min-width: 961px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; } }
 .ds-form h2 { margin-top: 0; }
 .ds-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
 .field .ds-check, .ds-check { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 400; cursor: pointer; min-height: 32px; }

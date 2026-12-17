@@ -19,7 +19,7 @@
 .pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .pl-none[hidden] { display: none; }
 .pl-none p { margin: 0; }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .pl-search { max-width: none; flex-basis: 100%; }
   .pl-chips { flex-basis: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .pl-chips .chip-btn { flex: none; }

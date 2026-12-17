@@ -6,8 +6,7 @@
 import { el } from './dom.js';
 import { t } from './i18n.js';
 
-/** The width up to which the sidebar is a drawer (as in app.css). */
-const DRAWER_QUERY = '(max-width: 960px)';
+import { DRAWER_QUERY } from './breakpoints.js';
 
 /** The key in localStorage that keeps the sidebar folded ('collapsed') or not (read early by base.html). */
 export const COLLAPSE_KEY = 'al-sidebar';
