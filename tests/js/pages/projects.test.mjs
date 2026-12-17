@@ -16,7 +16,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.open': 'Open', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -88,13 +88,14 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', description: 'About' }).querySelector('.project-desc').textContent, 'About');
 });
 
-test('#862: the menu of a card opens the project or any of its steps', () => {
+test('#1571: the menu of a card has the same actions as the row (open, rename, description, export, settings, delete)', () => {
   const card = projectCard({ id: 4, name: 'Birds', task: 'detection' });
   document.body.appendChild(card);
   card.querySelector('.pc-title [aria-haspopup="menu"]').click();
   const items = [...card.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-  assert.equal(items.length, 8);   // the project and its seven steps
-  assert.ok(items.includes('Training'));
+  assert.equal(items.length, 6);
+  assert.ok(items.includes('Rename') && items.includes('Export') && items.includes('Delete'));
+  assert.ok(card.querySelector('.menu-item.is-danger'));
   card.remove();
 });
 

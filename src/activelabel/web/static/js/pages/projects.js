@@ -5,12 +5,13 @@
  * they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
-import { PROGRESS_STEPS, STEPS, stepState } from '../cv/project/stepper.js';
+import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
-import { confirmDialog, menuButton } from '../shell/dialogs.js';
+import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
+import { projectMenu } from './project_actions.js';
 import { projectsTable, refreshRow } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { newProjectMenu, openExample } from './new_project_menu.js';
@@ -40,7 +41,8 @@ export async function initProjects() {
         newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example'))));
     return;
   }
-  const cards = projects.map((p) => [p, projectCard(p)]);
+  const actions = { onChange: (p) => redraw(p), onDelete: deleteProject };
+  const cards = projects.map((p) => [p, projectCard(p, actions)]);
   const items = new Map(cards.map(([p, card]) => [p, el('li', null, card)]));
   const grid = el('ul', { class: 'project-grid' });
   const status = el('p', { class: 'pl-status', role: 'status' });
@@ -60,7 +62,7 @@ export async function initProjects() {
     tableBox.hidden = !list;
     if (list) {
       fill(tableBox, projectsTable({
-        projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, onDelete: deleteProject,
+        projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, actions,
       }));
     } else {
       fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)));
@@ -68,6 +70,13 @@ export async function initProjects() {
     toolbar.node.classList.toggle('is-list', list);
     status.textContent = t('projects.shown', { n: num(filtered.length), total: num(projects.length) });
     none.hidden = filtered.length > 0;
+  };
+  /* a rename or a new description: the card is drawn again with the new text, the table by `apply` */
+  const redraw = (p) => {
+    const card = projectCard(p, actions);
+    items.get(p).replaceChildren(card);
+    loadCardDetails(p, card).catch(() => {});
+    apply();
   };
   const toolbar = projectToolbar(projects, state, apply);
   if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', apply);
@@ -241,13 +250,14 @@ const meta = (label, value, cls) => el('div', { class: cls }, el('dt', null, lab
  * The card of one project. Its title is the link to the project (the whole card is the click area); the menu
  * and the next step sit above that area and work on their own.
  * @param {object} p The project, as GET /projects gives it.
+ * @param {{onChange: (p: object) => void, onDelete: (p: object) => void}} [actions] What its menu does after a
+ *   rename or a description, and when Delete is chosen (nothing by default).
  * @returns {HTMLElement} The card.
  */
-export function projectCard(p) {
+export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {} }) {
   const c = p.counts || {};
   const href = `/projects/${p.id}`;
   const steps = projectSteps(p);
-  const go = (to) => () => location.assign(to);
   return el('article', { class: `project-card card task-${p.task}`, 'data-project': String(p.id) },
     el('div', { class: 'pc-cover', 'aria-hidden': 'true' },
       el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' })),
@@ -255,10 +265,7 @@ export function projectCard(p) {
       el('div', { class: 'pc-title' },
         el('h2', null, el('a', { class: 'pc-link', href }, p.name)),
         el('span', { class: 'project-id' }, `#${p.id}`),
-        menuButton('more', t('projects.actions', { name: p.name }), () => [
-          { label: t('projects.open'), onclick: go(href) },
-          ...STEPS.map((s) => ({ label: t(`step.${s}`), onclick: go(`${href}#${s}`) })),
-        ], 'pc-menu')),
+        projectMenu(p, 'pc-menu', actions)),
       taskBadge(p.task, segModeOf(p)),
       p.description ? el('p', { class: 'project-desc' }, p.description) : null,
       el('dl', { class: 'pc-meta' },
