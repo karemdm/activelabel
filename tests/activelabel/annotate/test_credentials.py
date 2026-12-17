@@ -1,6 +1,8 @@
 import json
+import logging
 
 import pytest
+from keyring.errors import KeyringError
 
 from activelabel.annotate import credentials
 from activelabel.annotate import credentials as cred
@@ -171,4 +173,39 @@ def test_a_keyring_that_cannot_delete_the_old_entry_does_not_fail_the_save(
 
 
 def refuse(service, key):
-    raise RuntimeError("keyring locked")
+    raise KeyringError("keyring locked")
+
+
+def test_a_keyring_that_cannot_read_is_logged_and_the_tool_is_unconfigured(
+    tmp_path, fake_keyring, monkeypatch, caplog
+):
+    cred.save_settings(tmp_path, "cvat", "http://c", "u", "s3cret-value")
+
+    def no_backend(service, key):
+        raise KeyringError("No recommended backend was available")
+
+    monkeypatch.setattr(fake_keyring, "get_password", no_backend)
+    with caplog.at_level("WARNING", logger="activelabel.annotate.credentials"):
+        settings = cred.load_settings(tmp_path, "cvat")
+    assert settings.secret == ""
+    assert "Keyring unavailable" in caplog.text
+    assert "No recommended backend" in caplog.text
+    assert "s3cret-value" not in caplog.text
+
+
+def test_a_keyring_that_cannot_delete_is_logged_without_the_secret(
+    tmp_path, fake_keyring, monkeypatch, caplog
+):
+    cred.save_settings(tmp_path, "cvat", "http://a", "u", "s3cret-value")
+    monkeypatch.setattr(fake_keyring, "delete_password", refuse)
+    with caplog.at_level("WARNING", logger="activelabel.annotate.credentials"):
+        assert cred.forget(tmp_path, "cvat") is True
+    assert "Keyring failed to delete the secret of tool cvat" in caplog.text
+    assert "s3cret-value" not in caplog.text
+
+
+def test_a_secret_that_was_never_stored_is_not_a_warning(tmp_path, fake_keyring, caplog):
+    cred.save_settings(tmp_path, "cvat", "http://a", "u", None)
+    with caplog.at_level("WARNING", logger="activelabel.annotate.credentials"):
+        cred.forget(tmp_path, "cvat")
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

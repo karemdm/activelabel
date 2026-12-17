@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from bisect import bisect_left
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import DamagedFile
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoStore
+
+log = logging.getLogger(__name__)
 
 SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments...
 MAX_SEGMENTS_PER_VIDEO = 20  # ...more when its classes need them (see segments_per_video), up to this...
@@ -71,8 +75,12 @@ def video_meta(project_dir: Path, tasks: list[Any]) -> tuple[dict[str, str], dic
         for info in VideoStore(project_dir).list():
             names[info.id] = info.name
             fps[info.id] = info.fps
-    except Exception:  # noqa: BLE001 - no video store: names stay empty, fps comes from the tasks
-        pass
+    except DamagedFile:
+        log.warning(
+            "Video store of %s is damaged: names and frame rates come from the tasks",
+            project_dir,
+            exc_info=True,
+        )
     for task in tasks:
         source = task.source or {}
         video = str(source.get("video", ""))
