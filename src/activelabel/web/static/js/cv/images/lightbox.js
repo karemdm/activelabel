@@ -14,6 +14,26 @@ import { toastError } from '../../shell/toast.js';
 
 let lightbox = null;  // one lightbox dialog, reused
 
+/**
+ * The state of the image window while it is open, shared by its helpers.
+ * @typedef {object} LightboxState
+ * @property {number} projectId The project.
+ * @property {((img: object) => void)|null} edit "Edit in FiftyOne", when the step offers it.
+ * @property {((img: object) => void)|null} similar "Show similar", when the step offers it.
+ * @property {(() => void)|null} changed Called after Exclude / Include, when the step offers them.
+ * @property {boolean} annotate Whether "Open in annotator" is offered.
+ * @property {((offset: number) => Promise<{items: object[], total: number}>)|null} fetchPage Reads a page of the filter.
+ * @property {number} size The images of one page of `fetchPage`.
+ * @property {((shown: {position: number, id: string}) => void)|null} onClose Told the image shown last.
+ * @property {any[]} items The page of images the window goes through.
+ * @property {number} start Where `items` begin among the `count` images of the filter.
+ * @property {number} count The images of the filter.
+ * @property {boolean} turning Whether a neighbour page is being read.
+ * @property {number} i The image shown, in `items`.
+ * @property {AbortController|null} reading The request for the labels of the image shown.
+ * @property {*} zoom The zoom of the image shown (zoom.js); null until it is drawn.
+ */
+
 /** The position the lightbox says ("9 of 105"): `items` is one page of the grid, which starts at `offset` among
  *  `total` images (all of them when `total` is not given). */
 export const lightboxPosition = (offset, index, count, total = null) => ({ n: (offset || 0) + index + 1, total: total ?? count });
@@ -46,134 +66,185 @@ const lightboxPositionText = (offset, index, count, total) => {
  * @returns {void}
  */
 export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null } = {}) {
-  const fm = { projectId, pageItems, index, edit, similar, offset, total, changed, annotate, fetchPage, size, onClose };
-
-  openLightboxStage1(fm);
-}
-
-function openLightboxStage1(fm) {
-  fm.items = fm.pageItems.slice(); // the grid redraws its own list when the filter changes: the window keeps this page
-  fm.start = fm.offset; // where `items` begin among the `count` images of the filter
-  fm.count = fm.total ?? fm.items.length;
-  fm.turning = false; // a neighbour page is being read
+  /** @type {LightboxState} */
+  const state = {
+    projectId, edit, similar, changed, annotate, fetchPage, size, onClose,
+    items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
+    start: offset, // where `items` begin among the `count` images of the filter
+    count: total ?? pageItems.length,
+    turning: false, // a neighbour page is being read
+    i: index,
+    reading: null, // the request for the labels of the image shown: one per image opened
+    zoom: null, // the zoom of the image shown: the buttons and the keys use it
+  };
   if (!lightbox) {
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
     document.body.appendChild(lightbox);
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
   }
-  fm.i = fm.index;
-  fm.reading = null; // the request for the labels of the image shown: one per image opened
-  fm.zoom = null; // the zoom of the image shown: the buttons and the keys use it
-  draw(fm);
+  draw(state);
   if (!lightbox.open) {
     lightbox.showModal();
     /* the focus starts on a control (the next image, or Close), so the arrow keys and Esc work at once (#864) */
     const first = /** @type {HTMLElement} */ (lightbox.querySelector('[data-nav="next"]:not(:disabled)') || lightbox.querySelector('.lightbox-head .icon-btn'));
     if (first) first.focus();
   }
+  bindDialog(state);
+}
+
+/** closing tells where the window was; the arrows turn the images and 0, + and - zoom
+ *  @param {LightboxState} state */
+function bindDialog(state) {
   lightbox.onclose = () => {
-    if (fm.reading) fm.reading.abort();
-    if (fm.onClose) fm.onClose({ position: fm.start + fm.i, id: fm.items[fm.i].id });
+    if (state.reading) state.reading.abort();
+    if (state.onClose) state.onClose({ position: state.start + state.i, id: state.items[state.i].id });
   };
   lightbox.onkeydown = (e) => {
-    if (e.key === 'ArrowLeft' && !atStart(fm)) go(fm, -1);
-    if (e.key === 'ArrowRight' && !atEnd(fm)) go(fm, 1);
+    if (e.key === 'ArrowLeft' && !atStart(state)) go(state, -1);
+    if (e.key === 'ArrowRight' && !atEnd(state)) go(state, 1);
     /* 0 fits the image, + and - zoom around the centre (#864); a field keeps its keys */
     const from = /** @type {Element} */ (e.target);
     const typing = from && typeof from.closest === 'function' && from.closest('input, textarea, select, [contenteditable="true"]');
-    const zoomKey = { 0: () => fm.zoom.fit(), '+': () => fm.zoom.zoomBy(ZOOM_STEP), '=': () => fm.zoom.zoomBy(ZOOM_STEP), '-': () => fm.zoom.zoomBy(1 / ZOOM_STEP) }[e.key];
-    if (fm.zoom && zoomKey && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); zoomKey(); }
+    const zoomKey = { 0: () => state.zoom.fit(), '+': () => state.zoom.zoomBy(ZOOM_STEP), '=': () => state.zoom.zoomBy(ZOOM_STEP), '-': () => state.zoom.zoomBy(1 / ZOOM_STEP) }[e.key];
+    if (state.zoom && zoomKey && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); zoomKey(); }
   };
 }
 
-function atStart(fm) {
-  return fm.i === 0 && (!fm.fetchPage || fm.start === 0);
+/** @param {LightboxState} state */
+function atStart(state) {
+  return state.i === 0 && (!state.fetchPage || state.start === 0);
 }
-function atEnd(fm) {
-  return fm.i >= fm.items.length - 1 && (!fm.fetchPage || fm.start + fm.items.length >= fm.count);
+/** @param {LightboxState} state */
+function atEnd(state) {
+  return state.i >= state.items.length - 1 && (!state.fetchPage || state.start + state.items.length >= state.count);
 }
-/** Moves one image; past the end of the page it reads the neighbour page of the same filter (#851). */
-function go(fm, step) {
-  const next = fm.i + step;
-  if (next >= 0 && next < fm.items.length) { fm.i = next; draw(fm, step < 0 ? 'prev' : 'next'); return Promise.resolve(); }
-  return fm.fetchPage && !fm.turning ? turn(fm, step) : Promise.resolve();
+/** Moves one image; past the end of the page it reads the neighbour page of the same filter (#851).
+ *  @param {LightboxState} state */
+function go(state, step) {
+  const next = state.i + step;
+  if (next >= 0 && next < state.items.length) { state.i = next; draw(state, step < 0 ? 'prev' : 'next'); return Promise.resolve(); }
+  return state.fetchPage && !state.turning ? turn(state, step) : Promise.resolve();
 }
-async function turn(fm, step) {
-  const pageSize = fm.size || fm.items.length;
-  const from = step > 0 ? fm.start + fm.items.length : Math.max(0, fm.start - pageSize);
-  fm.turning = true;
+/** @param {LightboxState} state */
+async function turn(state, step) {
+  const pageSize = state.size || state.items.length;
+  const from = step > 0 ? state.start + state.items.length : Math.max(0, state.start - pageSize);
+  state.turning = true;
   try {
-    const page = await fm.fetchPage(from);
+    const page = await state.fetchPage(from);
     if (!page.items.length) return;
-    const before = fm.start;
-    fm.items = page.items;
-    fm.count = page.total;
-    fm.start = from;
-    fm.i = step > 0 ? 0 : before - from - 1;   // the first page back may be shorter than the others
-    draw(fm, step < 0 ? 'prev' : 'next');
-  } catch (err) { toastError(err); } finally { fm.turning = false; }
+    const before = state.start;
+    state.items = page.items;
+    state.count = page.total;
+    state.start = from;
+    state.i = step > 0 ? 0 : before - from - 1;   // the first page back may be shorter than the others
+    draw(state, step < 0 ? 'prev' : 'next');
+  } catch (err) { toastError(err); } finally { state.turning = false; }
 }
-/** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar). */
-async function toggleExclusion(fm, img) {
+/** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar).
+ *  @param {LightboxState} state */
+async function toggleExclusion(state, img) {
   const out = img.status !== 'excluded';
   try {
-    await api('POST', `/projects/${fm.projectId}/images/${out ? 'exclude' : 'restore'}`, { json: out ? { ids: [img.id], reason: 'manual' } : { ids: [img.id] } });
+    await api('POST', `/projects/${state.projectId}/images/${out ? 'exclude' : 'restore'}`, { json: out ? { ids: [img.id], reason: 'manual' } : { ids: [img.id] } });
     img.status = out ? 'excluded' : 'active';
     if (!out) img.excluded_reason = '';
-    draw(fm, 'exclusion');
-    fm.changed();
+    draw(state, 'exclusion');
+    state.changed();
   } catch (err) { toastError(err); }
 }
-/* `focus` names the button that was used: the body is rebuilt, so focus is put back on it (or on the other
-   one at the ends) and the arrow keys, which listen on the dialog, keep working */
-function draw(fm, focus = null) {
-  const img = fm.items[fm.i];
+/** The actions the step that opened the window offers on the image shown (none: no line).
+ *  @param {LightboxState} state The state of the window.
+ *  @param {*} img The image shown.
+ *  @returns {HTMLElement|null} The line of buttons, or null. */
+/** @param {LightboxState} state */
+function actionsOf(state, img) {
+  const canAnnotate = state.annotate && img.status !== 'excluded';
+  return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar || state.changed
+    ? el('p', { class: 'lightbox-actions' },
+      canAnnotate
+        ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }) },
+          icon('edit', 18), t('lightbox.annotate'))
+        : null,
+      state.edit && img.status !== 'excluded'
+        ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); state.edit(img); } },
+          icon('fiftyone', 18), t('lightbox.edit_fo'))
+        : null,
+      state.similar
+        ? el('button', { type: 'button', class: 'btn', 'data-action': 'similar', onclick: () => { lightbox.close(); state.similar(img); } },
+          t('lightbox.similar'))
+        : null,
+      state.changed
+        ? el('button', { type: 'button', class: 'btn', 'data-action': 'exclusion', onclick: () => toggleExclusion(state, img) },
+          img.status === 'excluded' ? t('lightbox.include') : t('lightbox.exclude'))
+        : null)
+    : null;
+}
+/** What the window says of the image shown: its values, the suggested ones, its issues, the zero-shot class, its
+ *  uniqueness and its metrics; each title only when there is something under it.
+ *  @param {*} img The image shown.
+ *  @param {Array<[string, number]>} metrics Its metrics that are numbers.
+ *  @returns {Array<HTMLElement|null>} The titles and their content, in order (null for what is left out). */
+function factsOf(img, metrics) {
+  return [
+    Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
+    Object.keys(img.values || {}).length
+      ? el('dl', { class: 'facts compact' }, ...Object.entries(img.values).map(([k, v]) => el('div', null, el('dt', null, k), el('dd', null, shown(v)))))
+      : null,
+    Object.keys(img.suggested || {}).length ? el('h3', null, t('lightbox.suggested')) : null,
+    Object.keys(img.suggested || {}).length
+      ? el('dl', { class: 'facts compact' }, ...Object.entries(img.suggested).map(([k, s]) => el('div', null, el('dt', null, k), el('dd', null, `${shown(s.value)} · ${s.model || ''}`))))
+      : null,
+    el('h3', null, t('lightbox.issues')),
+    (img.issues || []).length
+      ? el('p', { class: 'thumb-tags' }, ...img.issues.map((x) => el('span', { class: `tag tag-${x}`, title: tr(`issue.${x}.help`, '') }, issueTag(x))))
+      : el('p', { class: 'muted' }, t(metrics.length ? 'lightbox.no_issues' : 'lightbox.not_analyzed')),
+    img.zero_shot ? el('h3', null, t('lightbox.zero_shot')) : null,
+    img.zero_shot
+      ? el('p', null, el('strong', null, img.zero_shot.label), ' ', `${num(Math.round(img.zero_shot.confidence * 100))}%`, ' ', el('span', { class: 'muted' }, t('lightbox.zero_shot_help')))
+      : null,
+    typeof img.uniqueness === 'number' ? el('h3', null, t('lightbox.uniqueness')) : null,
+    typeof img.uniqueness === 'number'
+      ? el('p', null, el('strong', null, score(img.uniqueness)), ' ', el('span', { class: 'muted' }, t('lightbox.uniqueness_help')))
+      : null,
+    metrics.length ? el('h3', null, t('lightbox.metrics')) : null,
+    metrics.length
+      ? el('dl', { class: 'facts compact' }, ...metrics.map(([k, v]) => el('div', null, el('dt', null, tr(`metric.${k}`, k)), el('dd', null, nf1.format(v)))))
+      : null,
+  ];
+}
+/** `focus` names the button that was used: the body is rebuilt, so focus is put back on it (or on the other
+   one at the ends) and the arrow keys, which listen on the dialog, keep working
+ *  @param {LightboxState} state */
+function draw(state, focus = null) {
+  const img = state.items[state.i];
   const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
-  const canAnnotate = fm.annotate && img.status !== 'excluded';
-  const photo = el('img', { src: `/api/projects/${fm.projectId}/images/${img.id}/file`, alt: img.name });
+  const photo = el('img', { src: `/api/projects/${state.projectId}/images/${img.id}/file`, alt: img.name });
   const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)
   const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite', tabindex: '-1' });
   /* zoom and pan (#864): the image and its annotations move together */
   const zoomBox = el('div', { class: 'lb-zoom' }, photo, host);
   const view = el('div', { class: 'lb-view' }, zoomBox);
-  fm.zoom = null;
-  const zoomButton = (label, text, keys, action, disabled) => el('button', { type: 'button', class: 'btn', 'aria-label': t(label), title: `${t(label)} (${keys})`, 'aria-keyshortcuts': keys, 'data-zoom': text, disabled, onclick: () => fm.zoom && action(fm.zoom) }, text);
+  state.zoom = null;
+  const zoomButton = (label, text, keys, action, disabled) => el('button', { type: 'button', class: 'btn', 'aria-label': t(label), title: `${t(label)} (${keys})`, 'aria-keyshortcuts': keys, 'data-zoom': text, disabled, onclick: () => state.zoom && action(state.zoom) }, text);
   const zoomOut = zoomButton('lightbox.zoom_out', '−', '-', (z) => z.zoomBy(1 / ZOOM_STEP), true);
   const zoomIn = zoomButton('lightbox.zoom_in', '+', '+', (z) => z.zoomBy(ZOOM_STEP), false);
-  const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', title: `${t('lightbox.zoom_fit')} (0)`, 'aria-keyshortcuts': '0', disabled: true, onclick: () => fm.zoom && fm.zoom.fit() }, t('lightbox.zoom_fit'));
+  const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', title: `${t('lightbox.zoom_fit')} (0)`, 'aria-keyshortcuts': '0', disabled: true, onclick: () => state.zoom && state.zoom.fit() }, t('lightbox.zoom_fit'));
   fill(lightbox,
     el('div', { class: 'lightbox-body' },
       el('div', { class: 'lightbox-stage' },
-        el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: atStart(fm), onclick: () => go(fm, -1) }, '‹'),
+        el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: atStart(state), onclick: () => go(state, -1) }, '‹'),
         el('div', { class: 'lb-frame' }, view),
         el('div', { class: 'lb-zoom-bar', role: 'group', 'aria-label': t('lightbox.zoom') }, zoomOut, zoomIn, zoomFit),
-        el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: atEnd(fm), onclick: () => go(fm, 1) }, '›')),
+        el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: atEnd(state), onclick: () => go(state, 1) }, '›')),
       el('aside', { class: 'lightbox-side' },
         el('div', { class: 'lightbox-head' },
           el('h2', { title: img.name }, ...breakableName(img.name)),
           el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => lightbox.close() }, icon('close'))),
         el('p', { class: 'muted lb-where' },
-          el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(fm.start, fm.i, fm.items.length, fm.count))),
+          el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(state.start, state.i, state.items.length, state.count))),
           img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
-        (fm.edit && img.status !== 'excluded') || canAnnotate || fm.similar || fm.changed
-          ? el('p', { class: 'lightbox-actions' },
-            canAnnotate
-              ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(fm.projectId, { image: img.id }) },
-                icon('edit', 18), t('lightbox.annotate'))
-              : null,
-            fm.edit && img.status !== 'excluded'
-              ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); fm.edit(img); } },
-                icon('fiftyone', 18), t('lightbox.edit_fo'))
-              : null,
-            fm.similar
-              ? el('button', { type: 'button', class: 'btn', 'data-action': 'similar', onclick: () => { lightbox.close(); fm.similar(img); } },
-                t('lightbox.similar'))
-              : null,
-            fm.changed
-              ? el('button', { type: 'button', class: 'btn', 'data-action': 'exclusion', onclick: () => toggleExclusion(fm, img) },
-                img.status === 'excluded' ? t('lightbox.include') : t('lightbox.exclude'))
-              : null)
-          : null,
+        actionsOf(state, img),
         typeof img.distance === 'number' && img.distance > 0
           ? el('p', { class: 'muted small' }, t('lightbox.distance', { d: nf1.format(img.distance * 100) }))
           : null,
@@ -182,36 +253,13 @@ function draw(fm, focus = null) {
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, t('grid.excluded')), img.excluded_reason ? ` ${img.excluded_reason}` : '') : null,
         (img.classes || []).length ? el('h3', null, t('lightbox.classes')) : null,
         (img.classes || []).length ? el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static' }, c))) : null,
-        Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
-        Object.keys(img.values || {}).length
-          ? el('dl', { class: 'facts compact' }, ...Object.entries(img.values).map(([k, v]) => el('div', null, el('dt', null, k), el('dd', null, shown(v)))))
-          : null,
-        Object.keys(img.suggested || {}).length ? el('h3', null, t('lightbox.suggested')) : null,
-        Object.keys(img.suggested || {}).length
-          ? el('dl', { class: 'facts compact' }, ...Object.entries(img.suggested).map(([k, s]) => el('div', null, el('dt', null, k), el('dd', null, `${shown(s.value)} · ${s.model || ''}`))))
-          : null,
-        el('h3', null, t('lightbox.issues')),
-        (img.issues || []).length
-          ? el('p', { class: 'thumb-tags' }, ...img.issues.map((x) => el('span', { class: `tag tag-${x}`, title: tr(`issue.${x}.help`, '') }, issueTag(x))))
-          : el('p', { class: 'muted' }, t(metrics.length ? 'lightbox.no_issues' : 'lightbox.not_analyzed')),
-        img.zero_shot ? el('h3', null, t('lightbox.zero_shot')) : null,
-        img.zero_shot
-          ? el('p', null, el('strong', null, img.zero_shot.label), ' ', `${num(Math.round(img.zero_shot.confidence * 100))}%`, ' ', el('span', { class: 'muted' }, t('lightbox.zero_shot_help')))
-          : null,
-        typeof img.uniqueness === 'number' ? el('h3', null, t('lightbox.uniqueness')) : null,
-        typeof img.uniqueness === 'number'
-          ? el('p', null, el('strong', null, score(img.uniqueness)), ' ', el('span', { class: 'muted' }, t('lightbox.uniqueness_help')))
-          : null,
-        metrics.length ? el('h3', null, t('lightbox.metrics')) : null,
-        metrics.length
-          ? el('dl', { class: 'facts compact' }, ...metrics.map(([k, v]) => el('div', null, el('dt', null, tr(`metric.${k}`, k)), el('dd', null, nf1.format(v)))))
-          : null)));
+        ...factsOf(img, metrics))));
   followImage(photo, host, { w: img.width, h: img.height });
-  fm.zoom = zoomable(view, zoomBox, {
+  state.zoom = zoomable(view, zoomBox, {
     onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
   });
-  if (fm.reading) fm.reading.abort();
-  fm.reading = mountAnnotations(fm.projectId, img.id, host, annots);
+  if (state.reading) state.reading.abort();
+  state.reading = mountAnnotations(state.projectId, img.id, host, annots);
   if (focus === 'exclusion') {
     lightbox.querySelector('[data-action="exclusion"]').focus();
   } else if (focus) {

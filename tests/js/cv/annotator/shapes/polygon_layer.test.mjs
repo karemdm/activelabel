@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { MAX_MIDPOINTS, drawHandles, paint, render, status } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/polygon_layer.js');
+
+setMessages({ 'shapes.polygon': '{label}, polygon {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.poly_start': 'Start a {label}', 'shapes.poly_vertex': 'Vertex {n} of {total}' }, 'en');
+
+const TRIANGLE = [[0.1, 0.2], [0.5, 0.2], [0.3, 0.6]];
+
+/** A layer state as polygon_editor.js keeps it, on a stand-in canvas. */
+function state(o = {}) {
+  const layers = { labels: document.createElement('div'), handles: document.createElement('div') };
+  const element = document.createElement('div');
+  element.append(layers.labels, layers.handles);
+  document.body.replaceChildren(element);
+  return /** @type {*} */ ({
+    canvas: { element, layer: (name) => layers[name] }, classes: ['cat', 'dog'], colors: () => ({}), look: () => ({}), currentClass: () => null,
+    semantic: false, tool: 'select', drawer: { active: () => false, count: () => 0 }, selected: null, vertex: null, editable: true, restoring: false,
+    labels: [{ label: 'cat', polygons: [TRIANGLE] }, { label: 'dog', polygons: [TRIANGLE], score: 0.4, model: 'm' }],
+    status: document.createElement('p'), layers, ...o,
+  });
+}
+
+test('render draws one focusable polygon per ring, a prediction dashed, and marks the selected one', () => {
+  const s = state({ selected: 1 });
+  render(s);
+  const polys = [...s.layers.labels.querySelectorAll('.shape-poly')];
+  assert.equal(polys.length, 2);
+  assert.equal(polys[0].getAttribute('points'), '10,20 50,20 30,60');
+  assert.equal(polys[0].getAttribute('aria-label'), 'cat, polygon 1');
+  assert.equal(polys[1].classList.contains('is-prediction'), true);
+  assert.deepEqual(polys.map((p) => p.getAttribute('aria-pressed')), ['false', 'true']);
+  s.selected = 0;
+  paint(s);
+  assert.deepEqual(polys.map((p) => p.classList.contains('is-selected')), [true, false]);
+});
+
+test('the handles of the selected polygon are its vertices and a dot on each edge; none when read only', () => {
+  const s = state({ selected: 0, vertex: { ring: 0, index: 1 } });
+  drawHandles(s);
+  assert.equal(s.layers.handles.querySelectorAll('.shape-vertex').length, 3);
+  assert.equal(s.layers.handles.querySelectorAll('.shape-midpoint').length, 3);
+  assert.equal(s.layers.handles.querySelector('.shape-vertex.is-selected').getAttribute('aria-label'), 'Vertex 2');
+  s.editable = false;
+  drawHandles(s);
+  assert.equal(s.layers.handles.children.length, 0);
+  assert.equal(MAX_MIDPOINTS, 150);
+});
+
+test('the status line says the vertex selected, or what the Polygon tool does next', () => {
+  const s = state({ selected: 0, vertex: { ring: 0, index: 0 } });
+  status(s);
+  assert.equal(s.status.textContent, 'Vertex 1 of 3');
+  Object.assign(s, { tool: 'polygon', vertex: null });
+  status(s);
+  assert.equal(s.status.textContent, 'Start a cat');
+  s.editable = false;
+  status(s);
+  assert.equal(s.status.hidden, true);
+});

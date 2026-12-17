@@ -34,49 +34,62 @@ export function statusText(job) {
 /** The text of a SAM model in the list: its name, the licence of its weights and their download size. */
 export const modelOptionText = (m) => t('bm.model_option', { label: m.label, licence: m.licence, size: num(m.size_mb) });
 
+/**
+ * The state of the Masks from boxes block.
+ * @typedef {object} BoxMasksState
+ * @property {{projectId: number, ctx?: {project?: object}}} page The project page: its id and its context.
+ * @property {{changed: () => void}} hooks `changed` runs when a job wrote masks.
+ * @property {number} projectId The project.
+ * @property {HTMLElement} node The section of the block.
+ * @property {HTMLElement} live The polite live region that says a job started.
+ * @property {{task: number|null, model: string|null, first: number, frames: number|null}} form The choices of the form.
+ * @property {*} data The last answer of the server (tasks, models, job, ...); null before the first read.
+ * @property {boolean} wasActive Whether the job was going at the previous read.
+ * @property {ReturnType<typeof poll>|null} poller Reads the state while a job goes.
+ */
+
 /** The block, shown in instance segmentation projects only. `page` has `projectId` and `ctx.project`; `hooks.changed` runs
  *  when a job wrote masks. Returns `{ node, load }`. */
 export function boxMasksBlock(page, hooks) {
-  const fm = { page, hooks };
-  fm.readFn = () => read(fm);
-  fm.cancelFn = () => cancel(fm);
-  fm.loadFn = () => load(fm);
-
-  boxMasksBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn };
+  const node = el('section', { class: 'pre-section', 'aria-labelledby': 'bm-h', hidden: true });
+  /** @type {BoxMasksState} */
+  const block = {
+    page, hooks, projectId: page.projectId, node,
+    live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
+    form: { task: null, model: null, first: 1, frames: null },
+    data: null,
+    wasActive: false,
+    poller: null,
+  };
+  block.poller = poll(() => read(block), { every: 2000, node });
+  return { node, load: () => load(block) };
 }
 
-function boxMasksBlockStage1(fm) {
-  fm.projectId = fm.page.projectId;
-  fm.node = el('section', { class: 'pre-section', 'aria-labelledby': 'bm-h', hidden: true });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.form = { task: null, model: null, first: 1, frames: null };
-  fm.data = null;
-  fm.wasActive = false;
-  fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
+/** @param {BoxMasksState} block */
+function segmentation(block) {
+  return segModeOf(block.page.ctx && block.page.ctx.project) === 'instance';
 }
-
-function segmentation(fm) {
-  return segModeOf(fm.page.ctx && fm.page.ctx.project) === 'instance';
-}
-async function read(fm) {
-  fm.node.hidden = !segmentation(fm);
-  if (fm.node.hidden) return false;
+/** @param {BoxMasksState} block */
+async function read(block) {
+  block.node.hidden = !segmentation(block);
+  if (block.node.hidden) return false;
   try {
-    fm.data = await api('GET', `/projects/${fm.projectId}/box-masks`);
+    block.data = await api('GET', `/projects/${block.projectId}/box-masks`);
   } catch (err) { toastError(err); return false; }
-  const active = isActiveJob(fm.data.job);
-  if (fm.wasActive && !active && fm.data.job.status === 'done') fm.hooks.changed();
-  fm.wasActive = active;
-  draw(fm);
+  const active = isActiveJob(block.data.job);
+  if (block.wasActive && !active && block.data.job.status === 'done') block.hooks.changed();
+  block.wasActive = active;
+  draw(block);
   return active;
 }
-function load(fm) {
-  return fm.poller.start();
+/** @param {BoxMasksState} block */
+function load(block) {
+  return block.poller.start();
 }
-/* the weights come down only now, and the first use installs the packages: both are said before it starts */
-function confirmStart(fm, model) {
-  const install = fm.data.install_needed ? ` ${t('tr.packages_note', { list: (fm.data.missing || []).join(', ') })}` : '';
+/** the weights come down only now, and the first use installs the packages: both are said before it starts
+ *  @param {BoxMasksState} block */
+function confirmStart(block, model) {
+  const install = block.data.install_needed ? ` ${t('tr.packages_note', { list: (block.data.missing || []).join(', ') })}` : '';
   return confirmDialog({
     title: t('bm.confirm_title', { model: model.label }),
     text: t('bm.confirm_text', { model: model.label, size: num(model.size_mb), licence: model.licence }) + install,
@@ -84,62 +97,66 @@ function confirmStart(fm, model) {
     danger: false,
   });
 }
-async function start(fm, button) {
-  const model = (fm.data.models || []).find((m) => m.key === fm.form.model);
-  if (!model || !(await confirmStart(fm, model))) return;
+/** @param {BoxMasksState} block */
+async function start(block, button) {
+  const model = (block.data.models || []).find((m) => m.key === block.form.model);
+  if (!model || !(await confirmStart(block, model))) return;
   button.disabled = true;
   try {
-    const task = (fm.data.tasks || []).find((x) => x.id === fm.form.task);
-    const range = task && task.video ? { video: true, first: fm.form.first, frames: fm.form.frames } : {};
-    fm.data.job = await api('POST', `/projects/${fm.projectId}/box-masks`, { json: { task: fm.form.task, model: fm.form.model, ...range } });
-    fm.live.textContent = t('bm.started');
+    const task = (block.data.tasks || []).find((x) => x.id === block.form.task);
+    const range = task && task.video ? { video: true, first: block.form.first, frames: block.form.frames } : {};
+    block.data.job = await api('POST', `/projects/${block.projectId}/box-masks`, { json: { task: block.form.task, model: block.form.model, ...range } });
+    block.live.textContent = t('bm.started');
     toast(t('bm.started'), 'info', 3500);
   } catch (err) { toastError(err); }
-  await load(fm);
+  await load(block);
 }
-async function cancel(fm) {
-  try { fm.data.job = await api('POST', `/projects/${fm.projectId}/box-masks/cancel`); } catch (err) { toastError(err); }
-  await load(fm);
+/** @param {BoxMasksState} block */
+async function cancel(block) {
+  try { block.data.job = await api('POST', `/projects/${block.projectId}/box-masks/cancel`); } catch (err) { toastError(err); }
+  await load(block);
 }
-function draw(fm) {
-  const tasks = fm.data.tasks || [];
-  const models = fm.data.models || [];
-  if (!tasks.some((x) => x.id === fm.form.task)) fm.form.task = ((tasks.find((x) => x.boxes > 0)) || tasks[0] || {}).id ?? null;
-  if (!models.some((m) => m.key === fm.form.model)) fm.form.model = fm.data.default_model || ((models[0] || {}).key ?? null);
-  const task = tasks.find((x) => x.id === fm.form.task);
+/** @param {BoxMasksState} block */
+function draw(block) {
+  const tasks = block.data.tasks || [];
+  const models = block.data.models || [];
+  if (!tasks.some((x) => x.id === block.form.task)) block.form.task = ((tasks.find((x) => x.boxes > 0)) || tasks[0] || {}).id ?? null;
+  if (!models.some((m) => m.key === block.form.model)) block.form.model = block.data.default_model || ((models[0] || {}).key ?? null);
+  const task = tasks.find((x) => x.id === block.form.task);
   const boxes = task ? task.boxes : 0;
-  if (fm.form.frames === null) fm.form.frames = fm.data.video_frames || 300;
-  const active = isActiveJob(fm.data.job);
-  const taskSel = el('select', { id: 'bm-task', class: 'tr-select', disabled: active, onchange: (e) => { fm.form.task = Number(e.target.value); draw(fm); } },
-    ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === fm.form.task }, `${x.name} · ${tn('bm.task_boxes', x.boxes)}`)));
-  const modelSel = el('select', { id: 'bm-model', class: 'tr-select', disabled: active, onchange: (e) => { fm.form.model = e.target.value; } },
-    ...models.map((m) => el('option', { value: m.key, selected: m.key === fm.form.model }, modelOptionText(m))));
+  if (block.form.frames === null) block.form.frames = block.data.video_frames || 300;
+  const active = isActiveJob(block.data.job);
+  const taskSel = el('select', { id: 'bm-task', class: 'tr-select', disabled: active, onchange: (e) => { block.form.task = Number(e.target.value); draw(block); } },
+    ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn('bm.task_boxes', x.boxes)}`)));
+  const modelSel = el('select', { id: 'bm-model', class: 'tr-select', disabled: active, onchange: (e) => { block.form.model = e.target.value; } },
+    ...models.map((m) => el('option', { value: m.key, selected: m.key === block.form.model }, modelOptionText(m))));
   /* an optional help of the review, outlined: the tab's primary action stays the pre-annotation (#336) */
-  const go = el('button', { type: 'button', class: 'btn', id: 'bm-start', disabled: active || !boxes, 'aria-describedby': !boxes && !active ? 'bm-none' : null, onclick: (e) => start(fm, e.currentTarget) }, t('bm.start'));
-  const status = statusText(fm.data.job);
-  fill(fm.node,
+  const go = el('button', { type: 'button', class: 'btn', id: 'bm-start', disabled: active || !boxes, 'aria-describedby': !boxes && !active ? 'bm-none' : null, onclick: (e) => start(block, e.currentTarget) }, t('bm.start'));
+  const status = statusText(block.data.job);
+  fill(block.node,
     el('h3', { id: 'bm-h' }, t('bm.title')),
     el('p', { class: 'muted' }, t('bm.intro')),
     el('div', { class: 'pre-form' },
       el('div', { class: 'field' }, el('label', { for: 'bm-task' }, t('pre.task')), taskSel),
       el('div', { class: 'field' }, el('label', { for: 'bm-model' }, t('pre.model')), modelSel),
-      ...(task && task.video ? videoFields(fm, task, active) : [])),
+      ...(task && task.video ? videoFields(block, task, active) : [])),
     task && task.video ? el('p', { class: 'hint', id: 'bm-video-hint' }, t('bm.video_hint')) : null,
     el('div', { class: 'pre-actions' }, go,
-      active ? el('button', { type: 'button', class: 'btn small danger-outline', onclick: fm.cancelFn }, t('jobs.stop')) : null,
+      active ? el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block) }, t('jobs.stop')) : null,
       !boxes && !active ? el('p', { class: 'hint', id: 'bm-none' }, t('bm.none')) : null),
     status ? el('p', { class: active ? 'muted' : 'hint', role: 'status' }, status) : null,
-    fm.live);
+    block.live);
 }
-/* the range of a video: its first frame and how many frames SAM follows the objects through */
-function videoFields(fm, task, active) {
+/** the range of a video: its first frame and how many frames SAM follows the objects through
+ *  @param {BoxMasksState} block */
+function videoFields(block, task, active) {
   const number = (id, key, max) => el('input', {
-    type: 'number', id, inputmode: 'numeric', min: '1', max: String(max), step: '1', value: String(fm.form[key]),
+    type: 'number', id, inputmode: 'numeric', min: '1', max: String(max), step: '1', value: String(block.form[key]),
     disabled: active, 'aria-describedby': 'bm-video-hint',
-    onchange: (e) => { fm.form[key] = Math.min(Math.max(Math.round(Number(e.target.value)) || 1, 1), max); e.target.value = String(fm.form[key]); },
+    onchange: (e) => { block.form[key] = Math.min(Math.max(Math.round(Number(e.target.value)) || 1, 1), max); e.target.value = String(block.form[key]); },
   });
   return [
     el('div', { class: 'field' }, el('label', { for: 'bm-first' }, t('bm.first_frame')), number('bm-first', 'first', Math.max(task.frames, 1))),
-    el('div', { class: 'field' }, el('label', { for: 'bm-frames' }, t('bm.frames')), number('bm-frames', 'frames', fm.data.max_frames || 20000)),
+    el('div', { class: 'field' }, el('label', { for: 'bm-frames' }, t('bm.frames')), number('bm-frames', 'frames', block.data.max_frames || 20000)),
   ];
 }

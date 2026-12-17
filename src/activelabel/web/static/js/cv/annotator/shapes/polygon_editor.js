@@ -12,141 +12,45 @@
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The
  * format is in polygon_geometry.js. In a semantic project each polygon is a region of its class (no copy of it). Below
  * 768 px the polygons are read only, with a notice. */
-import { el, fill } from '../../../shell/dom.js';
+import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
-import { classColour } from '../../common/class_colors.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
-import { edgeMiddle, hasRings, isRing, insertVertex, moveRings, moveVertex, nudgeRings, paintOrder, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
+import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
+import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-/** Above this many vertices a polygon shows no dots on its edges (they would be too many to use). */
-export const MAX_MIDPOINTS = 150;
-
-/** Whether a label is a model's guess (drawn dashed). */
-const isPrediction = (/** @type {{score?: number|null, model?: string|null}} */ lb) => lb.score != null || lb.model != null;
-
-/** The text of a polygon's points, in the units of the drawing (0..100). */
-const pointsOf = (/** @type {number[][]} */ ring) => ring.map((p) => `${p[0] * 100},${p[1] * 100}`).join(' ');
-
 /**
- * Draws every polygon of the image and keeps the focus on the one that had it.
- * @param {any} s The state.
+ * The state of a polygon layer, shared by its helpers (and by polygon_layer.js, which draws it).
+ * @typedef {object} PolygonEditorState
+ * @property {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} canvas The canvas.
+ * @property {string[]} classes The project's classes.
+ * @property {() => Record<string, string>} colors The project's `class_colors` now.
+ * @property {(labels: object[], key: string|null) => void} onChange Told each finished change.
+ * @property {(place: number|null) => void} onSelect Told when the selected polygon changes.
+ * @property {(label: any, place: number) => {dim?: boolean}} look Whether a polygon is dimmed.
+ * @property {() => string|null} currentClass The class a new polygon gets.
+ * @property {boolean} semantic Whether the project is semantic.
+ * @property {string} tool The tool: `select` or `polygon`.
+ * @property {*} drawer The drawer of new polygons (polygon_draw.js).
+ * @property {any[]} labels The labels of the image shown.
+ * @property {string|null} key The image they belong to.
+ * @property {*} size The size of the image.
+ * @property {number|null} selected The place of the selected label.
+ * @property {{ring: number, index: number}|null} vertex The selected vertex.
+ * @property {boolean} restoring Whether the focus is being put back after a redraw (it selects nothing then).
+ * @property {boolean} editable Whether the polygons can be changed (not below 768 px).
+ * @property {*} pending A change waiting to be told (the nudges are told together).
+ * @property {*} drag The drag in progress.
+ * @property {*} down Where a press started, before it becomes a drag.
+ * @property {HTMLElement} notice The notice that the shapes are read only.
+ * @property {HTMLElement} status The status line.
  */
-function render(s) {
-  const layer = s.canvas.layer('labels');
-  if (!layer) return;
-  const focused = /** @type {HTMLElement|SVGElement|null} */ (s.canvas.element.querySelector(':focus'));
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'shape-polys', 'aria-hidden': 'false' })) svg.setAttribute(k, v);
-  for (const place of paintOrder(s.labels)) {
-    const lb = s.labels[place];
-    const { dim = false } = s.look(lb, place);
-    const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
-    lb.polygons.forEach((ring, index) => {
-      if (!isRing(ring)) return;
-      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index) };
-      if (s.editable) Object.assign(attrs, { tabindex: '0', role: 'button', 'aria-label': t(s.semantic ? 'shapes.region' : 'shapes.polygon', { label: lb.label, n: place + 1 }) });
-      const node = document.createElementNS(SVG_NS, 'polygon');
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-      svg.append(node);
-    });
-  }
-  fill(layer, svg);
-  paint(s);
-  drawHandles(s);
-  status(s);
-  if (focused?.classList?.contains('shape-vertex') || focused?.classList?.contains('shape-poly')) {  // what was drawn again keeps the focus, without that choosing it
-    s.restoring = true;
-    const find = focused.classList.contains('shape-vertex') ? `.shape-vertex[data-ring="${focused.getAttribute('data-ring')}"][data-index="${focused.getAttribute('data-index')}"]` : `.shape-poly[data-place="${focused.getAttribute('data-place')}"][data-ring="${focused.getAttribute('data-ring')}"]`;
-    /** @type {HTMLElement|null} */ (s.canvas.element.querySelector(find))?.focus({ preventScroll: true });
-    s.restoring = false;
-  }
-}
-
-/**
- * Marks the selected polygon (without drawing again, so the focus and a drag in progress stay).
- * @param {any} s The state.
- */
-function paint(s) {
-  for (const node of s.canvas.layer('labels')?.querySelectorAll('.shape-poly') || []) {
-    const mine = Number(node.getAttribute('data-place')) === s.selected;
-    node.classList.toggle('is-selected', mine);
-    if (s.editable) node.setAttribute('aria-pressed', String(mine));
-  }
-}
-
-/**
- * The handles of a set of rings: their vertices, then (while they are not too many) a dot in the middle of each edge.
- * @param {number[][][]} rings The rings.
- * @returns {Array<{kind: 'vertex'|'midpoint', ring: number, index: number, x: number, y: number}>} The handles.
- */
-function handlesOf(rings) {
-  const vertices = rings.flatMap((ring, r) => (isRing(ring) ? ring.map((p, index) => ({ kind: /** @type {'vertex'} */ ('vertex'), ring: r, index, x: p[0], y: p[1] })) : []));
-  if (vertices.length > MAX_MIDPOINTS) return vertices;
-  const middles = rings.flatMap((ring, r) => (isRing(ring) ? ring.map((_, index) => { const m = edgeMiddle(/** @type {any} */ (ring), index); return { kind: /** @type {'midpoint'} */ ('midpoint'), ring: r, index, x: m[0], y: m[1] }; }) : []));
-  return [...vertices, ...middles];
-}
-
-/**
- * Draws the handles of the selected polygon (none when nothing is selected or the shapes are read only).
- * @param {any} s The state.
- * @param {number[][][]|null} [rings] The rings to draw them for (default: the selected label's).
- */
-export function drawHandles(s, rings = null) {
-  const layer = s.canvas.layer('handles');
-  if (!layer) return;
-  const lb = s.selected === null ? null : s.labels[s.selected];
-  const around = rings || (lb && hasRings(lb) ? lb.polygons : null);
-  if (!s.editable || !around) { fill(layer); return; }
-  const list = handlesOf(around);
-  const drawn = /** @type {HTMLElement[]} */ ([...layer.children]);
-  const same = drawn.length === list.length && drawn.every((node, i) => node.dataset.kind === list[i].kind && Number(node.dataset.ring) === list[i].ring && Number(node.dataset.index) === list[i].index);
-  if (same) {  // moved in place: the handle being dragged stays
-    drawn.forEach((node, i) => Object.assign(node.style, { left: `${list[i].x * 100}%`, top: `${list[i].y * 100}%` }));
-    markVertex(s);
-    return;
-  }
-  fill(layer, ...list.map((h) => {
-    const props = { class: `shape-${h.kind}`, 'data-kind': h.kind, 'data-ring': String(h.ring), 'data-index': String(h.index), style: `left:${h.x * 100}%;top:${h.y * 100}%` };
-    if (h.kind === 'vertex') Object.assign(props, { tabindex: '0', role: 'button', 'aria-label': t('shapes.vertex', { n: h.index + 1 }) });
-    else Object.assign(props, { 'aria-hidden': 'true' });
-    return el('div', props);
-  }));
-  markVertex(s);
-}
-
-/**
- * Marks the selected vertex among the handles.
- * @param {any} s The state.
- */
-function markVertex(s) {
-  for (const node of /** @type {NodeListOf<HTMLElement>} */ (s.canvas.layer('handles')?.querySelectorAll('.shape-vertex') || [])) {
-    const on = s.vertex !== null && Number(node.dataset.ring) === s.vertex.ring && Number(node.dataset.index) === s.vertex.index;
-    node.classList.toggle('is-selected', on);
-    node.setAttribute('aria-pressed', String(on));
-  }
-}
-
-/**
- * Writes the status line: what the Polygon tool does next, or the vertex selected.
- * @param {any} s The state.
- */
-function status(s) {
-  const label = s.selected === null ? null : s.labels[s.selected];
-  let text = '';
-  if (!s.editable) text = '';
-  else if (s.tool === 'polygon') text = s.drawer.active() ? t('shapes.poly_drawing', { n: s.drawer.count() }) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
-  else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: label.polygons[s.vertex.ring].length });
-  s.status.textContent = text;
-  s.status.hidden = !text;
-}
 
 /**
  * Selects a polygon and one of its vertices (or nothing).
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {number|null} place The place of the label, or null.
  * @param {{ring: number, index: number}|null} [vertex] The vertex.
  */
@@ -166,7 +70,7 @@ function select(s, place, vertex = null) {
 
 /**
  * Shows the labels of an image. The same image while a nudge waits or a polygon is dragged keeps what is on screen.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {object[]} labels The labels.
  * @param {{key?: string|null, size?: {width?: number, height?: number}|null, selected?: number|null}} [o] The image
  *   (`key`, given back with each change), its size in pixels, and the polygon to select (default: the same one on the
@@ -193,7 +97,7 @@ function show(s, labels, o = {}) {
 
 /**
  * Hands over new labels and draws them, keeping a selection.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {object[]} labels The new labels.
  */
 function commit(s, labels) {
@@ -204,7 +108,7 @@ function commit(s, labels) {
 /**
  * Moves the selected vertex, or the whole polygon when no vertex is selected, by whole image pixels; the change is
  * handed over after a pause.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {number} px Pixels to the right.
  * @param {number} py Pixels down.
  * @returns {boolean} Whether something moved.
@@ -226,7 +130,7 @@ function nudge(s, px, py) {
 
 /**
  * Takes the whole selected polygon away.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether a polygon was taken away.
  */
 function removePolygon(s) {
@@ -242,7 +146,7 @@ function removePolygon(s) {
 /**
  * Takes the selected vertex away (the whole polygon when no vertex is selected, or when it was its last ring's last
  * vertex but two).
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether something was taken away.
  */
 function remove(s) {
@@ -257,7 +161,7 @@ function remove(s) {
 
 /**
  * Adds a vertex in the middle of the edge after the selected vertex, and selects it.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether a vertex was added.
  */
 function insertAfter(s) {
@@ -270,7 +174,7 @@ function insertAfter(s) {
 
 /**
  * Gives the selected polygon another class.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {string} name The class.
  * @returns {boolean} Whether a polygon was there to change.
  */
@@ -282,7 +186,7 @@ function setClass(s, name) {
 
 /**
  * Copies the selected polygon a little apart and selects the copy (not in a semantic project: a region is one).
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether a polygon was copied.
  */
 function duplicate(s) {
@@ -296,7 +200,7 @@ function duplicate(s) {
 
 /**
  * Adds a drawn polygon, in the current class, and selects it.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {number[][]} ring The outline.
  */
 function addPolygon(s, ring) {
@@ -308,7 +212,7 @@ function addPolygon(s, ring) {
 
 /**
  * Picks the tool in use (`select` or `polygon`); a polygon in progress is let go.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {string} id The tool.
  */
 function setTool(s, id) {
@@ -320,7 +224,7 @@ function setTool(s, id) {
 
 /**
  * Turns the editing on or off (off: the polygons are only drawn, the notice says why).
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {boolean} on Whether the polygons can be edited.
  */
 function setEditable(s, on) {
@@ -333,7 +237,7 @@ function setEditable(s, on) {
 
 /**
  * Paints a drag in progress: the outline and the handles follow, nothing is drawn again.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {number} place The place of the label.
  * @param {number[][][]} rings Where its rings are now.
  */
@@ -347,7 +251,7 @@ function paintLive(s, place, rings) {
 
 /**
  * Where the pointer of a drag is now: the vertex or the polygon follows.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {PointerEvent} event The pointermove.
  */
 function onMove(s, event) {
@@ -365,7 +269,7 @@ function onMove(s, event) {
 /**
  * The end of a drag: a moved polygon or vertex (or an added one) is handed over as one change; a cancelled drag puts
  * everything back.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {PointerEvent} event The pointerup or pointercancel.
  * @param {boolean} keep Whether the drag ended normally.
  */
@@ -381,7 +285,7 @@ function onUp(s, event, keep) {
 /**
  * A pointerdown on a polygon, a vertex or an edge dot: selects it and starts a drag (the canvas below does not pan).
  * An edge dot adds a vertex there first, and the drag takes that vertex along.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {PointerEvent} event The pointerdown.
  */
 function onDown(s, event) {
@@ -415,7 +319,7 @@ function onDown(s, event) {
 /**
  * The keys of a polygon in progress (Enter closes it, Backspace takes the last vertex back, Esc lets it go), before
  * anything else takes them.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  * @param {KeyboardEvent} event The keydown.
  */
 function onKey(s, event) {
@@ -430,7 +334,7 @@ function onKey(s, event) {
 
 /**
  * Listens to the pointer, the keys and the focus on the canvas.
- * @param {any} s The state.
+ * @param {PolygonEditorState} s The state.
  */
 function listen(s) {
   const { element } = s.canvas;
@@ -483,6 +387,7 @@ function listen(s) {
  *   say whether they did anything.
  */
 export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
+  /** @type {PolygonEditorState} */
   const s = {
     canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
     selected: /** @type {number|null} */ (null), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
