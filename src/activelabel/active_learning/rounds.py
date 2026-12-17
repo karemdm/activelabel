@@ -10,30 +10,16 @@ round.
 from __future__ import annotations
 
 import builtins
-import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
 
 FILE = "active_learning.json"
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_GUARD = threading.Lock()
-
-
-def _lock(path: Path) -> threading.RLock:
-    """One lock per file, shared by every store object that uses it.
-
-    Args:
-        path: The file to lock (resolved, so every spelling of it shares one lock).
-
-    Returns:
-        The re-entrant lock of that file.
-    """
-    with _GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock = folder_lock_registry()
 
 
 class RoundStore:

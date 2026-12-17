@@ -1,5 +1,7 @@
 import threading
 
+from races import start_blocked
+
 from activelabel.jobs.state_store import StateStore, _lock
 
 
@@ -48,3 +50,14 @@ def test_concurrent_updates_do_not_lose_fields(tmp_path):
     for thread in threads:
         thread.join()
     assert store.read() == {f"k{n}": n for n in range(20)}
+
+
+def test_clear_waits_for_a_write_in_progress_and_then_deletes(tmp_path):
+    store = StateStore(tmp_path, "x.json")
+    errors: list[BaseException] = []
+    with store.lock:  # a read-change-write in progress
+        clearing = start_blocked(StateStore(tmp_path, "x.json").clear, errors)
+        store.update(v=1)
+    clearing.join(5)
+    assert not errors and not clearing.is_alive()
+    assert not store.path.exists()  # the clear came after the write, not in the middle of it

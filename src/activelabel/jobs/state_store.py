@@ -5,27 +5,13 @@ The lifecycle of the jobs that write these files is :class:`activelabel.jobs.too
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import read_json, write_json
 
-_locks: dict[Path, threading.RLock] = {}
-_locks_guard = threading.Lock()
-
-
-def _lock(path: Path) -> threading.RLock:
-    """The lock of one state file (shared by every store of the same file).
-
-    Args:
-        path: The state file.
-
-    Returns:
-        Its lock.
-    """
-    with _locks_guard:
-        return _locks.setdefault(path.resolve(), threading.RLock())
+_lock = folder_lock_registry()
 
 
 class StateStore:
@@ -65,5 +51,6 @@ class StateStore:
         return data
 
     def clear(self) -> None:
-        """Delete the state."""
-        self.path.unlink(missing_ok=True)
+        """Delete the state, under the lock (a concurrent :meth:`update` ends before or starts after it)."""
+        with self.lock:
+            self.path.unlink(missing_ok=True)

@@ -3,14 +3,37 @@
 Several store objects of the same project (one per request) must serialise their writes, so each store module
 asks for the lock of its path: the same path always gives the same lock. Every module that uses this keeps its
 own registry (:func:`folder_lock_registry` is called once per module), so two kinds of store never share a
-lock and cannot deadlock each other.
+lock and cannot deadlock each other. :class:`KeyLockRegistry` does the same for keys that are not paths (the
+admission lock of each project in :class:`~activelabel.jobs.jobs.JobManager`). This module is the only place
+that creates these locks.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from pathlib import Path
+
+
+class KeyLockRegistry:
+    """Re-entrant locks, one per key (a project id...), created on first use."""
+
+    def __init__(self) -> None:
+        """Start with no locks."""
+        self._locks: dict[Hashable, threading.RLock] = {}
+        self._guard = threading.Lock()
+
+    def lock_for(self, key: Hashable) -> threading.RLock:
+        """The lock of a key.
+
+        Args:
+            key: What the lock protects.
+
+        Returns:
+            The re-entrant lock of that key; the same one every time.
+        """
+        with self._guard:
+            return self._locks.setdefault(key, threading.RLock())
 
 
 class FolderLockRegistry:
@@ -18,8 +41,7 @@ class FolderLockRegistry:
 
     def __init__(self) -> None:
         """Start with no locks."""
-        self._locks: dict[Path, threading.RLock] = {}
-        self._guard = threading.Lock()
+        self._keys = KeyLockRegistry()
 
     def lock_for(self, path: Path) -> threading.RLock:
         """The lock of a folder or file, shared by every store object that uses the same path.
@@ -30,8 +52,7 @@ class FolderLockRegistry:
         Returns:
             The re-entrant lock of that path; the same one every time.
         """
-        with self._guard:
-            return self._locks.setdefault(path.resolve(), threading.RLock())
+        return self._keys.lock_for(path.resolve())
 
 
 def folder_lock_registry() -> Callable[[Path], threading.RLock]:
