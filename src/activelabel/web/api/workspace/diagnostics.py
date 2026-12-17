@@ -7,8 +7,8 @@ from datetime import datetime
 from fastapi import APIRouter
 from starlette.responses import Response
 
-from activelabel.web.api.workspace.features import features
 from activelabel.web.core.api_common import STATE
+from activelabel.web.core.features_report import features_report
 from activelabel.web.core.state import AppState
 from activelabel.workspace.diagnostics import DiagnosticsInput, build
 
@@ -27,7 +27,7 @@ def diagnostics(state: AppState = STATE) -> Response:
     """
     source = DiagnosticsInput(
         workspace=state.settings.workspace,
-        features=features(state),
+        features=features_report(state),
         jobs=[job.as_dict() for job in state.jobs.list()],
         projects=[(p.id, p.name, state.store.dir(p.id)) for p in state.store.list()],
     )

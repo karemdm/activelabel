@@ -13,16 +13,14 @@ from activelabel.annotate import credentials
 from activelabel.annotations import links
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
-from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.labels.model import load_annotations
-from activelabel.preannotate.run import annotated_ids
-from activelabel.web.api.data.annotations import keep_uploaded_annotations
-from activelabel.web.api.data.datasets import versions_using_images
+from activelabel.web.core.annotation_check import keep_uploaded_annotations
+from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.remote_status import remote_status
 from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.task_view import task_for_ui, task_sets, task_view
 from activelabel.workspace.tasks_store import (
     STALE_UPLOAD_SECONDS,
     ImageTask,
@@ -31,7 +29,6 @@ from activelabel.workspace.tasks_store import (
     as_shown,
     check_job_size,
     clean_name,
-    jobs,
 )
 
 router = APIRouter(prefix="/api")
@@ -51,74 +48,6 @@ class DeleteTask(BaseModel):
 
     confirm: bool = False
     delete_versions: bool = False
-
-
-def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[str, Any]:
-    """A task for the interface: counts and its jobs (``first``/``last`` are 1-based positions).
-
-    Args:
-        task: The task.
-        active: Ids of the active images.
-        annotated: Ids of the images with a reviewed label.
-
-    Returns:
-        The task with its counts and jobs.
-    """
-    ids = set(task.images)
-    return {
-        "id": task.id,
-        "name": task.name,
-        "created": task.created,
-        "job_size": task.job_size,
-        "open": task.open,
-        "incomplete": task.incomplete,
-        "source": task.source,
-        "images": len(task.images),
-        "active": len(ids & active),
-        "annotated": len(ids & annotated),
-        "jobs": [
-            {
-                "n": j.n,
-                "first": j.first,
-                "last": j.last,
-                "images": len(j.image_ids),
-                "active": len(set(j.image_ids) & active),
-                "annotated": len(set(j.image_ids) & annotated),
-            }
-            for j in jobs(task)
-        ],
-    }
-
-
-def _sets(state: AppState, project_id: int) -> tuple[set[str], set[str]]:
-    """Ids of active images and of images with at least one reviewed label (pre-annotations wait).
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-
-    Returns:
-        ``(active image ids, annotated image ids)``.
-    """
-    project_dir = state.store.dir(project_id)
-    active = {r.id for r in Manifest(project_dir).all() if r.status == ACTIVE}
-    annotations = load_annotations(project_dir)
-    images = annotations.images if annotations else {}
-    return active, annotated_ids(images, active)
-
-
-def task_for_ui(state: AppState, project_id: int, task: ImageTask) -> dict[str, Any]:
-    """A task of the project as the interface shows it.
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        task: The task.
-
-    Returns:
-        The task as the interface shows it.
-    """
-    return task_view(task, *_sets(state, project_id))
 
 
 def _store(state: AppState, project_id: int) -> TaskStore:
@@ -168,7 +97,7 @@ def list_tasks(
         ``{tasks}`` in creation order.
     """
     store = _store(state, project_id)
-    active, annotated = _sets(state, project_id)
+    active, annotated = task_sets(state, project_id)
     # an upload cut off shows closed and incomplete; a GET saves nothing (#903), the next change does
     views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in store.load()]
     if not remote_state:
