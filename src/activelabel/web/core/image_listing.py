@@ -1,0 +1,268 @@
+"""The image list as the API answers it: the query parameters and the page of images they select.
+
+Shared by the image list endpoint and by the endpoints that act on "every image a filter keeps".
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields
+from typing import Any
+
+from fastapi import Query
+from fastapi.params import Query as QueryInfo
+
+from activelabel.active_learning.rounds import RoundStore
+from activelabel.core.errors import CodedError
+from activelabel.curation.similarity import scope
+from activelabel.curation.text_search import search as text_search
+from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.images import filters
+from activelabel.images import query as images_query
+from activelabel.images.manifest import ImageRecord
+from activelabel.labels.model import load_annotations_readonly
+from activelabel.web.core.errors import ApiError, bad_request, query_error
+from activelabel.web.core.state import AppState
+from activelabel.workspace import task_images
+
+SIMILAR_COUNT = 24  # images shown by "Show similar" (#613)
+TEXT_COUNT = 48  # images shown by a text search (#624)
+MAX_PAGE = 500
+
+
+@dataclass
+class ImageQuery:
+    """The query parameters of the image list.
+
+    Attributes:
+        status: ``active``, ``excluded`` or ``all``.
+        issue: Keep the images flagged with this issue (several separated by commas: with any of them).
+        ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
+        task: Keep the images of this task.
+        job: Keep the images of this job (1-based; needs ``task``).
+        round: Keep the images of this round of active learning, in the order they were chosen.
+        dataset: Keep the images of this dataset version.
+        part: With ``dataset``: ``train``, ``val`` or ``test``.
+        fold: With ``dataset``: keep this fold (0-based).
+        sort: ``uniqueness_desc`` (most unique first) or ``uniqueness_asc`` (most repeated first), by the
+            saved uniqueness scores, images without a score last; ``name`` (by file name), ``added`` (oldest
+            first) or ``objects`` (most labels first). Empty keeps the order of the project.
+        unique_below: Keep the images whose uniqueness is below this value (0 to 1); images without a score
+            are left out.
+        group: Keep the images of this group of the similarity map (``-1``: the ones HDBSCAN left without a
+            group); an image that is not on the map is left out.
+        drawn: Keep the images of this group drawn on the map (its id, #1290).
+        similar_to: Keep this image and the ``similar_count`` images whose embeddings (similarity map) are
+            closest to it, nearest first (#613); each of them gets ``distance``.
+        similar_count: With ``similar_to``: how many similar images.
+        text_query: Keep the ``text_count`` images that the last text search (#624) found best for this
+            description, best first; each of them gets ``text_score`` (the cosine). The search must have been
+            made with this description.
+        text_count: With ``text_query``: how many images.
+        zero_shot: Keep the images the last zero-shot classification suggested this class for, the most
+            confident first.
+        name: Keep the images whose file name contains this text (case does not matter).
+        annotated: ``yes`` (at least one label) or ``no`` (#901, :mod:`activelabel.images.filters`).
+        classes: Comma-separated class names: keep the images with a label of any of them.
+        objects_min: Keep the images with at least this many labels.
+        objects_max: Keep the images with at most this many labels.
+        size: Comma-separated object sizes (``tiny``, ``small``, ``medium``, ``large``): keep the images with
+            a box of any of them.
+        facets: Also answer ``facets``: images per value of each of these four filters, among the images
+            the other filters keep.
+        ids_only: Answer only ``{total, ids}``: the ids of every image the filters keep, in their order, with
+            no page (``offset`` and ``limit`` are left aside). "Select all" of a filter asks this once (#855).
+        offset: Items to skip.
+        limit: Items to return.
+    """
+
+    status: str = Query("active", pattern="^(active|excluded|all)$")
+    issue: str = ""
+    ids: str = ""
+    task: int | None = None
+    job: int | None = None
+    round: int | None = None
+    dataset: int | None = None
+    part: str | None = None
+    fold: int | None = None
+    sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|objects)$")
+    unique_below: float | None = Query(None, ge=0, le=1)
+    group: int | None = Query(None, ge=-1)
+    drawn: str = ""
+    similar_to: str = ""
+    similar_count: int = Query(SIMILAR_COUNT, ge=1, le=MAX_PAGE)
+    text_query: str = ""
+    text_count: int = Query(TEXT_COUNT, ge=1, le=MAX_PAGE)
+    zero_shot: str = ""
+    name: str = ""
+    annotated: str = ""
+    classes: str = ""
+    objects_min: int | None = Query(None, ge=0)
+    objects_max: int | None = Query(None, ge=0)
+    size: str = ""
+    facets: bool = False
+    ids_only: bool = False
+    offset: int = Query(0, ge=0)
+    limit: int = Query(60, ge=1, le=MAX_PAGE)
+
+
+def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, Any]:
+    """A page of images (or the ids of all of them) as the image list answers it.
+
+    Args:
+        project_id: Id of the project.
+        query: The filters, ranking, sort and page.
+        state: The shared state of the application.
+
+    Returns:
+        ``{total, ids}`` with ``ids_only``, else ``{total, items}`` (plus ``facets`` when asked).
+
+    Raises:
+        ApiError: The errors of the image list (see ``list_images``).
+    """
+    project_dir = state.store.dir(project_id)
+    try:
+        wanted = filters.parse(
+            query.annotated, query.classes, query.objects_min, query.objects_max, query.size
+        )
+        records = _restricted(state, project_id, query)
+        scores = uniqueness.saved_scores(project_dir)
+        if query.unique_below is not None:
+            records = [r for r in records if r.id in scores and scores[r.id] < query.unique_below]
+        suggested = text_search.suggestions(project_dir)
+        if query.zero_shot:  # the most confident first (a query.sort or a ranking below still wins)
+            records = sorted(
+                (r for r in records if r.id in suggested and suggested[r.id]["label"] == query.zero_shot),
+                key=lambda r: -float(suggested[r.id]["confidence"]),
+            )
+        return _ranked(state, project_id, query, wanted, records, images_query.Ranks(scores, suggested))
+    except CodedError as error:
+        raise query_error(error) from None
+
+
+def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[ImageRecord]:
+    """The images of the project that the scope filters of a query keep (task, round, dataset, status, name).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        query: The query.
+
+    Returns:
+        The images kept, in the order the filters give.
+
+    Raises:
+        ApiError: 404 ``al_round_not_found``, 404 ``dataset_not_found`` or 400 for a bad part or fold.
+        CodedError: The errors of :func:`activelabel.images.query.in_task`.
+    """
+    project_dir = state.store.dir(project_id)
+    # only read here, built once while the file does not change (#1009)
+    records = state.manifest(project_id).all_readonly()
+    records = task_images.in_task(project_dir, records, query.task, query.job)
+    if query.round is not None:
+        found = next((r for r in RoundStore(project_dir).list() if r["number"] == query.round), None)
+        if found is None:
+            raise ApiError(404, "al_round_not_found", "This round does not exist.", number=query.round)
+        records = images_query.among(records, found["images"])
+    if (query.part is not None or query.fold is not None) and query.dataset is None:
+        raise ApiError(400, "dataset_required", "Give the dataset version of the part or fold.")
+    if query.dataset is not None:
+        try:
+            members = DatasetStore(project_dir).image_ids(query.dataset, query.part, query.fold)
+        except DatasetNotFound:
+            raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+        except ValueError as error:
+            raise bad_request(error) from None
+        records = images_query.among(records, members, reorder=query.task is None)
+    records = images_query.flagged(records, query.status, query.issue, query.ids)
+    records = images_query.named(records, query.name)
+    if query.group is not None or query.drawn:
+        keep = set(scope.scope_ids(project_dir, [r.id for r in records], query.group, query.drawn))
+        records = [r for r in records if r.id in keep]
+    return records
+
+
+def _ranked(
+    state: AppState,
+    project_id: int,
+    query: ImageQuery,
+    wanted: filters.ImageFilter,
+    records: list[ImageRecord],
+    ranks: images_query.Ranks,
+) -> dict[str, Any]:
+    """Apply the label filters and the order, then answer the ids or the requested page.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        query: The query.
+        wanted: The label filters.
+        records: The images the scope filters keep.
+        ranks: The scores and suggestions to show.
+
+    Returns:
+        The answer of :func:`list_images`.
+    """
+    project_dir = state.store.dir(project_id)
+    annotations = load_annotations_readonly(project_dir)
+    facts: dict[str, filters.Facts] = {}
+    if (
+        wanted.active or query.facets or query.sort == "objects"
+    ):  # one pass over the labels of the images kept
+        facts = filters.facts_for(annotations, (r.id for r in records))  # worked out once per version (#1009)
+    counted = None
+    if query.facets:
+        counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
+    if wanted.active:
+        records = [r for r in records if filters.keeps(wanted, facts[r.id])]
+    if query.similar_to:  # the order of the similarity map wins over the query.sort
+        ranks.distance = images_query.similar(project_dir, query.similar_to, query.similar_count)
+        by_id = {r.id: r for r in records}
+        records = [by_id[i] for i in ranks.distance if i in by_id]
+    elif query.text_query:  # the order of the search wins over the query.sort
+        kept = {r.id for r in records}
+        ranks.text_score = text_search.matches(project_dir, query.text_query, kept, query.text_count)
+        by_id = {r.id: r for r in records}
+        records = [by_id[i] for i in ranks.text_score]
+    elif query.sort:
+        records = images_query.sort_records(records, query.sort, ranks.scores, facts)
+    if query.ids_only:  # every id of the filter in one answer, a few bytes each (#855)
+        return {"total": len(records), "ids": [r.id for r in records]}
+    page = records[query.offset : query.offset + query.limit]
+    items = images_query.page_items(
+        project_dir,
+        state.manifest(project_id),
+        page,
+        annotations,
+        ranks,
+        task_images.task_of(project_dir, {r.id for r in page}),
+    )
+    answer: dict[str, Any] = {"total": len(records), "items": items}
+    if counted is not None:
+        answer["facets"] = counted
+    return answer
+
+
+def filtered_ids(state: AppState, project_id: int, wanted: dict[str, Any]) -> list[str]:
+    """The ids of the images an image-list filter keeps (all pages, active images unless ``status`` says).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        wanted: query parameters of the image list.
+
+    Returns:
+        The ids, in the order of the list.
+
+    Raises:
+        ApiError: 400 ``filter_invalid`` for an unknown parameter (plus the errors of the list).
+    """
+    known = {
+        f.name: f.default.default if isinstance(f.default, QueryInfo) else f.default
+        for f in fields(ImageQuery)
+    }
+    unknown = sorted(set(wanted) - set(known))
+    if unknown:
+        raise ApiError(400, "filter_invalid", f"Unknown filter: {', '.join(unknown)}.", filters=unknown)
+    query = ImageQuery(**{**known, **wanted, "ids_only": True, "facets": False})
+    return list_page(state, project_id, query)["ids"]

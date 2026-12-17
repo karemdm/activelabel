@@ -12,7 +12,7 @@ from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as map_summary
 from activelabel.labels.model import load_annotations_readonly
-from activelabel.web.api.data.image_list import task_image_ids
+from activelabel.web.core.api_common import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 

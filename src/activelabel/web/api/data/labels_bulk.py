@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import fields
 from typing import Any
 
 from fastapi import APIRouter
-from fastapi.params import Query as QueryInfo
 from pydantic import BaseModel, Field
 
 from activelabel.annotations import bulk
 from activelabel.core.errors import CodedError
-from activelabel.web.api.data.image_list import ImageQuery, list_images
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
@@ -49,31 +47,6 @@ class UndoBody(BaseModel):
     """Body of POST ``/projects/{id}/labels/bulk/undo``."""
 
     token: str
-
-
-def filtered_ids(state: AppState, project_id: int, wanted: dict[str, Any]) -> list[str]:
-    """The ids of the images an image-list filter keeps (all pages, active images unless ``status`` says).
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        wanted: query parameters of the image list.
-
-    Returns:
-        The ids, in the order of the list.
-
-    Raises:
-        ApiError: 400 ``filter_invalid`` for an unknown parameter (plus the errors of the list).
-    """
-    known = {
-        f.name: f.default.default if isinstance(f.default, QueryInfo) else f.default
-        for f in fields(ImageQuery)
-    }
-    unknown = sorted(set(wanted) - set(known))
-    if unknown:
-        raise ApiError(400, "filter_invalid", f"Unknown filter: {', '.join(unknown)}.", filters=unknown)
-    query = ImageQuery(**{**known, **wanted, "ids_only": True, "facets": False})
-    return list_images(project_id, query, state)["ids"]
 
 
 @router.post("/projects/{project_id}/labels/bulk")

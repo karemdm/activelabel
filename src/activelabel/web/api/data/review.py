@@ -10,9 +10,9 @@ from pydantic import BaseModel, Field
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import load_annotations_readonly
-from activelabel.web.api.data.labels_bulk import filtered_ids
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import bad_request
+from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
