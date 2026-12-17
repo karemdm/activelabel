@@ -38,7 +38,7 @@ test('the menu of the first and of the last row opens whole and Rename updates t
   await target.locator('.pt-menu').click();
   await page.getByRole('menuitem', { name: 'Renomear' }).click();
   const renamed = `${names[0]} novo`;
-  await page.getByLabel('Nome').fill(renamed);
+  await page.locator('dialog[open]').getByLabel('Nome', { exact: true }).fill(renamed);
   await page.keyboard.press('Enter');
   await expect(page.locator('.pt-table .pt-link', { hasText: renamed })).toBeVisible();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
