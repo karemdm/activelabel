@@ -7,7 +7,7 @@ from typing import Any
 
 from activelabel.core.optional import F, fo, to_slug
 from activelabel.fiftyone_bridge import sessions
-from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG, _write_project_labels, is_edited
+from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG, is_edited, write_project_labels
 from activelabel.fiftyone_bridge.fields import fields_of
 from activelabel.images.curation_record import ISSUES, NEAR_DUPLICATE
 from activelabel.images.manifest import EXCLUDED, Manifest
@@ -42,12 +42,12 @@ def show_project_labels(dataset: fo.Dataset, image_id: str, task: Task, labels: 
     fields = fields_of(dataset)
     if sample is None or is_edited(sample, task, fields):
         return False
-    _write_project_labels(sample, task, labels, fields)
+    write_project_labels(sample, task, labels, fields)
     sample.save()
     return True
 
 
-def _placement(project_dir: Any, tasks: list[ImageTask]) -> dict[str, dict[str, Any]]:
+def placement(project_dir: Any, tasks: list[ImageTask]) -> dict[str, dict[str, Any]]:
     """Task, job, position and video name of every image that is in a task.
 
     Args:
@@ -109,7 +109,7 @@ def task_view(dataset: fo.Dataset, task_id: int, job: int | None = None, *, vide
     return view.sort_by("position")
 
 
-def _save_views(dataset: fo.Dataset, tasks: list[ImageTask]) -> None:
+def save_views(dataset: fo.Dataset, tasks: list[ImageTask]) -> None:
     """Save the curation views and one view per task, and delete the views of deleted tasks.
 
     Args:
@@ -151,7 +151,7 @@ def open_session_images(project_dir: Any) -> set[str]:
     return sessions.protected_images(project_dir)
 
 
-def _no_report(done: int, total: int) -> None:
+def no_report(done: int, total: int) -> None:
     """Progress reporter that ignores what it is told (no one is watching).
 
     Args:
@@ -188,7 +188,7 @@ def resolve_view(dataset: fo.Dataset, requested: str | None) -> str | None:
     return VIEW_ALL_ISSUES if VIEW_ALL_ISSUES in saved else None
 
 
-def _slug(dataset: fo.Dataset, view: str) -> str:
+def view_slug(dataset: fo.Dataset, view: str) -> str:
     """URL slug of a saved view (FiftyOne's own slug of its name when it is not listed).
 
     Args:

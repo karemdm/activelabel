@@ -13,7 +13,7 @@ from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import diff as diffing
-from activelabel.sync.compare import Compared, Sides, _local_labels, _push_summary, compare_images
+from activelabel.sync.compare import Compared, Sides, compare_images, local_labels, push_summary
 from activelabel.sync.constants import (
     ACTIONS,
     ADD,
@@ -34,11 +34,18 @@ from activelabel.sync.constants import (
     SyncError,
 )
 from activelabel.sync.contract import ToolSettings
-from activelabel.sync.plan_files import _prune, plans_dir
-from activelabel.sync.plan_read import _known_tasks, _read_remote, _Request, _scope, _Seen, remote_name
+from activelabel.sync.plan_files import plans_dir, prune
+from activelabel.sync.plan_read import (
+    Request,
+    Seen,
+    read_remote,
+    remote_name,
+    scope_tasks,
+    scoped_known_tasks,
+)
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, match_by_name
-from activelabel.sync.remote_import import _key_task, _new_task_items
-from activelabel.sync.renames import _before_renames, _plan_project_rename, _plan_renames
+from activelabel.sync.remote_import import key_task, new_task_items
+from activelabel.sync.renames import before_renames, plan_project_rename, plan_renames
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import STALE_UPLOAD_SECONDS, ImageTask, TaskStore
 
@@ -110,7 +117,7 @@ def _info_dict(info: RemoteInfo | None, name: str) -> dict[str, Any]:
     return {"id": info.id, "name": info.name, "url": info.url, "images": info.images}
 
 
-def _info_obj(data: dict[str, Any]) -> RemoteInfo:
+def info_obj(data: dict[str, Any]) -> RemoteInfo:
     """Remote project from its JSON-ready form (see :func:`_info_dict`).
 
     Args:
@@ -137,7 +144,7 @@ class _Additions:
 def _sides(
     project: Project,
     project_dir: Path,
-    seen: _Seen,
+    seen: Seen,
     local_tasks: list[ImageTask],
     scope: str,
     scope_ids: list[str],
@@ -167,18 +174,18 @@ def _sides(
     if scope != "job":
         for image_id, entry in link_items.items():
             key = entry.get("key", "")
-            if image_id not in in_tasks and key and _key_task(key) in known_tasks:
+            if image_id not in in_tasks and key and key_task(key) in known_tasks:
                 candidates.append(image_id)
     linked = {i for i in candidates if (link_items.get(i) or {}).get("key")}
     used = {link_items[i]["key"] for i in linked}
     free_records = [records[i] for i in candidates if i not in linked and i in records]
     by_name = match_by_name(free_records, [it for it in seen.items if it.key not in used])
     by_key = {it.key: it for it in seen.items}
-    return Sides(project, records, _local_labels(project_dir), link_items, by_key, by_name), candidates
+    return Sides(project, records, local_labels(project_dir), link_items, by_key, by_name), candidates
 
 
 def _additions(
-    scoped_tasks: list[ImageTask], seen: _Seen, sides: Sides, compared: Compared, direction: str
+    scoped_tasks: list[ImageTask], seen: Seen, sides: Sides, compared: Compared, direction: str
 ) -> _Additions:
     """Tasks to create in the tool (never sent) and images to add to a task already there (older links).
 
@@ -232,12 +239,12 @@ def _additions(
 
 
 def _task_changes(
-    seen: _Seen,
+    seen: Seen,
     local_tasks: list[ImageTask],
     scoped_tasks: list[ImageTask],
     decisions: dict[str, dict[str, Any]],
     gone_tasks: set[str],
-    req: _Request,
+    req: Request,
 ) -> dict[str, list[dict[str, Any]]]:
     """Tasks deleted in the tool, deleted here (still in the tool) and added in the tool.
 
@@ -271,7 +278,7 @@ def _task_changes(
         and str(m.get("remote_task")) in rtask_ids
         and (read is None or str(m.get("remote_task")) in read)
     ]
-    mapped = set(seen.mapping.values()) | {_key_task(d["key"]) for d in decisions.values() if d["key"]}
+    mapped = set(seen.mapping.values()) | {key_task(d["key"]) for d in decisions.values() if d["key"]}
     mapped |= seen.kept_remote
     tasks_new: list[dict[str, Any]] = []
     if req.scope == "project" and req.direction != PUSH_ONLY:  # push: the tool's extra tasks stay
@@ -287,7 +294,7 @@ def _task_changes(
     }
 
 
-def _renames(project: Project, seen: _Seen, scoped_tasks: list[ImageTask], req: _Request) -> dict[str, Any]:
+def _renames(project: Project, seen: Seen, scoped_tasks: list[ImageTask], req: Request) -> dict[str, Any]:
     """The renames of tasks and of the project the plan carries out (see :mod:`activelabel.sync.renames`).
 
     Args:
@@ -300,11 +307,11 @@ def _renames(project: Project, seen: _Seen, scoped_tasks: list[ImageTask], req: 
         ``{tasks_rename, tasks_names, tasks_rename_conflicts, project_rename, project_rename_conflict,
         project_name}``.
     """
-    tasks_rename, tasks_names, conflicts = _plan_renames(
+    tasks_rename, tasks_names, conflicts = plan_renames(
         scoped_tasks, seen.mapping, seen.tmap, seen.rtasks, seen.read, req.direction
     )
     project_rename, project_conflict, project_name = (
-        _plan_project_rename(project, seen.link, seen.info, req.direction)
+        plan_project_rename(project, seen.link, seen.info, req.direction)
         if req.scope == "project"
         else (None, None, "")
     )
@@ -319,7 +326,7 @@ def _renames(project: Project, seen: _Seen, scoped_tasks: list[ImageTask], req: 
 
 
 def _remote_only(
-    seen: _Seen, decisions: dict[str, dict[str, Any]], new_remote: set[str], scope: str
+    seen: Seen, decisions: dict[str, dict[str, Any]], new_remote: set[str], scope: str
 ) -> dict[str, Any]:
     """The items only in the tool that no task added there accounts for.
 
@@ -335,7 +342,7 @@ def _remote_only(
     if scope == "job":  # the other jobs of the task are outside the scope, not "only in the tool"
         return {"count": 0, "examples": []}
     keys = {d["key"] for d in decisions.values()}
-    unmatched = [it for it in seen.items if it.key not in keys and _key_task(it.key) not in new_remote]
+    unmatched = [it for it in seen.items if it.key not in keys and key_task(it.key) not in new_remote]
     return {"count": len(unmatched), "examples": [it.file_name for it in unmatched[:MAX_EXAMPLES]]}
 
 
@@ -378,7 +385,7 @@ def _summary(
         "remove_remote": sum(  # images of tasks deleted here are counted in tasks_delete
             1
             for d in decisions.values()
-            if d["action"] == REMOVE_REMOTE and _key_task(d["key"]) not in deleted_tasks
+            if d["action"] == REMOVE_REMOTE and key_task(d["key"]) not in deleted_tasks
         ),
         "remove_local": count[REMOVE_LOCAL],
         "restore_remote": count[RESTORE_REMOTE],
@@ -387,8 +394,8 @@ def _summary(
         "conflicts": compared.conflicts,
         "remote_only": plan["remote_only"],
         "unchanged": count[SAME] + count[GONE],
-        "diff_pull": diffing.diff(project_dir, list(pull_new), _before_renames(pull_new, renames), project),
-        "diff_push": _push_summary(project, names, compared.push_changes),
+        "diff_pull": diffing.diff(project_dir, list(pull_new), before_renames(pull_new, renames), project),
+        "diff_push": push_summary(project, names, compared.push_changes),
         "renamed_classes": renames,
         "not_converted": not_converted(items),
     }
@@ -443,7 +450,7 @@ def make_plan(
     """
     if direction not in DIRECTIONS:
         raise SyncError("The direction must be both, pull or push.", "direction_invalid")
-    req = _Request(scope, task_id, job, direction, create, remote_id, remote_tasks)
+    req = Request(scope, task_id, job, direction, create, remote_id, remote_tasks)
     project = store.get(project_id)
     if project.task is Task.REGRESSION:  # CVAT draws shapes and tags: it keeps no number per image (#619)
         raise SyncError(CVAT_NO_VALUES_MESSAGE, "cvat_not_for_regression")
@@ -451,12 +458,12 @@ def make_plan(
     task_store = TaskStore(project_dir)
     task_store.close_stale(STALE_UPLOAD_SECONDS)  # a cut-off upload is no longer "open" (as the list shows)
     local_tasks = task_store.load()
-    scoped_tasks, scope_ids = _scope(local_tasks, scope, task_id, job)
+    scoped_tasks, scope_ids = scope_tasks(local_tasks, scope, task_id, job)
     link = links.get_link(project_dir, tool)
     progress.update(message=f"Reading {tool}")
-    seen = _read_remote(remote, settings, project, link, req, (local_tasks, scoped_tasks, scope_ids))
+    seen = read_remote(remote, settings, project, link, req, (local_tasks, scoped_tasks, scope_ids))
     progress.update(message="Comparing")
-    known_tasks, gone_tasks = _known_tasks(seen, scoped_tasks, scope_ids, scope)
+    known_tasks, gone_tasks = scoped_known_tasks(seen, scoped_tasks, scope_ids, scope)
     sides, candidates = _sides(project, project_dir, seen, local_tasks, scope, scope_ids, known_tasks)
     compared = compare_images(sides, candidates, known_tasks, seen.rtask_ids, direction, progress)
     adds = _additions(scoped_tasks, seen, sides, compared, direction)
@@ -477,12 +484,12 @@ def make_plan(
         "skipped_tasks": adds.skipped_tasks,
         **tasks,
         **_renames(project, seen, scoped_tasks, req),
-        "link": _link_token(link),
-        "new_items": {rt: _new_task_items(remote, settings, project, rt, seen.items) for rt in new_remote},
+        "link": link_token(link),
+        "new_items": {rt: new_task_items(remote, settings, project, rt, seen.items) for rt in new_remote},
         "renamed_classes": seen.renames,
     }
     write_json(plans_dir(project_dir) / f"{plan['plan_id']}.json", plan)
-    _prune(project_dir)
+    prune(project_dir)
     return _summary(plan, project, project_dir, sides, compared, adds, seen.items)
 
 
@@ -503,7 +510,7 @@ def _skip_reason(task: ImageTask, records: dict[str, ImageRecord]) -> str:
     return ""
 
 
-def _link_token(link: dict[str, Any] | None) -> list[Any] | None:
+def link_token(link: dict[str, Any] | None) -> list[Any] | None:
     """What identifies the state of a link (None: no link), kept in the plan to notice changes.
 
     Args:
@@ -516,7 +523,7 @@ def _link_token(link: dict[str, Any] | None) -> list[Any] | None:
 
 
 # -- apply ----------------------------------------------------------------------
-def _choice(value: Any, what: str) -> str | None:
+def valid_side(value: Any, what: str) -> str | None:
     """Validate a side chosen to resolve conflicts.
 
     Args:

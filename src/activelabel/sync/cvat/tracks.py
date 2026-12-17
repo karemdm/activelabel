@@ -7,7 +7,7 @@ from typing import Any
 
 from activelabel.labels.model import Label
 from activelabel.sync.cvat.attributes import AttributeMap
-from activelabel.sync.cvat.shapes import _box, labels_to_cvat, shape_to_label
+from activelabel.sync.cvat.shapes import bounding_box, labels_to_cvat, shape_to_label
 
 TRACKABLE = ("rectangle", "polygon", "points")  # shape types that tracks read/write
 INTERPOLATED = ("rectangle", "points")  # types CVAT interpolates linearly between keyframes
@@ -96,7 +96,7 @@ def track_frames(track: dict[str, Any], count: int) -> dict[int, tuple[dict[str,
     return out
 
 
-def _trackable(track: dict[str, Any], ids: dict[str, int]) -> str | None:
+def trackable(track: dict[str, Any], ids: dict[str, int]) -> str | None:
     """Shape type of a track this module can read and write (None: skeleton, other types, no id).
 
     Args:
@@ -121,7 +121,7 @@ def track_groups(tracks: list[dict[str, Any]]) -> dict[int, list[int]]:
     them (see :func:`_split_parts`).
 
     Args:
-        tracks: CVAT tracks that can be read (see :func:`_trackable`).
+        tracks: CVAT tracks that can be read (see :func:`trackable`).
 
     Returns:
         For each polygon track with a ``group`` above 0, the ids of the tracks of its group, sorted.
@@ -175,7 +175,9 @@ def _ring_label(lb: Label, ring: list[list[float]], track: int | None) -> Label:
     Returns:
         A copy of ``lb`` with only that ring, its box and ``track``.
     """
-    return replace(lb, polygons=[ring], bbox=_box([p[0] for p in ring], [p[1] for p in ring]), track=track)
+    return replace(
+        lb, polygons=[ring], bbox=bounding_box([p[0] for p in ring], [p[1] for p in ring]), track=track
+    )
 
 
 def _split_parts(
@@ -190,7 +192,7 @@ def _split_parts(
     The parts go, in order, into the tracks of the object's group (:func:`track_groups`) visible on the
     frame (by id, the order :meth:`CvatRemote.items` reads them in), then into its hidden ones; the label's
     own track comes first when it is not the smallest id of the group. A visible track of the group left
-    without a part is hidden on that frame, like any track missing from the frame (:func:`_write_tracks`).
+    without a part is hidden on that frame, like any track missing from the frame (:func:`write_tracks`).
 
     Args:
         lb: A label of the frame.
@@ -259,7 +261,7 @@ def _new_track(
     }
 
 
-def _write_tracks(
+def write_tracks(
     tracks: list[dict[str, Any]],
     per: dict[int, list[Label]],
     ids: dict[str, int],
@@ -303,7 +305,7 @@ def _write_tracks(
     names = {v: k for k, v in ids.items()}
     info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]] = {}
     for tr in tracks:
-        kind = _trackable(tr, ids)
+        kind = trackable(tr, ids)
         if kind:
             info[tr["id"]] = (tr, kind, track_frames(tr, count))
     groups = track_groups([tr for tr, _, _ in info.values()])

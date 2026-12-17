@@ -28,6 +28,6 @@ def test_only_the_newest_plans_are_kept(tmp_path):
         path = folder / f"{n:08x}.json"
         write_json(path, {})
         os.utime(path, (n, n))
-    plan_files._prune(tmp_path)
+    plan_files.prune(tmp_path)
     kept = sorted(p.name for p in folder.glob("*.json"))
     assert kept == [f"{n:08x}.json" for n in range(2, KEEP_PLANS + 2)]

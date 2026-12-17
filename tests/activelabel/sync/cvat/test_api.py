@@ -31,7 +31,7 @@ from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import api as cvat_api
 from activelabel.sync.cvat import media, upload
-from activelabel.sync.cvat.api import _meta_frames
+from activelabel.sync.cvat.api import meta_frames
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -68,8 +68,8 @@ def test_cancel_stops_a_job_that_waits_for_cvat(
     cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid, _ = seeded(cvat)
-    monkeypatch.setattr(cvat_api, "_sleep", REAL_SLEEP)
-    monkeypatch.setattr(upload, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(cvat_api, "wait_between_checks", REAL_SLEEP)
+    monkeypatch.setattr(upload, "wait_between_checks", REAL_SLEEP)
     monkeypatch.setattr(cvat_api, "POLL_INTERVAL", 30.0)  # a long pause: only the cancel ends it
     monkeypatch.setattr(upload, "POLL_INTERVAL", 30.0)
     monkeypatch.setattr(FakeCvat, "get_request", still_processing)
@@ -94,8 +94,8 @@ def test_a_cancelled_job_does_not_poll_cvat_again(
     submitted: dict[str, Any] = {}
     known = threading.Event()
     cancel_on_pause = lambda seconds: known.wait(5) and jobs.cancel(submitted["job"].id)  # noqa: E731
-    monkeypatch.setattr(cvat_api, "_sleep", cancel_on_pause)
-    monkeypatch.setattr(upload, "_sleep", cancel_on_pause)
+    monkeypatch.setattr(cvat_api, "wait_between_checks", cancel_on_pause)
+    monkeypatch.setattr(upload, "wait_between_checks", cancel_on_pause)
     cvat.polls = 0
     jobs = JobManager()
     job = jobs.submit(7, "sync_apply", partial(add_in_a_job, pid, make_images(tmp_path, ["a.jpg"])))
@@ -109,8 +109,8 @@ def test_waits_outside_a_job_still_end_after_max_polls(
     cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid, _ = seeded(cvat)
-    monkeypatch.setattr(cvat_api, "_sleep", REAL_SLEEP)
-    monkeypatch.setattr(upload, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(cvat_api, "wait_between_checks", REAL_SLEEP)
+    monkeypatch.setattr(upload, "wait_between_checks", REAL_SLEEP)
     monkeypatch.setattr(cvat_api, "POLL_INTERVAL", 0.0)
     monkeypatch.setattr(upload, "POLL_INTERVAL", 0.0)
     monkeypatch.setattr(cvat_api, "MAX_POLLS", 2)
@@ -157,7 +157,7 @@ def test_video_task_meta_lists_every_frame():
         "frame_filter": "step=15",
         "frames": [{"width": 640, "height": 480, "name": "clip.mp4"}],
     }
-    frames = _meta_frames(meta)
+    frames = meta_frames(meta)
     assert [f["name"] for f in frames] == [
         "clip_frame_000030.jpg",
         "clip_frame_000045.jpg",
@@ -168,7 +168,7 @@ def test_video_task_meta_lists_every_frame():
         "size": 2,
         "frames": [{"width": 1, "height": 1, "name": "a.jpg"}, {"width": 2, "height": 2, "name": "b.jpg"}],
     }
-    assert _meta_frames(images) == images["frames"]
+    assert meta_frames(images) == images["frames"]
 
 
 def test_failed_upload_of_a_later_batch_deletes_only_that_task(

@@ -22,7 +22,7 @@ MAX_POLLS = 300  # checks before giving up (about ten minutes)
 ALL = 1_000_000  # "no limit" for paginated lists
 
 
-def _meta_selection(meta: dict[str, Any]) -> tuple[int, int, int]:
+def meta_selection(meta: dict[str, Any]) -> tuple[int, int, int]:
     """``(start, stop, step)`` of a video task from its meta (``start_frame``, ``stop_frame``, ``step=N``).
 
     Args:
@@ -39,7 +39,7 @@ def _meta_selection(meta: dict[str, Any]) -> tuple[int, int, int]:
     return start, max(int(meta.get("stop_frame") or 0), last), step
 
 
-def _meta_frames(meta: dict[str, Any]) -> list[dict[str, Any]]:
+def meta_frames(meta: dict[str, Any]) -> list[dict[str, Any]]:
     """One entry per frame of a task (``/data/meta``).
 
     For a task made from a video CVAT lists a single entry (the video) while the task has ``size``
@@ -56,7 +56,7 @@ def _meta_frames(meta: dict[str, Any]) -> list[dict[str, Any]]:
     size = int(meta.get("size") or len(frames))
     if len(frames) != 1 or size <= 1:
         return frames
-    start, _, step = _meta_selection(meta)
+    start, _, step = meta_selection(meta)
     stem = Path(str(frames[0].get("name") or "video")).stem
     return [{**frames[0], "name": f"{stem}_frame_{start + i * step:06d}.jpg"} for i in range(size)]
 
@@ -73,7 +73,7 @@ def task_pattern(name: str) -> str:
     return re.sub(r"\d+", "#", name.strip()) or "(no name)"
 
 
-def _sleep(seconds: float) -> None:
+def wait_between_checks(seconds: float) -> None:
     """Wait ``seconds`` between two checks of CVAT; a cancelled job stops waiting at once.
 
     A function of its own so tests can replace it.
@@ -87,7 +87,7 @@ def _sleep(seconds: float) -> None:
     pause(seconds)
 
 
-class _Api(Http):
+class Api(Http):
     """CVAT REST client: the read side of the importer plus writes, with readable errors."""
 
     def request(self, method: str, path: str, *, timeout: int = TIMEOUT, **kw: Any) -> Any:

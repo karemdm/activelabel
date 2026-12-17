@@ -26,7 +26,7 @@ from activelabel.sync.constants import (
     SAME,
 )
 from activelabel.sync.remote import RemoteItem
-from activelabel.sync.remote_import import _clean, _key_task
+from activelabel.sync.remote_import import clean_project_labels, key_task
 from activelabel.workspace.projects import Project
 
 
@@ -45,7 +45,7 @@ def _side(labels: list[Label]) -> dict[str, Any]:
     return {"labels": len(labels), "per_class": per_class}
 
 
-def _theirs(
+def their_labels(
     project: Project, labels: list[Label], mine: list[Label], base: list[Label] | None
 ) -> list[Label]:
     """The labels read from the tool, cleaned, as this project compares them.
@@ -64,11 +64,11 @@ def _theirs(
     Returns:
         The cleaned labels, with the boxes of unchanged poses carried over.
     """
-    cleaned = links.rejoin_parts(mine, _clean(project, labels))
+    cleaned = links.rejoin_parts(mine, clean_project_labels(project, labels))
     return links.carry_pose_boxes([*mine, *(base or [])], cleaned)
 
 
-def _local_labels(project_dir: Path) -> dict[str, list[Label]]:
+def local_labels(project_dir: Path) -> dict[str, list[Label]]:
     """Labels of the project by image id.
 
     Args:
@@ -121,7 +121,7 @@ def _decide(entry: dict[str, Any] | None, local: list[Label], remote: list[Label
     return SAME if same(local, remote) else CONFLICT
 
 
-def _push_summary(
+def push_summary(
     project: Project, names: dict[str, str], changes: dict[str, tuple[list[Label], list[Label]]]
 ) -> dict[str, Any]:
     """Diff of what a push does: ``{image_id: (remote labels now, labels after the push)}``.
@@ -247,7 +247,7 @@ def _image_action(
     base_removed = bool((entry or {}).get("removed"))
     if here and item is not None:
         action = _decide(None if base_removed else entry, mine, theirs)
-        if action == SAME and len(theirs) < len(_clean(project, item.labels)):
+        if action == SAME and len(theirs) < len(clean_project_labels(project, item.labels)):
             action = PUSH  # parts the tool has loose are sent again to be grouped there (#649)
         return action, "labels" if action == CONFLICT else ""
     if not here and item is None:
@@ -292,11 +292,11 @@ def _compare_one(
     there = item is not None
     mine = sides.local.get(image_id, []) if rec is not None else []
     base = links.base_labels(entry) if entry else None
-    theirs = _theirs(sides.project, item.labels, mine, base) if item is not None else []
+    theirs = their_labels(sides.project, item.labels, mine, base) if item is not None else []
     action, kind = _image_action(sides.project, item, entry, base, mine, theirs, here, rec is not None)
     if direction != BOTH:  # one side wins: no conflicts, every difference goes one way
         action, kind = _directed(action, kind, direction, rec is not None, there), ""
-        if action == RESTORE_REMOTE and _key_task(key) not in rtask_ids:
+        if action == RESTORE_REMOTE and key_task(key) not in rtask_ids:
             action = SAME  # its task no longer exists in the tool: nothing to restore there
     out.decisions[image_id] = {
         "key": key,
@@ -350,7 +350,7 @@ def compare_images(
     for image_id in candidates:
         progress.check()
         key = (sides.link_items.get(image_id) or {}).get("key", "")
-        if key and _key_task(key) not in known_tasks:
+        if key and key_task(key) not in known_tasks:
             continue
         item = sides.by_key.get(key) if key else sides.by_name.get(image_id)
         if not key:

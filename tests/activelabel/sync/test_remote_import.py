@@ -10,8 +10,8 @@ from activelabel.workspace.tasks_store import ImageTask
 def test_video_of_a_task_without_its_video_falls_back_to_images(tmp_path):
     plain = ImageTask(1, "Images", "2026-01-01T00:00:00+00:00")
     gone = ImageTask(2, "Clip", "2026-01-01T00:00:00+00:00", source={"video": "0" * 16, "stop": 9, "step": 1})
-    assert remote_import._video_of(tmp_path, plain) is None
-    assert remote_import._video_of(tmp_path, gone) is None
+    assert remote_import.video_of(tmp_path, plain) is None
+    assert remote_import.video_of(tmp_path, gone) is None
 
 
 def test_video_is_sent_under_its_original_name(tmp_path):
@@ -22,5 +22,5 @@ def test_video_is_sent_under_its_original_name(tmp_path):
     task = ImageTask(
         1, "Clip", "2026-01-01T00:00:00", source={"video": info.id, "start": 0, "stop": 29, "step": 3}
     )
-    path, selection = remote_import._video_of(tmp_path, task)
+    path, selection = remote_import.video_of(tmp_path, task)
     assert path.name == f"{'a' * 16}.mp4" and selection["name"] == "abbey_road.mp4" and selection["step"] == 3

@@ -10,7 +10,7 @@ from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
-from activelabel.sync.compare import _local_labels, _theirs
+from activelabel.sync.compare import local_labels, their_labels
 from activelabel.sync.constants import (
     ADD,
     CHANGED_LINK,
@@ -30,11 +30,11 @@ from activelabel.sync.constants import (
     SyncError,
 )
 from activelabel.sync.contract import ToolSettings
-from activelabel.sync.plan import FrameCounter, _choice, _link_token
+from activelabel.sync.plan import FrameCounter, link_token, valid_side
 from activelabel.sync.plan_files import load_plan
 from activelabel.sync.plan_read import remote_name
 from activelabel.sync.remote import RemoteItem, RemoteProject
-from activelabel.sync.remote_import import _import_remote_task, _key_frame, _key_task, _video_of
+from activelabel.sync.remote_import import import_remote_task, key_frame, key_task, video_of
 from activelabel.sync.renames import renamed_classes
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.renames import rename_project_classes
@@ -73,7 +73,7 @@ def _check_unchanged(
         mine = local.get(image_id, []) if rec is not None else []
         entry = link_items.get(image_id)
         theirs = (
-            _theirs(project, item.labels, mine, links.base_labels(entry) if entry else None)
+            their_labels(project, item.labels, mine, links.base_labels(entry) if entry else None)
             if item is not None
             else []
         )
@@ -86,7 +86,7 @@ def _check_unchanged(
             raise RemoteChanged(CHANGED_LOCAL, "sync_local_changed")
 
 
-def _ids_of(final_action: dict[str, str], *actions: str) -> list[str]:
+def ids_of(final_action: dict[str, str], *actions: str) -> list[str]:
     """Images whose final action is one of ``actions``.
 
     Args:
@@ -99,7 +99,7 @@ def _ids_of(final_action: dict[str, str], *actions: str) -> list[str]:
     return [i for i, a in final_action.items() if a in actions]
 
 
-class _Run:
+class Run:
     """What the steps of :func:`apply_plan` share: the plan, the project and the tool.
 
     Attributes:
@@ -149,7 +149,7 @@ class _Run:
         self.project = store.get(project_id)
         self.manifest = Manifest(self.project_dir)
         self.records = self.manifest.load()
-        self.local = _local_labels(self.project_dir)
+        self.local = local_labels(self.project_dir)
         self.warnings: list[str] = []
         self.videos_as_images: list[str] = []
         self.rejected: list[dict[str, str]] = []
@@ -173,7 +173,7 @@ class _Sent:
         self.new_keys: dict[str, str] = {}
 
 
-def _final_actions(
+def final_actions(
     plan: dict[str, Any], resolutions: dict[str, str], default: str | None, delete_tasks: bool
 ) -> tuple[dict[str, str], int]:
     """The action carried out for each image: the plan's, a conflict resolved, or none.
@@ -191,14 +191,14 @@ def _final_actions(
     Raises:
         SyncError: an invalid choice.
     """
-    fallback = _choice(default, "The default")
+    fallback = valid_side(default, "The default")
     decisions: dict[str, dict[str, Any]] = plan["decisions"]
     final_action: dict[str, str] = {}
     conflicts_left = 0
     for image_id, d in decisions.items():
         action = d["action"]
         if action == CONFLICT:
-            choice = _choice(resolutions.get(image_id), "A resolution") or fallback
+            choice = valid_side(resolutions.get(image_id), "A resolution") or fallback
             if choice is None:
                 conflicts_left += 1
                 continue
@@ -209,13 +209,13 @@ def _final_actions(
         for image_id in [
             i
             for i, a in final_action.items()
-            if a == REMOVE_REMOTE and _key_task(decisions[i]["key"]) in planned_drop
+            if a == REMOVE_REMOTE and key_task(decisions[i]["key"]) in planned_drop
         ]:
             del final_action[image_id]
     return final_action, conflicts_left
 
 
-def _check_plan_holds(run: _Run, rid: str, to_create: bool) -> None:
+def check_plan_holds(run: Run, rid: str, to_create: bool) -> None:
     """Check, before anything is written, that neither side changed since the plan was made.
 
     Args:
@@ -231,7 +231,7 @@ def _check_plan_holds(run: _Run, rid: str, to_create: bool) -> None:
         if run.remote.find(run.settings, remote_name(run.project)) is not None:
             raise RemoteChanged(CHANGED_REMOTE, "sync_remote_changed")
     else:
-        wanted = sorted({_key_task(d["key"]) for d in run.decisions.values() if d["key"]})
+        wanted = sorted({key_task(d["key"]) for d in run.decisions.values() if d["key"]})
         if wanted:
             current = {it.key: it for it in run.remote.items(run.settings, rid, run.project.task, wanted)}
     checked = [i for i, a in run.final_action.items() if a not in (SAME, GONE, ADD)]
@@ -239,7 +239,7 @@ def _check_plan_holds(run: _Run, rid: str, to_create: bool) -> None:
     _check_unchanged(
         run.decisions, current, run.project, run.local, run.records, checked, link_now.get("items", {})
     )
-    for image_id in _ids_of(run.final_action, ADD):
+    for image_id in ids_of(run.final_action, ADD):
         if (
             image_id not in run.records
             or links.label_hash(run.local.get(image_id, [])) != run.decisions[image_id]["local_hash"]
@@ -247,8 +247,8 @@ def _check_plan_holds(run: _Run, rid: str, to_create: bool) -> None:
             raise RemoteChanged(CHANGED_LOCAL, "sync_local_changed")
 
 
-def _create_tasks(
-    run: _Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
+def create_tasks(
+    run: Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
 ) -> _Sent:
     """Create the tasks never sent: whole, in order, with jobs of job_size; excluded images as deleted frames.
 
@@ -279,9 +279,9 @@ def _create_tasks(
             task.name,
             task.job_size,
             uploads,
-            _video_of(run.project_dir, task),
+            video_of(run.project_dir, task),
         )
-        hidden = [_key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
+        hidden = [key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
         if hidden:
             run.remote.set_frames(run.settings, rtask.id, hidden, [])
         tmap[str(task.id)] = {
@@ -300,7 +300,7 @@ def _create_tasks(
     return sent
 
 
-def _add_and_push(run: _Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[str, str]:
+def add_and_push(run: Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[str, str]:
     """Add the new images to the tool's tasks and push the labels changed here.
 
     Args:
@@ -313,7 +313,7 @@ def _add_and_push(run: _Run, rid: str, push_ids: list[str], sent: _Sent) -> dict
         The remote key of each image added.
     """
     new_keys: dict[str, str] = {}
-    add_ids = _ids_of(run.final_action, ADD)
+    add_ids = ids_of(run.final_action, ADD)
     if add_ids:
         uploads = [
             (run.records[i], run.manifest.file_path(run.records[i]), run.local.get(i, [])) for i in add_ids
@@ -327,7 +327,7 @@ def _add_and_push(run: _Run, rid: str, push_ids: list[str], sent: _Sent) -> dict
     return new_keys
 
 
-def _remove_and_restore(run: _Run, dropping: set[str], tmap: dict[str, Any]) -> int:
+def remove_and_restore(run: Run, dropping: set[str], tmap: dict[str, Any]) -> int:
     """Remove and restore frames in the tool (not for tasks deleted whole), then delete those tasks.
 
     Args:
@@ -339,13 +339,13 @@ def _remove_and_restore(run: _Run, dropping: set[str], tmap: dict[str, Any]) -> 
         How many tasks were deleted in the tool.
     """
     frames: dict[str, tuple[list[int], list[int]]] = {}
-    for image_id in _ids_of(run.final_action, REMOVE_REMOTE):
+    for image_id in ids_of(run.final_action, REMOVE_REMOTE):
         key = run.decisions[image_id]["key"]
-        if _key_task(key) not in dropping:
-            frames.setdefault(_key_task(key), ([], []))[0].append(_key_frame(key))
-    for image_id in _ids_of(run.final_action, RESTORE_REMOTE):
+        if key_task(key) not in dropping:
+            frames.setdefault(key_task(key), ([], []))[0].append(key_frame(key))
+    for image_id in ids_of(run.final_action, RESTORE_REMOTE):
         key = run.decisions[image_id]["key"]
-        frames.setdefault(_key_task(key), ([], []))[1].append(_key_frame(key))
+        frames.setdefault(key_task(key), ([], []))[1].append(key_frame(key))
     for rtask_id, (delete, restore) in frames.items():
         run.remote.set_frames(run.settings, rtask_id, delete, restore)
     deleted_tasks = 0
@@ -357,8 +357,8 @@ def _remove_and_restore(run: _Run, dropping: set[str], tmap: dict[str, Any]) -> 
     return deleted_tasks
 
 
-def _import_new_tasks(
-    run: _Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
+def import_new_tasks(
+    run: Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
 ) -> int:
     """Import the tasks of the tool that the project does not have yet.
 
@@ -381,7 +381,7 @@ def _import_new_tasks(
     imported = 0
     for spec in new_tasks:
         progress.check()
-        imported += _import_remote_task(
+        imported += import_remote_task(
             run.store,
             run.project_id,
             run.tool,
@@ -400,8 +400,8 @@ def _import_new_tasks(
     return imported
 
 
-def _new_base(
-    run: _Run,
+def new_base(
+    run: Run,
     items: dict[str, dict[str, Any]],
     tmap: dict[str, Any],
     new_keys: dict[str, str],
@@ -423,7 +423,7 @@ def _new_base(
     Returns:
         The new ``items`` and the remote tasks whose images leave the link.
     """
-    final = _local_labels(run.project_dir)
+    final = local_labels(run.project_dir)
     records = run.manifest.load()
     decisions = run.decisions
     for image_id, action in run.final_action.items():
@@ -459,7 +459,7 @@ def _new_base(
     return items, dropping
 
 
-def _follow_class_renames(run: _Run, rid: str) -> list[dict[str, str]]:
+def follow_class_renames(run: Run, rid: str) -> list[dict[str, str]]:
     """Rename here the classes renamed in the tool (checked again now), so they are not created again.
 
     Args:
@@ -476,11 +476,11 @@ def _follow_class_renames(run: _Run, rid: str) -> list[dict[str, str]]:
     if renames:
         rename_project_classes(run.store, run.project_id, renames)
         run.project = run.store.get(run.project_id)
-        run.local = _local_labels(run.project_dir)
+        run.local = local_labels(run.project_dir)
     return renames
 
 
-def _pulled_labels(run: _Run, pull_ids: list[str]) -> dict[str, list[Label]]:
+def pulled_labels(run: Run, pull_ids: list[str]) -> dict[str, list[Label]]:
     """The labels pulled from the tool for each image, with the predictions kept here carried over.
 
     Args:
@@ -500,8 +500,8 @@ def _pulled_labels(run: _Run, pull_ids: list[str]) -> dict[str, list[Label]]:
     }
 
 
-def _update_here(
-    run: _Run, pull_ids: list[str], new_labels: dict[str, list[Label]]
+def update_here(
+    run: Run, pull_ids: list[str], new_labels: dict[str, list[Label]]
 ) -> tuple[dict[str, Any], list[str], list[str]]:
     """Write the pulled labels, exclude the images deleted in the tool and restore those restored there.
 
@@ -517,17 +517,17 @@ def _update_here(
     counts: dict[str, Any] = {"new_classes": [], "backup": "", "skipped": 0}
     if pull_ids:
         counts = diffing.apply(run.store, run.project_id, run.manifest, pull_ids, new_labels, "sync")
-    removed_here = _ids_of(run.final_action, REMOVE_LOCAL)
+    removed_here = ids_of(run.final_action, REMOVE_LOCAL)
     if removed_here:
         run.manifest.set_status(removed_here, EXCLUDED, f"deleted in {run.tool}")
-    restored_here = [i for i in _ids_of(run.final_action, RESTORE_LOCAL) if i in run.records]
+    restored_here = [i for i in ids_of(run.final_action, RESTORE_LOCAL) if i in run.records]
     if restored_here:
         run.manifest.set_status(restored_here, ACTIVE)
     return counts, removed_here, restored_here
 
 
-def _save_link(
-    run: _Run,
+def write_link(
+    run: Run,
     info: Any,
     rid: str,
     kept: dict[str, Any] | None,
@@ -563,7 +563,7 @@ def _save_link(
     links.save_link(run.project_dir, run.tool, record)
 
 
-def _saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
+def saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
     """The saved plan, when it is still the comparison of the current link.
 
     Args:
@@ -581,12 +581,12 @@ def _saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
     plan = load_plan(project_dir, plan_id)
     if plan is None or plan.get("tool") != tool:
         raise SyncError("This comparison no longer exists. Synchronise again.", "plan_not_found")
-    if "link" in plan and plan["link"] != _link_token(links.get_link(project_dir, tool)):
+    if "link" in plan and plan["link"] != link_token(links.get_link(project_dir, tool)):
         raise RemoteChanged(CHANGED_LINK, "sync_link_changed")
     return plan
 
 
-def _action_counts(final_action: dict[str, str]) -> dict[str, int]:
+def action_counts(final_action: dict[str, str]) -> dict[str, int]:
     """How many images each kind of action touched.
 
     Args:
@@ -596,17 +596,15 @@ def _action_counts(final_action: dict[str, str]) -> dict[str, int]:
         ``pulled``, ``pushed``, ``removed_remote``, ``restored_remote`` and ``unchanged``.
     """
     return {
-        "pulled": len(_ids_of(final_action, PULL)),
-        "pushed": len(_ids_of(final_action, PUSH)),
-        "removed_remote": len(_ids_of(final_action, REMOVE_REMOTE)),
-        "restored_remote": len(_ids_of(final_action, RESTORE_REMOTE)),
-        "unchanged": len(_ids_of(final_action, SAME, GONE)),
+        "pulled": len(ids_of(final_action, PULL)),
+        "pushed": len(ids_of(final_action, PUSH)),
+        "removed_remote": len(ids_of(final_action, REMOVE_REMOTE)),
+        "restored_remote": len(ids_of(final_action, RESTORE_REMOTE)),
+        "unchanged": len(ids_of(final_action, SAME, GONE)),
     }
 
 
-def _kept_link(
-    run: _Run, rid: str
-) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]], dict[str, Any]]:
+def kept_link(run: Run, rid: str) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]], dict[str, Any]]:
     """The link before the run, when it is to the same remote project, and copies of its items and tasks.
 
     Args:

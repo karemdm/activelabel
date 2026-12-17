@@ -275,11 +275,11 @@ def test_the_edit_panel_offers_each_attribute_by_its_type():
 def test_the_schema_attributes_of_the_project_replace_the_generated_ones():
     specs = [AttributeSpec("color", "text"), AttributeSpec("ok", "bool")]
     others = [{"name": "closed", "type": "bool", "default": True}, {"name": "color", "type": "int"}]
-    out = fields._with_attributes(others, specs)
+    out = fields.with_attributes(others, specs)
     assert [a["name"] for a in out] == ["closed", "color", "ok"]
     assert out[1]["type"] == "str" and out[0] == others[0]
-    assert fields._with_attributes(out, specs) == out  # a second call changes nothing
-    assert fields._with_attributes(others, []) == others
+    assert fields.with_attributes(out, specs) == out  # a second call changes nothing
+    assert fields.with_attributes(others, []) == others
 
 
 def test_the_values_of_a_label_are_a_copy_of_its_attributes():

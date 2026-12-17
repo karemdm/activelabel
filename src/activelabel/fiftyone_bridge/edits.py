@@ -12,13 +12,13 @@ from activelabel.fiftyone_bridge.fields import (
     PREDICTIONS,
     WRITTEN,
     WRITTEN_LABELS,
-    _label_refs,
-    _matching_refs,
-    _split,
-    _write_truth,
     fields_of,
+    label_refs,
+    matching_refs,
     prediction_values,
     sample_fingerprint,
+    split,
+    write_truth,
 )
 from activelabel.fiftyone_bridge.labels import labels_and_notes
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
@@ -31,12 +31,12 @@ EDITABLE_INFO = "activelabel_editable"
 EXCLUDED_TAG = "excluded"
 
 
-def _write_project_labels(
+def write_project_labels(
     sample: fo.Sample, task: Task, labels: list[Label], fields: dict[str, str] | None = None
 ) -> None:
     """Write the project labels of one image into its sample, with their fingerprint, hash and references.
 
-    Reviewed labels go to ``ground_truth`` and pre-annotations to ``predictions`` (see :func:`_write_truth`).
+    Reviewed labels go to ``ground_truth`` and pre-annotations to ``predictions`` (see :func:`write_truth`).
 
     Args:
         sample: the sample (saved by the caller).
@@ -45,18 +45,18 @@ def _write_project_labels(
         fields: the float field of each target (regression projects).
     """
     fields = fields or {}
-    _write_truth(sample, task, labels, fields)
+    write_truth(sample, task, labels, fields)
     sample[WRITTEN] = sample_fingerprint(sample, task, fields)
     sample[WRITTEN_LABELS] = label_hash(labels)
     if task is not Task.REGRESSION:  # regression values have no label ids
-        reviewed, predicted = _split(labels)
+        reviewed, predicted = split(labels)
         sample[LABEL_REFS] = {
-            **_label_refs(task, reviewed, sample[GROUND_TRUTH]),
-            **_label_refs(task, predicted, sample[PREDICTIONS]),
+            **label_refs(task, reviewed, sample[GROUND_TRUTH]),
+            **label_refs(task, predicted, sample[PREDICTIONS]),
         }
 
 
-def _apply(
+def apply_edit(
     sample: fo.Sample,
     record: ImageRecord,
     manifest: Manifest,
@@ -108,7 +108,7 @@ def _apply(
     sample.tags = [*tags, EXCLUDED_TAG] if record.status == EXCLUDED else tags
     if is_edited(sample, task, fields) if protected else edited_outside_session(sample, task, fields):
         return  # edits not brought back yet: FiftyOne keeps its version
-    _write_project_labels(sample, task, annotations.images.get(record.id, []) if annotations else [], fields)
+    write_project_labels(sample, task, annotations.images.get(record.id, []) if annotations else [], fields)
 
 
 def edited_outside_session(sample: fo.Sample, task: Task, fields: dict[str, str] | None = None) -> bool:
@@ -279,7 +279,7 @@ def mark_applied(
         mine = labels.get(sample["image_id"], [])
         sample[WRITTEN] = sample_fingerprint(sample, task, fields)
         sample[WRITTEN_LABELS] = label_hash(mine)
-        sample[LABEL_REFS] = _matching_refs(task, sample, mine) if task is not Task.REGRESSION else {}
+        sample[LABEL_REFS] = matching_refs(task, sample, mine) if task is not Task.REGRESSION else {}
         count += 1
     return count
 
@@ -302,6 +302,6 @@ def restore_project_labels(
     fields = fields_of(dataset)
     count = 0
     for sample in view.iter_samples(autosave=True):
-        _write_project_labels(sample, task, labels.get(sample["image_id"], []), fields)
+        write_project_labels(sample, task, labels.get(sample["image_id"], []), fields)
         count += 1
     return count

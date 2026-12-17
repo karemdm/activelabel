@@ -13,7 +13,7 @@ from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 
-def _plan_project_rename(
+def plan_project_rename(
     project: Project, link: dict[str, Any] | None, info: RemoteInfo | None, direction: str
 ) -> tuple[dict[str, str] | None, dict[str, str] | None, str]:
     """Compare the name of the project with its remote project (docs/SYNC.md, *Synchronise*).
@@ -61,7 +61,7 @@ def _plan_project_rename(
     return None, {"local": mine, "remote": info.name}, str(base)
 
 
-def _before_renames(labels: dict[str, list[Label]], renames: list[dict[str, str]]) -> dict[str, list[Label]]:
+def before_renames(labels: dict[str, list[Label]], renames: list[dict[str, str]]) -> dict[str, list[Label]]:
     """The labels read from the tool with the classes renamed there given their names here again.
 
     The review lists the renamed classes on their own line, so the labels of a renamed class are neither
@@ -112,7 +112,7 @@ def renamed_classes(
     return sorted(out, key=lambda r: order[r["from"]])
 
 
-def _plan_renames(
+def plan_renames(
     scoped_tasks: list[ImageTask],
     mapping: dict[str, str],
     tmap: dict[str, Any],
@@ -167,7 +167,7 @@ def _plan_renames(
     return renames, names, conflicts
 
 
-def _apply_renames(
+def apply_renames(
     tstore: TaskStore,
     remote: RemoteProject,
     settings: ToolSettings,
@@ -211,7 +211,7 @@ def _apply_renames(
     return done
 
 
-def _apply_project_rename(
+def apply_project_rename(
     store: ProjectStore,
     project_id: int,
     remote: RemoteProject,

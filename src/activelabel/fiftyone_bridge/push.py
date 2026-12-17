@@ -8,17 +8,17 @@ from activelabel.core.optional import fo
 from activelabel.fiftyone_bridge import video as video_fiftyone
 from activelabel.fiftyone_bridge.app import enable_editing, refresh_app, tidy_app
 from activelabel.fiftyone_bridge.datasets import dataset_name, log
-from activelabel.fiftyone_bridge.edits import EDITABLE_INFO, _apply
+from activelabel.fiftyone_bridge.edits import EDITABLE_INFO, apply_edit
 from activelabel.fiftyone_bridge.fields import (
-    _REPORT_EVERY,
-    _WRITE_BATCH,
     LABEL_FIELDS,
+    REPORT_EVERY,
     TASK_INFO,
+    WRITE_BATCH,
     WRITTEN,
-    _declare_fields,
+    declare_fields,
     fields_of,
 )
-from activelabel.fiftyone_bridge.views import _no_report, _placement, _save_views, open_session_images
+from activelabel.fiftyone_bridge.views import no_report, open_session_images, placement, save_views
 from activelabel.images.curation_record import flagged_duplicates, load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags
@@ -63,7 +63,7 @@ def sync_dataset(
     dataset = fo.load_dataset(name) if fo.dataset_exists(name) else fo.Dataset(name, persistent=True)
     dataset.persistent = True
     specs = project.attribute_specs()
-    reset = _declare_fields(dataset, project.task, list(project.classes), specs)
+    reset = declare_fields(dataset, project.task, list(project.classes), specs)
     if annotations is not None and any(
         lb.attributes for items in annotations.images.values() for lb in items
     ):
@@ -79,7 +79,7 @@ def sync_dataset(
     )
     kept = set(duplicate_of.values())
     tasks = TaskStore(manifest.project_dir).load()
-    where = _placement(manifest.project_dir, tasks)
+    where = placement(manifest.project_dir, tasks)
     protected = set() if reset else open_session_images(manifest.project_dir)
     if reset and len(dataset):  # a new type of ground truth: no sample holds edits of the old one
         dataset.set_values(WRITTEN, [None] * len(dataset))
@@ -96,7 +96,7 @@ def sync_dataset(
 
     total = len(records)
     handled = 0
-    report = on_progress or _no_report
+    report = on_progress or no_report
     report(0, total)
     new: list[fo.Sample] = []
     stored = load_tags(manifest.project_dir)  # a new sample starts with the tags the project keeps
@@ -105,19 +105,19 @@ def sync_dataset(
             sample = fo.Sample(
                 filepath=str(manifest.file_path(record).resolve()), tags=stored.get(record.id, [])
             )
-            _apply(
+            apply_edit(
                 sample, record, manifest, project.task, annotations, duplicate_of, kept, where, fields=fields
             )
             new.append(sample)
-    for start in range(0, len(new), _WRITE_BATCH):
-        dataset.add_samples(new[start : start + _WRITE_BATCH])
-        handled += len(new[start : start + _WRITE_BATCH])
+    for start in range(0, len(new), WRITE_BATCH):
+        dataset.add_samples(new[start : start + WRITE_BATCH])
+        handled += len(new[start : start + WRITE_BATCH])
         report(handled, total)
     for sample in dataset.select(list(known.values())).iter_samples(autosave=True):
         handled += 1
-        if handled % _REPORT_EVERY == 0:
+        if handled % REPORT_EVERY == 0:
             report(handled, total)
-        _apply(
+        apply_edit(
             sample,
             records[sample["image_id"]],
             manifest,
@@ -141,7 +141,7 @@ def sync_dataset(
     }
     dataset.save()
     tidy_app(dataset)
-    _save_views(dataset, tasks)
+    save_views(dataset, tasks)
     publish_videos(dataset, manifest, annotations)
     report(total, total)
     refresh_app(dataset)

@@ -7,15 +7,15 @@ from typing import Any
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.model import Label
 from activelabel.sync.contract import ToolSettings
-from activelabel.sync.cvat.api import ALL, _Api, _meta_frames
+from activelabel.sync.cvat.api import ALL, Api, meta_frames
 from activelabel.sync.cvat.attributes import (
     AttributeMap,
-    _mixed,
-    _visibility_spec,
     attribute_spec,
+    has_mixed_visibility,
+    visibility_spec,
     visibility_specs,
 )
-from activelabel.sync.cvat.merge import _label_payload
+from activelabel.sync.cvat.merge import label_payload
 from activelabel.sync.cvat.shapes import class_id
 from activelabel.sync.remote import RemoteInfo, RemoteJob, RemoteTask
 
@@ -25,7 +25,7 @@ class CvatBase:
 
     # -- helpers --
     @staticmethod
-    def _api(settings: ToolSettings) -> _Api:
+    def _api(settings: ToolSettings) -> Api:
         """A REST client for the server in ``settings``.
 
         Args:
@@ -34,10 +34,10 @@ class CvatBase:
         Returns:
             The client.
         """
-        return _Api(settings)
+        return Api(settings)
 
     @staticmethod
-    def _info(api: _Api, item: dict[str, Any]) -> RemoteInfo:
+    def _info(api: Api, item: dict[str, Any]) -> RemoteInfo:
         """A CVAT project as a :class:`RemoteInfo`, counting the images of its tasks.
 
         Args:
@@ -54,7 +54,7 @@ class CvatBase:
         )
 
     @staticmethod
-    def _label_rows(api: _Api, rid: str) -> list[dict[str, Any]]:
+    def _label_rows(api: Api, rid: str) -> list[dict[str, Any]]:
         """Every label of a project as CVAT lists it (sublabels of skeletons included).
 
         Args:
@@ -66,7 +66,7 @@ class CvatBase:
         """
         return list(api.paged("/api/labels", {"project_id": rid}, ALL))
 
-    def _pose_specs(self, api: _Api, rid: str, ids: dict[str, int], labels: list[Label]) -> dict[int, int]:
+    def _pose_specs(self, api: Api, rid: str, ids: dict[str, int], labels: list[Label]) -> dict[int, int]:
         """The :data:`VISIBILITY` attribute of each label, added first to the labels that need it.
 
         A label needs it when one of ``labels`` of its class mixes visibilities 1 and 2 (the attribute is
@@ -86,18 +86,18 @@ class CvatBase:
         rows = self._label_rows(api, rid)
         specs = visibility_specs(rows)
         names = {int(r["id"]): str(r.get("name", "")) for r in rows}
-        wanted = {class_id(ids, lb.label) for lb in labels if _mixed(lb)}
+        wanted = {class_id(ids, lb.label) for lb in labels if has_mixed_visibility(lb)}
         need = sorted({lid for lid in wanted if lid is not None} - set(specs))
         if need:
             body = [
-                {"id": lid, "name": names.get(lid, ""), "attributes": [_visibility_spec()]} for lid in need
+                {"id": lid, "name": names.get(lid, ""), "attributes": [visibility_spec()]} for lid in need
             ]
             api.request("PATCH", f"/api/projects/{rid}", json={"labels": body})
             specs = visibility_specs(self._label_rows(api, rid))
         return specs
 
     def _attribute_map(
-        self, api: _Api, rid: str, ids: dict[str, int], specs: list[AttributeSpec], classes: list[str]
+        self, api: Api, rid: str, ids: dict[str, int], specs: list[AttributeSpec], classes: list[str]
     ) -> AttributeMap | None:
         """The project attributes on the CVAT labels, adding first the specs the labels of ``classes`` lack.
 
@@ -137,7 +137,7 @@ class CvatBase:
         return AttributeMap.build(rows, specs)
 
     @classmethod
-    def _labels(cls, api: _Api, rid: str) -> dict[str, int]:
+    def _labels(cls, api: Api, rid: str) -> dict[str, int]:
         """The top-level labels of a project.
 
         Args:
@@ -154,7 +154,7 @@ class CvatBase:
                 out.setdefault(str(x["name"]), int(x["id"]))
         return out
 
-    def _ensure(self, api: _Api, rid: str, names: list[str]) -> dict[str, int]:
+    def _ensure(self, api: Api, rid: str, names: list[str]) -> dict[str, int]:
         """Make sure the project has a label for each name (a label that differs only in case counts).
 
         Args:
@@ -168,14 +168,12 @@ class CvatBase:
         ids = self._labels(api, rid)
         missing = [n for n in dict.fromkeys(names) if class_id(ids, n) is None]
         if missing:
-            api.request(
-                "PATCH", f"/api/projects/{rid}", json={"labels": [_label_payload(n) for n in missing]}
-            )
+            api.request("PATCH", f"/api/projects/{rid}", json={"labels": [label_payload(n) for n in missing]})
             ids = self._labels(api, rid)
         return ids
 
     @staticmethod
-    def _task(api: _Api, t: dict[str, Any]) -> RemoteTask:
+    def _task(api: Api, t: dict[str, Any]) -> RemoteTask:
         """A CVAT task as a :class:`RemoteTask` with its annotation jobs in frame order.
 
         Args:
@@ -218,8 +216,8 @@ class CvatBase:
         )
 
     @staticmethod
-    def _frames(api: _Api, tid: Any) -> list[dict[str, Any]]:
-        """The frames of a task (see :func:`_meta_frames`).
+    def _frames(api: Api, tid: Any) -> list[dict[str, Any]]:
+        """The frames of a task (see :func:`meta_frames`).
 
         Args:
             api: The REST client.
@@ -229,4 +227,4 @@ class CvatBase:
             One dict per frame with ``name``, ``width`` and ``height``.
         """
         meta = api.get(f"/api/tasks/{tid}/data/meta") or {}
-        return _meta_frames(meta)
+        return meta_frames(meta)

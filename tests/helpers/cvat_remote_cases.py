@@ -21,7 +21,7 @@ from activelabel.sync.cvat import attributes, media, upload
 from activelabel.sync.cvat.remote import CvatRemote
 from activelabel.workspace.projects import Project
 
-REAL_SLEEP = cvat_api._sleep  # the fixture replaces it; the cancel tests need the real wait
+REAL_SLEEP = cvat_api.wait_between_checks  # the fixture replaces it; the cancel tests need the real wait
 SETTINGS = ToolSettings("cvat", "https://cvat.test/", "ana", "s3cret-pw")
 
 
@@ -251,9 +251,9 @@ class FakeCvat:
 def cvat(monkeypatch: pytest.MonkeyPatch) -> FakeCvat:
     fake = FakeCvat()
     monkeypatch.setattr(requests, "Session", lambda: fake)
-    monkeypatch.setattr(cvat_api, "_sleep", lambda s: None)
-    monkeypatch.setattr(media, "_sleep", lambda s: None)
-    monkeypatch.setattr(upload, "_sleep", lambda s: None)
+    monkeypatch.setattr(cvat_api, "wait_between_checks", lambda s: None)
+    monkeypatch.setattr(media, "wait_between_checks", lambda s: None)
+    monkeypatch.setattr(upload, "wait_between_checks", lambda s: None)
     return fake
 
 

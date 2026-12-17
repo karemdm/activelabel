@@ -26,15 +26,15 @@ def test_push_keeps_shapes_the_project_cannot_see(task, label, kept_type):
         "rectangle": {"type": "rectangle", "label_id": 7, "frame": 0, "points": [10, 10, 30, 30]},
         "points": {"type": "points", "label_id": 7, "frame": 0, "points": [5, 5]},
     }[kept_type]
-    shapes, _ = merge._merge_frame([unseen], [], [label], ids, 0, (100, 100), task)
+    shapes, _ = merge.merge_frame([unseen], [], [label], ids, 0, (100, 100), task)
     assert unseen in shapes and len(shapes) == 2
-    removed, _ = merge._merge_frame([unseen], [], [], ids, 0, (100, 100), task)
+    removed, _ = merge.merge_frame([unseen], [], [], ids, 0, (100, 100), task)
     assert removed == [unseen]  # nothing written for this frame: the unseen shape is still not removed
 
 
 def test_push_still_removes_a_deleted_box():
     old = {"type": "rectangle", "label_id": 7, "frame": 0, "points": [10, 10, 30, 30]}
-    shapes, _ = merge._merge_frame([old], [], [], {"cat": 7}, 0, (100, 100), Task.DETECTION)
+    shapes, _ = merge.merge_frame([old], [], [], {"cat": 7}, 0, (100, 100), Task.DETECTION)
     assert shapes == []
 
 
@@ -50,8 +50,8 @@ def test_overlap_needs_the_same_class_and_type() -> None:
 
 def test_add_delta_sorts_objects_into_actions() -> None:
     kept, moved, gone = ({"id": n, "points": [n]} for n in (1, 2, 3))
-    patch = merge._empty_patch()
-    merge._add_delta(patch, "shapes", [kept, moved, gone], [kept, {**moved, "points": [9]}, {"points": [7]}])
+    patch = merge.empty_patch()
+    merge.add_delta(patch, "shapes", [kept, moved, gone], [kept, {**moved, "points": [9]}, {"points": [7]}])
     assert patch["update"]["shapes"] == [{"id": 2, "points": [9]}]
     assert patch["create"]["shapes"] == [{"points": [7]}]
     assert patch["delete"]["shapes"] == [gone]
@@ -95,7 +95,7 @@ def test_a_visibility_change_alone_is_an_edit() -> None:
     ],
 )
 def test_not_converted_names_what_the_project_cannot_see(shape, task, why) -> None:
-    assert merge._not_converted(shape, task, {5: [7]}) == why
+    assert merge.not_converted_reason(shape, task, {5: [7]}) == why
 
 
 def test_a_shape_with_other_attribute_values_is_not_the_same_shape() -> None:
@@ -129,13 +129,13 @@ def test_merge_frame_updates_a_shape_whose_values_changed_and_keeps_the_others_a
     other = {**shape_with((31, "red"), id=2), "points": [60, 60, 90, 90]}
     label = Label("cat", bbox=[0.6, 0.6, 0.3, 0.3], attributes={"color": "blue"})
     keep = Label("cat", bbox=[0.1, 0.1, 0.4, 0.3])
-    shapes, _ = merge._merge_frame(
+    shapes, _ = merge.merge_frame(
         [same, other], [], [keep, label], {"cat": 3}, 0, (100, 100), Task.DETECTION, None, None, attrs
     )
     assert shapes[0] is same  # unchanged: the very same object, so it is not sent
     assert shapes[1]["id"] == 2 and {"spec_id": 31, "value": "blue"} in shapes[1]["attributes"]
-    patch = merge._empty_patch()
-    merge._add_delta(patch, "shapes", [same, other], shapes)
+    patch = merge.empty_patch()
+    merge.add_delta(patch, "shapes", [same, other], shapes)
     assert [s["id"] for s in patch["update"]["shapes"]] == [2] and not patch["create"]["shapes"]
     assert not patch["delete"]["shapes"]
 
@@ -144,11 +144,11 @@ def test_a_classification_tag_takes_the_new_values_and_keeps_its_id() -> None:
     attrs = attr_map()
     old = {"id": 5, "frame": 0, "label_id": 3, "attributes": [{"spec_id": 31, "value": "red"}]}
     label = Label("cat", attributes={"color": "blue"})
-    _, tags = merge._merge_frame(
+    _, tags = merge.merge_frame(
         [], [old], [label], {"cat": 3}, 0, (100, 100), Task.CLASSIFICATION, None, None, attrs
     )
     assert tags[0]["id"] == 5 and {"spec_id": 31, "value": "blue"} in tags[0]["attributes"]
-    _, again = merge._merge_frame(
+    _, again = merge.merge_frame(
         [], [tags[0]], [label], {"cat": 3}, 0, (100, 100), Task.CLASSIFICATION, None, None, attrs
     )
     assert again[0] is tags[0]
