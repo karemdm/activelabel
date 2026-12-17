@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import HTTPException
-
 from activelabel.annotate import credentials
 from activelabel.annotate.registry import get_tool
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -97,15 +95,12 @@ def tool_adapter(name: str) -> Any:
 
     Raises:
         ApiError: 501 ``fiftyone_not_installed`` (the light install, #218), or 400 with the tool's code.
-        HTTPException: 400 for a problem without a code.
     """
     try:
         return get_tool(name)
     except ToolError as exc:
-        if exc.code:  # keep the code: the interface says it in its own language (it was English before)
-            status = 501 if exc.code == "fiftyone_not_installed" else 400
-            raise ApiError(status, exc.code, str(exc), **exc.params) from exc
-        raise HTTPException(400, str(exc)) from exc
+        status = 501 if exc.code == "fiftyone_not_installed" else 400
+        raise tool_failure(exc, name, status) from exc
 
 
 def session_tool(name: str) -> Any:

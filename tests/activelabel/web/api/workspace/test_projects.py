@@ -206,12 +206,13 @@ def test_task_change_without_decision_is_409(tmp_path):
     client, state, _ = setup(tmp_path)
     response = client.patch("/api/projects/1", json={"task": "detection"})
     assert response.status_code == 409
-    assert response.json()["detail"] == {
-        "code": "task_change_annotations",
-        "message": (
-            "This project has annotations for Segmentation (2 images). "
-            "Changing the task to Detection needs a decision about them."
-        ),
+    body = response.json()
+    assert body["code"] == "task_change_annotations"
+    assert body["detail"] == (
+        "This project has annotations for Segmentation (2 images). "
+        "Changing the task to Detection needs a decision about them."
+    )
+    assert body["params"] == {
         "from_task": "segmentation",
         "to_task": "detection",
         "images": 2,
@@ -224,8 +225,8 @@ def test_task_change_without_decision_is_409(tmp_path):
 
 def test_conversion_impossible_offers_only_discard(tmp_path):
     client, _, _ = setup(tmp_path)
-    detail = client.patch("/api/projects/1", json={"task": "keypoints"}).json()["detail"]
-    assert detail["options"] == ["discard"]
+    params = client.patch("/api/projects/1", json={"task": "keypoints"}).json()["params"]
+    assert params["options"] == ["discard"]
     bad = client.patch("/api/projects/1", json={"task": "keypoints", "annotations": "convert"})
     assert bad.status_code == 400
     assert client.get("/api/projects/1").json()["task"] == "segmentation"
@@ -276,11 +277,13 @@ def test_removing_used_classes_needs_a_decision(tmp_path):
     client, state, _ = setup(tmp_path)
     response = client.patch("/api/projects/1", json={"classes": ["Cat"]})
     assert response.status_code == 409
-    assert response.json()["detail"] == {
+    assert response.json() == {
+        "detail": "The class dog is used by 1 annotations in 1 images.",
         "code": "classes_in_use",
-        "message": "The class dog is used by 1 annotations in 1 images.",
-        "classes": [{"name": "dog", "labels": 1, "images": 1}],
-        "options": ["remove_annotations"],
+        "params": {
+            "classes": [{"name": "dog", "labels": 1, "images": 1}],
+            "options": ["remove_annotations"],
+        },
     }
     assert load_annotations(state.store.dir(1)).images and not list(state.store.dir(1).glob("*.bak.json"))
     assert client.get("/api/projects/1").json()["classes"] == []
@@ -313,8 +316,8 @@ def test_adding_or_reordering_classes_needs_no_decision(tmp_path):
 
 def test_task_decision_comes_before_classes(tmp_path):
     client, _, _ = setup(tmp_path)
-    detail = client.patch("/api/projects/1", json={"task": "detection", "classes": ["cat"]}).json()["detail"]
-    assert detail["code"] == "task_change_annotations"
+    body = client.patch("/api/projects/1", json={"task": "detection", "classes": ["cat"]}).json()
+    assert body["code"] == "task_change_annotations"
 
 
 def test_project_update_waits_for_running_jobs_and_keeps_annotations(tmp_path):

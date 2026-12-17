@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials
@@ -221,10 +221,7 @@ def create_task(
         store.ensure()  # migrate before the new images exist
         report, added = ingest_uploads(manifest, files)
         if not added and not open:
-            raise HTTPException(
-                400,
-                {"code": "no_images_added", "message": "No image was added to the task.", "report": report},
-            )
+            raise ApiError(400, "no_images_added", "No image was added to the task.", report=report)
         task = store.create(task_name, size, added, open=open)
     if report["other_files_count"]:  # annotation files came with the images: step 2 opens with their report
         report["annotations_token"] = keep_uploaded_annotations(state, project_id, files)

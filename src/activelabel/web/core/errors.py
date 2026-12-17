@@ -43,6 +43,20 @@ class ApiError(HTTPException):
         self.params = params
 
 
+def coded_error(exc: CodedError) -> ApiError:
+    """The API error of a rejected input: HTTP 400, or 409 for a job already queued or running.
+
+    This is the only place that decides the 409 of :class:`~activelabel.jobs.tool_job.JobRunning`.
+
+    Args:
+        exc: The coded error.
+
+    Returns:
+        The API error, with the code and params of ``exc``.
+    """
+    return ApiError(409 if isinstance(exc, JobRunning) else 400, exc.code, message_of(exc), **exc.params)
+
+
 def bad_request(exc: Exception) -> HTTPException:
     """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.core.errors.CodedError`).
 
@@ -56,7 +70,7 @@ def bad_request(exc: Exception) -> HTTPException:
         A coded API error (HTTP 400, or 409 for a running job) when ``exc`` has a code, else a plain HTTP 400.
     """
     if isinstance(exc, CodedError):
-        return ApiError(409 if isinstance(exc, JobRunning) else 400, exc.code, message_of(exc), **exc.params)
+        return coded_error(exc)
     return HTTPException(400, message_of(exc))
 
 
@@ -118,19 +132,17 @@ async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def job_running(request: Request, exc: Exception) -> JSONResponse:
-    """Exception handler: HTTP 409 for a job that is already queued or running.
+    """Exception handler: HTTP 409 for a job that is already queued or running, left uncaught by a route.
 
     Args:
-        request: The request that failed (unused).
+        request: The request that failed.
         exc: The :class:`~activelabel.jobs.tool_job.JobRunning` raised.
 
     Returns:
         The JSON response with the code of the job (``uniqueness_running``...).
     """
-    return JSONResponse(
-        {"detail": str(exc), "code": getattr(exc, "code", ""), "params": getattr(exc, "params", {})},
-        status_code=409,
-    )
+    assert isinstance(exc, JobRunning)
+    return await api_error(request, coded_error(exc))
 
 
 async def unexpected_error(request: Request, exc: Exception) -> Response:

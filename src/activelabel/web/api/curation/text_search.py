@@ -18,8 +18,7 @@ from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
 from activelabel.images import similarity_index as similarity
-from activelabel.jobs.tool_job import JobRunning
-from activelabel.web.core.errors import ApiError
+from activelabel.web.core.errors import ApiError, coded_error
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -49,8 +48,9 @@ def _coded(exc: CodedError) -> ApiError:
     Returns:
         The API error, with the code and params of ``exc``.
     """
-    conflict = exc.code in CONFLICTS or isinstance(exc, JobRunning)
-    return ApiError(409 if conflict else 400, exc.code, str(exc), **exc.params)
+    if exc.code in CONFLICTS:
+        return ApiError(409, exc.code, str(exc), **exc.params)
+    return coded_error(exc)
 
 
 def _available(state: AppState, project_id: int) -> dict[str, Any]:
