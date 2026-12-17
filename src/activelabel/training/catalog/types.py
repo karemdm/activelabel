@@ -434,10 +434,10 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         help="Fine-tuning: the backbone learns at lr times this factor.",
     ),
 )
-_LABEL_SMOOTHING = ParamSpec(
+LABEL_SMOOTHING = ParamSpec(
     "label_smoothing", "float", 0.0, 0.0, 0.5, help="Softens the target classes.", group="model"
 )
-_CLASS_WEIGHTS = ParamSpec(
+CLASS_WEIGHTS = ParamSpec(
     "class_weights",
     "choice",
     "none",
@@ -445,7 +445,7 @@ _CLASS_WEIGHTS = ParamSpec(
     help="inverse: rare classes weigh more in the loss (inverse of their frequency in the training part).",
     group="model",
 )
-_SAMPLING = ParamSpec(
+SAMPLING = ParamSpec(
     "sampling",
     "choice",
     "uniform",
@@ -455,7 +455,7 @@ _SAMPLING = ParamSpec(
     "LVIS style). The validation and test parts are not touched (#328).",
     group="model",
 )
-_CLS_LOSS = ParamSpec(
+CLS_LOSS = ParamSpec(
     "loss",
     "choice",
     "cross_entropy",
@@ -463,7 +463,7 @@ _CLS_LOSS = ParamSpec(
     help="focal: counts the easy examples less, for imbalanced classes.",
     group="model",
 )
-_FOCAL_GAMMA = ParamSpec(
+FOCAL_GAMMA = ParamSpec(
     "focal_gamma",
     "float",
     2.0,
@@ -472,7 +472,7 @@ _FOCAL_GAMMA = ParamSpec(
     help="Focal loss: how much easy examples are discounted.",
     group="model",
 )
-_REG_LOSS = ParamSpec(
+REG_LOSS = ParamSpec(
     "loss",
     "choice",
     "mse",
@@ -481,7 +481,7 @@ _REG_LOSS = ParamSpec(
     "absolute far from it.",
     group="model",
 )
-_HUBER_DELTA = ParamSpec(
+HUBER_DELTA = ParamSpec(
     "huber_delta",
     "float",
     1.0,
@@ -490,7 +490,7 @@ _HUBER_DELTA = ParamSpec(
     help="Huber loss: where it turns from squared to absolute, in standard deviations of the target.",
     group="model",
 )
-_SEG_LOSS = ParamSpec(
+SEG_LOSS = ParamSpec(
     "loss",
     "choice",
     "cross_entropy",
@@ -498,7 +498,7 @@ _SEG_LOSS = ParamSpec(
     help="dice and cross_entropy_dice make small classes count (a model that only predicts background).",
     group="model",
 )
-_TRAINABLE_LAYERS = ParamSpec(
+TRAINABLE_LAYERS = ParamSpec(
     "trainable_backbone_layers",
     "int",
     3,
@@ -507,11 +507,11 @@ _TRAINABLE_LAYERS = ParamSpec(
     help="Backbone stages that train in fine-tuning.",
     group="model",
 )
-_SCORE_THRESH = ParamSpec(
+SCORE_THRESH = ParamSpec(
     "score_thresh", "float", 0.05, 0.0, 1.0, help="Lowest score a prediction needs to be kept.", group="model"
 )
-_MOSAIC = ParamSpec("mosaic", "bool", True, help="Mosaic augmentation (four images in one).", group="model")
-_CLOSE_MOSAIC = ParamSpec(
+MOSAIC = ParamSpec("mosaic", "bool", True, help="Mosaic augmentation (four images in one).", group="model")
+CLOSE_MOSAIC = ParamSpec(
     "close_mosaic", "int", 2, 0, 100, help="Turn mosaic off for the last N epochs.", group="model"
 )
 #: Tiles of large photos (#331): off at 0; the size is best near the model's input size.
@@ -549,14 +549,14 @@ TILE_PARAMS: tuple[ParamSpec, ...] = (
 )
 #: Names of the tile settings.
 TILE_PARAM_NAMES = tuple(p.name for p in TILE_PARAMS)
-_TV = ("torch", "torchvision")
-_TIMM = ("torch", "torchvision", "timm")
-_ULTRA = ("ultralytics",)
-_SMP = ("torch", "torchvision", "segmentation-models-pytorch")
-_HF = ("torch", "torchvision", "transformers")
-_TRANSFORMER = {"lr": 0.0001}
+TV = ("torch", "torchvision")
+TIMM = ("torch", "torchvision", "timm")
+ULTRA = ("ultralytics",)
+SMP = ("torch", "torchvision", "segmentation-models-pytorch")
+HF = ("torch", "torchvision", "transformers")
+TRANSFORMER = {"lr": 0.0001}
 #: Detectors keep the proportions of the photo by default (torchvision's own resize did too).
-_TV_DET = {
+TV_DET = {
     "optimizer": "sgd",
     "lr": 0.005,
     "batch_size": 4,
@@ -564,13 +564,19 @@ _TV_DET = {
     "resize": "letterbox",
     "warmup_epochs": 1,  # detectors from COCO weights need a ramp (they had a fixed one before)
 }
-_TV_SEG = {"lr": 0.0001, "batch_size": 4}
+TV_SEG = {"lr": 0.0001, "batch_size": 4}
 #: Ultralytics trains deterministically unless told otherwise: its default is kept (#327).
-_YOLO = {"optimizer": "sgd", "lr": 0.01, "batch_size": 8, "weight_decay": 0.0005, "deterministic": True}
+YOLO_DEFAULTS = {
+    "optimizer": "sgd",
+    "lr": 0.01,
+    "batch_size": 8,
+    "weight_decay": 0.0005,
+    "deterministic": True,
+}
 #: Ultralytics decays the learning rate linearly or with a cosine (``cos_lr``); ``none`` keeps it constant.
-_YOLO_CHOICES: dict[str, tuple[str, ...]] = {"scheduler": ("none", "cosine")}
+YOLO_CHOICES: dict[str, tuple[str, ...]] = {"scheduler": ("none", "cosine")}
 #: Ultralytics trains the whole network at one learning rate: no backbone factor to offer (#666); it always
 #: keeps an EMA of the weights and clips the gradients at a norm of 10 by itself, so those options are not
 #: offered either (#330).
-_YOLO_WITHOUT = ("backbone_lr_factor", "grad_clip", "ema")
-_FIXED_320: dict[str, tuple[float, float]] = {"image_size": (320, 320)}
+YOLO_WITHOUT = ("backbone_lr_factor", "grad_clip", "ema")
+FIXED_320: dict[str, tuple[float, float]] = {"image_size": (320, 320)}

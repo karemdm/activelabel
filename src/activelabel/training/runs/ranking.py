@@ -91,7 +91,7 @@ class EpochClock:
 
 
 @dataclass
-class _Target:
+class Target:
     """Where one training writes: its folder (metrics, results, weights), the log and its status.
 
     Attributes:
@@ -107,7 +107,7 @@ class _Target:
     clock: EpochClock
 
 
-def _drop_metrics_after(path: Path, epoch: int) -> None:
+def drop_metrics_after(path: Path, epoch: int) -> None:
     """Remove the rows of ``metrics.jsonl`` after ``epoch`` (a resumed training writes them again).
 
     Args:
@@ -127,7 +127,7 @@ def _drop_metrics_after(path: Path, epoch: int) -> None:
     path.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8", newline="\n")
 
 
-def _finished_or_gone(job: Job | None) -> bool:
+def finished_or_gone(job: Job | None) -> bool:
     """Whether a tool job no longer needs its cancel hook.
 
     Args:
@@ -139,7 +139,7 @@ def _finished_or_gone(job: Job | None) -> bool:
     return job is None or job.status in (DONE, FAILED, CANCELLED)
 
 
-def _report_step(store: RunStore, number: int, progress: Progress, message: str) -> None:
+def report_step(store: RunStore, number: int, progress: Progress, message: str) -> None:
     """Show a set-up message (environment preparation) in the job and in the run.
 
     Args:
@@ -152,7 +152,7 @@ def _report_step(store: RunStore, number: int, progress: Progress, message: str)
     store.update(number, message=message)
 
 
-def _update_child(store: RunStore, number: int, index: int, **fields: Any) -> None:
+def update_child_run(store: RunStore, number: int, index: int, **fields: Any) -> None:
     """Write the fields a child training reports: the top-level ones also go to the run itself.
 
     Args:
@@ -212,7 +212,7 @@ def stops_grid(failure: dict[str, Any], prepared: bool, earlier: list[dict[str, 
     return len(earlier) == 1 and earlier[0].get("status") == FAILED and earlier[0].get("error_code") == code
 
 
-def _describe(entry: dict[str, Any]) -> str:
+def describe(entry: dict[str, Any]) -> str:
     """Short text for a child in the log: its grid values and fold (``training`` when it has neither).
 
     Args:

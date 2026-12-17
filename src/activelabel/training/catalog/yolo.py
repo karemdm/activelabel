@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from activelabel.training.catalog.types import (
-    _CLOSE_MOSAIC,
-    _MOSAIC,
-    _ULTRA,
-    _YOLO,
-    _YOLO_CHOICES,
-    _YOLO_WITHOUT,
+    CLOSE_MOSAIC,
+    MOSAIC,
+    ULTRA,
+    YOLO_CHOICES,
+    YOLO_DEFAULTS,
+    YOLO_WITHOUT,
     ModelSpec,
 )
 
@@ -70,7 +70,7 @@ def device_size(gpu_memory_mb: int | None, on_gpu: bool) -> str:
     return "m" if gpu_memory_mb is not None and gpu_memory_mb >= LARGE_GPU_MB else "s"
 
 
-def _yolo_models() -> list[ModelSpec]:
+def yolo_models() -> list[ModelSpec]:
     """The Ultralytics YOLO models (trained by ``workers/yolo.py`` once the AGPL licence is accepted).
 
     Returns:
@@ -89,17 +89,17 @@ def _yolo_models() -> list[ModelSpec]:
                         (ptype,),
                         "ultralytics",
                         kind,
-                        _ULTRA,
+                        ULTRA,
                         224 if kind == "classification" else 640,
                         notes="Ultralytics is licensed AGPL-3.0: accept the licence before it is installed.",
-                        params=(_MOSAIC, _CLOSE_MOSAIC),
-                        defaults={**_YOLO, "batch_size": YOLO_BATCH[size]},
+                        params=(MOSAIC, CLOSE_MOSAIC),
+                        defaults={**YOLO_DEFAULTS, "batch_size": YOLO_BATCH[size]},
                         arch=name,
                         variant=size,
                         params_m=params[k] if params else None,
                         file_mb=files[k] if files else None,
-                        choices=_YOLO_CHOICES,
-                        without=_YOLO_WITHOUT,
+                        choices=YOLO_CHOICES,
+                        without=YOLO_WITHOUT,
                     )
                 )
     return out

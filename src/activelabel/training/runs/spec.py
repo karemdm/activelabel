@@ -371,7 +371,7 @@ def _spec_parts(
                 changed += 1
                 continue
             path = str(manifest.file_path(record).resolve())
-            item = _item(path, labels.get(image_id) or [], classes, model, expected_points)
+            item = augment_item(path, labels.get(image_id) or [], classes, model, expected_points)
             if item is not None:
                 items.append(item)
             elif model.task_kind in OBJECT_KINDS:
@@ -381,7 +381,7 @@ def _spec_parts(
     return out_parts
 
 
-def _item(
+def augment_item(
     path: str, own: list[dict[str, Any]], classes: list[str], model: ModelSpec, expected_points: int | None
 ) -> dict[str, Any] | None:
     """The spec item of one image, or None when the image is left out.

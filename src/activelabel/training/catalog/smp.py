@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from activelabel.training.catalog.types import _CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS, _SMP, _TV_SEG, ModelSpec
+from activelabel.training.catalog.types import CLASS_WEIGHTS, SAMPLING, SEG_LOSS, SMP, TV_SEG, ModelSpec
 
 #: segmentation_models_pytorch decoders (#606): ``(class name, label)``; each is offered with every encoder of
 #: :data:`SMP_ENCODERS` (Segformer with its own Mix Transformer encoders).
@@ -36,7 +36,7 @@ _SMP_ENCODER_MB = {
     "mit_b2": 92.3,
 }
 #: At least 128 pixels (an old limit of PAN, kept); smp also needs a multiple of 32 (:data:`_SMP_MULTIPLES`).
-_SMP_LIMITS: dict[str, tuple[float, float]] = {"image_size": (128, 2048)}
+SMP_LIMITS: dict[str, tuple[float, float]] = {"image_size": (128, 2048)}
 #: smp refuses sides that are not a multiple of the encoder's output stride: the form and the server say so
 #: before anything is installed (#671; the worker checks it too).
 _SMP_MULTIPLES = {"image_size": 32}
@@ -60,11 +60,11 @@ def _smp(decoder: str, decoder_label: str, encoder: str, encoder_label: str) -> 
         ("segmentation",),
         "smp",
         "semantic",
-        _SMP,
+        SMP,
         512,
-        params=(_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS),
-        defaults=_TV_SEG,
-        limits=_SMP_LIMITS,
+        params=(CLASS_WEIGHTS, SAMPLING, SEG_LOSS),
+        defaults=TV_SEG,
+        limits=SMP_LIMITS,
         multiples=_SMP_MULTIPLES,
         arch=decoder_label,
         variant=encoder_label,
@@ -73,7 +73,7 @@ def _smp(decoder: str, decoder_label: str, encoder: str, encoder_label: str) -> 
     )
 
 
-def _smp_models() -> list[ModelSpec]:
+def smp_models() -> list[ModelSpec]:
     """The segmentation_models_pytorch models (trained by the segmentation worker).
 
     Returns:

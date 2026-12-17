@@ -6,22 +6,22 @@ from dataclasses import replace
 from typing import Any
 
 from activelabel.training.catalog.types import (
-    _CLASS_WEIGHTS,
-    _CLS_LOSS,
-    _FIXED_320,
-    _FOCAL_GAMMA,
-    _HUBER_DELTA,
-    _LABEL_SMOOTHING,
-    _REG_LOSS,
-    _SAMPLING,
-    _SCORE_THRESH,
-    _SEG_LOSS,
-    _TIMM,
-    _TRAINABLE_LAYERS,
-    _TRANSFORMER,
-    _TV,
-    _TV_DET,
-    _TV_SEG,
+    CLASS_WEIGHTS,
+    CLS_LOSS,
+    FIXED_320,
+    FOCAL_GAMMA,
+    HUBER_DELTA,
+    LABEL_SMOOTHING,
+    REG_LOSS,
+    SAMPLING,
+    SCORE_THRESH,
+    SEG_LOSS,
+    TIMM,
+    TRAINABLE_LAYERS,
+    TRANSFORMER,
+    TV,
+    TV_DET,
+    TV_SEG,
     ModelSpec,
     without_batch_norm,
 )
@@ -142,7 +142,7 @@ def _classifier_defaults(arch: str, millions: float, variant: str = "") -> dict[
         The replacements for the defaults of the common parameters.
     """
     low = arch in _LOW_LR or without_batch_norm(arch, variant)
-    out: dict[str, Any] = dict(_TRANSFORMER) if low else {}
+    out: dict[str, Any] = dict(TRANSFORMER) if low else {}
     if millions > 300:
         out["batch_size"] = 2
     elif millions > 100:
@@ -186,9 +186,9 @@ def _classifier(entry: tuple[str, str, str, str, float, int]) -> ModelSpec:
         ("classification",),
         "torchvision",
         "classification",
-        _TV,
+        TV,
         size,
-        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
+        params=(LABEL_SMOOTHING, CLASS_WEIGHTS, SAMPLING, CLS_LOSS, FOCAL_GAMMA),
         defaults=_classifier_defaults(arch, millions, variant),
         limits=_classifier_limits(arch, size),
         arch=arch,
@@ -326,9 +326,9 @@ def _timm_classifier(entry: tuple[str, str, str, str, float, int, bool], taken: 
         ("classification",),
         "timm",
         "classification",
-        _TIMM,
+        TIMM,
         size,
-        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
+        params=(LABEL_SMOOTHING, CLASS_WEIGHTS, SAMPLING, CLS_LOSS, FOCAL_GAMMA),
         defaults=_classifier_defaults(arch, millions, variant),
         limits={"image_size": (size, size)} if fixed else {},
         arch=arch,
@@ -338,7 +338,7 @@ def _timm_classifier(entry: tuple[str, str, str, str, float, int, bool], taken: 
     )
 
 
-def _regressor(classifier: ModelSpec) -> ModelSpec:
+def regressor(classifier: ModelSpec) -> ModelSpec:
     """The regression model of a classification network (#619): the same network, one output per target.
 
     Regression models have ids of their own (``reg_<id of the classifier>``): a catalogue entry has one kind
@@ -355,12 +355,12 @@ def _regressor(classifier: ModelSpec) -> ModelSpec:
         id=f"reg_{classifier.id}",
         types=("regression",),
         task_kind="regression",
-        params=(_REG_LOSS, _HUBER_DELTA),
+        params=(REG_LOSS, HUBER_DELTA),
         builder=classifier.library_name,
     )
 
 
-def _classification() -> list[ModelSpec]:
+def classification_models() -> list[ModelSpec]:
     """The classification models: every torchvision network, grouped by architecture, and those of timm.
 
     Returns:
@@ -400,13 +400,11 @@ def _tv(
         the class weights and loss.
     """
     extra = (
-        (_TRAINABLE_LAYERS, _SCORE_THRESH, _SAMPLING)
-        if kind in ("detection", "instance", "keypoints")
-        else ()
+        (TRAINABLE_LAYERS, SCORE_THRESH, SAMPLING) if kind in ("detection", "instance", "keypoints") else ()
     )
     if kind == "semantic":
-        extra = (_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS)
-    limits = _FIXED_320 if id_.startswith("ssdlite320") else {}  # SSDlite has a fixed input
+        extra = (CLASS_WEIGHTS, SAMPLING, SEG_LOSS)
+    limits = FIXED_320 if id_.startswith("ssdlite320") else {}  # SSDlite has a fixed input
     if id_.startswith("ssdlite320"):
         defaults = {**defaults, "resize": "stretch"}  # what SSDlite's own resize did
     return ModelSpec(
@@ -415,7 +413,7 @@ def _tv(
         (ptype,),
         "torchvision",
         kind,
-        _TV,
+        TV,
         size,
         params=extra,
         defaults=defaults,
@@ -426,7 +424,7 @@ def _tv(
     )
 
 
-def _torchvision_models() -> list[ModelSpec]:
+def torchvision_models() -> list[ModelSpec]:
     """The torchvision detection, segmentation and keypoint models.
 
     Returns:
@@ -440,7 +438,7 @@ def _torchvision_models() -> list[ModelSpec]:
             det,
             det,
             640,
-            _TV_DET,
+            TV_DET,
             "Faster R-CNN",
             "ResNet-50 FPN",
             41.8,
@@ -451,7 +449,7 @@ def _torchvision_models() -> list[ModelSpec]:
             det,
             det,
             640,
-            _TV_DET,
+            TV_DET,
             "Faster R-CNN",
             "MobileNetV3 FPN",
             19.4,
@@ -462,7 +460,7 @@ def _torchvision_models() -> list[ModelSpec]:
             det,
             det,
             640,
-            _TV_DET,
+            TV_DET,
             "RetinaNet",
             "ResNet-50 FPN",
             34.0,
@@ -473,19 +471,19 @@ def _torchvision_models() -> list[ModelSpec]:
             det,
             det,
             320,
-            _TV_DET,
+            TV_DET,
             "SSDlite",
             "320 MobileNetV3",
             3.4,
         ),
-        _tv("fcos_resnet50_fpn", "FCOS ResNet-50 FPN", det, det, 640, _TV_DET, "FCOS", "ResNet-50 FPN", 32.3),
+        _tv("fcos_resnet50_fpn", "FCOS ResNet-50 FPN", det, det, 640, TV_DET, "FCOS", "ResNet-50 FPN", 32.3),
         _tv(
             "deeplabv3_resnet50",
             "DeepLabV3 ResNet-50",
             seg,
             "semantic",
             512,
-            _TV_SEG,
+            TV_SEG,
             "DeepLabV3",
             "ResNet-50",
             42.0,
@@ -496,19 +494,19 @@ def _torchvision_models() -> list[ModelSpec]:
             seg,
             "semantic",
             512,
-            _TV_SEG,
+            TV_SEG,
             "DeepLabV3",
             "MobileNetV3",
             11.0,
         ),
-        _tv("fcn_resnet50", "FCN ResNet-50", seg, "semantic", 512, _TV_SEG, "FCN", "ResNet-50", 35.3),
+        _tv("fcn_resnet50", "FCN ResNet-50", seg, "semantic", 512, TV_SEG, "FCN", "ResNet-50", 35.3),
         _tv(
             "lraspp_mobilenet_v3_large",
             "LR-ASPP MobileNetV3",
             seg,
             "semantic",
             512,
-            _TV_SEG,
+            TV_SEG,
             "LR-ASPP",
             "MobileNetV3",
             3.2,
@@ -519,7 +517,7 @@ def _torchvision_models() -> list[ModelSpec]:
             seg,
             "instance",
             640,
-            _TV_DET,
+            TV_DET,
             "Mask R-CNN",
             "ResNet-50 FPN",
             44.4,
@@ -530,7 +528,7 @@ def _torchvision_models() -> list[ModelSpec]:
             "keypoints",
             "keypoints",
             640,
-            _TV_DET,
+            TV_DET,
             "Keypoint R-CNN",
             "ResNet-50 FPN",
             59.1,

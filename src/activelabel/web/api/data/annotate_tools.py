@@ -73,7 +73,7 @@ def open_dataset(project: Project, state: AppState) -> Any:
 
 
 # -- helpers ------------------------------------------------------------------
-def _tool_name(tool: str) -> str:
+def tool_name(tool: str) -> str:
     """The name of a known annotation tool, or HTTP 404.
 
     Args:
@@ -87,7 +87,7 @@ def _tool_name(tool: str) -> str:
     return tool
 
 
-def _settings(state: AppState, tool: str) -> ToolSettings:
+def tool_settings(state: AppState, tool: str) -> ToolSettings:
     """The saved settings of a tool, or HTTP 400 when it is not configured.
 
     Args:
@@ -105,7 +105,7 @@ def _settings(state: AppState, tool: str) -> ToolSettings:
     return settings
 
 
-def _tool(name: str) -> Any:
+def tool_adapter(name: str) -> Any:
     """The adapter of a tool, or an HTTP error when it cannot be created.
 
     Args:
@@ -127,7 +127,7 @@ def _tool(name: str) -> Any:
         raise HTTPException(400, str(exc)) from exc
 
 
-def _session_tool(name: str) -> Any:
+def session_tool(name: str) -> Any:
     """The tool of an edit session.
 
     Args:
@@ -147,7 +147,7 @@ def _session_tool(name: str) -> Any:
             f"Sessions of '{name}' are no longer supported: close this session.",
             tool=name,
         )
-    return _tool(name)
+    return tool_adapter(name)
 
 
 def _remote(tool: str) -> Any:
@@ -191,7 +191,7 @@ def save_tool(tool: str, body: ToolBody, state: AppState = STATE) -> dict[str, A
     Returns:
         The settings of the tool, without the secret.
     """
-    _tool_name(tool)
+    tool_name(tool)
     if tool != "fiftyone" and not body.url.strip():
         raise ApiError(400, "url_required", "Give the URL of the tool.")
     try:
@@ -215,10 +215,10 @@ def test_tool(tool: str, state: AppState = STATE) -> dict[str, Any]:
         ``{ok, message}``: whether the connection and login worked, and a readable text. For CVAT also
         ``code`` and ``params``: ``test_connected`` (with ``url`` and ``user``) or the code of the failure.
     """
-    _tool_name(tool)
-    settings = _settings(state, tool)
+    tool_name(tool)
+    settings = tool_settings(state, tool)
     try:
-        checker = _remote(tool) if tool == "cvat" else _tool(tool)
+        checker = _remote(tool) if tool == "cvat" else tool_adapter(tool)
         message = checker.check(settings)
     except ToolError as exc:
         failure = tool_failure(exc, tool)
@@ -244,6 +244,6 @@ def forget_tool(tool: str, state: AppState = STATE) -> dict[str, bool]:
     Returns:
         ``{removed: true}``.
     """
-    _tool_name(tool)
+    tool_name(tool)
     credentials.forget(state.settings.workspace, tool)
     return {"removed": True}

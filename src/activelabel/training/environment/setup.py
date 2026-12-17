@@ -24,8 +24,8 @@ from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 from activelabel.training.environment.packages import (
     GpuInfo,
-    _is_torch,
     cuda_tag,
+    is_torch,
     normalize,
     parse_nvidia_smi,
     pin,
@@ -368,10 +368,10 @@ class TrainingEnvironment:
         self.check_space(packages)
         self.create(check, step)
         todo = self.missing(packages)
-        gpu = self.gpu() if any(_is_torch(p) for p in packages) else None
+        gpu = self.gpu() if any(is_torch(p) for p in packages) else None
         swap = torch_build_mismatch(self.installed(), gpu)  # a CPU build with a GPU here: replace it (#887)
         if swap:
-            todo += [p for p in packages if _is_torch(p) and p not in todo]
+            todo += [p for p in packages if is_torch(p) and p not in todo]
         if not todo:
             return
         wheels = self.offline_wheels()
@@ -401,7 +401,7 @@ class TrainingEnvironment:
         todo = self.missing(packages) if self.exists() else packages
         if not todo:
             return
-        gpu = self.gpu() if any(_is_torch(p) for p in todo) else None
+        gpu = self.gpu() if any(is_torch(p) for p in todo) else None
         need = space_needed_mb(todo, cuda=gpu is not None and cuda_tag(gpu.cuda) is not None)
         place = next((p for p in (self.path, *self.path.parents) if p.exists()), Path(self.workspace))
         free = shutil.disk_usage(place).free // (1024 * 1024)

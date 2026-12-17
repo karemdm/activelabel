@@ -23,12 +23,12 @@ from activelabel.sync import diff as diffing
 from activelabel.sync.contract import Pulled, ToolError, ToolSettings
 from activelabel.web.api.data.annotate_tools import (
     SESSION_TOOLS,
-    _session_tool,
-    _settings,
-    _tool,
-    _tool_name,
     open_dataset,
     prepare_dataset,
+    session_tool,
+    tool_adapter,
+    tool_name,
+    tool_settings,
 )
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -112,7 +112,7 @@ def _tell_tool(state: AppState, project_id: int, session: dict[str, Any], applie
     annotations = load_annotations(state.store.dir(project_id))
     labels = annotations.images if annotations else {}
     try:
-        tool = _tool(session["tool"])
+        tool = tool_adapter(session["tool"])
         hook = tool.applied if applied else tool.discarded
         hook(open_dataset(project, state), session["image_ids"], project, labels)
     except Exception:  # noqa: BLE001 - never fail an apply or a discard that already happened
@@ -236,8 +236,8 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
             and images.
     """
     project = state.project(project_id)
-    _tool_name(body.tool)
-    tool = _session_tool(body.tool)
+    tool_name(body.tool)
+    tool = session_tool(body.tool)
     if project.task is Task.KEYPOINTS:  # the FiftyOne App cannot edit keypoints
         raise ApiError(
             400,
@@ -259,7 +259,7 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
         )
     manifest = state.manifest_with_images(project_id)
     state.busy(project_id)
-    settings = _settings(state, body.tool)
+    settings = tool_settings(state, body.tool)
     if body.scope == "task" and body.task is not None:
         try:
             TaskStore(state.store.dir(project_id)).get(body.task)
@@ -410,8 +410,8 @@ def pull(
         )
     state.busy(project_id)
     project = state.project(project_id)
-    tool = _session_tool(session["tool"])
-    settings = _settings(state, session["tool"])
+    tool = session_tool(session["tool"])
+    settings = tool_settings(state, session["tool"])
     job = partial(_pull_job, state, project, tool, settings, session, session_id, auto_apply=apply == "auto")
     return state.jobs.submit(project_id, "annotate_pull", job).as_dict()
 
@@ -624,7 +624,7 @@ def close_session(project_id: int, session_id: str, state: AppState = STATE) -> 
     if session["tool"] in SESSION_TOOLS:
         settings = credentials.load_settings(state.settings.workspace, session["tool"])
         try:
-            _tool(session["tool"]).close(
+            tool_adapter(session["tool"]).close(
                 open_dataset(state.project(project_id), state), settings, session.get("ref", {})
             )
         except ToolError as exc:

@@ -90,7 +90,7 @@ def test_pull_keeps_the_image_tags_in_the_session_and_apply_stores_them(tmp_path
     client, state, folder, ids, sid, tool = _tagged_session(tmp_path, None)
     tool.tags = {ids[0]: ["check", "excluded"], ids[1]: []}
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
-    monkeypatch.setattr(annotate_api, "_tool", lambda name: tool)
+    monkeypatch.setattr(annotate_api, "tool_adapter", lambda name: tool)
     project = state.project(1)
     result = annotate_api._pull_job(
         state, project, tool, ToolSettings("fiftyone"), sessions.get(folder, sid), sid, Quiet()
@@ -110,7 +110,7 @@ def test_a_pull_of_a_tool_without_image_tags_changes_no_stored_tags(tmp_path, mo
     client, state, folder, ids, sid, tool = _tagged_session(tmp_path, None)
     set_tags(folder, {ids[1]: ["keep"]})
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
-    monkeypatch.setattr(annotate_api, "_tool", lambda name: tool)
+    monkeypatch.setattr(annotate_api, "tool_adapter", lambda name: tool)
     annotate_api._pull_job(
         state, state.project(1), tool, ToolSettings("fiftyone"), sessions.get(folder, sid), sid, Quiet()
     )
@@ -145,7 +145,7 @@ def test_origins_pair_a_moved_box_and_are_kept_only_for_the_edited_images(tmp_pa
         edited=ids[0],
     )
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
-    monkeypatch.setattr(annotate_api, "_tool", lambda name: tool)
+    monkeypatch.setattr(annotate_api, "tool_adapter", lambda name: tool)
     result = annotate_api._pull_job(
         state, state.project(1), tool, ToolSettings("fiftyone"), sessions.get(folder, sid), sid, Quiet()
     )
@@ -250,7 +250,7 @@ def test_an_applied_session_is_read_again_only_by_a_send_from_the_app(tmp_path, 
     client, state, folder, ids, sid, tool = _tagged_session(tmp_path, {})
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
     _auto_pull(state, folder, sid, tool)
-    monkeypatch.setattr(annotate_api, "_session_tool", lambda name: tool)
+    monkeypatch.setattr(annotate_api, "session_tool", lambda name: tool)
     plain = client.post(f"/api/projects/1/annotate/{sid}/pull")
     assert plain.status_code == 409 and plain.json()["code"] == "session_finished"
     again = client.post(f"/api/projects/1/annotate/{sid}/pull?apply=auto")

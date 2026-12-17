@@ -149,7 +149,7 @@ def test_warning_event(det_project, tmp_path):
     line = json.dumps({"event": "warning", "message": "boxes only"})
     with (tmp_path / "log.txt").open("w", encoding="utf-8") as log:
         for _ in range(2):
-            target = runs_ranking._Target(
+            target = runs_ranking.Target(
                 store.path(n),
                 tmp_path / "log.txt",
                 lambda **f: store.update(n, **f),

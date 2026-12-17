@@ -22,7 +22,7 @@ from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import shell
 from activelabel.training.environment.processes import FAMILY_WORKER_FILES, WORKERS_DIR
-from activelabel.training.runs.spec import _item
+from activelabel.training.runs.spec import augment_item
 
 PREVIEW_SCRIPT = WORKERS_DIR / "augment_preview.py"
 #: Packages the preview needs in the training environment.
@@ -100,7 +100,7 @@ def pick_item(
         if record is None or manifest.file_problem(record) is not None:
             continue
         path = str(manifest.file_path(record).resolve())
-        item = _item(path, labels[image_id], classes, model, points)
+        item = augment_item(path, labels[image_id], classes, model, points)
         if item is not None and (item.get("objects") or "objects" not in item):
             return image_id, item
     raise PreviewError(

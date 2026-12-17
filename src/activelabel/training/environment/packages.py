@@ -107,7 +107,7 @@ def pin(requirement: str) -> str:
     return f"{requirement.strip()}=={version}" if version else requirement
 
 
-def _is_torch(requirement: str) -> bool:
+def is_torch(requirement: str) -> bool:
     """Whether a requirement is one of the PyTorch packages (``TORCH_PACKAGES``).
 
     Args:
@@ -262,8 +262,8 @@ def pip_commands(
     base = [str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-input"]
     if wheels is not None:
         base += ["--no-index", "--find-links", str(wheels)]
-    torch_like = [p for p in packages if _is_torch(p)]
-    others = [p for p in packages if not _is_torch(p)]
+    torch_like = [p for p in packages if is_torch(p)]
+    others = [p for p in packages if not is_torch(p)]
     commands: list[list[str]] = []
     if torch_like:
         if platform_name == "darwin" or wheels is not None:

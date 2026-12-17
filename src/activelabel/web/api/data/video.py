@@ -27,7 +27,7 @@ from activelabel.images.video import (
 )
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
-from activelabel.web.api.workspace.tasks import _view
+from activelabel.web.api.workspace.tasks import task_for_ui
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.tasks_store import TaskStore, check_job_size, clean_name
@@ -299,7 +299,7 @@ def _video_task_job(
                 manifest.delete(ids)
                 raise
         return {
-            "task": _view(state, project_id, task),
+            "task": task_for_ui(state, project_id, task),
             "frames": len(ids),
             "planned": planned,
             "stopped_early": len(ids) < planned,

@@ -85,10 +85,10 @@ try:
         HfEngine,
         OnnxEngine,
         YoloEngine,
-        _input_of,
-        _needs,
         box_roles,
+        input_of,
         metadata_input,
+        missing_settings,
         onnx_layout,
         yolo_layout,
     )
@@ -99,10 +99,10 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         HfEngine,
         OnnxEngine,
         YoloEngine,
-        _input_of,
-        _needs,
         box_roles,
+        input_of,
         metadata_input,
+        missing_settings,
         onnx_layout,
         yolo_layout,
     )
@@ -354,7 +354,7 @@ def open_checkpoint(own: dict[str, Any]) -> Opened:
         found["input"]["size"] = found["input"].pop("image_size")
     kind = str(own.get("task") or found.get("task_kind") or "")
     categories = list(own.get("categories") or found.get("categories") or [])
-    opened = Opened(kind, categories, found, _needs(own, kind, categories))
+    opened = Opened(kind, categories, found, missing_settings(own, kind, categories))
     if opened.needs:
         return opened
     worker = importlib.import_module(own["worker"])
@@ -374,7 +374,7 @@ def open_checkpoint(own: dict[str, Any]) -> Opened:
             f"{unlike}: {len(bad)} missing and {len(unexpected)} unexpected tensors "
             f"(first: {(bad + unexpected)[0]})."
         )
-    settings = _input_of(own, found.get("input", {}).get("size"), int(build["params"]["image_size"]))
+    settings = input_of(own, found.get("input", {}).get("size"), int(build["params"]["image_size"]))
     opened.network, opened.worker = network, worker
     opened.meta = {
         "image_size": settings["size"],
@@ -451,7 +451,7 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
         found["num_keypoints"] = int(shape[0])
     kind = yolo_kind(own, task_name)
     chosen = list(own.get("categories") or categories)
-    opened = Opened(kind, chosen, found, _needs(own, kind, chosen))
+    opened = Opened(kind, chosen, found, missing_settings(own, kind, chosen))
     if not opened.needs:
         opened.engine = YoloEngine(
             lambda array: network(torch.from_numpy(array).to(device)),
@@ -532,7 +532,7 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     exported = layout == "ultralytics"
     kind = yolo_kind(own, found["task_kind"]) if exported else str(own.get("task") or found["task_kind"])
     categories = list(own.get("categories") or found.get("categories") or [])
-    opened = Opened(kind, categories, found, _needs(own, kind, categories))
+    opened = Opened(kind, categories, found, missing_settings(own, kind, categories))
     if opened.needs:
         return opened
     if layout in ("ultralytics", "yolo"):
@@ -548,7 +548,7 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
             threshold,
         )
         return opened
-    settings = {**_input_of(own, found["input"].get("size"), 224), **found["input"]}
+    settings = {**input_of(own, found["input"].get("size"), 224), **found["input"]}
     if layout == "boxes":
         opened.engine = BoxesEngine(session, box_roles(outputs) or {}, kind, settings, threshold)
     else:
@@ -619,7 +619,7 @@ def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:
             f"Pre-annotation does not support this Hugging Face model ({architecture or 'unknown'})."
         )
     categories = list(own.get("categories") or found["categories"])
-    opened = Opened(kind, categories, found, _needs(own, kind, categories))
+    opened = Opened(kind, categories, found, missing_settings(own, kind, categories))
     if opened.needs:
         return opened
     loader = getattr(transformers, HF_AUTO[kind])
@@ -630,7 +630,7 @@ def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:
         processor = None
     if kind == "detection" and processor is None:
         raise ValueError("A Hugging Face detector needs its preprocessor_config.json (image processor).")
-    opened.engine = HfEngine(model, processor, kind, _input_of(own, None, 224), ids, threshold)
+    opened.engine = HfEngine(model, processor, kind, input_of(own, None, 224), ids, threshold)
     return opened
 
 

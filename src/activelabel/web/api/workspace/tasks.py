@@ -110,7 +110,7 @@ def _sets(state: AppState, project_id: int) -> tuple[set[str], set[str]]:
     return active, annotated_ids(images, active)
 
 
-def _view(state: AppState, project_id: int, task: ImageTask) -> dict[str, Any]:
+def task_for_ui(state: AppState, project_id: int, task: ImageTask) -> dict[str, Any]:
     """A task of the project as the interface shows it.
 
     Args:
@@ -401,7 +401,7 @@ def create_task(
         task = store.create(task_name, size, added, open=open)
     if report["other_files_count"]:  # annotation files came with the images: step 2 opens with their report
         report["annotations_token"] = keep_uploaded_annotations(state, project_id, files)
-    return {"task": _view(state, project_id, task), "report": report}
+    return {"task": task_for_ui(state, project_id, task), "report": report}
 
 
 @router.post("/projects/{project_id}/tasks/{task_id}/images")
@@ -458,10 +458,10 @@ def change_task(project_id: int, task_id: int, body: TaskChanges, state: AppStat
                 task = store.close(task_id)
                 if not task.images:  # an upload that added nothing (all duplicates) leaves no empty task
                     store.delete(task_id)
-                    return {**_view(state, project_id, task), "removed": True}
+                    return {**task_for_ui(state, project_id, task), "removed": True}
         except ValueError as exc:
             raise bad_request(exc) from exc
-    return _view(state, project_id, task)
+    return task_for_ui(state, project_id, task)
 
 
 def _labelled(prefix: str, numbers: list[int]) -> str:

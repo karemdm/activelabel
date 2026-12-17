@@ -17,12 +17,12 @@ from activelabel.training.inference import tiling
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.ranking import (
     EpochClock,
-    _describe,
-    _Target,
-    _update_child,
+    Target,
     child_entry,
+    describe,
     rank_children,
     stops_grid,
+    update_child_run,
 )
 from activelabel.training.runs.replicas import summarize as replica_summary
 from activelabel.training.runs.spec import build_spec
@@ -47,7 +47,7 @@ def _open_child(child_dir: Path, log_file: Path, child: RunConfig, entry: dict[s
     child_dir.mkdir(parents=True, exist_ok=True)
     (child_dir / "config.yaml").write_text(child.to_yaml(), encoding="utf-8", newline="\n")
     with log_file.open("a", encoding="utf-8") as log:
-        log.write(f"== {entry['id']}: {_describe(entry)} ==\n")
+        log.write(f"== {entry['id']}: {describe(entry)} ==\n")
 
 
 class ChildRuns(WorkerTraining):
@@ -117,7 +117,7 @@ class ChildRuns(WorkerTraining):
                 spec_file, spec = self._child_spec(
                     project_id, store, number, i, child, models[child.model], version, tmp, device, progress
                 )
-                target = _Target(run_dir / cid, log_file, partial(_update_child, store, number, i), clock)
+                target = Target(run_dir / cid, log_file, partial(update_child_run, store, number, i), clock)
                 prepared = True
                 # the run's folder is the cache and working folder of every child: one download per run
                 self._train(key, target, progress, [*commands[child.model], str(spec_file)], tmp, spec)

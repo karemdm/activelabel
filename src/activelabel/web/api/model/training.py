@@ -66,7 +66,7 @@ def start_run(state: AppState, project_id: int, number: int) -> None:
     state.runner.enqueue(project_id, number)
 
 
-def _store(state: AppState, project_id: int) -> RunStore:
+def run_store(state: AppState, project_id: int) -> RunStore:
     """The run store of a project.
 
     Args:
@@ -105,7 +105,7 @@ def _warnings(run: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
+def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     """A run with the main fields of its configuration.
 
     When ``config.yaml`` cannot be read the run has ``config_error`` (``config_missing`` or
@@ -277,7 +277,7 @@ def _create(state: AppState, project: Project, config: RunConfig, device: str = 
         ApiError: the configuration is not right, or the training environment would be in a folder too long
             for Windows (``path_too_long``).
     """
-    store = _store(state, project.id)
+    store = run_store(state, project.id)
     checked = _checked(state, project, config)
     try:
         TrainingEnvironment(
@@ -287,7 +287,7 @@ def _create(state: AppState, project: Project, config: RunConfig, device: str = 
         raise ApiError(400, error.code, str(error), **error.params) from None
     run = store.create(checked, device)
     start_run(state, project.id, run["number"])
-    return _summary(store, store.get(run["number"]))
+    return run_summary(store, store.get(run["number"]))
 
 
 @router.get("/projects/{project_id}/runs")
@@ -303,12 +303,12 @@ def list_runs(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         ``{runs}``, newest first; each run has ``model_number`` (``None`` if not saved) and ``has_weights``.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
     return {
         "runs": [
             {
-                **_summary(store, r),
+                **run_summary(store, r),
                 "model_number": saved.get(r["number"]),
                 "has_weights": (store.path(r["number"]) / WEIGHTS).exists(),
             }
@@ -363,8 +363,8 @@ def export_runs(
     Returns:
         The CSV file (UTF-8 with a byte order mark), newest run first.
     """
-    store = _store(state, project_id)
-    rows = [run_row(_summary(store, r), store.results(r["number"])) for r in store.list()]
+    store = run_store(state, project_id)
+    rows = [run_row(run_summary(store, r), store.results(r["number"])) for r in store.list()]
     return _csv_response(runs_csv(rows, _language(request, lang)), f"runs-{project_id}.csv")
 
 
@@ -390,7 +390,7 @@ def export_metrics(
     Returns:
         The CSV file; only its byte order mark when training has not written an epoch yet.
     """
-    store = _store(state, project_id)
+    store = run_store(state, project_id)
     try:
         lines = store.metrics(number, child)
     except RunNotFound:

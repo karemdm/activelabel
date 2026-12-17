@@ -21,7 +21,7 @@ MAX_MASKED = 300  # a YOLO segmentation model keeps its best candidates (Ultraly
 MASK_CHUNK = 16  # masks brought back to the photo at once (bounds the memory of a run)
 
 
-def _first_tensor(value: Any) -> Any:
+def first_tensor(value: Any) -> Any:
     """The first tensor or array of a network's output (a tensor, or a tuple, list or dict holding one).
 
     Args:
@@ -39,7 +39,7 @@ def _first_tensor(value: Any) -> Any:
     return found[0]
 
 
-def _numpy(value: Any) -> Any:
+def as_numpy(value: Any) -> Any:
     """A tensor or array as a float64 numpy array.
 
     Args:
@@ -92,7 +92,7 @@ def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any,
     Raises:
         ValueError: the output has neither layout.
     """
-    array = _numpy(pred)
+    array = as_numpy(pred)
     array = array[0] if array.ndim == 3 else array
     if array.ndim == 2 and array.shape[0] == 4 + count + extra:
         rows = array.T
@@ -213,7 +213,7 @@ def yolo_masks(
         longer side (``tiles.mask_step``).
     """
     width, height = image_size
-    proto = torch.from_numpy(_numpy(protos).astype("float32"))
+    proto = torch.from_numpy(as_numpy(protos).astype("float32"))
     k, ph, pw = proto.shape[-3:]
     flat = torch.from_numpy(np.asarray(coefficients, dtype="float32").reshape(-1, k)) @ proto.reshape(k, -1)
     logits = flat.reshape(-1, 1, ph, pw)
@@ -235,7 +235,7 @@ def yolo_masks(
     return out
 
 
-def _softmax(values: Any) -> Any:
+def softmax_scores(values: Any) -> Any:
     """Probabilities of a vector of scores (kept when it already is one).
 
     Args:
