@@ -10,6 +10,7 @@ const STATIC = fileURLToPath(new URL('../../src/activelabel/web/static/', import
 const TOKENS = join(STATIC, 'tokens.css');
 const CHECKED = new Set(['.css', '.js', '.html']);
 const HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
+const COLOUR = new RegExp(`${HEX.source}|\\brgba?\\([^)]*\\)`, 'g');
 
 /** Every checked file under `dir`. */
 function files(dir) {
@@ -26,9 +27,9 @@ function withoutComments(text, ext) {
   return ext === '.css' ? blocks : blocks.replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
-/** The hex colours of a file's code. */
+/** The hex and rgb()/rgba() colours of a file's code. */
 function hexColours(text, ext) {
-  return withoutComments(text, ext).match(HEX) || [];
+  return withoutComments(text, ext).match(COLOUR) || [];
 }
 
 test('the lint finds a hex colour in code and skips the issue numbers of comments', () => {
@@ -36,9 +37,10 @@ test('the lint finds a hex colour in code and skips the issue numbers of comment
   assert.deepEqual(hexColours("x(); // #675\nconst c = '#1f5fcf';", '.js'), ['#1f5fcf']);
   assert.deepEqual(hexColours("const u = 'http://a.b/#top';", '.js'), []);
   assert.deepEqual(hexColours('a { color: var(--text-primary); }', '.css'), []);
+  assert.deepEqual(hexColours('a { background: rgba(0, 0, 0, 0.35); }', '.css'), ['rgba(0, 0, 0, 0.35)']);
 });
 
-test('no hex colour outside tokens.css', () => {
+test('no hex or rgb() colour outside tokens.css', () => {
   const found = files(STATIC)
     .filter((path) => path !== TOKENS)
     .flatMap((path) => hexColours(readFileSync(path, 'utf8'), extname(path)).map((hex) => `${relative(STATIC, path)}: ${hex}`));

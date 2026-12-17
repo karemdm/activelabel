@@ -1,4 +1,4 @@
-/* The Activity page (#1590): the chips and the project select, one list of rows (name and date, project, status) and the drawer. */
+/* The Activity page (#1590): the chips and the project select, one list of rows (name and date, project, status) and the drawer (a modal dialog). */
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -31,17 +31,15 @@
 .act-status.st-failed .act-dot { background: var(--danger); border-color: var(--danger); }
 .act-status.st-cancelled .act-dot { background: var(--text-tertiary); }
 @keyframes act-pulse { 50% { opacity: 0.35; } }
-.act-scrim { position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(0, 0, 0, 0.35); }
-.act-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: var(--z-dialog); width: min(480px, 100vw); overflow-y: auto; padding: var(--space-4); background: var(--bg-surface); border-left: 1px solid var(--border-default); box-shadow: var(--shadow-lg); }
-.act-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
-.act-drawer-head h2 { margin: 0; }
+.act-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(480px, 100vw); height: 100vh; max-width: none; max-height: none; border-radius: 0; border-width: 0 0 0 1px; box-shadow: var(--shadow-lg); }
+.act-drawer .dialog-body { max-height: none; height: 100%; }
 .act-fields { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
 .act-fields dt { color: var(--text-secondary); }
 .act-fields dd { margin: 0; overflow-wrap: anywhere; }
 .act-log { max-height: 240px; overflow: auto; padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { .act-status.st-running .act-dot, .act-progress.indeterminate .progress-fill { animation: none; } }
 @media (max-width: 767px) {
-  .act-drawer { width: 100vw; border-left: 0; }
+  .act-drawer { width: 100vw; border-width: 0; }
   .act-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main more" "project state"; row-gap: var(--space-1); }
   .act-main { grid-area: main; }
   .act-actions { grid-area: more; justify-self: end; align-self: start; }

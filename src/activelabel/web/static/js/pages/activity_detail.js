@@ -1,9 +1,11 @@
 // @ts-check
 /* The drawer of the Activity page (#1387): the details of an event or a job, on the right (480 px; the whole
  * screen on a phone). It lists what the row shows and, for a job still known to the server, its parameters,
- * message and error (GET /api/jobs/<id>). Esc, the X and the scrim close it and give the focus back. */
+ * message and error (GET /api/jobs/<id>). It is a modal <dialog> (#1598): the focus stays inside, the page behind
+ * is inert, and Esc, the X, a click on the backdrop and the browser's Back close it and give the focus back. */
 import { api } from '../shell/api.js';
-import { el, fill, icon } from '../shell/dom.js';
+import { openModal, returnFocus } from '../shell/dialogs.js';
+import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 
 /**
@@ -15,20 +17,17 @@ import { t } from '../shell/i18n.js';
 export function openDetails({ title, fields, jobId = '' }) {
   const opener = /** @type {HTMLElement|null} */ (document.activeElement);
   const more = el('div', { class: 'act-more muted' }, jobId ? t('common.loading') : '');
-  const close = () => { drawer.remove(); scrim.remove(); document.removeEventListener('keydown', onKey); if (opener && opener.isConnected) opener.focus(); };
-  const onKey = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  const scrim = el('div', { class: 'act-scrim', onclick: close });
-  const drawer = el('aside', { class: 'act-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'act-drawer-title' },
-    el('div', { class: 'act-drawer-head' },
+  const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'act-drawer', 'aria-labelledby': 'act-drawer-title' },
+    el('div', { class: 'dialog-body' },
       el('h2', { id: 'act-drawer-title' }, title),
-      el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: close }, icon('close', 18))),
-    el('dl', { class: 'act-fields' }, ...fields.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)])),
-    more);
-  document.body.append(scrim, drawer);
-  document.addEventListener('keydown', onKey);
-  /** @type {HTMLElement} */ (drawer.querySelector('.icon-btn')).focus();
+      el('dl', { class: 'act-fields' }, ...fields.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)])),
+      more)));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => { dlg.remove(); returnFocus(opener); });
+  document.body.appendChild(dlg);
+  openModal(dlg);
   if (jobId) readJob(jobId, more);
-  return { close };
+  return { close: () => dlg.close() };
 }
 
 /** Fills the lower part of the drawer with what the server still knows of the job. */
