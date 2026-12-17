@@ -144,7 +144,7 @@ def test_type_has_no_uppercase_and_uses_mono_for_ids_and_metrics():
     assert re.search(r"^\.stat-tile dd \{[^}]*font-family: var\(--font-mono\)", CSS, re.M)
     # #1081: on a phone the tiles wrap and every row fills the width
     narrow = re.search(
-        r"@media \(max-width: 560px\) \{ \.stat-tiles \{([^}]*)\} \.stat-tiles > \.stat-tile \{([^}]*)\}", CSS
+        r"@media \(max-width: 480px\) \{ \.stat-tiles \{([^}]*)\} \.stat-tiles > \.stat-tile \{([^}]*)\}", CSS
     )
     assert (
         narrow and "display: flex; flex-wrap: wrap" in narrow.group(1) and "flex: 1 1 7rem" in narrow.group(2)
@@ -428,3 +428,17 @@ def test_a_table_wrap_clips_its_hidden_text_cells():
     """#1542: a .sr-only header is absolute; without a positioned wrap it widens the page on a phone."""
     wrap = re.search(r"^\.tr-table-wrap \{[^}]*\}", CSS, re.M).group(0)
     assert "position: relative" in wrap and "overflow-x: auto" in wrap
+
+
+def test_media_queries_use_only_the_documented_breakpoints():
+    """Every width in a media query is one of the breakpoints listed in tokens.css (#1603)."""
+    allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
+    css_dir = Path(__file__).resolve().parents[3] / "src/activelabel/web/static/css"
+    found = {
+        (path.name, width)
+        for path in css_dir.glob("*.css")
+        for query in re.findall(r"@media[^{]*", path.read_text(encoding="utf-8"))
+        for width in re.findall(r"(?:min|max)-width:\s*(\d+)px", query)
+        if width not in allowed
+    }
+    assert not found

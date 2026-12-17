@@ -9,6 +9,7 @@
  * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/annotator/shapes/point_editor.js, #1425); the
  * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426). main.js starts it when the address
  * has `mode=review`. */
+import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -84,7 +85,7 @@ function build(root, project, review, scope, tasks, back) {
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false);
   refreshUnsent(a);
-  if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a);
+  if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a);
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   return a;

@@ -2,10 +2,11 @@
 /* The lists beside the similarity map on a narrow screen (#1363): the clusters and the drawn groups fold into a
  * <details> after the summary, closed at first. On a wide screen the lists are always open and the heading is hidden
  * (curation.css), so the stage shows the map, the lists and the summary side by side. */
+import { SMALL_QUERY } from '../../shell/breakpoints.js';
 import { el } from '../../shell/dom.js';
 
 /** The widths where the stage is one column (as the media query of curation.css). */
-export const NARROW = '(max-width: 759px)';
+export const NARROW = SMALL_QUERY;
 
 let watching = false;
 
