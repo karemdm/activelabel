@@ -221,18 +221,19 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         status = 400 if error.code == "resume_composite" else 409
         raise ApiError(status, error.code or "run_not_resumable", str(error)) from None
     resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
-    store.update(
-        number,
-        status=QUEUED,
-        resume=True,
-        resumes=resumes,
-        error="",
-        error_code="",
-        error_params={},
-        finished=None,
-        phase="",
-    )
-    start_run(state, project_id, number)
+    with state.starting(project_id):
+        store.update(
+            number,
+            status=QUEUED,
+            resume=True,
+            resumes=resumes,
+            error="",
+            error_code="",
+            error_params={},
+            finished=None,
+            phase="",
+        )
+        start_run(state, project_id, number)
     return run_summary(store, store.get(number))
 
 

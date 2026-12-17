@@ -526,7 +526,8 @@ def export_model(project_id: int, number: int, body: ExportModel, state: AppStat
     """
     _store(state, project_id)
     try:
-        return state.runner.enqueue_export(project_id, number, body.format)
+        with state.starting(project_id):
+            return state.runner.enqueue_export(project_id, number, body.format)
     except ModelNotFound:
         raise _missing() from None
     except ModelError as error:

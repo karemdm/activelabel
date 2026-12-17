@@ -251,29 +251,32 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise bad_request(error) from None
     if not images:
         raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
-    runs = preannotate.PreannotationStore(project_dir)
-    if any(
-        r["status"] in ("queued", "running") and r["task"] == body.task and r["scope"] == body.scope
-        for r in runs.list()
-    ):
-        raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
-    if prompts is not None:  # the next run of this model starts from these texts
-        ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
-    task_name = next((t["name"] for t in preannotate.task_counts(project_dir) if t["id"] == body.task), "")
-    run = runs.create(
-        model=body.model,
-        model_label=info["label"],
-        task=body.task,
-        task_name=task_name,
-        scope=body.scope,
-        threshold=options.get("confidence"),  # a regression model has none
-        options=options,
-        classes=classes,
-        **({} if prompts is None else {"prompts": prompts}),
-        total=len(images),
-        device=device,
-    )
-    state.runner.enqueue_preannotation(project_id, run["number"])
+    with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
+        runs = preannotate.PreannotationStore(project_dir)
+        if any(
+            r["status"] in ("queued", "running") and r["task"] == body.task and r["scope"] == body.scope
+            for r in runs.list()
+        ):
+            raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
+        if prompts is not None:  # the next run of this model starts from these texts
+            ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
+        task_name = next(
+            (t["name"] for t in preannotate.task_counts(project_dir) if t["id"] == body.task), ""
+        )
+        run = runs.create(
+            model=body.model,
+            model_label=info["label"],
+            task=body.task,
+            task_name=task_name,
+            scope=body.scope,
+            threshold=options.get("confidence"),  # a regression model has none
+            options=options,
+            classes=classes,
+            **({} if prompts is None else {"prompts": prompts}),
+            total=len(images),
+            device=device,
+        )
+        state.runner.enqueue_preannotation(project_id, run["number"])
     return run
 
 

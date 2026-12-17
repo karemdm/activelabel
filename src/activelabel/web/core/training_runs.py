@@ -266,6 +266,7 @@ def queue_run(state: AppState, project: Project, config: RunConfig, device: str 
         ).check_path()  # a folder Windows would refuse: no run to fail
     except TrainingEnvError as error:
         raise ApiError(400, error.code, str(error), **error.params) from None
-    run = store.create(checked, device)
-    start_run(state, project.id, run["number"])
+    with state.starting(project.id):  # a delete or restore waits, and no run is stored on a deleted project
+        run = store.create(checked, device)
+        start_run(state, project.id, run["number"])
     return run_summary(store, store.get(run["number"]))
