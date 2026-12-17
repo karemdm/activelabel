@@ -67,9 +67,8 @@ export function classesSection(page, id) {
       try {
         return await api('PATCH', `/projects/${ctx.project.id}`, { json: { ...changes, ...decisions } });
       } catch (err) {
-        const d = err.detail;
-        if (err.status !== 409 || !d || d.code !== 'classes_in_use') throw err;
-        const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
+        if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
+        const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
         const ok = await confirmDialog({ title: t('classes.in_use_title'), text: t('classes.in_use_text', { list }), confirmLabel: t('classes.in_use_remove') });
         if (!ok) return null;
         decisions.classes_action = 'remove_annotations';

@@ -114,7 +114,7 @@ test('start posts the part and the clamped count; a refusal is shown', async () 
   assert.deepEqual(JSON.parse(post.body), { model: 2, part: 'test', count: 24 });
   assert.equal(gx.status.textContent, en['gc.queued']);
   gx.dlg.close();
-  fakeFetch([[200, {}], [409, { detail: { code: 'gradcam_running' } }]], calls);
+  fakeFetch([[200, {}], [409, { detail: 'x', code: 'gradcam_running', params: {} }]], calls);
   const refused = mod.openGradcam({ projectId: 1, model: { number: 2 } });
   await settle();
   await mod.start(refused);

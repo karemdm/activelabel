@@ -489,3 +489,16 @@ def test_a_task_lists_its_newest_edit_session(tmp_path):
     tasks = {t["name"]: t for t in client.get("/api/projects/1/tasks").json()["tasks"]}
     assert tasks["A"]["last_session"] == {"tool": "fiftyone", "at": newest["created"], "status": "applied"}
     assert "last_session" not in tasks["B"]
+
+
+def test_a_task_without_a_usable_image_answers_no_images_added_with_the_report(tmp_path):
+    client, _, _ = _setup(tmp_path, 0)
+    answer = client.post(
+        "/api/projects/1/tasks",
+        files=[("files", ("a.txt", b"not an image", "text/plain"))],
+        data={"open": "false"},
+    )
+    body = answer.json()
+    assert answer.status_code == 400
+    assert body["code"] == "no_images_added" and body["detail"] == "No image was added to the task."
+    assert "report" in body["params"]

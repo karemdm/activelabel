@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials, edited
@@ -30,7 +30,7 @@ from activelabel.web.core.annotation_tools import (
     tool_name,
     tool_settings,
 )
-from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace import backups
 from activelabel.workspace.projects import Project
@@ -628,6 +628,6 @@ def close_session(project_id: int, session_id: str, state: AppState = STATE) -> 
                 open_dataset(state.project(project_id), state), settings, session.get("ref", {})
             )
         except ToolError as exc:
-            raise HTTPException(400, str(exc)) from exc
+            raise tool_failure(exc, session["tool"]) from exc
     sessions.close(state.store.dir(project_id), session_id)
     return {"closed": True}

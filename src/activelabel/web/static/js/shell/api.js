@@ -46,12 +46,10 @@ export function errorMessage(data, status) {
   if (data && data.code === 'validation_error' && data.params && Array.isArray(data.params.errors)) {
     return data.params.errors.map(validationText).join('; ');
   }
-  const info = detail && typeof detail === 'object' ? detail : data;  // older answers keep a dict as detail
-  const code = info && typeof info.code === 'string' ? info.code : null;
-  const counted = info && info.params && typeof info.params.count === 'number';
-  if (code && counted && `error.${code}_other` in I18N) return tn(`error.${code}`, info.params.count, errorParams(info.params));
-  if (code && `error.${code}` in I18N) return t(`error.${code}`, errorParams(info.params || info));
-  if (detail && typeof detail === 'object') return String(detail.message || JSON.stringify(detail));
+  const code = data && typeof data.code === 'string' ? data.code : null;
+  const counted = data && data.params && typeof data.params.count === 'number';
+  if (code && counted && `error.${code}_other` in I18N) return tn(`error.${code}`, data.params.count, errorParams(data.params));
+  if (code && `error.${code}` in I18N) return t(`error.${code}`, errorParams(data.params || data));
   return detail ? String(detail) : t('error.http_status', { status: String(status) });  // never a bare "HTTP 500"
 }
 
@@ -62,8 +60,8 @@ export function jobFailure(job) {
 }
 
 /**
- * An error of a call: the answer's status, code, params and detail, or `offline` when the server did not answer.
- * @typedef {Error & {status?: number, code?: string|null, params?: object, detail?: any, offline?: boolean}} ApiFailure
+ * An error of a call: the answer's status, code and params, or `offline` when the server did not answer.
+ * @typedef {Error & {status?: number, code?: string|null, params?: object, offline?: boolean}} ApiFailure
  */
 
 /**
@@ -107,7 +105,6 @@ export async function api(method, path, { json, body, signal } = {}) {
     err.status = response.status;
     err.code = data && typeof data.code === 'string' ? data.code : null;
     err.params = data && data.params ? data.params : {};
-    err.detail = data ? data.detail : null;  // structured details (e.g. a decision the user must make)
     /* a gateway in front of the server that cannot reach it answers 502/503/504 with no code of ours */
     err.offline = [502, 503, 504].includes(response.status) && !err.code;
     setConnected(!err.offline);

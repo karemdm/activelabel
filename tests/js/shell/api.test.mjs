@@ -15,11 +15,6 @@ test('an error with a known code is translated by its error.<code> key, with the
   assert.equal(pt.errorMessage(data, 400), messages('pt')['error.project_name_too_long'].replace('{max}', '100'));
 });
 
-test('the code and params may also come inside detail (older answers)', () => {
-  const data = { detail: { code: 'project_not_found' } };
-  assert.equal(en.errorMessage(data, 404), messages('en')['error.project_not_found']);
-});
-
 test('numbers in params follow the language number format', () => {
   const data = { code: 'too_many_classes', params: { count: 1500, max: 1000 } };
   assert.match(en.errorMessage(data, 400), /1,500/);

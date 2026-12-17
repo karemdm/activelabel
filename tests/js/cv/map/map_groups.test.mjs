@@ -205,7 +205,7 @@ test('#1290: the menu changes the colour of a group with one of eight buttons', 
 test('#1290: a group is deleted after a confirmation that starts on Cancel; one deleted already counts', async () => {
   const real = globalThis.fetch;
   try {
-    const { seen, row } = actions({ status: 404, answer: { detail: { code: 'group_not_found' } } });
+    const { seen, row } = actions({ status: 404, answer: { detail: 'x', code: 'group_not_found', params: {} } });
     menuItem(row(0), 'Delete group').click();
     const dialog = document.querySelector('dialog');
     assert.equal(dialog.querySelector('h2').textContent, 'Delete the group "Night"?');

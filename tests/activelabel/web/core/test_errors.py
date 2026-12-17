@@ -17,8 +17,10 @@ from activelabel.web.core.errors import (
     ApiError,
     api_error,
     bad_request,
+    coded_error,
     damaged_file,
     install_error_handlers,
+    job_running,
     need_fiftyone,
 )
 
@@ -154,3 +156,11 @@ def test_need_fiftyone_passes_when_installed_and_answers_501_when_not(monkeypatc
         need_fiftyone()
     assert caught.value.status_code == 501 and caught.value.code == "fiftyone_not_installed"
     assert caught.value.params == {"install": optional.FIFTYONE_INSTALL}
+
+
+def test_the_409_of_a_running_job_is_decided_in_one_place() -> None:
+    error = coded_error(JobRunning("x_running", "Already queued."))
+    assert (error.status_code, error.code) == (409, "x_running")
+    assert coded_error(CodedError("some_code", "Readable.")).status_code == 400
+    answer = asyncio.run(job_running(None, JobRunning("x_running", "Already queued.")))  # type: ignore[arg-type]
+    assert answer.status_code == 409 and json.loads(answer.body)["code"] == "x_running"

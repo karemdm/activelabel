@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from activelabel import annotations as ann
@@ -382,7 +382,7 @@ def _task_decision(
         converted annotations (None unless the decision was to convert).
 
     Raises:
-        HTTPException: 409 ``task_change_annotations`` without a decision.
+        ApiError: 409 ``task_change_annotations`` without a decision.
         ApiError: 400 ``annotations_not_convertible``.
     """
     result: dict[str, Any] | None = None
@@ -392,20 +392,18 @@ def _task_decision(
         old, new = ground_truth.task, body.task
         possible = ann.conversion_possible(old, new)
         if body.annotations is None:
-            raise HTTPException(
+            raise ApiError(
                 409,
-                {
-                    "code": "task_change_annotations",
-                    "message": (
-                        f"This project has annotations for {old.value.capitalize()} ({images} images). "
-                        f"Changing the task to {new.value.capitalize()} needs a decision about them."
-                    ),
-                    "from_task": old.value,
-                    "to_task": new.value,
-                    "images": images,
-                    "labels": labels,
-                    "options": ["convert", "discard"] if possible else ["discard"],
-                },
+                "task_change_annotations",
+                (
+                    f"This project has annotations for {old.value.capitalize()} ({images} images). "
+                    f"Changing the task to {new.value.capitalize()} needs a decision about them."
+                ),
+                from_task=old.value,
+                to_task=new.value,
+                images=images,
+                labels=labels,
+                options=["convert", "discard"] if possible else ["discard"],
             )
         if body.annotations == "convert":
             converted = ann.convert_annotations(ground_truth, new)
@@ -438,7 +436,7 @@ def _classes_decision(
         labels (both None when no class in use is removed).
 
     Raises:
-        HTTPException: 409 ``classes_in_use`` without a decision.
+        ApiError: 409 ``classes_in_use`` without a decision.
     """
     classes_result: dict[str, int] | None = None
     cleaned: AnnotationSet | None = None
@@ -450,20 +448,18 @@ def _classes_decision(
             names = ", ".join(used)
             n_labels = sum(u["labels"] for u in used.values())
             n_images = len({i for u in used.values() for i in u["ids"]})
-            raise HTTPException(
+            raise ApiError(
                 409,
-                {
-                    "code": "classes_in_use",
-                    "message": (
-                        f"The classes {names} are used by {n_labels} annotations in {n_images} images."
-                        if len(used) > 1
-                        else f"The class {names} is used by {n_labels} annotations in {n_images} images."
-                    ),
-                    "classes": [
-                        {"name": n, "labels": u["labels"], "images": len(u["ids"])} for n, u in used.items()
-                    ],
-                    "options": ["remove_annotations"],
-                },
+                "classes_in_use",
+                (
+                    f"The classes {names} are used by {n_labels} annotations in {n_images} images."
+                    if len(used) > 1
+                    else f"The class {names} is used by {n_labels} annotations in {n_images} images."
+                ),
+                classes=[
+                    {"name": n, "labels": u["labels"], "images": len(u["ids"])} for n, u in used.items()
+                ],
+                options=["remove_annotations"],
             )
         assert current is not None
         kept_images = {k: [lb for lb in v if lb.label.lower() in keep] for k, v in current.images.items()}
