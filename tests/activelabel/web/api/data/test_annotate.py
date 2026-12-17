@@ -30,16 +30,6 @@ def _no_real_keyring(fake_keyring) -> None:
     """No test of this file may reach the real system keyring."""
 
 
-def test_local_hashes_follow_the_labels(tmp_path: Path) -> None:
-    client, state = make_client(tmp_path)
-    project = state.store.create("Cats", "", "classification", ["cat"])
-    project_dir = state.store.dir(project.id)
-    with annotations_lock(project_dir):
-        save_annotations(project_dir, AnnotationSet(project.task, ["cat"], {"a": [Label("cat")]}, {}))
-    first = annotate_api._local_hashes(project_dir, ["a", "b"])
-    assert set(first) == {"a", "b"} and first["a"] != first["b"]
-
-
 def test_sending_to_fiftyone_without_it_installed_has_the_code_the_interface_translates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 from functools import partial
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials, edited
-from activelabel.annotations.links import label_hash
+from activelabel.annotate import session_flow as flow
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import message_of
 from activelabel.fiftyone_bridge import sessions
 from activelabel.jobs.jobs import Progress
-from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import diff as diffing
-from activelabel.sync.contract import Pulled, ToolError, ToolSettings
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.web.core.annotation_tools import (
     SESSION_TOOLS,
     open_dataset,
@@ -32,7 +29,6 @@ from activelabel.web.core.annotation_tools import (
 )
 from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state
-from activelabel.workspace import backups
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 
@@ -78,59 +74,48 @@ def _session(state: AppState, project_id: int, session_id: str) -> dict[str, Any
         ) from None
 
 
-def _local_hashes(project_dir: Path, image_ids: list[str]) -> dict[str, str]:
-    """Hash of the local labels of each image (to notice later that they changed).
-
-    Args:
-        project_dir: Folder of the project.
-        image_ids: The images to hash the labels of.
-
-    Returns:
-        Hash of the local labels of each image, by image id.
-    """
-    annotations = load_annotations(project_dir)
-    images = annotations.images if annotations else {}
-    return {i: label_hash(images.get(i, [])) for i in image_ids}
-
-
 def _tell_tool(state: AppState, project_id: int, session: dict[str, Any], applied: bool) -> None:
     """Let the tool bring its copy of the session images in line with the project (apply or discard).
-
-    Best effort: the project is already settled when this runs, so a failure is logged, not raised (the
-    images then keep what the tool shows, as before).
-
-    Args:
-        state: the application state.
-        project_id: id of the project.
-        session: the session that was applied or discarded.
-        applied: True after an apply (the images now equal the project), False after a discard (they go
-            back to the project's labels).
-    """
-    if session["tool"] not in SESSION_TOOLS:
-        return
-    project = state.project(project_id)
-    annotations = load_annotations(state.store.dir(project_id))
-    labels = annotations.images if annotations else {}
-    try:
-        tool = tool_adapter(session["tool"])
-        hook = tool.applied if applied else tool.discarded
-        hook(open_dataset(project, state), session["image_ids"], project, labels)
-    except Exception:  # noqa: BLE001 - never fail an apply or a discard that already happened
-        log.warning("Could not update the tool after the session %s", session["id"], exc_info=True)
-
-
-def _pulled_file(state: AppState, project_id: int, session_id: str) -> Path:
-    """Where the annotations read back for a session are kept.
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
-        session_id: Id of the annotation session.
+        session: The session that was applied or discarded.
+        applied: True after an apply, False after a discard.
+    """
+    if session["tool"] not in SESSION_TOOLS:
+        return
+    project = state.project(project_id)
+    flow.tell_tool(
+        state.store.dir(project_id),
+        project,
+        session,
+        partial(tool_adapter, session["tool"]),
+        partial(open_dataset, project, state),
+        applied,
+    )
+
+
+_needs_review = flow.needs_review
+
+
+def _flow_error(exc: Exception) -> ApiError:
+    """The API error of a refused session step: 404 for a missing session, 409 for a conflict, else 400.
+
+    Args:
+        exc: The error of :mod:`activelabel.annotate.session_flow`.
 
     Returns:
-        Path of the file that holds the annotations read back for the session.
+        The API error, with the code and params of ``exc``.
     """
-    return sessions.session_dir(state.store.dir(project_id), session_id) / "pulled.json"
+    if isinstance(exc, sessions.SessionNotFound):
+        return ApiError(
+            404, "session_not_found", "This annotation session does not exist (it may have been closed)."
+        )
+    assert isinstance(exc, CodedError)
+    return ApiError(
+        409 if isinstance(exc, flow.SessionConflict) else 400, exc.code, message_of(exc), **exc.params
+    )
 
 
 # -- sessions -----------------------------------------------------------------
@@ -178,41 +163,25 @@ def _send_job(
         progress: Where the job reports its progress.
 
     Returns:
-        ``{session, links, step}``, plus ``kept_fiftyone_edits`` when some images keep edits made in FiftyOne.
-        An open session with the same scope and images is reused, not duplicated.
+        ``{session, links, step}`` (see :func:`activelabel.annotate.session_flow.send_session`).
     """
-    project_dir = state.store.dir(project.id)
     progress.update(done=0, total=PROGRESS_STEPS, message="Preparing the FiftyOne dataset")
     dataset = prepare_dataset(
         project, state, progress.share(0, DATASET_STEPS, "Preparing the FiftyOne dataset")
     )
     progress.update(done=DATASET_STEPS + 5, message=f"Sending to {body.tool}")
-    task = body.task if body.scope == "task" else None
-    job = body.job if body.scope == "task" else None
-    existing = sessions.find_open(project_dir, body.tool, body.scope, image_ids, task, job)
-    session_id = existing["id"] if existing else sessions.new_id()  # the same images: the same session (#699)
-    sent = tool.send(dataset, image_ids, project, settings, session_id)
-    if existing:
-        session = sessions.update(project_dir, session_id, links=sent.links, ref=sent.ref)
-    else:
-        session = sessions.create(
-            project_dir,
-            body.tool,
-            body.scope,
-            image_ids,
-            sent.links,
-            sent.ref,
-            session_id=session_id,
-            task=task,
-            job=job,
-        )
-    result: dict[str, Any] = {
-        "session": sessions.public(session),
-        "links": sent.links,
-        "step": "annotate",
-    }
-    if sent.kept:  # images that still show edits of an earlier session (not brought back yet)
-        result["kept_fiftyone_edits"] = sent.kept
+    result = flow.send_session(
+        state.store.dir(project.id),
+        project,
+        tool,
+        settings,
+        dataset,
+        tool_name=body.tool,
+        scope=body.scope,
+        image_ids=image_ids,
+        task=body.task if body.scope == "task" else None,
+        job=body.job if body.scope == "task" else None,
+    )
     progress.update(done=PROGRESS_STEPS)
     return result
 
@@ -288,8 +257,8 @@ def _pull_job(
     """Body of the ``annotate_pull`` job: read the annotations back, summarise and keep them for applying.
 
     With ``auto_apply`` (the "Enviar ao ActiveLabel" button of the FiftyOne App) the edits are applied at
-    once when nothing needs a look (see :func:`_needs_review`) and the project does not ask for a review
-    first (``annotate_prefs.json``); otherwise they wait for the review, as always.
+    once when nothing needs a look (see :func:`activelabel.annotate.session_flow.needs_review`) and the
+    project does not ask for a review first; otherwise they wait for the review, as always.
 
     Args:
         state: The shared state of the application.
@@ -302,38 +271,16 @@ def _pull_job(
         auto_apply: Apply at once when nothing needs a review.
 
     Returns:
-        ``{session, diff}``: the updated session and the summary of the changes, with ``applied`` (the counts)
-        when the edits were applied at once, or ``review`` (why not) when they wait for the review.
+        ``{session, diff}``, with ``applied`` (the counts) when the edits were applied at once, or
+        ``review`` (why not) when they wait for the review.
     """
     project_dir = state.store.dir(project.id)
-    image_ids: list[str] = session["image_ids"]
     progress.update(message=f"Reading annotations from {session['tool']}")
-    pulled = tool.pull(open_dataset(project, state), image_ids, project, settings, session["ref"])
-    annotations = load_annotations(project_dir)
-    new_labels, conflicts = diffing.settle(pulled, annotations.images if annotations else {})
-    problems = pulled.problems if isinstance(pulled, Pulled) else {}
-    tags = pulled.tags if isinstance(pulled, Pulled) else None
-    known = pulled.origins if isinstance(pulled, Pulled) else {}
-    origins = {
-        i: o for i, o in known.items() if i in getattr(pulled, "edited", ())
-    }  # others keep the project's
-    summary = diffing.diff(project_dir, image_ids, new_labels, project, conflicts, problems, tags, origins)
-    write_json(
-        _pulled_file(state, project.id, session_id),
-        {i: [lb.as_dict() for lb in labels] for i, labels in new_labels.items()},
+    result = flow.pull_session(
+        project_dir, project, tool, settings, open_dataset(project, state), session, session_id
     )
-    updated = sessions.update(
-        project_dir,
-        session_id,
-        status=sessions.PULLED,
-        diff=summary,
-        base=_local_hashes(project_dir, image_ids),
-        image_tags=tags,
-        origins=origins,
-    )
-    result: dict[str, Any] = {"session": sessions.public(updated), "diff": summary}
     if auto_apply:
-        why = "asked" if sessions.load_prefs(project_dir)["review_first"] else _needs_review(summary)
+        why = flow.review_reason(project_dir, result["diff"])
         if why:
             result["review"] = why
         else:
@@ -343,38 +290,6 @@ def _pull_job(
                 result["review"] = exc.code
             result["session"] = sessions.public(_session(state, project.id, session_id))
     return result
-
-
-def _needs_review(summary: dict[str, Any]) -> str:
-    """Why pulled edits must be reviewed before they are applied, or ``""`` when they can go in at once.
-
-    Args:
-        summary: The summary of the changes (see :func:`activelabel.sync.diff.diff`).
-
-    Returns:
-        ``nothing_changed``, ``problems`` (shapes that cannot be read as they are, conflicts) or
-        ``unknown_classes``; ``""`` when the edits can be applied.
-    """
-    if not summary.get("images_changed"):
-        return "nothing_changed"
-    if summary.get("problems"):
-        return "problems"
-    if summary.get("unknown_classes"):
-        return "unknown_classes"
-    return ""
-
-
-def _file_hash(project_dir: Path) -> str:
-    """Hash of the project's ``annotations.json`` (to notice that it changed after an apply).
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The SHA-256 of the file, or ``""`` when there is none.
-    """
-    path = annotations_path(project_dir)
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else ""
 
 
 @router.post("/projects/{project_id}/annotate/{session_id}/pull")
@@ -442,59 +357,22 @@ def _apply_pulled(state: AppState, project_id: int, session_id: str) -> dict[str
         session_id: Id of the annotation session.
 
     Returns:
-        The counts of what was applied (with ``backup``, the safety copy made first).
+        The counts of what was applied (see :func:`activelabel.annotate.session_flow.apply_pulled`).
 
     Raises:
-        ApiError: 400 ``pull_first``; 409 ``already_applied``, ``already_discarded`` or
-            ``annotations_changed``.
+        ApiError: 400 ``pull_first``; 404 ``session_not_found``; 409 ``already_applied``,
+            ``already_discarded`` or ``annotations_changed``.
     """
-    session = _session(state, project_id, session_id)
     try:
-        data = read_json(_pulled_file(state, project_id, session_id))
-    except ValueError:  # damaged file: the annotations have to be brought back again
-        data = None
-    if session["status"] != sessions.PULLED or data is None:
-        raise ApiError(
-            400, "pull_first", "Bring the annotations back first (Pull), then review and apply them."
-        )
-    new_labels = {i: [Label.from_dict(x) for x in items] for i, items in data.items()}
-    project_dir = state.store.dir(project_id)
-    with annotations_lock(project_dir):  # the check and the write see the same labels
-        session = _session(state, project_id, session_id)  # again: a second click or a discard came first
-        if session["status"] == sessions.APPLIED:
-            raise ApiError(409, "already_applied", "These annotations were already applied.")
-        if session["status"] == sessions.DISCARDED:
-            raise ApiError(409, "already_discarded", "These annotations were already discarded.")
-        base: dict[str, str] = session.get("base") or {}
-        current = _local_hashes(project_dir, session["image_ids"])
-        changed = sum(1 for i, h in current.items() if base.get(i) != h)
-        if changed:
-            raise ApiError(
-                409,
-                "annotations_changed",
-                f"The annotations of {changed} images changed since you brought them back: "
-                "bring them back again.",
-                count=changed,
-            )
-        counts = diffing.apply(
+        return flow.apply_pulled(
             state.store,
+            partial(state.manifest, project_id),
             project_id,
-            state.manifest(project_id),
-            session["image_ids"],
-            new_labels,
-            last_session={"tool": session["tool"], "session": session_id, "at": now()},
-            image_tags=session.get("image_tags"),
-            origins=session.get("origins"),
-        )
-        sessions.update(
-            project_dir,
             session_id,
-            status=sessions.APPLIED,
-            applied=counts,
-            applied_file=_file_hash(project_dir),
+            partial(_tell_tool, state, project_id),
         )
-        _tell_tool(state, project_id, session, applied=True)
-    return counts
+    except (CodedError, sessions.SessionNotFound) as exc:
+        raise _flow_error(exc) from exc
 
 
 @router.post("/projects/{project_id}/annotate/{session_id}/undo")
@@ -517,32 +395,11 @@ def undo_apply(project_id: int, session_id: str, state: AppState = STATE) -> dic
             409 ``undo_changed_since`` when the annotations changed after the apply (the copy would undo
             that too).
     """
-    project_dir = state.store.dir(project_id)
     state.busy(project_id)
-    with annotations_lock(project_dir):
-        session = _session(state, project_id, session_id)
-        applied = session.get("applied") or {}
-        if session["status"] != sessions.APPLIED or "backup" not in applied:
-            raise ApiError(409, "undo_not_applied", "Only an applied session can be undone.")
-        if session.get("applied_file") != _file_hash(project_dir):
-            raise ApiError(
-                409,
-                "undo_changed_since",
-                "The annotations changed after this apply, so it cannot be undone here: "
-                "use the safety copies.",
-            )
-        if applied["backup"]:
-            try:
-                restored = backups.restore_backup(state.store, project_id, applied["backup"])
-            except FileNotFoundError as exc:
-                raise ApiError(409, "undo_not_applied", "The safety copy of this apply is gone.") from exc
-        else:  # the project had no annotations before this apply: it has none again
-            annotations_path(project_dir).unlink(missing_ok=True)
-            restored = {"restored": "", "backup": "", "images": 0, "labels": 0}
-        updated = sessions.update(
-            project_dir, session_id, status=sessions.PULLED, applied=None, applied_file=None
-        )
-    return {"session": sessions.public(updated), "restored": restored}
+    try:
+        return flow.undo_apply(state.store, project_id, session_id)
+    except (CodedError, sessions.SessionNotFound) as exc:
+        raise _flow_error(exc) from exc
 
 
 @router.get("/projects/{project_id}/annotate/prefs")
@@ -592,15 +449,10 @@ def discard_session(project_id: int, session_id: str, state: AppState = STATE) -
         ``{discarded: true}``.
     """
     _session(state, project_id, session_id)
-    project_dir = state.store.dir(project_id)
-    with annotations_lock(project_dir):
-        session = _session(state, project_id, session_id)
-        if session["status"] == sessions.APPLIED:
-            raise ApiError(
-                409, "already_applied", "These annotations were already applied: there is nothing to discard."
-            )
-        sessions.update(project_dir, session_id, status=sessions.DISCARDED)
-        _tell_tool(state, project_id, session, applied=False)
+    try:
+        flow.discard_session(state.store.dir(project_id), session_id, partial(_tell_tool, state, project_id))
+    except (CodedError, sessions.SessionNotFound) as exc:
+        raise _flow_error(exc) from exc
     return {"discarded": True}
 
 
