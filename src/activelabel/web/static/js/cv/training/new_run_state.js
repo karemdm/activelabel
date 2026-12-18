@@ -1,0 +1,244 @@
+// @ts-check
+/* The Training step, the new-run dialog: the state it keeps (`NewRunState`, one object that each function of the
+ * dialog receives) and the reading of what it is made from: the catalogue, the licences, the augmentations and the
+ * dataset versions. */
+import { DEFAULT_LIMITS } from './grid_plan.js';
+import { presetReplicas } from './new_run_replicas.js';
+import { defaultModel } from '../models/model_picker.js';
+import { segModeOf, trainKinds } from '../common/seg_mode.js';
+import { api } from '../../shell/api.js';
+import { el } from '../../shell/dom.js';
+import { t } from '../../shell/i18n.js';
+import { toast, toastError } from '../../shell/toast.js';
+
+/**
+ * What the step gives the dialog.
+ *
+ * @typedef {object} NewRunEnv
+ * @property {() => Promise<object>} ensureCatalog Reads the catalogue (the names of every run's model).
+ * @property {{project: {task: string, id?: number|string, keypoint_flip_pairs?: unknown}}} ctx The project page's shared state.
+ * @property {{models: object[], grid?: object, default_arch?: object}} catalog The catalogue read.
+ * @property {number|string} projectId The project.
+ * @property {(quiet?: boolean) => Promise<unknown>} load Reads the runs again.
+ * @property {HTMLElement} node The step's panel.
+ */
+
+/**
+ * What the form is set to: the choices the person made.
+ *
+ * @typedef {object} NewRunChoices
+ * @property {number} dataset The dataset version.
+ * @property {string} fold `'all'` or the number of one fold.
+ * @property {string} family The model family.
+ * @property {string} model The model id.
+ * @property {string} start How the training starts (`transfer`, `finetune` or `scratch`).
+ * @property {string} mode `single`, `grid`, `random` or `replicas`.
+ * @property {string} metric The selection metric.
+ * @property {Record<string, string|boolean>} vals The typed value of each setting.
+ * @property {Record<string, string[]>} sel The values ticked for each setting with choices.
+ * @property {Record<string, string>} scale `linear` or `log` for each range of a random search.
+ * @property {{trials: string, seed: string}} search The trials and seed of a random search.
+ * @property {string} replicas The number of seeds replicas train, as typed.
+ * @property {Record<string, Record<string, unknown>>} aug The settings of each augmentation technique.
+ * @property {string|null} augLevel The preset level of the augmentation, `custom` for the person's own list.
+ * @property {Set<string>} augBad The augmentation settings with a wrong value.
+ * @property {Record<string, string>} augRange The allowed range of each augmentation setting, for the messages.
+ * @property {{exists?: boolean, packages?: Record<string, string>, devices?: string[], gpu?: boolean, default_size?: number, build_mismatch?: boolean}|null} env
+ *   The training environment, null until it answers.
+ */
+
+/**
+ * What one new-run dialog keeps while it is open.
+ *
+ * @typedef {object} NewRunState
+ * @property {NewRunEnv} env What the step gives the dialog.
+ * @property {HTMLElement} trigger The button that opened it (the focus returns to it).
+ * @property {Element|null} opener The element that had the focus when it opened.
+ * @property {number|null} version The dataset version proposed first.
+ * @property {object|null} preset The configuration of a run to repeat, with its `number` and `device`.
+ * @property {() => void} onChange Reads the form again after any change.
+ * @property {{models: object[], grid?: object, default_arch?: object}} cat The catalogue of the project's mode.
+ * @property {object[]} versions The dataset versions, newest first.
+ * @property {{kinds?: Record<string, {techniques: object[], presets: object}>}} augCat The augmentation catalogue.
+ * @property {{id: string, name: string, package: string, url: string, accepted: boolean}[]} licences The licences of the families that have one.
+ * @property {{max: number, warn_at: number}} limits Most trainings of a grid, and where the screen starts to warn.
+ * @property {object[]} allModels Every model of the catalogue.
+ * @property {string[]} kinds The kinds of task the project's mode trains (more than one: the Tipo is chosen).
+ * @property {string|null} kind The kind chosen.
+ * @property {object[]} models The models of the kind chosen (one array refilled at each change).
+ * @property {object} defaultArch The default architecture of each family.
+ * @property {NewRunChoices} st What the form is set to.
+ * @property {object|null} shownModel The model the form holds values of.
+ * @property {boolean} touched Whether the person (or the repeated run) chose a model: the size to suggest then stays out.
+ * @property {object[]} active The specs of the settings shown now.
+ * @property {Record<string, any[]>} reads The values read of each setting.
+ * @property {Record<string, string>} ranges `linear` or `log` for each setting read as a range of a random search.
+ * @property {Record<string, HTMLElement>} errEls The message node of each setting.
+ * @property {Record<number, object|null>} sizes The image and object sizes of each version, for the size suggestions.
+ * @property {boolean} reviewing Whether the review of the run is shown in place of the form.
+ * @property {boolean} planBlocked Whether the server's plan refused the selection.
+ * @property {ReturnType<typeof setTimeout>|null} planTimer The timer of the next plan request.
+ * @property {number} planSeq The number of the last plan request, so that an older answer is ignored.
+ * @property {object|null} presetAny The model of the repeated run in the whole catalogue.
+ * @property {object|null} presetModel The model of the repeated run, null when it left the catalogue or waits for its licence.
+ * @property {object|null} first The model proposed first.
+ * @property {string} [firstFamily] The family proposed first.
+ * @property {object} [shown] The model the form starts with.
+ * @property {string[]} [FAMILIES] The families listed.
+ * @property {(k: string|null) => object[]} [ofKind] The models of a kind.
+ * @property {(f: string) => {id: string, name: string, package: string, url: string, accepted: boolean}|null} [licenceOf] The licence of a family.
+ * @property {(f: string) => boolean} [blocked] Whether a family waits for its licence.
+ * @property {() => string[]} [familiesOf] The families that have a model for the kind chosen.
+ * @property {(f: string) => string|null} [familyReason] Why a family cannot be chosen, null when it can.
+ * @property {() => any} [versionOf] The dataset version chosen.
+ * @property {() => any} [modelNow] The model chosen.
+ * @property {() => {techniques: object[], presets: object}} [augKind] The augmentation techniques of the model's kind.
+ * @property {() => string[]} [augLevels] The augmentation levels chosen.
+ * @property {() => unknown} [projectPairs] The project's left/right pairs, null while not defined.
+ * @property {(id: string, ...opts: Node[]) => HTMLSelectElement} [sel] Makes a select.
+ * @property {HTMLButtonElement} [create] The submit button.
+ * @property {HTMLElement} [reviewBox] The review of the run.
+ * @property {HTMLButtonElement} [back] The button that leaves the review.
+ * @property {HTMLElement} [formError] The error of the form.
+ * @property {HTMLElement} [blockedWhy] Why "Start" is off.
+ * @property {HTMLSelectElement} [datasetSel] The dataset version.
+ * @property {HTMLSelectElement} [foldSel] The fold.
+ * @property {HTMLElement} [foldField] The field of the fold.
+ * @property {HTMLElement} [staleNote] The note of a version whose labels changed afterwards.
+ * @property {HTMLSelectElement} [familySel] The family.
+ * @property {HTMLElement} [familyNote] The hint and the licence buttons of the families.
+ * @property {HTMLElement} [modelNote] The packages the model needs.
+ * @property {HTMLElement} [modelChanges] What a change of model did to the settings.
+ * @property {HTMLElement} [lrNote] The warning of an optimizer and learning rate that tend to predict one class.
+ * @property {HTMLElement} [sizeNote] The size suggestions.
+ * @property {HTMLElement} [cpuWarning] The warning of a very large network on the CPU.
+ * @property {{archField: HTMLElement, variantField: HTMLElement, summary: HTMLElement, setFamily: (f: string, m: object) => void, setSuggested: (size: number, apply: boolean) => void}} [picker]
+ *   The picker of the architecture and the size.
+ * @property {{node: HTMLElement, ids: () => string[], select: (ids: string[]) => void, setPrimary: (m: object) => void}} [compare]
+ *   The other models to train in a grid.
+ * @property {HTMLElement} [compareBox] Holds the comparison of models.
+ * @property {HTMLElement} [kindNote] The note of the semantic kind.
+ * @property {HTMLElement|null} [kindField] The field of the kind, null when the project has one.
+ * @property {HTMLElement} [startHelp] The help of the way to start.
+ * @property {Record<string, HTMLInputElement>} [startInputs] The radio of each way to start.
+ * @property {Record<string, HTMLElement>} [startLabels] The label of each way to start.
+ * @property {HTMLElement} [startBox] Holds the ways to start.
+ * @property {HTMLElement} [modeBox] Holds the modes.
+ * @property {HTMLElement} [modeHelp] The help of the mode.
+ * @property {HTMLElement} [searchBox] The trials and seed of a random search.
+ * @property {HTMLElement} [searchErr] What is wrong in the search fields (set by `searchFields`).
+ * @property {HTMLElement} [replicaBox] The number of seeds of the replicas.
+ * @property {HTMLElement} [replicaErr] What is wrong in the replicas field (set by `replicaFields`).
+ * @property {HTMLElement} [replicaSeeds] The seeds the replicas train (set by `replicaFields`).
+ * @property {HTMLElement} [drawnBox] The values a random search draws.
+ * @property {HTMLElement} [summary] The count of the trainings.
+ * @property {HTMLElement} [countFoot] The same count beside "Start".
+ * @property {HTMLElement} [estimate] The time and download the server estimates.
+ * @property {HTMLElement} [planError] The problem the server's plan found.
+ * @property {HTMLElement} [planNote] The note on the double compensation of the plan.
+ * @property {HTMLSelectElement} [metricSel] The selection metric.
+ * @property {HTMLSelectElement} [deviceSel] The device.
+ * @property {HTMLElement} [paramsBox] Holds the settings.
+ * @property {HTMLElement} [advLine] What differs from the defaults.
+ * @property {HTMLDetailsElement} [advBox] The settings, closed by default.
+ * @property {HTMLDetailsElement} [moreBox] The settings that are rarely changed.
+ * @property {HTMLElement} [moreInner] Holds the rarely changed settings.
+ * @property {HTMLElement} [augBox] The augmentation techniques.
+ * @property {HTMLElement} [repeatNote] What changed since the repeated run.
+ * @property {HTMLElement} [formMain] The form, hidden during the review.
+ * @property {HTMLFormElement} [form] The form.
+ * @property {HTMLDialogElement} [dlg] The dialog.
+ * @property {object} [preview] The preview of the augmentation (set by `previewState`).
+ */
+
+/**
+ * Reads the catalogue, the licences, the augmentations and the dataset versions, and puts them in a new state, with
+ * the model the form starts with.
+ *
+ * @param {object} o
+ * @param {NewRunEnv} o.env What the step gives the dialog.
+ * @param {HTMLElement} o.trigger The button that opened it.
+ * @param {number|null} o.version The dataset version proposed first.
+ * @param {object|null} o.preset The configuration of a run to repeat.
+ * @param {() => void} o.onChange Reads the form again after any change.
+ * @returns {Promise<NewRunState|null>} The state; null when something could not be read or there is nothing to train
+ *   (the reason is shown).
+ */
+export async function createState({ env, trigger, version, preset, onChange }) {
+  const opener = document.activeElement; // the empty state's own button when the header one is hidden
+  let cat;
+  let licences;
+  let augCat;
+  let versions;
+  try {
+    await env.ensureCatalog();   // the names of every run's model
+    /* the form offers only the models the project's mode trains (#986): a semantic project no instance one */
+    const mode = segModeOf(env.ctx.project);
+    cat = mode ? await api('GET', `/training/catalog?type=segmentation&segmentation_mode=${mode}`) : env.catalog;
+    licences = (await api('GET', '/training/licences')).licences || [];
+    augCat = await api('GET', `/training/augmentations?type=${encodeURIComponent(env.ctx.project.task)}&project_id=${env.projectId}`);
+    versions = ((await api('GET', `/projects/${env.projectId}/datasets`)).versions || []).filter((v) => !v.incomplete).sort((a, b) => b.version - a.version);
+  } catch (err) { toastError(err); return null; }
+  /** @type {NewRunState} */
+  const state = {
+    env, trigger, opener, version, preset, onChange, cat, versions, augCat, licences, limits: { ...DEFAULT_LIMITS, ...(cat.grid || {}) },
+    allModels: cat.models || [], kinds: [], kind: null, models: [], defaultArch: cat.default_arch || {}, st: null, shownModel: null,
+    touched: false, active: [], reads: {}, ranges: {}, errEls: {}, sizes: {}, reviewing: false, planBlocked: false, planTimer: null, planSeq: 0,
+    presetAny: null, presetModel: null, first: null,
+  };
+  chooseCatalogModels(state);
+  if (!versions.length || !state.first) { toast(t('tr.no_options'), 'error'); return null; }
+  initChoices(state);
+  return state;
+}
+
+/**
+ * Works out which models the form offers: the licence of each family, the kinds of task, the kind to start with, the
+ * family and the model proposed first.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function chooseCatalogModels(state) {
+  /* a family whose licence was not accepted (Ultralytics, AGPL-3.0) cannot be chosen until it is (#213) */
+  state.licenceOf = (f) => state.licences.find((l) => l.id === f) || null;
+  state.blocked = (f) => !!state.licenceOf(f) && !state.licenceOf(f).accepted;
+  /* the Tipo of an instance segmentation project (#986): the instance models first, the semantic ones after the
+     change; never one list with both. `models` is one array refilled at each change: the family list, the
+     model picker and the comparison read it */
+  state.kinds = (trainKinds(state.env.ctx.project) || []).filter((k) => state.allModels.some((m) => m.task_kind === k));
+  state.ofKind = (k) => (k ? state.allModels.filter((m) => m.task_kind === k) : state.allModels);
+  state.presetAny = state.preset ? state.allModels.find((m) => m.id === state.preset.model) : null;
+  state.kind = state.kinds.length > 1 ? (state.presetAny && state.kinds.includes(state.presetAny.task_kind) ? state.presetAny.task_kind : state.kinds[0]) : null;
+  if (state.kind && !state.ofKind(state.kind).some((m) => !state.blocked(m.family))) state.kind = state.kinds.find((k) => state.ofKind(k).some((m) => !state.blocked(m.family))) || state.kind;
+  state.models = [...state.ofKind(state.kind)];
+  state.firstFamily = (state.models.find((m) => !state.blocked(m.family)) || {}).family;
+  state.first = state.firstFamily ? defaultModel(state.models, state.firstFamily, state.defaultArch) : null;
+}
+
+/**
+ * Sets what the form starts with: the model (that of a repeated run, unless it left the catalogue or waits for its
+ * licence), the dataset version, the way to start, the mode and the families listed.
+ *
+ * @param {NewRunState} state The dialog's state, with its models chosen.
+ */
+function initChoices(state) {
+  const { preset, models, versions } = state;
+  state.presetModel = preset ? models.find((m) => m.id === preset.model && !state.blocked(m.family)) || null : null;
+  state.shown = state.presetModel || state.first;
+  state.touched = !!state.presetModel; // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
+  const repeated = state.presetModel ? preset : null;
+  state.st = {
+    dataset: (versions.find((v) => v.version === state.version) || versions[0]).version, fold: 'all', family: state.shown.family, model: state.shown.id,
+    start: repeated ? repeated.start || 'transfer' : 'transfer', mode: repeated && ['grid', 'random', 'replicas'].includes(repeated.mode) ? repeated.mode : 'single', metric: repeated ? repeated.metric || '' : '',
+    vals: {}, sel: {}, scale: {}, search: { trials: '10', seed: '0' }, replicas: presetReplicas(repeated), aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null,
+  };
+  state.versionOf = () => state.versions.find((v) => v.version === state.st.dataset);
+  state.modelNow = () => state.models.find((m) => m.id === state.st.model);
+  state.sel = (id, ...opts) => el('select', { id, class: 'tr-select' }, ...opts);
+  /* only the families with a model for this project type are listed (#601); one whose licence waits to be accepted
+     (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason */
+  state.familiesOf = () => [...new Set(['torchvision', 'timm', 'ultralytics', ...state.models.map((m) => m.family)])]
+    .filter((f) => state.models.some((m) => m.family === f));
+  state.FAMILIES = state.familiesOf();
+  state.familyReason = (f) => (state.blocked(f) ? t('tr.family_licence', { name: state.licenceOf(f).name }) : null);
+}

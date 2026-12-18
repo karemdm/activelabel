@@ -26,6 +26,7 @@ export function matchCategories(categories, query, exclude = []) {
 
 /** Turn {category: class} into {class: [categories]}. */
 export function byClass(mapping) {
+  /** @type {Record<string, string[]>} */
   const out = {};
   for (const [from, to] of Object.entries(mapping || {})) (out[to] = out[to] || []).push(from);
   return out;
@@ -40,110 +41,168 @@ export function findClash(map) {
 }
 
 /**
+ * What one mapping editor keeps.
+ *
+ * @typedef {object} MappingState
+ * @property {string[]} categories The model's categories.
+ * @property {string[]} projectClasses The project's classes.
+ * @property {Record<string, string>} initial The category to class mapping it starts with.
+ * @property {() => void} onChange Runs after every change.
+ * @property {string} idPrefix Names the lists of the rows.
+ * @property {{categories: string[], map: Record<string, string[]>, open: boolean}} st The categories shown, the categories of each class and whether the details are open.
+ * @property {HTMLElement} node The editor.
+ * @property {HTMLElement|null} rows The rows, one per class.
+ * @property {HTMLElement|null} line The summary line.
+ * @property {(c: string) => HTMLElement} [optionFn] Makes the option of a category.
+ * @property {(cls: string, k: number) => HTMLElement} [mapRowFn] Makes the row of a class.
+ */
+
+/**
  * The editor. `categories`: the model's categories; `projectClasses`: the project's; `initial`: {category: class};
  * `onChange()` runs after every change; `idPrefix` names its lists (`md-map` by default).
  * Returns {node, mapping(), clash(), reset(categories, initial)}.
  */
 export function mappingEditor({ categories, projectClasses, initial, onChange = () => {}, idPrefix = 'md-map' }) {
-  const fm = { categories, projectClasses, initial, onChange, idPrefix };
-  fm.optionFn = (c) => option(fm, c);
-  fm.mapRowFn = (cls, k) => mapRow(fm, cls, k);
-
-  mappingEditorStage1(fm);
+  /** @type {MappingState} */
+  const state = { categories, projectClasses, initial, onChange, idPrefix, st: { categories: categories || [], map: byClass(initial), open: false }, node: el('div', { class: 'md-map' }), rows: null, line: null };
+  state.optionFn = (c) => option(state, c);
+  state.mapRowFn = (cls, k) => mapRow(state, cls, k);
+  draw(state);
   return {
-    node: fm.node,
+    node: state.node,
     /** {category: class} of every chip. */
     mapping() {
       const out = {};
-      for (const [cls, froms] of Object.entries(fm.st.map)) for (const from of froms) out[from] = cls;
+      for (const [cls, froms] of Object.entries(state.st.map)) for (const from of froms) out[from] = cls;
       return out;
     },
-    clash: () => findClash(fm.st.map),
+    clash: () => findClash(state.st.map),
     /** Show other categories (another model), with their own starting mapping. */
     reset(newCategories, newInitial) {
-      fm.st.categories = newCategories || [];
-      fm.st.map = byClass(newInitial);
-      draw(fm);
+      state.st.categories = newCategories || [];
+      state.st.map = byClass(newInitial);
+      draw(state);
     },
   };
 }
 
-function mappingEditorStage1(fm) {
-  fm.st = { categories: fm.categories || [], map: byClass(fm.initial), open: false };
-  fm.node = el('div', { class: 'md-map' });
-  fm.rows = null;
-  fm.line = null;
-  draw(fm);
+/**
+ * How many project classes have at least one category.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function linked(state) {
+  return state.projectClasses.filter((cls) => (state.st.map[cls] || []).length).length;
 }
-
-function linked(fm) {
-  return fm.projectClasses.filter((cls) => (fm.st.map[cls] || []).length).length;
+/**
+ * The summary line: how many of the project's classes are linked.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function summary(state) {
+  return t('md.mapping_summary', { n: num(linked(state)), total: num(state.projectClasses.length) });
 }
-function summary(fm) {
-  return t('md.mapping_summary', { n: num(linked(fm)), total: num(fm.projectClasses.length) });
+/**
+ * The class that has a category, or null.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function owner(state, category) {
+  return Object.keys(state.st.map).find((cls) => state.st.map[cls].includes(category)) || null;
 }
-function owner(fm, category) {
-  return Object.keys(fm.st.map).find((cls) => fm.st.map[cls].includes(category)) || null;
-}
-function setCategories(fm, cls, list, focusId) {
-  fm.st.map[cls] = list;
-  drawRows(fm);
-  fm.onChange();
+/**
+ * Sets the categories of a class, draws its rows and gives the focus back to `focusId`.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function setCategories(state, cls, list, focusId) {
+  state.st.map[cls] = list;
+  drawRows(state);
+  state.onChange();
   const again = document.getElementById(focusId);
   if (again) again.focus();
 }
-function option(fm, c) {
-  const other = owner(fm, c);
+/**
+ * The option of a category in a list: disabled, with its class, when another class has it.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function option(state, c) {
+  const other = owner(state, c);
   return el('option', { value: c, disabled: !!other }, other ? t('md.mapping_used', { category: c, cls: other }) : c);
 }
-/* the list of a row with many categories: the matches of the search, the first free one chosen */
-function fillMatches(fm, adder, query, mine) {
-  const found = matchCategories(fm.st.categories, query, mine);
+/**
+ * the list of a row with many categories: the matches of the search, the first free one chosen
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function fillMatches(state, adder, query, mine) {
+  const found = matchCategories(state.st.categories, query, mine);
   const more = found.length - SHOWN;
   fill(adder, el('option', { value: '' }, t(found.length ? 'md.mapping_add' : 'md.mapping_no_match')),
-    ...found.slice(0, SHOWN).map(fm.optionFn),
+    ...found.slice(0, SHOWN).map(state.optionFn),
     more > 0 ? el('option', { value: '', disabled: true }, t('md.mapping_more', { n: num(more) })) : null);
-  const first = query.trim() ? found.slice(0, SHOWN).find((c) => !owner(fm, c)) : null;
+  const first = query.trim() ? found.slice(0, SHOWN).find((c) => !owner(state, c)) : null;
   adder.value = first || '';
 }
-function searchField(fm, adder, id, cls, mine, add) {
+/**
+ * The search field of a row with many categories: it filters the list, Enter adds the one chosen.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function searchField(state, adder, id, cls, mine, add) {
   return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
-    'aria-label': tn('md.mapping_search_label', fm.st.categories.length, { cls }), autocomplete: 'off',
-    oninput: (e) => fillMatches(fm, adder, e.target.value, mine),
+    'aria-label': tn('md.mapping_search_label', state.st.categories.length, { cls }), autocomplete: 'off',
+    oninput: (e) => fillMatches(state, adder, e.target.value, mine),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
 }
-function mapRow(fm, cls, k) {
-  const id = `${fm.idPrefix}-${k}`;
-  const mine = fm.st.map[cls] || [];
-  const many = fm.st.categories.length > MANY;
+/**
+ * The row of a class: its chips, the search, the list of categories and the buttons.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function mapRow(state, cls, k) {
+  const id = `${state.idPrefix}-${k}`;
+  const mine = state.st.map[cls] || [];
+  const many = state.st.categories.length > MANY;
   const adder = el('select', { id, class: 'tr-select md-map-add' });
-  if (many) fillMatches(fm, adder, '', mine);
-  else fill(adder, el('option', { value: '' }, t('md.mapping_add')), ...fm.st.categories.filter((c) => !mine.includes(c)).map(fm.optionFn));
+  if (many) fillMatches(state, adder, '', mine);
+  else fill(adder, el('option', { value: '' }, t('md.mapping_add')), ...state.st.categories.filter((c) => !mine.includes(c)).map(state.optionFn));
   const back = many ? `${id}-q` : id;   // where the focus goes back after a change
-  const add = () => { if (adder.value) setCategories(fm, cls, [...mine, adder.value], back); else (many ? document.getElementById(back) : adder).focus(); };
-  const search = many ? searchField(fm, adder, id, cls, mine, add) : null;
+  const add = () => { if (adder.value) setCategories(state, cls, [...mine, adder.value], back); else (many ? document.getElementById(back) : adder).focus(); };
+  const search = many ? searchField(state, adder, id, cls, mine, add) : null;
   const chips = mine.length
     ? el('ul', { class: 'chips md-map-chips', 'aria-label': t('md.mapping_of', { cls }) }, ...mine.map((c) => el('li', { class: 'chip' }, c,
-      el('button', { type: 'button', class: 'chip-x', 'aria-label': t('md.mapping_remove', { category: c, cls }), onclick: () => setCategories(fm, cls, mine.filter((x) => x !== c), id) }, icon('close', 12)))))
+      el('button', { type: 'button', class: 'chip-x', 'aria-label': t('md.mapping_remove', { category: c, cls }), onclick: () => setCategories(state, cls, mine.filter((x) => x !== c), id) }, icon('close', 12)))))
     : el('p', { class: 'muted md-map-none' }, t('md.mapping_unused'));
   const clear = mine.length
-    ? el('button', { type: 'button', class: 'btn small md-map-clear', 'aria-label': t('md.mapping_clear_label', { cls }), onclick: () => setCategories(fm, cls, [], id) }, t('md.mapping_clear'))
+    ? el('button', { type: 'button', class: 'btn small md-map-clear', 'aria-label': t('md.mapping_clear_label', { cls }), onclick: () => setCategories(state, cls, [], id) }, t('md.mapping_clear'))
     : null;
   const addBtn = el('button', { type: 'button', class: 'btn small md-map-addbtn', 'aria-label': t('md.mapping_add_label', { cls }),
     onclick: add }, t('md.mapping_add_button'));
   return el('div', { class: 'md-map-row' }, el('label', { for: back }, cls),
     el('div', { class: 'md-map-cell' }, el('div', { class: 'md-map-chipline' }, chips, clear), search, el('div', { class: 'md-map-tools' }, adder, addBtn)));
 }
-function drawRows(fm) {
-  fill(fm.rows, ...fm.projectClasses.map(fm.mapRowFn));
-  fm.line.textContent = summary(fm);
+/**
+ * Draws the rows of every project class and the summary line.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function drawRows(state) {
+  fill(state.rows, ...state.projectClasses.map(state.mapRowFn));
+  state.line.textContent = summary(state);
 }
-function draw(fm) {
-  fm.line = el('span', null, summary(fm));
-  fm.rows = el('div', { class: 'md-map-rows' });
-  drawRows(fm);
-  const box = el('details', { class: 'md-map', open: fm.st.open || !linked(fm) },
-    el('summary', null, fm.line, el('span', { class: 'md-map-review' }, t('md.mapping_review'))), fm.rows);
-  box.addEventListener('toggle', () => { fm.st.open = box.open; });
-  fill(fm.node, el('p', { class: 'hint' }, t('md.mapping_help')), box);
+/**
+ * Draws the editor: the help and the details with the rows.
+ *
+ * @param {MappingState} state The editor's state.
+ */
+function draw(state) {
+  state.line = el('span', null, summary(state));
+  state.rows = el('div', { class: 'md-map-rows' });
+  drawRows(state);
+  const box = el('details', { class: 'md-map', open: state.st.open || !linked(state) },
+    el('summary', null, state.line, el('span', { class: 'md-map-review' }, t('md.mapping_review'))), state.rows);
+  box.addEventListener('toggle', () => { state.st.open = box.open; });
+  fill(state.node, el('p', { class: 'hint' }, t('md.mapping_help')), box);
 }

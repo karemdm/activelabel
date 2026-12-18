@@ -152,6 +152,36 @@ export async function cancelCheck(projectId, m) {
   try { await api('POST', `/projects/${projectId}/models/${m.number}/check/cancel`); } catch (err) { toastError(err); }
 }
 
+/**
+ * The controls of the input an own model reads: size, mean, deviation and how the image is resized.
+ *
+ * @param {{size?: number, mean?: number[], std?: number[], resize?: string}} input The input settings saved, if any.
+ * @returns {{size: HTMLInputElement, mean: HTMLInputElement, std: HTMLInputElement, resize: HTMLSelectElement}} The controls.
+ */
+function inputControls(input) {
+  const size = el('input', { type: 'number', id: 'md-own-size', min: '16', max: '4096', step: '1', value: input.size || '' });
+  const mean = el('input', { type: 'text', id: 'md-own-mean', value: (input.mean || []).join(', ') });
+  const std = el('input', { type: 'text', id: 'md-own-std', value: (input.std || []).join(', ') });
+  const resize = el('select', { id: 'md-own-resize', class: 'tr-select' },
+    ...RESIZES.map((r) => el('option', { value: r, selected: r === (input.resize || 'stretch') }, tr(`md.own_resize_${r}`, r))));
+  return { size, mean, std, resize };
+}
+
+/**
+ * The fieldset that holds the input controls, with the hint of the model's format.
+ *
+ * @param {string} format The format of the model.
+ * @param {ReturnType<typeof inputControls>} controls The controls.
+ * @returns {HTMLElement} The fieldset.
+ */
+function inputFieldset(format, { size, mean, std, resize }) {
+  return el('fieldset', { class: 'field md-own-input' }, el('legend', null, t('md.own_input')),
+    el('p', { class: 'hint' }, t(`md.own_input_hint_${format}`)),
+    el('div', { class: 'md-own-grid' },
+      field('md-own-size', t('md.own_size'), size), field('md-own-resize', t('md.own_resize'), resize),
+      field('md-own-mean', t('md.own_mean'), mean), field('md-own-std', t('md.own_std'), std)));
+}
+
 /** The settings dialog of an own model. `catalog`: the training catalogue entries of the project's type. */
 export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses, archName, trigger, onSaved }) {
   const s = m.settings || {};
@@ -167,11 +197,7 @@ export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses
   const outputs = (m.detected || {}).outputs;
   const cats = el('textarea', { id: 'md-own-cats', rows: '5', spellcheck: 'false' }, (s.categories || []).join('\n'));
   const input = s.input || {};
-  const size = el('input', { type: 'number', id: 'md-own-size', min: '16', max: '4096', step: '1', value: input.size || '' });
-  const mean = el('input', { type: 'text', id: 'md-own-mean', value: (input.mean || []).join(', ') });
-  const std = el('input', { type: 'text', id: 'md-own-std', value: (input.std || []).join(', ') });
-  const resize = el('select', { id: 'md-own-resize', class: 'tr-select' },
-    ...RESIZES.map((r) => el('option', { value: r, selected: r === (input.resize || 'stretch') }, tr(`md.own_resize_${r}`, r))));
+  const { size, mean, std, resize } = inputControls(input);
   const points = el('input', { type: 'number', id: 'md-own-points', min: '1', max: '200', step: '1', value: s.num_keypoints || '' });
   const licence = el('input', { type: 'text', id: 'md-own-set-licence', maxlength: '500', value: m.licence || '' });
   const origin = el('input', { type: 'text', id: 'md-own-set-origin', maxlength: '500', value: m.origin || '' });
@@ -188,11 +214,7 @@ export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses
   const archBox = field('md-own-arch', t('md.own_arch'), arch, t('md.own_arch_hint'));
   const pointsBox = field('md-own-points', t('md.own_points'), points, null, true);
   const usesInput = m.format !== 'ultralytics';
-  const inputBox = el('fieldset', { class: 'field md-own-input' }, el('legend', null, t('md.own_input')),
-    el('p', { class: 'hint' }, t(`md.own_input_hint_${m.format}`)),
-    el('div', { class: 'md-own-grid' },
-      field('md-own-size', t('md.own_size'), size), field('md-own-resize', t('md.own_resize'), resize),
-      field('md-own-mean', t('md.own_mean'), mean), field('md-own-std', t('md.own_std'), std)));
+  const inputBox = inputFieldset(m.format, { size, mean, std, resize });
   const showKind = () => {
     archBox.hidden = m.format !== 'checkpoint';
     pointsBox.hidden = st.kind !== 'keypoints';

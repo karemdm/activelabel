@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
+const JS = '../../../../src/activelabel/web/static/js/';
+
+
+const { createTrainingState } = await import(JS + 'cv/training/training_state.js');
+
+const page = () => ({ ctx: { project: { task: 'detection' }, weightless: new Set() }, projectId: 5, renderStepper: () => {} });
+
+test('createTrainingState: the panel starts empty, sorted by the newest run', () => {
+  const state = createTrainingState(page(), () => {});
+  assert.equal(state.node.id, 'panel-training');
+  assert.deepEqual(state.runs, []);
+  assert.deepEqual(state.runSort, { key: 'number', dir: 'descending' });
+  assert.equal(state.chosen.size, 0);
+});
+
+test('createTrainingState: typing in the filter redraws with the text', () => {
+  let drawn = 0;
+  const state = createTrainingState(page(), () => { drawn += 1; });
+  state.searchInput.value = 'abc';
+  state.searchInput.dispatchEvent(new window.Event('input'));
+  assert.equal(state.runFilter.text, 'abc');
+  assert.equal(drawn, 1);
+});
+
+test('createTrainingState: a run is resumable only when it failed or was cancelled with a checkpoint', () => {
+  const state = createTrainingState(page(), () => {});
+  assert.equal(state.resumable({ status: 'failed', checkpoint_epoch: 3, mode: 'single' }), true);
+  assert.equal(state.resumable({ status: 'done', checkpoint_epoch: 3, mode: 'single' }), false);
+  assert.equal(state.resumable({ status: 'failed', checkpoint_epoch: 3, mode: 'grid' }), false);
+});
+
+test('createTrainingState: the model of a run comes from the catalogue, and the alerts only from a finished run', () => {
+  const state = createTrainingState(page(), () => {});
+  state.catalog = { models: [{ id: 'frcnn', label: 'FRCNN', family: 'torchvision', default_metric: 'map' }] };
+  assert.equal(state.runMetric({ model: 'frcnn' }), 'map');
+  assert.equal(state.runMetric({ model: 'frcnn', metric: 'f1' }), 'f1');
+  assert.deepEqual(state.alertsOf({ status: 'running', alerts: [{ code: 'x' }] }), []);
+  assert.equal(state.alertsOf({ status: 'done', alerts: [{ code: 'x' }] }).length, 1);
+});

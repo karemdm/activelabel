@@ -106,6 +106,29 @@ export function spreadLabels(ys, gap) {
 }
 
 /**
+ * @typedef {object} ChartState What one chart keeps while it is drawn.
+ * @property {string} title The title.
+ * @property {{name: string, points: number[][], cls?: string, end?: string}[]} series The series.
+ * @property {number|null} best The epoch marked as the best one.
+ * @property {(v: number) => string} label Writes a value.
+ * @property {boolean} endLabels Whether each line is named at its end.
+ * @property {NonNullable<ReturnType<typeof chartScale>>} sc The scale.
+ * @property {{l: number, r: number, t: number, b: number}} m The margins of the plot.
+ * @property {number|null} at The epoch shown now, null when none.
+ * @property {Element[]} [kids] The SVG children while the plot is built.
+ * @property {{s: {name: string, cls?: string, end?: string}, i: number, x: number, y: number}[]} [ends] The end of each line.
+ * @property {SVGElement} [cross] The vertical crosshair.
+ * @property {SVGElement} [marks] The marks at the epoch shown.
+ * @property {number[][]} [high] The points above the cut.
+ * @property {string} [above] The note about the values left above the top.
+ * @property {string} [last] The last value of each series, for the label of the chart.
+ * @property {SVGElement} [chart] The SVG.
+ * @property {HTMLElement} [tip] The tooltip.
+ * @property {HTMLElement} [live] The live region read by screen readers.
+ * @property {number[]} [epochs] The epochs that have a value.
+ */
+
+/**
  * Draws the chart.
  *
  * @param {object} o
@@ -118,95 +141,120 @@ export function spreadLabels(ys, gap) {
  * @returns {HTMLElement|null} The figure, or null without values.
  */
 export function lineChart({ title, series, best = null, label = threeDecimals, endLabels = false }) {
-  const fm = { title, series, best, label, endLabels };
-  fm.sc = chartScale(fm.series);
-  if (!fm.sc) return null;
-  lineChartStage1(fm);
+  const sc = chartScale(series);
+  if (!sc) return null;
+  /** @type {ChartState} */
+  const state = { title, series, best, label, endLabels, sc, m: { l: 46, r: endLabels ? 64 : 14, t: 12, b: 28 }, at: null };
+  buildPlot(state);
+  bindPointer(state);
   return el('figure', { class: 'tr-chart' },
-    el('figcaption', null, el('strong', null, fm.title)),
-    el('div', { class: 'tr-plot' }, fm.chart, fm.tip),
-    fm.live,
+    el('figcaption', null, el('strong', null, state.title)),
+    el('div', { class: 'tr-plot' }, state.chart, state.tip),
+    state.live,
     el('ul', { class: 'tr-legend' },
-      ...fm.series.map((s, i) => (finite(s.points).length ? el('li', null, el('span', { class: `tr-swatch ${cls(s, i)}`, 'aria-hidden': 'true' }), s.name) : null)),
-      fm.best != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: fm.best })) : null,
-      fm.above ? el('li', { class: 'tr-cut-note' }, fm.above) : null));
+      ...state.series.map((s, i) => (finite(s.points).length ? el('li', null, el('span', { class: `tr-swatch ${cls(s, i)}`, 'aria-hidden': 'true' }), s.name) : null)),
+      state.best != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: state.best })) : null,
+      state.above ? el('li', { class: 'tr-cut-note' }, state.above) : null));
 }
 
-function lineChartStage1(fm) {
-  fm.m = { l: 46, r: fm.endLabels ? 64 : 14, t: 12, b: 28 };
-  fm.kids = [];
-  for (const v of fm.sc.yTicks) {
-    fm.kids.push(svg('line', { class: 'tr-grid', x1: fm.m.l, x2: W - fm.m.r, y1: Y(fm, v), y2: Y(fm, v) }));
-    fm.kids.push(svg('text', { class: 'tr-axis', x: fm.m.l - 6, y: Y(fm, v) + 4, 'text-anchor': 'end' }, fm.label(v)));
+/** Builds the SVG with its grid, lines, points and end labels, the tooltip and the live region.
+ *
+ * @param {ChartState} state The chart's state.
+ */
+function buildPlot(state) {
+  state.kids = [];
+  for (const v of state.sc.yTicks) {
+    state.kids.push(svg('line', { class: 'tr-grid', x1: state.m.l, x2: W - state.m.r, y1: Y(state, v), y2: Y(state, v) }));
+    state.kids.push(svg('text', { class: 'tr-axis', x: state.m.l - 6, y: Y(state, v) + 4, 'text-anchor': 'end' }, state.label(v)));
   }
-  for (const x of fm.sc.xTicks) fm.kids.push(svg('text', { class: 'tr-axis', x: X(fm, x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
-  if (fm.best != null && fm.best >= fm.sc.x0 && fm.best <= fm.sc.x1) fm.kids.push(svg('line', { class: 'tr-best', x1: X(fm, fm.best), x2: X(fm, fm.best), y1: fm.m.t, y2: H - fm.m.b }));
-  fm.ends = [];
-  fm.series.forEach((s, i) => {
+  for (const x of state.sc.xTicks) state.kids.push(svg('text', { class: 'tr-axis', x: X(state, x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
+  if (state.best != null && state.best >= state.sc.x0 && state.best <= state.sc.x1) state.kids.push(svg('line', { class: 'tr-best', x1: X(state, state.best), x2: X(state, state.best), y1: state.m.t, y2: H - state.m.b }));
+  state.ends = [];
+  state.series.forEach((s, i) => {
     const pts = finite(s.points);
     if (!pts.length) return;
-    fm.kids.push(svg('polyline', { class: `tr-line ${cls(s, i)}`, fill: 'none', points: pts.map(([x, y]) => `${X(fm, x).toFixed(1)},${Y(fm, y).toFixed(1)}`).join(' ') }));
-    if (pts.length <= 40) pts.forEach(([x, y]) => fm.kids.push(svg('circle', { class: `tr-pt ${cls(s, i)}${y > fm.sc.cut ? ' cut' : ''}`, cx: X(fm, x), cy: Y(fm, y), r: x === fm.best ? 4.5 : 2.8 })));
+    state.kids.push(svg('polyline', { class: `tr-line ${cls(s, i)}`, fill: 'none', points: pts.map(([x, y]) => `${X(state, x).toFixed(1)},${Y(state, y).toFixed(1)}`).join(' ') }));
+    if (pts.length <= 40) pts.forEach(([x, y]) => state.kids.push(svg('circle', { class: `tr-pt ${cls(s, i)}${y > state.sc.cut ? ' cut' : ''}`, cx: X(state, x), cy: Y(state, y), r: x === state.best ? 4.5 : 2.8 })));
     const [lx, ly] = pts[pts.length - 1];
-    fm.ends.push({ s, i, x: X(fm, lx), y: Y(fm, ly) });
+    state.ends.push({ s, i, x: X(state, lx), y: Y(state, ly) });
   });
-  if (fm.endLabels) {
-    const ys = spreadLabels(fm.ends.map((e) => e.y + 4), 13);
+  if (state.endLabels) {
+    const ys = spreadLabels(state.ends.map((e) => e.y + 4), 13);
     const short = (name) => (name.length > 9 ? `${name.slice(0, 8)}…` : name);
-    fm.ends.forEach((e, k) => fm.kids.push(svg('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - fm.m.r + 8, y: ys[k] }, svg('title', null, e.s.name), e.s.end || short(e.s.name))));
+    state.ends.forEach((e, k) => state.kids.push(svg('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - state.m.r + 8, y: ys[k] }, svg('title', null, e.s.name), e.s.end || short(e.s.name))));
   }
-  fm.cross = svg('line', { class: 'tr-cross', y1: fm.m.t, y2: H - fm.m.b, visibility: 'hidden' });
-  fm.marks = svg('g', { class: 'tr-marks' });
-  fm.kids.push(fm.cross, fm.marks);
-  fm.high = fm.series.flatMap((s) => finite(s.points).filter(([, y]) => y > fm.sc.cut));
-  fm.above = fm.high.length ? t('tr.chart_cut', { epochs: [...new Set(fm.high.map(([x]) => x))].join(', '), max: fm.label(Math.max(...fm.high.map(([, y]) => y))) }) : '';
-  fm.last = fm.series.map((s) => { const p = finite(s.points).pop(); return p ? `${s.name} ${fm.label(p[1])}` : ''; }).filter(Boolean).join(', ');
-  fm.chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', tabindex: '0', 'aria-label': `${fm.title}: ${fm.last}. ${t('chart.keys')}` }, ...fm.kids);
-  fm.tip = el('div', { class: 'tr-tip', hidden: true });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.epochs = epochsOf(fm.series);
-  fm.at = null;
-  fm.chart.addEventListener('pointermove', (ev) => {
-    const box = fm.chart.getBoundingClientRect();
+  state.cross = svg('line', { class: 'tr-cross', y1: state.m.t, y2: H - state.m.b, visibility: 'hidden' });
+  state.marks = svg('g', { class: 'tr-marks' });
+  state.kids.push(state.cross, state.marks);
+  state.high = state.series.flatMap((s) => finite(s.points).filter(([, y]) => y > state.sc.cut));
+  state.above = state.high.length ? t('tr.chart_cut', { epochs: [...new Set(state.high.map(([x]) => x))].join(', '), max: state.label(Math.max(...state.high.map(([, y]) => y))) }) : '';
+  state.last = state.series.map((s) => { const p = finite(s.points).pop(); return p ? `${s.name} ${state.label(p[1])}` : ''; }).filter(Boolean).join(', ');
+  state.chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', tabindex: '0', 'aria-label': `${state.title}: ${state.last}. ${t('chart.keys')}` }, ...state.kids);
+  state.tip = el('div', { class: 'tr-tip', hidden: true });
+  state.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  state.epochs = epochsOf(state.series);
+}
+
+/** Binds the pointer and the arrow keys to the crosshair and the tooltip.
+ *
+ * @param {ChartState} state The chart's state.
+ */
+function bindPointer(state) {
+  state.chart.addEventListener('pointermove', (ev) => {
+    const box = state.chart.getBoundingClientRect();
     if (!box.width) return;
     const vx = ((ev.clientX - box.left) / box.width) * W;
-    show(fm, nearestEpoch(fm.epochs, fm.sc.x0 + ((vx - fm.m.l) / (W - fm.m.l - fm.m.r)) * (fm.sc.x1 - fm.sc.x0)));
+    show(state, nearestEpoch(state.epochs, state.sc.x0 + ((vx - state.m.l) / (W - state.m.l - state.m.r)) * (state.sc.x1 - state.sc.x0)));
   });
-  fm.chart.addEventListener('pointerleave', () => { if (document.activeElement !== fm.chart) show(fm, null); });
-  fm.chart.addEventListener('blur', () => show(fm, null));
-  fm.chart.addEventListener('keydown', (ev) => {
-    const i = fm.at == null ? -1 : fm.epochs.indexOf(fm.at);
-    const next = { ArrowRight: Math.min(fm.epochs.length - 1, i + 1), ArrowLeft: Math.max(0, i < 0 ? fm.epochs.length - 1 : i - 1), Home: 0, End: fm.epochs.length - 1 }[ev.key];
-    if (ev.key === 'Escape') { show(fm, null); return; }
+  state.chart.addEventListener('pointerleave', () => { if (document.activeElement !== state.chart) show(state, null); });
+  state.chart.addEventListener('blur', () => show(state, null));
+  state.chart.addEventListener('keydown', (ev) => {
+    const i = state.at == null ? -1 : state.epochs.indexOf(state.at);
+    const next = { ArrowRight: Math.min(state.epochs.length - 1, i + 1), ArrowLeft: Math.max(0, i < 0 ? state.epochs.length - 1 : i - 1), Home: 0, End: state.epochs.length - 1 }[ev.key];
+    if (ev.key === 'Escape') { show(state, null); return; }
     if (next == null) return;
     ev.preventDefault();
-    show(fm, fm.epochs[next]);
+    show(state, state.epochs[next]);
   });
 }
 
 function cls(s, i) {
   return s.cls || `s${i + 1}`;
 }
-function X(fm, x) {
-  return fm.m.l + ((x - fm.sc.x0) / (fm.sc.x1 - fm.sc.x0)) * (W - fm.m.l - fm.m.r);
+/**
+ * @param {ChartState} state The chart.
+ * @param {number} x An epoch.
+ * @returns {number} Its horizontal position.
+ */
+function X(state, x) {
+  return state.m.l + ((x - state.sc.x0) / (state.sc.x1 - state.sc.x0)) * (W - state.m.l - state.m.r);
 }
-function Y(fm, y) {
-  return H - fm.m.b - ((Math.min(y, fm.sc.y1) - fm.sc.y0) / (fm.sc.y1 - fm.sc.y0)) * (H - fm.m.t - fm.m.b);
+/**
+ * @param {ChartState} state The chart.
+ * @param {number} y A value.
+ * @returns {number} Its vertical position.
+ */
+function Y(state, y) {
+  return H - state.m.b - ((Math.min(y, state.sc.y1) - state.sc.y0) / (state.sc.y1 - state.sc.y0)) * (H - state.m.t - state.m.b);
 }
-function show(fm, epoch) {
-  fm.at = epoch;
-  if (epoch == null) { fm.cross.setAttribute('visibility', 'hidden'); fill(fm.marks); fm.tip.hidden = true; return; }
-  const x = X(fm, epoch);
-  fm.cross.setAttribute('x1', x);
-  fm.cross.setAttribute('x2', x);
-  fm.cross.setAttribute('visibility', 'visible');
-  const vals = valuesAt(fm.series, epoch).filter((v) => v.value != null);
-  fill(fm.marks, ...vals.map((v) => svg('circle', { class: `tr-mark ${cls(fm.series[v.index], v.index)}`, cx: x, cy: Y(fm, v.value), r: 4.5 })));
-  fill(fm.tip, el('strong', null, t('tr.epoch_n', { n: epoch })),
-    ...vals.map((v) => el('span', { class: 'tr-tip-row' }, el('span', { class: `tr-swatch ${cls(fm.series[v.index], v.index)}`, 'aria-hidden': 'true' }), `${v.name} `, el('b', null, fm.label(v.value)))));
-  fm.tip.hidden = false;
+/**
+ * @param {ChartState} state The chart.
+ * @param {number|null} epoch The epoch to show, null to hide.
+ */
+function show(state, epoch) {
+  state.at = epoch;
+  if (epoch == null) { state.cross.setAttribute('visibility', 'hidden'); fill(state.marks); state.tip.hidden = true; return; }
+  const x = X(state, epoch);
+  state.cross.setAttribute('x1', String(x));
+  state.cross.setAttribute('x2', String(x));
+  state.cross.setAttribute('visibility', 'visible');
+  const vals = valuesAt(state.series, epoch).filter((v) => v.value != null);
+  fill(state.marks, ...vals.map((v) => svg('circle', { class: `tr-mark ${cls(state.series[v.index], v.index)}`, cx: x, cy: Y(state, v.value), r: 4.5 })));
+  fill(state.tip, el('strong', null, t('tr.epoch_n', { n: epoch })),
+    ...vals.map((v) => el('span', { class: 'tr-tip-row' }, el('span', { class: `tr-swatch ${cls(state.series[v.index], v.index)}`, 'aria-hidden': 'true' }), `${v.name} `, el('b', null, state.label(v.value)))));
+  state.tip.hidden = false;
   const left = (x / W) * 100;
-  fm.tip.style.left = `${left}%`;
-  fm.tip.classList.toggle('flip', left > 55);
-  fm.live.textContent = [t('tr.epoch_n', { n: epoch }), ...vals.map((v) => `${v.name} ${fm.label(v.value)}`)].join(', ');
+  state.tip.style.left = `${left}%`;
+  state.tip.classList.toggle('flip', left > 55);
+  state.live.textContent = [t('tr.epoch_n', { n: epoch }), ...vals.map((v) => `${v.name} ${state.label(v.value)}`)].join(', ');
 }

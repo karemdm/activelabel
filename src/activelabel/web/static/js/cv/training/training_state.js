@@ -1,0 +1,142 @@
+// @ts-check
+/* Step 5, Training: the state the panel keeps (`TrainingState`, one object that each function of the panel receives)
+ * and the small functions it holds: how a run's model, metric, duration, failure, warnings and alerts are said. */
+import { curveSlots } from './run_curves.js';
+import { modelName } from '../models/model_picker.js';
+import { metricName } from '../common/names.js';
+import { errorParams, jobFailure } from '../../shell/api.js';
+import { el, icon } from '../../shell/dom.js';
+import { I18N, tn, tr, t } from '../../shell/i18n.js';
+
+/**
+ * What the training panel needs from the project page.
+ *
+ * @typedef {object} TrainingPage
+ * @property {{project: {task: string}, weightless: Set<number>, runs: object[], runCount: number, runActive: number, panels: {models: {count: () => void}}}} ctx
+ *   The project page's shared state.
+ * @property {number|string} projectId The project.
+ * @property {() => void} renderStepper Draws the steps again (their counts changed).
+ */
+
+/**
+ * What one training panel keeps.
+ *
+ * @typedef {object} TrainingState
+ * @property {TrainingPage} page What the project page gives the step.
+ * @property {TrainingPage['ctx']} ctx The project page's shared state.
+ * @property {number|string} projectId The project.
+ * @property {() => void} renderStepper Draws the steps again.
+ * @property {HTMLElement} node The panel's section.
+ * @property {{node: HTMLElement, mounted: boolean, mount?: () => unknown, show?: () => unknown, startWith?: (version: number) => unknown, refresh?: () => void, count?: () => Promise<void>}} panel
+ *   What the page gets back.
+ * @property {HTMLElement} [tableBox] Holds the runs table.
+ * @property {HTMLElement} [statsBox] Holds the summary figures.
+ * @property {HTMLElement} [cmpBarBox] Holds the comparison bar.
+ * @property {HTMLElement} [cmpBox] Holds the comparison.
+ * @property {HTMLElement} [announcer] The live region that announces status changes.
+ * @property {object[]} [runs] The runs as last read.
+ * @property {{models: object[]}|null} [catalog] The training catalog, null until read.
+ * @property {boolean} [quiet] Set by `load(true)`: the read does not toast its error.
+ * @property {boolean} [loaded] Whether the runs were read once.
+ * @property {Map<number, string>} [lastText] Run number to the last announced status text.
+ * @property {(id: string) => object|undefined} [modelOf] The catalog entry of a model.
+ * @property {(r: object) => HTMLElement|null} [configError] The note of a run whose configuration is damaged.
+ * @property {(r: object) => string} [runError] A run's failure in the interface language.
+ * @property {(w: {code?: string, message: string, params?: object}) => string} [warningText] A warning in the interface language.
+ * @property {(a: {code: string, params?: object}) => string} [alertText] A quality alert in the interface language.
+ * @property {(r: object) => object[]} [alertsOf] The alerts of a finished run.
+ * @property {(r: object) => boolean} [resumable] Whether a failed or cancelled run can go on from its checkpoint.
+ * @property {{key: string, dir: 'ascending'|'descending'}} [runSort] How the table is sorted.
+ * @property {{text: string, tags: Set<string>}} [runFilter] The text and tags the table is filtered by.
+ * @property {HTMLInputElement} [searchInput] The filter field.
+ * @property {HTMLElement} [tagBox] Holds the tag filter.
+ * @property {HTMLAnchorElement} [csvLink] The link that downloads the runs as CSV.
+ * @property {HTMLElement} [toolbar] The filter bar.
+ * @property {string} [tagSig] The tags drawn last.
+ * @property {string} [tableSig] What the table showed last.
+ * @property {string} [statsSig] What the summary showed last.
+ * @property {string} [cmpSig] What the comparison showed last.
+ * @property {(r: object) => number|null} [durationMs] How long a run trained, in ms.
+ * @property {(r: object) => string} [modelText] The model of a run, in words.
+ * @property {(r: object) => string} [runMetric] The metric a run was selected by.
+ * @property {(list?: object[]) => Set<string>} [metricsOf] The metrics of the runs.
+ * @property {() => Map<number, string>} [slotsNow] The colour slots of the chosen runs.
+ * @property {Set<number>} [chosen] Run numbers chosen for the comparison.
+ * @property {Map<number, {sig: string, data: object}>} [details] Run number to the results read for the comparison.
+ * @property {Map<number, number>} [staleOf] Dataset version to its count of changed images.
+ * @property {(r: object) => boolean} [comparableRun] Whether a run can be compared.
+ * @property {{start: (ms?: number) => Promise<unknown>}} [poller] Reads the runs while one is active.
+ * @property {(isQuiet?: boolean) => Promise<unknown>} [load] Reads the runs (and keeps reading while one is active).
+ * @property {object} [newRunEnv] What the new-run dialog needs.
+ * @property {(trigger: HTMLElement, version?: number|null, preset?: object|null) => Promise<void>} [openNew] Opens the new-run dialog.
+ * @property {(number: number, section?: string) => unknown} [openDetail] Opens a run's details.
+ * @property {HTMLButtonElement} [newBtn] The "New run" button.
+ */
+
+
+/**
+ * Makes the state of a training panel: its nodes, what it knows of the runs and the small functions that say a run.
+ *
+ * @param {TrainingPage} page What the project page gives the step.
+ * @param {() => void} redraw Draws the panel again (the filter text changed).
+ * @returns {TrainingState} The state; `poller`, `load`, `newRunEnv`, `openNew` and `openDetail` are set by the panel.
+ */
+export function createTrainingState(page, redraw) {
+  const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
+  /** @type {TrainingState} */
+  const state = { page, ctx: page.ctx, projectId: page.projectId, renderStepper: page.renderStepper, node, panel: { node, mounted: false } };
+  state.tableBox = el('div', { class: 'rt-box' });
+  state.statsBox = el('div', { class: 'rt-stats', hidden: true });
+  state.cmpBarBox = el('div', { class: 'cmp-bar-box' });
+  state.cmpBox = el('div', { class: 'cmp-box' });
+  state.announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  state.runs = [];
+  state.catalog = null;
+  state.quiet = false; // set by `load(true)`: the read does not toast its error
+  state.loaded = false;
+  state.lastText = new Map(); // run number -> last announced status text
+  state.modelOf = (id) => ((state.catalog && state.catalog.models) || []).find((m) => m.id === id);
+  /* a run whose configuration file is damaged comes without model, dataset or start, with `config_error` instead */
+  state.configError = (r) => (r.config_error ? el('p', { class: 'tr-fail', title: r.config_error }, icon('error', 16), el('span', null, t('tr.config_error'))) : null); // the technical detail (a file path) stays in the tooltip
+  /* a run's failure and warnings in the interface language, by their codes; the server's own words for a run made
+     before the codes (#560) */
+  state.runError = (r) => jobFailure(r);
+  state.warningText = (w) => {
+    if (!w.code) return w.message;
+    if (`tr.warn.${w.code}_other` in I18N) return tn(`tr.warn.${w.code}`, (w.params || {}).n, errorParams(w.params));
+    return tr(`tr.warn.${w.code}`, w.message, errorParams(w.params));
+  };
+  /* quality alerts of a finished run (#148): never block saving; the text comes from tr.alert.<code> */
+  state.alertText = (a) => tr(`tr.alert.${a.code}`, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
+  state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
+  /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
+  state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !['grid', 'random', 'replicas'].includes(r.mode) && r.fold !== 'all';
+  // ---------------------------------------------------------------- the runs as a table (#866)
+  /** @type {{key: string, dir: 'ascending'|'descending'}} */
+  state.runSort = { key: 'number', dir: 'descending' };
+  state.runFilter = { text: '', tags: new Set() };
+  state.searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
+  state.searchInput.addEventListener('input', () => { state.runFilter.text = state.searchInput.value; redraw(); });
+  state.tagBox = el('div', { class: 'rt-tag-filter', role: 'group', 'aria-label': t('rt.tags') });
+  state.csvLink = el('a', { class: 'btn small', id: 'tr-runs-csv', download: '' }, icon('download', 16), t('rt.csv'));
+  state.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, state.searchInput, state.tagBox, el('span', { class: 'rt-gap' }), state.csvLink);
+  state.tagSig = '';
+  state.tableSig = '';
+  state.durationMs = (r) => (r.started && r.phase !== 'environment' ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
+  state.modelText = (r) => {
+    if (r.models && r.models.length > 1) return tn('tr.models_count', r.models.length);
+    const m = state.modelOf(r.model);
+    return m ? modelName(m) : r.model || '';
+  };
+  /* the metric a run was selected by: the one it was set up with, else the default of its model */
+  state.runMetric = (r) => r.metric || (state.modelOf(r.model) || {}).default_metric || '';
+  state.metricsOf = (list = state.runs) => new Set(list.map(state.runMetric).filter(Boolean));
+  state.slotsNow = () => curveSlots(state.chosen, (n) => state.runs.some((r) => r.number === n && state.comparableRun(r)));
+  state.statsSig = '';
+  // ---------------------------------------------------------------- comparing the chosen runs (#214)
+  state.chosen = new Set(); // run numbers chosen for the comparison
+  state.details = new Map(); // run number -> {sig, data}: the results read for the comparison
+  state.comparableRun = (r) => r.status === 'done' && !r.config_error;
+  state.cmpSig = '';
+  return state;
+}

@@ -103,59 +103,78 @@ export function confusionTable(confusion, kind = 'detection') {
     confusionGrid(names, matrix, names.map((_, i) => i)));
 }
 
+/**
+ * What the store of evaluations keeps.
+ *
+ * @typedef {object} EvaluationCache
+ * @property {number|string} projectId The project.
+ * @property {() => void} onChange Redraws.
+ * @property {Map<number, {status?: string, active?: number|null, result?: object, error?: string}>} states The evaluation of each model number.
+ * @property {Set<number>} tta The models whose next evaluation uses test-time augmentation.
+ * @property {number|null} activeModel The model being evaluated now.
+ * @property {((n: number) => Promise<void>)|null} loadOneFn Reads the evaluation of one model (set once the store exists).
+ */
+
 /** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
 export function evaluationStore(projectId, onChange) {
-  const fm = { projectId, onChange };
-  fm.loadOneFn = (n) => loadOne(fm, n);
-
-  evaluationStoreStage1(fm);
+  /** @type {EvaluationCache} */
+  const cache = { projectId, onChange, states: new Map(), tta: new Set(), activeModel: null, loadOneFn: null };
+  cache.loadOneFn = (n) => loadOne(cache, n);
   return {
-    get: (n) => fm.states.get(n) || {},
+    get: (n) => cache.states.get(n) || {},
     /** The model being evaluated now (any), or null. */
-    active: () => fm.activeModel,
+    active: () => cache.activeModel,
     /** What the cards show, to know when to draw them again. */
-    signature: () => JSON.stringify([...fm.states]) + String(fm.activeModel),
+    signature: () => JSON.stringify([...cache.states]) + String(cache.activeModel),
     /** Whether an evaluation is queued or running (the page keeps polling). */
-    busy: () => [...fm.states.values()].some(running),
+    busy: () => [...cache.states.values()].some(running),
     /** Reads the states of models not read yet and of the running ones. */
     async sync(numbers) {
-      for (const n of [...fm.states.keys()]) if (!numbers.includes(n)) fm.states.delete(n);
-      await Promise.all(numbers.filter((n) => !fm.states.has(n) || running(fm.states.get(n))).map(fm.loadOneFn));
+      for (const n of [...cache.states.keys()]) if (!numbers.includes(n)) cache.states.delete(n);
+      await Promise.all(numbers.filter((n) => !cache.states.has(n) || running(cache.states.get(n))).map(cache.loadOneFn));
     },
     /** Whether the next evaluation of model `n` uses test-time augmentation (off until chosen). */
-    tta: (n) => fm.tta.has(n),
-    setTta(n, on) { if (on) fm.tta.add(n); else fm.tta.delete(n); },
+    tta: (n) => cache.tta.has(n),
+    setTta(n, on) { if (on) cache.tta.add(n); else cache.tta.delete(n); },
     async start(n) {
       try {
-        keep(fm, n, await api('POST', url(fm, n), { json: fm.tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
+        keep(cache, n, await api('POST', url(cache, n), { json: cache.tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
         toast(t('md.eval_started'), 'info', 4000);
-      } catch (err) { toastError(err); await loadOne(fm, n); }
-      fm.onChange();
+      } catch (err) { toastError(err); await loadOne(cache, n); }
+      cache.onChange();
     },
     async cancel(n) {
-      try { keep(fm, n, await api('POST', url(fm, n, '/cancel'))); } catch (err) { toastError(err); }
-      fm.onChange();
+      try { keep(cache, n, await api('POST', url(cache, n, '/cancel'))); } catch (err) { toastError(err); }
+      cache.onChange();
     },
   };
 }
 
-function evaluationStoreStage1(fm) {
-  fm.states = new Map();
-  fm.tta = new Set(); // the models whose next evaluation uses test-time augmentation
-  fm.activeModel = null;
+/**
+ * The address of a model's evaluation, or of one of its actions (`tail`).
+ *
+ * @param {EvaluationCache} cache The store's state.
+ */
+function url(cache, n, tail = '') {
+  return `/projects/${cache.projectId}/models/${n}/evaluation${tail}`;
 }
-
-function url(fm, n, tail = '') {
-  return `/projects/${fm.projectId}/models/${n}/evaluation${tail}`;
+/**
+ * Keeps the state an answer gave for a model; every answer says which model is being evaluated now.
+ *
+ * @param {EvaluationCache} cache The store's state.
+ */
+function keep(cache, n, s) {
+  cache.states.set(n, s || {});
+  cache.activeModel = s && s.active != null ? s.active : null;
 }
-/* every answer says which model is being evaluated now */
-function keep(fm, n, s) {
-  fm.states.set(n, s || {});
-  fm.activeModel = s && s.active != null ? s.active : null;
-}
-async function loadOne(fm, n) {
+/**
+ * Reads the evaluation of one model (a 404 means it has none).
+ *
+ * @param {EvaluationCache} cache The store's state.
+ */
+async function loadOne(cache, n) {
   try {
-    keep(fm, n, await api('GET', url(fm, n)));
+    keep(cache, n, await api('GET', url(cache, n)));
   } catch (err) { if (err.status !== 404) toastError(err); }
 }
 
