@@ -165,7 +165,7 @@ function warningLines(host, d, items, blocked) {
   const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, items)));
-  const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(host.step, w, d.videos)));
+  const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
   if (d.inherit) infos.unshift(el('li', { class: 'report-line ds-info' }, icon('info'), inheritText(d.inherit)));
   return { warns, infos };
 }
