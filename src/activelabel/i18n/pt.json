@@ -3300,6 +3300,8 @@
   "sim.regroup.started": "Reagrupamento na fila. Começa quando nenhuma outra atividade pesada estiver rodando.",
   "sim.regroup.cancel": "Cancelar reagrupamento",
   "sim.regroup.wait": "Espere o mapa terminar para reagrupá-lo.",
+  "sim.busy_map": "Um mapa já está sendo calculado. Espere terminar.",
+  "sim.busy_regroup": "O mapa está sendo reagrupado. Espere terminar.",
   "sim.cluster.queued": "Reagrupamento na fila: espera outra atividade pesada terminar.",
   "sim.cluster.running": "Reagrupando as imagens…",
   "sim.cluster.failed": "O mapa não foi reagrupado: {error}",
