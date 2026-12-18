@@ -7,6 +7,21 @@ import { el, fill } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 
 /**
+ * What one comparison of models keeps.
+ *
+ * @typedef {object} CompareState
+ * @property {{id: string, family: string, task_kind?: string, variant?: string}[]} models The catalogue models of the project.
+ * @property {(ids: string[]) => void} onChange Called with the ids of every compared model.
+ * @property {{id: string, family: string, task_kind?: string}|null} primary The model chosen, always compared.
+ * @property {Set<string>} extra The ids of the other models ticked.
+ * @property {HTMLElement} count The count of the models compared.
+ * @property {HTMLElement} rows The boxes, one row per architecture.
+ * @property {HTMLButtonElement} clear The button that keeps only the chosen model.
+ * @property {HTMLElement} node The fieldset.
+ * @property {() => string[]} idsFn The ids of the models compared.
+ */
+
+/**
  * The models a grid compares, as a fieldset of check boxes.
  *
  * @param {object} p The options.
@@ -17,70 +32,87 @@ import { t, tn } from '../../shell/i18n.js';
  *   compared, `select(ids)` ticks them (a repeated run).
  */
 export function modelCompare({ models, onChange }) {
-  const fm = { models, onChange };
-  fm.idsFn = () => ids(fm);
-
-  modelCompareStage1(fm);
+  const count = el('p', { class: 'hint tr-cmp-count', role: 'status' });
+  const rows = el('div', { class: 'tr-cmp-rows' });
+  const clear = el('button', { type: 'button', class: 'btn small', onclick: () => { state.extra.clear(); draw(state); state.onChange(ids(state)); } }, t('tr.compare_clear'));
+  const node = el('fieldset', { class: 'field tr-cmp', 'data-testid': 'tr-compare' },
+    el('legend', null, t('tr.compare_models')),
+    el('p', { class: 'hint' }, t('tr.cmp_help')),
+    rows, el('div', { class: 'tr-cmp-foot' }, count, clear));
+  /** @type {CompareState} */
+  const state = { models, onChange, primary: null, extra: new Set(), count, rows, clear, node, idsFn: () => ids(state) };
   return {
-    node: fm.node,
-    ids: fm.idsFn,
+    node: state.node,
+    ids: state.idsFn,
     setPrimary(model) {
-      if (fm.primary && fm.primary.family !== model.family) fm.extra.clear();
-      fm.primary = model;
-      fm.extra.delete(model.id);
-      for (const id of [...fm.extra]) if (!sameFamily(fm).some((m) => m.id === id)) fm.extra.delete(id);
-      draw(fm);
+      if (state.primary && state.primary.family !== model.family) state.extra.clear();
+      state.primary = model;
+      state.extra.delete(model.id);
+      for (const id of [...state.extra]) if (!sameFamily(state).some((m) => m.id === id)) state.extra.delete(id);
+      draw(state);
     },
     select(list) {
-      fm.extra.clear();
-      for (const id of list) if (fm.primary && id !== fm.primary.id && sameFamily(fm).some((m) => m.id === id)) fm.extra.add(id);
-      draw(fm);
+      state.extra.clear();
+      for (const id of list) if (state.primary && id !== state.primary.id && sameFamily(state).some((m) => m.id === id)) state.extra.add(id);
+      draw(state);
     },
   };
 }
 
-function modelCompareStage1(fm) {
-  fm.primary = null;
-  fm.extra = new Set();
-  fm.count = el('p', { class: 'hint tr-cmp-count', role: 'status' });
-  fm.rows = el('div', { class: 'tr-cmp-rows' });
-  fm.clear = el('button', { type: 'button', class: 'btn small', onclick: () => { fm.extra.clear(); draw(fm); fm.onChange(ids(fm)); } }, t('tr.compare_clear'));
-  fm.node = el('fieldset', { class: 'field tr-cmp', 'data-testid': 'tr-compare' },
-    el('legend', null, t('tr.compare_models')),
-    el('p', { class: 'hint' }, t('tr.cmp_help')),
-    fm.rows, el('div', { class: 'tr-cmp-foot' }, fm.count, fm.clear));
+/**
+ * The ids of the models compared: the chosen one first, then the ones ticked.
+ *
+ * @param {CompareState} state The comparison's state.
+ */
+function ids(state) {
+  return (state.primary ? [state.primary.id, ...[...state.extra]] : []);
 }
-
-function ids(fm) {
-  return (fm.primary ? [fm.primary.id, ...[...fm.extra]] : []);
+/**
+ * The models of the chosen model's family and kind of task.
+ *
+ * @param {CompareState} state The comparison's state.
+ */
+function sameFamily(state) {
+  return state.models.filter((m) => state.primary && m.family === state.primary.family && m.task_kind === state.primary.task_kind);
 }
-function sameFamily(fm) {
-  return fm.models.filter((m) => fm.primary && m.family === fm.primary.family && m.task_kind === fm.primary.task_kind);
-}
-function box(fm, m, label) {
-  const isPrimary = fm.primary && m.id === fm.primary.id;
-  const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, checked: isPrimary || fm.extra.has(m.id), disabled: isPrimary,
-    onchange: () => { if (input.checked) fm.extra.add(m.id); else fm.extra.delete(m.id); refresh(fm); fm.onChange(ids(fm)); } });
+/**
+ * The check box of one model (the chosen one is ticked and cannot be unticked).
+ *
+ * @param {CompareState} state The comparison's state.
+ */
+function box(state, m, label) {
+  const isPrimary = state.primary && m.id === state.primary.id;
+  const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, checked: isPrimary || state.extra.has(m.id), disabled: isPrimary,
+    onchange: () => { if (input.checked) state.extra.add(m.id); else state.extra.delete(m.id); refresh(state); state.onChange(ids(state)); } });
   const facts = sizeFacts(m);
   return el('label', { class: `tr-cmp-box${isPrimary ? ' primary' : ''}`, title: [modelName(m), facts, isPrimary ? t('tr.compare_chosen') : ''].filter(Boolean).join(' · ') },
     input, el('span', null, label));
 }
-function draw(fm) {
-  const same = sameFamily(fm);
-  const list = same.length ? archsOf(same, fm.primary.family) : [];
-  fill(fm.rows, ...list.map((arch) => {
-    const variants = variantsOf(same, fm.primary.family, arch);
+/**
+ * Draws the boxes of the models of the chosen family, and hides the fieldset when there is nothing to compare.
+ *
+ * @param {CompareState} state The comparison's state.
+ */
+function draw(state) {
+  const same = sameFamily(state);
+  const list = same.length ? archsOf(same, state.primary.family) : [];
+  fill(state.rows, ...list.map((arch) => {
+    const variants = variantsOf(same, state.primary.family, arch);
     const sized = variants.some((m) => m.variant);
     return el('div', { class: 'tr-cmp-row' },
       sized ? el('span', { class: 'tr-cmp-arch' }, arch) : null,
-      ...variants.map((m) => box(fm, m, sized ? m.variant || arch : arch)));
+      ...variants.map((m) => box(state, m, sized ? m.variant || arch : arch)));
   }));
-  refresh(fm);
-  fm.node.hidden = same.length < 2;
+  refresh(state);
+  state.node.hidden = same.length < 2;
 }
-/* the count and the "only the chosen" button, without redrawing the boxes (the keyboard focus stays on the one ticked) */
-function refresh(fm) {
-  const n = fm.extra.size + 1;
-  fm.count.textContent = tn('tr.compare', n);
-  fm.clear.hidden = !fm.extra.size;
+/**
+ * Draws the count and the "only the chosen" button, without redrawing the boxes (the keyboard focus stays on the one ticked).
+ *
+ * @param {CompareState} state The comparison's state.
+ */
+function refresh(state) {
+  const n = state.extra.size + 1;
+  state.count.textContent = tn('tr.compare', n);
+  state.clear.hidden = !state.extra.size;
 }

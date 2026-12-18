@@ -70,83 +70,123 @@ export function modelSummary(m) {
   return `${name} · ${tr(`tr.kind.${m.task_kind}`, m.task_kind)}`;
 }
 
+/**
+ * What one picker keeps.
+ *
+ * @typedef {object} PickerState
+ * @property {any[]} models The catalogue's models for this project.
+ * @property {string} family The family it starts with.
+ * @property {string} model The model it starts with.
+ * @property {(model: any, sizeOnly: boolean) => void} onChange Called when the person picks another model.
+ * @property {{family: string, model: string, suggested: string|null}} st The family and model shown, and the size suggested.
+ * @property {HTMLSelectElement} archSel The architecture list.
+ * @property {HTMLElement} archLabel The label of the architecture list.
+ * @property {HTMLElement} archField The architecture field.
+ * @property {HTMLElement} variantBox Holds the variants.
+ * @property {HTMLElement} facts The facts of the variant chosen.
+ * @property {HTMLElement} variantField The variant field.
+ * @property {HTMLElement} summary The line that names the chosen model.
+ * @property {(() => any)|null} nowFn The model chosen (set once the picker exists).
+ */
+
 /** The architecture and variant fields of the new-run dialog. `models` are the catalogue's for this project,
  *  `family` and `model` the starting choice; `onChange(model, sizeOnly)` is called when the person picks another
  *  model (`sizeOnly` when only the variant changed, inside the same architecture). Returns
  *  `{archField, variantField, summary, setFamily(family, model), setSuggested(size), get()}`. */
 export function modelPicker({ models, family, model, onChange }) {
-  const fm = { models, family, model, onChange };
-  fm.nowFn = () => now(fm);
-
-  modelPickerStage1(fm);
+  const archSel = el('select', { id: 'tr-arch', class: 'tr-select', 'aria-describedby': 'tr-model-summary' });
+  const archLabel = el('label', { for: 'tr-arch' });
+  /** @type {PickerState} */
+  const picker = {
+    models, family, model, onChange, st: { family, model, suggested: null }, archSel, archLabel,
+    archField: el('div', { class: 'field' }, archLabel, archSel), variantBox: el('div'),
+    facts: el('p', { class: 'hint tr-size-facts', id: 'tr-size-facts' }), variantField: el('fieldset', { class: 'field tr-variant' }),
+    summary: el('p', { class: 'tr-model-summary', id: 'tr-model-summary' }), nowFn: null,
+  };
+  picker.nowFn = () => now(picker);
+  archSel.addEventListener('change', () => archChosen(picker));
+  drawArchs(picker);
+  draw(picker);
   return {
-    archField: fm.archField,
-    variantField: fm.variantField,
-    summary: fm.summary,
+    archField: picker.archField,
+    variantField: picker.variantField,
+    summary: picker.summary,
     /** Shows another family, at `model` (its default). */
-    setFamily(f, m) { fm.st.family = f; fm.st.model = m.id; drawArchs(fm); draw(fm); },
+    setFamily(f, m) { picker.st.family = f; picker.st.model = m.id; drawArchs(picker); draw(picker); },
     /** The size this computer suits (n, s or m); proposes it when the person has not changed the model yet. */
     setSuggested(size, untouched) {
-      fm.st.suggested = size;
-      const m = now(fm);
-      const there = variantsOf(fm.models, fm.st.family, m.arch || m.label).find((v) => v.variant === size);
-      if (untouched && there && there.id !== m.id) { fm.st.model = there.id; draw(fm); fm.onChange(there, true); return; }
-      draw(fm);
+      picker.st.suggested = size;
+      const m = now(picker);
+      const there = variantsOf(picker.models, picker.st.family, m.arch || m.label).find((v) => v.variant === size);
+      if (untouched && there && there.id !== m.id) { picker.st.model = there.id; draw(picker); picker.onChange(there, true); return; }
+      draw(picker);
     },
-    get: fm.nowFn,
+    get: picker.nowFn,
   };
 }
 
-function modelPickerStage1(fm) {
-  fm.st = { family: fm.family, model: fm.model, suggested: null };
-  fm.archSel = el('select', { id: 'tr-arch', class: 'tr-select', 'aria-describedby': 'tr-model-summary' });
-  fm.archLabel = el('label', { for: 'tr-arch' });
-  fm.archField = el('div', { class: 'field' }, fm.archLabel, fm.archSel);
-  fm.variantBox = el('div');
-  fm.facts = el('p', { class: 'hint tr-size-facts', id: 'tr-size-facts' });
-  fm.variantField = el('fieldset', { class: 'field tr-variant' });
-  fm.summary = el('p', { class: 'tr-model-summary', id: 'tr-model-summary' });
-  /* another architecture: the variant of the same name when it has one (YOLO11 m -> YOLO26 m), else the size this
-     computer suits, else its first */
-  fm.archSel.addEventListener('change', () => {
-    const list = variantsOf(fm.models, fm.st.family, fm.archSel.value);
-    const same = list.find((v) => v.variant && v.variant === now(fm).variant);
-    pick(fm, (same || list.find((v) => v.variant === fm.st.suggested) || list[0]).id);
-  });
-  drawArchs(fm);
-  draw(fm);
+/**
+ * Another architecture was chosen: the variant of the same name when it has one (YOLO11 m -> YOLO26 m), else the size
+ * this computer suits, else its first.
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function archChosen(picker) {
+  const list = variantsOf(picker.models, picker.st.family, picker.archSel.value);
+  const same = list.find((v) => v.variant && v.variant === now(picker).variant);
+  pick(picker, (same || list.find((v) => v.variant === picker.st.suggested) || list[0]).id);
 }
 
-function now(fm) {
-  return fm.models.find((m) => m.id === fm.st.model);
+/**
+ * The model chosen.
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function now(picker) {
+  return picker.models.find((m) => m.id === picker.st.model);
 }
-function pick(fm, id) {
-  const before = now(fm);
-  fm.st.model = id;
-  const m = now(fm);
-  draw(fm);
-  fm.onChange(m, (before.arch || before.label) === (m.arch || m.label));
+/**
+ * Chooses a model of the same family: draws the picker and tells `onChange` (`sizeOnly` when the architecture is the same).
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function pick(picker, id) {
+  const before = now(picker);
+  picker.st.model = id;
+  const m = now(picker);
+  draw(picker);
+  picker.onChange(m, (before.arch || before.label) === (m.arch || m.label));
 }
-function drawArchs(fm) {
-  const mine = fm.models.filter((m) => m.family === fm.st.family);
+/**
+ * Lists the architectures of the family; a family with two kinds of model for this project (masks of instances and semantic masks) groups them by kind.
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function drawArchs(picker) {
+  const mine = picker.models.filter((m) => m.family === picker.st.family);
   const kinds = [...new Set(mine.map((m) => m.task_kind))];
   const option = (a) => el('option', { value: a }, a);
   /* a family with two kinds of model for this project (masks of instances and semantic masks) groups by kind */
-  fill(fm.archSel, ...(kinds.length > 1
+  fill(picker.archSel, ...(kinds.length > 1
     ? kinds.map((k) => el('optgroup', { label: tr(`tr.kind.${k}`, k) }, ...[...new Set(mine.filter((m) => m.task_kind === k).map((m) => m.arch || m.label))].map(option)))
-    : archsOf(fm.models, fm.st.family).map(option)));
-  fm.archLabel.textContent = tr(`tr.arch.${fm.st.family}`, t('tr.arch'));
+    : archsOf(picker.models, picker.st.family).map(option)));
+  picker.archLabel.textContent = tr(`tr.arch.${picker.st.family}`, t('tr.arch'));
 }
-function drawVariants(fm) {
-  const m = now(fm);
-  const list = variantsOf(fm.models, fm.st.family, m.arch || m.label);
-  const legend = el('legend', null, tr(`tr.variant.${fm.st.family}`, t('tr.variant')));
-  fm.variantField.hidden = !variantName(m);
+/**
+ * Draws the variants of the architecture as buttons, a list or one line, with the facts of the chosen one.
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function drawVariants(picker) {
+  const m = now(picker);
+  const list = variantsOf(picker.models, picker.st.family, m.arch || m.label);
+  const legend = el('legend', null, tr(`tr.variant.${picker.st.family}`, t('tr.variant')));
+  picker.variantField.hidden = !variantName(m);
   if (asRadios(list)) {
     const cols = list.length <= 5 ? list.length : Math.ceil(list.length / 2);   // a phone shows two rows of up to 4
-    fill(fm.variantBox, el('div', { class: 'tr-sizes', role: 'radiogroup', 'aria-describedby': 'tr-size-facts', style: `--n: ${list.length}; --n-phone: ${cols}` },
+    fill(picker.variantBox, el('div', { class: 'tr-sizes', role: 'radiogroup', 'aria-describedby': 'tr-size-facts', style: `--n: ${list.length}; --n-phone: ${cols}` },
       ...list.map((v) => {
-        const input = el('input', { type: 'radio', name: 'tr-size', id: `tr-size-${v.id}`, value: v.id, class: 'sr-only', onchange: () => pick(fm, v.id) });
+        const input = el('input', { type: 'radio', name: 'tr-size', id: `tr-size-${v.id}`, value: v.id, class: 'sr-only', onchange: () => pick(picker, v.id) });
         input.checked = v.id === m.id;
         return el('label', { class: 'tr-size', for: input.id, title: [v.label, sizeFacts(v)].filter(Boolean).join(' · ') }, input, v.variant);
       })),
@@ -154,21 +194,26 @@ function drawVariants(fm) {
   } else if (list.length > 1) {
     const select = el('select', { id: 'tr-variant', class: 'tr-select', 'aria-describedby': 'tr-size-facts' }, ...list.map((v) => el('option', { value: v.id }, v.variant)));
     select.value = m.id;
-    select.addEventListener('change', () => pick(fm, select.value));
-    fill(fm.variantBox, select);
+    select.addEventListener('change', () => pick(picker, select.value));
+    fill(picker.variantBox, select);
   } else {
-    fill(fm.variantBox, el('p', { class: 'tr-variant-only' }, variantName(m)));   // the only one: said, not chosen
+    fill(picker.variantBox, el('p', { class: 'tr-variant-only' }, variantName(m)));   // the only one: said, not chosen
   }
-  fill(fm.variantField, legend, fm.variantBox, fm.facts);
+  fill(picker.variantField, legend, picker.variantBox, picker.facts);
   /* the scale drawn under the buttons is hidden from screen readers: they hear it here, after the facts */
-  const said = [sizeFacts(m), m.variant && m.variant === fm.st.suggested ? t('tr.size_suggested') : ''].filter(Boolean).join(' · ');
+  const said = [sizeFacts(m), m.variant && m.variant === picker.st.suggested ? t('tr.size_suggested') : ''].filter(Boolean).join(' · ');
   const range = `${t('tr.size_faster')} → ${t('tr.size_accurate')}`;
-  fill(fm.facts, said, ordered(list) && asRadios(list) ? el('span', { class: 'sr-only' }, said ? ` (${range})` : range) : null);
+  fill(picker.facts, said, ordered(list) && asRadios(list) ? el('span', { class: 'sr-only' }, said ? ` (${range})` : range) : null);
 }
-function draw(fm) {
-  const m = now(fm);
-  fm.archSel.value = m.arch || m.label;
-  drawVariants(fm);
-  fm.summary.textContent = modelSummary(m);
-  fm.summary.title = m.id;
+/**
+ * Shows the model chosen in the lists and the summary line.
+ *
+ * @param {PickerState} picker The picker's state.
+ */
+function draw(picker) {
+  const m = now(picker);
+  picker.archSel.value = m.arch || m.label;
+  drawVariants(picker);
+  picker.summary.textContent = modelSummary(m);
+  picker.summary.title = m.id;
 }

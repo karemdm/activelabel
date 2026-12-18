@@ -1,0 +1,138 @@
+// @ts-check
+/* Step 5, Training: what a person does with a run: resume it, cancel it, repeat it, save it as a model, delete it. */
+import { REPLICAS } from './new_run_replicas.js';
+import { api } from '../../shell/api.js';
+import { confirmDialog, once, openModal } from '../../shell/dialogs.js';
+import { el, icon } from '../../shell/dom.js';
+import { num, t, tr } from '../../shell/i18n.js';
+import { toast, toastError } from '../../shell/toast.js';
+
+/** @typedef {import('./training_state.js').TrainingState} TrainingState */
+
+/**
+ * Goes on with a failed or cancelled run from its checkpoint.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export async function resumeRun(state, r) {
+  try {
+    await api('POST', `/projects/${state.projectId}/runs/${r.number}/resume`);
+    toast(t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }), 'success', 4000);
+  } catch (err) { toastError(err); }
+  await state.load(true);
+}
+
+/**
+ * Asks, then cancels a running run.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export async function cancelRun(state, r) {
+  const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text: t('tr.cancel_text'), confirmLabel: t('tr.cancel') });
+  if (!ok) return;
+  try {
+    await api('POST', `/projects/${state.projectId}/runs/${r.number}/cancel`);
+    toast(t('tr.cancelled', { n: r.number }), 'success', 3000);
+  } catch (err) { toastError(err); }
+  await state.load(true);
+}
+
+/**
+ * "Repeat" (#327): the new-run dialog, filled with the configuration of run `r` (model, start, mode, metric, hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export function repeatButton(state, r) {
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'again', title: t('tr.repeat_help'), onclick: once(() => repeatRun(state, r, button)) }, t('tr.reproduce'));
+  return button;
+}
+
+/**
+ * "Repeat with N seeds" (#965): the same dialog in the replicas mode, the run's seed first
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export function replicasButton(state, r) {
+  if (r.status !== 'done' || r.config_error || r.mode !== 'single') return null;
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'replicas', title: t('tr.replicas_repeat_help'),
+    onclick: once(() => repeatRun(state, r, button, { mode: 'replicas', replicas: REPLICAS.preset })) }, t('tr.replicas_repeat', { count: num(REPLICAS.preset) }));
+  return button;
+}
+
+/**
+ * Opens the new-run dialog filled with the configuration of a run, with `change` applied on top.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export async function repeatRun(state, r, trigger, change = {}) {
+  let run;
+  try { run = await api('GET', `/projects/${state.projectId}/runs/${r.number}`); } catch (err) { toastError(err); return; }
+  if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
+  await state.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto', packages: run.packages, ...change });
+}
+
+/**
+ * Opens the dialog that saves a finished run as a model, optionally with the ONNX export.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export function saveModel(state, r, onSaved = null) {
+  const spec = state.modelOf(r.model);
+  const canOnnx = !!spec && (spec.export_formats || []).includes('onnx');
+  const onnx = el('input', { type: 'checkbox', id: 'md-onnx', disabled: !canOnnx });
+  const formats = el('fieldset', { class: 'field md-formats' },
+    el('legend', null, t('md.formats')),
+    el('p', { class: 'md-always' }, icon('check', 14), el('span', null, t('md.format_pt'))),
+    el('label', { class: 'ds-check', for: 'md-onnx' }, onnx, el('span', null, t('md.format_onnx'))),
+    el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.export_later')));
+  const note = el('textarea', { id: 'md-note', rows: '2', maxlength: '500', placeholder: t('md.note_placeholder') });
+  const save = el('button', { type: 'submit', class: 'btn primary' }, icon('star', 16), t('md.save'));
+  const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-save-t' },
+    el('form', { class: 'dialog-body form', method: 'dialog' },
+      el('h2', { id: 'md-save-t' }, t('md.save_title', { n: r.number })),
+      el('p', { class: 'muted' }, t('md.save_help')),
+      formats,
+      el('div', { class: 'field' }, el('label', { for: 'md-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+  dlg.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      const m = await api('POST', `/projects/${state.projectId}/models`, { json: { run: r.number, note: note.value } });
+      let exportFailed = false;
+      if (onnx.checked) {
+        try { await api('POST', `/projects/${state.projectId}/models/${m.number}/export`, { json: { format: 'onnx' } }); } catch (err) { exportFailed = true; toastError(err); }
+      }
+      dlg.close();
+      toast(t(onnx.checked && !exportFailed ? 'md.saved_onnx' : 'md.saved', { n: m.number }), 'success', 4000);
+      await state.load(true);
+      state.ctx.panels.models.count();
+      if (onSaved) onSaved();
+    } catch (err) {
+      toastError(err);
+      if (err.code !== 'run_no_weights') { save.disabled = false; return; }
+      state.ctx.weightless.add(r.number);  // the weights are gone: the card says so instead of offering the save again
+      dlg.close();
+      await state.load(true);
+    }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg);
+  openModal(dlg);
+  note.focus();
+}
+
+/**
+ * Asks, then deletes a run.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export async function removeRun(state, r) {
+  const ok = await confirmDialog({ title: t('tr.delete_title', { n: r.number }), text: t('tr.delete_text'), confirmLabel: t('tr.delete') });
+  if (!ok) return;
+  try {
+    await api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } });
+    toast(t('tr.deleted', { n: r.number }), 'success', 3000);
+  } catch (err) { toastError(err); }
+  await state.load(true);
+}

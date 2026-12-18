@@ -19,6 +19,15 @@ export function parseTags(text) {
 }
 
 /**
+ * @typedef {object} LabelsState What one block of labels keeps.
+ * @property {(fields: {name: string, tags: string[], note: string}) => Promise<object>} save Sends the fields.
+ * @property {{name?: string, tags?: string[], note?: string}} current The run as last shown.
+ * @property {boolean} editing Whether the form is open.
+ * @property {HTMLElement} node The block.
+ * @property {(() => void)|null} editFn Opens the form (set once the block exists).
+ */
+
+/**
  * The block with the name, tags and note of a run, and an *Editar* button that turns it into a form.
  *
  * @param {object} o
@@ -29,34 +38,32 @@ export function parseTags(text) {
  *   while the form is open, so a poll does not erase what is being typed).
  */
 export function runLabels({ run, save }) {
-  const fm = { run, save };
-  fm.editFn = () => edit(fm);
-
-  runLabelsStage1(fm);
+  /** @type {LabelsState} */
+  const labels = { save, current: run, editing: false, node: el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' }), editFn: null };
+  labels.editFn = () => edit(labels);
+  view(labels);
   return {
-    node: fm.node,
+    node: labels.node,
     update(r) {
-      if (fm.editing || !r) return;
-      const same = r.name === fm.current.name && r.note === fm.current.note && JSON.stringify(r.tags || []) === JSON.stringify(fm.current.tags || []);
-      fm.current = r;
-      if (!same) view(fm);
+      if (labels.editing || !r) return;
+      const same = r.name === labels.current.name && r.note === labels.current.note && JSON.stringify(r.tags || []) === JSON.stringify(labels.current.tags || []);
+      labels.current = r;
+      if (!same) view(labels);
     },
   };
 }
 
-function runLabelsStage1(fm) {
-  fm.current = fm.run;
-  fm.editing = false;
-  fm.node = el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' });
-  view(fm);
-}
-
-function view(fm) {
-  const r = fm.current;
+/**
+ * Shows the labels of the run and the button that opens the form.
+ *
+ * @param {LabelsState} labels The block's state.
+ */
+function view(labels) {
+  const r = labels.current;
   const tags = Array.isArray(r.tags) ? r.tags : [];
-  const editBtn = el('button', { type: 'button', class: 'btn small', 'data-act': 'edit-labels', onclick: fm.editFn }, icon('edit', 14), t('rl.edit'));
+  const editBtn = el('button', { type: 'button', class: 'btn small', 'data-act': 'edit-labels', onclick: labels.editFn }, icon('edit', 14), t('rl.edit'));
   const filled = r.name || r.note || tags.length;
-  fill(fm.node,
+  fill(labels.node,
     el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title')), editBtn),
     filled
       ? el('dl', { class: 'tr-dl rl-dl' },
@@ -66,16 +73,21 @@ function view(fm) {
         el('div', { class: 'tr-kv wide' }, el('dt', null, t('rl.note')), el('dd', { class: 'rl-note', 'data-testid': 'rl-note' }, r.note || '—')))
       : el('p', { class: 'muted rl-empty' }, t('rl.empty')));
 }
-function edit(fm) {
-  fm.editing = true;
-  const r = fm.current;
+/**
+ * Turns the block into the form that edits the labels.
+ *
+ * @param {LabelsState} labels The block's state.
+ */
+function edit(labels) {
+  labels.editing = true;
+  const r = labels.current;
   const name = el('input', { type: 'text', id: 'rl-name', maxlength: String(MAX_NAME), value: r.name || '', autocomplete: 'off' });
   const tags = el('input', { type: 'text', id: 'rl-tags', value: (r.tags || []).join(', '), autocomplete: 'off', 'aria-describedby': 'rl-tags-help' });
   const note = el('textarea', { id: 'rl-note', rows: '3', maxlength: String(MAX_NOTE) });
   note.value = r.note || '';
   const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const saveBtn = el('button', { type: 'submit', class: 'btn primary small', 'data-act': 'save-labels' }, t('common.save'));
-  const cancel = el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-labels', onclick: () => { fm.editing = false; view(fm); focusEdit(fm); } }, t('common.cancel'));
+  const cancel = el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-labels', onclick: () => { labels.editing = false; view(labels); focusEdit(labels); } }, t('common.cancel'));
   const form = el('form', { class: 'rl-form', novalidate: true },
     el('div', { class: 'field' }, el('label', { for: 'rl-name' }, t('rl.name')), name),
     el('div', { class: 'field' }, el('label', { for: 'rl-tags' }, t('rl.tags')), tags,
@@ -88,20 +100,25 @@ function edit(fm) {
     error.hidden = true;
     saveBtn.disabled = true;
     try {
-      fm.current = await fm.save({ name: name.value.trim(), tags: parseTags(tags.value), note: note.value.trim() });
-      fm.editing = false;
-      view(fm);
-      focusEdit(fm);
+      labels.current = await labels.save({ name: name.value.trim(), tags: parseTags(tags.value), note: note.value.trim() });
+      labels.editing = false;
+      view(labels);
+      focusEdit(labels);
     } catch (err) {
       fill(error, icon('error', 16), el('span', null, err && err.message ? err.message : String(err)));
       error.hidden = false;
       saveBtn.disabled = false;
     }
   });
-  fill(fm.node, el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title'))), form);
+  fill(labels.node, el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title'))), form);
   name.focus();
 }
-function focusEdit(fm) {
-  const btn = fm.node.querySelector('[data-act="edit-labels"]');
-  if (btn && fm.node.isConnected) btn.focus();
+/**
+ * Puts the focus back on the edit button once the block is shown again.
+ *
+ * @param {LabelsState} labels The block's state.
+ */
+function focusEdit(labels) {
+  const btn = /** @type {HTMLElement|null} */ (labels.node.querySelector('[data-act="edit-labels"]'));
+  if (btn && labels.node.isConnected) btn.focus();
 }

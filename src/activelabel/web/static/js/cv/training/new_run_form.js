@@ -1,0 +1,237 @@
+// @ts-check
+/* The Training step, the new-run dialog: the nodes of the form (dataset, model, way to start, mode, settings) and the
+ * notes that say what changed since a repeated run. */
+import { realSplitText, staleCount } from '../datasets/split_math.js';
+import { modelCompare } from '../models/model_compare.js';
+import { modelPicker } from '../models/model_picker.js';
+import { deviceName, startName } from '../common/names.js';
+import { changedPackages, foldCount } from './run_format.js';
+import { api } from '../../shell/api.js';
+import { add, el, fill, icon } from '../../shell/dom.js';
+import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
+import { drawPreview } from './new_run_aug_preview.js';
+import { augEntries, drawParams } from './new_run_params.js';
+import { searchFields } from './new_run_search.js';
+import { replicaFields } from './new_run_replicas.js';
+import { chooseFamily, chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
+import { leaveReview, loadSizes } from './new_run_plan.js';
+
+/** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
+
+/**
+ * Builds the fields of the dataset, the fold, the family and the notes of the model.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function buildDataFields(state) {
+  state.create = el('button', { type: 'submit', class: 'btn primary' }, t('tr.review_next'));
+  /* the last step (#957): the form hides and the review of what the run will queue shows; Back keeps every field */
+  state.reviewBox = el('section', { class: 'tr-review', 'data-testid': 'tr-review', hidden: true });
+  state.back = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => leaveReview(state) }, t('tr.review_back'));
+  state.formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
+  state.blockedWhy = el('p', { class: 'tr-form-error tr-blocked', role: 'status', hidden: true }); // why "Start" is off, next to it (#635)
+  // data
+  state.datasetSel = state.sel('tr-dataset', ...state.versions.map((v) => el('option', { value: String(v.version) },
+    [`v${v.version}`, fmtDateTime(v.created), foldCount(v) ? t('ds.kfold_short', { k: foldCount(v) }) : realSplitText(v), v.note && String(v.note).trim().toLowerCase() !== `v${v.version}` ? String(v.note).slice(0, 40) : null].filter(Boolean).join(' · '))));
+  state.datasetSel.value = String(state.st.dataset);
+  state.foldSel = state.sel('tr-fold');
+  state.foldField = el('div', { class: 'field', hidden: true }, el('label', { for: 'tr-fold' }, t('tr.fold')), state.foldSel);
+  /* a version freezes its labels: say so when the labels changed afterwards (training is not blocked) */
+  state.staleNote = el('p', { class: 'ds-stale-note', id: 'tr-dataset-stale', role: 'status', hidden: true });
+  state.datasetSel.setAttribute('aria-describedby', 'tr-dataset-stale');
+  state.datasetSel.addEventListener('change', () => { state.st.dataset = Number(state.datasetSel.value); drawFolds(state); drawStale(state); loadSizes(state); state.onChange(); });
+  state.foldSel.addEventListener('change', () => { state.st.fold = state.foldSel.value; state.onChange(); });
+  // family, then model (#537): only the families with a model for this project type are listed (#601); one whose
+  // licence waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
+  state.familySel = state.sel('tr-family');
+  state.familyNote = el('div', { class: 'hint tr-family-note', id: 'tr-family-note' });
+  drawFamilies(state);
+  state.familySel.setAttribute('aria-describedby', 'tr-family-note');
+  state.modelNote = el('p', { class: 'hint', id: 'tr-model-note' });
+  /* what a change of model did to the hyperparameters, in one line; read out by screen readers */
+  state.modelChanges = el('p', { class: 'hint tr-model-changes', id: 'tr-model-changes', role: 'status' });
+  /* VGG without BN and AlexNet with Adam/AdamW at a high learning rate (#981) */
+  state.lrNote = el('p', { class: 'hint warn', id: 'tr-lr-note', role: 'status', hidden: true });
+  state.sizeNote = el('div', { class: 'tr-size-hints', 'data-testid': 'tr-size-hints', role: 'status' });
+}
+
+/**
+ * Builds the picker of the model, the kind, the way to start, the mode and the count of the trainings.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function buildModelFields(state) {
+  /* a very large network on a computer that trains on the CPU (#668): said before it is started */
+  state.cpuWarning = el('p', { class: 'report-line warn tr-cpu-warning', id: 'tr-cpu-warning', role: 'status', hidden: true });
+  /* architecture (or generation) and size (or variant) of the family (#632); the task is the project's */
+  state.picker = modelPicker({ models: state.models, family: state.st.family, model: state.st.model, onChange: (m, sizeOnly) => { state.st.model = m.id; drawModel(state, sizeOnly); } });
+  /* other versions and sizes of the family to train and compare in a grid (#730): one more dimension of it */
+  state.compare = modelCompare({ models: state.models, onChange: () => state.onChange() });
+  state.compareBox = el('div', { class: 'tr-cmp-wrap', hidden: true }, state.compare.node);
+  state.picker.archField.addEventListener('change', () => { state.touched = true; });
+  state.picker.variantField.addEventListener('change', () => { state.touched = true; });
+  state.kindNote = el('p', { class: 'hint', id: 'tr-kind-note', hidden: state.kind !== 'semantic' }, t('tr.kind_semantic_note'));
+  state.kindField = !state.kind ? null : el('fieldset', { class: 'field', id: 'tr-kind-field' }, el('legend', null, t('field.task')),
+    el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('field.task'), 'aria-describedby': 'tr-kind-note' },
+      ...state.kinds.map((k) => el('label', { for: `tr-kind-${k}`, class: 'seg-opt' },
+        el('input', { type: 'radio', name: 'tr-kind', id: `tr-kind-${k}`, value: k, class: 'sr-only', checked: k === state.kind, onchange: () => chooseKind(state, k) }),
+        tr(`tr.kind.${k}`, k)))),
+    state.kindNote);
+  // start
+  state.startHelp = el('p', { class: 'hint', 'aria-live': 'polite' });
+  state.startInputs = {};
+  state.startLabels = {};
+  state.startBox = el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('tr.start') },
+    ...['transfer', 'finetune', 'scratch'].map((s) => {
+      const input = el('input', { type: 'radio', name: 'tr-start', id: `tr-start-${s}`, value: s, class: 'sr-only', onchange: () => { state.st.start = s; drawStart(state); drawParams(state); } });
+      state.startInputs[s] = input;
+      state.startLabels[s] = el('label', { for: input.id, class: 'seg-opt' }, input, startName(s));
+      return state.startLabels[s];
+    }));
+  // mode
+  state.modeBox = el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('tr.mode') },
+    ...['single', 'grid', 'random', 'replicas'].map((m) => {
+      const input = el('input', { type: 'radio', name: 'tr-mode', id: `tr-mode-${m}`, value: m, class: 'sr-only', checked: state.st.mode === m,
+        onchange: () => { setMode(state, m); } });
+      return el('label', { for: input.id, class: 'seg-opt' }, input, t(`tr.mode_${m}`));
+    }));
+  state.modeHelp = el('p', { class: 'hint' });
+  state.searchBox = searchFields(state);   // trials and seed of a random search (#968)
+  state.replicaBox = replicaFields(state);   // how many seeds replicas train (#965)
+  state.drawnBox = el('details', { class: 'tr-drawn', 'data-testid': 'tr-drawn', open: true, hidden: true });
+  state.summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
+  /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
+  /* the same count beside "Start", in view whichever setting the person is editing (not announced twice) */
+  state.countFoot = el('p', { class: 'tr-combos tr-count-foot', 'aria-hidden': 'true', hidden: true });
+  state.estimate = el('p', { class: 'hint tr-estimate', role: 'status', hidden: true, 'data-testid': 'tr-estimate' });
+  state.planError = el('p', { class: 'tr-form-error', role: 'status', hidden: true });
+  state.planNote = el('p', { class: 'hint warn', id: 'tr-double-compensation', role: 'status', hidden: true });
+}
+
+/**
+ * Builds the metric, the device, the settings and the augmentation, and reads the training environment.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function buildSettingsFields(state) {
+  // selection metric
+  state.metricSel = state.sel('tr-metric');
+  // device (#320): not part of the configuration; the list comes from the training environment
+  state.deviceSel = state.sel('tr-device', ...['auto', 'cpu'].map((d) => el('option', { value: d }, deviceName(d))));
+  api('GET', '/training/environment').then((env) => {
+    state.st.env = env;
+    drawRepeatNote(state);
+    const keep = state.deviceSel.value !== 'auto' ? state.deviceSel.value : (state.preset && state.preset.device) || 'auto';   // a repeated run keeps its device when it is here
+    fill(state.deviceSel, ...(env.devices || ['auto', 'cpu']).map((d) => el('option', { value: d }, deviceName(d))));
+    if ((env.devices || []).includes(keep)) state.deviceSel.value = keep;
+    if (state.shownModel) drawModelNote(state, state.modelNow());
+    if (env.default_size) state.picker.setSuggested(env.default_size, !state.touched);
+    drawCpuWarning(state);
+    if (state.preview) drawPreview(state, () => augEntries(state));   // the button says when the environment is missing
+  }).catch(() => {});
+  // parameters
+  state.paramsBox = el('div', { class: 'tr-params' });
+  /* the settings stay closed: the line on the bar says what differs from the defaults */
+  state.advLine = el('span', { class: 'muted tr-adv-line' });
+  state.advBox = el('details', { class: 'tr-adv' }, el('summary', null, el('strong', null, t('tr.params')), state.advLine));
+  state.moreBox = el('details', { class: 'tr-more' }, el('summary', null, t('tr.more_params')));
+  state.moreInner = el('div', { class: 'tr-params' });
+  add(state.moreBox, state.moreInner);
+  /* Augmentation techniques of the model's kind of task. A preset level fills the list; ticking a technique
+     or changing a setting makes the level "custom", whose list goes in the request. */
+  state.augBox = el('fieldset', { class: 'field tr-aug', id: 'tr-aug' });
+  state.augKind = () => (state.augCat.kinds || {})[state.modelNow().task_kind] || { techniques: [], presets: {} };
+  state.augLevels = () => state.st.sel.augmentation || [];
+  /* the project's left/right pairs (#315): the default of a flip; null while the project has not defined them */
+  state.projectPairs = () => state.env.ctx.project.keypoint_flip_pairs ?? null;
+  state.familySel.addEventListener('change', () => { state.touched = true; chooseFamily(state, state.familySel.value); });
+  state.metricSel.addEventListener('change', () => { state.st.metric = state.metricSel.value; });
+  state.deviceSel.addEventListener('change', () => drawCpuWarning(state));
+}
+
+/**
+ * Lays the form out in the dialog.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function buildDialog(state) {
+  state.repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !state.preset });
+  drawRepeatNote(state);
+  state.formMain = el('div', { class: 'tr-form-main' });
+  state.form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
+    el('h2', null, t('tr.new_title')),
+    state.formMain,
+    state.reviewBox,
+    el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, el('button', { type: 'button', class: 'btn', onclick: () => state.dlg.close() }, t('common.cancel')), state.create));
+  add(state.formMain,
+    state.repeatNote,
+    el('div', { class: 'tr-form-grid' },
+      el('div', { class: 'tr-col' },
+        el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), state.datasetSel, state.staleNote),
+        state.foldField,
+        state.kindField,
+        el('div', { class: 'field' }, el('label', { for: 'tr-family' }, t('tr.family')), state.familySel, state.familyNote),
+        state.picker.archField,
+        state.picker.variantField,
+        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), state.picker.summary, state.cpuWarning, state.modelNote, state.modelChanges, state.lrNote, state.sizeNote)),
+      el('div', { class: 'tr-col' },
+        el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), state.startBox, state.startHelp),
+        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), state.modeBox, state.modeHelp, state.searchBox, state.replicaBox, state.summary, state.estimate, state.drawnBox, state.planError, state.planNote),
+        state.compareBox,
+        el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), state.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
+        el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
+    el('div', { class: 'tr-adv-wrap' }, state.advBox));
+  add(state.advBox, state.paramsBox, state.moreBox);
+  state.dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, state.form);
+}
+
+/**
+ * The note of a repeated run: what changed since it ran (a dataset version or a model gone, packages at other versions than the ones recorded, #888); drawn again when the environment answers.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function drawRepeatNote(state) {
+  if (!state.preset || !state.repeatNote) return;
+  const changed = changedPackages(state.preset.packages, state.st.env && state.st.env.exists ? state.st.env.packages : null);
+  fill(state.repeatNote, icon('info', 14), [
+    t('tr.repeat_note', { n: state.preset.number }),
+    state.versions.some((v) => v.version === state.preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: state.preset.dataset, now: state.st.dataset }),
+    state.presetModel ? '' : t('tr.repeat_model_gone', { model: state.preset.model }),
+    changed.length ? t('tr.repeat_packages_differ', { n: state.preset.number, list: changed.map(([name, was, now]) => `${name} ${was} → ${now}`).join(', ') }) : '',
+  ].filter(Boolean).join(' '));
+}
+
+/**
+ * Lists the folds of the dataset version chosen.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+export function drawFolds(state) {
+  const k = foldCount(state.versionOf());
+  state.foldField.hidden = !k;
+  fill(state.foldSel, el('option', { value: 'all' }, t('tr.fold_all')), ...Array.from({ length: k }, (_, i) => el('option', { value: String(i) }, t('ds.fold', { n: i + 1 }))));
+  state.st.fold = 'all';
+}
+
+/**
+ * Says when the labels of the dataset version chosen changed after it was made.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+export function drawStale(state) {
+  const n = staleCount(state.versionOf());
+  state.staleNote.hidden = !n;
+  fill(state.staleNote, ...(n ? [icon('warning', 14), tn('ds.stale_train', n, { n: num(n), version: state.st.dataset })] : []));
+}
+
+/**
+ * Builds every node of the form and the dialog around them.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+export function buildForm(state) {
+  buildDataFields(state);
+  buildModelFields(state);
+  buildSettingsFields(state);
+  buildDialog(state);
+}
