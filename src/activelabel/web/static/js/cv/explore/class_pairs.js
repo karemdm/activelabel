@@ -29,41 +29,64 @@ export function borderText(pair) {
   return t('cpair.border_of', { a: pair.a, b: pair.b, n: num(pair.border.length) });
 }
 
+/**
+ * What the block asks of the Curation step.
+ * @typedef {object} ClassPairsPage
+ * @property {number} projectId The project.
+ * @property {(button: HTMLElement) => void} compute Starts the similarity map when there is none.
+ * @property {(pair: any) => void} onPair Shows the border images of a pair in the grid.
+ */
+
+/**
+ * What the block keeps between drawings.
+ * @typedef {object} ClassPairsState
+ * @property {ClassPairsPage} page What the step gives the block.
+ * @property {HTMLElement} node The block's section.
+ * @property {{ready: boolean, images: number, classes: number, pairs: any[]}|null} answer The last answer, if read.
+ * @property {boolean} failed Whether the last read failed.
+ */
+
 /** The block. `page` gives {projectId, compute(button), onPair(pair)}: `compute` starts the similarity map when there is
  *  none, `onPair` shows the border images of a pair in the grid. Returns {node, load}: `load()` reads the pairs again
- *  (the step calls it when the map or its model changes). */
+ *  (the step calls it when the map or its model changes).
+ *  @param {ClassPairsPage} page */
 export function classPairsBlock(page) {
-  const fm = { page, node: el('section', { class: 'sim cpair', 'aria-labelledby': 'h-cpair' }), answer: null, failed: false };
-  draw(fm);
-  return { node: fm.node, load: () => load(fm) };
+  /** @type {ClassPairsState} */
+  const state = { page, node: el('section', { class: 'sim cpair', 'aria-labelledby': 'h-cpair' }), answer: null, failed: false };
+  draw(state);
+  return { node: state.node, load: () => load(state) };
 }
 
-async function load(fm) {
+/** @param {ClassPairsState} state */
+async function load(state) {
   try {
-    fm.answer = await api('GET', `/projects/${fm.page.projectId}/curation/similarity/class-pairs`);
-    fm.failed = false;
+    state.answer = await api('GET', `/projects/${state.page.projectId}/curation/similarity/class-pairs`);
+    state.failed = false;
   } catch (err) {
-    fm.answer = null;
-    fm.failed = true;
+    state.answer = null;
+    state.failed = true;
     if (err.status !== 404) toastError(err);
   }
-  draw(fm);
+  draw(state);
 }
 
-function computeButton(fm) {
-  return el('button', { type: 'button', class: 'btn', onclick: (e) => fm.page.compute(e.currentTarget) }, t('sim.compute'));
+/** @param {ClassPairsPage} page */
+function computeButton(page) {
+  return el('button', { type: 'button', class: 'btn', onclick: (e) => page.compute(e.currentTarget) }, t('sim.compute'));
 }
 
-function pairRow(fm, pair) {
+/** @param {ClassPairsPage} page */
+function pairRow(page, pair) {
   return el('tr', null,
     el('th', { scope: 'row' }, t('cpair.pair', { a: pair.a, b: pair.b })),
     el('td', { class: 'cpair-shares' }, el('div', null, shareText(pair, 'a')), el('div', null, shareText(pair, 'b'))),
     el('td', { class: 'num' }, pctText(pair.share)),
     el('td', { class: 'num' }, pctText(pair.centroid)),
-    el('td', null, el('button', { type: 'button', class: 'btn small', disabled: !pair.border.length, onclick: () => fm.page.onPair(pair) }, t('cpair.show'))));
+    el('td', null, el('button', { type: 'button', class: 'btn small', disabled: !pair.border.length, onclick: () => page.onPair(pair) }, t('cpair.show'))));
 }
 
-function pairsTable(fm, pairs) {
+/** @param {ClassPairsPage} page */
+function pairsTable(page, pairs) {
   return el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table cpair-table' },
     el('caption', { class: 'sr-only' }, t('cpair.title')),
     el('thead', null, el('tr', null,
@@ -72,20 +95,22 @@ function pairsTable(fm, pairs) {
       el('th', { scope: 'col', class: 'num' }, t('cpair.col.share')),
       el('th', { scope: 'col', class: 'num' }, t('cpair.col.centroid')),
       el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('cpair.col.border'))))),
-    el('tbody', null, ...pairs.map((p) => pairRow(fm, p)))));
+    el('tbody', null, ...pairs.map((p) => pairRow(page, p)))));
 }
 
-function body(fm) {
-  const answer = fm.answer;
-  if (!answer) return fm.failed ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
-  if (!answer.ready) return [el('p', { class: 'hint' }, t('cpair.needs_map')), el('div', { class: 'cur-actions' }, computeButton(fm))];
+/** @param {ClassPairsState} state */
+function body(state) {
+  const answer = state.answer;
+  if (!answer) return state.failed ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
+  if (!answer.ready) return [el('p', { class: 'hint' }, t('cpair.needs_map')), el('div', { class: 'cur-actions' }, computeButton(state.page))];
   if (!answer.pairs.length) return [el('p', { class: 'hint' }, t('cpair.none', { images: num(answer.images) }))];
-  return [el('p', { class: 'muted' }, t('cpair.summary', { images: num(answer.images), classes: num(answer.classes) })), pairsTable(fm, answer.pairs)];
+  return [el('p', { class: 'muted' }, t('cpair.summary', { images: num(answer.images), classes: num(answer.classes) })), pairsTable(state.page, answer.pairs)];
 }
 
-function draw(fm) {
-  fill(fm.node,
+/** @param {ClassPairsState} state */
+function draw(state) {
+  fill(state.node,
     el('h3', { id: 'h-cpair' }, t('cpair.title')),
     el('p', { class: 'muted' }, t('cpair.intro')),
-    ...body(fm));
+    ...body(state));
 }

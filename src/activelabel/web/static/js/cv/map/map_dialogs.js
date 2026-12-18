@@ -55,16 +55,29 @@ export function regroupDialog({ images, current = /** @type {{method?: string, g
   });
 }
 
-/** The list of the models of the dialog: one radio each, with the licence and size under its name. */
-function modelList(fm) {
+/**
+ * What the model list keeps: the models offered, the one chosen and what to tell when it changes.
+ * @typedef {object} ModelPick
+ * @property {{key: string, label: string, source: string, size_mb: number, checkpoint: string, licence?: string}[]} models The offered networks.
+ * @property {string|undefined} model The one chosen.
+ * @property {string|undefined} mapModel The model of the map now.
+ * @property {(key: string) => void} onModel Told when another model is picked.
+ */
+
+/**
+ * The list of the models of the dialog: one radio each, with the licence and size under its name.
+ * @param {ModelPick} pick The models and the one chosen.
+ * @returns {HTMLElement} The fieldset.
+ */
+function modelList(pick) {
   const note = el('p', { class: 'hint', id: 'sim-model-note', 'aria-live': 'polite' });
   const show = () => {
-    const chosen = fm.models.find((m) => m.key === fm.model);
-    const replaces = chosen && fm.mapModel && chosen.key !== fm.mapModel;
-    note.textContent = chosen ? `${t(`sim.model_source.${chosen.source}`, { size: num(chosen.size_mb), checkpoint: chosen.checkpoint })}${replaces ? ` ${t('sim.model_replaces', { old: modelLabel(fm.models, fm.mapModel), new: chosen.label })}` : ''}` : '';
+    const chosen = pick.models.find((m) => m.key === pick.model);
+    const replaces = chosen && pick.mapModel && chosen.key !== pick.mapModel;
+    note.textContent = chosen ? `${t(`sim.model_source.${chosen.source}`, { size: num(chosen.size_mb), checkpoint: chosen.checkpoint })}${replaces ? ` ${t('sim.model_replaces', { old: modelLabel(pick.models, pick.mapModel), new: chosen.label })}` : ''}` : '';
   };
-  const rows = fm.models.map((m) => el('label', { class: 'radio-row sim-model-row' },
-    el('input', { type: 'radio', name: 'sim-model', value: m.key, checked: m.key === fm.model, onchange: () => { fm.model = m.key; show(); fm.onModel(m.key); } }),
+  const rows = pick.models.map((m) => el('label', { class: 'radio-row sim-model-row' },
+    el('input', { type: 'radio', name: 'sim-model', value: m.key, checked: m.key === pick.model, onchange: () => { pick.model = m.key; show(); pick.onModel(m.key); } }),
     el('span', null, el('strong', null, m.label), el('span', { class: 'hint sim-model-facts' }, modelFacts(m)))));
   show();
   return el('fieldset', { class: 'sim-models', 'aria-describedby': 'sim-model-note' }, el('legend', null, t('sim.model_label')), ...rows, note);
@@ -73,14 +86,15 @@ function modelList(fm) {
 /**
  * The dialog that asks what to compute the map with. Resolves with {model, device, grouping} (`grouping` is the
  * choice under "Advanced": {method, groups, min_size}), or null when cancelled.
- * @param {{models: object[], devices: string[], model?: string, device: string, mapModel?: string, images?: number,
+ * @param {{models: ModelPick['models'], devices: string[], model?: string, device: string, mapModel?: string, images?: number,
  *   current?: object, onModel?: (key: string) => void}} o `models` are the offered networks, `model` the one
  *   chosen first, `mapModel` the model of the map now (a map of another model is replaced), `images` how many images
  *   a group count may reach, `current` the grouping in use and `onModel` is told when another model is picked.
  * @returns {Promise<{model: string|undefined, device: string, grouping: {method: string, groups: number, min_size: number}}|null>}
  */
 export function computeDialog(o) {
-  const fm = { models: o.models || [], model: o.model, mapModel: o.mapModel, onModel: o.onModel || (() => {}) };
+  /** @type {ModelPick} */
+  const pick = { models: o.models || [], model: o.model, mapModel: o.mapModel, onModel: o.onModel || (() => {}) };
   const form = groupingForm({ images: o.images, current: o.current || {} });
   const advanced = el('details', { class: 'sim-advanced' }, el('summary', null, t('sim.advanced')), form.node);
   const device = el('select', { id: 'sim-device', class: 'tr-select' },
@@ -88,14 +102,14 @@ export function computeDialog(o) {
   return formDialog({
     title: t('sim.compute'), label: t('sim.compute'), size: 'map-compute', submit: t('sim.compute_start'),
     body: [
-      fm.models.length ? modelList(fm) : null,
+      pick.models.length ? modelList(pick) : null,
       el('div', { class: 'field' }, el('label', { for: 'sim-device' }, t('tr.device_label')), device),
       advanced,
     ].filter(Boolean),
     read: () => {
       const grouping = form.read();
       if (!grouping) advanced.open = true;
-      return grouping && { model: fm.model, device: device.value, grouping };
+      return grouping && { model: pick.model, device: device.value, grouping };
     },
   });
 }

@@ -26,8 +26,23 @@ const WARN_GROUP = {
   target_out_of_range: 'balance', background_heavy: 'balance',
 };
 
-export function isClassification(fm) {
-  return fm.ctx.project && fm.ctx.project.task === 'classification';
+/**
+ * What the version cards read of the Data split step.
+ * @typedef {object} VersionCardStep
+ * @property {number} projectId The project.
+ * @property {Record<string, any>} ctx The context the steps share (`project`, `panels`, ...).
+ * @property {Parameters<typeof exportRow>[0]} page What the project page gives the step (for the export).
+ * @property {(tab: string, focus?: boolean) => void} showTab Opens another step.
+ * @property {(trigger: HTMLElement|null, from?: {version: number}|null) => Promise<void>} openNew Opens the dialog of a new version.
+ */
+
+/**
+ * Whether the project is a classification one.
+ * @param {{ctx: Record<string, any>}} step The step (only its context is read).
+ * @returns {boolean} True for a classification project.
+ */
+export function isClassification(step) {
+  return !!(step.ctx.project && step.ctx.project.task === 'classification');
 }
 
 /* sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists */
@@ -216,12 +231,12 @@ export function sharedAlert(w, tag = 'div') {
 }
 
 /* the gap actually used for a video, from the version's or the preview's video list */
-function gapSecondsOf(fm, w, videos) { const v = (videos || []).find((x) => x.video === w.video); return v && Number(v.gap_seconds) > 0 ? Number(v.gap_seconds) : 0; }
+function gapSecondsOf(w, videos) { const v = (videos || []).find((x) => x.video === w.video); return v && Number(v.gap_seconds) > 0 ? Number(v.gap_seconds) : 0; }
 
-export function videoText(fm, w, videos = null) {
+export function videoText(w, videos = null) {
   const parts = (w.parts || []).map((p) => (p === 'fold' ? t('ds.folds_word') : partName(p))).join(t('ds.and'));
   const vars = { name: w.name || w.video, parts, gap: num(w.gap || 0) };
-  const secs = gapSecondsOf(fm, w, videos);
+  const secs = gapSecondsOf(w, videos);
   const gapNote = secs ? ` ${t('ds.video_gap_s', { s: num(secs) })}` : '';
   const key = w.gap > 0 ? 'ds.w_video_split' : 'ds.w_video_split_nogap';
   return tn(key, w.segments, vars) + gapNote;
@@ -316,15 +331,15 @@ export function warnSummary(list) {
 
 /**
  * The button that starts a training with a version; `lead` makes it the screen's one primary button (#336).
- * @param {object} fm The step.
+ * @param {VersionCardStep} step The step.
  * @param {object} v The version.
  * @param {boolean} [lead] Whether it is the primary button of the screen.
  * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train, with the reason as its title).
  */
-export function trainButton(fm, v, lead = false) {
+export function trainButton(step, v, lead = false) {
   const noTrain = trainBlockReason(normSizes(v));
   return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
-    onclick: () => { fm.showTab('training'); fm.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
+    onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
 }
 
 /** The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks). */
@@ -333,14 +348,19 @@ export function shownWarnings(v) {
   return cleanWarnings(v.warnings, items).filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code));
 }
 
-/** One version unfolded: its note, the split, the parts, the balance, the checks and the way to see its images. */
-export function versionDetail(fm, v) {
+/**
+ * One version unfolded: its note, the split, the parts, the balance, the checks and the way to see its images.
+ * @param {VersionCardStep} step The step.
+ * @param {{version: number, stale?: Record<string, number>, [field: string]: any}} v The version.
+ * @returns {HTMLElement} The detail.
+ */
+export function versionDetail(step, v) {
   const sizes = normSizes(v);
   const items = partItems(sizes, v.options);
   const bg = backgroundOf(v.stats);
   const cleaned = shownWarnings(v);
   const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
-  const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(fm, w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
+  const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
   if (v.inherit) infoBadges.push(el('li', { class: 'ds-badge', title: inheritText(v.inherit) }, inheritBadge(v.inherit)));
@@ -356,23 +376,23 @@ export function versionDetail(fm, v) {
     partsBar(items, barLabel(items)),
     legend(items),
     cardBalance(items, v.stats),
-    cardTargets(items, v.stats, fm.projectId),
+    cardTargets(items, v.stats, step.projectId),
     cardPixels(items, v.stats),
     warns.length ? el('details', { class: 'ds-warn-group' },
       el('summary', null, icon('warning', 14), warnSummary(cleaned)),
       el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
     sharedAlert(sharedVideos(v.warnings)),
-    leakPanel(v.leaks, fm.projectId, true),
+    leakPanel(v.leaks, step.projectId, true),
     infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
     noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
     stale ? el('div', { class: 'ds-stale', role: 'status' },
       el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
-      el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => fm.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
+      el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
     el('div', { class: 'ds-view' },
       el('span', { class: 'muted' }, t('ds.see_images')),
       ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
-        onclick: () => { fm.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); fm.showTab('images', true); } }, x.label))),
-    exportRow(fm.page, v));
+        onclick: () => { step.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); step.showTab('images', true); } }, x.label))),
+    exportRow(step.page, v));
 }
 /* the newest version leads on to training while the project has no run yet; after that "New version" is the
    primary and every "Train with this version" is outlined (#336) */

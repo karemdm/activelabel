@@ -98,73 +98,96 @@ export function groupTip(group, info, keys = false) {
 }
 
 /**
+ * What the picking box is given.
+ * @typedef {{canvas: HTMLCanvasElement, points: () => *, info: () => import('./cluster_scope.js').ScopeInfo,
+ *   scope: () => string, onPick: (scope: string) => void, draw: (hover: number|null) => void}} MapPickerOptions
+ */
+
+/**
+ * What the picking box keeps between events.
+ * @typedef {object} MapPickState
+ * @property {MapPickerOptions} o What the box was given.
+ * @property {number|null} hover The group standing out.
+ * @property {any} shown The points the index was built for.
+ * @property {PointIndex|null} index The index of the dots.
+ * @property {HTMLElement} tip The tip of the dot under the pointer.
+ * @property {HTMLElement} live The line read aloud when the keys move.
+ * @property {HTMLElement} keys The help for the keys (not shown).
+ * @property {HTMLElement} node The box.
+ */
+
+/**
  * The box of the map that picks: the canvas, made focusable, with the tip of the dot under the pointer.
- * @param {{canvas: HTMLCanvasElement, points: () => *, info: () => import('./cluster_scope.js').ScopeInfo,
- *   scope: () => string, onPick: (scope: string) => void, draw: (hover: number|null) => void}} o The canvas of the
+ * @param {MapPickerOptions} o The canvas of the
  *   map, the points it shows, the sizes on the map, the scope in use, what a pick does and what draws the map with
  *   a group standing out.
  * @returns {{node: HTMLElement, hover: () => number|null}} The box and the group standing out now.
  */
 export function mapPicker(o) {
-  const fm = { o, hover: /** @type {number|null} */ (null), shown: null, index: /** @type {PointIndex|null} */ (null) };
-  fm.tip = el('div', { class: 'sim-tip', hidden: true });
-  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  fm.keys = el('p', { class: 'sr-only', id: 'sim-map-keys' }, t('sim.map_keys'));
-  fm.node = el('div', { class: 'sim-map sim-mapbox is-pick' }, o.canvas, fm.tip, fm.keys, fm.live);
+  const tip = el('div', { class: 'sim-tip', hidden: true });
+  const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  const keys = el('p', { class: 'sr-only', id: 'sim-map-keys' }, t('sim.map_keys'));
+  /** @type {MapPickState} */
+  const state = { o, hover: null, shown: null, index: null, tip, live, keys, node: el('div', { class: 'sim-map sim-mapbox is-pick' }, o.canvas, tip, keys, live) };
   o.canvas.setAttribute('tabindex', '0');
   o.canvas.setAttribute('aria-describedby', 'sim-map-keys');
-  o.canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pointAt(fm, e); });
-  o.canvas.addEventListener('pointerleave', () => { fm.tip.hidden = true; setHover(fm, null); });
-  o.canvas.addEventListener('click', (e) => o.onPick(pickedScope(groupAt(fm, e), o.scope())));
-  o.canvas.addEventListener('keydown', (e) => onKey(fm, e));
-  o.canvas.addEventListener('blur', () => setHover(fm, null));
-  return { node: fm.node, hover: () => fm.hover };
+  o.canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pointAt(state, e); });
+  o.canvas.addEventListener('pointerleave', () => { state.tip.hidden = true; setHover(state, null); });
+  o.canvas.addEventListener('click', (e) => o.onPick(pickedScope(groupAt(state, e), o.scope())));
+  o.canvas.addEventListener('keydown', (e) => onKey(state, e));
+  o.canvas.addEventListener('blur', () => setHover(state, null));
+  return { node: state.node, hover: () => state.hover };
 }
 
-/** The index of the points shown, built again only when the map changes. */
-function indexOf(fm) {
-  const points = fm.o.points();
-  if (points !== fm.shown) { fm.shown = points; fm.index = pointIndex(points); }
-  return /** @type {PointIndex} */ (fm.index);
+/** The index of the points shown, built again only when the map changes.
+ *  @param {MapPickState} state */
+function indexOf(state) {
+  const points = state.o.points();
+  if (points !== state.shown) { state.shown = points; state.index = pointIndex(points); }
+  return /** @type {PointIndex} */ (state.index);
 }
 
-/** The group of the dot under a pointer event (null: no dot close enough). */
-function groupAt(fm, e) {
-  const size = fm.o.canvas.clientWidth;
+/** The group of the dot under a pointer event (null: no dot close enough).
+ *  @param {MapPickState} state */
+function groupAt(state, e) {
+  const size = state.o.canvas.clientWidth;
   if (!size) return null;
-  const index = indexOf(fm);
+  const index = indexOf(state);
   const k = nearestPoint(index, mapPoint([e.offsetX, e.offsetY], size), PICK_RADIUS / size);
   return k < 0 ? null : index.group[k] ?? 0;
 }
 
-function pointAt(fm, e) {
-  const group = groupAt(fm, e);
-  fm.tip.hidden = group == null;
+/** @param {MapPickState} state */
+function pointAt(state, e) {
+  const group = groupAt(state, e);
+  state.tip.hidden = group == null;
   if (group != null) {
-    fm.tip.textContent = groupTip(group, fm.o.info());
-    fm.tip.style.left = `${e.offsetX}px`;
-    fm.tip.style.top = `${e.offsetY}px`;
+    state.tip.textContent = groupTip(group, state.o.info());
+    state.tip.style.left = `${e.offsetX}px`;
+    state.tip.style.top = `${e.offsetY}px`;
   }
-  setHover(fm, group);
+  setHover(state, group);
 }
 
-function setHover(fm, group) {
-  fm.o.canvas.style.cursor = group == null ? '' : 'pointer';
-  if (group === fm.hover) return;
-  fm.hover = group;
-  fm.o.draw(group);
+/** @param {MapPickState} state */
+function setHover(state, group) {
+  state.o.canvas.style.cursor = group == null ? '' : 'pointer';
+  if (group === state.hover) return;
+  state.hover = group;
+  state.o.draw(group);
 }
 
-function onKey(fm, e) {
+/** @param {MapPickState} state */
+function onKey(state, e) {
   const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
   if (e.key in steps) {
-    const group = steppedGroup(fm.o.info(), fm.hover, steps[e.key]);
-    setHover(fm, group);
-    fm.live.textContent = group == null ? '' : groupTip(group, fm.o.info(), true);
-  } else if ((e.key === 'Enter' || e.key === ' ') && fm.hover != null) {
-    fm.o.onPick(fm.hover === NO_GROUP ? NONE : clusterScope(fm.hover));
+    const group = steppedGroup(state.o.info(), state.hover, steps[e.key]);
+    setHover(state, group);
+    state.live.textContent = group == null ? '' : groupTip(group, state.o.info(), true);
+  } else if ((e.key === 'Enter' || e.key === ' ') && state.hover != null) {
+    state.o.onPick(state.hover === NO_GROUP ? NONE : clusterScope(state.hover));
   } else if (e.key === 'Escape') {
-    fm.o.onPick(ALL);
+    state.o.onPick(ALL);
   } else {
     return;
   }

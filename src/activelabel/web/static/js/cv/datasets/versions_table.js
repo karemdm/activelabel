@@ -35,18 +35,28 @@ function checksCell(v) {
     : el('span', { class: 'muted', title: t('ds.checks_ok') }, '—');
 }
 
-/** The menu of a row: a new version from this one, and Delete after a separator. */
-function rowMenu(fm, v) {
+/**
+ * What the table reads of the Data split step.
+ * @typedef {import('./version_card.js').VersionCardStep & {remove: (v: {version: number}) => Promise<void>}} VersionsTableStep
+ */
+
+/**
+ * The menu of a row: a new version from this one, and Delete after a separator.
+ * @param {VersionsTableStep} step The step.
+ * @param {{version: number}} v The version.
+ * @returns {HTMLElement} The menu button.
+ */
+function rowMenu(step, v) {
   return menuButton('more', t('ds.actions', { n: v.version }), () => [
-    { label: t('ds.new_from'), onclick: () => fm.openNew(null, v) },
+    { label: t('ds.new_from'), onclick: () => step.openNew(null, v) },
     { separator: true },
-    { label: t('ds.delete'), onclick: () => fm.remove(v) },
+    { label: t('ds.delete'), onclick: () => step.remove(v) },
   ], 'ds-menu');
 }
 
 /**
  * The table of the versions.
- * @param {object} fm The step (`projectId`, `ctx`, `page`, `showTab`, `openNew`, `remove`).
+ * @param {VersionsTableStep} step The step.
  * @param {object[]} versions The versions, as GET /datasets gives them.
  * @param {object} env What the step keeps between drawings.
  * @param {Set<number>} env.open The versions unfolded.
@@ -56,7 +66,7 @@ function rowMenu(fm, v) {
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} env.onSort Called when a head is clicked.
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function versionsTable(fm, versions, env) {
+export function versionsTable(step, versions, env) {
   /** @type {import('../../shell/data_table.js').Column[]} */
   const columns = [
     { key: 'version', label: t('ds.col_version'), value: (v) => v.version, cell: (v) => versionCell(v, env) },
@@ -67,11 +77,11 @@ export function versionsTable(fm, versions, env) {
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
     { key: 'checks', label: t('ds.col_checks'), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v).length), cell: checksCell },
     { key: 'note', label: t('ds.col_note'), secondary: true, cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note }, v.note) : '—') },
-    { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(fm, v, v.version === env.lead) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(fm, v) },
+    { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },
   ];
   return dataTable({
     columns, rows: versions, sort: env.sort, onSort: env.onSort, rowKey: (v) => String(v.version), caption: t('ds.caption'), className: 'versions-table',
-    rowDetail: (v) => (env.open.has(v.version) ? versionDetail(fm, v) : null),
+    rowDetail: (v) => (env.open.has(v.version) ? versionDetail(step, v) : null),
   });
 }

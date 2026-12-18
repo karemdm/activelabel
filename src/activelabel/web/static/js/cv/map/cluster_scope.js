@@ -94,6 +94,7 @@ export function scopeGroup(scope) {
  * @param {{points_count?: number, provisional?: boolean, groups?: {group: number, size: number}[]}|null} state The
  *   state, with or without its points (a provisional map has no clusters, so none of its images is "without one").
  * @returns {ScopeInfo} The sizes.
+ *  @param {ScopeRowState} state
  */
 export function scopeInfo(state) {
   const clusters = ((state && state.groups) || []).map((c) => ({ group: c.group, size: c.size }));
@@ -206,45 +207,67 @@ export function scopeChip(scope, onRemove, info = null) {
 }
 
 /**
+ * What the scope line is given.
+ * @typedef {{id: string, onChange: (scope: string) => void, bar?: boolean,
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} ScopeRowOptions
+ */
+
+/**
+ * What the scope line keeps between drawings.
+ * @typedef {object} ScopeRowState
+ * @property {ScopeRowOptions} o What the line was given.
+ * @property {ScopeInfo} info The sizes on the map.
+ * @property {string} scope The scope in use.
+ * @property {number|null} n The images the grid shows now.
+ * @property {HTMLElement} status The line that says how many images the grid shows.
+ * @property {HTMLElement} node The scope line.
+ */
+
+/**
  * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows;
  * as the `bar` of the map, the select only. Hidden without a map.
- * @param {{id: string, onChange: (scope: string) => void, bar?: boolean,
- *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o The id of the select, what runs when the
+ * @param {ScopeRowOptions} o The id of the select, what runs when the
  *   scope changes (the step keeps the scope and draws the line again), whether it is the bar of the map and the
  *   "Group actions" menu of the scope in use (#1291).
  * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void}} The
  *   line: `draw` with the sizes on the map and the scope in use, `shown` with the images the grid has now.
  */
 export function scopeRow(o) {
-  const fm = { o, info: /** @type {ScopeInfo} */ ({ total: 0, clusters: [], noise: 0 }), scope: ALL, n: /** @type {number|null} */ (null) };
-  fm.status = el('span', { class: 'scope-total', role: 'status' });
-  fm.node = el('div', { class: o.bar ? 'sim-tools' : 'cur-scope', hidden: true });
+  /** @type {ScopeRowState} */
+  const state = {
+    o, info: { total: 0, clusters: [], noise: 0 }, scope: ALL, n: null,
+    status: el('span', { class: 'scope-total', role: 'status' }),
+    node: el('div', { class: o.bar ? 'sim-tools' : 'cur-scope', hidden: true }),
+  };
   return {
-    node: fm.node,
-    draw: (info, scope) => { fm.info = info; fm.scope = scope; drawRow(fm); },
-    shown: (n) => { fm.n = n; drawTotal(fm); },
+    node: state.node,
+    draw: (info, scope) => { state.info = info; state.scope = scope; drawRow(state); },
+    shown: (n) => { state.n = n; drawTotal(state); },
   };
 }
 
-function drawRow(fm) {
-  const had = document.activeElement && fm.node.contains(document.activeElement);
-  fm.node.hidden = fm.info.total === 0;
-  const select = scopeSelect({ id: fm.o.id, info: fm.info, scope: fm.scope, onChange: fm.o.onChange });
-  fill(fm.node,
-    el('label', { class: 'sim-scope', for: fm.o.id }, t('scope.label'), select),
-    fm.scope === ALL || fm.o.bar ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }, fm.info),
-    fm.o.bar ? null : fm.status,
-    fm.scope === ALL || fm.o.bar || !fm.o.actions ? null
-      : fm.o.actions({ scope: fm.scope, n: scopeSize(fm.scope, fm.info), name: scopeName(fm.scope, fm.info), label: t('scopeact.button_group') }));
-  drawTotal(fm);
-  if (had) focusSelect(fm);
+/** @param {ScopeRowState} state */
+function drawRow(state) {
+  const had = document.activeElement && state.node.contains(document.activeElement);
+  state.node.hidden = state.info.total === 0;
+  const select = scopeSelect({ id: state.o.id, info: state.info, scope: state.scope, onChange: state.o.onChange });
+  fill(state.node,
+    el('label', { class: 'sim-scope', for: state.o.id }, t('scope.label'), select),
+    state.scope === ALL || state.o.bar ? null : scopeChip(state.scope, () => { state.o.onChange(ALL); focusSelect(state); }, state.info),
+    state.o.bar ? null : state.status,
+    state.scope === ALL || state.o.bar || !state.o.actions ? null
+      : state.o.actions({ scope: state.scope, n: scopeSize(state.scope, state.info), name: scopeName(state.scope, state.info), label: t('scopeact.button_group') }));
+  drawTotal(state);
+  if (had) focusSelect(state);
 }
 
-function drawTotal(fm) {
-  fm.status.textContent = fm.scope === ALL || fm.n == null ? '' : t('scope.total', { n: num(fm.n), total: num(fm.info.total) });
+/** @param {ScopeRowState} state */
+function drawTotal(state) {
+  state.status.textContent = state.scope === ALL || state.n == null ? '' : t('scope.total', { n: num(state.n), total: num(state.info.total) });
 }
 
-function focusSelect(fm) {
-  const select = fm.node.querySelector('select');
+/** @param {ScopeRowState} state */
+function focusSelect(state) {
+  const select = state.node.querySelector('select');
   if (select) select.focus();
 }
