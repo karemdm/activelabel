@@ -51,15 +51,15 @@ export interface Ctx {
   project: Project | null;
   /** The step on screen (stepper.js writes; all read). */
   tab: string;
-  /** Jobs of the project, newest first (activities.js writes; overview, quick_apply read). */
+  /** Jobs of the project, newest first (project_jobs.js writes; overview, quick_apply read). */
   jobs: Job[];
   /** Work that leaving the page would lose, such as an upload (images.js writes; project.js reads). */
   busy: Set<string>;
-  /** Last status seen per job id (activities.js). */
+  /** Last status seen per job id (project_jobs.js). */
   jobStatus: Map<number, string>;
-  /** Job id -> the tab reserved for its App, or null (external.js writes; activities.js reads). */
+  /** Job id -> the tab reserved for its App, or null (external.js writes; project_jobs.js reads). */
   openWhenDone: Map<number, unknown>;
-  /** Stops the activity polling (activities.js writes; project.js reads). */
+  /** Stops the activity polling (project_jobs.js writes; project.js reads). */
   stopPolling: () => void;
   /** Redraws the step header (project.js writes; stepper.js calls it on a step change). */
   renderHeader: () => void;
@@ -76,9 +76,9 @@ export interface Ctx {
   syncTool: Record<string, unknown>;
   /** Sync notices the person dismissed (sync.js). */
   syncDismissed: Set<string>;
-  /** Whether the first read of the jobs happened (activities.js). */
+  /** Whether the first read of the jobs happened (project_jobs.js). */
   jobsSeen: boolean;
-  /** Called after each redraw of the activity strip (activities.js calls; panels add). */
+  /** Called after each redraw of the activity strip (project_jobs.js calls; panels add). */
   watchers: Array<() => void>;
   /** Answer of GET /annotate: sessions and edited images (edited.js writes; panels read). */
   fiftyoneEdited: object | null;
@@ -88,7 +88,7 @@ export interface Ctx {
   gone: boolean;
   /** Whether a step was already shown, so the next one pushes history (stepper.js). */
   shown: boolean;
-  /** The jobs poll is failing (activities.js writes; shell/connection.js reads). */
+  /** The jobs poll is failing (project_jobs.js writes; shell/connection.js reads). */
   pollFailing: boolean;
   /** Number of runs, null until read (training.js writes; stepper, datasets read). */
   runCount: number | null;
@@ -112,12 +112,12 @@ export interface Ctx {
   map: { ready: boolean, clusters: number } | null;
   /** The ids selected in the curation grid (curation.js writes; external.js reads). */
   curationSelected: (() => number[]) | null;
-  /** Redraws the sync card (sync.js writes; activities.js reads). */
+  /** Redraws the sync card (sync.js writes; project_jobs.js reads). */
   syncDraw: (() => void) | null;
   /** Redraws the CVAT card (external.js writes; sync.js reads). */
   cvatDraw: ((redraw?: boolean) => void) | null;
   /** Jobs of "Edit in FiftyOne" started from the viewer (images.js adds; quick_apply.js reads). */
   quickEditJobs: Set<number>;
-  /** Sync jobs whose end the person must be told (activities.js). */
+  /** Sync jobs whose end the person must be told (project_jobs.js). */
   syncNotify: Set<number>;
 }

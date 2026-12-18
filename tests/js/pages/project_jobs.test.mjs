@@ -9,8 +9,8 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createActivities } = await import('../../../src/activelabel/web/static/js/pages/activities.js');
-const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/pages/queue.js');
+const { createActivities } = await import('../../../src/activelabel/web/static/js/pages/project_jobs.js');
+const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
 
 setMessages({
   'jobs.title': 'Activities', 'jobs.running_n_one': '{n} running', 'jobs.running_n_other': '{n} running',

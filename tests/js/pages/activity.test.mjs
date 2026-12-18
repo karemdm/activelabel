@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initQueue } = await import('../../../src/activelabel/web/static/js/pages/queue.js');
+const { initQueue } = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
 const { initActivity } = await import('../../../src/activelabel/web/static/js/pages/activity.js');
 
 setMessages({

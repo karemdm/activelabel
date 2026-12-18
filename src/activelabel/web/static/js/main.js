@@ -15,7 +15,7 @@ import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/common/names.js';
 import { initProject } from './pages/project.js';
 import { OVERVIEW, STEPS } from './cv/project/stepper.js';
-import { initQueue } from './pages/queue.js';
+import { initQueue } from './shell/queue_indicator.js';
 import { initActivity } from './pages/activity.js';
 import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';

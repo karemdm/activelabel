@@ -1,7 +1,7 @@
 // @ts-check
 /* The project page: its header (open in CVAT and FiftyOne), the step bar, the activity strip, the seven steps and the page
  * object they share, and the address (#step) that follows the current step. */
-import { createActivities } from './activities.js';
+import { createActivities } from './project_jobs.js';
 import { annotationsPanel } from '../cv/annotations/annotations.js';
 import { curationPanel } from '../cv/curation/curation.js';
 import { datasetsPanel } from '../cv/datasets/datasets.js';

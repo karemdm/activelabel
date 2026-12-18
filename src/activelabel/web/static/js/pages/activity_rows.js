@@ -7,7 +7,7 @@ import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
-import { jobName, kindHref, projectCell, statusDot, statusWord } from '../cv/activity/activity_format.js';
+import { jobName, kindHref, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
 
 /**
  * A row of the queue as a line of the list.

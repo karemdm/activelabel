@@ -12,9 +12,9 @@ import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
-import { jobName } from '../cv/activity/activity_format.js';
+import { jobName } from '../shell/activity_format.js';
 import { menuItems, moveJob } from './activity_running.js';
-import { followQueue, refreshQueue } from './queue.js';
+import { followQueue, refreshQueue } from '../shell/queue_indicator.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };

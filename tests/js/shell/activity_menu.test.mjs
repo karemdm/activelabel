@@ -6,8 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_RECENT, MAX_RUNNING, menuBody, recentRow, runningRow } = await import('../../../../src/activelabel/web/static/js/cv/activity/activity_menu.js');
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { MAX_RECENT, MAX_RUNNING, menuBody, recentRow, runningRow } = await import('../../../src/activelabel/web/static/js/shell/activity_menu.js');
 
 setMessages({
   'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'queue.cancel': 'Cancel',
