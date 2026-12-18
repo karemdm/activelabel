@@ -60,7 +60,7 @@ test('without a name nothing is sent and the form says why', () => {
   submit();
   globalThis.fetch = real;
   assert.equal(sent, 0);
-  assert.equal(lastToast().dataset.text, 'Give the project a name');
+  assert.equal(form.querySelector('#f-name-error').textContent, 'Give the project a name', 'on the field, where it goes away when the name is typed (#1630)');
 });
 
 const pick = (task) => {
@@ -202,7 +202,7 @@ test('a damaged or blocked storage gives an empty form, never an error', () => {
   window.dispatchEvent(new window.Event('pagehide'));   // the page without storage saves nothing and does not throw
 });
 
-test('an empty name is marked on its field as well as in the toast (#1053)', async () => {
+test('an empty name is marked on its field, with no toast that would stay after the name is typed (#1053, #1630)', async () => {
   form.elements.name.value = '  ';
   assert.equal(await sendWith(), null);
   assert.equal(form.elements.name.getAttribute('aria-invalid'), 'true');

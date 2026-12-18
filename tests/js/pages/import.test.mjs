@@ -125,6 +125,34 @@ test('a remote project that already has a local project is marked and leads to i
   }
 });
 
+test('#1630: an empty name is marked on the field and the mark goes away when the name is typed', async () => {
+  const root = document.createElement('div');
+  root.id = 'import-root';
+  document.body.appendChild(root);
+  const routes = {
+    '/api/annotation-tools': [{ tool: 'cvat', configured: true }],
+    '/api/import/cvat/projects': { items: [{ id: 4, name: 'Remote cats', kind: 'project', images: 9, task: 'detection', classes: ['cat'] }] },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) });
+  try {
+    initImport();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    window.matchMedia = () => ({ matches: false });
+    root.querySelector('.import-table tbody tr').click();
+    const name = root.querySelector('#import-name');
+    name.value = '  ';
+    root.querySelector('#import-side form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(name.getAttribute('aria-invalid'), 'true');
+    assert.equal(root.querySelector('#import-name-error').hidden, false);
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(root.querySelector('#import-name-error').hidden, true);
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+  }
+});
+
 test('#1056: a pending setup is a neutral notice, not an error', async () => {
   const { root } = await render({ '/api/annotation-tools': [{ tool: 'cvat', configured: false }] });
   assert.equal(root.querySelector('.error-state'), null);

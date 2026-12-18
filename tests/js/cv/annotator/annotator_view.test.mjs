@@ -13,7 +13,7 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
-  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo', 'annotator.scope': 'Queue scope',
+  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.scope': 'Queue scope',
 }, 'en');
 
 test('#1419: the top bar shows the place, the progress and the save state, with Try again only after a failure', () => {
@@ -70,15 +70,30 @@ test('#1419: the queue marks the image now, the labeled ones and the failed ones
 
 test('#1419: the floating bar shows the place and the zoom, and Undo is off with nothing to undo', () => {
   const went = [];
-  const bar = v.floatBar({ go: (w) => went.push(w), zoom: (d) => went.push(d), fit: () => went.push('fit'), undo: () => went.push('undo') });
+  const bar = v.floatBar({ go: (w) => went.push(w), zoom: (d) => went.push(d), fit: () => went.push('fit'), undo: () => went.push('undo'), redo: () => went.push('redo') });
   bar.setPosition(0, 5);
   bar.setZoom(1.4);
-  bar.setUndo(false);
+  bar.setUndo(false, false);
   assert.match(bar.element.textContent, /1\/5/);
   assert.match(bar.element.textContent, /140%/);
   assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
   for (const b of bar.element.querySelectorAll('button')) b.click();
   assert.deepEqual(went, ['first', 'prev', 'next', 'last', -1, 1, 'fit']);
+});
+
+test('#1630: the floating bar has a Redo button, on only when there is something to redo', () => {
+  const went = [];
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => went.push('undo'), redo: () => went.push('redo') });
+  const redo = bar.element.querySelector('.annot-redo');
+  assert.equal(redo.textContent, 'Redo');
+  assert.equal(redo.disabled, true);
+  bar.setUndo(true, true);
+  assert.equal(redo.disabled, false);
+  bar.element.querySelector('.annot-undo').click();
+  redo.click();
+  assert.deepEqual(went, ['undo', 'redo']);
+  bar.setUndo(true, false);
+  assert.equal(redo.disabled, true);
 });
 
 test('#1419: the panel switches between Classes and Info and keeps the "next after labeling" choice', () => {

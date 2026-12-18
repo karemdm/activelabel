@@ -39,6 +39,7 @@ test('the Images step opens on its tasks when the project has no images, and loa
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
+  window.history.replaceState(null, '', '#images/gallery');
   try {
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -46,6 +47,8 @@ test('the Images step opens on its tasks when the project has no images, and loa
     globalThis.fetch = real;
   }
   assert.deepEqual(selected, ['tasks']);
+  assert.equal(window.location.hash, '#images/tasks', 'the address names the tab that opened (#1630)');
+  window.history.replaceState(null, '', '#');
   assert.ok(asked.includes('/api/projects/2/tasks'));
   assert.ok(asked.includes('/api/projects/2/images'));
 });

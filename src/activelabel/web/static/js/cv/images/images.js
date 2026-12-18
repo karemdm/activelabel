@@ -246,7 +246,10 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
 function wirePanel(step) {  /* a project without images opens on its tasks, where images are added (unless the person chose a tab before) */
   step.panel.mount = () => {
     const linked = new URLSearchParams(window.location.search).has('image');
-    if (!linked && !step.imageTabs.remembered && !step.hasImages()) step.imageTabs.select('tasks');
+    if (!linked && !step.imageTabs.remembered && !step.hasImages()) {
+      step.imageTabs.select('tasks');
+      if (window.location.hash.startsWith('#images')) window.history.replaceState(null, '', '#images/tasks');   // the address follows the tab that opened
+    }
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload()]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(step);

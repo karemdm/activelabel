@@ -128,7 +128,7 @@ function buildTabs(view) {
     { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(view)] },
   ], 'rounds');
   add(view.node,
-    el('h2', { id: 'h-annotations' }, t('step.annotations')),
+    el('h2', { id: 'h-annotations', class: 'sr-only' }, t('step.annotations')),
     view.annTabs.node);
 }
 

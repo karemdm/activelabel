@@ -130,16 +130,19 @@ export function queueList(o) {
 }
 
 /**
- * The floating bar over the canvas: first, previous, position, next, last; zoom out, zoom, zoom in, fit; undo.
+ * The floating bar over the canvas: first, previous, position, next, last; zoom out, zoom, zoom in, fit; undo and redo.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
- *   undo: () => void}} o What the buttons do.
+ *   undo: () => void, redo: () => void}} o What the buttons do.
  * @returns {{element: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
- *   setUndo: (on: boolean) => void}} The bar and its updates.
+ *   setUndo: (canUndo: boolean, canRedo: boolean) => void}} The bar and its updates.
  */
 export function floatBar(o) {
   const position = el('span', { class: 'annot-float-pos' });
   const zoom = el('span', { class: 'annot-float-zoom' });
   const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, t('annotator.undo'));
+  const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, t('annotator.redo'));
+  undo.disabled = true;   // nothing to undo or redo before the first change
+  redo.disabled = true;
   const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
     tool('icon-btn small', t('annotator.first'), () => o.go('first'), '|‹'),
     tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
@@ -152,12 +155,13 @@ export function floatBar(o) {
     tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+'),
     tool('btn small', t('annotator.fit'), o.fit, t('annotator.fit')),
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
-    undo);
+    undo,
+    redo);
   return {
     element,
     setPosition(at, total) { position.textContent = total ? `${num(at + 1)}/${num(total)}` : ''; },
     setZoom(value) { zoom.textContent = `${Math.round(value * 100)}%`; },
-    setUndo(on) { undo.disabled = !on; },
+    setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
   };
 }
 

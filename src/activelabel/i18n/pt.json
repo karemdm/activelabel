@@ -362,7 +362,7 @@
   "cpair.col.share": "Total",
   "cpair.col.centroid": "Semelhança dos centros",
   "cpair.col.border": "Imagens da fronteira",
-  "cpair.needs_map": "Este quadro usa os embeddings do mapa de semelhança, que ainda não foi calculado.",
+  "cpair.needs_map": "Este quadro usa os embeddings do mapa de semelhança, que ainda não foi calculado. Calcule o mapa acima.",
   "cpair.none": "É preciso ao menos duas classes com imagens no mapa (imagens com exatamente uma classe: {images}).",
   "cpair.failed": "Não foi possível ler os pares de classes.",
   "error.class_pairs_classification_only": "Os pares de classes existem só em projetos de classificação.",

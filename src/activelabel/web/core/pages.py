@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -166,6 +166,16 @@ async def unknown_address(request: Request, exc: Exception) -> Response:
         return render(request, "notfound.html", status_code=404)
     assert isinstance(exc, StarletteHTTPException)
     return await plain_http_error(request, exc)
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    """Answer the address browsers ask for by themselves with the icon the pages already carry inline.
+
+    Returns:
+        The SVG icon (the file name says ``.ico``, the content type says what it is).
+    """
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
 @router.get("/", response_class=HTMLResponse)
