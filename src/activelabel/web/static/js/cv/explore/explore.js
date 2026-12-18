@@ -372,7 +372,7 @@ async function exclude(state) {
   const ids = [...state.grid.selected];
   try {
     const r = await api('POST', `/projects/${state.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
-    toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 5000);
+    toast(tn('cur.excluded_here_n', (r && r.changed) ?? ids.length), 'success', 5000);
     await after(state);
   } catch (err) { toastError(err); }
 }

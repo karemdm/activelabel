@@ -503,7 +503,7 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
 });
 
 test('#853, #1397: Exclude on the selection posts the ids with the reason, tells the page and the open Explore and Curation steps, and reads the gallery again', async () => {
-  setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_n_other': '{n} excluded', 'cur.excluded_n_one': '{n} excluded' }, 'en');
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_here_n_other': '{n} excluded', 'cur.excluded_here_n_one': '{n} excluded' }, 'en');
   let refreshed = 0;
   const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2 } : null) });
   page.refreshCounts = async () => { refreshed += 1; };

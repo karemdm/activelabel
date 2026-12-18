@@ -90,12 +90,29 @@ export function targetTable(rows) {
         el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)), el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
 }
 
-/** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones. */
-export function confusionTable(confusion, kind = 'detection') {
-  const names = [...confusion.classes];
+/**
+ * The classes of the matrix in the order of the project (the one of the confusion matrix of a training), not by frequency:
+ * rows and columns move together, the extra last ones stay last.
+ * @param {string[]} classes The classes the server chose (the most frequent first).
+ * @param {number[][]} matrix The matrix, with the extra rows and columns after the classes.
+ * @param {string[]} order The classes in the order of the project.
+ * @returns {{classes: string[], matrix: number[][]}} The same matrix with the classes in that order.
+ */
+export function inProjectOrder(classes, matrix, order) {
+  const rank = (c) => { const at = order.indexOf(c); return at < 0 ? order.length : at; };
+  const perm = classes.map((_, i) => i).sort((a, b) => rank(classes[a]) - rank(classes[b]) || a - b);
+  const all = [...perm, ...matrix.map((_, i) => i).filter((i) => i >= classes.length)];
+  return { classes: perm.map((i) => classes[i]), matrix: all.map((i) => all.map((j) => (matrix[i] || [])[j])) };
+}
+
+/** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones.
+ *  `order`: the classes of the project, which gives the order of the rows (as in the matrix of a training). */
+export function confusionTable(confusion, kind = 'detection', order = []) {
+  const ordered = confusion.matrix && order.length ? inProjectOrder(confusion.classes || [], confusion.matrix, order) : { classes: [...(confusion.classes || [])], matrix: confusion.matrix || [] };
+  const names = ordered.classes;
   if (confusion.other) names.push(t('md.eval_other_classes'));
   if (confusion.missing) names.push(t('md.eval_none'));
-  const matrix = confusion.matrix || [];
+  const matrix = ordered.matrix;
   if (!names.length || !matrix.length) return null;
   return el('div', { class: 'tr-block md-eval-matrix' },
     el('h4', null, t('tr.confusion')),
@@ -222,7 +239,7 @@ export function evaluationResult(m, state, ways) {
     r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
     r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
-      : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind)),
+      : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
     el('div', { class: 'tr-actions md-eval-actions' },
       worst.length
         ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))

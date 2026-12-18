@@ -348,3 +348,11 @@ test('a keypoints evaluation shows the mean OKS, the poses and its worst images 
   node.querySelector('[data-act="eval-worst"]').click();
   assert.deepEqual(shown, [[['b'], 4]]);
 });
+
+test('#1637: the matrix of an evaluation lists the classes in the order of the project, the extra ones last', () => {
+  const moved = ev.inProjectOrder(['dog', 'cat', 'bird'], [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], ['bird', 'cat', 'dog']);
+  assert.deepEqual(moved.classes, ['bird', 'cat', 'dog']);
+  assert.deepEqual(moved.matrix, [[11, 10, 9, 12], [7, 6, 5, 8], [3, 2, 1, 4], [15, 14, 13, 16]]);
+  const table = ev.confusionTable({ classes: ['b', 'a'], other: false, missing: false, matrix: [[1, 2], [3, 4]] }, 'classification', ['a', 'b']);
+  assert.deepEqual([...table.querySelectorAll('tbody th')].map((th) => th.textContent.trim().split('\n')[0]).slice(0, 2).map((x) => x[0]), ['a', 'b']);
+});
