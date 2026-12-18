@@ -560,6 +560,20 @@ class ProjectStore:
             write_json(self._file(project_id), project.as_dict())
             return project
 
+    def touch(self, project_id: int) -> None:
+        """Mark a project as changed now: the one place that moves its ``updated`` time for data changes.
+
+        Args:
+            project_id: the project; one that does not exist (anymore) is ignored.
+        """
+        with self._lock:
+            try:
+                project = self.get(project_id)
+            except ProjectNotFound:
+                return
+            project.updated = now()
+            write_json(self._file(project_id), project.as_dict())
+
     def delete(self, project_id: int) -> None:
         """Delete a project and all its files (images, annotations).
 

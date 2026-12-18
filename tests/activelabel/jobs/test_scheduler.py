@@ -387,3 +387,11 @@ def test_a_write_failure_is_logged_and_the_queue_goes_on(tmp_path):
     probe.add(FakeJob("a"))
     assert probe.wait_started(1) == ["a"]
     probe.release("a")
+
+
+def test_finished_tells_the_listeners_which_job_ended():
+    scheduler = Scheduler()
+    ended: list[str] = []
+    scheduler.on_finished(lambda job: ended.append(job.id))
+    scheduler.finished(FakeJob("a"))
+    assert ended == ["a"]

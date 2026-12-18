@@ -38,6 +38,7 @@ class AppState:
         else:
             self.jobs = jobs
             self.scheduler = jobs.scheduler
+        self.scheduler.on_finished(lambda job: self.store.touch(job.project_id))
         self.runner = TrainingRunner(
             settings.workspace,
             self.store.dir,

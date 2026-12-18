@@ -268,3 +268,11 @@ def test_check_new_project_needs(task, classes, names, code):
         assert caught.value.code == code
     else:
         check_new_project_needs(task, classes, names)
+
+
+def test_touch_moves_updated_and_ignores_a_missing_project(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("A", "", Task.CLASSIFICATION, ["a"])
+    store.touch(project.id)
+    assert store.get(project.id).updated >= project.updated
+    store.touch(99)
