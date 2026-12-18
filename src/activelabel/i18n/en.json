@@ -421,7 +421,7 @@
   "ann.task_same": "These annotations are for {task}, like the project.",
   "ann.task_diff": "These annotations are for {found}, but the project is {project}.",
   "ann.matched": "Matched images",
-  "ann.unlabeled": "Project images without labels",
+  "ann.unlabeled": "Images the file leaves without a label",
   "ann.labels": "Labels",
   "ann.unmatched_one": "{n} annotation refers to an image that is not in the project.",
   "ann.unmatched_other": "{n} annotations refer to images that are not in the project.",
