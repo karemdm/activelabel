@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/activity' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, history: window.history, location: window.location })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, localStorage: window.localStorage, HTMLElement: window.HTMLElement, history: window.history, location: window.location })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { initQueue } = await import('../../../src/activelabel/web/static/js/pages/queue.js');
 const { initActivity } = await import('../../../src/activelabel/web/static/js/pages/activity.js');
 
 setMessages({
@@ -32,7 +33,15 @@ async function withApi(queue, body) {
   };
   try { await body(calls); } finally { globalThis.fetch = real; document.body.innerHTML = ''; window.history.replaceState(null, '', '/activity'); }
 }
-const open = (url) => { window.history.replaceState(null, '', url); document.body.innerHTML = '<div id="activity-root"></div>'; initActivity(); };
+/* the page follows the top bar's read of the queue, so the tests start the top bar too (one at a time) */
+let topBar;
+const open = (url) => {
+  if (topBar) topBar.stop();
+  window.history.replaceState(null, '', url);
+  document.body.innerHTML = '<button id="queue-toggle"></button><div id="activity-root"></div>';
+  topBar = initQueue();
+  initActivity();
+};
 const pressed = () => document.querySelector('.act-chip[aria-pressed="true"]').dataset.status;
 
 test('All lists the running job first and then the finished ones, with translated names and the count on Running', async () => {
@@ -159,3 +168,22 @@ test('a stale history answer is dropped when another chip was chosen meanwhile',
     assert.deepEqual(ids(), ['f1']);
   });
 });
+
+test('the page and the top bar share one read of the queue: every request is one snapshot, none is the page\'s own', async () => {
+  const state = { queue: [{ ...RUNNING }], history: () => page(['e1'], 1) };
+  await withLive(state, async (calls) => {
+    let snapshots = 0;
+    document.addEventListener('queue:rows', () => { snapshots += 1; });
+    open('/activity');
+    await tick();
+    await tick();
+    topBar.stop();
+    await tick();
+    const reads = calls.filter((u) => u.startsWith('/api/queue')).length;
+    assert.ok(reads >= 3, 'the queue is read again and again while the page is open');
+    assert.equal(reads, snapshots, 'a second loop would read more than the top bar reports');
+    assert.equal(document.querySelectorAll('.act-row').length > 0, true);
+  });
+});
+
+test.after(() => { if (topBar) topBar.stop(); });

@@ -1,19 +1,19 @@
 // @ts-check
 /* The Activity page (#1590), /activity: one list of the jobs of every project, newest first, with the chips All,
  * Running (and how many run or wait), Done, Failed or cancelled and Versions, and the Project select. The jobs that
- * run or wait come from GET /api/queue every 3 s; the finished ones from GET /api/activity/history, 50 at a time
+ * run or wait come from the top bar's read of GET /api/queue (every 3 s here); the finished ones from GET /api/activity/history, 50 at a time
  * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
  * link keep them; the old #running and #history addresses open the chips that took their place. */
 import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
 import { jobName } from '../cv/activity/activity_format.js';
-import { cancelJob, menuItems, moveJob, readQueue } from './activity_running.js';
+import { cancelJob, menuItems, moveJob } from './activity_running.js';
+import { followQueue, refreshQueue } from './queue.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
@@ -49,7 +49,7 @@ function drawList(s) {
   const pending = (status === 'running' && !s.queueSeen) || (status !== 'running' && s.loading && !s.events.length);
   const lone = (node) => { s.list = null; fill(s.body, node); };
   if ((status === 'running' && s.queueFailed) || (status !== 'running' && s.failed)) {
-    lone(errorState({ text: t('activity.failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => { loadEvents(s, false); s.poller.start(); } }, t('activity.retry'))));
+    lone(errorState({ text: t('activity.failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => { loadEvents(s, false); refreshQueue(); } }, t('activity.retry'))));
     return;
   }
   if (pending) { lone(el('p', { class: 'muted act-note' }, t('common.loading'))); return; }
@@ -113,12 +113,10 @@ function announce(s, before) {
 
 /** One read of the queue: the count of the chip, the live rows and, when a job left it, the new finished events.
  *  A read that changed nothing leaves the list as it is; one that did patches only the rows that changed. */
-async function readLive(s) {
+async function readLive(s, rows, failed) {
   const before = { queue: s.queue, sig: s.sig };
-  try {
-    s.queue = await readQueue();
-    s.queueFailed = false;
-  } catch { s.queueFailed = true; }
+  if (!failed) s.queue = rows;
+  s.queueFailed = failed;
   s.sig = JSON.stringify(s.queue.map((r) => [r.id, r.status, r.position, r.done, r.total])) + s.queueFailed;
   const first = !s.queueSeen;
   s.queueSeen = true;
@@ -156,7 +154,7 @@ export function initActivity() {
   if (!root) return;
   const filters = readFilters(location.search, location.hash);
   history.replaceState(null, '', filtersHref(filters));
-  const s = { filters, projects: [], queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', poller: /** @type {any} */ (null),
+  const s = { filters, projects: [], queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '',
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
     select: el('select', { id: 'act-project', 'data-filter': 'project' }),
     status: el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
@@ -166,10 +164,9 @@ export function initActivity() {
   fill(root, el('div', { class: 'act-bar' }, s.chips, el('label', { class: 'act-filter', for: 'act-project' }, el('span', { class: 'muted' }, t('activity.f_project')), s.select)), s.status, s.body);
   fillProjects(s);
   drawChips(s);
-  s.poller = poll(() => readLive(s), { every: 3000, tries: Infinity, node: s.body });
-  act.move = async (row, to) => { await moveJob(row, to); s.poller.start(); };
-  act.cancel = async (row) => { await cancelJob(row); s.poller.start(); };
+  act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
+  act.cancel = async (row) => { await cancelJob(row); refreshQueue(); };
   api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {});
   loadEvents(s, false);
-  s.poller.start();
+  followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
 }

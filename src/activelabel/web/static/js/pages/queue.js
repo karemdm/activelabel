@@ -36,13 +36,48 @@ export function rowsFromQueue(snapshot) {
 function pick(j) {
   return {
     id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '',
-    created: j.created || '', started: j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
+    device: j.device || '', created: j.created || '', started: j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
   };
 }
 /* running first, then by place in the queue */
 function order(a, b) {
   if (a.status !== b.status) return a.status === 'running' ? -1 : 1;
   return (a.position ?? 0) - (b.position ?? 0);
+}
+
+/* the one read of the queue is shared: the Activity page follows it instead of reading again (#1600) */
+const shared = { watchers: 0, last: /** @type {{rows: object[], failed: boolean}|null} */ (null), refresh: /** @type {null|(() => Promise<void>)} */ (null) };
+
+/**
+ * Follows the top bar's read of the queue (no second loop): `onRows` gets every snapshot, the last one at once, and
+ * while a follower is there the read runs every 3 s even with the popover closed. It stops by itself when `node`
+ * leaves the page.
+ * @param {Node} node The node of the page that follows.
+ * @param {(rows: object[], failed: boolean) => void} onRows Called with the rows (each with its `device`) and whether the read failed.
+ * @returns {() => void} Stops following.
+ */
+export function followQueue(node, onRows) {
+  let on = true;
+  const stop = () => {
+    if (!on) return;
+    on = false;
+    shared.watchers -= 1;
+    document.removeEventListener(QUEUE_ROWS, listener);
+  };
+  const listener = (e) => {
+    if (!node.isConnected) { stop(); return; }
+    onRows(e.detail.rows, !!e.detail.failed);
+  };
+  shared.watchers += 1;
+  document.addEventListener(QUEUE_ROWS, listener);
+  if (shared.last) onRows(shared.last.rows, shared.last.failed);
+  if (shared.refresh) shared.refresh();   // the next read comes now, then every 3 s
+  return stop;
+}
+
+/** Reads the queue now (after a move or a cancel); nothing without the top bar. */
+export function refreshQueue() {
+  return shared.refresh ? shared.refresh() : Promise.resolve();
 }
 
 /** Reads the heavy work of every project from the global queue. */
@@ -106,7 +141,9 @@ function initQueueStage1(fm) {
   fm.lastError = ''; // a failing read is said once, not at every poll
   fm.failed = false; // the last read failed: the list says so instead of "nothing running"
   /* slower while the panel is closed; the helper waits while the tab is hidden and reads once on return */
-  fm.poller = poll(fm.readFn, { every: () => (fm.panel.hidden ? 15000 : 3000), tries: Infinity });
+  fm.poller = poll(fm.readFn, { every: () => (fm.panel.hidden && !shared.watchers ? 15000 : 3000), tries: Infinity });
+  shared.last = null;
+  shared.refresh = () => fm.poller.start();
   fm.button.addEventListener('click', fm.toggleFn);
   document.addEventListener('keydown', (e) => {
     /* by the key's place (KeyQ): Option+Q on a Mac types another character */
@@ -185,7 +222,8 @@ async function read(fm) {
   const finished = fm.rows.length < before;   // something left the queue: it may have failed, and it is news for the list
   draw(fm);
   if (finished) { checkFailures(fm); if (!fm.panel.hidden) loadRecent(fm); }
-  document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows } }));
+  shared.last = { rows: fm.rows, failed: fm.failed };
+  document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows, failed: fm.failed } }));
 }
 function refresh(fm) {
   return fm.poller.start();
