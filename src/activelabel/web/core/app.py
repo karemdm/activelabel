@@ -72,6 +72,7 @@ from activelabel.web.core.body_limit import MB, BodyLimit, upload_folders
 from activelabel.web.core.errors import install_error_handlers
 from activelabel.web.core.guard import LocalOnly
 from activelabel.web.core.state import AppState
+from activelabel.web.core.touch import TouchProject
 from activelabel.workspace.migrations import migrate
 from activelabel.workspace.package_import import clear_imports
 
@@ -178,6 +179,7 @@ def create_app(
     app.state.activelabel = state
     app.state.settings = state.settings
     install_error_handlers(app)
+    app.add_middleware(TouchProject, state=state)  # moves the project's `updated` after a change
     app.add_middleware(  # innermost: the token and the Host/Origin checks answer before the size
         BodyLimit,
         max_bytes=state.settings.max_upload_mb * MB,

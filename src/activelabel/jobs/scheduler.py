@@ -146,6 +146,7 @@ class Scheduler:
         self._closed = False
         self._interrupted: list[dict[str, Any]] = []
         self._listeners: list[Callable[[], None]] = []
+        self._finish_listeners: list[Callable[[Queued], None]] = []
         self._saved: list[dict[str, Any]] | None = None
 
     # -- queue ------------------------------------------------------------
@@ -189,7 +190,19 @@ class Scheduler:
         """
         with self._lock:
             self._running = [j for j in self._running if j.id != job.id]
+            listeners = list(self._finish_listeners)
+        for listener in listeners:
+            listener(job)
         self._dispatch()
+
+    def on_finished(self, listener: Callable[[Queued], None]) -> None:
+        """Call a function with every job that ends (done, failed or cancelled), outside the queue's lock.
+
+        Args:
+            listener: called with the job that ended.
+        """
+        with self._lock:
+            self._finish_listeners.append(listener)
 
     def _dispatch(self) -> None:
         """Start every waiting job whose lane has room, oldest first, then save and tell the listeners.
