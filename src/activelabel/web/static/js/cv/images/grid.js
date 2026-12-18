@@ -62,71 +62,82 @@ async function reviewValue(projectId, img, target, accept) {
   return true;
 }
 
+/**
+ * What one editable value of a card keeps.
+ * @typedef {object} ValueCell
+ * @property {number} projectId The project.
+ * @property {*} img The image (its `values` and `suggested` are kept up to date).
+ * @property {string} target The target the value is for.
+ * @property {(() => void)|undefined} saved Called after a value is saved.
+ * @property {HTMLElement} cell The cell.
+ * @property {boolean} leaving Whether the field was already settled (the blur that follows does nothing).
+ */
+
 /** One value of a regression image on its card: a button that becomes a number field when clicked (Enter or leaving
  *  the field saves it, Escape cancels, an empty field clears the value). A value a model suggested (#712) is shown apart,
  *  with its model and buttons to accept or reject it; editing it saves the person's value. `img.values` and
  *  `img.suggested` are kept up to date. */
 function valueCell(projectId, img, target, saved) {
-  const fm = { projectId, img, target, saved };
-  fm.editFn = () => edit(fm);
-  fm.showFn = () => show(fm);
-
-  valueCellStage1(fm);
-  return fm.cell;
+  /** @type {ValueCell} */
+  const entry = {
+    projectId, img, target, saved,
+    cell: el('span', { class: 'value-cell' }),
+    leaving: false, // Enter, Escape or a failed save already settled the field: the blur that follows does nothing
+  };
+  show(entry);
+  return entry.cell;
 }
 
-function valueCellStage1(fm) {
-  fm.cell = el('span', { class: 'value-cell' });
-  fm.leaving = false; // Enter, Escape or a failed save already settled the field: the blur that follows does nothing
-  show(fm);
+/** @param {ValueCell} entry */
+async function review(entry, accept) {
+  if (!(await reviewValue(entry.projectId, entry.img, entry.target, accept))) return;
+  show(entry);
+  entry.cell.querySelector('button').focus();
+  if (entry.saved) entry.saved();
 }
-
-async function review(fm, accept) {
-  if (!(await reviewValue(fm.projectId, fm.img, fm.target, accept))) return;
-  show(fm);
-  fm.cell.querySelector('button').focus();
-  if (fm.saved) fm.saved();
-}
-function show(fm) {
-  const found = (fm.img.values || {})[fm.target];
-  const suggestion = found == null ? (fm.img.suggested || {})[fm.target] : null;
+/** @param {ValueCell} entry */
+function show(entry) {
+  const found = (entry.img.values || {})[entry.target];
+  const suggestion = found == null ? (entry.img.suggested || {})[entry.target] : null;
   if (suggestion) {
-    fm.cell.classList.add('is-suggested');
-    fill(fm.cell,
-      el('button', { type: 'button', class: 'value-btn', title: t('grid.value_suggested', { target: fm.target, model: suggestion.model || '' }), onclick: fm.editFn },
-        el('span', { class: 'muted' }, `${fm.target} `), shown(suggestion.value), el('span', { class: 'value-model' }, suggestion.model || '')),
-      el('button', { type: 'button', class: 'value-act', 'data-act': 'accept', 'aria-label': t('grid.value_accept', { target: fm.target }), title: t('grid.value_accept', { target: fm.target }), onclick: () => review(fm, true) }, icon('check', 14)),
-      el('button', { type: 'button', class: 'value-act', 'data-act': 'reject', 'aria-label': t('grid.value_reject', { target: fm.target }), title: t('grid.value_reject', { target: fm.target }), onclick: () => review(fm, false) }, icon('close', 14)));
+    entry.cell.classList.add('is-suggested');
+    fill(entry.cell,
+      el('button', { type: 'button', class: 'value-btn', title: t('grid.value_suggested', { target: entry.target, model: suggestion.model || '' }), onclick: () => edit(entry) },
+        el('span', { class: 'muted' }, `${entry.target} `), shown(suggestion.value), el('span', { class: 'value-model' }, suggestion.model || '')),
+      el('button', { type: 'button', class: 'value-act', 'data-act': 'accept', 'aria-label': t('grid.value_accept', { target: entry.target }), title: t('grid.value_accept', { target: entry.target }), onclick: () => review(entry, true) }, icon('check', 14)),
+      el('button', { type: 'button', class: 'value-act', 'data-act': 'reject', 'aria-label': t('grid.value_reject', { target: entry.target }), title: t('grid.value_reject', { target: entry.target }), onclick: () => review(entry, false) }, icon('close', 14)));
     return;
   }
-  fm.cell.classList.remove('is-suggested');
-  fill(fm.cell, el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target: fm.target }), onclick: fm.editFn },
-    el('span', { class: 'muted' }, `${fm.target} `), found == null ? el('span', { class: 'muted' }, '—') : shown(found)));
+  entry.cell.classList.remove('is-suggested');
+  fill(entry.cell, el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target: entry.target }), onclick: () => edit(entry) },
+    el('span', { class: 'muted' }, `${entry.target} `), found == null ? el('span', { class: 'muted' }, '—') : shown(found)));
 }
-async function save(fm, text) {
+/** @param {ValueCell} entry */
+async function save(entry, text) {
   const clear = !text.trim();
   const number = clear ? null : parseNumber(text);
-  if (!clear && !Number.isFinite(number)) { toastError(t('grid.value_invalid', { target: fm.target })); return false; }
+  if (!clear && !Number.isFinite(number)) { toastError(t('grid.value_invalid', { target: entry.target })); return false; }
   try {
-    const reply = await api('PUT', `/projects/${fm.projectId}/images/${fm.img.id}/values`, { json: { values: { [fm.target]: number } } });
-    fm.img.values = reply.values;
-    fm.img.suggested = reply.suggested || {};
-    if (fm.saved) fm.saved();
+    const reply = await api('PUT', `/projects/${entry.projectId}/images/${entry.img.id}/values`, { json: { values: { [entry.target]: number } } });
+    entry.img.values = reply.values;
+    entry.img.suggested = reply.suggested || {};
+    if (entry.saved) entry.saved();
   } catch (err) { toastError(err); }
   return true;
 }
-function edit(fm) {
-  fm.leaving = false;
-  const suggestion = (fm.img.suggested || {})[fm.target];
-  const found = (fm.img.values || {})[fm.target] ?? (suggestion ? suggestion.value : null);   // a suggestion is edited from its value
-  const field = el('input', { type: 'text', inputmode: 'decimal', class: 'value-input', 'aria-label': t('grid.value_edit', { target: fm.target }),
+/** @param {ValueCell} entry */
+function edit(entry) {
+  entry.leaving = false;
+  const suggestion = (entry.img.suggested || {})[entry.target];
+  const found = (entry.img.values || {})[entry.target] ?? (suggestion ? suggestion.value : null);   // a suggestion is edited from its value
+  const field = el('input', { type: 'text', inputmode: 'decimal', class: 'value-input', 'aria-label': t('grid.value_edit', { target: entry.target }),
     value: found == null ? '' : nfExact.format(found), autocomplete: 'off' });
   const finish = async (keep) => {
-    if (fm.leaving) return;
-    fm.leaving = true;
-    if (keep && !(await save(fm, field.value))) { fm.leaving = false; field.focus(); return; }
-    show(fm);
-    fm.cell.querySelector('button').focus();
+    if (entry.leaving) return;
+    entry.leaving = true;
+    if (keep && !(await save(entry, field.value))) { entry.leaving = false; field.focus(); return; }
+    show(entry);
+    entry.cell.querySelector('button').focus();
   };
   field.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
@@ -134,11 +145,11 @@ function edit(fm) {
   /* leaving a field unchanged saves nothing: a suggestion stays a suggestion until accepted or typed over (#712) */
   const typed = field.value;
   field.addEventListener('blur', () => {
-    if (fm.leaving) return;
-    fm.leaving = true;
-    if (field.value === typed) show(fm); else save(fm, field.value).then(fm.showFn);
+    if (entry.leaving) return;
+    entry.leaving = true;
+    if (field.value === typed) show(entry); else save(entry, field.value).then(() => show(entry));
   });
-  fill(fm.cell, el('span', { class: 'muted' }, `${fm.target} `), field);
+  fill(entry.cell, el('span', { class: 'muted' }, `${entry.target} `), field);
   field.focus();
   field.select();
 }
@@ -199,6 +210,35 @@ function infoLine(img, project) {
 }
 
 /**
+ * What a grid of thumbnails keeps.
+ * @typedef {object} ImageGrid
+ * @property {number} projectId The project.
+ * @property {() => *} query The filter, the sort and the rest the grid shows.
+ * @property {boolean} selectable Whether each card has a checkbox.
+ * @property {((selected: Set<string>) => void)|undefined} onSelect Told the selection when it changes.
+ * @property {((items: object[], index: number, opening: object) => void)|undefined} onOpen Opens an image.
+ * @property {(() => string[])|null} targets The targets of a regression project.
+ * @property {(() => void)|undefined} onValue Called after a value is saved.
+ * @property {((total: number, facets: *) => void)|undefined} onLoad Called after a page is drawn.
+ * @property {((card: HTMLElement, img: *) => void)|undefined} decorate Called for each card in the grid.
+ * @property {(() => string[])|null} classes The classes of the project.
+ * @property {(() => Record<string, string>)|null} colors The colour each class was given.
+ * @property {Set<string>} selected The ids marked.
+ * @property {any[]} items The images of the page.
+ * @property {number} total The images of the filter.
+ * @property {*} facets Images per value of each side filter, when the query asks (#863).
+ * @property {number} token The latest request: only it may draw.
+ * @property {HTMLElement} list The cards.
+ * @property {HTMLElement} info The line that says what the grid shows.
+ * @property {HTMLElement} pager The pager.
+ * @property {HTMLElement} node The grid.
+ * @property {number} size The images of a page.
+ * @property {number} page The page shown.
+ * @property {number|null} anchor The card marked last on this page: Shift+click marks from there (#863).
+ * @property {boolean} shiftNext Whether the click that changes a checkbox was made with Shift.
+ */
+
+/**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date; Shift+click marks every card from the one marked
  * last, and space marks the card in focus (#863). The arrow keys move between the cards. In a regression project `targets()` names its targets and
@@ -214,126 +254,132 @@ function infoLine(img, project) {
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null }) {
-  const fm = { projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors };
-  fm.showAtFn = (...args) => showAt(fm, ...args);
-  fm.allIdsFn = () => allIds(fm);
-  fm.setSelectedFn = (ids) => setSelected(fm, ids);
-
-  imageGridStage1(fm);
-  return { node: fm.node, reload: () => load(fm, true), selected: fm.selected, allIds: fm.allIdsFn, setSelected: fm.setSelectedFn, items: () => fm.items };
+  /** @type {ImageGrid} */
+  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors });
+  buildGrid(grid);
+  return { node: grid.node, reload: () => load(grid, true), selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
 }
 
-function imageGridStage1(fm) {
-  fm.selected = new Set();
-  fm.items = [];
-  fm.total = 0;
-  fm.facets = null; // images per value of each side filter, when the query asks (#863)
-  fm.token = 0; // only the latest request may draw: a filter change while one is in flight wins
-  fm.list = el('ul', { class: 'thumb-grid' });
-  fm.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
-  fm.pager = el('nav', { class: 'pager', 'aria-label': t('grid.pages') });
-  fm.node = el('div', { class: 'grid-wrap' }, fm.info, fm.list, fm.pager);
+/** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
+ *  @param {ImageGrid} grid */
+function buildGrid(grid) {
+  grid.selected = new Set();
+  grid.items = [];
+  grid.total = 0;
+  grid.facets = null; // images per value of each side filter, when the query asks (#863)
+  grid.token = 0; // only the latest request may draw: a filter change while one is in flight wins
+  grid.list = el('ul', { class: 'thumb-grid' });
+  grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
+  grid.pager = el('nav', { class: 'pager', 'aria-label': t('grid.pages') });
+  grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
-  fm.size = SIZES[0];
-  try { fm.size = SIZES.includes(Number(localStorage.getItem('al-page-size'))) ? Number(localStorage.getItem('al-page-size')) : fm.size; } catch (e) { /* no storage */ }
-  fm.page = 0;
-  fm.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
-  fm.shiftNext = false; // the click that changes a checkbox was made with Shift
+  grid.size = SIZES[0];
+  try { grid.size = SIZES.includes(Number(localStorage.getItem('al-page-size'))) ? Number(localStorage.getItem('al-page-size')) : grid.size; } catch (e) { /* no storage */ }
+  grid.page = 0;
+  grid.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
+  grid.shiftNext = false; // the click that changes a checkbox was made with Shift
   /* the arrow keys move between the cards; space marks the card in focus, Enter opens it */
-  fm.list.addEventListener('keydown', (e) => {
+  grid.list.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     const button = target && target.closest ? target.closest('.thumb-btn') : null;
     if (!button) return;
-    const cards = [...fm.list.children];
+    const cards = [...grid.list.children];
     const index = cards.indexOf(button.closest('.thumb'));
-    if (e.key === ' ' && fm.selectable) {
+    if (e.key === ' ' && grid.selectable) {
       e.preventDefault();
-      pick(fm, index, !fm.selected.has(/** @type {HTMLElement} */ (cards[index]).dataset.id), e.shiftKey);
+      pick(grid, index, !grid.selected.has(/** @type {HTMLElement} */ (cards[index]).dataset.id), e.shiftKey);
       return;
     }
-    const next = neighbour(index, e.key, cards.length, columnsOf(fm.list));
+    const next = neighbour(index, e.key, cards.length, columnsOf(grid.list));
     if (next === null) return;
     e.preventDefault();
     /** @type {HTMLElement} */ (cards[next].querySelector('.thumb-btn')).focus();
   });
 }
 
-function showUniqueness(fm) {
-  return String(fm.query().sort || '').startsWith('uniqueness') || fm.query().uniqueBelow != null;
+/** @param {ImageGrid} grid */
+function showUniqueness(grid) {
+  return String(grid.query().sort || '').startsWith('uniqueness') || grid.query().uniqueBelow != null;
 } // the value on the card only when it is what the grid is about
-function showSuggestion(fm) {
-  return !!fm.query().zeroShot;
+/** @param {ImageGrid} grid */
+function showSuggestion(grid) {
+  return !!grid.query().zeroShot;
 } // the zero-shot class on the card while the grid shows one class (#624)
-function fire(fm) {
-  return fm.onSelect && fm.onSelect(fm.selected);
+/** @param {ImageGrid} grid */
+function fire(grid) {
+  return grid.onSelect && grid.onSelect(grid.selected);
 }
-/** Marks the card at `index` as `on`; with `range`, every card from the one marked last too. */
-function pick(fm, index, on, range) {
-  const cards = [...fm.list.children];
-  const from = range && fm.anchor !== null ? Math.min(fm.anchor, index) : index;
-  const to = range && fm.anchor !== null ? Math.max(fm.anchor, index) : index;
+/** Marks the card at `index` as `on`; with `range`, every card from the one marked last too.
+ *  @param {ImageGrid} grid */
+function pick(grid, index, on, range) {
+  const cards = [...grid.list.children];
+  const from = range && grid.anchor !== null ? Math.min(grid.anchor, index) : index;
+  const to = range && grid.anchor !== null ? Math.max(grid.anchor, index) : index;
   for (let i = from; i <= to; i += 1) {
     const li = /** @type {HTMLElement} */ (cards[i]);
     if (!li) continue;
-    if (on) fm.selected.add(li.dataset.id); else fm.selected.delete(li.dataset.id);
+    if (on) grid.selected.add(li.dataset.id); else grid.selected.delete(li.dataset.id);
     li.classList.toggle('is-selected', on);
     const cb = /** @type {HTMLInputElement|null} */ (li.querySelector('input[type=checkbox]'));
     if (cb) cb.checked = on;
   }
-  fm.anchor = index;
-  fm.list.classList.toggle('selecting', fm.selected.size > 0);
-  fire(fm);
+  grid.anchor = index;
+  grid.list.classList.toggle('selecting', grid.selected.size > 0);
+  fire(grid);
 }
 /** What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
- *  filter change meanwhile does not skip images), and what to do when it closes (#851). */
-function openingAt(fm) {
-  const q = fm.query();
-  const pageSize = fm.size;
+ *  filter change meanwhile does not skip images), and what to do when it closes (#851).
+ *  @param {ImageGrid} grid */
+function openingAt(grid) {
+  const q = grid.query();
+  const pageSize = grid.size;
   return {
-    offset: fm.page * fm.size, total: fm.total, size: pageSize, onClose: fm.showAtFn,
+    offset: grid.page * grid.size, total: grid.total, size: pageSize, onClose: (shown) => showAt(grid, shown),
     fetchPage: async (offset) => {
-      const data = await api('GET', `/projects/${fm.projectId}/images?${filterParams(q, offset, pageSize)}`);
+      const data = await api('GET', `/projects/${grid.projectId}/images?${filterParams(q, offset, pageSize)}`);
       return { items: data.items || [], total: data.total || 0 };
     },
   };
 }
-/** Takes the grid to the page of the image the lightbox showed last and puts focus on its thumbnail. */
-async function showAt(fm, { position, id }) {
-  const target = Math.floor(position / fm.size);
-  if (target !== fm.page) { fm.page = target; await load(fm, false); }
-  const thumb = [...fm.list.children].find((li) => li.dataset.id === id);
-  if (thumb) thumb.querySelector('.thumb-btn').focus();
+/** Takes the grid to the page of the image the lightbox showed last and puts focus on its thumbnail.
+ *  @param {ImageGrid} grid */
+async function showAt(grid, { position, id }) {
+  const target = Math.floor(position / grid.size);
+  if (target !== grid.page) { grid.page = target; await load(grid, false); }
+  const thumb = /** @type {HTMLElement[]} */ ([...grid.list.children]).find((li) => li.dataset.id === id);
+  if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
 }
-function card(fm, img, index) {
-  const box = fm.selectable
+/** @param {ImageGrid} grid */
+function card(grid, img, index) {
+  const box = grid.selectable
     ? el('label', { class: 'thumb-check' },
         el('input', {
           type: 'checkbox',
           'aria-label': t('grid.select', { name: img.name }),
-          checked: fm.selected.has(img.id),
-          onclick: (e) => { fm.shiftNext = e.shiftKey; },
+          checked: grid.selected.has(img.id),
+          onclick: (e) => { grid.shiftNext = e.shiftKey; },
           onchange: (e) => {
-            pick(fm, index, e.target.checked, fm.shiftNext);
-            fm.shiftNext = false;
+            pick(grid, index, e.target.checked, grid.shiftNext);
+            grid.shiftNext = false;
           },
         }))
     : null;
-  const li = el('li', { class: `thumb${fm.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
-    el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => fm.onOpen && fm.onOpen(fm.items, index, openingAt(fm)) },
-      el('img', { src: `/api/projects/${fm.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
-      fm.classes ? findingIcon(img.issues) : null),
+  const li = el('li', { class: `thumb${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
+    el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) },
+      el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
+      grid.classes ? findingIcon(img.issues) : null),
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
-      fm.classes ? infoLine(img, { classes: fm.classes() || [], class_colors: fm.colors ? fm.colors() : {} }) : null,
-      valueLine(fm.projectId, img, fm.targets && fm.targets(), fm.onValue),
-      !fm.classes && (img.issues || []).length
+      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {} }) : null,
+      valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
+      !grid.classes && (img.issues || []).length
         ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
         : null,
-      typeof img.uniqueness === 'number' && showUniqueness(fm)
+      typeof img.uniqueness === 'number' && showUniqueness(grid)
         ? el('span', { class: 'thumb-uniq', title: t('uniq.value_help') }, t('uniq.value', { value: score(img.uniqueness) }))
         : null,
-      img.zero_shot && showSuggestion(fm)
+      img.zero_shot && showSuggestion(grid)
         ? el('span', { class: 'thumb-uniq', title: t('ts.card_help') }, t('ts.card', { label: img.zero_shot.label, confidence: `${num(Math.round(img.zero_shot.confidence * 100))}%` }))
         : null,
       img.duplicate_of_name
@@ -341,16 +387,17 @@ function card(fm, img, index) {
         : null));
   return li;
 }
-function renderPager(fm) {
-  const pages = Math.max(1, Math.ceil(fm.total / fm.size));
-  const go = (p) => { if (p >= 0 && p < pages && p !== fm.page) { fm.page = p; load(fm, false); fm.node.scrollIntoView({ block: 'start' }); } };
+/** @param {ImageGrid} grid */
+function renderPager(grid) {
+  const pages = Math.max(1, Math.ceil(grid.total / grid.size));
+  const go = (p) => { if (p >= 0 && p < pages && p !== grid.page) { grid.page = p; load(grid, false); grid.node.scrollIntoView({ block: 'start' }); } };
   const btn = (label, p, opts = {}) => el('button', {
-    type: 'button', class: `btn small${p === fm.page && opts.current ? ' current' : ''}`,
-    disabled: opts.disabled || false, 'aria-current': p === fm.page && opts.current ? 'page' : null,
+    type: 'button', class: `btn small${p === grid.page && opts.current ? ' current' : ''}`,
+    disabled: opts.disabled || false, 'aria-current': p === grid.page && opts.current ? 'page' : null,
     'aria-label': opts.aria || null, onclick: () => go(p),
   }, label);
   const numbers = [];
-  const shown = new Set([0, pages - 1, fm.page - 1, fm.page, fm.page + 1].filter((p) => p >= 0 && p < pages));
+  const shown = new Set([0, pages - 1, grid.page - 1, grid.page, grid.page + 1].filter((p) => p >= 0 && p < pages));
   let last = -1;
   [...shown].sort((a, b) => a - b).forEach((p) => {
     if (last >= 0 && p - last > 1) numbers.push(el('span', { class: 'muted' }, '…'));
@@ -358,68 +405,71 @@ function renderPager(fm) {
     last = p;
   });
   const sizeSelect = el('select', { 'aria-label': t('grid.per_page'), onchange: (e) => {
-    fm.size = Number(e.target.value);
-    try { localStorage.setItem('al-page-size', String(fm.size)); } catch (err) { /* no storage */ }
-    fm.page = 0; load(fm, false);
-  } }, ...SIZES.map((n) => el('option', { value: String(n), selected: n === fm.size }, num(n))));
-  fill(fm.pager,
-    fm.total > fm.size ? el('span', { class: 'pager-pages' },
-      btn('‹', fm.page - 1, { disabled: fm.page === 0, aria: t('grid.prev') }), ...numbers,
-      btn('›', fm.page + 1, { disabled: fm.page >= pages - 1, aria: t('grid.next') })) : el('span'),
-    fm.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
+    grid.size = Number(e.target.value);
+    try { localStorage.setItem('al-page-size', String(grid.size)); } catch (err) { /* no storage */ }
+    grid.page = 0; load(grid, false);
+  } }, ...SIZES.map((n) => el('option', { value: String(n), selected: n === grid.size }, num(n))));
+  fill(grid.pager,
+    grid.total > grid.size ? el('span', { class: 'pager-pages' },
+      btn('‹', grid.page - 1, { disabled: grid.page === 0, aria: t('grid.prev') }), ...numbers,
+      btn('›', grid.page + 1, { disabled: grid.page >= pages - 1, aria: t('grid.next') })) : el('span'),
+    grid.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
 }
-async function load(fm, reset) {
-  const mine = ++fm.token;
-  if (reset) { fm.page = 0; fm.selected.clear(); fire(fm); }
-  const q = fm.query();
-  const params = filterParams(q, fm.page * fm.size, fm.size);
+/** @param {ImageGrid} grid */
+async function load(grid, reset) {
+  const mine = ++grid.token;
+  if (reset) { grid.page = 0; grid.selected.clear(); fire(grid); }
+  const q = grid.query();
+  const params = filterParams(q, grid.page * grid.size, grid.size);
   try {
-    const data = await api('GET', `/projects/${fm.projectId}/images?${params}`);
-    if (mine !== fm.token) return;
-    fm.total = data.total || 0;
-    fm.facets = data.facets || null;
-    if (fm.page > 0 && fm.page * fm.size >= fm.total) { fm.page = Math.max(0, Math.ceil(fm.total / fm.size) - 1); return await load(fm, false); }
-    fm.items.length = 0;
-    fill(fm.list);
-    fm.anchor = null;
-    fm.list.classList.toggle('selecting', fm.selected.size > 0);
-    fm.list.classList.toggle('finding-filtered', !!q.issue);   // #1335: the finding icon shows on every card
+    const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
+    if (mine !== grid.token) return;
+    grid.total = data.total || 0;
+    grid.facets = data.facets || null;
+    if (grid.page > 0 && grid.page * grid.size >= grid.total) { grid.page = Math.max(0, Math.ceil(grid.total / grid.size) - 1); return await load(grid, false); }
+    grid.items.length = 0;
+    fill(grid.list);
+    grid.anchor = null;
+    grid.list.classList.toggle('selecting', grid.selected.size > 0);
+    grid.list.classList.toggle('finding-filtered', !!q.issue);   // #1335: the finding icon shows on every card
     (data.items || []).forEach((img, i) => {
-      fm.items.push(img);
-      const li = card(fm, img, i);
-      fm.list.appendChild(li);
-      if (fm.decorate) fm.decorate(li, img);
+      grid.items.push(img);
+      const li = card(grid, img, i);
+      grid.list.appendChild(li);
+      if (grid.decorate) grid.decorate(li, img);
     });
   } catch (err) {
-    if (mine === fm.token) toastError(err);
+    if (mine === grid.token) toastError(err);
     return;
   }
-  const from = fm.page * fm.size + 1;
-  fm.info.textContent = fm.items.length
-    ? t('grid.range', { from: num(from), to: num(from + fm.items.length - 1), total: num(fm.total) })
-    : (fm.query().emptyText || t('grid.empty'));
-  renderPager(fm);
-  if (fm.onLoad) fm.onLoad(fm.total, fm.facets);
+  const from = grid.page * grid.size + 1;
+  grid.info.textContent = grid.items.length
+    ? t('grid.range', { from: num(from), to: num(from + grid.items.length - 1), total: num(grid.total) })
+    : (grid.query().emptyText || t('grid.empty'));
+  renderPager(grid);
+  if (grid.onLoad) grid.onLoad(grid.total, grid.facets);
 }
 /** Ids of every image of the current filter, in one request that answers only the ids (#855); null when the
- *  filter changed while it was on its way, so the selection of an old filter is never applied. */
-async function allIds(fm) {
-  const mine = fm.token;
-  const params = filterParams(fm.query(), 0, 1);
+ *  filter changed while it was on its way, so the selection of an old filter is never applied.
+ *  @param {ImageGrid} grid */
+async function allIds(grid) {
+  const mine = grid.token;
+  const params = filterParams(grid.query(), 0, 1);
   params.set('ids_only', 'true');
-  const data = await api('GET', `/projects/${fm.projectId}/images?${params}`);
-  return mine === fm.token ? (data.ids || []) : null;
+  const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
+  return mine === grid.token ? (data.ids || []) : null;
 }
-function setSelected(fm, ids) {
-  fm.selected.clear();
-  ids.forEach((id) => fm.selected.add(id));
-  fm.anchor = null;
-  fm.list.classList.toggle('selecting', fm.selected.size > 0);
-  fm.list.querySelectorAll('.thumb').forEach((li) => {
-    const on = fm.selected.has(li.dataset.id);
+/** @param {ImageGrid} grid */
+function setSelected(grid, ids) {
+  grid.selected.clear();
+  ids.forEach((id) => grid.selected.add(id));
+  grid.anchor = null;
+  grid.list.classList.toggle('selecting', grid.selected.size > 0);
+  /** @type {NodeListOf<HTMLElement>} */ (grid.list.querySelectorAll('.thumb')).forEach((li) => {
+    const on = grid.selected.has(li.dataset.id);
     li.classList.toggle('is-selected', on);
-    const cb = li.querySelector('input[type=checkbox]');
+    const cb = /** @type {HTMLInputElement|null} */ (li.querySelector('input[type=checkbox]'));
     if (cb) cb.checked = on;
   });
-  fire(fm);
+  fire(grid);
 }
