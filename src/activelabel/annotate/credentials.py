@@ -148,6 +148,26 @@ def check_url(url: str) -> None:
         )
 
 
+def same_server(old_url: str, new_url: str) -> bool:
+    """Whether two addresses have the same scheme and host (the port and the path may differ, #1660).
+
+    A saved secret may follow the address only then: another host, or ``http`` where it was ``https``,
+    would be sent a credential the user never typed for it.
+
+    Args:
+        old_url: the address the secret was saved for.
+        new_url: the new address.
+
+    Returns:
+        True when scheme and host (compared in lower case) are equal.
+    """
+    old, new = urlsplit(old_url), urlsplit(new_url)
+    return (
+        old.scheme.lower() == new.scheme.lower()
+        and (old.hostname or "").lower() == (new.hostname or "").lower()
+    )
+
+
 def safe_url(url: str) -> str:
     """A saved tool URL, or an empty text when it would not pass :func:`check_url` (#903).
 
@@ -176,15 +196,17 @@ def save_settings(workspace: Path, tool: str, url: str, username: str, secret: s
         tool: name of the tool.
         url: URL of the tool (trimmed, trailing ``/`` removed).
         username: user name (trimmed).
-        secret: password or API token for the keyring; None or empty keeps the stored one, also when the
-            address changes (it moves to the key of the new address, #634).
+        secret: password or API token for the keyring; None or empty keeps the stored one. When the address
+            changes only in port or path it moves to the key of the new address (#634); another host or
+            scheme needs the secret typed again (#1660).
 
     Returns:
         The settings as saved, with the secret from the keyring.
 
     Raises:
         ToolError: unknown tool or the keyring is not usable.
-        CodedError: the URL is not an http(s) address (see :func:`check_url`).
+        CodedError: the URL is not an http(s) address (see :func:`check_url`), or ``secret_required``: the
+            scheme or host changed, a secret is saved for the old address and none was given.
     """
     _check_tool(tool)
     url = url.strip().rstrip("/")
@@ -194,9 +216,10 @@ def save_settings(workspace: Path, tool: str, url: str, username: str, secret: s
         old_url = str((data.get(tool) or {}).get("url", ""))
         moved = ""
         if not secret and old_url and old_url != url and not _get_secret(tool, url):
-            secret = moved = _get_secret(
-                tool, old_url
-            )  # "leave empty to keep it" holds for a new address too
+            kept = _get_secret(tool, old_url)
+            if kept and not same_server(old_url, url):
+                raise CodedError("secret_required", "The server changed: give the password or token again.")
+            secret = moved = kept  # "leave empty to keep it" holds for a new port or path
         if secret:
             try:
                 keyring.set_password(SERVICE, _key(tool, url), secret)

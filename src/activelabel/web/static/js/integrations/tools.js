@@ -257,7 +257,8 @@ export function openToolSetup(tool, entry, onChange) {
   const showError = (err) => {
     message.className = 'test-result bad';
     fill(message, icon('error'), err.message);
-    if (isUrlError(err)) { urlInput.setAttribute('aria-invalid', 'true'); urlInput.setAttribute('aria-describedby', 'tool-url-help tool-result'); urlInput.focus(); }
+    if (err.code === 'secret_required') secretInput.focus();
+    else if (isUrlError(err)) { urlInput.setAttribute('aria-invalid', 'true'); urlInput.setAttribute('aria-describedby', 'tool-url-help tool-result'); urlInput.focus(); }
   };
   message.id = 'tool-result';
   const clearMessage = () => { message.className = 'test-result'; message.textContent = ''; urlInput.removeAttribute('aria-invalid'); };

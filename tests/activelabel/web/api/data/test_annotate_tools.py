@@ -52,3 +52,16 @@ def test_unconfigured_tool_is_refused(tmp_path: Path) -> None:
         assert (error.status_code, error.code) == (400, "tool_not_configured")
     else:
         raise AssertionError("an unconfigured tool must be refused")
+
+
+def test_changing_the_server_without_the_secret_is_refused_with_a_code(tmp_path: Path) -> None:
+    """#1660: the saved secret is not reused for another host or for http after https."""
+    client = _client(tmp_path)
+    first = {"url": "https://cvat.example.org", "username": "me", "secret": "tok"}
+    assert client.put("/api/annotation-tools/cvat", json=first).status_code == 200
+    response = client.put(
+        "/api/annotation-tools/cvat", json={"url": "http://other-host.example:8080", "username": "me"}
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "secret_required"
+    assert client.get("/api/annotation-tools").json()[0]["url"] != "http://other-host.example:8080"
