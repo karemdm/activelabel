@@ -19,7 +19,7 @@ test('every field of the page state is declared in Ctx and created with the stat
   const types = readFileSync(join(root, 'shell/types.d.ts'), 'utf8');
   const declared = new Set([...types.slice(types.indexOf('export interface Ctx')).matchAll(/^ {2}(\w+): /gm)].map((m) => m[1]));
   const project = readFileSync(join(root, 'pages/project.js'), 'utf8');
-  const literal = project.slice(project.indexOf('fm.ctx = {'), project.indexOf('// ---- header, stepper'));
+  const literal = project.slice(project.indexOf('function newContext('), project.indexOf('function buildPage('));
   const written = new Set();
   for (const path of sources(root)) {
     const text = readFileSync(path, 'utf8');
@@ -28,7 +28,7 @@ test('every field of the page state is declared in Ctx and created with the stat
   assert.ok(['pollFailing', 'runCount', 'modelCount', 'curationSelected'].every((f) => written.has(f)), 'the scan finds the fields');
   for (const field of written) {
     assert.ok(declared.has(field), `${field} is written but not in the Ctx typedef`);
-    assert.match(literal, new RegExp(`\\b${field}:`), `${field} is not created with the state in initProject`);
+    assert.match(literal, new RegExp(`\\b${field}:`), `${field} is not created with the state in newContext`);
   }
 });
 

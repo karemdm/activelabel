@@ -66,6 +66,22 @@ export function versionsText(params) {
 }
 
 /**
+ * The state of the integrity card, shared by its helpers.
+ * @typedef {object} IntegrityCheck
+ * @property {*} ctx The context of the project page.
+ * @property {(job: object) => *} jobStarted Follows a job that was started.
+ * @property {(kind: string) => boolean} kindActive Whether a job of this kind runs.
+ * @property {number|string} projectId The project.
+ * @property {Function} onRemoved Called after images were removed (with the answer of the server).
+ * @property {string} base The address of the integrity API of the project.
+ * @property {HTMLElement} result The report.
+ * @property {HTMLButtonElement} button Check.
+ * @property {HTMLButtonElement} thumbsBtn Rebuild the thumbnails.
+ * @property {HTMLElement} last The date of the last check.
+ * @property {boolean} rebuilding Whether the thumbnails job ran at the last redraw of the activity strip.
+ */
+
+/**
  * The integrity card of a project: help text, "Check now", the two repairs, the date of the last check and its report.
  * `run()` checks; nothing is read until it is called.
  * @param {object} page The project page (`projectId`, `ctx`, `jobStarted`, `kindActive`).
@@ -73,62 +89,62 @@ export function versionsText(params) {
  * @returns {{node: HTMLElement, run: function(): Promise<void>}} The card and the way to check now.
  */
 export function integrityCard(page, onRemoved = () => {}) {
-  const fm = { page, onRemoved };
-  fm.runFn = () => run(fm);
-
-  integrityCardStage1(fm);
-  return { node: fm.node, run: fm.runFn };
-}
-
-function integrityCardStage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.jobStarted = fm.page.jobStarted;
-  fm.kindActive = fm.page.kindActive;
-  fm.projectId = fm.page.projectId;
-  fm.base = `/projects/${fm.projectId}/integrity`;
-  fm.result = el('div', { class: 'integrity-result', 'aria-live': 'polite' });
-  fm.button = el('button', { type: 'button', class: 'btn primary', onclick: () => run(fm) }, icon('refresh', 16), t('integrity.check'));
-  fm.thumbsBtn = el('button', { type: 'button', class: 'btn', onclick: () => rebuildThumbnails(fm) }, t('integrity.thumbs'));
-  fm.last = el('p', { class: 'muted integrity-last' }, t('integrity.never'));
-  fm.rebuilding = false;
+  /** @type {IntegrityCheck} */
+  const check = {
+    ctx: page.ctx,
+    jobStarted: page.jobStarted,
+    kindActive: page.kindActive,
+    projectId: page.projectId,
+    onRemoved,
+    base: `/projects/${page.projectId}/integrity`,
+    result: el('div', { class: 'integrity-result', 'aria-live': 'polite' }),
+    button: el('button', { type: 'button', class: 'btn primary', onclick: () => run(check) }, icon('refresh', 16), t('integrity.check')),
+    thumbsBtn: el('button', { type: 'button', class: 'btn', onclick: () => rebuildThumbnails(check) }, t('integrity.thumbs')),
+    last: el('p', { class: 'muted integrity-last' }, t('integrity.never')),
+    rebuilding: false,
+  };
   /* the thumbnails job: its button waits while it runs, and the report is read again when it ends */
-  fm.ctx.watchers.push(() => {
-    const active = fm.kindActive('rebuild_thumbnails');
-    fm.thumbsBtn.disabled = active;
-    if (fm.rebuilding && !active) run(fm);
-    fm.rebuilding = active;
+  check.ctx.watchers.push(() => {
+    const active = check.kindActive('rebuild_thumbnails');
+    check.thumbsBtn.disabled = active;
+    if (check.rebuilding && !active) run(check);
+    check.rebuilding = active;
   });
-  fm.node = el('div', { class: 'integrity' },
+  const node = el('div', { class: 'integrity' },
     el('p', { class: 'muted' }, t('integrity.help')),
-    el('p', { class: 'integrity-actions' }, fm.button, fm.thumbsBtn),
-    fm.last,
-    fm.result);
+    el('p', { class: 'integrity-actions' }, check.button, check.thumbsBtn),
+    check.last,
+    check.result);
+  return { node, run: () => run(check) };
 }
 
-/** "Remove records without file", shown only when the report has some. */
-function removeButton(fm, count) {
-  return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(fm, count) }, icon('trash', 16), t('integrity.remove'));
+/** "Remove records without file", shown only when the report has some.
+ *  @param {IntegrityCheck} check */
+function removeButton(check, count) {
+  return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(check, count) }, icon('trash', 16), t('integrity.remove'));
 }
-/** Checks the project and draws the report under the date of the check. */
-async function run(fm) {
-  fm.button.disabled = true;
-  fill(fm.result, el('p', { class: 'muted' }, t('integrity.checking')));
+/** Checks the project and draws the report under the date of the check.
+ *  @param {IntegrityCheck} check */
+async function run(check) {
+  check.button.disabled = true;
+  fill(check.result, el('p', { class: 'muted' }, t('integrity.checking')));
   try {
-    const report = await api('GET', fm.base);
-    fm.last.textContent = t('integrity.last', { date: fmtDateTime(new Date().toISOString()) });
-    fill(fm.result, ...reportNodes(report),
-      report.missing_files.length ? el('p', null, removeButton(fm, report.missing_files.length)) : null);
+    const report = await api('GET', check.base);
+    check.last.textContent = t('integrity.last', { date: fmtDateTime(new Date().toISOString()) });
+    fill(check.result, ...reportNodes(report),
+      report.missing_files.length ? el('p', null, removeButton(check, report.missing_files.length)) : null);
   } catch (err) {
-    fill(fm.result);
+    fill(check.result);
     toastError(err);
   } finally {
-    fm.button.disabled = false;
+    check.button.disabled = false;
   }
 }
-async function removeMissing(fm, count) {
+/** @param {IntegrityCheck} check */
+async function removeMissing(check, count) {
   const ok = await confirmDialog({ title: t('integrity.remove_title'), text: tn('integrity.remove_text', count), confirmLabel: t('integrity.remove') });
   if (!ok) return;
-  const send = (extra) => api('POST', `${fm.base}/remove-missing`, { json: { confirm: true, ...extra } });
+  const send = (extra) => api('POST', `${check.base}/remove-missing`, { json: { confirm: true, ...extra } });
   try {
     let r;
     try {
@@ -140,17 +156,18 @@ async function removeMissing(fm, count) {
       r = await send({ delete_versions: true });
     }
     toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
-    fm.onRemoved(r);
+    check.onRemoved(r);
   } catch (err) {
     toastError(err);
   }
-  await run(fm);
+  await run(check);
 }
-async function rebuildThumbnails(fm) {
+/** @param {IntegrityCheck} check */
+async function rebuildThumbnails(check) {
   const ok = await confirmDialog({ title: t('integrity.thumbs_title'), text: t('integrity.thumbs_text'), confirmLabel: t('integrity.thumbs'), danger: false });
   if (!ok) return;
   try {
-    await fm.jobStarted(await api('POST', `${fm.base}/thumbnails`));
+    await check.jobStarted(await api('POST', `${check.base}/thumbnails`));
     toast(t('integrity.thumbs_started'), 'info', 3000);
   } catch (err) {
     toastError(err);

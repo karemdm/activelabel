@@ -60,6 +60,31 @@ export function dataCards(ctx, summary, showTab, curve) {
 }
 
 /**
+ * Reads the metrics per epoch of the run the training card shows (and, once, the catalog that names the models),
+ * only when the run, its state or its epoch changed.
+ * @param {*} ctx The context of the project page.
+ * @param {{key: string|null, metrics: any[]|null, models: any[]|null}} curve What was read, updated in place.
+ * @param {*} run The run the card shows, if any.
+ * @param {() => void} redraw Draws the cards again once the curve is read.
+ */
+async function loadCurve(ctx, curve, run, redraw) {
+  const key = run ? JSON.stringify([run.number, run.status, run.epoch || 0]) : null;
+  if (key === curve.key) return;
+  Object.assign(curve, { key, metrics: null });
+  if (!run) return;
+  try {
+    const d = await api('GET', `/projects/${ctx.project.id}/runs/${run.number}`);
+    if (curve.key !== key) return;
+    curve.metrics = d.metrics || [];
+    if (!curve.models) {   // the catalog names the models (read once)
+      const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`).catch(() => null);
+      curve.models = (catalog && catalog.models) || [];
+    }
+    redraw();
+  } catch (err) { /* the card stays without its curve */ }
+}
+
+/**
  * The overview panel. `page` gives ctx and showTab; the panel mounts and redraws like a step.
  * @param {{ctx: object, showTab: (step: string) => void}} page The page object.
  * @returns {{node: HTMLElement, mounted: boolean, mount: () => void, show: () => void, refresh: () => void}} The panel.
@@ -77,24 +102,7 @@ export function overviewPanel(page) {
     const m = run && (curve.models || []).find((x) => x.id === run.model);
     return m ? modelName(m) : '';
   };
-  const loadCurve = async (run) => {
-    const key = run ? JSON.stringify([run.number, run.status, run.epoch || 0]) : null;
-    if (key === curve.key) return;
-    Object.assign(curve, { key, metrics: null });
-    if (!run) return;
-    try {
-      const d = await api('GET', `/projects/${ctx.project.id}/runs/${run.number}`);
-      if (curve.key !== key) return;
-      curve.metrics = d.metrics || [];
-      if (!curve.models) {   // the catalog names the models (read once)
-        const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`).catch(() => null);
-        curve.models = (catalog && catalog.models) || [];
-      }
-      drawCards();
-    } catch (err) { /* the card stays without its curve */ }
-  };
   const drawCards = () => {
-    const p = ctx.project;
     if (read.failed) {
       fill(cards, errorState({ text: t('ovc.failed'), card: true },
         el('button', { type: 'button', class: 'btn', onclick: () => { read.key = null; draw(); } }, t('ovc.retry'))));
@@ -141,7 +149,7 @@ export function overviewPanel(page) {
       read.failed = false;
       load(key);
     }
-    loadCurve(shownRun(ctx.runs));
+    loadCurve(ctx, curve, shownRun(ctx.runs), drawCards);
     drawCards();
   };
   return { node, mounted: false, mount: draw, show: draw, refresh: draw };

@@ -36,15 +36,16 @@ function tabStorage() {
   try { return window.sessionStorage; } catch { return null; }
 }
 
-export function initNew() {
-  const form = /** @type {NewForm} */ (document.getElementById('new-form'));
-  const storage = tabStorage();
-  const draft = readDraft(storage) || {};
-  const picker = taskPicker('task', 'detection');
-  if ([...picker.node.querySelectorAll('input')].some((input) => input.value === draft.task)) picker.set(draft.task);
-  document.getElementById('task-picker').replaceWith(picker.node);
-  const chips = chipsInput('classes-input', Array.isArray(draft.classes) ? draft.classes.map(String) : []);
-  document.getElementById('classes-field').replaceWith(chips.node);
+/**
+ * Fits the form to the type chosen: the targets of a regression project, the points of a keypoints project and
+ * the mode of a segmentation project (#986).
+ * @param {NewForm} form The form.
+ * @param {*} picker The type picker.
+ * @param {*} chips The classes (or targets) field.
+ * @param {*} draft What was typed before a reload.
+ * @returns {{points: *, modes: *}} The names of the points and the segmentation mode picker.
+ */
+function bindTypeFields(form, picker, chips, draft) {
   /* regression: the "classes" are the targets, the names of the values to predict */
   const label = document.getElementById('classes-label');
   const hint = document.getElementById('classes-hint');
@@ -68,6 +69,19 @@ export function initNew() {
   picker.node.addEventListener('change', syncMode);
   modes.node.addEventListener('segmode', syncMode);
   syncMode();
+  return { points, modes };
+}
+
+export function initNew() {
+  const form = /** @type {NewForm} */ (document.getElementById('new-form'));
+  const storage = tabStorage();
+  const draft = readDraft(storage) || {};
+  const picker = taskPicker('task', 'detection');
+  if ([...picker.node.querySelectorAll('input')].some((input) => input.value === draft.task)) picker.set(draft.task);
+  document.getElementById('task-picker').replaceWith(picker.node);
+  const chips = chipsInput('classes-input', Array.isArray(draft.classes) ? draft.classes.map(String) : []);
+  document.getElementById('classes-field').replaceWith(chips.node);
+  const { points, modes } = bindTypeFields(form, picker, chips, draft);
   if (typeof draft.name === 'string') form.elements.name.value = draft.name;
   if (typeof draft.description === 'string') form.elements.description.value = draft.description;
   const btn = /** @type {HTMLButtonElement} */ (document.getElementById('create-btn'));

@@ -28,6 +28,43 @@ export function isTaken(classes, name, except = '') {
 }
 
 /**
+ * Sends a change of the classes; when removed classes are still used by annotations, asks whether to remove
+ * those annotations too and sends it again.
+ * @param {number|string} projectId The project.
+ * @param {object} changes The fields to change (`classes`, `class_colors`).
+ * @returns {Promise<object|null>} The project as the server has it, or null when the person kept the annotations.
+ */
+async function patchClasses(projectId, changes) {
+  const decisions = {};
+  for (let round = 0; round < 2; round += 1) {
+    try {
+      return await api('PATCH', `/projects/${projectId}`, { json: { ...changes, ...decisions } });
+    } catch (err) {
+      if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
+      const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
+      const ok = await confirmDialog({ title: t('classes.in_use_title'), text: t('classes.in_use_text', { list }), confirmLabel: t('classes.in_use_remove') });
+      if (!ok) return null;
+      decisions.classes_action = 'remove_annotations';
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads the images and objects per class.
+ * @param {number|string} projectId The project.
+ * @returns {Promise<object|null>} The counts (empty while no annotations were loaded), or null when they cannot be read.
+ */
+async function readCounts(projectId) {
+  try {
+    const d = await api('GET', `/projects/${projectId}/annotations`);
+    return d.loaded ? d : { images_per_class: {}, labels_per_class: {} };
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
  * The Classes section.
  * @param {{ctx: any, refreshProject: () => Promise<boolean>}} page The page object.
  * @param {string} id The id of the section (the anchor of the subnavigation).
@@ -61,21 +98,7 @@ export function classesSection(page, id) {
       return false;
     }
   };
-  const patch = (changes) => send(async () => {
-    const decisions = {};
-    for (let round = 0; round < 2; round += 1) {
-      try {
-        return await api('PATCH', `/projects/${ctx.project.id}`, { json: { ...changes, ...decisions } });
-      } catch (err) {
-        if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
-        const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
-        const ok = await confirmDialog({ title: t('classes.in_use_title'), text: t('classes.in_use_text', { list }), confirmLabel: t('classes.in_use_remove') });
-        if (!ok) return null;
-        decisions.classes_action = 'remove_annotations';
-      }
-    }
-    return null;
-  });
+  const patch = (changes) => send(() => patchClasses(ctx.project.id, changes));
   const classes = () => ctx.project.classes || [];
   const colors = () => ctx.project.class_colors || {};
 
@@ -111,12 +134,7 @@ export function classesSection(page, id) {
     fill(body, table, names.length && !table.querySelector('tbody tr') ? el('p', { class: 'muted', role: 'status' }, t('ps.no_match')) : null);
   };
   const load = async () => {
-    try {
-      const d = await api('GET', `/projects/${ctx.project.id}/annotations`);
-      state.counts = d.loaded ? d : { images_per_class: {}, labels_per_class: {} };
-    } catch (err) {
-      state.counts = null;
-    }
+    state.counts = await readCounts(ctx.project.id);
     draw();
   };
   search.addEventListener('input', () => { state.query = search.value; draw(); });

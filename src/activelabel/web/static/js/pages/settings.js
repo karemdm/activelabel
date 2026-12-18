@@ -93,25 +93,21 @@ export function licenceRow(lic, onRevoke) {
 
 /** The licences section: each licence that must be accepted before a package is used, and its state. */
 export function licencesSection() {
-  const fm = {  };
-
-  licencesSectionStage1(fm);
+  const list = el('ul', { class: 'plain settings-licences' });
+  loadLicences(list).catch(toastError);
   return el('section', { class: 'card settings-section', id: 'licences', 'aria-labelledby': 'licences-title' },
     el('h2', { id: 'licences-title' }, t('settings.licences_title')),
     el('p', { class: 'muted' }, t('settings.licences_help')),
-    fm.list);
+    list);
 }
 
-function licencesSectionStage1(fm) {
-  fm.list = el('ul', { class: 'plain settings-licences' });
-  load(fm).catch(toastError);
-}
-
-async function load(fm) {
+/** Reads the licences into the list; revoking one reads them again.
+ *  @param {HTMLElement} list The list of the section. */
+async function loadLicences(list) {
   const data = await api('GET', '/training/licences');
-  fill(fm.list, ...(data.licences || []).map((lic) => licenceRow(lic, async (id) => {
+  fill(list, ...(data.licences || []).map((lic) => licenceRow(lic, async (id) => {
     try { await api('DELETE', `/training/licences/${encodeURIComponent(id)}`); } catch (err) { toastError(err); }
-    await load(fm);
+    await loadLicences(list);
   })));
 }
 
@@ -138,38 +134,43 @@ export function integrityRow(project, report) {
     el('td', { class: 'settings-act' }, open));
 }
 
+/**
+ * The parts of the integrity card that a check updates.
+ * @typedef {object} IntegrityCard
+ * @property {HTMLElement} status The progress of the check.
+ * @property {HTMLElement} result The table of the projects.
+ * @property {HTMLButtonElement} button Check integrity.
+ */
+
 /** The integrity card: "Check integrity" reads every project's report, one at a time, into a table. */
 export function integrityCard() {
-  const fm = {  };
-  fm.runFn = () => run(fm);
-
-  integrityCardStage1(fm);
+  /** @type {IntegrityCard} */
+  const card = {
+    status: el('p', { class: 'muted small', 'aria-live': 'polite' }),
+    result: el('div', { class: 'settings-integrity' }),
+    button: el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run(card) }, icon('refresh', 16), t('settings.integrity_check')),
+  };
   return {
-    run: fm.runFn,
+    run: () => run(card),
     node: el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-integrity' },
       el('div', { class: 'feature-head' }, el('h3', { id: 'set-integrity' }, icon('check', 20), t('settings.integrity_title'))),
       el('p', { class: 'muted' }, t('settings.integrity_help')),
-      el('div', { class: 'form-actions' }, fm.button),
-      fm.status,
-      fm.result),
+      el('div', { class: 'form-actions' }, card.button),
+      card.status,
+      card.result),
   };
 }
 
-function integrityCardStage1(fm) {
-  fm.status = el('p', { class: 'muted small', 'aria-live': 'polite' });
-  fm.result = el('div', { class: 'settings-integrity' });
-  fm.button = el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run(fm) }, icon('refresh', 16), t('settings.integrity_check'));
-}
-
-async function run(fm) {
-  fm.button.disabled = true;
-  fill(fm.result);
+/** @param {IntegrityCard} card */
+async function run(card) {
+  card.button.disabled = true;
+  fill(card.result);
   try {
     const list = await api('GET', '/projects');
     const projects = Array.isArray(list) ? list : (list && list.items) || [];
-    if (!projects.length) { fm.status.textContent = t('settings.integrity_none'); return; }
+    if (!projects.length) { card.status.textContent = t('settings.integrity_none'); return; }
     const body = el('tbody');
-    fill(fm.result, el('table', { class: 'settings-table' },
+    fill(card.result, el('table', { class: 'settings-table' },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, t('settings.col_project')),
         el('th', { scope: 'col' }, t('settings.col_images')),
@@ -177,17 +178,17 @@ async function run(fm) {
         el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('settings.col_actions'))))),
       body));
     for (const [i, project] of projects.entries()) {
-      fm.status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
+      card.status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
       let report = null;
       try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`); } catch (err) { report = null; }
       body.appendChild(integrityRow(project, report));
     }
-    fm.status.textContent = tn('settings.integrity_done', projects.length);
+    card.status.textContent = tn('settings.integrity_done', projects.length);
   } catch (err) {
-    fm.status.textContent = '';
+    card.status.textContent = '';
     toastError(err);
   } finally {
-    fm.button.disabled = false;
+    card.button.disabled = false;
   }
 }
 
