@@ -23,10 +23,9 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
     """A page of images, filtered by status, issue, task, job or a comma-separated list of ids.
 
     ``issue`` is one flag (blurry, dark, ...), several separated by commas (any of them) or ``any`` for every
-    image with at least one flag. In a classification project every item also has ``classes``: the class names
-    of its ground truth (a pre-annotation
-    waiting for review is not one); in a regression project it has ``values``: its number per target
-    (``{target: value}``).
+    image with at least one flag. In every project but regression each item also has ``classes``: the class
+    names of its ground truth, boxes, masks or keypoints (a pre-annotation waiting for review is not one);
+    in a regression project it has ``values``: its number per target (``{target: value}``).
 
     With ``round`` the items are the round's, in the order they were chosen.
     With ``task`` the items are in task order; ``job`` (1-based) needs ``task``. ``dataset`` keeps the

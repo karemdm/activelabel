@@ -3,6 +3,7 @@
 import time
 
 import numpy as np
+import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
@@ -24,7 +25,8 @@ def wait_job(client, project_id, job_id, timeout=10):
 
 def setup_project(tmp_path, task="detection"):
     client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": task})
+    extra = {"classes": ["person"], "keypoint_names": ["nose"]} if task == "keypoints" else {}
+    client.post("/api/projects", json={"name": "P", "task": task, **extra})
     paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
     assert upload(client, 1, paths).json()["added"] == 2
     return client, state
@@ -158,12 +160,23 @@ def test_a_classification_item_counts_only_confirmed_classes_not_predictions(tmp
     assert items[second]["classes"] == ["cat"]
 
 
-def test_a_detection_image_item_has_no_class_list(tmp_path):
-    client, state = setup_project(tmp_path)
-    first = state.manifest(1).all()[0].id
-    labels = {first: [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
-    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
-    assert "classes" not in client.get("/api/projects/1/images").json()["items"][0]
+@pytest.mark.parametrize(
+    ("task", "shape"),
+    [
+        (Task.DETECTION, {"bbox": [0.1, 0.1, 0.2, 0.2]}),
+        (Task.SEGMENTATION, {"polygons": [[[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]]]}),
+        (Task.KEYPOINTS, {"bbox": [0.1, 0.1, 0.2, 0.2], "keypoints": [[0.2, 0.2, 2]]}),
+    ],
+)
+def test_an_object_image_item_names_the_classes_of_its_confirmed_labels(tmp_path, task, shape):
+    """#1622: the annotator reads ``classes`` to tell annotated images, so every object type gives it."""
+    client, state = setup_project(tmp_path, task=task.value)
+    first, second = (r.id for r in state.manifest(1).all())
+    labels = {first: [Label("cat", **shape), Label("dog", score=0.7, model="m1", **shape)], second: []}
+    save_annotations(state.store.dir(1), AnnotationSet(task, ["cat", "dog"], labels, {}))
+    items = {i["id"]: i for i in client.get("/api/projects/1/images").json()["items"]}
+    assert items[first]["classes"] == ["cat"]  # the model's guess waits for review
+    assert items[second]["classes"] == []
 
 
 def _filtered_project(tmp_path):

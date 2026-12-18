@@ -101,3 +101,14 @@ test('#1487: a round asks for its own queue; it wins over a task and is kept thr
   assert.equal(q.withScope('http://x/projects/5/annotate?task=2', { task: null, job: null, round: 4 }), '/projects/5/annotate?round=4');
   assert.match(q.listPath(3, { task: null, job: null, round: 4 }, 0), /round=4/);
 });
+
+test('#1622: boxes, masks and keypoints items count as labelled and in the class counts like a class', () => {
+  const objects = [
+    { id: 'a', name: 'a.png', classes: ['cat', 'dog'], labels: 3 },
+    { id: 'b', name: 'b.png', classes: [], labels: 0 },
+    { id: 'c', name: 'c.png', classes: ['cat'], labels: 1 },
+  ];
+  assert.deepEqual(q.progressOf(objects), { done: 2, total: 3 });
+  assert.deepEqual(q.visibleRows(objects, 'done'), [0, 2]);
+  assert.deepEqual(q.classCounts(objects), { cat: 2, dog: 1 });
+});
