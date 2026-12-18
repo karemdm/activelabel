@@ -101,20 +101,38 @@ export function diffView(projectId, diff) {
       : null);
 }
 
-export function initProject() {
-  const fm = {  };
+/**
+ * The state of the project page, shared by its helpers.
+ * @typedef {object} ProjectView
+ * @property {HTMLElement} root The element of the page.
+ * @property {number} projectId The project.
+ * @property {import('../shell/types').Ctx} ctx What the steps share.
+ * @property {HTMLElement} headerBox The header of the step.
+ * @property {HTMLElement|null} sideSlot The place of the steps in the sidebar (none in a test page).
+ * @property {HTMLElement} loadingLine The skeleton shown until the project is read.
+ * @property {() => void} renderStepper Redraws the step bar.
+ * @property {(step: string, focus?: boolean) => void} showTab Opens a step.
+ * @property {*} page The page object every step takes.
+ * @property {() => void} pollJobs Starts following the jobs.
+ * @property {() => Promise<void>} loadLinks Reads the links of the project to CVAT and FiftyOne.
+ * @property {string} startStep The step in the address when the page opened.
+ */
 
-  stage1(fm);
-  stage2(fm);
-  stage3(fm);
+export function initProject() {
+  const view = /** @type {ProjectView} */ ({});
+  view.root = document.getElementById('project-root');
+  view.projectId = (window.AL || {}).projectId;
+  view.ctx = newContext(view.projectId);
+  buildPage(view);
+  startPage(view);
 }
 
-function stage1(fm) {
-  fm.root = document.getElementById('project-root');
-  fm.projectId = (window.AL || {}).projectId;
-  /** @type {import('../shell/types').Ctx} */
-  fm.ctx = {
-    id: fm.projectId,
+/** What the steps share before the project is read.
+ *  @param {number} projectId The project.
+ *  @returns {import('../shell/types').Ctx} */
+function newContext(projectId) {
+  return {
+    id: projectId,
     project: null,
     tab: OVERVIEW,
     jobs: [],
@@ -122,7 +140,7 @@ function stage1(fm) {
     jobStatus: new Map(),
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
-    renderHeader: () => {},  // redraws the header (set by stage2; the stepper calls it when the step changes)
+    renderHeader: () => {},  // redraws the header (set by buildPage; the stepper calls it when the step changes)
     panels: {},
     subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
@@ -152,155 +170,154 @@ function stage1(fm) {
     quickEditJobs: new Set(),
     syncNotify: new Set(),
   };
+
 }
 
-function stage2(fm) {
-  // ---- header, stepper, panels skeleton
-  fm.headerBox = el('header', { class: 'step-head' });
-  fm.ctx.renderHeader = () => { if (fm.ctx.project) renderHeader(fm); };
+/** Builds the header, the step bar, the activity strip, the page object and the steps.
+ *  @param {ProjectView} view */
+function buildPage(view) {
+  view.headerBox = el('header', { class: 'step-head' });
+  view.ctx.renderHeader = () => { if (view.ctx.project) renderHeader(view); };
   /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
-  fm.sideSlot = document.getElementById('side-project');
-  fm.stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
-  fm.panelsBox = el('div', { class: 'panels' });
+  view.sideSlot = document.getElementById('side-project');
+  const stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
+  const panelsBox = el('div', { class: 'panels' });
   /* until the project is read no step is known: the panels stay hidden (not stacked) and its skeleton is shown (#1103, #1379) */
-  fm.loadingLine = projectSkeleton(() => refreshProject(fm));
-  fm.jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
-  const destructured1 = createStepper({ ctx: fm.ctx, projectId: fm.projectId, STEPS, stepper: fm.stepper });
-  fm.gateDatasetNode = destructured1.gateDatasetNode;
-  fm.gateNode = destructured1.gateNode;
-  fm.hasImages = destructured1.hasImages;
-  fm.renderStepper = destructured1.renderStepper;
-  fm.showTab = destructured1.showTab;
-  fm.tabsView = destructured1.tabsView;
+  view.loadingLine = projectSkeleton(() => refreshProject(view));
+  const jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
+  const { gateDatasetNode, gateNode, hasImages, renderStepper, showTab, tabsView } = createStepper({ ctx: view.ctx, projectId: view.projectId, STEPS, stepper });
+  view.renderStepper = renderStepper;
+  view.showTab = showTab;
   /* The page object, built here and only here: the activity strip and the sync read it when they are made and
      add their helpers to it; then each step takes it whole. */
-  fm.page = {
-    projectId: fm.projectId, ctx: fm.ctx, jobsBox: fm.jobsBox, refreshProject: () => refreshProject(fm), refreshCounts: () => refreshCounts(fm), renderStepper: fm.renderStepper, showMissing: () => showMissing(fm), showTab: fm.showTab, tabsView: fm.tabsView,
-    hasImages: fm.hasImages, planIsEmpty: planIsEmpty, diffView, openLightbox, issueName,
+  view.page = {
+    projectId: view.projectId, ctx: view.ctx, jobsBox, refreshProject: () => refreshProject(view), refreshCounts: () => refreshCounts(view), renderStepper, showMissing: () => showMissing(view), showTab, tabsView,
+    hasImages, planIsEmpty: planIsEmpty, diffView, openLightbox, issueName,
   };
-  const destructured2 = createActivities(fm.page);
-  fm.pollJobs = destructured2.pollJobs;
-  fm.renderJobs = destructured2.renderJobs;
-  fm.activities = { ...destructured2 };
-  delete fm.activities.pollJobs;
-  delete fm.activities.renderJobs;
-  fm.ctx.stopPolling = fm.activities.stopPolling;
-  Object.assign(fm.page, fm.activities);
-  fm.ctx.watchers.push(() => downloadPackages(fm.projectId, fm.ctx.jobs));
-  const destructured3 = createSync(fm.page);
-  fm.loadLinks = destructured3.loadLinks;
-  fm.sync = { ...destructured3 };
-  delete fm.sync.loadLinks;
-  Object.assign(fm.page, fm.sync);
+  const { pollJobs, renderJobs, ...activities } = createActivities(view.page);
+  view.pollJobs = pollJobs;
+  view.ctx.stopPolling = activities.stopPolling;
+  Object.assign(view.page, activities);
+  view.ctx.watchers.push(() => downloadPackages(view.projectId, view.ctx.jobs));
+  const { loadLinks, ...sync } = createSync(view.page);
+  view.loadLinks = loadLinks;
+  Object.assign(view.page, sync);
   // ---- assemble
-  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), explore: explorePanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page), [SETTINGS]: settingsPanel(fm.page) };
-  Object.values(fm.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
-  add(fm.panelsBox, fm.loadingLine, fm.gateNode, fm.gateDatasetNode, fm.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => fm.ctx.panels[s].node), fm.ctx.panels[SETTINGS].node);
-  if (fm.sideSlot) fill(fm.sideSlot, fm.stepper);
-  fill(fm.root, fm.headerBox, el('div', { class: 'project-body' }, fm.sideSlot ? null : fm.stepper, fm.panelsBox), fm.jobsBox);
-  fm.renderJobs();
-  const destructured4 = hashParts();
-  fm.startStep = destructured4[0]; // read before anything rewrites the address
+  const page = view.page;
+  view.ctx.panels = { [OVERVIEW]: overviewPanel(page), images: imagesPanel(page), explore: explorePanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page), [SETTINGS]: settingsPanel(page) };
+  Object.values(view.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
+  add(panelsBox, view.loadingLine, gateNode, gateDatasetNode, view.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => view.ctx.panels[s].node), view.ctx.panels[SETTINGS].node);
+  if (view.sideSlot) fill(view.sideSlot, stepper);
+  fill(view.root, view.headerBox, el('div', { class: 'project-body' }, view.sideSlot ? null : stepper, panelsBox), jobsBox);
+  renderJobs();
+  [view.startStep] = hashParts(); // read before anything rewrites the address
 }
 
-function stage3(fm) {
+/** Opens the step of the address, reads the project and follows the address, the App edits and leaving the page.
+ *  @param {ProjectView} view */
+function startPage(view) {
   /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
-  fm.ctx.tab = STEPS.includes(fm.startStep) || fm.startStep === SETTINGS ? fm.startStep : OVERVIEW;
+  view.ctx.tab = STEPS.includes(view.startStep) || view.startStep === SETTINGS ? view.startStep : OVERVIEW;
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
-  fm.ctx.editedWatchers.push(() => { if (fm.ctx.project) renderHeader(fm); });
-  refreshEdited(fm.page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
-  watchEdited(fm.page); // and again each time the person comes back from the App
-  watchQuickEdits(fm.page, { after: async () => {   // one image edited from the lightbox comes back by itself (#807)
-    await refreshProject(fm);
-    await refreshEdited(fm.page).catch(() => { /* the count is a hint */ });
-    Object.values(fm.ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
+  view.ctx.editedWatchers.push(() => { if (view.ctx.project) renderHeader(view); });
+  refreshEdited(view.page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
+  watchEdited(view.page); // and again each time the person comes back from the App
+  watchQuickEdits(view.page, { after: async () => {   // one image edited from the lightbox comes back by itself (#807)
+    await refreshProject(view);
+    await refreshEdited(view.page).catch(() => { /* the count is a hint */ });
+    Object.values(view.ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
   } });
   loadFeatures(); // the buttons registered with fiftyoneButton are marked when it answers
-  refreshProject(fm).then((ok) => {
+  refreshProject(view).then((ok) => {
     if (!ok) return;
-    fm.pollJobs();
-    fm.ctx.panels.datasets.count().then(() => { if (fm.ctx.tab === 'training') fm.showTab('training'); });
-    fm.ctx.panels.training.count();
-    fm.ctx.panels.models.count();
+    view.pollJobs();
+    view.ctx.panels.datasets.count().then(() => { if (view.ctx.tab === 'training') view.showTab('training'); });
+    view.ctx.panels.training.count();
+    view.ctx.panels.models.count();
   });
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !fm.ctx.gone) refreshProject(fm); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !view.ctx.gone) refreshProject(view); });
   /* leaving (a link, the language switch, closing the tab) in the middle of an upload, with an import report still
      waiting for a decision, or with a form dialog changed (#852), loses it: ask first */
   window.addEventListener('beforeunload', (e) => {
-    if (fm.ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
+    if (view.ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', async () => {
     const [step, tab] = hashParts();
     if (!(STEPS.includes(step) || step === OVERVIEW || step === SETTINGS)) return;
-    const tabs = fm.ctx.subtabs[step];
+    const tabs = view.ctx.subtabs[step];
     /* the same step: only its tab may change (a link "#images/tasks", Back or Forward); an unknown tab is ignored */
-    if (step === fm.ctx.tab) {
+    if (step === view.ctx.tab) {
       if (tabs && tab && tab !== tabs.current()) tabs.select(tab);
       return;
     }
     /* a window of the step left must not stay on top of the new one; a form with changes asks first, and
        "Keep editing" stays on this step (#852) */
-    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${fm.ctx.tab}${fm.ctx.subtabs[fm.ctx.tab] ? `/${fm.ctx.subtabs[fm.ctx.tab].current()}` : ''}`); return; }
+    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${view.ctx.tab}${view.ctx.subtabs[view.ctx.tab] ? `/${view.ctx.subtabs[view.ctx.tab].current()}` : ''}`); return; }
     if (tabs && tab) tabs.select(tab);
-    fm.showTab(step);
+    view.showTab(step);
   });
 }
 
-/** The Annotations step on the session that holds the edits made in the FiftyOne App. */
-function showEdited(fm) {
-  const session = editedSession(fm.ctx.fiftyoneEdited);
-  fm.showTab('annotations', true);
-  setTimeout(() => fm.ctx.panels.annotations.reveal(session ? session.id : null), 80);
+/** The Annotations step on the session that holds the edits made in the FiftyOne App.
+ *  @param {ProjectView} view */
+function showEdited(view) {
+  const session = editedSession(view.ctx.fiftyoneEdited);
+  view.showTab('annotations', true);
+  setTimeout(() => view.ctx.panels.annotations.reveal(session ? session.id : null), 80);
 }
-async function refreshProject(fm) {
+/** @param {ProjectView} view */
+async function refreshProject(view) {
   try {
-    fm.ctx.project = await api('GET', `/projects/${fm.projectId}`);
+    view.ctx.project = await api('GET', `/projects/${view.projectId}`);
   } catch (err) {
-    fm.loadingLine.remove();
-    if (err.status === 404) { showMissing(fm); return false; }
+    view.loadingLine.remove();
+    if (err.status === 404) { showMissing(view); return false; }
     toastError(err);
     return false;
   }
-  fm.loadingLine.remove();
-  document.title = `${fm.ctx.project.name} · ${t('app.name')}`;
-  rememberProject(fm.ctx.project.id);
-  await fm.loadLinks();
-  renderHeader(fm);
-  fm.showTab(fm.ctx.tab);  // also opens a gated step once images arrive
+  view.loadingLine.remove();
+  document.title = `${view.ctx.project.name} · ${t('app.name')}`;
+  rememberProject(view.ctx.project.id);
+  await view.loadLinks();
+  renderHeader(view);
+  view.showTab(view.ctx.tab);  // also opens a gated step once images arrive
   return true;
 }
-/** Reads the project again and redraws the step summaries, without reopening a step (a step bar click can call it). */
-async function refreshCounts(fm) {
+/** Reads the project again and redraws the step summaries, without reopening a step (a step bar click can call it).
+ *  @param {ProjectView} view */
+async function refreshCounts(view) {
   try {
-    fm.ctx.project = await api('GET', `/projects/${fm.projectId}`);
+    view.ctx.project = await api('GET', `/projects/${view.projectId}`);
   } catch (err) { return; }
-  fm.renderStepper();
-  renderHeader(fm);  // its Open in FiftyOne button depends on the image count
+  view.renderStepper();
+  renderHeader(view);  // its Open in FiftyOne button depends on the image count
 }
-function showMissing(fm) {
-  fm.ctx.stopPolling();
-  fm.ctx.gone = true;
-  if (fm.sideSlot) fill(fm.sideSlot);
-  fill(fm.root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
+/** @param {ProjectView} view */
+function showMissing(view) {
+  view.ctx.stopPolling();
+  view.ctx.gone = true;
+  if (view.sideSlot) fill(view.sideSlot);
+  fill(view.root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
     el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
 }
-function renderHeader(fm) {
-  const p = fm.ctx.project;
+/** @param {ProjectView} view */
+function renderHeader(view) {
+  const p = view.ctx.project;
   /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
   document.documentElement.dataset.task = p.task;
   /* one line: the title of the step, the type and the tools of the project; the primary action of the step goes
      in `.step-primary`, at the right. The classes, the description and Edit are not here (the overview and the
      settings have them). */
-  fill(fm.headerBox,
+  fill(view.headerBox,
     el('div', { class: 'step-title-row' },
-      el('h1', { title: p.description || null }, fm.ctx.tab === OVERVIEW ? p.name : t(`step.${fm.ctx.tab}`)),
+      el('h1', { title: p.description || null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
-      fm.ctx.links.length ? fm.ctx.links.map(linkBadge) : originBadge(p.origin),
+      view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
       el('div', { class: 'step-primary' })),
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
-    editedNotice(fm.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(fm) }));
+    editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }));
 }
 // ---- what the steps share
 /* whether a comparison found nothing to review: nothing to bring, send, rename or decide */

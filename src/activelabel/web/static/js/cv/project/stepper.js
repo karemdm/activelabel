@@ -131,190 +131,209 @@ export function stepStatus(step, ctx) {
   return c.analyzed > 0 ? tn('status.issues', c.with_issues || 0) : t('status.not_analyzed');
 }
 
+/**
+ * The step bar of a project page, shared by its helpers.
+ * @typedef {object} Stepper
+ * @property {string[]} STEPS The steps, in order.
+ * @property {*} ctx The context of the project page.
+ * @property {*} projectId The project id, as the page has it (the crumbs take it as text).
+ * @property {HTMLElement} stepper The element of the step bar.
+ * @property {HTMLElement} gateNode The blocked state of a step that needs images.
+ * @property {HTMLElement} gateDatasetNode The blocked state of Training without a dataset version.
+ */
+
+/**
+ * The tabs inside a step, shared by their helpers.
+ * @typedef {object} StepTabs
+ * @property {Stepper} steps The step bar.
+ * @property {string} key The step.
+ * @property {Array<{id: string, label: *, nodes: Node[], group?: string, onShow?: () => void}>} tabs The tabs.
+ * @property {string} store Where the last tab is remembered.
+ * @property {string|null} current The open tab.
+ * @property {Map<string, {button: HTMLButtonElement, pane: HTMLElement, count: HTMLElement}>} parts The button, pane and count of each tab.
+ * @property {*} view What the step uses of the tabs (`node`, `select`, `current`, `hide`, `setCount`, ...).
+ */
+
 /** Builds the steps of the project in `page.stepper` (in the sidebar) and returns what the page and its steps
  *  use of it. `page` gives ctx, projectId, STEPS and the stepper element (the page object is made after it). */
 export function createStepper(page) {
-  const fm = { page };
-  fm.hasImagesFn = () => hasImages(fm);
-  fm.renderStepperFn = () => renderStepper(fm);
-  fm.showTabFn = (step, scrollToPanel) => showTab(fm, step, scrollToPanel);
-  fm.tabsViewFn = (key, label, tabs, initial, groups) => tabsView(fm, key, label, tabs, initial, groups);
-
-  createStepperStage1(fm);
-  return { gateDatasetNode: fm.gateDatasetNode, gateNode: fm.gateNode, hasImages: fm.hasImagesFn, renderStepper: fm.renderStepperFn, showTab: fm.showTabFn, tabsView: fm.tabsViewFn };
+  /** @type {Stepper} */
+  const steps = {
+    STEPS: page.STEPS,
+    ctx: page.ctx,
+    projectId: page.projectId,
+    stepper: page.stepper,
+    gateNode: el('section', { class: 'card gate', hidden: true }),
+    /* Training needs a dataset version: without one it sends the person to Datasets */
+    gateDatasetNode: el('section', { class: 'card gate', hidden: true }),
+  };
+  return {
+    gateDatasetNode: steps.gateDatasetNode,
+    gateNode: steps.gateNode,
+    hasImages: () => hasImages(steps),
+    renderStepper: () => renderStepper(steps),
+    showTab: (step, scrollToPanel) => showTab(steps, step, scrollToPanel),
+    tabsView: (key, label, tabs, initial, groups) => tabsView(steps, key, label, tabs, initial, groups),
+  };
 }
 
-function createStepperStage1(fm) {
-  fm.STEPS = fm.page.STEPS;
-  fm.ctx = fm.page.ctx;
-  fm.projectId = fm.page.projectId;
-  fm.stepper = fm.page.stepper;
-  fm.gateNode = el('section', { class: 'card gate', hidden: true });
-  /* Training needs a dataset version: without one it sends the person to Datasets */
-  fm.gateDatasetNode = el('section', { class: 'card gate', hidden: true });
-}
-
-function renderStepper(fm) {
+/** @param {Stepper} steps */
+function renderStepper(steps) {
   const item = (step) => {
-    const i = fm.STEPS.indexOf(step);
-    const state = stepState(step, fm.ctx);
-    const metric = stepMetric(step, fm.ctx);
-    const status = stepStatus(step, fm.ctx);
+    const i = steps.STEPS.indexOf(step);
+    const state = stepState(step, steps.ctx);
+    const metric = stepMetric(step, steps.ctx);
+    const status = stepStatus(step, steps.ctx);
     return el('button', {
       type: 'button',
-      class: `step is-${state}${fm.ctx.tab === step ? ' current' : ''}`,
-      'aria-current': fm.ctx.tab === step ? 'step' : null,
+      class: `step is-${state}${steps.ctx.tab === step ? ' current' : ''}`,
+      'aria-current': steps.ctx.tab === step ? 'step' : null,
       'data-step': step,
       'data-act': step,
       'aria-label': `${t(`step.${step}`)}${state === 'todo' ? '' : ` (${t(`step.state_${state}`)})`}`,
       'aria-describedby': `step-st-${step}`,
       title: step === 'annotations' ? `${t(`step.${step}`)} (${t('step.optional')}) · ${status}` : `${t(`step.${step}`)} · ${status}`,
-      onclick: () => showTab(fm, step),
+      onclick: () => showTab(steps, step),
     },
       el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 12) : state === 'attention' ? '!' : String(i + 1)),
       el('span', { class: 'step-title' }, t(`step.${step}`)),
       state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : metric ? el('span', { class: 'step-metric', 'aria-hidden': 'true' }, metric) : null,
       el('span', { class: 'sr-only', id: `step-st-${step}` }, status));
   };
-  const p = fm.ctx.project;
-  const home = fm.ctx.tab === OVERVIEW;
-  redraw(fm.stepper,
+  const p = steps.ctx.project;
+  const home = steps.ctx.tab === OVERVIEW;
+  redraw(steps.stepper,
     /* the overview of the project (#861), above the groups of steps */
     el('button', {
       type: 'button', class: `step step-overview${home ? ' current' : ''}`, 'aria-current': home ? 'page' : null,
-      'data-step': OVERVIEW, 'data-act': OVERVIEW, title: t('step.overview'), onclick: () => showTab(fm, OVERVIEW),
+      'data-step': OVERVIEW, 'data-act': OVERVIEW, title: t('step.overview'), onclick: () => showTab(steps, OVERVIEW),
     }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon('grid', 12)), el('span', { class: 'step-title' }, t('step.overview'))),
     ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
       ...steps.map(item))),
     /* the settings page of the project: after a line, no number */
     p ? el('div', { class: 'step-settings' },
-      el('button', { type: 'button', class: `side-link${fm.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': fm.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(fm, SETTINGS) }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
+      el('button', { type: 'button', class: `side-link${steps.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': steps.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(steps, SETTINGS) }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
   /* the overview shows the same states and numbers: it follows each redraw */
-  const overview = fm.ctx.panels && fm.ctx.panels[OVERVIEW];
-  if (fm.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
+  const overview = steps.ctx.panels && steps.ctx.panels[OVERVIEW];
+  if (steps.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
 }
-/* Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
+/** Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
  * ([[id, label], ...], each tab naming its `group`) the tabs sit in labelled groups that wrap instead of
- * scrolling, so the open tab is always in view (#867). */
-function tabsView(fm, key, label, tabs, initial, groups = null) {
-  const fx = { fm, key, label, tabs, initial, groups };
-  fx.keysFn = (e) => keys(fx, e);
-  fx.selectFn = (id, focus, address) => select(fx, id, focus, address);
-
-  tabsViewStage1(fx);
-  return fx.view;
-}
-
-function tabsViewStage1(fx) {
-  fx.store = tabStore(fx.fm.projectId, fx.key);
-  const destructured1 = hashParts();
-  fx.hashStep = destructured1[0];
-  fx.hashTab = destructured1[1]; // a link or a reload of "#images/tasks" opens that tab (#1054)
-  fx.saved = null;
-  try { fx.saved = localStorage.getItem(fx.store); } catch (err) { /* not remembered */ }
-  fx.current = null;
-  fx.parts = new Map();
-  fx.list = el('div', { class: `step-tabs${fx.groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': fx.label });
-  fx.boxes = new Map((fx.groups || []).map(([gid, glabel]) => {
-    const labelId = `tabs-${fx.key}-g-${gid}`;
+ * scrolling, so the open tab is always in view (#867).
+ *  @param {Stepper} steps */
+function tabsView(steps, key, label, tabs, initial, groups = null) {
+  /** @type {StepTabs} */
+  const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, parts: new Map(), view: null };
+  const [hashStep, hashTab] = hashParts(); // a link or a reload of "#images/tasks" opens that tab (#1054)
+  let saved = null;
+  try { saved = localStorage.getItem(bar.store); } catch (err) { /* not remembered */ }
+  const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
+  const boxes = new Map((groups || []).map(([gid, glabel]) => {
+    const labelId = `tabs-${bar.key}-g-${gid}`;
     const box = el('div', { class: 'step-tab-group', role: 'none', 'data-group': gid },
       el('span', { class: 'step-tab-group-label', id: labelId, 'aria-hidden': 'true' }, glabel));
-    add(fx.list, box);
+    add(list, box);
     return [gid, { box, labelId }];
   }));
-  fx.panes = fx.tabs.map((tab) => {
-    const id = `tab-${fx.key}-${tab.id}`;
+  const panes = bar.tabs.map((tab) => {
+    const id = `tab-${bar.key}-${tab.id}`;
     const count = el('span', { class: 'step-tab-count', hidden: true });
-    const group = fx.boxes.get(tab.group);
+    const group = boxes.get(tab.group);
     const button = el('button', {
       type: 'button', role: 'tab', id, class: 'step-tab', 'aria-controls': `${id}-pane`,
-      'aria-describedby': group ? group.labelId : null, onclick: () => select(fx, tab.id, false, true), onkeydown: fx.keysFn,
+      'aria-describedby': group ? group.labelId : null, onclick: () => select(bar, tab.id, false, true), onkeydown: (e) => keys(bar, e),
     }, tab.label, count);
     const pane = el('div', { role: 'tabpanel', id: `${id}-pane`, class: 'step-tab-pane', 'aria-labelledby': id }, ...tab.nodes);
-    fx.parts.set(tab.id, { button, pane, count });
-    add(group ? group.box : fx.list, button);
+    bar.parts.set(tab.id, { button, pane, count });
+    add(group ? group.box : list, button);
     return pane;
   });
-  fx.named = fx.hashStep === fx.key && fx.hashTab !== ''; // an address with a tab: that one, or the first when it is unknown
-  fx.start = fx.named ? (fx.parts.has(fx.hashTab) ? fx.hashTab : fx.tabs[0].id) : fx.parts.has(fx.saved) ? fx.saved : (typeof fx.initial === 'function' ? fx.initial() : fx.initial) || fx.tabs[0].id;
-  select(fx, fx.start);
-  fx.view = {
-    node: el('div', { class: 'tabs-view' }, fx.list, ...fx.panes),
-    select: fx.selectFn,
-    current: () => fx.current,
+  const named = hashStep === bar.key && hashTab !== ''; // an address with a tab: that one, or the first when it is unknown
+  const start = named ? (bar.parts.has(hashTab) ? hashTab : bar.tabs[0].id) : bar.parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || bar.tabs[0].id;
+  select(bar, start);
+  bar.view = {
+    node: el('div', { class: 'tabs-view' }, list, ...panes),
+    select: (id, focus, address) => select(bar, id, focus, address),
+    current: () => bar.current,
     /** true when the tab came from the person's last visit */
-    remembered: fx.parts.has(fx.saved),
+    remembered: bar.parts.has(saved),
     /** takes a tab out of the step (and shows the first one when it was the open one) */
     hide: (id) => {
-      const part = fx.parts.get(id);
+      const part = bar.parts.get(id);
       if (!part) return;
       part.button.hidden = true;
       part.pane.hidden = true;
-      if (fx.current === id) select(fx, fx.tabs.find((x) => !fx.parts.get(x.id).button.hidden).id);
+      if (bar.current === id) select(bar, bar.tabs.find((x) => !bar.parts.get(x.id).button.hidden).id);
     },
     /** a number next to a tab's name (hidden for null) */
-    setCount: (id, n) => { const part = fx.parts.get(id); if (!part) return; part.count.hidden = n == null; part.count.textContent = n == null ? '' : num(n); },
+    setCount: (id, n) => { const part = bar.parts.get(id); if (!part) return; part.count.hidden = n == null; part.count.textContent = n == null ? '' : num(n); },
   };
-  fx.fm.ctx.subtabs[fx.key] = fx.view;
+  bar.steps.ctx.subtabs[bar.key] = bar.view;
+  return bar.view;
 }
 
-/* `address`: a tab the person chose is a history entry (Back returns to the previous tab); the first one, a
-   hash that was followed and the tab that replaces a hidden one are not */
-function select(fx, id, focus = false, address = false) {
-  if (!fx.parts.has(id)) return;
-  fx.current = id;
-  if (address && fx.fm.ctx.tab === fx.key && location.hash !== `#${fx.key}/${id}`) history.pushState(null, '', `#${fx.key}/${id}`);
-  for (const [tid, part] of fx.parts) {
+/** `address`: a tab the person chose is a history entry (Back returns to the previous tab); the first one, a
+ *  hash that was followed and the tab that replaces a hidden one are not
+ *  @param {StepTabs} bar */
+function select(bar, id, focus = false, address = false) {
+  if (!bar.parts.has(id)) return;
+  bar.current = id;
+  if (address && bar.steps.ctx.tab === bar.key && location.hash !== `#${bar.key}/${id}`) history.pushState(null, '', `#${bar.key}/${id}`);
+  for (const [tid, part] of bar.parts) {
     const on = tid === id;
     part.button.setAttribute('aria-selected', String(on));
     part.button.tabIndex = on ? 0 : -1;
     part.pane.hidden = !on;
   }
-  try { localStorage.setItem(fx.store, id); } catch (err) { /* not remembered */ }
-  if (focus) fx.parts.get(id).button.focus();
-  const tab = fx.tabs.find((x) => x.id === id);
+  try { localStorage.setItem(bar.store, id); } catch (err) { /* not remembered */ }
+  if (focus) bar.parts.get(id).button.focus();
+  const tab = bar.tabs.find((x) => x.id === id);
   if (tab && tab.onShow) tab.onShow();
 }
-function keys(fx, e) {
-  const ids = [...fx.parts].filter(([, part]) => !part.button.hidden).map(([tid]) => tid);
-  const at = ids.indexOf(fx.current);
+/** @param {StepTabs} bar */
+function keys(bar, e) {
+  const ids = [...bar.parts].filter(([, part]) => !part.button.hidden).map(([tid]) => tid);
+  const at = ids.indexOf(bar.current);
   const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ids.length - 1 }[e.key];
   if (next == null) return;
   e.preventDefault();
-  select(fx, ids[(next + ids.length) % ids.length], true, true);
+  select(bar, ids[(next + ids.length) % ids.length], true, true);
 }
-/* the steps after Images work on the project's images: without images they only say so */
-function hasImages(fm) {
-  const c = (fm.ctx.project && fm.ctx.project.counts) || {};
+/** the steps after Images work on the project's images: without images they only say so
+ *  @param {Stepper} steps */
+function hasImages(steps) {
+  const c = (steps.ctx.project && steps.ctx.project.counts) || {};
   return (c.active || 0) + (c.excluded || 0) > 0;  // excluded images can be restored in Curation
 }
-/* a gate is the blocked state of the step asked for: its title, what is missing and the way there (#868) */
-function drawGate(fm, node, step, text, target, label) {
+/** a gate is the blocked state of the step asked for: its title, what is missing and the way there (#868)
+ *  @param {Stepper} steps */
+function drawGate(steps, node, step, text, target, label) {
   return redraw(node, blockedState({ title: t(`step.${step}`), text },
-  el('button', { type: 'button', class: 'btn primary', onclick: () => showTab(fm, target) }, label)));
+  el('button', { type: 'button', class: 'btn primary', onclick: () => showTab(steps, target) }, label)));
 }
-function showTab(fm, step, scrollToPanel = false) {
-  fm.ctx.tab = step;
+/** @param {Stepper} steps */
+function showTab(steps, step, scrollToPanel = false) {
+  steps.ctx.tab = step;
   /* a step the person opens is a history entry (Back goes to the previous step); the first one and redraws are not */
-  const sub = fm.ctx.subtabs[step] ? fm.ctx.subtabs[step].current() : null;
+  const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[fm.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
-  fm.ctx.shown = true;
-  const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(fm);
-  const noDataset = step === 'training' && !noImages && !fm.ctx.datasetCount;
+  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
+  steps.ctx.shown = true;
+  const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);
+  const noDataset = step === 'training' && !noImages && !steps.ctx.datasetCount;
   const gated = noImages || noDataset;
-  for (const s of Object.keys(fm.ctx.panels)) fm.ctx.panels[s].node.hidden = gated || s !== step;
-  fm.gateNode.hidden = !noImages;
-  fm.gateDatasetNode.hidden = !noDataset;
-  if (noImages) drawGate(fm, fm.gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
-  if (noDataset) drawGate(fm, fm.gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
-  renderStepper(fm);
-  setCrumbs(crumbsFor('project', { projectId: fm.projectId, project: fm.ctx.project, step, steps: [OVERVIEW, ...fm.STEPS, SETTINGS] }));
-  if (fm.ctx.renderHeader) fm.ctx.renderHeader();  // the title of the header is the step
+  for (const s of Object.keys(steps.ctx.panels)) steps.ctx.panels[s].node.hidden = gated || s !== step;
+  steps.gateNode.hidden = !noImages;
+  steps.gateDatasetNode.hidden = !noDataset;
+  if (noImages) drawGate(steps, steps.gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
+  if (noDataset) drawGate(steps, steps.gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
+  renderStepper(steps);
+  setCrumbs(crumbsFor('project', { projectId: steps.projectId, project: steps.ctx.project, step, steps: [OVERVIEW, ...steps.STEPS, SETTINGS] }));
+  if (steps.ctx.renderHeader) steps.ctx.renderHeader();  // the title of the header is the step
   if (gated) return;
-  const panel = fm.ctx.panels[step];
+  const panel = steps.ctx.panels[step];
   if (!panel.mounted) {
     panel.mounted = true;
     const reading = panel.mount();
