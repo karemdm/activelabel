@@ -269,6 +269,7 @@ function showEdited(view) {
 }
 /** @param {ProjectView} view */
 async function refreshProject(view) {
+  const links = view.loadLinks();  // read together with the project, not after it
   try {
     view.ctx.project = await api('GET', `/projects/${view.projectId}`);
   } catch (err) {
@@ -280,7 +281,7 @@ async function refreshProject(view) {
   view.loadingLine.remove();
   document.title = `${view.ctx.project.name} · ${t('app.name')}`;
   rememberProject(view.ctx.project.id);
-  await view.loadLinks();
+  await links;
   renderHeader(view);
   view.showTab(view.ctx.tab);  // also opens a gated step once images arrive
   return true;

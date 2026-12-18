@@ -97,6 +97,16 @@ def test_a_project_deleted_elsewhere_is_reported():
     assert "project.gone_title" in JS
 
 
+def test_the_project_page_draws_its_loading_state_before_any_script_runs():
+    """The server page has the skeleton and preloads the modules, so a direct link is never blank (#1626)."""
+    page = (SRC / "web" / "templates" / "project.html").read_text(encoding="utf-8")
+    assert 'class="proj-skeleton"' in page and 'role="status"' in page
+    base = (SRC / "web" / "templates" / "base.html").read_text(encoding="utf-8")
+    assert 'rel="modulepreload"' in base
+    project = (STATIC / "js" / "pages" / "project.js").read_text(encoding="utf-8")
+    assert "const links = view.loadLinks();" in project  # the links are read together with the project
+
+
 def test_curation_actions_come_before_the_image_grid():
     """The actions of the step (analyze, FiftyOne, limits, reset) are a bar above the tabs (#865).
 

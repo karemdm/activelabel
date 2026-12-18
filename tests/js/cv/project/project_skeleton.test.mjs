@@ -7,21 +7,19 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { projectSkeleton, SKELETON_DELAY_MS, SKELETON_SLOW_MS } = await import('../../../../src/activelabel/web/static/js/cv/project/project_skeleton.js');
+const { projectSkeleton, SKELETON_SLOW_MS } = await import('../../../../src/activelabel/web/static/js/cv/project/project_skeleton.js');
 setMessages({ 'common.loading': 'Loading…', 'project.loading_slow': 'Still loading', 'project.retry': 'Try again' }, 'en');
 
 
-test('the skeleton shows after the delay, the slow line after 8 s, and Try again reads again', async (t) => {
+test('the skeleton shows at once, the slow line after 8 s, and Try again reads again', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
   const node = projectSkeleton(() => { calls += 1; });
   document.body.appendChild(node);
   const shape = node.querySelector('.proj-skeleton');
   const slow = node.querySelector('.proj-skeleton-slow');
-  assert.equal(shape.hidden, true);
-  assert.equal(node.querySelectorAll('.proj-skeleton-tab').length, 3);
-  t.mock.timers.tick(SKELETON_DELAY_MS);
   assert.equal(shape.hidden, false);
+  assert.equal(node.querySelectorAll('.proj-skeleton-tab').length, 3);
   assert.equal(slow.hidden, true);
   t.mock.timers.tick(SKELETON_SLOW_MS);
   assert.equal(slow.hidden, false);
@@ -35,6 +33,5 @@ test('a node already removed shows nothing', async (t) => {
   document.body.appendChild(node);
   node.remove();
   t.mock.timers.tick(SKELETON_SLOW_MS);
-  assert.equal(node.querySelector('.proj-skeleton').hidden, true);
   assert.equal(node.querySelector('.proj-skeleton-slow').hidden, true);
 });
