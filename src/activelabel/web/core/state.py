@@ -114,19 +114,20 @@ class AppState:
         if self.jobs.active(project_id):
             raise ApiError(409, BUSY, BUSY_MESSAGE)
         if training and self.runner.has_active(project_id):
-            raise self.busy_training_error(self.scheduler.snapshot(project_id)["items"])
+            raise self.busy_training_error(self.scheduler.snapshot(project_id)["items"], project_id)
 
-    def busy_training_error(self, items: list[dict[str, Any]]) -> ApiError:
+    def busy_training_error(self, items: list[dict[str, Any]], project_id: int | None = None) -> ApiError:
         """HTTP 409 ``busy_training`` naming the job that holds the queue.
 
         Args:
             items: Queue items (:meth:`Scheduler.snapshot`) that block the action; the first one is named.
+            project_id: Project to name when ``items`` is empty (the run is active but not in the snapshot).
 
         Returns:
             The error, with the job's ``job`` kind (translated in the UI) and ``project`` name as params.
         """
-        item = items[0] if items else {}
-        kind = str(item.get("kind") or "job")
+        item: dict[str, Any] = items[0] if items else {"project_id": project_id}
+        kind = str(item.get("kind") or "training")
         try:
             project = self.store.get(int(item["project_id"])).name
         except (KeyError, TypeError, ValueError, ProjectNotFound):
