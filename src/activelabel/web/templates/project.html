@@ -3,6 +3,13 @@
 {% block page %}project{% endblock %}
 {% block content %}
 <div id="project-root" data-project-id="{{ project_id }}">
-  <span class="sr-only">{{ t('common.loading') }}</span>
+  <div class="proj-loading" role="status">
+    <span class="sr-only">{{ t('common.loading') }}</span>
+    <div class="proj-skeleton" aria-hidden="true">
+      <div class="proj-skeleton-head"><span class="skeleton proj-skeleton-title"></span></div>
+      <div class="proj-skeleton-tabs"><span class="skeleton proj-skeleton-tab"></span><span class="skeleton proj-skeleton-tab"></span><span class="skeleton proj-skeleton-tab"></span></div>
+      <span class="skeleton proj-skeleton-body"></span>
+    </div>
+  </div>
 </div>
 {% endblock %}
