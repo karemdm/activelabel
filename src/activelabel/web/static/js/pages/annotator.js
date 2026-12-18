@@ -109,7 +109,7 @@ function build(root, project, items, scope, tasks, back) {
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
@@ -118,7 +118,7 @@ function build(root, project, items, scope, tasks, back) {
   const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
-  a.float.setUndo(false);
+  a.float.setUndo(false, false);
   refreshUnsent(a);
   refreshPending(a);
   if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a); // the queue opens over the canvas there
@@ -291,7 +291,7 @@ function onSaved(a, id, data) {
   refreshUnsent(a);
   refreshPending(a);
   if (a.items[a.at]?.id === id && a.session.queued() <= 1) showLabels(a, a.items[a.at], data.labels); // not over a newer change still being saved
-  a.float.setUndo(a.session.canUndo());
+  a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);
 }
 
@@ -321,6 +321,7 @@ async function reload(a) {
 async function travel(a, way) {
   a.shapes?.flush();
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
+  a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
   if (at >= 0 && at !== a.at) go(a, at);
@@ -357,6 +358,7 @@ export function annotatorKeys(a) {
     { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
+    ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),

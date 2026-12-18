@@ -46,20 +46,17 @@ test('the texts of a pair: both directions, the overall share and the border lin
   assert.equal(borderText(PAIR), 'Border between cat and lynx: 2 images');
 });
 
-test('without the embeddings the block offers to compute the map', async () => {
-  const pressed = [];
-  const block = classPairsBlock({ projectId: 3, compute: (button) => pressed.push(button), onPair: () => {} });
+test('without the embeddings the block only says the map is missing: the map block has the one compute button', async () => {
+  const block = classPairsBlock({ projectId: 3, onPair: () => {} });
   const asked = await withAnswer({ ready: false }, () => block.load());
   assert.deepEqual(asked, ['/api/projects/3/curation/similarity/class-pairs']);
   assert.match(block.node.textContent, /Needs the map/);
-  const button = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
-  button.click();
-  assert.equal(pressed.length, 1);
+  assert.equal(block.node.querySelectorAll('button').length, 0);
 });
 
 test('a pair opens its border images, and a pair without border cannot', async () => {
   const opened = [];
-  const block = classPairsBlock({ projectId: 3, compute: () => {}, onPair: (p) => opened.push(p) });
+  const block = classPairsBlock({ projectId: 3, onPair: (p) => opened.push(p) });
   const empty = { ...PAIR, a: 'car', b: 'dog', border: [] };
   await withAnswer({ ready: true, images: 7, classes: 2, pairs: [PAIR, empty] }, () => block.load());
   assert.match(block.node.textContent, /7 images of 2 classes/);
@@ -74,7 +71,7 @@ test('a pair opens its border images, and a pair without border cannot', async (
 });
 
 test('fewer than two classes, and a failed read, say so', async () => {
-  const block = classPairsBlock({ projectId: 3, compute: () => {}, onPair: () => {} });
+  const block = classPairsBlock({ projectId: 3, onPair: () => {} });
   await withAnswer({ ready: true, images: 4, classes: 1, pairs: [] }, () => block.load());
   assert.match(block.node.textContent, /Needs two classes \(4\)/);
   await withAnswer({ code: 'x', detail: 'boom' }, () => block.load(), 404);

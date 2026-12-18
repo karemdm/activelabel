@@ -103,7 +103,6 @@ export function initNew() {
     e.preventDefault();
     const name = form.elements.name.value.trim();
     if (!name) {
-      toastError(new Error(t('new.name_required')));
       nameError.show(t('new.name_required'));
       return;
     }

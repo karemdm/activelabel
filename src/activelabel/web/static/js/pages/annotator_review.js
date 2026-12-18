@@ -72,7 +72,7 @@ function build(root, project, review, scope, tasks, back) {
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
   a.bar = reviewBar({ models: review.models, classes: project.classes, threshold: a.threshold, modeHref: withMode(location.href, false), onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
@@ -83,7 +83,7 @@ function build(root, project, review, scope, tasks, back) {
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
-  a.float.setUndo(false);
+  a.float.setUndo(false, false);
   refreshUnsent(a);
   if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a);
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
@@ -264,7 +264,7 @@ async function acceptAll(a) {
 async function reloadQueue(a, scope) {
   const review = await loadReview(a.project.id, scope);
   a.session = makeSession(a);
-  a.float.setUndo(false);
+  a.float.setUndo(false, false);
   a.scope = scope;
   a.items = review.items;
   a.failed.clear();
@@ -298,7 +298,7 @@ function onSaved(a, id, data) {
   a.failed.delete(id);
   refreshUnsent(a);
   if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); }
-  a.float.setUndo(a.session.canUndo());
+  a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);
 }
 
@@ -328,6 +328,7 @@ async function reload(a) {
 async function travel(a, way) {
   a.shapes.flush();
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
+  a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
   if (at >= 0 && at !== a.at) go(a, at);

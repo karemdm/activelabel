@@ -33,7 +33,6 @@ export function borderText(pair) {
  * What the block asks of the Curation step.
  * @typedef {object} ClassPairsPage
  * @property {number} projectId The project.
- * @property {(button: HTMLElement) => void} compute Starts the similarity map when there is none.
  * @property {(pair: any) => void} onPair Shows the border images of a pair in the grid.
  */
 
@@ -46,8 +45,8 @@ export function borderText(pair) {
  * @property {boolean} failed Whether the last read failed.
  */
 
-/** The block. `page` gives {projectId, compute(button), onPair(pair)}: `compute` starts the similarity map when there is
- *  none, `onPair` shows the border images of a pair in the grid. Returns {node, load}: `load()` reads the pairs again
+/** The block. `page` gives {projectId, onPair(pair)}: `onPair` shows the border images of a pair in the grid. Without a
+ *  map it only says so: the map block above it has the one button that computes it. Returns {node, load}: `load()` reads the pairs again
  *  (the step calls it when the map or its model changes).
  *  @param {ClassPairsPage} page */
 export function classPairsBlock(page) {
@@ -68,11 +67,6 @@ async function load(state) {
     if (err.status !== 404) toastError(err);
   }
   draw(state);
-}
-
-/** @param {ClassPairsPage} page */
-function computeButton(page) {
-  return el('button', { type: 'button', class: 'btn', onclick: (e) => page.compute(e.currentTarget) }, t('sim.compute'));
 }
 
 /** @param {ClassPairsPage} page */
@@ -102,7 +96,7 @@ function pairsTable(page, pairs) {
 function body(state) {
   const answer = state.answer;
   if (!answer) return state.failed ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
-  if (!answer.ready) return [el('p', { class: 'hint' }, t('cpair.needs_map')), el('div', { class: 'cur-actions' }, computeButton(state.page))];
+  if (!answer.ready) return [el('p', { class: 'hint', id: 'cpair-needs-map' }, t('cpair.needs_map'))];
   if (!answer.pairs.length) return [el('p', { class: 'hint' }, t('cpair.none', { images: num(answer.images) }))];
   return [el('p', { class: 'muted' }, t('cpair.summary', { images: num(answer.images), classes: num(answer.classes) })), pairsTable(state.page, answer.pairs)];
 }

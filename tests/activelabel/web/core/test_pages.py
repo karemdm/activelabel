@@ -51,6 +51,14 @@ def test_pages_render_in_both_languages(client, path, lang):
     assert data and json.loads(data.group(1)) == messages(lang)
 
 
+def test_favicon_address_answers_with_the_icon_of_the_pages(client):
+    """#1630: the address browsers ask for by themselves is not a 404 (and so not a console error)."""
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert response.content.startswith(b"<svg")
+
+
 def test_import_page_and_entry_point(client):
     html = client.get("/projects/import", params={"lang": "en"}).text
     assert 'data-page="import"' in html and 'id="import-root"' in html

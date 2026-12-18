@@ -9,7 +9,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toastError } from '../shell/toast.js';
-import { classList, emptyState, errorState, problemRow, progressBar } from '../shell/widgets.js';
+import { classList, emptyState, errorState, fieldError, problemRow, progressBar } from '../shell/widgets.js';
 
 const SOURCES = ['cvat'];
 
@@ -222,6 +222,7 @@ function drawSide(page, side) {
   }
   const tool = toolName(page.state.tool);
   const nameInput = el('input', { id: 'import-name', type: 'text', maxlength: '100', autocomplete: 'off', value: item.name });
+  const nameError = fieldError(nameInput, 'import-name-error');   // marked on the field until the name changes
   const descInput = el('textarea', { id: 'import-desc', rows: '2', maxlength: '2000', placeholder: t('import.description_ph', { tool, name: item.name }) });
   if (item.linked_to) {   // already linked to a project here: open it, never a second link to the same project (#684)
     fill(side, el('h2', null, t('import.panel_title')), el('p', { class: 'import-picked' }, icon(page.state.tool, 20), el('strong', null, item.name)),
@@ -244,7 +245,7 @@ function drawSide(page, side) {
     e.preventDefault();
     if (sayFiftyoneMissing()) return;
     const name = nameInput.value.trim();
-    if (!name) { toastError(new Error(t('new.name_required'))); nameInput.focus(); return; }
+    if (!name) { nameError.show(t('new.name_required')); return; }
     go.disabled = true;
     const json = { tool: page.state.tool, remote_id: item.id, kind: item.kind || 'project', name };
     /* an empty description becomes the (translated) example shown in the field */

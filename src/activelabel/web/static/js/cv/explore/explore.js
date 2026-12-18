@@ -165,7 +165,7 @@ function buildBlocks(state) {
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
     onMap: (info) => takeMap(state, info),
   });
-  state.pairs = classPairsBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onPair: (pair) => showSimilar(state, { pair }, 'map') });
+  state.pairs = classPairsBlock({ projectId: state.projectId, onPair: (pair) => showSimilar(state, { pair }, 'map') });
 }
 
 /**
@@ -191,7 +191,7 @@ function buildPanel(state) {
     { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.videoClips.node] },
   ], 'map');
   fill(state.node,
-    el('h2', { id: 'h-explore' }, t('step.explore')),
+    el('h2', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
     el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.uniq.controls, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
   state.panel = {

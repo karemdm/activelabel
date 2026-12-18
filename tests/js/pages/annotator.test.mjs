@@ -144,6 +144,31 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   screen.keys.destroy();
 });
 
+test('#1630: in detection the shortcut list names Delete before any box is selected, and the Redo button puts back what Undo took', async () => {
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] });
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], revision: 'r0' };
+  const before = location.href;
+  history.replaceState(null, '', '/projects/5/annotate?image=a');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.ok(screen.keys.list().some((k) => k.label === 'Del'), 'Delete is in the list with nothing selected');
+  const redo = root.querySelector('.annot-redo');
+  assert.equal(redo.disabled, true);
+  root.querySelector('.shape-box[data-place="0"]').focus();
+  press('Delete');
+  await settle();
+  root.querySelector('.annot-undo').click();
+  await settle();
+  assert.equal(server.labels.a.labels.length, 2);
+  assert.equal(redo.disabled, false);
+  redo.click();
+  await settle();
+  assert.equal(server.labels.a.labels.length, 1, 'Redo takes the box away again');
+  history.replaceState(null, '', before);
+  screen.keys.destroy();
+});
+
 test('#1425: in keypoints the poses are edited: H hides the selected point, Delete takes it off, Undo puts it back, P places a point', async () => {
   const server = serve({ id: 5, name: 'Poses', task: 'keypoints', classes: ['person'], keypoint_names: ['nose', 'eye', 'ear'], keypoint_skeleton: [[0, 1]] });
   const pose = { label: 'person', keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 2], [0, 0, 0]], track: 7 };
