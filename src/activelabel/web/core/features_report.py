@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from activelabel.core import optional
@@ -17,6 +18,63 @@ from activelabel.web.core.state import AppState
 ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
 
 
+#: The last training-environment answer per environment folder, with the signature it was computed for.
+_ENVIRONMENT_CACHE: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+
+
+def _signature(path: Path) -> tuple[int, ...]:
+    """A cheap fingerprint of the environment that changes when packages are installed or removed.
+
+    Args:
+        path: The environment folder.
+
+    Returns:
+        Modification times (ns) of the folder and of its ``site-packages`` folders (0 when missing).
+    """
+    folders = [path, *sorted(path.glob("Lib/site-packages")), *sorted(path.glob("lib/python*/site-packages"))]
+    stamps = []
+    for folder in folders:
+        try:
+            stamps.append(folder.stat().st_mtime_ns)
+        except OSError:
+            stamps.append(0)
+    return tuple(stamps)
+
+
+def forget_environment(path: Path) -> None:
+    """Drop the cached answer of an environment (call it when the environment is removed).
+
+    Args:
+        path: The environment folder.
+    """
+    _ENVIRONMENT_CACHE.pop(str(path), None)
+
+
+def training_environment(path: Path, env: TrainingEnvironment) -> dict[str, Any]:
+    """The training environment's state, computed once until the environment changes.
+
+    Args:
+        path: The environment folder.
+        env: The environment.
+
+    Returns:
+        ``{exists, path, bytes, packages}``.
+    """
+    signature = _signature(path)
+    cached = _ENVIRONMENT_CACHE.get(str(path))
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+    exists = env.exists()
+    answer = {
+        "exists": exists,
+        "path": str(path),
+        "bytes": folder_size(path) if exists else 0,
+        "packages": env.installed() if exists else {},
+    }
+    _ENVIRONMENT_CACHE[str(path)] = (signature, answer)
+    return answer
+
+
 def features_report(state: AppState) -> dict[str, Any]:
     """The optional parts and the training environment.
 
@@ -27,7 +85,6 @@ def features_report(state: AppState) -> dict[str, Any]:
         ``{fiftyone, training_environment}`` (see :func:`features`).
     """
     env = TrainingEnvironment(state.settings.workspace)
-    exists = env.exists()
     return {
         "fiftyone": {
             "installed": optional.FIFTYONE,
@@ -35,10 +92,5 @@ def features_report(state: AppState) -> dict[str, Any]:
             "install": optional.FIFTYONE_INSTALL,
             "provides": list(optional.FIFTYONE_PROVIDES),
         },
-        "training_environment": {
-            "exists": exists,
-            "path": str(env.path),
-            "bytes": folder_size(env.path) if exists else 0,
-            "packages": env.installed() if exists else {},
-        },
+        "training_environment": training_environment(env.path, env),
     }
