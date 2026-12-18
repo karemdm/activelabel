@@ -23,7 +23,7 @@ function envOf(over = {}) {
     toggle: (n) => calls.push(['toggle', n]), onSort: (s) => calls.push(['sort', s.key]), choose: (n, on) => calls.push(['choose', n, on]),
     makeCurrent: (m) => calls.push(['current', m.number]), remove: (m) => calls.push(['remove', m.number]), ...over,
   };
-  return { env, calls, fm: { chosen: new Set([2]) } };
+  return { env, calls, chosen: new Set([2]) };
 }
 
 test('kindChip: trained, public or own, in the one chip', () => {
@@ -33,8 +33,8 @@ test('kindChip: trained, public or own, in the one chip', () => {
 });
 
 test('modelsTable: a row has the name, kind, architecture, result and size; only a trained model has the compare box', () => {
-  const { env, fm, calls } = envOf();
-  const box = modelsTable(fm, [trained(1, { current: true }), trained(2), { number: 3, source: 'public', model: 'm' }], env);
+  const { env, chosen, calls } = envOf();
+  const box = modelsTable(chosen, [trained(1, { current: true }), trained(2), { number: 3, source: 'public', model: 'm' }], env);
   assert.ok(box.querySelector('table.dt.models-table'));
   document.body.appendChild(box);   // a checkbox only fires its change event when it is in the page
   const row = (n) => box.querySelector(`tr[data-key="${n}"]`);
@@ -53,8 +53,8 @@ test('modelsTable: a row has the name, kind, architecture, result and size; only
 });
 
 test('modelsTable: an unfolded model shows its detail under the row; the menu has Make current and Delete, which a busy model cannot do', () => {
-  const { env, fm, calls } = envOf({ open: new Set([2]), busy: (m) => m.number === 3 });
-  const box = modelsTable(fm, [trained(1, { current: true }), trained(2), trained(3)], env);
+  const { env, chosen, calls } = envOf({ open: new Set([2]), busy: (m) => m.number === 3 });
+  const box = modelsTable(chosen, [trained(1, { current: true }), trained(2), trained(3)], env);
   assert.equal(box.querySelectorAll('tr.dt-detail').length, 1);
   assert.ok(box.querySelector('tr.dt-detail #model-2'));
   document.body.appendChild(box);
@@ -72,8 +72,8 @@ test('modelsTable: an unfolded model shows its detail under the row; the menu ha
 });
 
 test('modelsTable: a model that cannot predict cannot be made current, and the heads sort by result', () => {
-  const { env, fm, calls } = envOf({ sort: { key: 'metric', dir: 'descending' } });
-  const box = modelsTable(fm, [trained(1, { can_predict: false }), trained(2, { results: { val: { accuracy: 0.95 } } })], env);
+  const { env, chosen, calls } = envOf({ sort: { key: 'metric', dir: 'descending' } });
+  const box = modelsTable(chosen, [trained(1, { can_predict: false }), trained(2, { results: { val: { accuracy: 0.95 } } })], env);
   assert.equal(box.querySelector('tr[data-key="1"] [data-act="current"]').disabled, true);
   assert.deepEqual([...box.querySelectorAll('tbody tr')].map((r) => r.dataset.key), ['2', '1']);
   assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');

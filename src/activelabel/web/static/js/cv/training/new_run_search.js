@@ -1,44 +1,47 @@
 // @ts-check
 /* The Training step, the new-run dialog: the random search (#968). How many trainings are drawn and the seed of the
  * draw, the search sent to the server, and the combinations the server's plan drew, shown before the run is queued.
- * Each function receives the state of the dialog (`fm`); `fm.onChange()` tells the dialog that something changed. */
+ * Each function receives the state of the dialog (`state`); `state.onChange()` tells the dialog that something changed. */
 import { paramName } from './run_format.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
+/** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
+
 /** Most trainings a random search draws, and the largest seed of the draw (the same limits as the server). */
 export const SEARCH_LIMITS = { trials: 50, seed: 2 ** 32 - 1 };
 
-/* one whole-number field of the search: the trials or the seed */
-function searchInput(fm, key) {
+/** one whole-number field of the search: the trials or the seed
+ *  @param {NewRunState} state */
+function searchInput(state, key) {
   const id = `tr-search-${key}`;
-  const input = el('input', { id, type: 'number', inputmode: 'numeric', autocomplete: 'off', min: key === 'trials' ? '1' : '0', max: String(SEARCH_LIMITS[key]), step: '1', value: fm.st.search[key], 'aria-describedby': 'tr-search-err' });
-  input.addEventListener('input', () => { fm.st.search[key] = input.value; fm.onChange(); });
+  const input = el('input', { id, type: 'number', inputmode: 'numeric', autocomplete: 'off', min: key === 'trials' ? '1' : '0', max: String(SEARCH_LIMITS[key]), step: '1', value: state.st.search[key], 'aria-describedby': 'tr-search-err' });
+  input.addEventListener('input', () => { state.st.search[key] = input.value; state.onChange(); });
   return el('div', { class: 'field' }, el('label', { for: id }, t(`tr.search_${key}`)), input);
 }
 
 /**
  * Builds the fields of the random search (trials and seed), hidden until the random mode is chosen.
- * @param {object} fm The state of the dialog (`fm.st.search` holds the texts of the two fields).
- * @returns {HTMLElement} The block; `fm.searchErr` says what is wrong in it.
+ * @param {NewRunState} state The state of the dialog (`state.st.search` holds the texts of the two fields).
+ * @returns {HTMLElement} The block; `state.searchErr` says what is wrong in it.
  */
-export function searchFields(fm) {
-  fm.searchErr = el('p', { class: 'tr-err', id: 'tr-search-err' });
-  return el('div', { class: 'tr-search', hidden: true }, el('div', { class: 'tr-search-row' }, searchInput(fm, 'trials'), searchInput(fm, 'seed')),
-    el('p', { class: 'hint' }, t('tr.search_help')), fm.searchErr);
+export function searchFields(state) {
+  state.searchErr = el('p', { class: 'tr-err', id: 'tr-search-err' });
+  return el('div', { class: 'tr-search', hidden: true }, el('div', { class: 'tr-search-row' }, searchInput(state, 'trials'), searchInput(state, 'seed')),
+    el('p', { class: 'hint' }, t('tr.search_help')), state.searchErr);
 }
 
 /**
  * Reads the trials and the seed of the random search.
- * @param {object} fm The state of the dialog.
+ * @param {NewRunState} state The state of the dialog.
  * @returns {{trials?: number, seed?: number, error?: string}} The numbers, or the text of what is wrong.
  */
-export function readSearch(fm) {
+export function readSearch(state) {
   const out = {};
   for (const key of ['trials', 'seed']) {
-    const n = Number(String(fm.st.search[key]).trim());
+    const n = Number(String(state.st.search[key]).trim());
     const low = key === 'trials' ? 1 : 0;
-    if (String(fm.st.search[key]).trim() === '' || !Number.isInteger(n) || n < low || n > SEARCH_LIMITS[key]) {
+    if (String(state.st.search[key]).trim() === '' || !Number.isInteger(n) || n < low || n > SEARCH_LIMITS[key]) {
       return { error: t('tr.err_search', { field: t(`tr.search_${key}`), min: num(low), max: num(SEARCH_LIMITS[key]) }) };
     }
     out[key] = n;

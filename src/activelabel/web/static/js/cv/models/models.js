@@ -426,7 +426,7 @@ function draw(state) {
       ? compareBar({ prefix: 'md-cmp', chosen: comparable(state).filter((m) => state.chosen.has(m.number)).length, total: comparable(state).length,
         onAll: (on) => choose(state, comparable(state).map((m) => m.number), on), onClear: () => choose(state, [...state.chosen], false) })
       : null,
-    modelsTable(state, state.models, tableEnv(state)),
+    modelsTable(state.chosen, state.models, tableEnv(state)),
     compareBlock(state),
     state.models.some((m) => !isPublic(m) && exportFormats(state, m).length) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
   ].filter(Boolean)));
