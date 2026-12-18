@@ -33,7 +33,7 @@ test('the rows of the queue keep the lane of each job, running first', async () 
     { id: 'r', project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', device: 'cpu' },
     { id: 'l', project_id: 1, project_name: 'Cats', kind: 'fiftyone', status: 'running', device: 'cpu' },
   ] });
-  assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['w', 'gpu']]);
+  assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['l', 'cpu'], ['w', 'gpu']]);
 });
 
 test('the menu of a finished row only has the details; a waiting one can move and cancel', () => {

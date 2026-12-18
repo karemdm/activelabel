@@ -11,6 +11,15 @@ const format = await import('../../../../src/activelabel/web/static/js/cv/activi
 
 setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.result_added': 'added' }, 'en');
 
+test('#1624: every queued kind has a translated name and the screen of its work', () => {
+  const row = { project_id: 3, project_name: 'Cats' };
+  const kinds = { similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'explore/map', evaluation: 'models', gradcam: 'models', batch_prediction: 'models', own_check: 'models', dataset_export: 'datasets', project_export: 'datasets', box_masks: 'annotations' };
+  for (const [kind, tab] of Object.entries(kinds)) {
+    assert.equal(format.kindHref(kind, row), `/projects/3#${tab}`, kind);
+    assert.notEqual(format.jobName(kind, 'other'), 'Other', kind);
+  }
+});
+
 test('a moment is said relative to now', () => {
   const now = Date.parse('2026-12-14T12:00:00Z');
   assert.equal(format.relativeTime('2026-12-14T10:00:00Z', now), '2 hours ago');

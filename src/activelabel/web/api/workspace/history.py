@@ -23,6 +23,15 @@ JOB_TYPES = {
     "import_project": "import",
     "video_task": "import",
     "analyze": "map",
+    "similarity": "map",
+    "clustering": "map",
+    "uniqueness": "map",
+    "mistakenness": "map",
+    "evaluation": "model",
+    "gradcam": "model",
+    "own_check": "model",
+    "batch_prediction": "model",
+    "box_masks": "preannotate",
     "preannotate": "preannotate",
     "sync_plan": "sync",
     "sync_apply": "sync",
@@ -32,7 +41,7 @@ JOB_TYPES = {
     "dataset_export": "export",
     "project_export": "export",
 }
-EventType = Literal["training", "version", "import", "map", "preannotate", "sync", "export", "other"]
+EventType = Literal["training", "version", "import", "map", "preannotate", "model", "sync", "export", "other"]
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
 StatusFilter = Literal["all", "failed", "done", "stopped"]

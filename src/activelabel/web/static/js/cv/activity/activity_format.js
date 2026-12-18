@@ -5,7 +5,7 @@ import { LOCALE, num, t, tr } from '../../shell/i18n.js';
 import { el } from '../../shell/dom.js';
 
 /** The types of event the history filters by (the order of the menu). */
-export const EVENT_TYPES = ['training', 'version', 'import', 'map', 'preannotate', 'sync', 'export'];
+export const EVENT_TYPES = ['training', 'version', 'import', 'map', 'preannotate', 'model', 'sync', 'export'];
 
 const UNITS = /** @type {[Intl.RelativeTimeFormatUnit, number][]} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
 
@@ -75,6 +75,8 @@ export const statusWord = (status) => t(`activity.status_${status}`);
 const KIND_TABS = {
   training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'explore/map',
   import_folder: 'images', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
+  similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'explore/map',
+  evaluation: 'models', gradcam: 'models', own_check: 'models', batch_prediction: 'models', project_export: 'datasets',
   sync_plan: 'annotations', sync_apply: 'annotations', annotate_send: 'annotations', annotate_pull: 'annotations',
 };
 

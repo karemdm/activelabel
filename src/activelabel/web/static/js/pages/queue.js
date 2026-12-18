@@ -17,16 +17,13 @@ import { MAX_RECENT, menuBody } from '../cv/activity/activity_menu.js';
  *  them): the projects list follows it instead of reading the queue itself (#862). */
 export const QUEUE_ROWS = 'queue:rows';
 
-/** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
-export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
-
 const isActive = (status) => status === 'queued' || status === 'running';
 
-/** The rows of the panel from the scheduler's snapshot (`{items}`): the heavy work, running first, then waiting
+/** The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
  *  in the order of its place. Returns `[{ id, project_id, project_name, kind, status, position, done, total,
  *  message, cancel }]`, `cancel` being the route to POST to. */
 export function rowsFromQueue(snapshot) {
-  const items = ((snapshot && snapshot.items) || []).filter((i) => HEAVY_KINDS.includes(i.kind) && isActive(i.status));
+  const items = ((snapshot && snapshot.items) || []).filter((i) => isActive(i.status));
   return items
     .map((i) => ({ ...pick(i), project_name: i.project_name || '', position: i.position ?? null, cancel: `/jobs/${encodeURIComponent(i.id)}/cancel` }))
     .sort(order);
