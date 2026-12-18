@@ -2643,6 +2643,8 @@
   "error.image_excluded": "This image is excluded: restore it first.",
   "error.not_in_duplicate_group": "This image is not in a group of duplicates.",
   "error.image_file_missing": "The file of this image is no longer in the project folder: {name}.",
+  "error.image_path_unsafe": "The file of this image points outside the project folder: {name}.",
+  "error.video_path_unsafe": "The file of this video points outside the project folder: {name}.",
   "error.image_file_unreadable": "The file of this image could not be read: {name}.",
   "error.file_damaged": "A data file of the project is damaged and could not be read: {file}.",
   "error.no_images_added": "No image was added.",

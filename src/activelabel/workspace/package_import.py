@@ -10,7 +10,9 @@ The package is read in steps, and nothing of the workspace changes until every c
 4. it is unpacked into a temporary folder shaped like a workspace, migrated there with
    :func:`activelabel.workspace.migrations.migrate`, and only then moved into the projects folder under a new
    id, as a project made with :meth:`~activelabel.workspace.projects.ProjectStore.create` (the id of the other
-   workspace is never kept: ids collide between workspaces; the name gets a number when it is already used).
+   workspace is never kept: ids collide between workspaces; the name gets a number when it is already used);
+5. before that move, the image and video paths stored in its lists are checked to stay inside the project
+   folder (:mod:`activelabel.workspace.package_paths`, #1657).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import FORMAT_KEY, read_json, write_json
 from activelabel.workspace import migrations
 from activelabel.workspace.package_export import FORMAT_FILE, PACKAGE_FILE, PACKAGE_KIND, ROOT
+from activelabel.workspace.package_paths import check_stored_paths
 from activelabel.workspace.projects import MAX_NAME, Project, ProjectStore
 
 #: Most bytes a package may unpack to, and most files (a limit against a zip made to fill the disk).
@@ -290,6 +293,7 @@ def import_package(
             write_json(scratch / migrations.WORKSPACE_FILE, {FORMAT_KEY: manifest[FORMAT_KEY]})
             unpack(archive, members, folder, progress or _silent)
         migrations.migrate(scratch, migrations.MIGRATIONS)
+        check_stored_paths(folder)
         return _create(store, folder)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

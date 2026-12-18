@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
+from activelabel.core.safe_paths import inside
 from activelabel.core.storage import file_stamp, read_json, write_json
 
 _lock_for = folder_lock_registry()
@@ -265,16 +267,38 @@ class Manifest:
         """
         return _record(self._parsed()[1][image_id])  # one record, not one per image (#902)
 
+    def stored_file(self, record: ImageRecord) -> Path | None:
+        """Path of the stored file, only when it stays inside the project folder (#1657).
+
+        Args:
+            record: the image.
+
+        Returns:
+            The file in the project folder, or None when the stored ``file`` is absolute, has a ``..`` part
+            or resolves outside the folder (a record written by hand or by an old import of a package).
+        """
+        return inside(self.project_dir, record.file)
+
     def file_path(self, record: ImageRecord) -> Path:
-        """Absolute path of the stored file.
+        """Path of the stored file.
 
         Args:
             record: the image.
 
         Returns:
             The file in the project folder.
+
+        Raises:
+            CodedError: ``image_path_unsafe`` when the stored ``file`` points outside the project folder.
         """
-        return self.project_dir / record.file
+        path = self.stored_file(record)
+        if path is None:
+            raise CodedError(
+                "image_path_unsafe",
+                f"The stored file of image {record.id[:40]} points outside the project folder.",
+                name=record.name[:100],
+            )
+        return path
 
     def file_problem(self, record: ImageRecord, deep: bool = False) -> str | None:
         """Whether the stored file of an image is still the one that was imported (#620).
@@ -289,7 +313,9 @@ class Manifest:
         Returns:
             ``missing`` (no file), ``changed`` (another size, or another content), or None when it is fine.
         """
-        path = self.file_path(record)
+        path = self.stored_file(record)
+        if path is None:
+            return "missing"
         try:
             size = path.stat().st_size
         except OSError:
@@ -412,6 +438,8 @@ class Manifest:
             gone = [r for r in (current.pop(i, None) for i in ids) if r is not None]
             self.save(current)  # first: a file that cannot be removed now does not leave a stale manifest
         for record in gone:
+            path = self.stored_file(record)  # a file outside the project is never removed
             with contextlib.suppress(OSError):  # e.g. held open by a download on Windows
-                self.file_path(record).unlink(missing_ok=True)
+                if path is not None:
+                    path.unlink(missing_ok=True)
         return len(gone)

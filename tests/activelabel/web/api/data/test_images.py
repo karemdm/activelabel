@@ -1,5 +1,6 @@
 """Tests of the images endpoints (``activelabel.web.api.data.images``)."""
 
+import json
 import time
 
 from api_client import make_client, upload
@@ -37,6 +38,24 @@ def test_missing_original_file_is_404_on_file_and_thumb(tmp_path):
         r = client.get(f"/api/projects/1/images/{record.id}/{route}")
         assert r.status_code == 404
         assert r.json()["code"] == "image_file_missing" and r.json()["params"] == {"name": record.name}
+
+
+def test_a_stored_file_outside_the_project_is_not_served_nor_deleted(tmp_path):
+    """An image list from an old import of a package (#1657): its outside file is neither read nor removed."""
+    client, state = setup_project(tmp_path)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("SECRET")
+    manifest = state.manifest(1)
+    items = json.loads(manifest.path.read_text())
+    items[0]["file"] = str(outside)
+    manifest.path.write_text(json.dumps(items))
+    image_id = items[0]["id"]
+    for route in ("file", "thumb"):
+        r = client.get(f"/api/projects/1/images/{image_id}/{route}")
+        assert r.status_code == 404 and r.json()["code"] == "image_file_missing"
+    r = client.post("/api/projects/1/images/delete", json={"ids": [image_id], "confirm": True})
+    assert r.status_code == 200 and r.json()["deleted"] == 1
+    assert outside.read_text() == "SECRET"
 
 
 def test_unreadable_original_file_is_422_on_thumb(tmp_path):

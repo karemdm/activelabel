@@ -1,7 +1,9 @@
 import pytest
 from make_video import make_video
 
-from activelabel.images.video import VideoInfo, plan, probe, resolve_selection
+from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
+from activelabel.images.video import VideoInfo, VideoStore, plan, probe, resolve_selection
 
 
 def _info(frames=60, fps=30.0):
@@ -34,3 +36,22 @@ def test_probe_rejects_garbage(tmp_path):
     bad.write_bytes(b"not a video")
     with pytest.raises(ValueError):
         probe(bad)
+
+
+@pytest.mark.parametrize(("video_id", "ext"), [("../../victim", ".mp4"), ("v", "/../../victim.mp4")])
+def test_a_stored_video_that_names_a_file_elsewhere_is_never_reached(tmp_path, video_id, ext):
+    """A videos.json from an old import of a package (#1657): neither served nor removed."""
+    project_dir = tmp_path / "p" / "q"
+    victim = tmp_path / "victim.mp4"
+    victim.write_bytes(b"x")
+    write_json(
+        project_dir / "videos.json",
+        [{**VideoInfo(video_id, "v.mp4", 1, 1, 1, 1, 1, 1).as_dict(), "ext": ext}],
+    )
+    store = VideoStore(project_dir)
+    info = store.list()[0]
+    with pytest.raises(CodedError) as caught:
+        store.file(info)
+    assert caught.value.code == "video_path_unsafe"
+    store.delete(video_id)
+    assert victim.exists() and store.list() == []

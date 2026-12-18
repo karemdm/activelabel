@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from activelabel.core.errors import CodedError
 from activelabel.images import manifest as manifest_module
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 
@@ -128,3 +129,23 @@ def test_ids_lists_every_image_in_order(tmp_path):
     assert manifest.ids() == []
     manifest.save({"b": record("b"), "a": record("a")})
     assert manifest.ids() == ["b", "a"]
+
+
+@pytest.mark.parametrize("file", ["../outside.txt", "images/../../outside.txt", "ABS"])
+def test_a_stored_file_outside_the_project_is_never_read_or_removed(tmp_path, file):
+    """A record from an old import of a package (#1657): nothing outside the project folder is reached."""
+    project_dir = tmp_path / "project"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep")
+    bad = ImageRecord(
+        "ab", "a.jpg", str(outside) if file == "ABS" else file, 1, 1, 4, "2026-01-01T00:00:00+00:00"
+    )
+    manifest = Manifest(project_dir)
+    manifest.add([bad])
+    assert manifest.stored_file(bad) is None
+    with pytest.raises(CodedError) as caught:
+        manifest.file_path(bad)
+    assert caught.value.code == "image_path_unsafe"
+    assert manifest.file_problem(bad) == "missing"
+    assert manifest.delete(["ab"]) == 1
+    assert outside.read_text() == "keep"

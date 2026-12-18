@@ -125,6 +125,22 @@ def test_a_path_that_leaves_the_project_folder_is_refused(tmp_path, name):
     _refused(tmp_path, package, "package_path_unsafe")
 
 
+@pytest.mark.parametrize("file", ["../../../outside/canary.txt", "C:/outside/victim.txt"])
+def test_an_image_list_that_points_outside_the_project_is_refused(tmp_path, file):
+    """A malicious images.json (#1657): the file would be served and deleted through the image."""
+    image = {
+        "id": "ab12",
+        "name": "a.png",
+        "file": file,
+        "width": 1,
+        "height": 1,
+        "size_bytes": 3,
+        "added": "",
+    }
+    package = _rewrite(_package(tmp_path), {"project/images.json": json.dumps([image]).encode()})
+    _refused(tmp_path, package, "package_path_unsafe")
+
+
 def test_a_link_in_the_zip_is_refused(tmp_path):
     package = _package(tmp_path)
     out = package.with_name("link.zip")

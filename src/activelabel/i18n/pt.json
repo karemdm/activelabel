@@ -2643,6 +2643,8 @@
   "error.image_excluded": "Esta imagem está excluída: restaure-a antes.",
   "error.not_in_duplicate_group": "Esta imagem não está em um grupo de duplicatas.",
   "error.image_file_missing": "O arquivo desta imagem não está mais na pasta do projeto: {name}.",
+  "error.image_path_unsafe": "O arquivo desta imagem aponta para fora da pasta do projeto: {name}.",
+  "error.video_path_unsafe": "O arquivo deste vídeo aponta para fora da pasta do projeto: {name}.",
   "error.image_file_unreadable": "O arquivo desta imagem não pôde ser lido: {name}.",
   "error.file_damaged": "Um arquivo de dados do projeto está danificado e não pôde ser lido: {file}.",
   "error.no_images_added": "Nenhuma imagem foi adicionada.",
