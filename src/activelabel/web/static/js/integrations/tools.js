@@ -97,24 +97,17 @@ export const imagesOf = (s) => (Array.isArray(s.images) ? s.images.length : Numb
 
 /** Read-only dialog with the tasks of the CVAT server, per project and the loose ones grouped by name. */
 export function openCvatAudit() {
-  const fm = {  };
-  fm.showFn = (data) => show(fm, data);
-
-  openCvatAuditStage1(fm);
-}
-
-function openCvatAuditStage1(fm) {
-  fm.body = el('div', { class: 'audit-body', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('audit.loading')));
-  fm.dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('audit.title') },
+  const body = el('div', { class: 'audit-body', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('audit.loading')));
+  const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('audit.title') },
     el('div', { class: 'dialog-body' },
       el('h2', null, t('audit.title')),
       el('p', { class: 'muted' }, t('audit.intro')),
-      fm.body,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => fm.dlg.close() }, t('common.close')))));
-  fm.dlg.addEventListener('close', () => fm.dlg.remove());
-  document.body.appendChild(fm.dlg);
-  openModal(fm.dlg);
-  api('GET', '/cvat/audit').then(fm.showFn, (err) => fill(fm.body, el('p', { class: 'test-result bad' }, icon('error'), err.message)));
+      body,
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.close')))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg);
+  openModal(dlg);
+  api('GET', '/cvat/audit').then((data) => show(body, data), (err) => fill(body, el('p', { class: 'test-result bad' }, icon('error'), err.message)));
 }
 
 function taskList(tasks) {
@@ -127,10 +120,16 @@ function group(summary, tasks) {
   el('summary', null, ...summary, el('span', { class: 'count' }, tn('audit.tasks_n', tasks.length))),
   tasks.length ? taskList(tasks) : el('p', { class: 'muted small' }, t('audit.no_tasks')));
 }
-function show(fm, data) {
+/**
+ * Fills the audit dialog with what the CVAT server holds: its projects, with their tasks, and the loose tasks.
+ *
+ * @param {HTMLElement} body The body of the dialog.
+ * @param {{projects: any[], loose: any[], missing?: string[]}} data The answer of the audit.
+ */
+function show(body, data) {
   const inProjects = data.projects.reduce((a, p) => a + p.tasks.length, 0);
   const loose = data.loose.reduce((a, g) => a + g.tasks.length, 0);
-  fill(fm.body,
+  fill(body,
     ...(data.missing || []).map((what) => el('p', { class: 'report-line warn' }, icon('warning'), t('audit.missing', { what: tr(`audit.missing_${what}`, what) }))),   // an old CVAT lacks one of the lists
     el('p', { class: 'audit-summary' }, [
       tn('audit.summary_projects', data.projects.length),
@@ -151,9 +150,78 @@ function show(fm, data) {
       : el('p', { class: 'report-line ok' }, icon('check'), t('audit.no_loose')));
 }
 
-/** Dialog to set up, test or forget a tool login. `entry` is the tool entry (or {}); `onChange` runs after a save or forget. */
 /** Whether an error is about the address typed (it is then shown under the field, not in a toast, #634). */
 export const isUrlError = (err) => !!err && (err.urlField === true || ['url_invalid', 'url_has_credentials', 'url_required', 'cvat_url_invalid'].includes(err.code));
+
+/**
+ * The controls of the setup dialog of a tool.
+ *
+ * @typedef {object} SetupControls
+ * @property {HTMLInputElement} urlInput The address.
+ * @property {HTMLInputElement|null} userInput The user name (CVAT only).
+ * @property {HTMLInputElement} secretInput The password or token.
+ * @property {HTMLElement} message The result of the last save or test.
+ * @property {HTMLButtonElement} closeBtn The button that closes the dialog.
+ * @property {HTMLElement} secretHelp The help under the password or token.
+ * @property {HTMLButtonElement} saveBtn The submit button.
+ * @property {HTMLButtonElement} testBtn The button that tests the connection.
+ * @property {HTMLButtonElement} forgetBtn The button that forgets the login.
+ */
+
+/**
+ * Makes the controls of the setup dialog of a tool.
+ *
+ * @param {string} tool The tool (`cvat` or `fiftyone`).
+ * @param {{url?: string, username?: string, configured?: boolean}} entry What is saved for the tool now.
+ * @returns {SetupControls} The controls.
+ */
+function setupControls(tool, entry) {
+  const urlInput = el('input', { id: 'tool-url', type: 'text', inputmode: 'url', autocomplete: 'off', value: entry.url || '', placeholder: DEFAULT_URLS[tool] || '', 'aria-describedby': 'tool-url-help' });
+  const userInput = tool === 'cvat' ? el('input', { id: 'tool-user', type: 'text', autocomplete: 'off', value: entry.username || '' }) : null;
+  const secretInput = el('input', { id: 'tool-secret', type: 'password', autocomplete: 'off', placeholder: entry.configured ? '••••••••' : null, 'aria-describedby': 'tool-secret-help' });
+  const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });
+  const closeBtn = el('button', { type: 'button', class: 'btn' }, t('common.cancel'));
+  const secretHelp = el('p', { id: 'tool-secret-help', class: 'hint' }, entry.configured ? t('annotate.secret_saved') : t('annotate.secret_help'));
+  const saveBtn = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
+  const testBtn = el('button', { type: 'button', class: 'btn' }, t('annotate.test'));
+  const forgetBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('annotate.forget'));
+  forgetBtn.hidden = !entry.configured;
+  return { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn };
+}
+
+/**
+ * The dialog around the controls of the setup of a tool.
+ *
+ * @param {string} tool The tool (`cvat` or `fiftyone`).
+ * @param {SetupControls} controls The controls.
+ * @returns {HTMLDialogElement} The dialog.
+ */
+function setupDialog(tool, controls) {
+  const { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
+  const secretLabel = tool === 'cvat' ? t('annotate.field_password') : t('annotate.field_token');
+  return el('dialog', { class: 'dialog wide', 'aria-label': t('annotate.setup_title', { tool: toolName(tool) }) },
+    el('form', { class: 'dialog-body form', method: 'dialog' },
+      el('h2', null, t('annotate.setup_title', { tool: toolName(tool) })),
+      el('p', { class: 'muted' }, t(`annotate.setup_help.${tool}`)),
+      el('div', { class: 'field' }, el('label', { for: 'tool-url' }, t('annotate.field_url')), urlInput,
+        el('p', { id: 'tool-url-help', class: 'hint' }, t('annotate.url_help'))),
+      userInput ? el('div', { class: 'field' }, el('label', { for: 'tool-user' }, t('annotate.field_username')), userInput) : null,
+      el('div', { class: 'field' }, el('label', { for: 'tool-secret' }, secretLabel), secretInput, secretHelp),
+      message,
+      el('div', { class: 'form-actions' }, forgetBtn, testBtn, closeBtn, saveBtn)));
+}
+
+/**
+ * The connection test's answer in the interface language (by its code), else the server's own words.
+ *
+ * @param {{ok?: boolean, code?: string, params?: object, message?: string}} r The answer of the test.
+ * @returns {string} The text to show.
+ */
+function testText(r) {
+  const key = r && r.code === 'test_connected' ? 'annotate.test_connected' : r && r.code ? `error.${r.code}` : '';
+  if (key && key in I18N) return t(key, errorParams(r.params));
+  return (r && r.message) || (r && r.ok ? t('annotate.test_ok') : t('annotate.test_failed'));
+}
 
 /**
  * Opens the dialog that saves the address and the credentials of a tool.
@@ -164,27 +232,10 @@ export const isUrlError = (err) => !!err && (err.urlField === true || ['url_inva
  */
 export function openToolSetup(tool, entry, onChange) {
   entry = entry || {};
-  const secretLabel = tool === 'cvat' ? t('annotate.field_password') : t('annotate.field_token');
-  const urlInput = el('input', { id: 'tool-url', type: 'text', inputmode: 'url', autocomplete: 'off', value: entry.url || '', placeholder: DEFAULT_URLS[tool] || '', 'aria-describedby': 'tool-url-help' });
-  const userInput = tool === 'cvat' ? el('input', { id: 'tool-user', type: 'text', autocomplete: 'off', value: entry.username || '' }) : null;
-  const secretInput = el('input', { id: 'tool-secret', type: 'password', autocomplete: 'off', placeholder: entry.configured ? '••••••••' : null, 'aria-describedby': 'tool-secret-help' });
-  const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });
-  const closeBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'));
-  const secretHelp = el('p', { id: 'tool-secret-help', class: 'hint' }, entry.configured ? t('annotate.secret_saved') : t('annotate.secret_help'));
-  const saveBtn = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
-  const testBtn = el('button', { type: 'button', class: 'btn' }, t('annotate.test'));
-  const forgetBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('annotate.forget'));
-  forgetBtn.hidden = !entry.configured;
-  const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('annotate.setup_title', { tool: toolName(tool) }) },
-    el('form', { class: 'dialog-body form', method: 'dialog' },
-      el('h2', null, t('annotate.setup_title', { tool: toolName(tool) })),
-      el('p', { class: 'muted' }, t(`annotate.setup_help.${tool}`)),
-      el('div', { class: 'field' }, el('label', { for: 'tool-url' }, t('annotate.field_url')), urlInput,
-        el('p', { id: 'tool-url-help', class: 'hint' }, t('annotate.url_help'))),
-      userInput ? el('div', { class: 'field' }, el('label', { for: 'tool-user' }, t('annotate.field_username')), userInput) : null,
-      el('div', { class: 'field' }, el('label', { for: 'tool-secret' }, secretLabel), secretInput, secretHelp),
-      message,
-      el('div', { class: 'form-actions' }, forgetBtn, testBtn, closeBtn, saveBtn)));
+  const controls = setupControls(tool, entry);
+  const { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
+  const dlg = setupDialog(tool, controls);
+  closeBtn.addEventListener('click', () => dlg.close());
 
   const values = () => {
     const body = { url: urlInput.value.trim() };
@@ -222,12 +273,6 @@ export function openToolSetup(tool, entry, onChange) {
       toast(t('annotate.saved', { tool: toolName(tool) }), 'success', 3000);
     } catch (err) { showError(err); } finally { busy(false); }
   });
-  /* the connection test's answer in the interface language (by its code), else the server's own words */
-  const testText = (r) => {
-    const key = r && r.code === 'test_connected' ? 'annotate.test_connected' : r && r.code ? `error.${r.code}` : '';
-    if (key && key in I18N) return t(key, errorParams(r.params));
-    return (r && r.message) || (r && r.ok ? t('annotate.test_ok') : t('annotate.test_failed'));
-  };
   testBtn.addEventListener('click', async () => {
     busy(true);
     message.className = 'test-result';
