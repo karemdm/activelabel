@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from activelabel.training.environment import weights_cache
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.features_report import ENVIRONMENT_KINDS
+from activelabel.web.core.features_report import refuse_while_environment_in_use
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -92,11 +92,6 @@ def clear_weights_cache(body: ClearCache, state: AppState = STATE) -> dict[str, 
     """
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Confirm the removal of the cached weights.")
-    if any(item["kind"] in ENVIRONMENT_KINDS for item in state.scheduler.snapshot()["items"]):
-        raise ApiError(
-            409,
-            "busy_training",
-            "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
-        )
+    refuse_while_environment_in_use(state)
     freed = weights_cache.clear(state.settings.workspace)
     return {**_report(state), "freed": freed}

@@ -2621,7 +2621,7 @@
   "error.confirm_required": "This deletion cannot be undone: confirm it first.",
   "error.name_mismatch": "The name does not match; nothing was deleted.",
   "error.busy": "An activity of this project is still running: wait for it or cancel it, then try again.",
-  "error.busy_training": "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
+  "error.busy_training": "Wait for \"{job}\" in {project} to finish, or cancel it.",
   "error.activity_not_found": "This activity no longer exists.",
   "error.activity_not_waiting": "This activity is not waiting in the queue any more.",
   "error.job_not_found": "This job does not exist.",

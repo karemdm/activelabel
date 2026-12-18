@@ -15,6 +15,12 @@ test('an error with a known code is translated by its error.<code> key, with the
   assert.equal(pt.errorMessage(data, 400), messages('pt')['error.project_name_too_long'].replace('{max}', '100'));
 });
 
+test('busy_training names the job that holds the queue (its kind translated) and the project', () => {
+  const data = { code: 'busy_training', params: { job: 'similarity', project: 'Flores QA' } };
+  assert.equal(en.errorMessage(data, 409), 'Wait for "Computing similarity" in Flores QA to finish, or cancel it.');
+  assert.equal(pt.errorMessage(data, 409), 'Espere "Calculando similaridade" em Flores QA terminar, ou cancele.');
+});
+
 test('numbers in params follow the language number format', () => {
   const data = { code: 'too_many_classes', params: { count: 1500, max: 1000 } };
   assert.match(en.errorMessage(data, 400), /1,500/);

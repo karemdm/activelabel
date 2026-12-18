@@ -22,6 +22,20 @@ ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASK
 _ENVIRONMENT_CACHE: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
 
 
+def refuse_while_environment_in_use(state: AppState) -> None:
+    """HTTP 409 ``busy_training`` (naming the job) while a job using the training environment waits or runs.
+
+    Args:
+        state: The shared state of the application.
+
+    Raises:
+        ApiError: 409 ``busy_training`` with the kind and project of the first such job.
+    """
+    using = [item for item in state.scheduler.snapshot()["items"] if item["kind"] in ENVIRONMENT_KINDS]
+    if using:
+        raise state.busy_training_error(using)
+
+
 def _signature(path: Path) -> tuple[int, ...]:
     """A cheap fingerprint of the environment that changes when packages are installed or removed.
 

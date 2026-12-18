@@ -214,8 +214,10 @@ def test_errors_carry_codes_next_to_the_english_detail(tmp_path):
 def test_task_and_classes_wait_for_a_run_or_pre_annotation_but_a_rename_does_not(tmp_path):
     client, state = make_projects(tmp_path, 1)
     state.runner.has_active = lambda project_id: True  # a pre-annotation is running
+    state.scheduler.snapshot = lambda project_id=None: {"items": [{"kind": "similarity", "project_id": 1}]}  # type: ignore[method-assign]
     task = client.patch("/api/projects/1", json={"task": "classification"})
     assert task.status_code == 409 and task.json()["code"] == "busy_training"
+    assert task.json()["params"] == {"job": "similarity", "project": state.store.get(1).name}
     classes = client.patch("/api/projects/1", json={"classes": ["cat"]})
     assert classes.status_code == 409 and classes.json()["code"] == "busy_training"
     assert (
