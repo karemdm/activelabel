@@ -58,7 +58,7 @@ function rowMenu(m, env) {
 
 /**
  * The table of the models.
- * @param {object} fm The step (`chosen`).
+ * @param {Set<number>} chosen The models chosen for the comparison.
  * @param {object[]} models The models, as GET /models gives them.
  * @param {object} env What the step gives the table.
  * @param {Set<number>} env.open The models unfolded.
@@ -73,11 +73,11 @@ function rowMenu(m, env) {
  * @param {(m: object) => void} env.remove Deletes a model (after asking).
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function modelsTable(fm, models, env) {
+export function modelsTable(chosen, models, env) {
   /** @type {import('../../shell/data_table.js').Column[]} */
   const columns = [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('cmp.bar')),
-      cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: fm.chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
+      cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
     { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
     { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },

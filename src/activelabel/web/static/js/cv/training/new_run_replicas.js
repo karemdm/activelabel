@@ -2,26 +2,28 @@
 /* The Training step, the new-run dialog: replicas (#965). One configuration trained with several seeds, one after
  * the other: the first is the seed of the hyperparameters, the next ones follow it. The run's value is the mean over
  * the seeds with its 95 % interval, and only the weights of the best replica are kept.
- * Each function receives the state of the dialog (`fm`); `fm.onChange()` tells the dialog that something changed. */
+ * Each function receives the state of the dialog (`state`); `state.onChange()` tells the dialog that something changed. */
 import { el } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
+
+/** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /** How many seeds replicas take (the default of the field and of "Repeat with seeds"), and the largest seed. */
 export const REPLICAS = { min: 2, max: 50, preset: 5, seedMax: 2 ** 31 - 1 };
 
 /**
  * Builds the field of the number of seeds, hidden until the replicas mode is chosen.
- * @param {object} fm The state of the dialog (`fm.st.replicas` holds the text of the field).
- * @returns {HTMLElement} The block; `fm.replicaErr` says what is wrong, `fm.replicaSeeds` which seeds are trained.
+ * @param {NewRunState} state The state of the dialog (`state.st.replicas` holds the text of the field).
+ * @returns {HTMLElement} The block; `state.replicaErr` says what is wrong, `state.replicaSeeds` which seeds are trained.
  */
-export function replicaFields(fm) {
-  const input = el('input', { id: 'tr-replicas', type: 'number', inputmode: 'numeric', autocomplete: 'off', min: String(REPLICAS.min), max: String(REPLICAS.max), step: '1', value: fm.st.replicas, 'aria-describedby': 'tr-replicas-seeds tr-replicas-err' });
-  input.addEventListener('input', () => { fm.st.replicas = input.value; fm.onChange(); });
-  fm.replicaSeeds = el('p', { class: 'hint', id: 'tr-replicas-seeds' });
-  fm.replicaErr = el('p', { class: 'tr-err', id: 'tr-replicas-err' });
+export function replicaFields(state) {
+  const input = el('input', { id: 'tr-replicas', type: 'number', inputmode: 'numeric', autocomplete: 'off', min: String(REPLICAS.min), max: String(REPLICAS.max), step: '1', value: state.st.replicas, 'aria-describedby': 'tr-replicas-seeds tr-replicas-err' });
+  input.addEventListener('input', () => { state.st.replicas = input.value; state.onChange(); });
+  state.replicaSeeds = el('p', { class: 'hint', id: 'tr-replicas-seeds' });
+  state.replicaErr = el('p', { class: 'tr-err', id: 'tr-replicas-err' });
   return el('div', { class: 'tr-search', hidden: true },
     el('div', { class: 'tr-search-row' }, el('div', { class: 'field' }, el('label', { for: input.id }, t('tr.replicas_count')), input)),
-    fm.replicaSeeds, fm.replicaErr);
+    state.replicaSeeds, state.replicaErr);
 }
 
 /**
@@ -42,13 +44,13 @@ export function readReplicas(text, first) {
 
 /**
  * Says which seeds the replicas train (or what is wrong) under the field.
- * @param {object} fm The state of the dialog.
+ * @param {NewRunState} state The state of the dialog.
  * @param {{seeds?: number[], error?: string}} read What {@link readReplicas} answered.
  * @returns {void}
  */
-export function drawReplicas(fm, read) {
-  fm.replicaErr.textContent = read.error || '';
-  fm.replicaSeeds.textContent = read.seeds ? t('tr.replicas_seeds', { first: String(read.seeds[0]), last: String(read.seeds[read.seeds.length - 1]) }) : '';
+export function drawReplicas(state, read) {
+  state.replicaErr.textContent = read.error || '';
+  state.replicaSeeds.textContent = read.seeds ? t('tr.replicas_seeds', { first: String(read.seeds[0]), last: String(read.seeds[read.seeds.length - 1]) }) : '';
 }
 
 /**
