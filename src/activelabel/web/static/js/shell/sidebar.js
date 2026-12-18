@@ -30,55 +30,81 @@ export function focusBackTo(opener) {
 }
 
 /**
+ * @typedef {object} DrawerState What the drawer keeps while the page is open.
+ * @property {HTMLElement} button The menu button of the top bar.
+ * @property {HTMLElement} side The sidebar.
+ * @property {HTMLElement} scrim The overlay behind the drawer.
+ * @property {MediaQueryList|null} wide The query that says the screen is wide again.
+ * @property {() => void} openFn Opens the drawer.
+ * @property {(focusButton?: boolean) => void} closeFn Closes the drawer.
+ */
+
+/**
+ * @typedef {object} CollapseState What the fold switch keeps while the page is open.
+ * @property {HTMLElement} button The "Recolher menu" button.
+ * @property {HTMLElement} side The sidebar.
+ * @property {HTMLElement} root The root element, which carries the folded class.
+ * @property {HTMLElement} tip The tooltip.
+ * @property {HTMLElement|null} shownOn The item the tooltip names.
+ * @property {() => void} hideTipFn Hides the tooltip.
+ * @property {(collapsed: boolean) => void} setFn Folds or unfolds.
+ * @property {() => boolean} isCollapsedFn Whether it is folded.
+ */
+
+/**
  * Wires the menu button (#menu-toggle), the sidebar (#sidebar) and the overlay (#nav-scrim). Does nothing on a
  * page without them.
  * @returns {{ open: () => void, close: (focusButton?: boolean) => void } | null} The drawer, or null.
  */
 export function initSidebar() {
-  const fm = {  };
-  fm.openFn = () => open(fm);
-  fm.closeFn = (focusButton) => close(fm, focusButton);
-  fm.button = document.getElementById('menu-toggle');
-  fm.side = document.getElementById('sidebar');
-  fm.scrim = document.getElementById('nav-scrim');
-  if (!fm.button || !fm.side || !fm.scrim) return null;
-  initSidebarStage1(fm);
-  return { open: fm.openFn, close: fm.closeFn };
+  const button = document.getElementById('menu-toggle');
+  const side = document.getElementById('sidebar');
+  const scrim = document.getElementById('nav-scrim');
+  if (!button || !side || !scrim) return null;
+  /** @type {DrawerState} */
+  const state = { button, side, scrim, wide: null, openFn: () => open(state), closeFn: (focusButton) => close(state, focusButton) };
+  bindDrawer(state);
+  return { open: state.openFn, close: state.closeFn };
 }
 
-function initSidebarStage1(fm) {
-  fm.button.addEventListener('click', () => (isOpen() ? close(fm, true) : open(fm)));
-  fm.scrim.addEventListener('click', () => close(fm, true));
+/** Wires the button, the overlay, Esc and the panels that open over the drawer.
+ *  @param {DrawerState} state The drawer. */
+function bindDrawer(state) {
+  state.button.addEventListener('click', () => (isOpen() ? close(state, true) : open(state)));
+  state.scrim.addEventListener('click', () => close(state, true));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) close(fm, true);
+    if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) close(state, true);
   });
   /* a step or a link chosen in the drawer closes it, so the page shows */
-  fm.side.addEventListener('click', (e) => {
-    if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(fm, false);
+  state.side.addEventListener('click', (e) => {
+    if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(state, false);
   });
   /* a panel over the page (the queue, the search) never sits on top of the drawer */
-  document.addEventListener(PANEL_OPEN, () => close(fm, false));
+  document.addEventListener(PANEL_OPEN, () => close(state, false));
   /* back on a wide screen the drawer state no longer applies */
-  fm.wide = window.matchMedia ? window.matchMedia(DRAWER_QUERY) : null;
-  if (fm.wide && fm.wide.addEventListener) fm.wide.addEventListener('change', (e) => { if (!e.matches) close(fm, false); });
+  state.wide = window.matchMedia ? window.matchMedia(DRAWER_QUERY) : null;
+  if (state.wide && state.wide.addEventListener) state.wide.addEventListener('change', (e) => { if (!e.matches) close(state, false); });
 }
 
 function isOpen() {
   return document.body.classList.contains('nav-open');
 }
-function open(fm) {
+/** @param {DrawerState} state The drawer. */
+function open(state) {
   document.body.classList.add('nav-open');
-  fm.scrim.hidden = false;
-  fm.button.setAttribute('aria-expanded', 'true');
-  const first = fm.side.querySelector('a, button');
+  state.scrim.hidden = false;
+  state.button.setAttribute('aria-expanded', 'true');
+  const first = state.side.querySelector('a, button');
   if (first) /** @type {HTMLElement} */ (first).focus();
 }
-function close(fm, focusButton = false) {
+/** @param {DrawerState} state The drawer.
+ *  @param {boolean} [focusButton] Whether the menu button gets the keyboard. */
+function close(state, focusButton = false) {
   if (!isOpen()) return;
   document.body.classList.remove('nav-open');
-  fm.scrim.hidden = true;
-  fm.button.setAttribute('aria-expanded', 'false');
-  if (focusButton) fm.button.focus();
+  state.scrim.hidden = true;
+  state.button.setAttribute('aria-expanded', 'false');
+  if (focusButton) state.button.focus();
 }
 
 /**
@@ -88,74 +114,89 @@ function close(fm, focusButton = false) {
  * @returns {{ set: (collapsed: boolean) => void, isCollapsed: () => boolean } | null} The switch, or null.
  */
 export function initCollapse() {
-  const fm = {  };
-  fm.hideTipFn = () => hideTip(fm);
-  fm.setFn = (collapsed) => set(fm, collapsed);
-  fm.isCollapsedFn = () => isCollapsed(fm);
-  fm.button = document.getElementById('side-collapse');
-  fm.side = document.getElementById('sidebar');
-  if (!fm.button || !fm.side) return null;
-  initCollapseStage1(fm);
-  return { set: fm.setFn, isCollapsed: fm.isCollapsedFn };
+  const button = document.getElementById('side-collapse');
+  const side = document.getElementById('sidebar');
+  if (!button || !side) return null;
+  /** @type {CollapseState} */
+  const state = {
+    button, side, root: document.documentElement,
+    tip: el('div', { class: 'side-tip', 'aria-hidden': 'true', hidden: true }),
+    shownOn: null,
+    hideTipFn: () => hideTip(state),
+    setFn: (collapsed) => set(state, collapsed),
+    isCollapsedFn: () => isCollapsed(state),
+  };
+  bindCollapse(state);
+  return { set: state.setFn, isCollapsed: state.isCollapsedFn };
 }
 
-function initCollapseStage1(fm) {
-  fm.root = document.documentElement;
-  fm.tip = el('div', { class: 'side-tip', 'aria-hidden': 'true', hidden: true });
-  document.body.appendChild(fm.tip);
-  fm.shownOn = null;
-  fm.side.addEventListener('mouseover', (e) => { const n = itemOf(e); if (n && n !== fm.shownOn) showTip(fm, n); });
-  fm.side.addEventListener('focusin', (e) => { const n = itemOf(e); if (n) showTip(fm, n); });
-  fm.side.addEventListener('mouseleave', fm.hideTipFn);
-  fm.side.addEventListener('focusout', fm.hideTipFn);
-  fm.side.addEventListener('scroll', fm.hideTipFn);
-  fm.button.addEventListener('click', () => set(fm, !isCollapsed(fm)));
-  paint(fm);
+/** Wires the tooltip and the "Recolher menu" button, and draws its first state.
+ *  @param {CollapseState} state The switch. */
+function bindCollapse(state) {
+  document.body.appendChild(state.tip);
+  state.side.addEventListener('mouseover', (e) => { const n = itemOf(e); if (n && n !== state.shownOn) showTip(state, n); });
+  state.side.addEventListener('focusin', (e) => { const n = itemOf(e); if (n) showTip(state, n); });
+  state.side.addEventListener('mouseleave', state.hideTipFn);
+  state.side.addEventListener('focusout', state.hideTipFn);
+  state.side.addEventListener('scroll', state.hideTipFn);
+  state.button.addEventListener('click', () => set(state, !isCollapsed(state)));
+  paint(state);
 }
 
-function isCollapsed(fm) {
-  return fm.root.classList.contains('side-collapsed');
+/** @param {CollapseState} state The switch.
+ *  @returns {boolean} Whether the sidebar is folded. */
+function isCollapsed(state) {
+  return state.root.classList.contains('side-collapsed');
 }
-function paint(fm) {
-  fm.button.setAttribute('aria-expanded', String(!isCollapsed(fm)));
-  fm.button.dataset.tip = t(isCollapsed(fm) ? 'nav.expand' : 'nav.collapse');
+/** @param {CollapseState} state The switch. */
+function paint(state) {
+  state.button.setAttribute('aria-expanded', String(!isCollapsed(state)));
+  state.button.dataset.tip = t(isCollapsed(state) ? 'nav.expand' : 'nav.collapse');
 }
-function hideTip(fm) {
-  fm.tip.hidden = true;
+/** @param {CollapseState} state The switch. */
+function hideTip(state) {
+  state.tip.hidden = true;
   /* the native tooltip comes back once ours is gone */
-  if (fm.shownOn && fm.shownOn.dataset.title) {
-    fm.shownOn.setAttribute('title', fm.shownOn.dataset.title);
-    delete fm.shownOn.dataset.title;
+  if (state.shownOn && state.shownOn.dataset.title) {
+    state.shownOn.setAttribute('title', state.shownOn.dataset.title);
+    delete state.shownOn.dataset.title;
   }
-  fm.shownOn = null;
+  state.shownOn = null;
 }
-function showTip(fm, node) {
-  if (!isCollapsed(fm) || isDrawer()) return;
-  hideTip(fm);
+/** @param {CollapseState} state The switch.
+ *  @param {HTMLElement} node The item to name. */
+function showTip(state, node) {
+  if (!isCollapsed(state) || isDrawer()) return;
+  hideTip(state);
   const label = node.querySelector('.side-label');
   /* a step's title carries its name and its state ("Models · No model"); a plain link names itself */
-  fm.tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
+  state.tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
   /* one tooltip at a time: the native one would show the same name again */
   if (node.hasAttribute('title')) {
     node.dataset.title = node.getAttribute('title');
     node.removeAttribute('title');
   }
-  fm.shownOn = node;
+  state.shownOn = node;
   const r = node.getBoundingClientRect();
-  fm.tip.style.top = `${r.top + r.height / 2}px`;
-  fm.tip.style.left = `${r.right + 8}px`;
-  fm.tip.hidden = false;
+  state.tip.style.top = `${r.top + r.height / 2}px`;
+  state.tip.style.left = `${r.right + 8}px`;
+  state.tip.hidden = false;
 }
-function set(fm, collapsed) {
-  fm.root.classList.toggle('side-collapsed', collapsed);
+/** @param {CollapseState} state The switch.
+ *  @param {boolean} collapsed The new state. */
+function set(state, collapsed) {
+  state.root.classList.toggle('side-collapsed', collapsed);
   try {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
   } catch (e) {
     /* storage blocked: the choice lasts for this page only */
   }
-  hideTip(fm);
-  paint(fm);
+  hideTip(state);
+  paint(state);
 }
+/** @param {Event} e The pointer or focus event.
+ *  @returns {HTMLElement|null} The item it is on. */
 function itemOf(e) {
-  return (e.target.closest ? e.target.closest('.side-link, .step, .brand') : null);
+  const target = /** @type {Element} */ (e.target);
+  return /** @type {HTMLElement|null} */ (target.closest ? target.closest('.side-link, .step, .brand') : null);
 }

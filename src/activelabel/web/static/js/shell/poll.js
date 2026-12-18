@@ -13,6 +13,26 @@ const FAILED = Symbol('failed');
 export const isActiveJob = (job) => !!job && (job.status === 'queued' || job.status === 'running');
 
 /**
+ * @typedef {object} PollState What one poller keeps while it runs.
+ * @property {() => Promise<boolean|void>|boolean|void} tick Reads and draws the state once.
+ * @property {number|((result: *) => number)} every Milliseconds to wait after a read.
+ * @property {number|undefined} retry Milliseconds to wait after a failed try.
+ * @property {number} tries Failed tries in a row that end the loop.
+ * @property {Node|null} node The loop ends when this node leaves the page.
+ * @property {((err: Error, fails: number) => (boolean|void))|null} onError Called after each failed try.
+ * @property {boolean} active Whether the loop is going.
+ * @property {boolean} busy Whether a read is in flight.
+ * @property {ReturnType<typeof setTimeout>|null} timer The timer of the next read.
+ * @property {boolean} waiting Whether a timer fell due while the tab was hidden.
+ * @property {{promise?: Promise<void>, resolve?: function(*): void}|null} queued Someone asked for a read while one was in flight.
+ * @property {number} fails Failed tries in a row.
+ * @property {(() => void)|null} unlisten Stops listening for the server coming back.
+ * @property {() => void} onVisibleFn Reads when the tab is visible again.
+ * @property {(up: boolean) => void} onBackFn Reads when the server answers again.
+ * @property {() => void} haltFn Ends the loop.
+ */
+
+/**
  * Makes a poller around a function that reads the state once.
  *
  * @param {() => Promise<boolean|void>|boolean|void} tick Reads and draws the state once. Returning `false` ends the
@@ -30,90 +50,110 @@ export const isActiveJob = (job) => !!job && (job.status === 'queued' || job.sta
  *   and gives back the promise of that one. `stop` ends the loop. `running` tells whether the loop is going.
  */
 export function poll(tick, { every = 2000, retry, tries = 3, node = null, onError = null } = {}) {
-  const fm = { tick, every, retry, tries, node, onError };
-  fm.onVisibleFn = () => onVisible(fm);
-  fm.onBackFn = (up) => onBack(fm, up);
-  fm.haltFn = () => halt(fm);
+  /** @type {PollState} */
+  const state = {
+    tick, every, retry, tries, node, onError,
+    active: false,
+    busy: false,
+    timer: null,
+    waiting: false, // a timer fell due while the tab was hidden
+    queued: null, // someone asked for a read while one was in flight
+    fails: 0,
+    unlisten: null, // the call back when the server answers again
+    onVisibleFn: () => onVisible(state),
+    onBackFn: (up) => onBack(state, up),
+    haltFn: () => halt(state),
+  };
 
-  pollStage1(fm);
   return {
     start(delay = 0) {
-      clear(fm);
-      if (!fm.active) document.addEventListener('visibilitychange', fm.onVisibleFn);
-      if (!fm.unlisten) fm.unlisten = onConnection(fm.onBackFn);
-      fm.active = true;
-      if (delay > 0) { arm(fm, delay); return Promise.resolve(); }
-      return cycle(fm);
+      clear(state);
+      if (!state.active) document.addEventListener('visibilitychange', state.onVisibleFn);
+      if (!state.unlisten) state.unlisten = onConnection(state.onBackFn);
+      state.active = true;
+      if (delay > 0) { arm(state, delay); return Promise.resolve(); }
+      return cycle(state);
     },
-    stop: fm.haltFn,
-    get running() { return fm.active; },
+    stop: state.haltFn,
+    get running() { return state.active; },
   };
 }
 
-function pollStage1(fm) {
-  fm.active = false;
-  fm.busy = false;
-  fm.timer = null;
-  fm.waiting = false; // a timer fell due while the tab was hidden
-  /** @type {{promise?: Promise<void>, resolve?: function(*): void}|null} */
-  fm.queued = null; // someone asked for a read while one was in flight
-  fm.fails = 0;
-  fm.unlisten = null; // the call back when the server answers again
+/** The wait before the next read.
+ *  @param {PollState} state The poller.
+ *  @param {*} [result] What the last read returned.
+ *  @returns {number} Milliseconds. */
+function wait(state, result) {
+  return (typeof state.every === 'function' ? state.every(result) : state.every);
 }
-
-function wait(fm, result) {
-  return (typeof fm.every === 'function' ? fm.every(result) : fm.every);
+/** Cancels the timer of the next read.
+ *  @param {PollState} state The poller. */
+function clear(state) {
+  clearTimeout(state.timer);
+  state.timer = null;
+  state.waiting = false;
 }
-function clear(fm) {
-  clearTimeout(fm.timer);
-  fm.timer = null;
-  fm.waiting = false;
+/** Reads once the tab is visible, if a read fell due while it was hidden.
+ *  @param {PollState} state The poller. */
+function onVisible(state) {
+  if (state.waiting && !document.hidden) { state.waiting = false; cycle(state); }
 }
-function onVisible(fm) {
-  if (fm.waiting && !document.hidden) { fm.waiting = false; cycle(fm); }
+/** Reads at once when the server answers again.
+ *  @param {PollState} state The poller.
+ *  @param {boolean} up Whether the server is reachable. */
+function onBack(state, up) {
+  if (up && state.active && !state.busy && !document.hidden) { clear(state); cycle(state); }
 }
-function onBack(fm, up) {
-  if (up && fm.active && !fm.busy && !document.hidden) { clear(fm); cycle(fm); }
+/** Ends the loop and its listeners.
+ *  @param {PollState} state The poller. */
+function halt(state) {
+  state.active = false;
+  clear(state);
+  document.removeEventListener('visibilitychange', state.onVisibleFn);
+  if (state.unlisten) { state.unlisten(); state.unlisten = null; }
 }
-function halt(fm) {
-  fm.active = false;
-  clear(fm);
-  document.removeEventListener('visibilitychange', fm.onVisibleFn);
-  if (fm.unlisten) { fm.unlisten(); fm.unlisten = null; }
-}
-function arm(fm, ms) {
-  clear(fm);
-  fm.timer = setTimeout(() => {
-    fm.timer = null;
-    if (document.hidden) fm.waiting = true; else cycle(fm);
+/** Sets the timer of the next read.
+ *  @param {PollState} state The poller.
+ *  @param {number} ms Milliseconds to wait. */
+function arm(state, ms) {
+  clear(state);
+  state.timer = setTimeout(() => {
+    state.timer = null;
+    if (document.hidden) state.waiting = true; else cycle(state);
   }, ms);
 }
-async function read(fm) {
+/** Runs one read and plans the next.
+ *  @param {PollState} state The poller.
+ *  @returns {Promise<void>} Settles when the read ends. */
+async function read(state) {
   let result;
   try {
-    result = await fm.tick();
-    fm.fails = 0;
+    result = await state.tick();
+    state.fails = 0;
   } catch (err) {
-    fm.fails += 1;
-    const stopNow = fm.onError ? fm.onError(err, fm.fails) === false : false;
-    result = stopNow || fm.fails >= fm.tries ? false : FAILED;
+    state.fails += 1;
+    const stopNow = state.onError ? state.onError(err, state.fails) === false : false;
+    result = stopNow || state.fails >= state.tries ? false : FAILED;
   }
-  fm.busy = false;
-  const waiter = fm.queued;
-  fm.queued = null;
-  if (waiter) { waiter.resolve(cycle(fm)); return; }
-  if (!fm.active) return;
-  if (result === false || (fm.node && !fm.node.isConnected)) halt(fm);
-  else arm(fm, result === FAILED ? (fm.retry ?? wait(fm)) : wait(fm, result));
+  state.busy = false;
+  const waiter = state.queued;
+  state.queued = null;
+  if (waiter) { waiter.resolve(cycle(state)); return; }
+  if (!state.active) return;
+  if (result === false || (state.node && !state.node.isConnected)) halt(state);
+  else arm(state, result === FAILED ? (state.retry ?? wait(state)) : wait(state, result));
 }
-function cycle(fm) {
-  if (fm.busy) {
-    if (!fm.queued) {
-      fm.queued = {};
-      fm.queued.promise = new Promise((resolve) => { fm.queued.resolve = resolve; });
+/** Starts a read, or asks for one more after the one in flight.
+ *  @param {PollState} state The poller.
+ *  @returns {Promise<void>} Settles when that read ends. */
+function cycle(state) {
+  if (state.busy) {
+    if (!state.queued) {
+      state.queued = {};
+      state.queued.promise = new Promise((resolve) => { state.queued.resolve = resolve; });
     }
-    return fm.queued.promise;
+    return state.queued.promise;
   }
-  fm.busy = true;
-  return read(fm);
+  state.busy = true;
+  return read(state);
 }

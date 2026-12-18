@@ -99,6 +99,23 @@ export const once = (fn, stillBusy = () => false) => async (e) => {
 
 let closeOpenMenu = null;  // the menu that is open, closed when another one opens
 
+/**
+ * @typedef {object} MenuState What one menu button keeps while it is on the page.
+ * @property {string} iconName The icon of the button.
+ * @property {string} label The accessible name of the button.
+ * @property {() => Array<Record<string, *>>} getItems Gives the items each time the menu opens.
+ * @property {string} extraClass A class added to the button.
+ * @property {string} text The text of the button (empty for an icon button).
+ * @property {(() => string)|null} head Gives the line written above the items.
+ * @property {HTMLElement} trigger The button.
+ * @property {HTMLElement} wrap The span around the button and its menu.
+ * @property {HTMLElement|null} menu The open menu, or null.
+ * @property {(e: Event) => void} onOutsideFn Closes the menu on a click outside it.
+ * @property {(refocus?: boolean) => void} closeFn Closes the menu.
+ * @property {(it: Record<string, *>) => HTMLElement} itemFn Builds one item.
+ * @property {(e: KeyboardEvent) => void} onKeyFn Moves through the items by keyboard.
+ */
+
 /** An icon button that opens a small menu. `getItems()` is read each time it opens and gives
  *  `{label, reason?, disabled?, danger?, href?, onclick?}` (`danger` writes the label in red) (an href that is not http(s) makes it disabled, #903) or
  *  `{separator: true}`: a disabled item stays in the list (and in the keyboard
@@ -107,75 +124,92 @@ let closeOpenMenu = null;  // the menu that is open, closed when another one ope
  *  `opts.text` makes it a button with that text instead of the icon; `opts.head()`, read when it opens, is a line
  *  written above the items. */
 export function menuButton(iconName, label, getItems, extraClass = '', opts = {}) {
-  const fm = { iconName, label, getItems, extraClass, text: opts.text || '', head: opts.head || null };
-  fm.onOutsideFn = (e) => onOutside(fm, e);
-  fm.closeFn = (refocus) => close(fm, refocus);
-  fm.itemFn = (it) => item(fm, it);
-  fm.onKeyFn = (e) => onKey(fm, e);
-
-  menuButtonStage1(fm);
-  return fm.wrap;
+  const text = opts.text || '';
+  const trigger = buildTrigger({ iconName, label, extraClass, text });
+  /** @type {MenuState} */
+  const state = {
+    iconName, label, getItems, extraClass, text, head: opts.head || null,
+    trigger, wrap: el('span', { class: 'menu-wrap' }, trigger), menu: null,
+    onOutsideFn: (e) => onOutside(state, e),
+    closeFn: (refocus) => close(state, refocus),
+    itemFn: (it) => item(state, it),
+    onKeyFn: (e) => onKey(state, e),
+  };
+  state.trigger.addEventListener('click', () => (state.menu ? close(state, true) : open(state)));
+  state.trigger.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !state.menu) { e.preventDefault(); open(state); } });
+  return state.wrap;
 }
 
-function menuButtonStage1(fm) {
-  const extra = fm.extraClass ? ` ${fm.extraClass}` : '';
-  fm.trigger = fm.text
-    ? el('button', { type: 'button', class: `btn small${extra}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, fm.text)
-    : el('button', { type: 'button', class: `icon-btn small${extra}`, 'aria-label': fm.label, title: fm.label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(fm.iconName, 16));
-  fm.wrap = el('span', { class: 'menu-wrap' }, fm.trigger);
-  fm.menu = null;
-  fm.trigger.addEventListener('click', () => (fm.menu ? close(fm, true) : open(fm)));
-  fm.trigger.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !fm.menu) { e.preventDefault(); open(fm); } });
+/** The button that opens the menu: the text when there is one, the icon otherwise.
+ *  @param {{iconName: string, label: string, extraClass: string, text: string}} spec The look of the button.
+ *  @returns {HTMLElement} The button. */
+function buildTrigger({ iconName, label, extraClass, text }) {
+  const extra = extraClass ? ` ${extraClass}` : '';
+  return text
+    ? el('button', { type: 'button', class: `btn small${extra}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, text)
+    : el('button', { type: 'button', class: `icon-btn small${extra}`, 'aria-label': label, title: label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(iconName, 16));
 }
 
-function entries(fm) {
-  return (fm.menu ? [...fm.menu.querySelectorAll('[role="menuitem"]')] : []);
+/** @param {MenuState} state The menu.
+ *  @returns {HTMLElement[]} Its items, in order. */
+function entries(state) {
+  return (state.menu ? /** @type {HTMLElement[]} */ ([...state.menu.querySelectorAll('[role="menuitem"]')]) : []);
 }
-function onOutside(fm, e) { if (fm.menu && !fm.wrap.contains(e.target)) close(fm, false); }
-function close(fm, refocus) {
-  if (!fm.menu) return;
-  fm.menu.remove();
-  fm.menu = null;
-  fm.trigger.setAttribute('aria-expanded', 'false');
-  document.removeEventListener('pointerdown', fm.onOutsideFn, true);
-  if (closeOpenMenu === fm.closeFn) closeOpenMenu = null;
-  if (refocus) fm.trigger.focus();
+/** @param {MenuState} state The menu.
+ *  @param {Event} e The pointer event. */
+function onOutside(state, e) { if (state.menu && !state.wrap.contains(/** @type {Node} */ (e.target))) close(state, false); }
+/** @param {MenuState} state The menu.
+ *  @param {boolean} [refocus] Whether the button gets the keyboard back. */
+function close(state, refocus) {
+  if (!state.menu) return;
+  state.menu.remove();
+  state.menu = null;
+  state.trigger.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('pointerdown', state.onOutsideFn, true);
+  if (closeOpenMenu === state.closeFn) closeOpenMenu = null;
+  if (refocus) state.trigger.focus();
 }
-function onKey(fm, e) {
-  const all = entries(fm);
-  const at = all.indexOf(document.activeElement);
+/** @param {MenuState} state The menu.
+ *  @param {KeyboardEvent} e The key. */
+function onKey(state, e) {
+  const all = entries(state);
+  const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
   const go = (i) => { e.preventDefault(); all[(i + all.length) % all.length].focus(); };
-  if (e.key === 'Escape') { e.preventDefault(); close(fm, true); }
-  else if (e.key === 'Tab') close(fm, false);
+  if (e.key === 'Escape') { e.preventDefault(); close(state, true); }
+  else if (e.key === 'Tab') close(state, false);
   else if (e.key === 'ArrowDown') go(at + 1);
   else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(-1);
   else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); /** @type {HTMLElement} */ (document.activeElement).click(); }
 }
-function item(fm, it) {
+/** @param {MenuState} state The menu.
+ *  @param {Record<string, *>} it The item.
+ *  @returns {HTMLElement} Its node. */
+function item(state, it) {
   if (it.separator) return el('div', { class: 'menu-sep', role: 'separator' });
   const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];
   if (it.disabled || (it.href && !safeHref(it.href))) return el('span', { class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', tabindex: '-1' }, ...body);
-  if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(fm, false) }, ...body);
-  return el('button', { type: 'button', class: it.danger ? 'menu-item is-danger' : 'menu-item', role: 'menuitem', tabindex: '-1', onclick: () => { close(fm, true); it.onclick(); } }, ...body);
+  if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(state, false) }, ...body);
+  return el('button', { type: 'button', class: it.danger ? 'menu-item is-danger' : 'menu-item', role: 'menuitem', tabindex: '-1', onclick: () => { close(state, true); it.onclick(); } }, ...body);
 }
-function open(fm) {
+/** @param {MenuState} state The menu. */
+function open(state) {
   if (closeOpenMenu) closeOpenMenu(false);
-  const head = fm.head ? fm.head() : '';
-  fm.menu = el('div', { class: 'menu', role: 'menu', 'aria-label': head || fm.label },
-    head ? el('div', { class: 'menu-head', 'aria-hidden': 'true' }, head) : null, ...fm.getItems().map(fm.itemFn));
-  fm.menu.addEventListener('keydown', fm.onKeyFn);
-  fm.wrap.appendChild(fm.menu);
-  fm.trigger.setAttribute('aria-expanded', 'true');
-  document.addEventListener('pointerdown', fm.onOutsideFn, true);
-  closeOpenMenu = fm.closeFn;
-  const box = fm.menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
+  const head = state.head ? state.head() : '';
+  state.menu = el('div', { class: 'menu', role: 'menu', 'aria-label': head || state.label },
+    head ? el('div', { class: 'menu-head', 'aria-hidden': 'true' }, head) : null, ...state.getItems().map(state.itemFn));
+  state.menu.addEventListener('keydown', state.onKeyFn);
+  state.wrap.appendChild(state.menu);
+  state.trigger.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', state.onOutsideFn, true);
+  closeOpenMenu = state.closeFn;
+  const box = state.menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
   const shift = Math.max(8 - box.left, 0) - Math.max(box.right - (window.innerWidth - 8), 0);
-  if (shift) fm.menu.style.transform = `translateX(${shift}px)`;
+  if (shift) state.menu.style.transform = `translateX(${shift}px)`;
   /* near the bottom edge the menu opens upwards when there is room above the button */
-  if (box.bottom > window.innerHeight - 8 && fm.wrap.getBoundingClientRect().top - 4 - box.height >= 8) fm.menu.classList.add('menu-up');
-  const first = entries(fm).find((x) => !x.hasAttribute('aria-disabled')) || entries(fm)[0];
+  if (box.bottom > window.innerHeight - 8 && state.wrap.getBoundingClientRect().top - 4 - box.height >= 8) state.menu.classList.add('menu-up');
+  const first = entries(state).find((x) => !x.hasAttribute('aria-disabled')) || entries(state)[0];
   if (first) first.focus();
 }
 
