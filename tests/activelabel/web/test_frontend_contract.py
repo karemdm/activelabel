@@ -74,8 +74,8 @@ def test_a_missing_comparison_is_the_only_stale_one(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "classification"})
     assert client.post("/api/projects/1/sync/cvat/unknown/apply", json={}).status_code == 404
-    assert "err.status === 404) fm.st.error = 'stale'" in JS
-    assert "err.status === 409) st.error = 'stale'" not in JS
+    assert "err.status === 404) view.st.error = 'stale'" in JS
+    assert "err.status === 409) view.st.error = 'stale'" not in JS
 
 
 def test_destructive_dialogs_start_on_cancel():
@@ -86,7 +86,7 @@ def test_destructive_dialogs_start_on_cancel():
 
 
 def test_steps_are_history_entries_and_errors_have_no_prefix():
-    assert "history[fm.ctx.shown ? 'pushState' : 'replaceState']" in JS
+    assert "history[steps.ctx.shown ? 'pushState' : 'replaceState']" in JS
     assert "toast(String(err && err.message ? err.message : err), 'error', 10000)" in JS
     assert "t('common.error')} ${err" not in JS
 
@@ -103,10 +103,10 @@ def test_curation_actions_come_before_the_image_grid():
     The first tab holds the grid.
     """
     panel = (STATIC / "js" / "cv" / "curation" / "curation.js").read_text(encoding="utf-8")
-    mounted = panel[panel.index("add(fm.node,") :]
-    assert mounted.index("fm.actionsBar") < mounted.index("fm.sections.node")
-    tabs = panel[panel.index("fm.sections = fm.tabsView(") :]
-    assert tabs.index("id: 'problems'") < tabs.index("grid.node") < tabs.index("id: 'labelcheck'")
+    mounted = panel[panel.index("add(state.node,") :]
+    assert mounted.index("state.actionsBar") < mounted.index("state.sections.node")
+    tabs = panel[panel.index("state.sections = state.tabsView(") :]
+    assert tabs.index("id: 'problems'") < tabs.index("state.grid.node") < tabs.index("id: 'labelcheck'")
     assert "fo-box" not in panel and "fo-box" not in CSS
     # "reset analysis" is a danger-outline button ending the row, with no "…" menu for one item (#1331)
     assert "class: 'btn danger-outline cur-reset'" in panel
@@ -149,8 +149,8 @@ def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
     assert '"stale"' in api and "changed_images" in api and "changed_images" in JS
     start = JS.index("function versionDetail")
     card = JS[start : JS.index("\nfunction ", start + 20)]
-    assert "staleCount(v)" in card and "ds-new-from" in card and "fm.openNew(null, v)" in card
-    assert "drawStale(fm)" in JS and "tr-dataset-stale" in JS
+    assert "staleCount(v)" in card and "ds-new-from" in card and "step.openNew(null, v)" in card
+    assert "drawStale(state)" in JS and "tr-dataset-stale" in JS
     assert ".ds-stale" in CSS
     for lang in ("pt", "en"):
         texts = (SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
@@ -187,7 +187,9 @@ def test_the_safety_gap_is_a_switch_and_shared_video_parts_are_flagged():
     """The gap is an on-by-default switch (off sends 0 and warns), "new version from this" restores it, and
     the ``video_parts_shared`` warning and the per-video ``gap_seconds`` are shown."""
     assert "ds-gap-on" in JS
-    assert "gapBox.checked ? parseFloat(String(nv.gapInput.value).replace(',', '.')) : 0" in JS  # "0,5" in pt
+    assert (
+        "gapBox.checked ? parseFloat(String(state.gapInput.value).replace(',', '.')) : 0" in JS
+    )  # "0,5" in pt
     assert "gapBox.checked = gapSeconds > 0" in JS
     assert "video_parts_shared" in JS and "gap_seconds" in JS and "sharedAlert(" in JS
     assert ".ds-shared" in CSS and ".ds-gap-off" in CSS
@@ -199,14 +201,14 @@ def test_the_safety_gap_is_a_switch_and_shared_video_parts_are_flagged():
 
 def test_the_training_settings_are_closed_with_a_line_for_what_is_not_the_default():
     """The hyperparameters sit in a closed section whose line lists only the changed values."""
-    assert "changedLine(fm)" in JS and "tr.params_default" in JS
+    assert "changedLine(state" in JS and "tr.params_default" in JS
     assert re.search(r"\.tr-adv\s*\{", CSS)
 
 
 def test_empty_lists_carry_their_action_and_models_do_not_need_images():
     """Empty data splits, runs and models put the action in the empty state; step 6 is not gated by images."""
     assert JS.count("emptyState(") >= 4  # the helper and its three users
-    assert "step !== 'models' && !hasImages(fm)" in JS
+    assert "step !== 'models' && !hasImages(steps)" in JS
 
 
 def test_model_cards_and_the_public_mapping_stay_short_and_lead_to_pre_annotation():
@@ -329,7 +331,7 @@ def test_a_run_whose_model_was_deleted_cannot_be_saved_again():
     assert "run_no_weights" in JS
     assert "r.has_weights === false" in JS  # the list says so, also after a reload
     card = JS[JS.index("const noWeights") :]
-    assert "disabled: noWeights(fm, r)" in card  # the "Saved model" column button
+    assert "disabled: noWeights(state, r)" in card  # the "Saved model" column button
     assert (
         "{ label: t('md.save'), disabled: true, reason: t('md.no_weights') }" in card
     )  # and the row menu entry
@@ -348,9 +350,9 @@ def test_every_select_has_the_field_look():
 
 def test_the_public_model_entry_is_off_when_the_type_has_no_public_model():
     """The models step asks the catalogue once and turns the "Public" menu entry off when it is empty."""
-    models = JS[JS.index("fm.publicAvailable = null") :]
+    models = (STATIC / "js" / "cv" / "models" / "models.js").read_text(encoding="utf-8")
     assert "public-catalog" in models
-    assert "publicAvailable: () => fm.publicAvailable !== false" in models
+    assert "publicAvailable: () => state.publicAvailable !== false" in models
     assert "md.empty_no_public" in models
 
 
@@ -368,7 +370,7 @@ def test_changing_only_the_step_in_the_address_closes_the_open_windows():
         r"^( *)[^\n]*addEventListener\('hashchange', async \(\) => \{.*?\n\1\}\);", JS, re.S | re.M
     )
     assert handler and "if (!(await closeOpenDialogs()))" in handler.group(0)
-    assert "history.replaceState(null, '', `#${fm.ctx.tab}" in handler.group(0)
+    assert "history.replaceState(null, '', `#${view.ctx.tab}" in handler.group(0)
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
@@ -376,8 +378,8 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
     """Like the other dialogs, its foot is "Cancel"; only a finished upload or video turns it into "Close"."""
     button = re.search(r"id: 'new-task-close'.*?\n", JS).group(0)
     assert "t('common.cancel')" in button
-    stage = re.search(r"^( *)function setStage\(fm, stage\) \{.*?\n\1\}", JS, re.S | re.M).group(0)
-    assert "fm.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
+    stage = re.search(r"^( *)function setStage\(dialog, stage\) \{.*?\n\1\}", JS, re.S | re.M).group(0)
+    assert "dialog.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
 
 
 def test_the_viewer_shows_the_class_of_a_classification_image():
@@ -402,16 +404,16 @@ def test_editing_a_setup_field_clears_the_old_test_message():
 
 def test_the_import_page_has_one_setup_button_per_tool():
     """The error card under the source cards no longer repeats the card's own Configurar button (#465)."""
-    card = re.search(r"^( *)function drawMain\(fm\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
-    assert "setup(fm, state.tool)" not in card
+    card = re.search(r"^( *)function drawMain\(page\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
+    assert "setup(page, page.state.tool)" not in card
     # #1432: the one button leads to the connection in the app settings; the page has no form of its own
     assert "href: INTEGRATIONS_URL" in JS
-    assert "openToolSetup(tool, fm.state.tools[tool]" not in JS
+    assert "openToolSetup(tool, page.state.tools[tool]" not in JS
 
 
 def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
     """#423: an Update button reads CVAT again; stage and assignee of a job are text, not a tooltip."""
-    assert "`/projects/${fm.projectId}/tasks${refresh ? '?refresh=true' : ''}`" in JS
+    assert "`/projects/${step.projectId}/tasks${refresh ? '?refresh=true' : ''}`" in JS
     assert "id: 'tasks-refresh'" in JS
     assert "class: 'job-who muted small'" in JS
     assert "title: rj.assignee" not in JS
@@ -441,7 +443,7 @@ def test_the_safety_copy_list_reads_the_fields_the_api_sends(tmp_path):
     save_annotations(folder, AnnotationSet(Task.DETECTION, [], {}, {}))
     make_backup(folder, "classes")
     (item,) = client.get("/api/projects/1/annotations/backups").json()["items"]
-    body = re.search(r"^( *)async function loadBackups\(fm\) \{.*?\n\1\}\n", JS, re.S | re.M)
+    body = re.search(r"^( *)async function loadBackups\(view\) \{.*?\n\1\}\n", JS, re.S | re.M)
     assert body is not None
     code = body.group(0)
     assert "/annotations/backups`" in code and "encodeURIComponent(copy.name)}/restore`" in code
@@ -484,10 +486,10 @@ def test_a_long_file_name_wraps_inside_the_activity_card():
 
 def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
     """Another tab may have applied, discarded or closed the session: the card must show the real state."""
-    assert "await reloadIfChanged(fm, err)" in JS
-    start = JS.index("async function reloadIfChanged(fm, err)")
-    helper = JS[start : JS.index("function drawSessions(", start)]
-    assert "404" in helper and "409" in helper and "loadSessions(fm)" in helper
+    assert "await reloadIfChanged(block, err)" in JS
+    start = JS.index("async function reloadIfChanged(block, err)")
+    helper = JS[start : JS.index("\n}\n", start)]
+    assert "404" in helper and "409" in helper and "loadSessions()" in helper
 
 
 def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
@@ -544,15 +546,15 @@ def test_the_diff_table_does_not_repeat_the_per_class_heading():
 def test_a_task_error_404_or_409_reloads_the_tasks():
     """Rename/delete of a task already changed in another tab reloads the list: no dead card (#426)."""
     assert (
-        "async function reloadIfChanged(fm, err)" in JS and "err.status !== 404 && err.status !== 409" in JS
+        "async function reloadIfChanged(step, err)" in JS and "err.status !== 404 && err.status !== 409" in JS
     )
-    assert JS.count("reloadIfChanged(fm, err)") >= 3
+    assert JS.count("reloadIfChanged(step, err)") >= 3
 
 
 def test_bulk_actions_on_a_selection_run_once_per_click():
     """A double click on Exclude/Restore/Delete must not send a second, empty request (#430)."""
     for act, handler in (("exclude", "exclude"), ("restore", "restore"), ("delete", "remove")):
-        assert re.search(rf"'data-act': '{act}', onclick: once\(\(\) => {handler}\(fm\)\)", JS), act
+        assert re.search(rf"'data-act': '{act}', onclick: once\(\(\) => {handler}\(state\)\)", JS), act
 
 
 def test_an_upload_that_creates_no_task_reports_no_success():
@@ -587,7 +589,7 @@ def test_task_card_tells_about_excluded_images():
 def test_the_cvat_scope_selector_counts_active_images_and_the_review_names_where_its_count_is():
     """#413: the selector counts active images; the review header says whose count it shows."""
     assert "`${x.name} (${num(x.active)})`" in JS and "`${x.name} (${num(x.images)})`" not in JS
-    assert "tn('sync.remote_images', Number(fm.remote.images) || 0, { tool: fm.name })" in JS
+    assert "tn('sync.remote_images', Number(view.remote.images) || 0, { tool: view.name })" in JS
     for lang in ("pt", "en"):
         messages = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert "{tool}" in messages["sync.remote_images_other"] and "sync.remote_images_one" in messages
@@ -622,20 +624,20 @@ def test_the_tasks_are_a_table_with_a_long_name_cut_to_one_line():
 
 def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
     """Back from Annotations after an import, the tasks show the new counts, as the step bar does (#424)."""
-    shown_again = r"fm\.panel\.show = async \(\) => \{ await fm\.refreshCounts\(\);"
-    assert re.search(r"fm\.panel\.refresh = \(\) => reload\(fm\);\s*" + shown_again, JS)
+    shown_again = r"step\.panel\.show = async \(\) => \{ await step\.refreshCounts\(\);"
+    assert re.search(r"step\.panel\.refresh = \(\) => reload\(step\);\s*" + shown_again, JS)
 
 
 def test_step_summaries_are_read_again_with_the_task_list():
     """Back on Images after another tab deleted a task, the project counts are read too (#464)."""
-    assert re.search(r"async function refreshCounts\(fm\) \{.*?renderStepper\(\);", JS, re.S)
-    body = re.search(r"^( *)async function refreshCounts\(fm\) \{(.*?)\n\1\}", JS, re.S | re.M).group(2)
+    assert re.search(r"async function refreshCounts\(view\) \{.*?renderStepper\(\);", JS, re.S)
+    body = re.search(r"^( *)async function refreshCounts\(view\) \{(.*?)\n\1\}", JS, re.S | re.M).group(2)
     assert "showTab" not in body
 
 
 def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_asks():
     """Esc cannot hide a running upload and leaving the page asks first (#435, #434)."""
-    assert re.search(r"if \(fm\.uploading\) \{ fm\.newDlg\.showModal\(\); return; \}", JS)
+    assert re.search(r"if \(dialog\.uploading\) \{ dialog\.newDlg\.showModal\(\); return; \}", JS)
     assert "images.upload_running" in JS
     assert "ctx.busy.add('upload')" in JS and "ctx.busy.delete('upload')" in JS
     assert "addEventListener('beforeunload'" in JS
@@ -672,7 +674,7 @@ def test_on_a_phone_the_review_table_fits_and_the_scrolling_tabs_show_their_edge
 def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():
     """#425: no silent "only the unannotated" default; the report counts a class with no annotations."""
     assert "return 'unlabeled'" not in re.search(
-        r"^( *)function defaultScope\(fm\) \{.*?\n\1\}", JS, re.S | re.M
+        r"^( *)(?:export )?function defaultScope\(block\) \{.*?\n\1\}", JS, re.S | re.M
     ).group(0)
     assert "al-scope-" in JS
     assert "perClass[c] != null ?" not in JS
@@ -741,7 +743,7 @@ def test_a_task_cut_off_midway_says_so_on_its_card():
 
 def test_a_grid_on_a_hold_out_version_counts_one_run_per_combination():
     """With 0 folds the count was combinations x 0 = 0, so a grid of 270 runs passed the limit of 50."""
-    assert "Math.max(1, foldCount(fm.versionOf()))" in JS
+    assert "Math.max(1, foldCount(state.versionOf()))" in JS
     assert "const total = trainingsOf(factors);" in JS
 
 
@@ -757,11 +759,13 @@ def test_the_import_result_says_what_the_cvat_link_allows():
 def test_the_training_dialog_asks_for_the_family_before_the_model():
     """#537/#601: family first; only families with a model for the type; Ultralytics (AGPL) disabled. #632:
     the family, then its architecture, then the size (``model_picker.js``)."""
-    assert "sel('tr-family'" in JS and "for: 'tr-family'" in JS
-    assert JS.index("for: 'tr-family'") < JS.index("picker.archField,") < JS.index("picker.variantField,")
+    form = (STATIC / "js" / "cv" / "training" / "new_run_form.js").read_text(encoding="utf-8")
+    assert "sel('tr-family'" in form and "for: 'tr-family'" in form
+    assert form.index("for: 'tr-family'") < form.index("state.picker.archField,")
+    assert form.index("state.picker.archField,") < form.index("state.picker.variantField,")
     assert "disabled: !!reason" in JS and "t('tr.family_licence'" in JS and "tr.family_none" not in JS
-    assert ".filter((f) => fm.models.some((m) => m.family === f))" in JS
-    assert "models.filter((m) => m.family === fm.st.family)" in JS
+    assert ".filter((f) => state.models.some((m) => m.family === f))" in JS
+    assert "models.filter((m) => m.family === picker.st.family)" in JS
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         for key in (
@@ -776,10 +780,11 @@ def test_the_training_dialog_asks_for_the_family_before_the_model():
 def test_runs_show_coded_warnings_and_failures_and_offer_resume():
     """#560: warnings by ``tr.warn.<code>``, a failure by ``error.<code>``, Resume calls the resume route."""
     assert "tr(`tr.warn.${w.code}`, w.message, errorParams(w.params))" in JS
-    assert "fm.runError = (r) => jobFailure(r);" in JS
+    assert "state.runError = (r) => jobFailure(r);" in JS
     assert "/runs/${r.number}/resume`" in JS  # the route, called by the row menu's Resume entry
     assert (
-        "label: t('tr.resume'), reason: t('tr.resume_from'" in JS and "onclick: () => resumeRun(fm, r)" in JS
+        "label: t('tr.resume'), reason: t('tr.resume_from'" in JS
+        and "onclick: () => resumeRun(state, r)" in JS
     )
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -802,7 +807,7 @@ def test_the_pre_annotate_tab_offers_the_device():
     """#553: the same device list as the training dialog, sent as ``device``."""
     assert (
         "id: 'pre-device'" in JS
-        and "scope: fm.form.scope, device: fm.form.device, options: sentOptions(fm, model)" in JS
+        and "scope: block.form.scope, device: block.form.device, options: sentOptions(block, model)" in JS
     )
     assert JS.count("export const deviceName") == 1 and "    const deviceName" not in JS  # one shared namer
     for lang in ("pt", "en"):
@@ -852,7 +857,7 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
     assert "class: 'pre-settings'" in JS and "t('pre.set_default')" in JS and "t('pre.set_changed')" in JS
     assert "model.options || []" in JS and "o.level === 'basic'" in JS and "t('pre.params_more')" in JS
     assert "MANY_CLASSES = 12" in JS and "LIST_LIMIT = 100" in JS and "t('pre.classes_invert')" in JS
-    assert "json.classes = s.classes" in JS and "repeatRun(fm, r)" in JS and "SETTINGS_KEY" in JS
+    assert "json.classes = s.classes" in JS and "repeatRun(block, r)" in JS and "SETTINGS_KEY" in JS
     assert "id: 'pre-threshold'" not in JS  # the confidence moved into the settings
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -872,7 +877,7 @@ def test_the_new_task_placeholder_is_the_name_the_server_gives():
     """#554: the placeholder counts the "Task N" names with the server's own pattern, not the ids."""
     names = (STATIC / "js" / "cv" / "common" / "names.js").read_text(encoding="utf-8")
     images = (STATIC / "js" / "cv" / "images" / "images.js").read_text(encoding="utf-8")
-    assert "nextTaskNumber(fm.tasks)" in images
+    assert "nextTaskNumber(step.tasks)" in images
     assert tasks_store._DEFAULT_NAME.pattern == r"task (\d+)"
     assert r"/^task (\d+)$/i" in names
 
@@ -921,7 +926,7 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     assert "multiple: true" not in models_js
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
     assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
-    assert "onclick: () => setCategories(fm, cls, [], id)" in models_js
+    assert "onclick: () => setCategories(state, cls, [], id)" in models_js
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert "Ctrl" not in texts["md.mapping_help"]
@@ -953,7 +958,7 @@ def test_the_start_help_says_only_what_is_true_of_the_model():
     without its separator in Portuguese gets a hint with the right one."""
     cv = SRC / "web" / "static" / "js" / "cv"
     training = "\n".join(path.read_text(encoding="utf-8") for path in sorted((cv / "training").glob("*.js")))
-    assert "startHelpText(m, fm.st.start)" in training
+    assert "startHelpText(m, state.st.start)" in training
     assert "if (/R-CNN/.test(m.arch || m.label || '')) parts.push(t('tr.start_transfer_rcnn'));" in training
     assert "if (yolo) parts.push(t('tr.start_finetune_yolo'));" in training
     assert "t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') })" in training
@@ -969,12 +974,14 @@ def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
     """#602 (owner's request): the header has no Open buttons; the CVAT and FiftyOne tabs open the tools."""
     project_js = (SRC / "web" / "static" / "js" / "pages" / "project.js").read_text(encoding="utf-8")
     open_js = (SRC / "web" / "static" / "js" / "integrations" / "open.js").read_text(encoding="utf-8")
-    external_js = (SRC / "web" / "static" / "js" / "integrations" / "external.js").read_text(encoding="utf-8")
+    integrations = SRC / "web" / "static" / "js" / "integrations"
+    external_js = (integrations / "external.js").read_text(encoding="utf-8")
+    cvat_js = (integrations / "external_cvat.js").read_text(encoding="utf-8")
     assert "headerCvatButton" not in project_js and "headerFiftyoneButton" not in project_js
     for gone in ("export function headerCvatButton", "export function headerFiftyoneButton"):
         assert gone not in open_js, gone
-    assert "fill(fm.cvatOpenBox, cvatOpenRow(" in external_js
-    assert "fill(fm.foOpenBox, fiftyoneOpenRow(fm.page," in external_js
+    assert "fill(block.cvatOpenBox, cvatOpenRow(" in cvat_js
+    assert "fill(block.foOpenBox, fiftyoneOpenRow(block.page," in external_js
 
 
 def test_the_import_report_uses_the_whole_width_and_its_summary_lines_up():

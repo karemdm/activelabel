@@ -340,7 +340,7 @@ def test_one_blocked_state_in_every_step_that_cannot_start_yet():
     title of its own and links to Settings > Integrations."""
     for name in ("cv/project/stepper.js", "cv/annotations/preannotate.js", "cv/annotations/annotations.js"):
         assert "blockedState({ title: " in (STATIC / "js" / name).read_text(encoding="utf-8"), name
-    external = (STATIC / "js" / "integrations" / "external.js").read_text(encoding="utf-8")
+    external = (STATIC / "js" / "integrations" / "external_cvat.js").read_text(encoding="utf-8")
     assert "class: 'callout blocked-callout'" in external
     assert "href: INTEGRATIONS_URL" in external
     assert "tasks.created" not in (STATIC / "js" / "cv" / "images" / "images.js").read_text(encoding="utf-8")
