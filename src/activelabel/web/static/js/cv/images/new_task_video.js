@@ -1,0 +1,314 @@
+// @ts-check
+/* The Video tab of the New task dialog: upload a video, choose the frames to take (start, end, every n frames or
+ * seconds) and follow the job that makes the task. */
+import { fmtClock, parseFrame } from './video_time.js';
+import { dropEntries } from './upload_report.js';
+import { jobMessage } from '../../integrations/tools.js';
+import { api, errorMessage } from '../../shell/api.js';
+import { add, el, fill, icon } from '../../shell/dom.js';
+import { nf1, num, t, tn, tr } from '../../shell/i18n.js';
+import { poll } from '../../shell/poll.js';
+import { toast, toastError } from '../../shell/toast.js';
+import { dropZone, progressBar } from '../../shell/widgets.js';
+
+/** @typedef {import('./new_task.js').NewTaskDialog} NewTaskDialog */
+
+/** Failed polls in a row before the person is told and can leave. */
+export const POLL_LOST = 3;
+const VIDEO_EXT = /\.(mp4|avi|mov|mkv|webm|m4v)$/i;
+
+/** Builds the Video tab of the dialog: the video, the frames to take and the progress of the task.
+ *  @param {NewTaskDialog} dialog */
+export function buildVideoForm(dialog) {
+  dialog.vid = { busy: false, xhr: null, video: null, taskMade: false, plan: null, seq: 0, timer: null, unit: 'frames', jobId: null, pollFails: 0 };
+  dialog.vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
+  dialog.vDrop = dropZone({ id: 'video-dropzone', iconName: 'video', title: t('video.drop_title'), help: t('video.drop_help') },
+    dropEntries((entries) => pickVideo(dialog, entries.length ? entries[0].file : null)),
+    el('button', { type: 'button', class: 'btn', onclick: () => dialog.vFile.click() }, t('video.choose')));
+  dialog.vUp = el('div', { class: 'upload-progress', hidden: true });
+  dialog.vSel = el('div', { class: 'video-sel', hidden: true });
+  dialog.vRun = el('div', { class: 'video-run', hidden: true, 'aria-live': 'polite' });
+  add(dialog.videoBox, dialog.vFile, dialog.vDrop, dialog.vUp, dialog.vSel, dialog.vRun);
+  dialog.vFile.addEventListener('change', () => { pickVideo(dialog, dialog.vFile.files[0] || null); dialog.vFile.value = ''; });
+  dialog.vStart = el('input', { type: 'text', id: 'video-start', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-start-alt' });
+  dialog.vStop = el('input', { type: 'text', id: 'video-stop', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-stop-alt' });
+  dialog.vEvery = el('input', { type: 'number', id: 'video-every', min: '0', step: 'any', inputmode: 'decimal', value: '1' });
+  dialog.vStartAlt = el('span', { class: 'muted alt', id: 'video-start-alt' });
+  dialog.vStopAlt = el('span', { class: 'muted alt', id: 'video-stop-alt' });
+  dialog.unitBtns = {};
+  dialog.unitSwitch = el('div', { class: 'tabs', role: 'group', 'aria-label': t('video.every') },
+    ...['frames', 'seconds'].map((u) => (dialog.unitBtns[u] = el('button', { type: 'button', class: `tab${u === 'frames' ? ' active' : ''}`, 'aria-pressed': u === 'frames' ? 'true' : 'false', onclick: () => setUnit(dialog, u) }, t(`video.unit_${u}`)))));
+  dialog.vInfo = el('p', { class: 'video-info muted' });
+  dialog.vSummary = el('p', { class: 'video-summary', 'aria-live': 'polite' });
+  dialog.vStrip = el('ul', { class: 'plain video-strip' });
+  dialog.vAnother = el('button', { type: 'button', class: 'btn', onclick: () => discardVideo(dialog) }, t('video.change'));
+  add(dialog.vSel,
+    dialog.vInfo,
+    el('div', { class: 'new-task-fields' },
+      el('div', { class: 'field' }, el('label', { for: 'video-start' }, t('video.start')), dialog.vStart, dialog.vStartAlt),
+      el('div', { class: 'field' }, el('label', { for: 'video-stop' }, t('video.end')), dialog.vStop, dialog.vStopAlt)),
+    el('div', { class: 'field video-every' },
+      el('label', { for: 'video-every' }, t('video.every')),
+      el('div', { class: 'video-every-row' }, dialog.vEvery, dialog.unitSwitch)),
+    dialog.vSummary, dialog.vStrip,
+    el('div', { class: 'drop-actions' }, dialog.vAnother));
+  for (const i of [dialog.vStart, dialog.vStop, dialog.vEvery]) i.addEventListener('input', () => { i.removeAttribute('aria-invalid'); schedulePlan(dialog); });
+  dialog.poller = poll(() => readJob(dialog), { every: 1500, tries: Infinity, onError: () => pollLost(dialog) });
+}
+/** @param {NewTaskDialog} dialog */
+function setUnit(dialog, u) {
+  dialog.vid.unit = u;
+  for (const k of Object.keys(dialog.unitBtns)) {
+    dialog.unitBtns[k].classList.toggle('active', k === u);
+    dialog.unitBtns[k].setAttribute('aria-pressed', k === u ? 'true' : 'false');
+  }
+  const v = dialog.vid.video;
+  if (v && v.fps) {
+    const cur = Number(dialog.vEvery.value);
+    if (cur > 0) dialog.vEvery.value = String(u === 'seconds' ? Math.round((cur / v.fps) * 100) / 100 : Math.max(1, Math.round(cur * v.fps)));
+  }
+  schedulePlan(dialog);
+}
+/** Reads the form; returns the request body for the plan/create calls, or null when invalid.
+ *  @param {NewTaskDialog} dialog */
+function selection(dialog, mark) {
+  const v = dialog.vid.video;
+  if (!v) return null;
+  const start = parseFrame(dialog.vStart.value, v.fps);
+  const stop = parseFrame(dialog.vStop.value, v.fps);
+  const every = Number(dialog.vEvery.value);
+  const bad = [];
+  if (start == null || start >= v.frames) bad.push(dialog.vStart);
+  if (stop == null || stop >= v.frames || (start != null && stop < start)) bad.push(dialog.vStop);
+  if (!(every > 0) || (dialog.vid.unit === 'frames' && !Number.isInteger(every))) bad.push(dialog.vEvery);
+  if (mark) bad.forEach((i) => i.setAttribute('aria-invalid', 'true'));
+  if (bad.length) return null;
+  return dialog.vid.unit === 'seconds' ? { start, stop, every_seconds: every } : { start, stop, step: every };
+}
+/** @param {NewTaskDialog} dialog */
+function updateAlt(dialog) {
+  const v = dialog.vid.video;
+  const alt = (input, out) => {
+    const f = parseFrame(input.value, v.fps);
+    const isTime = /:/.test(input.value);
+    out.textContent = f == null ? '' : isTime ? t('video.as_frame', { n: num(f) }) : t('video.as_time', { time: fmtClock(f / v.fps) });
+  };
+  alt(dialog.vStart, dialog.vStartAlt);
+  alt(dialog.vStop, dialog.vStopAlt);
+}
+/** @param {NewTaskDialog} dialog */
+function schedulePlan(dialog) {
+  if (!dialog.vid.video) return;
+  updateAlt(dialog);
+  clearTimeout(dialog.vid.timer);
+  dialog.vid.plan = null;
+  dialog.syncCreate();
+  dialog.vid.timer = setTimeout(() => runPlan(dialog), 300);
+}
+/** @param {NewTaskDialog} dialog */
+async function runPlan(dialog) {
+  const body = selection(dialog, true);
+  const my = ++dialog.vid.seq;
+  if (!body) { dialog.vSummary.textContent = t('video.invalid'); fill(dialog.vStrip); return; }
+  try {
+    const p = await api('POST', `/projects/${dialog.projectId}/videos/${dialog.vid.video.id}/plan`, { json: body });
+    if (my !== dialog.vid.seq || !dialog.vid.video) return;
+    dialog.vid.plan = p;
+    dialog.syncCreate();
+    const stepText = dialog.vid.unit === 'seconds'
+      ? tn('video.every_seconds_text', Number(p.step), { s: num(Number(dialog.vEvery.value)) })
+      : tn('video.every_frames_text', p.step);
+    dialog.vSummary.textContent = p.frames > 0 ? tn('video.summary', p.frames, { step: stepText }) : t('video.invalid');
+    drawStrip(dialog, p);
+  } catch (err) {
+    if (my !== dialog.vid.seq) return;
+    dialog.vSummary.textContent = err.message;
+    fill(dialog.vStrip);
+  }
+}
+/** @param {NewTaskDialog} dialog */
+function drawStrip(dialog, p) {
+  const v = dialog.vid.video;
+  const k = Math.min(8, p.frames);
+  const items = [];
+  for (let j = 0; j < k; j++) {
+    const idx = k === 1 ? p.first : p.first + p.step * Math.round((j * (p.frames - 1)) / (k - 1));
+    items.push(el('li', null,
+      el('img', { src: `/api/projects/${dialog.projectId}/videos/${v.id}/frame?n=${idx}&w=160`, alt: t('video.frame_alt', { n: num(idx) }), loading: 'lazy' }),
+      el('span', { class: 'muted' }, fmtClock(idx / v.fps))));
+  }
+  fill(dialog.vStrip, ...items);
+}
+/** @param {NewTaskDialog} dialog */
+function showVideo(dialog, v) {
+  dialog.vid.video = v;
+  dialog.vid.taskMade = false;
+  dialog.vDrop.hidden = true;
+  dialog.vUp.hidden = true;
+  dialog.vSel.hidden = false;
+  dialog.vInfo.textContent = [fmtClock(v.duration), t('video.fps_n', { n: nf1.format(v.fps) }), `${v.width}×${v.height}`, tn('video.frames_n', v.frames)].join(' · ');
+  dialog.vStart.value = '0';
+  dialog.vStop.value = String(Math.max(0, v.frames - 1));
+  dialog.vEvery.value = '1';
+  dialog.vid.unit = 'frames';
+  setUnit(dialog, 'frames');
+  updateAlt(dialog);
+  runPlan(dialog);
+}
+/** @param {NewTaskDialog} dialog */
+function pickVideo(dialog, file) {
+  if (!file || dialog.vid.busy) return;
+  if (!VIDEO_EXT.test(file.name)) { toast(t('video.bad_type'), 'error'); return; }
+  dialog.vid.busy = true;
+  dialog.vDrop.hidden = true;
+  dialog.syncCreate();
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const xhr = new XMLHttpRequest();
+  dialog.vid.xhr = xhr;
+  const draw = (done, total) => {
+    dialog.vUp.hidden = false;
+    fill(dialog.vUp,
+      el('div', { class: 'upload-line' },
+        el('strong', null, t('video.uploading', { name: file.name })),
+        el('button', { type: 'button', class: 'btn small', onclick: () => xhr.abort() }, t('common.cancel'))),
+      progressBar(done, total, t('images.upload_progress')));
+  };
+  draw(0, 1);
+  const back = () => { dialog.vid.busy = false; dialog.vid.xhr = null; dialog.vUp.hidden = true; dialog.vDrop.hidden = !!dialog.vid.video; dialog.syncCreate(); };
+  xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) draw(e.loaded, e.total); });
+  xhr.addEventListener('abort', back);
+  xhr.addEventListener('error', () => { back(); toast(t('common.network_error'), 'error', 10000); });
+  xhr.addEventListener('load', () => {
+    let data = null;
+    try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+    back();
+    if (xhr.status >= 200 && xhr.status < 300 && data) showVideo(dialog, data);
+    else toastError(new Error(errorMessage(data, xhr.status)));
+  });
+  xhr.open('POST', `/api/projects/${dialog.projectId}/videos`);
+  xhr.setRequestHeader('Accept', 'application/json');
+  xhr.send(form);
+}
+/** Drops the uploaded video that no task uses (best effort; 409 = a task uses it).
+ *  @param {NewTaskDialog} dialog */
+export async function discardVideo(dialog, quiet) {
+  const v = dialog.vid.video;
+  clearTimeout(dialog.vid.timer);
+  dialog.vid.seq += 1;
+  dialog.vid.video = null;
+  dialog.vid.plan = null;
+  dialog.vSel.hidden = true;
+  dialog.vSummary.textContent = '';
+  dialog.syncCreate();
+  fill(dialog.vStrip);
+  if (!quiet) dialog.vDrop.hidden = false;
+  if (v && !dialog.vid.taskMade) {
+    try { await api('DELETE', `/projects/${dialog.projectId}/videos/${v.id}`); } catch (e) { /* in use or already gone */ }
+  }
+}
+/** @param {NewTaskDialog} dialog */
+export function resetVideo(dialog) {
+  if (dialog.vid.xhr) dialog.vid.xhr.abort();
+  dialog.poller.stop();
+  dialog.vid.busy = false;
+  dialog.vid.jobId = null;
+  dialog.vid.pollFails = 0;
+  dialog.vRun.hidden = true;
+  fill(dialog.vRun);
+  dialog.modeTabs.hidden = false;
+  dialog.fieldsBox.hidden = false;
+  dialog.vUp.hidden = true;
+  dialog.vDrop.hidden = false;
+  dialog.vSel.hidden = true;
+  dialog.syncCreate();
+}
+/** @param {NewTaskDialog} dialog */
+export async function createFromVideo(dialog) {
+  if (dialog.vid.busy || !dialog.vid.video) return;
+  const sel = selection(dialog, true);
+  if (!sel) return;
+  const jobSize = dialog.readJobSize();
+  if (jobSize == null) return;
+  /** @type {Record<string, *>} */
+  const body = { video: dialog.vid.video.id, name: dialog.nameInput.value.trim(), ...sel };
+  if (jobSize) body.job_size = Number(jobSize);
+  dialog.vid.busy = true;
+  dialog.vid.taskMade = true; // from now on the server owns the video
+  dialog.modeTabs.hidden = true;
+  dialog.fieldsBox.hidden = true;
+  dialog.vSel.hidden = true;
+  dialog.vRun.hidden = false;
+  dialog.syncCreate();
+  dialog.closeBtn.hidden = true;
+  dialog.closeX.hidden = true;
+  fill(dialog.vRun, el('p', { class: 'muted' }, t('video.starting')));
+  try {
+    const job = await api('POST', `/projects/${dialog.projectId}/tasks/from-video`, { json: body });
+    dialog.vid.jobId = job.id;
+    dialog.vid.pollFails = 0;
+    drawRun(dialog, job);  // the Cancel button is there from the start, not after the first poll
+    dialog.poller.start();
+  } catch (err) {
+    dialog.vid.taskMade = false;
+    showRunEnd(dialog, false, err.message);
+  }
+}
+/** @param {NewTaskDialog} dialog */
+function drawRun(dialog, job) {
+  fill(dialog.vRun,
+    el('div', { class: 'upload-line' },
+      el('strong', null, t('video.creating')),
+      el('button', { type: 'button', class: 'btn small', onclick: async () => { try { await api('POST', `/jobs/${job.id}/cancel`); } catch (e) { toastError(e); } } }, t('jobs.stop'))),
+    progressBar(job.done, job.total, t('video.creating')),
+    job.message ? el('p', { class: 'muted job-msg' }, jobMessage(job)) : null);
+}
+/** the server does not answer: say so, and let the person leave (the job goes on and shows in the activity bar)
+ *  @param {NewTaskDialog} dialog */
+function pollLost(dialog) {
+  dialog.vid.pollFails += 1;
+  if (dialog.vid.pollFails >= POLL_LOST && !dialog.vRun.querySelector('.poll-lost')) {
+    add(dialog.vRun, el('p', { class: 'report-line bad poll-lost', role: 'alert' }, icon('warning'), t('video.poll_lost')));
+    dialog.closeBtn.textContent = t('common.close');
+    dialog.closeBtn.hidden = false;
+    dialog.closeX.hidden = false;
+  }
+}
+/** @param {NewTaskDialog} dialog */
+async function readJob(dialog) {
+  const id = dialog.vid.jobId;
+  const job = await api('GET', `/jobs/${id}`);
+  if (dialog.vid.jobId !== id) return false;
+  if (job.status === 'queued' || job.status === 'running') {
+    if (dialog.vid.pollFails >= POLL_LOST) { dialog.closeBtn.hidden = true; dialog.closeX.hidden = true; }
+    dialog.vid.pollFails = 0;
+    drawRun(dialog, job);
+    return true;
+  }
+  dialog.poller.stop();
+  const frames = (job.result && (job.result.frames || job.result.images)) || (dialog.vid.plan && dialog.vid.plan.frames) || 0;
+  if (job.status === 'done') {
+    dialog.nameInput.value = '';
+    dialog.jobSizeInput.value = '';
+    showRunEnd(dialog, true, tn('video.created', frames));
+  } else {
+    dialog.vid.taskMade = !!(job.result && job.result.task);
+    showRunEnd(dialog, false, job.status === 'cancelled' ? t('video.cancelled') : job.error || tr(`job.status.${job.status}`, job.status));
+  }
+  await dialog.onTasksChanged();
+  return false;
+}
+/** @param {NewTaskDialog} dialog */
+function showRunEnd(dialog, ok, text) {
+  dialog.vid.busy = false;
+  fill(dialog.vRun,
+    el('p', { class: `report-line ${ok ? 'ok' : 'bad'}` }, icon(ok ? 'check' : 'warning'), text),
+    ok ? null : el('div', { class: 'drop-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => {
+      dialog.vRun.hidden = true; dialog.modeTabs.hidden = false; dialog.fieldsBox.hidden = false; dialog.syncCreate();
+      if (dialog.vid.video) { dialog.vSel.hidden = false; schedulePlan(dialog); } else dialog.vDrop.hidden = false;
+    } }, t('video.back'))));
+  if (ok) { dialog.vid.video = null; dialog.vid.taskMade = true; }
+  dialog.closeBtn.textContent = t(ok ? 'common.close' : 'common.cancel');
+  dialog.closeBtn.hidden = false;
+  dialog.closeX.hidden = false;
+}

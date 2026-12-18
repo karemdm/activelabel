@@ -207,6 +207,25 @@ function group(id, title, inUse, clear, options) {
 }
 
 /**
+ * What the filters of the gallery keep.
+ * @typedef {object} GalleryFilters
+ * @property {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void,
+ *   tools?: HTMLElement, split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o What
+ *   galleryFilters was given.
+ * @property {*} f The filters in use (see noFilters).
+ * @property {*} facets How many images each option would give; null until the grid says.
+ * @property {number|null} total The images the filters give; null until the grid says.
+ * @property {import('../map/cluster_scope.js').ScopeInfo|null} map The sizes on the similarity map (#1288); null without one.
+ * @property {*} search The name search (its bar and its place in the panel).
+ * @property {HTMLElement} panel The side panel.
+ * @property {HTMLElement} toggle The Filters button.
+ * @property {HTMLElement} chips The chips of the filters in use.
+ * @property {HTMLElement} count The number of results.
+ * @property {HTMLElement} clearAll Clear filters.
+ * @property {HTMLElement} bar The bar over the grid.
+ */
+
+/**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
  * @param {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
@@ -219,108 +238,111 @@ function group(id, title, inUse, clear, options) {
  *   one: a cluster the map no longer has is dropped and the grid reloads).
  */
 export function galleryFilters(o) {
-  const fm = { o };
-  fm.drawFn = () => draw(fm);
-
-  galleryFiltersStage1(fm);
+  /** @type {GalleryFilters} */
+  const filters = /** @type {*} */ ({ o, f: noFilters(), facets: null, total: null, map: null });
+  buildFilters(filters);
   return {
-    panel: fm.panel,
-    bar: fm.bar,
-    query: () => filterQuery(fm.f),
-    active: () => activeChips(fm.f).length > 0,
-    setFacets: (next, n) => { fm.facets = next || null; fm.total = n; draw(fm); },
-    setMap: (info) => setMap(fm, info),
-    clear: () => { fm.f = noFilters(); draw(fm); },
-    redraw: fm.drawFn,
+    panel: filters.panel,
+    bar: filters.bar,
+    query: () => filterQuery(filters.f),
+    active: () => activeChips(filters.f).length > 0,
+    setFacets: (next, n) => { filters.facets = next || null; filters.total = n; draw(filters); },
+    setMap: (info) => setMap(filters, info),
+    clear: () => { filters.f = noFilters(); draw(filters); },
+    redraw: () => draw(filters),
   };
 }
 
-function galleryFiltersStage1(fm) {
-  fm.f = noFilters();
-  fm.facets = null;
-  fm.total = null;
-  fm.map = null; // the sizes on the similarity map (#1288)
-  fm.search = nameSearch({ value: () => fm.f.name, apply: (name) => change(fm, { ...fm.f, name }) });
-  fm.panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
-  fm.toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
-  fm.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
-  fm.count = el('span', { class: 'gf-results muted', role: 'status' });
-  fm.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
-  fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.search.bar, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
-  fm.toggle.addEventListener('click', () => setOpen(fm, fm.toggle.getAttribute('aria-expanded') !== 'true'));
+/** the panel, the bar (Filters button, name search, chips, count, Clear filters) and their events; then the first draw
+ *  @param {GalleryFilters} filters */
+function buildFilters(filters) {
+  filters.search = nameSearch({ value: () => filters.f.name, apply: (name) => change(filters, { ...filters.f, name }) });
+  filters.panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
+  filters.toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
+  filters.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
+  filters.count = el('span', { class: 'gf-results muted', role: 'status' });
+  filters.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
+  filters.bar = el('div', { class: 'gf-bar' }, filters.toggle, filters.search.bar, filters.chips, filters.count, filters.clearAll, filters.o.tools || null);
+  filters.toggle.addEventListener('click', () => setOpen(filters, filters.toggle.getAttribute('aria-expanded') !== 'true'));
   /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
-  fm.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fm.panel.classList.contains('is-open')) { setOpen(fm, false); fm.toggle.focus(); } });
-  fm.clearAll.addEventListener('click', () => {
-    change(fm, noFilters());
+  filters.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && filters.panel.classList.contains('is-open')) { setOpen(filters, false); filters.toggle.focus(); } });
+  filters.clearAll.addEventListener('click', () => {
+    change(filters, noFilters());
     const first = document.getElementById('gf-annotated-yes');   // the button goes away: focus the panel, or its button
-    if (first && first.offsetParent) first.focus(); else fm.toggle.focus();
+    if (first && first.offsetParent) first.focus(); else filters.toggle.focus();
   });
-  draw(fm);
+  draw(filters);
 }
 
-/** Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen). */
-function setOpen(fm, open) {
-  fm.toggle.setAttribute('aria-expanded', String(open));
-  fm.panel.classList.toggle('is-open', open);
+/** Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen).
+ *  @param {GalleryFilters} filters */
+function setOpen(filters, open) {
+  filters.toggle.setAttribute('aria-expanded', String(open));
+  filters.panel.classList.toggle('is-open', open);
 }
-function counted(fm, groupName, key) {
-  return (fm.facets && fm.facets[groupName] && key in fm.facets[groupName] ? fm.facets[groupName][key] : null);
+/** @param {GalleryFilters} filters */
+function counted(filters, groupName, key) {
+  return (filters.facets && filters.facets[groupName] && key in filters.facets[groupName] ? filters.facets[groupName][key] : null);
 }
-function change(fm, next) { fm.f = next; draw(fm); fm.o.onChange(); }
-function setMap(fm, info) {
-  fm.map = info && info.total ? info : null;
-  if (scopeExists(fm.f.scope, fm.map || { total: 0, clusters: [], noise: 0 })) draw(fm);
-  else change(fm, { ...fm.f, scope: ALL });
+/** @param {GalleryFilters} filters */
+function change(filters, next) { filters.f = next; draw(filters); filters.o.onChange(); }
+/** @param {GalleryFilters} filters */
+function setMap(filters, info) {
+  filters.map = info && info.total ? info : null;
+  if (scopeExists(filters.f.scope, filters.map || { total: 0, clusters: [], noise: 0 })) draw(filters);
+  else change(filters, { ...filters.f, scope: ALL });
 }
-/** Takes one chip away; the chip of the cluster gives the focus back to its group (or to the Filters button). */
-function removeChip(fm, c) {
-  change(fm, withoutValue(fm.f, c.group, c.value));
+/** Takes one chip away; the chip of the cluster gives the focus back to its group (or to the Filters button).
+ *  @param {GalleryFilters} filters */
+function removeChip(filters, c) {
+  change(filters, withoutValue(filters.f, c.group, c.value));
   if (c.group !== 'scope') return;
   const first = document.getElementById('gf-scope-all');
-  if (first && first.offsetParent) first.focus(); else fm.toggle.focus();
+  if (first && first.offsetParent) first.focus(); else filters.toggle.focus();
 }
-function draw(fm) {
-  const task = fm.o.task();
-  const classes = fm.o.classes() || [];
-  const colors = (fm.o.colors && fm.o.colors()) || {};
+/** @param {GalleryFilters} filters */
+function draw(filters) {
+  const task = filters.o.task();
+  const classes = filters.o.classes() || [];
+  const colors = (filters.o.colors && filters.o.colors()) || {};
   const boxes = BOX_TASKS.includes(task);
   const groups = [
-    group('gf-h-status', t('gal.status'), fm.f.annotated.length > 0 || fm.f.issue, () => change(fm, { ...fm.f, annotated: [], issue: false }), [
-      ...['yes', 'no'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: fm.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(fm, 'annotated', v), onchange: (on) => change(fm, toggled(fm.f, 'annotated', v, on)) })),
-      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: fm.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(fm, { ...fm.f, issue: on }) }),
+    group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue, () => change(filters, { ...filters.f, annotated: [], issue: false }), [
+      ...['yes', 'no'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
+      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
     ]),
     task !== 'regression' && classes.length
-      ? group('gf-h-classes', t('gal.classes'), fm.f.classes.length > 0, () => change(fm, { ...fm.f, classes: [] }),
+      ? group('gf-h-classes', t('gal.classes'), filters.f.classes.length > 0, () => change(filters, { ...filters.f, classes: [] }),
         classes.map((c, i) => {
           const { color, dashed } = classColour({ classes, class_colors: colors }, c);
-          return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) });
+          return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: filters.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(filters, 'classes', c), onchange: (on) => change(filters, toggled(filters.f, 'classes', c, on)) });
         }))
       : null,
     boxes
-      ? group('gf-h-size', t('gal.size'), fm.f.size.length > 0, () => change(fm, { ...fm.f, size: [] }),
-        SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: fm.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(fm, 'size', v), onchange: (on) => change(fm, toggled(fm.f, 'size', v, on)) })))
+      ? group('gf-h-size', t('gal.size'), filters.f.size.length > 0, () => change(filters, { ...filters.f, size: [] }),
+        SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: filters.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(filters, 'size', v), onchange: (on) => change(filters, toggled(filters.f, 'size', v, on)) })))
       : null,
     boxes
-      ? group('gf-h-objects', t('gal.objects'), fm.f.objects != null, () => change(fm, { ...fm.f, objects: null }), [
-        option({ type: 'radio', name: 'gf-objects', id: 'gf-objects-any', checked: fm.f.objects == null, label: t('gal.objects_any'), count: null, onchange: () => change(fm, { ...fm.f, objects: null }) }),
-        ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: fm.f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted(fm, 'objects', b.key), onchange: () => change(fm, { ...fm.f, objects: b.key }) })),
+      ? group('gf-h-objects', t('gal.objects'), filters.f.objects != null, () => change(filters, { ...filters.f, objects: null }), [
+        option({ type: 'radio', name: 'gf-objects', id: 'gf-objects-any', checked: filters.f.objects == null, label: t('gal.objects_any'), count: null, onchange: () => change(filters, { ...filters.f, objects: null }) }),
+        ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: filters.f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted(filters, 'objects', b.key), onchange: () => change(filters, { ...filters.f, objects: b.key }) })),
       ])
       : null,
-    fm.o.split && fm.o.split.version() ? splitGroup(fm.o.split) : null,
+    filters.o.split && filters.o.split.version() ? splitGroup(filters.o.split) : null,
   ];
-  if (fm.map) groups.splice(2, 0, scopeGroupBox(fm.f, fm.map, (scope) => change(fm, { ...fm.f, scope })));   // after the classes
-  const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
-  fill(fm.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(fm, false); fm.toggle.focus(); } }, icon('close', 16)), fm.search.panel, ...groups);
-  fm.search.sync();
+  if (filters.map) groups.splice(2, 0, scopeGroupBox(filters.f, filters.map, (scope) => change(filters, { ...filters.f, scope })));   // after the classes
+  const focused = document.activeElement && filters.panel.contains(document.activeElement) ? document.activeElement.id : null;
+  fill(filters.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(filters, false); filters.toggle.focus(); } }, icon('close', 16)), filters.search.panel, ...groups);
+  filters.search.sync();
   if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
-  const inUse = activeChips(fm.f, fm.map);
-  fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
-  fill(fm.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.group === 'scope' ? scopeSwatch(c.value, fm.map) : null, c.label,
+  const inUse = activeChips(filters.f, filters.map);
+  fill(filters.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
+  fill(filters.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.group === 'scope' ? scopeSwatch(c.value, filters.map) : null, c.label,
     el('button', {
       type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name: c.label }), title: t('gal.remove', { name: c.label }),
-      onclick: () => removeChip(fm, c), onkeydown: (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeChip(fm, c); } },
+      onclick: () => removeChip(filters, c), onkeydown: (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeChip(filters, c); } },
     }, icon('close', 14))))));
-  fm.chips.hidden = !inUse.length;
-  fm.clearAll.hidden = inUse.length < 2;
-  fm.count.textContent = fm.total == null || !inUse.length ? '' : tn('gal.results', fm.total, { n: num(fm.total) });   // the grid says the total of all
+  filters.chips.hidden = !inUse.length;
+  filters.clearAll.hidden = inUse.length < 2;
+  filters.count.textContent = filters.total == null || !inUse.length ? '' : tn('gal.results', filters.total, { n: num(filters.total) });   // the grid says the total of all
 }
