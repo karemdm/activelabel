@@ -586,6 +586,23 @@ class SimilarityStore:
             return None
         return saved
 
+    def drop_images(self, ids: list[str]) -> None:
+        """Take the embeddings of deleted images out of the saved file.
+
+        Args:
+            ids: The images that no longer exist.
+        """
+        saved = self.load_vectors()
+        if saved is None:
+            return
+        saved_ids, vectors, backbone = saved
+        gone = set(ids)
+        keep = [n for n, image_id in enumerate(saved_ids) if image_id not in gone]
+        if len(keep) == len(saved_ids):
+            return
+        with self.lock:
+            self.save_vectors([saved_ids[n] for n in keep], vectors[keep], backbone)
+
     def clear(self) -> None:
         """Delete the map and the embeddings."""
         self.state_path.unlink(missing_ok=True)

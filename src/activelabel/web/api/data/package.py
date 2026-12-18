@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
@@ -97,7 +98,7 @@ def _export_job(
 
 @router.get("/projects/{project_id}/package/{job_id}")
 def download_project_export(project_id: int, job_id: str, state: AppState = STATE) -> FileResponse:
-    """The zip a project export job wrote, as a download (it stays for a few hours).
+    """The zip a project export job wrote, as a download (the zip is removed once sent).
 
     Args:
         project_id: Id of the project.
@@ -125,7 +126,12 @@ def download_project_export(project_id: int, job_id: str, state: AppState = STAT
         raise ApiError(
             404, "export_gone", "The zip of this export was removed after a few hours: export again."
         )
-    return FileResponse(path, filename=job.result["filename"], media_type="application/zip")
+    return FileResponse(
+        path,
+        filename=job.result["filename"],
+        media_type="application/zip",
+        background=BackgroundTask(path.unlink, missing_ok=True),  # the zip is temporary: gone once sent
+    )
 
 
 @router.post("/projects/import-package")
