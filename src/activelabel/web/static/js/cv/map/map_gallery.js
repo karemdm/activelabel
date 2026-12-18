@@ -14,6 +14,7 @@ import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** The sizes of a tile (px), by density: compact, medium, large. */
 export const DENSITIES = [96, 140, 200];
@@ -117,8 +118,8 @@ export function openMapGallery(o) {
 
 /** The density the person chose last (an index of DENSITIES; the medium one by default). */
 function savedDensity() {
-  try { const n = Number(localStorage.getItem(DENSITY_KEY)); if (n >= 0 && n < DENSITIES.length) return n; } catch { /* no storage */ }
-  return 1;
+  const n = Number(readItem(DENSITY_KEY));
+  return n >= 0 && n < DENSITIES.length ? n : 1;
 }
 
 /** Puts the overlay over the step and under its tabs. */
@@ -184,7 +185,7 @@ function sizeTiles(g) {
 }
 
 function save(g) {
-  try { localStorage.setItem(DENSITY_KEY, String(g.density)); } catch { /* no storage */ }
+  writeItem(DENSITY_KEY, String(g.density));
 }
 
 /** Marks or unmarks one tile. */

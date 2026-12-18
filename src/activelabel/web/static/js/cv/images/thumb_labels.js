@@ -5,6 +5,7 @@
 import { annotationLayer, shapesOf } from './viewer_labels.js';
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** Requests of labels running at the same time. */
 export const AT_ONCE = 4;
@@ -30,7 +31,7 @@ export function fitBox(w, h) {
  * @returns {boolean} On or off.
  */
 export function labelsOn() {
-  try { return localStorage.getItem(PREF_KEY) !== 'off'; } catch (err) { return true; }
+  return readItem(PREF_KEY) !== 'off';
 }
 
 /**
@@ -38,7 +39,7 @@ export function labelsOn() {
  * @param {boolean} on On or off.
  */
 function rememberLabels(on) {
-  try { localStorage.setItem(PREF_KEY, on ? 'on' : 'off'); } catch (err) { /* not remembered */ }
+  writeItem(PREF_KEY, on ? 'on' : 'off');
 }
 
 /**

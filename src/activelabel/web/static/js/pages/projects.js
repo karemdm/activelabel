@@ -17,6 +17,7 @@ import { projectsTable, refreshRow } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { newProjectMenu, openExample } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
+import { readItem, writeItem } from '../shell/storage.js';
 
 /** How many cards read their details at the same time. */
 const DETAIL_READS = 3;
@@ -125,14 +126,13 @@ const DEFAULT_TABLE_SORT = /** @type {{key: string, dir: 'ascending'|'descending
 
 /** A choice kept in `store` (the session by default), or the first of `allowed` when none (or an unknown one) is kept. */
 function remembered(key, allowed, store = sessionStorage) {
-  let value = null;
-  try { value = store.getItem(key); } catch { /* storage blocked: the default */ }
+  const value = readItem(key, null, store);
   return allowed.includes(value) ? value : allowed[0];
 }
 
 /** Keeps a choice in `store` (the session by default); without storage it lasts as long as the page. */
 function remember(key, value, store = sessionStorage) {
-  try { store.setItem(key, value); } catch { /* storage blocked */ }
+  writeItem(key, value, store);
 }
 
 /**

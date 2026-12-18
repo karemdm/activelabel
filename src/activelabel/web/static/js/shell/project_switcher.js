@@ -7,6 +7,7 @@ import { el, fill, icon } from './dom.js';
 import { t } from './i18n.js';
 import { fold } from './search.js';
 import { PANEL_OPEN } from './sidebar.js';
+import { readJson, writeJson } from './storage.js';
 
 /** The browser's key for the ids of the projects opened last, newest first. */
 export const RECENT_KEY = 'al-recent-projects';
@@ -19,12 +20,8 @@ export const MATCH_LIMIT = 8;
  * @returns {string[]} Newest first; empty when nothing is stored or the storage is blocked.
  */
 export function recentIds() {
-  try {
-    const ids = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-    return Array.isArray(ids) ? ids.map(String).slice(0, RECENT_LIMIT) : [];
-  } catch (err) {
-    return [];
-  }
+  const ids = readJson(RECENT_KEY, []);
+  return Array.isArray(ids) ? ids.map(String).slice(0, RECENT_LIMIT) : [];
 }
 
 /**
@@ -34,7 +31,7 @@ export function recentIds() {
  */
 export function rememberProject(id) {
   const ids = [String(id), ...recentIds().filter((x) => x !== String(id))].slice(0, RECENT_LIMIT);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(ids)); } catch (err) { /* not remembered */ }
+  writeJson(RECENT_KEY, ids);
 }
 
 /**

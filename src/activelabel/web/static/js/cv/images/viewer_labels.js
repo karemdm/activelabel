@@ -7,6 +7,7 @@ import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
 import { classColour } from '../common/class_colors.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'al-lightbox-annotations';
@@ -185,12 +186,12 @@ export function attributeList(shapes) {
 
 /** Whether the person wants the annotations shown (remembered; on by default). */
 export function showAnnotations() {
-  try { return localStorage.getItem(PREF_KEY) !== 'off'; } catch (err) { return true; }
+  return readItem(PREF_KEY) !== 'off';
 }
 
 /** Remembers whether the annotations are shown. */
 export function rememberShow(on) {
-  try { localStorage.setItem(PREF_KEY, on ? 'on' : 'off'); } catch (err) { /* not remembered */ }
+  writeItem(PREF_KEY, on ? 'on' : 'off');
 }
 
 /** Puts the layer exactly over the drawn image: `object-fit: contain` leaves bars when the box and the image have

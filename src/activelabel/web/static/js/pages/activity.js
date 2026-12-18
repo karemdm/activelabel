@@ -5,6 +5,7 @@
  * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
  * link keep them; the old #running and #history addresses open the chips that took their place. */
 import { api } from '../shell/api.js';
+import { cancelJob } from '../shell/job_cancel.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { emptyState, errorState } from '../shell/widgets.js';
@@ -12,7 +13,7 @@ import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filt
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
 import { jobName } from '../cv/activity/activity_format.js';
-import { cancelJob, menuItems, moveJob } from './activity_running.js';
+import { menuItems, moveJob } from './activity_running.js';
 import { followQueue, refreshQueue } from './queue.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
@@ -165,7 +166,7 @@ export function initActivity() {
   fillProjects(s);
   drawChips(s);
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
-  act.cancel = async (row) => { await cancelJob(row); refreshQueue(); };
+  act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
   api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {});
   loadEvents(s, false);
   followQueue(s.body, (rows, failed) => readLive(s, rows, failed));

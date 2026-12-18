@@ -124,7 +124,7 @@ def test_step_markers_carry_the_state_in_the_shape():
 
 def test_activities_is_a_pill_where_failures_stay_and_successes_fade():
     """#262: the pill is the default; it never covers the last row; screen readers hear the changes."""
-    assert "return { min: true, closed:" in JS
+    assert "fm.jobsPrefs = { min: true, closed:" in JS
     assert re.search(r"\.jobs-pill\.is-failed \{[^}]*var\(--danger-text\)", CSS)
     assert re.search(r"\.jobs-pill\.fades \{[^}]*animation: jobs-fade", CSS)
     assert "state !== 'failed' || fm.jobsSeen.has(" in JS  # a failure fades only after it was opened

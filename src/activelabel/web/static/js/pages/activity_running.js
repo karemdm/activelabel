@@ -1,10 +1,9 @@
 // @ts-check
 /* What the Activity page (#1387, #1590) does with the jobs that run or wait: it reads them from GET /api/queue, moves
- * a waiting job (POST /api/queue/<id>/move) and cancels any job after a confirmation (POST /api/queue/<id>/cancel),
+ * a waiting job (POST /api/queue/<id>/move) and cancels any job after a confirmation (POST /api/jobs/<id>/cancel),
  * and gives every row its menu (details, and for a live job move and cancel). */
 import { rowsFromQueue } from './queue.js';
 import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
 import { fmtDateTime, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
@@ -72,15 +71,4 @@ export function menuItems(item, act, rows) {
  */
 export async function moveJob(row, position) {
   try { await api('POST', `/queue/${encodeURIComponent(row.id)}/move`, { json: { position } }); } catch (err) { toastError(err); }
-}
-
-/**
- * Cancels a job after the person confirms.
- * @param {{name: string, project_id: number, project_name: string, cancel: string}} row The job.
- * @returns {Promise<void>} Resolves when done (an error is shown as a toast).
- */
-export async function cancelJob(row) {
-  const ok = await confirmDialog({ title: t('queue.cancel_title'), text: t('queue.cancel_text', { what: row.name, project: row.project_name || `#${row.project_id}` }), confirmLabel: t('queue.cancel_confirm'), cancelLabel: t('queue.keep') });
-  if (!ok) return;
-  try { await api('POST', row.cancel); } catch (err) { toastError(err); }
 }

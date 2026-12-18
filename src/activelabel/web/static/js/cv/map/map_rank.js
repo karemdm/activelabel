@@ -6,6 +6,7 @@
 import { api } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 import { taskParam } from './map_task.js';
 
 /** The ways to order the clusters; `size` is the one nobody chose for. */
@@ -28,12 +29,8 @@ const ORDER_KEY = 'al-map-order:';
  * @returns {string} The order (`size` when nothing usable is kept).
  */
 export function readOrder(projectId, storage = undefined) {
-  try {
-    const saved = (storage || localStorage).getItem(ORDER_KEY + projectId) || '';
-    return ORDERS.includes(saved) ? saved : 'size';
-  } catch (err) {
-    return 'size';
-  }
+  const saved = readItem(ORDER_KEY + projectId, '', storage);
+  return ORDERS.includes(saved) ? saved : 'size';
 }
 
 /**
@@ -43,7 +40,7 @@ export function readOrder(projectId, storage = undefined) {
  * @param {Storage} [storage] Where it is kept (default: localStorage).
  */
 export function rememberOrder(projectId, order, storage = undefined) {
-  try { (storage || localStorage).setItem(ORDER_KEY + projectId, order); } catch (err) { /* not remembered */ }
+  writeItem(ORDER_KEY + projectId, order, storage);
 }
 
 /**

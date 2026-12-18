@@ -1,6 +1,8 @@
 // @ts-check
 /* Annotating in an external tool from the Annotations step: the choice of the images to send. */
 
+import { readItem, writeItem } from '../shell/storage.js';
+
 /** @typedef {import('./external.js').ExternalState} ExternalState */
 
 
@@ -68,14 +70,13 @@ export function scopeAvailable(block, scope) {
  * Remembers the scope chosen, for the next visit.
  * @param {ExternalState} block The step's state.
  */
-export function rememberScope(block, scope) { try { localStorage.setItem(block.scopeKey, scope); } catch (err) { /* not remembered */ } }
+export function rememberScope(block, scope) { writeItem(block.scopeKey, scope); }
 
 /**
  * The scope to start with: the one chosen last when it still has images, else all the images.
  * @param {ExternalState} block The step's state.
  */
 export function defaultScope(block) {
-  let last = null;
-  try { last = localStorage.getItem(block.scopeKey); } catch (err) { /* not remembered */ }
+  const last = readItem(block.scopeKey);
   return last && last !== 'issue' && scopeAvailable(block, last) ? last : 'all';
 }

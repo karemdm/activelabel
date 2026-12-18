@@ -6,6 +6,7 @@ import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { add, el, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { blockedState } from '../../shell/widgets.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
@@ -226,8 +227,7 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
   /** @type {StepTabs} */
   const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, parts: new Map(), view: null };
   const [hashStep, hashTab] = hashParts(); // a link or a reload of "#images/tasks" opens that tab (#1054)
-  let saved = null;
-  try { saved = localStorage.getItem(bar.store); } catch (err) { /* not remembered */ }
+  const saved = readItem(bar.store);
   const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
   const boxes = new Map((groups || []).map(([gid, glabel]) => {
     const labelId = `tabs-${bar.key}-g-${gid}`;
@@ -286,7 +286,7 @@ function select(bar, id, focus = false, address = false) {
     part.button.tabIndex = on ? 0 : -1;
     part.pane.hidden = !on;
   }
-  try { localStorage.setItem(bar.store, id); } catch (err) { /* not remembered */ }
+  writeItem(bar.store, id);
   if (focus) bar.parts.get(id).button.focus();
   const tab = bar.tabs.find((x) => x.id === id);
   if (tab && tab.onShow) tab.onShow();
