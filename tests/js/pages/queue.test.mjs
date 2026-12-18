@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/pages/queue.js');
-const { HEAVY_KINDS, QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, rowsFromQueue } = queue;
+const { QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, rowsFromQueue } = queue;
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
@@ -30,15 +30,16 @@ async function withApi(answers, fn) {
   }
 }
 
-test('the queue shows the heavy kinds of work only', () => {
-  assert.deepEqual(HEAVY_KINDS, ['training', 'preannotate', 'analyze', 'export', 'box_masks']);
+test('the queue shows every kind of job that runs or waits (#1624)', () => {
+  const kinds = ['similarity', 'clustering', 'uniqueness', 'mistakenness', 'evaluation', 'gradcam', 'batch_prediction', 'dataset_export', 'project_export', 'own_check', 'import_folder'];
+  const rows = rowsFromQueue({ items: kinds.map((kind, n) => ({ id: `k${n}`, project_id: 1, kind, status: 'running' })).concat([{ id: 'done', kind: 'export', status: 'done' }]) });
+  assert.deepEqual(rows.map((r) => r.kind).sort(), [...kinds].sort());
 });
 
 test('from the global queue: its positions, and Cancel through the one cancel route of every job', () => {
   const rows = rowsFromQueue({ items: [
     { id: 'q2', project_id: 1, project_name: 'A', kind: 'training', status: 'queued', position: 1 },
     { id: 'q1', project_id: 1, project_name: 'A', kind: 'export', status: 'running', done: 1, total: 2 },
-    { id: 'q0', project_id: 1, kind: 'import_folder', status: 'running' },
   ] });
   assert.deepEqual(rows.map((r) => [r.id, r.position, r.cancel]), [['q1', null, '/jobs/q1/cancel'], ['q2', 1, '/jobs/q2/cancel']]);
 });

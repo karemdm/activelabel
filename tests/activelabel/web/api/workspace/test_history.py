@@ -101,3 +101,29 @@ def test_events_carry_their_start_and_duration(tmp_path):
     items = {e["id"]: e for e in client.get("/api/activity/history").json()["items"]}
     assert items["j1"]["started"] == "2020-01-01T00:00:00+00:00" and items["j1"]["duration"] == 65
     assert items["j2"]["started"] == "" and items["j2"]["duration"] is None
+
+
+def test_every_queue_kind_is_in_the_history_with_its_type(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "A", "task": "classification"})
+    expected = {
+        "similarity": "map",
+        "clustering": "map",
+        "uniqueness": "map",
+        "mistakenness": "map",
+        "analyze": "map",
+        "evaluation": "model",
+        "gradcam": "model",
+        "own_check": "model",
+        "batch_prediction": "model",
+        "export": "export",
+        "dataset_export": "export",
+        "project_export": "export",
+        "preannotate": "preannotate",
+        "box_masks": "preannotate",
+    }
+    for n, kind in enumerate(expected):
+        _job(state, f"k{n}", 1, kind, "done", _ago(0))
+    items = client.get("/api/activity/history").json()["items"]
+    assert {e["kind"]: e["type"] for e in items} == expected
+    assert [e["id"] for e in client.get("/api/activity/history?type=model").json()["items"]].__len__() == 4
