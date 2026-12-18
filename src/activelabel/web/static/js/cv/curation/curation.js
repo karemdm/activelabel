@@ -2,12 +2,12 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { LOW_UNIQUENESS, chipIsOff, issueTiles, keepReason, markedIds, nextChip } from './curation_tiles.js';
+import { LOW_UNIQUENESS, chipIsOff, issueTiles, markedIds, nextChip } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
-import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
+import { fiftyoneButton } from '../../shell/features.js';
 import { ISSUES, issueName } from '../common/names.js';
 import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
@@ -16,283 +16,355 @@ import { clearOnEscape } from './clear_key.js';
 import { emptyHint } from './empty_hint.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
+import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
+import { analyzed, flaggedIds } from './curation_summary.js';
+import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
-import { LOCALE, num, t, tn, tr } from '../../shell/i18n.js';
-import { dropTab, reserveTab } from '../../shell/newtab.js';
+import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 
 const ANY = '*'; // the quick filter "only with issues": the server filter issue=any
-const GROUPS_PAGE = 8;
 
 /** How long the page may keep growing above the tabs after the step opens, before they are brought into view again. */
 const SETTLE_MS = 600;
 
 /**
+ * What the project page gives the step.
+ * @typedef {object} CurationPage
+ * @property {Record<string, any>} ctx The context the steps share.
+ * @property {number} projectId The project.
+ * @property {(job: {id?: string}) => Promise<void>|void} jobStarted Tells the page a job started.
+ * @property {(kind: string) => boolean} kindActive Whether a job of this kind is running.
+ * @property {() => Promise<void>} refreshProject Reads the project again.
+ * @property {() => void} renderStepper Draws the step bar again.
+ * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => {node: HTMLElement, select: (id: string) => void, setCount: (id: string, count: number|null) => void}} tabsView Makes a step's tabs.
+ */
+
+/**
+ * What the step keeps: the page's fields, its nodes, the summary it read and what is chosen.
+ * @typedef {object} CurationState
+ * @property {CurationPage} page What the project page gives the step.
+ * @property {Record<string, any>} ctx The context the steps share.
+ * @property {CurationPage['jobStarted']} jobStarted Tells the page a job started.
+ * @property {CurationPage['kindActive']} kindActive Whether a job of a kind is running.
+ * @property {number} projectId The project.
+ * @property {CurationPage['refreshProject']} refreshProject Reads the project again.
+ * @property {CurationPage['renderStepper']} renderStepper Draws the step bar again.
+ * @property {CurationPage['tabsView']} tabsView Makes the tabs of the step.
+ * @property {HTMLElement} node The step's section.
+ * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls.
+ * @property {Record<string, any>|null} summary The answer of the Curation endpoint.
+ * @property {Record<string, any>|null} dists The distributions of the annotations.
+ * @property {string} issue The problem chosen as filter (a key, ANY, or empty).
+ * @property {boolean} exactOn Whether the "Exact duplicates" tile is the one pressed.
+ * @property {boolean} lowOn Whether the low-uniqueness tile is pressed.
+ * @property {string} view The tab of the grid: active or excluded.
+ * @property {boolean} firstLoad Whether the step was not read yet.
+ * @property {HTMLElement} noticeBox The line about the analysis.
+ * @property {HTMLElement} chipsBox The chips of the problems.
+ * @property {HTMLElement} tilesBox The tiles of the problems.
+ * @property {HTMLElement} exactNote The note about where the exact copies are.
+ * @property {HTMLElement} groupsBox The groups of duplicates.
+ * @property {number} groupsShown How many groups are shown.
+ * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
+ * @property {HTMLElement} limitsBox Where the limits form is drawn.
+ * @property {HTMLDetailsElement} limitsPanel The folded Limits panel.
+ * @property {ReturnType<typeof mapCanvas>} sideCanvas The canvas of the map preview.
+ * @property {HTMLElement} sideMap The preview of the map.
+ * @property {string} limitsSig What the limits form was drawn from.
+ * @property {number|null} suggestedCount How many images the analysis suggests excluding.
+ * @property {HTMLElement} distBox Where the distribution is drawn.
+ * @property {HTMLElement} actionsBar The actions of the step.
+ * @property {HTMLElement} nextBox The way on to the next step.
+ * @property {boolean} lastSelected Whether the toolbar had a selection when the actions were drawn.
+ * @property {HTMLElement} toolbar The toolbar over the grid.
+ * @property {HTMLElement} tabs The Active and Excluded tabs.
+ * @property {number} filterTotal The images of the filter now shown.
+ * @property {boolean} mapHooked Whether the map preview follows the map.
+ * @property {() => Promise<void>} after Reads the project and the step again after a change.
+ * @property {() => void} draw Draws the step again.
+ * @property {ReturnType<typeof selectionLine>} selLine The selection line.
+ * @property {ReturnType<typeof emptyHint>} hint What to do while nothing is selected.
+ * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
+ * @property {ReturnType<typeof imageGrid>} grid The grid of images.
+ * @property {boolean} analyzing Whether an analysis is running.
+ * @property {HTMLButtonElement} openFoBtn The button that opens FiftyOne.
+ * @property {HTMLButtonElement} pullFoBtn The button that pulls the exclusions of FiftyOne.
+ * @property {ReturnType<CurationPage['tabsView']>} sections The tabs.
+ */
+
+/**
  * The Curation step: the tiles of the problems, the grid with its filters, the groups of duplicates, the preview of
  * the map, the limits of the checks, the label check and the distribution.
- * @param {object} page What the project page gives each step (`ctx`, `projectId`, `renderStepper`, `tabsView`, ...).
+ * @param {CurationPage} page What the project page gives the step.
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
  *   (`mount` when the step opens, `refresh`, `showExcluded`, `checkScope`...).
  */
 export function curationPanel(page) {
-  const fm = { page };
-
-  stage1(fm);
-  stage2(fm);
-  return fm.panel;
+  const limitsBox = el('div', { class: 'cur-limits-box' });
+  const state = /** @type {CurationState} */ (/** @type {Partial<CurationState>} */ ({
+    page, ctx: page.ctx, jobStarted: page.jobStarted, kindActive: page.kindActive, projectId: page.projectId,
+    refreshProject: page.refreshProject, renderStepper: page.renderStepper, tabsView: page.tabsView,
+    node: el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' }),
+    summary: null,
+    dists: null,
+    issue: '',
+    exactOn: false, // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
+    lowOn: false, // the low-uniqueness tile is pressed: the grid keeps the images below LOW_UNIQUENESS (#865)
+    view: 'active',
+    firstLoad: true,
+    noticeBox: el('div', { class: 'cur-notice' }),
+    chipsBox: el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') }),
+    tilesBox: el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true }),
+    /* where the exact copies are: the grid has no filter of its own for them */
+    exactNote: el('p', { class: 'hint', role: 'status', hidden: true }, t('cur.exact_where')),
+    groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
+    groupsShown: GROUPS_PAGE,
+    /* the file names of the images in the groups shown (#1165), read from the images list by id */
+    groupNames: new Map(),
+    limitsBox,
+    /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
+    limitsPanel: el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true }, el('summary', null, t('cur.limits')), limitsBox),
+    sideCanvas: mapCanvas(),
+    sideMap: el('div', { class: 'cur-side-body' }),
+    limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
+    suggestedCount: null,
+    distBox: el('div', { class: 'dist-box' }),
+    actionsBar: el('div', { class: 'cur-actions' }),
+    nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
+    lastSelected: false, // whether the toolbar had a selection when the actions were drawn
+    toolbar: el('div', { class: 'toolbar' }),
+    tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
+    filterTotal: 0, // the images of the filter now shown
+    mapHooked: false,
+    after: () => after(state),
+    draw: () => draw(state),
+  }));
+  state.panel = { node: state.node, mounted: false };
+  buildParts(state);
+  buildPanel(state);
+  return state.panel;
 }
 
-function stage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.jobStarted = fm.page.jobStarted;
-  fm.kindActive = fm.page.kindActive;
-  fm.projectId = fm.page.projectId;
-  fm.refreshProject = fm.page.refreshProject;
-  fm.renderStepper = fm.page.renderStepper;
-  fm.tabsView = fm.page.tabsView;
-  fm.node = el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' });
-  fm.panel = { node: fm.node, mounted: false };
-  fm.summary = null;
-  fm.dists = null;
-  fm.issue = '';
-  fm.exactOn = false; // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
-  fm.lowOn = false; // the low-uniqueness tile is pressed: the grid keeps the images below LOW_UNIQUENESS (#865)
-  fm.view = 'active';
-  fm.firstLoad = true;
-  fm.noticeBox = el('div', { class: 'cur-notice' });
-  fm.chipsBox = el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') });
-  fm.tilesBox = el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true });
-  /* where the exact copies are: the grid has no filter of its own for them */
-  fm.exactNote = el('p', { class: 'hint', role: 'status', hidden: true }, t('cur.exact_where'));
-  fm.groupsBox = el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true });
-  fm.groupsShown = GROUPS_PAGE;
-  /* the file names of the images in the groups shown (#1165), read from the images list by id */
-  fm.groupNames = new Map();
-  fm.limitsBox = el('div', { class: 'cur-limits-box' });
-  /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
-  fm.limitsPanel = el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true },
-    el('summary', null, t('cur.limits')), fm.limitsBox);
-  fm.sideCanvas = mapCanvas();
-  fm.sideMap = el('div', { class: 'cur-side-body' });
-  fm.limitsSig = ''; // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
-  fm.suggestedCount = null;
-  fm.distBox = el('div', { class: 'dist-box' });
-  fm.actionsBar = el('div', { class: 'cur-actions' });
-  fm.nextBox = el('div', { class: 'cur-next' }); // the way on to step 4 once the images are measured (#336)
-  fm.lastSelected = false; // whether the toolbar had a selection when the actions were drawn
-  fm.toolbar = el('div', { class: 'toolbar' });
-  fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
-  fm.selLine = selectionLine({ scope: () => scopeLabel('', ALL, null) }); // above the grid (#1293)
-  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact) });   // what to do while nothing is selected (#1334)
-  fm.filterTotal = 0; // the images of the filter now shown
-  fm.labelCheck = labelCheckBlock({
-    projectId: fm.projectId, onChange: () => load(fm), classification: () => !fm.ctx.project || fm.ctx.project.task === 'classification',
-    mapReady: () => { const map = exploreOf(fm); return map && map.mapRead() ? map.mapReady() : null; },
-    compute: (button) => { const map = exploreOf(fm); if (map) map.compute(button); },
+/**
+ * Makes the selection line, the hint and the label check, which need the step's functions.
+ * @param {CurationState} state The step.
+ */
+function buildParts(state) {
+  state.selLine = selectionLine({ scope: () => scopeLabel('', ALL, null) }); // above the grid (#1293)
+  state.hint = emptyHint({ onPick: (issue, exact) => choose(state, issue, exact) });   // what to do while nothing is selected (#1334)
+  state.labelCheck = labelCheckBlock({
+    projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || state.ctx.project.task === 'classification',
+    mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
+    compute: (button) => { const map = exploreOf(state); if (map) map.compute(button); },
   });
 }
 
-function stage2(fm) {
-  fm.grid = imageGrid({
-    projectId: fm.projectId,
+/** @param {CurationState} state The step. */
+function buildPanel(state) {
+  state.grid = imageGrid({
+    projectId: state.projectId,
     selectable: true,
-    query: () => ({ uniqueBelow: fm.lowOn && fm.view === 'active' ? LOW_UNIQUENESS : null, status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
-    onSelect: (sel) => { fm.selLine.selected(sel.size); fm.hint.draw(fm.summary, sel.size); drawToolbar(fm); },
-    onLoad: (total) => { fm.filterTotal = total; drawToolbar(fm); },
-    onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: similarIn(fm), changed: () => after(fm) }),
-    targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
-    onValue: () => fm.refreshProject(),
+    query: () => ({ uniqueBelow: state.lowOn && state.view === 'active' ? LOW_UNIQUENESS : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    onSelect: (sel) => { state.selLine.selected(sel.size); state.hint.draw(state.summary, sel.size); drawToolbar(state); },
+    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); },
+    onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
+    targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
+    onValue: () => state.refreshProject(),
   });
-  fm.ctx.curationSelected = () => [...fm.grid.selected];
-  clearOnEscape({ node: fm.node, grid: fm.grid, map: { drawing: () => false, cancelDraw: () => {} } });   // Esc clears the selection (#1334)
-  fm.analyzing = false;
-  fm.ctx.watchers.push(() => {
-    if (fm.panel.mounted && fm.analyzing !== fm.kindActive('analyze')) { fm.analyzing = !fm.analyzing; drawNotice(fm); }
+  state.ctx.curationSelected = () => [...state.grid.selected];
+  clearOnEscape({ node: state.node, grid: state.grid, map: { drawing: () => false, cancelDraw: () => {} } });   // Esc clears the selection (#1334)
+  state.analyzing = false;
+  state.ctx.watchers.push(() => {
+    if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
   });
-  fm.chipsBox.addEventListener('keydown', (e) => {
-    const keys = [...fm.chipsBox.querySelectorAll('button:not(:disabled)')].map((b) => b.dataset.issue);
-    const at = document.activeElement && fm.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : fm.issue;
+  state.chipsBox.addEventListener('keydown', (e) => {
+    const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled)'))].map((b) => b.dataset.issue);
+    const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : state.issue;
     const to = nextChip(keys, at, e.key);
     if (to == null) return;
     e.preventDefault();
-    choose(fm, to);
+    choose(state, to);
   });
-  fm.openFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openFiftyOne(fm), () => fm.kindActive('fiftyone')) }, t('cur.open_fo')));
-  fm.ctx.watchers.push(() => { fm.openFoBtn.disabled = fm.kindActive('fiftyone'); });
-  fm.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(fm)) }, t('cur.pull_fo')));
+  state.openFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openFiftyOne(state), () => state.kindActive('fiftyone')) }, t('cur.open_fo')));
+  state.ctx.watchers.push(() => { state.openFoBtn.disabled = state.kindActive('fiftyone'); });
+  state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
-  fm.sections = fm.tabsView('curation', t('cur.sections'), [
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [fm.noticeBox, el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, fm.tabs, fm.chipsBox, fm.groupsBox, fm.toolbar, fm.hint.node, fm.selLine.node, fm.grid.node),
+  state.sections = state.tabsView('curation', t('cur.sections'), [
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, el('div', { class: 'cur-split' },
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.hint.node, state.selLine.node, state.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
-            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(fm) }, t('cur.side_map_open'))),
-          fm.sideMap),
-        fm.limitsPanel))] },
-    { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [fm.labelCheck.node] },
-    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [fm.distBox] },
+            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(state) }, t('cur.side_map_open'))),
+          state.sideMap),
+        state.limitsPanel))] },
+    { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [state.labelCheck.node] },
+    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [state.distBox] },
   ], 'problems');
-  add(fm.node,
+  add(state.node,
     el('h2', { id: 'h-curation' }, t('step.curation')),
-    fm.actionsBar,
-    fm.nextBox,
-    fm.tilesBox,
-    fm.exactNote,
-    fm.sections.node);
+    state.actionsBar,
+    state.nextBox,
+    state.tilesBox,
+    state.exactNote,
+    state.sections.node);
   /** The Images step sends the person here when every image is excluded. */
-  fm.panel.showExcluded = () => showExcluded(fm);
+  state.panel.showExcluded = () => showExcluded(state);
   /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
-  fm.panel.checkScope = (scope, name, task) => fm.labelCheck.checkScope(scope, name, task);
-  fm.panel.mount = () => Promise.allSettled([load(fm), fm.labelCheck.load(), loadMap(fm)]); // a skeleton shows meanwhile (#1103)
-  fm.panel.refresh = () => { load(fm); fm.labelCheck.load(); loadMap(fm); };
+  state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
+  state.panel.mount = () => Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state)]); // a skeleton shows meanwhile (#1103)
+  state.panel.refresh = () => { load(state); state.labelCheck.load(); loadMap(state); };
 }
 
-/** The Explore step, owner of the map (#1397); null on a page without it. */
-function exploreOf(fm) { return (fm.ctx.panels && fm.ctx.panels.explore) || null; }
-/** "Show similar" of the lightbox: the neighbours of an image are shown in Explore, once a map exists. */
-function similarIn(fm) {
-  const map = exploreOf(fm);
+/** The Explore step, owner of the map (#1397); null on a page without it. @param {CurationState} state The step. */
+function exploreOf(state) { return (state.ctx.panels && state.ctx.panels.explore) || null; }
+/** "Show similar" of the lightbox: the neighbours of an image are shown in Explore, once a map exists. @param {CurationState} state The step. */
+function similarIn(state) {
+  const map = exploreOf(state);
   return map && map.mapReady() ? (img) => map.showSimilar(img) : null;
 }
-/** "Open in Explore": the map tab of step 2. */
-function openMap(fm) {
-  const tabs = fm.ctx.subtabs && fm.ctx.subtabs.explore;
+/** "Open in Explore": the map tab of step 2. @param {CurationState} state The step. */
+function openMap(state) {
+  const tabs = state.ctx.subtabs && state.ctx.subtabs.explore;
   if (tabs) tabs.select('map');
-  fm.page.showTab('explore');
+  state.page.showTab('explore');
 }
-function analyzeBtn(fm, recompute) {
-  return el('button', { type: 'button', class: `btn${recompute ? '' : ' primary'}`, disabled: fm.kindActive('analyze'), onclick: once(() => analyze(fm, recompute), () => fm.kindActive('analyze')) },
+/** @param {CurationState} state The step. */
+function analyzeBtn(state, recompute) {
+  return el('button', { type: 'button', class: `btn${recompute ? '' : ' primary'}`, disabled: state.kindActive('analyze'), onclick: once(() => analyze(state, recompute), () => state.kindActive('analyze')) },
     recompute ? t('cur.reanalyze') : t('cur.analyze'));
 }
-async function analyze(fm, recompute) {
+/** @param {CurationState} state The step. */
+async function analyze(state, recompute) {
   try {
-    const job = await api('POST', `/projects/${fm.projectId}/curation/analyze`, { json: { recompute: !!recompute } });
+    const job = await api('POST', `/projects/${state.projectId}/curation/analyze`, { json: { recompute: !!recompute } });
     toast(t('cur.started'), 'info', 3000);
-    await fm.jobStarted(job);
+    await state.jobStarted(job);
   } catch (err) {
     toastError(err);
   }
 }
-async function resetAnalysis(fm) {
+/** @param {CurationState} state The step. */
+async function resetAnalysis(state) {
   const ok = await confirmDialog({ title: t('cur.reset_title'), text: t('cur.reset_text'), confirmLabel: t('cur.reset') });
   if (!ok) return;
   try {
-    await api('DELETE', `/projects/${fm.projectId}/curation`);
+    await api('DELETE', `/projects/${state.projectId}/curation`);
     toast(t('cur.reset_done'), 'success', 4000);
-    await fm.refreshProject();
-    load(fm);
+    await state.refreshProject();
+    load(state);
   } catch (err) { toastError(err); }
 }
 /* the distribution of the annotations (#623): it does not depend on the analysis, a failure only hides it */
-async function loadDistributions(fm) {
+/** @param {CurationState} state The step. */
+async function loadDistributions(state) {
   try {
-    fm.dists = await api('GET', `/projects/${fm.projectId}/curation/distributions`);
+    state.dists = await api('GET', `/projects/${state.projectId}/curation/distributions`);
   } catch {
-    fm.dists = null;
+    state.dists = null;
   }
-  fill(fm.distBox, distributionPanel(fm.dists, () => fm.page.showTab('annotations', true)));
+  fill(state.distBox, distributionPanel(state.dists, () => state.page.showTab('annotations', true)));
 }
-async function load(fm) {
-  loadDistributions(fm);
+/** @param {CurationState} state The step. */
+async function load(state) {
+  loadDistributions(state);
   try {
-    fm.summary = await api('GET', `/projects/${fm.projectId}/curation`);
+    state.summary = await api('GET', `/projects/${state.projectId}/curation`);
   } catch (err) {
-    fm.summary = null;
+    state.summary = null;
     if (err.status !== 404) toastError(err);
   }
-  if (fm.summary && fm.ctx.project) {
+  if (state.summary && state.ctx.project) {
     const ids = new Set();
-    Object.values(fm.summary.issue_ids || {}).forEach((l) => l.forEach((x) => ids.add(x)));
-              fm.ctx.project.counts = { ...(fm.ctx.project.counts || {}), analyzed: (fm.summary.totals || {}).measured || 0, with_issues: ids.size };
-    fm.renderStepper();
+    Object.values(state.summary.issue_ids || {}).forEach((l) => l.forEach((x) => ids.add(x)));
+              state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: ids.size };
+    state.renderStepper();
   }
-  fm.suggestedCount = null;
-  if (analyzed(fm)) {
-    try { fm.suggestedCount = suggestedIds(await api('GET', `/projects/${fm.projectId}/curation/suggested`)).length; } catch { fm.suggestedCount = null; }
+  state.suggestedCount = null;
+  if (analyzed(state)) {
+    try { state.suggestedCount = suggestedIds(await api('GET', `/projects/${state.projectId}/curation/suggested`)).length; } catch { state.suggestedCount = null; }
   }
-  if (fm.firstLoad && analyzed(fm)) { fm.firstLoad = false; if (flaggedIds(fm)) fm.issue = ANY; }  // problems first
-  else if (fm.issue === ANY && !flaggedIds(fm)) fm.issue = '';
-  draw(fm);
-  fm.grid.reload();
+  if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedIds(state)) state.issue = ANY; }  // problems first
+  else if (state.issue === ANY && !flaggedIds(state)) state.issue = '';
+  draw(state);
+  state.grid.reload();
 }
 /* asks Explore for the map (read once there): the preview and the label check follow each of its changes */
-async function loadMap(fm) {
-  const map = exploreOf(fm);
+/** @param {CurationState} state The step. */
+async function loadMap(state) {
+  const map = exploreOf(state);
   if (!map) return;
-  if (!fm.mapHooked) { fm.mapHooked = true; map.onMap(() => { drawSide(fm); fm.labelCheck.refresh(); }); }
-  try { await map.loadMap(); } finally { drawSide(fm); fm.labelCheck.refresh(); }
+  if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawSide(state); state.labelCheck.refresh(); }); }
+  try { await map.loadMap(); } finally { drawSide(state); state.labelCheck.refresh(); }
 }
-function analyzed(fm) {
-  return fm.summary && ((fm.summary.totals || {}).measured || 0) > 0;
+/** @param {CurationState} state The step. */
+function draw(state) {
+  state.hint.draw(state.summary, state.grid.selected.size);
+  drawNotice(state);
+  drawActions(state);
+  drawChips(state);
+  drawTiles(state);
+  drawGroups(state);
+  drawLimits(state);
+  drawTabs(state);
+  drawToolbar(state);
+  state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
+  state.chipsBox.hidden = !analyzed(state) || state.view !== 'active';
+  drawSide(state);
 }
-/* ids of every image with an issue (the union of the per-issue lists), or null when there is none */
-function flaggedIds(fm) {
-  const ids = new Set();
-  Object.values((fm.summary && fm.summary.issue_ids) || {}).forEach((l) => l.forEach((x) => ids.add(x)));
-  return ids.size ? [...ids] : null;
-}
-function draw(fm) {
-  fm.hint.draw(fm.summary, fm.grid.selected.size);
-  drawNotice(fm);
-  drawActions(fm);
-  drawChips(fm);
-  drawTiles(fm);
-  drawGroups(fm);
-  drawLimits(fm);
-  drawTabs(fm);
-  drawToolbar(fm);
-  fm.limitsPanel.hidden = !(analyzed(fm) && fm.summary.thresholds);
-  fm.chipsBox.hidden = !analyzed(fm) || fm.view !== 'active';
-  drawSide(fm);
-}
-function drawNotice(fm) {
-  if (analyzed(fm)) {
-    const totals = fm.summary.totals || {};
-    fill(fm.noticeBox, el('p', { class: 'muted' }, tn('cur.measured', totals.active || 0, { measured: num(totals.measured || 0) })));
+/** @param {CurationState} state The step. */
+function drawNotice(state) {
+  if (analyzed(state)) {
+    const totals = state.summary.totals || {};
+    fill(state.noticeBox, el('p', { class: 'muted' }, tn('cur.measured', totals.active || 0, { measured: num(totals.measured || 0) })));
   } else {
     /* one line, only in the Problems tab (#1399) */
-    fill(fm.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(fm, false)));
+    fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(state, false)));
   }
 }
 /* the actions of the step, at the top (#336): "Exclude suggested" is the one primary while nothing is selected
    (a selection has its own primary in the toolbar), the safe ones are outlined and "reset" (asks first) ends the row */
-function drawActions(fm) {
-  const lead = analyzed(fm) && fm.view === 'active' && !fm.grid.selected.size && fm.suggestedCount > 0
-    ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(fm)) }, t('cur.exclude_suggested', { n: num(fm.suggestedCount) }))
+/** @param {CurationState} state The step. */
+function drawActions(state) {
+  const lead = analyzed(state) && state.view === 'active' && !state.grid.selected.size && state.suggestedCount > 0
+    ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(state)) }, t('cur.exclude_suggested', { n: num(state.suggestedCount) }))
     : null;
   /* before the analysis only what works without it is offered (#340) */
-  redraw(fm.actionsBar,
-    lead, analyzed(fm) ? analyzeBtn(fm, true) : null, fm.openFoBtn, analyzed(fm) ? fm.pullFoBtn : null,
-    analyzed(fm) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(fm) }, t('cur.reset')) : null);
-  fill(fm.nextBox, analyzed(fm) ? nextStep(t('step.annotations'), () => fm.page.showTab('annotations', true)) : null);
+  redraw(state.actionsBar,
+    lead, analyzed(state) ? analyzeBtn(state, true) : null, state.openFoBtn, analyzed(state) ? state.pullFoBtn : null,
+    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null);
+  fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
-function drawChips(fm) {
-  const totals = (fm.summary && fm.summary.totals) || {};
-  const counts = (fm.summary && fm.summary.issues) || {};
+/** @param {CurationState} state The step. */
+function drawChips(state) {
+  const totals = (state.summary && state.summary.totals) || {};
+  const counts = (state.summary && state.summary.issues) || {};
   /* one radio group: a single Tab stop (the chosen chip) and the arrow keys move between the chips (#340) */
   const mk = (key, label, n, help) =>
     el('button', {
-      type: 'button', role: 'radio', class: `chip-btn${fm.issue === key ? ' active' : ''}`, 'aria-checked': fm.issue === key ? 'true' : 'false',
-      tabindex: fm.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: chipIsOff(key, n, fm.issue),
-      onclick: () => choose(fm, key),
+      type: 'button', role: 'radio', class: `chip-btn${state.issue === key ? ' active' : ''}`, 'aria-checked': state.issue === key ? 'true' : 'false',
+      tabindex: state.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: chipIsOff(key, n, state.issue),
+      onclick: () => choose(state, key),
     }, el('span', null, label), el('span', { class: 'count' }, num(n)));
-  const flagged = flaggedIds(fm);
-  redraw(fm.chipsBox,
+  const flagged = flaggedIds(state);
+  redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
     flagged ? mk(ANY, t('cur.only_issues'), flagged.length, t('cur.only_issues.help')) : null,
     ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
 }
 /* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip, and
    pressing the chosen one again shows every image */
-function drawTiles(fm) {
-  fm.tilesBox.hidden = !analyzed(fm);
-  if (fm.tilesBox.hidden) return;
-  fm.exactNote.hidden = !(fm.exactOn && fm.issue === 'near_duplicate');
-  redraw(fm.tilesBox, ...issueTiles(fm.summary).map((x) => {
+/** @param {CurationState} state The step. */
+function drawTiles(state) {
+  state.tilesBox.hidden = !analyzed(state);
+  if (state.tilesBox.hidden) return;
+  state.exactNote.hidden = !(state.exactOn && state.issue === 'near_duplicate');
+  redraw(state.tilesBox, ...issueTiles(state.summary).map((x) => {
     const parts = [
       el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
       el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn(x.unit, x.count))),
@@ -301,220 +373,112 @@ function drawTiles(fm) {
     if (!x.issue && !x.uniqueness) {  // a count without a grid filter: shown, not pressed
       return el('div', { class: `cur-tile is-static tone-${x.tone}`, 'data-tile': x.key, title: t(`cur.tile.${x.key}.help`) }, ...parts);
     }
-    const pressed = x.uniqueness ? fm.lowOn : fm.issue === x.issue && (x.key === 'exact_duplicates') === fm.exactOn;
+    const pressed = x.uniqueness ? state.lowOn : state.issue === x.issue && (x.key === 'exact_duplicates') === state.exactOn;
     return el('button', {
       type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(pressed), 'data-tile': x.key,
       title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
       onclick: () => {
-        if (fm.view !== 'active') { fm.view = 'active'; draw(fm); }
+        if (state.view !== 'active') { state.view = 'active'; draw(state); }
         if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
-          fm.issue = ''; fm.lowOn = !pressed; drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm); fm.grid.reload();
+          state.issue = ''; state.lowOn = !pressed; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
         } else {
-          choose(fm, pressed ? '' : x.issue, x.key === 'exact_duplicates' && !pressed);
+          choose(state, pressed ? '' : x.issue, x.key === 'exact_duplicates' && !pressed);
         }
-        fm.sections.select('problems');
-        fm.tilesBox.querySelector(`[data-tile="${x.key}"]`).focus();
+        state.sections.select('problems');
+        /** @type {HTMLElement} */ (state.tilesBox.querySelector(`[data-tile="${x.key}"]`)).focus();
       },
     }, ...parts);
   }));
-  fm.sections.setCount('problems', flaggedIds(fm) ? flaggedIds(fm).length : null);
+  state.sections.setCount('problems', flaggedIds(state) ? flaggedIds(state).length : null);
 }
-/* the duplicate groups to decide (#865): which image of each group stays and why, and "keep this one" for the
-   others; shown while the grid shows the near duplicates */
-function drawGroups(fm) {
-  const groups = (fm.summary && fm.summary.duplicate_groups) || [];
-  fm.groupsBox.hidden = !(analyzed(fm) && fm.view === 'active' && fm.issue === 'near_duplicate' && groups.length);
-  if (fm.groupsBox.hidden) { fm.groupsShown = GROUPS_PAGE; return; }
-  const shown = groups.slice(0, fm.groupsShown);
-  redraw(fm.groupsBox,
-    el('div', { class: 'cur-groups-head' },
-      el('h3', { id: 'h-cur-groups', tabindex: '-1' }, t('cur.groups')),
-      el('span', { class: 'muted' }, tn('cur.groups_count', groups.length))),
-    el('ol', { class: 'cur-group-list' }, ...shown.map((g, k) => el('li', { class: 'cur-group', 'data-group': String(k) },
-      el('div', { class: 'cur-group-images' }, ...g.images.map((id, i) => groupImage(fm, g, id, i))),
-      el('p', { class: 'cur-group-reason' }, icon('check', 14), t('cur.kept_reason', { reason: keepReason(fm.summary, g.reason, LOCALE) }))))),
-    groups.length > shown.length
-      ? el('button', { type: 'button', class: 'btn small', onclick: () => { fm.groupsShown += GROUPS_PAGE; drawGroups(fm); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
-      : null);
-  loadGroupNames(fm, shown);
+/** @param {CurationState} state The step. */
+function choose(state, key, exact = false) {
+  state.issue = key; state.exactOn = exact; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
+  const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
+  if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }
-/* reads the names the groups shown do not have yet, then draws the groups again with them */
-async function loadGroupNames(fm, shown) {
-  const missing = [...new Set(shown.flatMap((g) => g.images))].filter((id) => !fm.groupNames.has(id));
-  if (!missing.length) return;
-  missing.forEach((id) => fm.groupNames.set(id, ''));   // asked once, even if the answer fails
-  try {
-    const found = await api('GET', `/projects/${fm.projectId}/images?status=all&limit=500&ids=${encodeURIComponent(missing.join(','))}`);
-    for (const item of (found && found.items) || []) fm.groupNames.set(item.id, item.name || '');
-    drawGroups(fm);
-  } catch { /* the groups stay without names */ }
-}
-function groupImage(fm, group, id, i) {
-  const kept = id === group.kept;
-  const name = fm.groupNames.get(id) || '';
-  const label = name || t('cur.group_image', { n: i + 1 });
-  return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': id },
-    el('img', { src: `/api/projects/${fm.projectId}/images/${id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
-    name ? el('span', { class: 'cur-group-name', title: name }, name) : null,
-    kept
-      ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
-      : el('button', { type: 'button', class: 'btn small', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(fm, id)) }, t('cur.keep_this')));
-}
-async function keepImage(fm, id) {
-  try {
-    fm.summary = await api('POST', `/projects/${fm.projectId}/curation/keep`, { json: { image: id } });
-    toast(t('cur.kept_done'), 'success', 3000);
-    draw(fm);
-    fm.grid.reload();
-    const head = fm.groupsBox.querySelector('h3');   // the button pressed is gone: the focus stays in the groups
-    if (head) head.focus();
-  } catch (err) { toastError(err); }
-}
-function choose(fm, key, exact = false) {
-  fm.issue = key; fm.exactOn = exact; drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm); fm.grid.reload();
-  const chosen = fm.chipsBox.querySelector(`[data-issue="${key}"]`);
-  if (chosen && fm.chipsBox.contains(document.activeElement)) chosen.focus();
-}
-/** The folded Limits panel (#865, curation_limits.js), drawn again only when its data changed. */
-function drawLimits(fm) {
-  const sig = limitsSig(fm.summary);
-  if (sig === fm.limitsSig) return;
-  fm.limitsSig = sig;
-  fill(fm.limitsBox, limitsForm({
-    summary: fm.summary, projectId: fm.projectId, open: () => { fm.limitsPanel.open = true; },
-    saved: async (summary) => { fm.summary = summary; await load(fm); },
+/** The folded Limits panel (#865, curation_limits.js), drawn again only when its data changed. @param {CurationState} state The step. */
+function drawLimits(state) {
+  const sig = limitsSig(state.summary);
+  if (sig === state.limitsSig) return;
+  state.limitsSig = sig;
+  fill(state.limitsBox, limitsForm({
+    summary: state.summary, projectId: state.projectId, open: () => { state.limitsPanel.open = true; },
+    saved: async (summary) => { state.summary = summary; await load(state); },
   }));
 }
 /** The preview of the map beside the problems (#865): the images of the chosen problem stand out on it
  *  (map_side.js). The map itself is drawn in Explore (#1397). */
-function drawSide(fm) {
-  const map = exploreOf(fm);
+/** @param {CurationState} state The step. */
+function drawSide(state) {
+  const map = exploreOf(state);
   if (!map || !map.mapReady()) {
-    fill(fm.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
+    fill(state.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
     return;
   }
-  const problem = fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
+  const problem = state.view !== 'active' ? null : markedIds(state.summary, state.issue);
   const view = sideView(map.points(), ALL, map.mapInfo(), problem);
-  fm.sideCanvas.show(map.points(), view.marked, view.look);
-  fill(fm.sideMap, fm.sideCanvas, el('p', { class: 'cur-side-legend' },
+  state.sideCanvas.show(map.points(), view.marked, view.look);
+  fill(state.sideMap, state.sideCanvas, el('p', { class: 'cur-side-legend' },
     view.count ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null, view.legend));
 }
-/** Opens the Active or the Excluded tab (the other filters of the step are left). */
-function openView(fm, v) {
-  fm.view = v;
-  draw(fm);
-  fm.grid.reload();
+/** Opens the Active or the Excluded tab (the other filters of the step are left). @param {CurationState} state The step. */
+function openView(state, v) {
+  state.view = v;
+  draw(state);
+  state.grid.reload();
 }
-/** Opens the Excluded tab and brings it into view: the images excluded can be restored there. */
-function showExcluded(fm) {
-  fm.sections.select('problems');
-  openView(fm, 'excluded');
-  const bring = () => fm.tabs.scrollIntoView({ block: 'start' });
+/** Opens the Excluded tab and brings it into view: the images excluded can be restored there. @param {CurationState} state The step. */
+function showExcluded(state) {
+  state.sections.select('problems');
+  openView(state, 'excluded');
+  const bring = () => state.tabs.scrollIntoView({ block: 'start' });
   bring();
-  setTimeout(() => { if (fm.view === 'excluded') bring(); }, SETTLE_MS);   // the blocks above the tabs grow as they load
+  setTimeout(() => { if (state.view === 'excluded') bring(); }, SETTLE_MS);   // the blocks above the tabs grow as they load
 }
-/** The toast after excluding images, with the way to the Excluded tab. */
-function excludedToast(fm, n) {
-  toast(el('span', null, tn('cur.excluded_n', n), ' ',
-    el('button', { type: 'button', class: 'btn small', 'data-act': 'view-excluded', onclick: () => showExcluded(fm) }, t('cur.view_excluded'))), 'success', 8000);
-}
-function drawTabs(fm) {
-  const excluded = ((fm.ctx.project || {}).counts || {}).excluded || 0;
-  redraw(fm.tabs,
+/** @param {CurationState} state The step. */
+function drawTabs(state) {
+  const excluded = ((state.ctx.project || {}).counts || {}).excluded || 0;
+  redraw(state.tabs,
     ...['active', 'excluded'].map((v) =>
       el('button', {
-        type: 'button', class: `tab${fm.view === v ? ' active' : ''}`, 'aria-pressed': fm.view === v ? 'true' : 'false', 'data-view': v, 'data-act': v,
-        onclick: () => openView(fm, v),
+        type: 'button', class: `tab${state.view === v ? ' active' : ''}`, 'aria-pressed': state.view === v ? 'true' : 'false', 'data-view': v, 'data-act': v,
+        onclick: () => openView(state, v),
       }, v === 'active' ? t('cur.tab_active') : `${t('cur.tab_excluded')} (${num(excluded)})`)));
 }
-function drawToolbar(fm) {
-  const n = fm.grid.selected.size;
-  if (fm.lastSelected !== n > 0) { fm.lastSelected = n > 0; drawActions(fm); }   // the primary moves to the selection and back
+/** @param {CurationState} state The step. */
+function drawToolbar(state) {
+  const n = state.grid.selected.size;
+  if (state.lastSelected !== n > 0) { state.lastSelected = n > 0; drawActions(state); }   // the primary moves to the selection and back
   const buttons = [];
   /* the actions on a selection appear once something is selected (no greyed-out buttons) */
-  if (fm.view === 'active') {
+  if (state.view === 'active') {
     buttons.push(
-      el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(fm.grid, fm.selLine) }, t('cur.select_all_n', { n: num(fm.filterTotal) })),
-      el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(fm) || fm.suggestedCount === 0, 'aria-describedby': analyzed(fm) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(fm.projectId, fm.grid, fm.selLine) }, fm.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(fm.suggestedCount) })));
+      el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
+      el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(state) || state.suggestedCount === 0, 'aria-describedby': analyzed(state) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })));
     if (n) {
       buttons.push(
-        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => fm.grid.setSelected([]) }, t('cur.clear')),
-        el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(fm)) }, t('cur.exclude')));
+        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+        el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')));
     }
   } else {
-    buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, onclick: () => selectAll(fm.grid, fm.selLine) }, t('cur.select_all_n', { n: num(fm.filterTotal) })));
+    buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })));
     if (n) {
       buttons.push(
-        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => fm.grid.setSelected([]) }, t('cur.clear')),
-        el('button', { type: 'button', class: 'btn primary', 'data-act': 'restore', onclick: once(() => restore(fm)) }, t('cur.restore')),
-        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: once(() => remove(fm)) }, t('cur.delete')));
+        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+        el('button', { type: 'button', class: 'btn primary', 'data-act': 'restore', onclick: once(() => restore(state)) }, t('cur.restore')),
+        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: once(() => remove(state)) }, t('cur.delete')));
     }
   }
-  const needsAnalysis = fm.view === 'active' && !analyzed(fm);  // "suggested" comes from the analysis
+  const needsAnalysis = state.view === 'active' && !analyzed(state);  // "suggested" comes from the analysis
   const hint = n && !needsAnalysis ? null : el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null },
-    t(needsAnalysis ? 'cur.suggested_needs_analysis' : fm.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
-  redraw(fm.toolbar, ...buttons, hint);
+    t(needsAnalysis ? 'cur.suggested_needs_analysis' : state.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
+  redraw(state.toolbar, ...buttons, hint);
 }
-async function after(fm) {
-  await fm.refreshProject();
-  await load(fm);
-  const map = exploreOf(fm);
+/** @param {CurationState} state The step. */
+async function after(state) {
+  await state.refreshProject();
+  await load(state);
+  const map = exploreOf(state);
   if (map && map.mounted) map.refresh();   // its grid shows the active images
-}
-/** Excludes every image the analysis suggests (#336): the same as "Select suggested" then "Exclude selected". */
-async function excludeSuggested(fm) {
-  try {
-    const ids = suggestedIds(await api('GET', `/projects/${fm.projectId}/curation/suggested`));
-    if (!ids.length) { toast(t('cur.suggested_none'), 'info', 4000); return; }
-    const r = await api('POST', `/projects/${fm.projectId}/images/exclude`, { json: { ids, reason: 'suggested' } });
-    excludedToast(fm, (r && r.changed) ?? ids.length);
-    await after(fm);
-  } catch (err) { toastError(err); }
-}
-async function exclude(fm) {
-  const ids = [...fm.grid.selected];
-  try {
-    const r = await api('POST', `/projects/${fm.projectId}/images/exclude`, { json: { ids, reason: fm.issue || 'manual' } });
-    excludedToast(fm, (r && r.changed) ?? ids.length);
-    await after(fm);
-  } catch (err) { toastError(err); }
-}
-async function restore(fm) {
-  const ids = [...fm.grid.selected];
-  try {
-    const r = await api('POST', `/projects/${fm.projectId}/images/restore`, { json: { ids } });
-    toast(tn('cur.restored_n', (r && r.changed) ?? ids.length), 'success', 5000);
-    await after(fm);
-  } catch (err) { toastError(err); }
-}
-async function remove(fm) {
-  const ids = [...fm.grid.selected];
-  const ok = await confirmDialog({
-    title: t('cur.delete_title'), text: tn('cur.delete_text', ids.length), confirmLabel: t('cur.delete_confirm'),
-  });
-  if (!ok) return;
-  try {
-    const r = await api('POST', `/projects/${fm.projectId}/images/delete`, { json: { ids, confirm: true } });
-    toast(tn('cur.deleted_n', (r && r.deleted) ?? ids.length), 'success', 5000);
-    await after(fm);
-  } catch (err) { toastError(err); }
-}
-async function openFiftyOne(fm) {
-  if (sayFiftyoneMissing()) return;   // #658: the toast says how to add it
-  const view_ = fm.issue ? `curation - ${fm.issue}` : 'curation - quality issues';
-  const tab = reserveTab(t('cur.fo_waiting'));
-  try {
-    const job = await api('POST', `/projects/${fm.projectId}/fiftyone`, { json: { view: view_ } });
-    if (job && job.id) fm.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
-    toast(t('cur.fo_starting'), 'info', 4000);
-    await fm.jobStarted(job);
-  } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
-}
-async function pullExclusions(fm) {
-  try {
-    if (sayFiftyoneMissing()) return;
-    const r = await api('POST', `/projects/${fm.projectId}/fiftyone/pull-exclusions`);
-    toast(tn('cur.pulled_n', (r && r.excluded) || 0), 'success', 5000);
-    await after(fm);
-  } catch (err) { toastError(err); }
 }
