@@ -2177,6 +2177,8 @@
   "images.tab_gallery": "Galeria",
   "images.all_excluded_one": "{n} imagem do projeto está excluída: nenhuma imagem ativa para mostrar aqui.",
   "images.all_excluded_other": "{n} imagens do projeto estão excluídas: nenhuma imagem ativa para mostrar aqui.",
+  "images.some_excluded_one": "{n} imagem está excluída da galeria.",
+  "images.some_excluded_other": "{n} imagens estão excluídas da galeria.",
   "gal.filters": "Filtros",
   "gal.in_use": "Filtros em uso",
   "gal.status": "Status",

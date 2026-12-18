@@ -401,7 +401,7 @@ test('#336: the gallery has its one primary action, "Add images", which opens th
 });
 
 test('#1049: with every image excluded the gallery says so and the button opens the Excluded tab of Curation', async () => {
-  setMessages({ 'images.all_excluded_one': '{n} image is excluded.', 'images.all_excluded_other': '{n} images are excluded.', 'images.view_excluded': 'View excluded', 'images.none_active': 'No active image.', 'grid.no_images': 'No images yet.' }, 'en');
+  setMessages({ 'images.all_excluded_one': '{n} image is excluded.', 'images.all_excluded_other': '{n} images are excluded.', 'images.some_excluded_one': '{n} image is excluded from the gallery.', 'images.some_excluded_other': '{n} images are excluded from the gallery.', 'images.view_excluded': 'View excluded', 'images.none_active': 'No active image.', 'grid.no_images': 'No images yet.' }, 'en');
   const { page } = makePage(true);
   page.ctx.project.counts = { active: 0, excluded: 3 };
   const opened = [];
@@ -429,7 +429,15 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     assert.doesNotMatch(panel.node.textContent, /No images yet\./);
     note.querySelector('#gallery-view-excluded').click();
     assert.deepEqual(opened, [['curation', true], ['excluded']]);
-    page.ctx.project.counts = { active: 2, excluded: 1 };   // some active again: the note goes away
+    page.ctx.project.counts = { active: 2, excluded: 1 };   // some active again: a counter with the same button (#1628)
+    panel.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const counter = panel.node.querySelector('.callout');
+    assert.equal(counter.hidden, false);
+    assert.match(counter.textContent, /1 image is excluded from the gallery\./);
+    counter.querySelector('#gallery-view-excluded').click();
+    assert.deepEqual(opened.slice(2), [['curation', true], ['excluded']]);
+    page.ctx.project.counts = { active: 3, excluded: 0 };   // nothing excluded: no note
     panel.refresh();
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.equal(panel.node.querySelector('.callout').hidden, true);
