@@ -290,7 +290,8 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
   };
 }
 
-/** every image of the project is excluded: the gallery says so and sends the person to the Excluded tab
+/** the gallery shows how many images are excluded (#1628) and sends the person to the Excluded tab of Curation to restore them;
+ *  when every image is excluded the note also says there is nothing active to show
  *  @param {ImagesStep} step */
 function excludedCount(step) {
   return ((step.ctx.project || {}).counts || {}).excluded || 0;
@@ -302,11 +303,12 @@ function allExcluded(step) {
 /** @param {ImagesStep} step */
 function drawExcludedNote(step) {
   step.exploreCard.update((step.ctx.project || {}).counts, step.mapTotal);
-  step.excludedNote.hidden = !allExcluded(step);
+  step.excludedNote.hidden = excludedCount(step) === 0;
   if (step.excludedNote.hidden) return;
+  const all = allExcluded(step);
   fill(step.excludedNote, icon('info'), el('div', null,
-    el('p', null, tn('images.all_excluded', excludedCount(step))),
-    el('button', { type: 'button', class: 'btn primary', id: 'gallery-view-excluded', onclick: () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'))));
+    el('p', null, tn(all ? 'images.all_excluded' : 'images.some_excluded', excludedCount(step))),
+    el('button', { type: 'button', class: all ? 'btn primary' : 'btn', id: 'gallery-view-excluded', onclick: () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'))));
 }
 /** Reads the dataset versions again (one may have been made or deleted in step 4).
  *  @param {ImagesStep} step */
