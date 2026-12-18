@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from activelabel.images.manifest import Manifest
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.tags import forget_images
 from activelabel.labels.model import annotations_lock, load_annotations, save_annotations
 from activelabel.workspace.tasks_store import TaskStore
 
 
 def delete_images(project_dir: Path, manifest: Manifest, ids: list[str]) -> int:
-    """Delete images for good: files, thumbnails, annotations, tags and their place in a task.
+    """Delete images for good: files, thumbnails, annotations, tags, map vectors and their place in a task.
 
     Args:
         project_dir: Folder of the project.
@@ -37,4 +38,5 @@ def delete_images(project_dir: Path, manifest: Manifest, ids: list[str]) -> int:
                 annotations.images.pop(image_id, None)
             save_annotations(project_dir, annotations)
     forget_images(project_dir, ids)
+    SimilarityStore(project_dir).drop_images(ids)
     return deleted

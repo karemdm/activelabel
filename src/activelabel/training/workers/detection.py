@@ -320,7 +320,7 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
         with amp.autocast():
             loss = sum(model(images, targets).values())
         stepper(loss, step, steps)
-        total += float(loss)
+        total += float(loss.detach())
         count += 1
         if on_step:
             on_step(step, steps)
