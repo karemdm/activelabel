@@ -14,7 +14,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { COMPARE_ADDRESS, INTEGRATIONS_URL, cvatLink, cvatSection, cvatState } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_cvat.js');
 
 setMessages({ 'annotate.tool.cvat': 'CVAT', 'ps.nav_cvat': 'CVAT', 'ps.cvat_connect': 'No connection to {tool}.', 'ps.cvat_connect_button': 'Set up in Integrations',
-  'ps.cvat_not_linked': 'Not linked to {tool}.', 'ps.cvat_link': 'Link to {tool}', 'ps.cvat_compare': 'Compare now', 'ps.cvat_menu': 'More', 'ps.cvat_unsent': 'Not sent',
+  'ps.cvat_not_linked': 'Not linked to {tool}.', 'ps.cvat_link': 'Link to {tool}', 'ps.cvat_compare': 'Compare now', 'ps.cvat_unsent': 'Not sent',
   'sync.remote_project': '{tool} project', 'sync.images_linked': 'Images linked', 'sync.last': 'Last sync', 'sync.never': 'never', 'sync.unlink': 'Unlink',
   'sync.unlink_title': 'Unlink?', 'sync.unlink_text': 'Untouched.', 'sync.unlinked': 'Unlinked', 'common.loading': 'Loading', 'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent' }, 'en');
 
@@ -69,7 +69,7 @@ test('a linked project shows the CVAT project, the last sync and the images not 
   } finally { globalThis.fetch = real; }
 });
 
-test('a connection without a link offers to link, and Unlink in the menu asks first and sends one DELETE', async () => {
+test('a connection without a link offers to link, and Unlink asks first and sends one DELETE', async () => {
   const real = globalThis.fetch;
   const sent = [];
   stubFetch([{ tool: 'cvat', configured: true }], { linked: true, count: 0 }, sent);
@@ -84,10 +84,8 @@ test('a connection without a link offers to link, and Unlink in the menu asks fi
     assert.deepEqual(started, [['cvat', { create: true }]], 'linking asks for the comparison that creates or finds the project');
     ctx.links = [{ tool: 'cvat', remote_name: 'Birds', url: '', images: 1, last_sync: '' }];
     await section.load();
-    section.node.querySelector('.menu-wrap button').click();
-    const item = [...section.node.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === 'Unlink');
-    assert.ok(item, 'the menu has Unlink');
-    item.click();
+    assert.equal(section.node.querySelector('.menu-wrap'), null, 'one action: a button, no menu');
+    section.node.querySelector('#ps-cvat-unlink').click();
     await new Promise((resolve) => setTimeout(resolve, 20));
     const dialog = document.querySelector('dialog');
     assert.ok(dialog, 'it asks first');

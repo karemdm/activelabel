@@ -52,23 +52,18 @@ test('modelsTable: a row has the name, kind, architecture, result and size; only
   box.remove();
 });
 
-test('modelsTable: an unfolded model shows its detail under the row; the menu has Make current and Delete, which a busy model cannot do', () => {
+test('modelsTable: an unfolded model shows its detail under the row; Delete is a button, not a menu, and a busy model cannot be deleted (#1635)', () => {
   const { env, chosen, calls } = envOf({ open: new Set([2]), busy: (m) => m.number === 3 });
   const box = modelsTable(chosen, [trained(1, { current: true }), trained(2), trained(3)], env);
   assert.equal(box.querySelectorAll('tr.dt-detail').length, 1);
   assert.ok(box.querySelector('tr.dt-detail #model-2'));
-  document.body.appendChild(box);
-  const items = (n) => { box.querySelector(`tr[data-key="${n}"] .md-menu`).click(); return [...document.querySelectorAll('.menu [role="menuitem"]')]; };
-  assert.deepEqual(items(1).map((x) => x.textContent), [en['md.delete']], 'the current model needs no Make current');
-  document.querySelector('.menu').remove();
-  const second = items(2);
-  assert.deepEqual(second.map((x) => x.textContent), [en['md.make_current'], en['md.delete']]);
-  second[0].click();
-  box.querySelector('tr[data-key="2"] .md-menu').click();
-  [...document.querySelectorAll('.menu [role="menuitem"]')][1].click();
-  assert.equal(items(3).at(-1).getAttribute('aria-disabled'), 'true', 'a model being exported is not deleted');
-  assert.deepEqual(calls, [['current', 2], ['remove', 2]]);
-  box.remove();
+  assert.equal(box.querySelector('.menu-wrap'), null, 'one action: no menu');
+  const remove = (n) => /** @type {HTMLButtonElement} */ (box.querySelector(`tr[data-key="${n}"] .md-delete`));
+  assert.equal(remove(1).getAttribute('aria-label'), 'Delete model m1');
+  remove(2).click();
+  assert.equal(remove(3).disabled, true, 'a model being exported is not deleted');
+  remove(3).click();
+  assert.deepEqual(calls, [['remove', 2]]);
 });
 
 test('modelsTable: a model that cannot predict cannot be made current, and the heads sort by result', () => {

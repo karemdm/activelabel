@@ -504,9 +504,8 @@ test('#853, #1397: Exclude on the selection posts the ids with the reason, tells
     const boxes = panel.node.querySelectorAll('.thumb-check input');
     tick(boxes[0]);
     tick(boxes[2]);
-    panel.node.querySelector('#gallery-selection .sel-menu').click();   // Exclude is behind the bar's menu (#1395)
-    assert.equal(panel.node.querySelector('#gallery-exclude'), null);
-    panel.node.querySelector('#gallery-selection [role="menuitem"]').click();
+    assert.equal(panel.node.querySelector('#gallery-selection .sel-menu'), null, 'one action is a button, not a menu (#1635)');
+    panel.node.querySelector('#gallery-selection #gallery-exclude').click();
     await settle();
     const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
     assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });

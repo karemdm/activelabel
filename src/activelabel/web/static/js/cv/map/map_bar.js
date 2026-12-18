@@ -37,7 +37,7 @@ export function modelLine(label, finished) {
  * @param {string} [o.model] The line with the model of the map and its date.
  * @param {boolean} o.busy A map or a regrouping is being computed: they wait.
  * @param {boolean} o.few The project has too few images to compute a map.
- * @param {string} [o.licence] The line with the licence of the model's weights, for the menu.
+ * @param {string} [o.licence] The line with the licence of the model's weights: in the menu when it has other items, else on the bar.
  * @param {{label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} [o.items] Items of the
  *   menu, after the licence.
  * @param {{compute: (button: HTMLElement) => void, regroup: (button: HTMLElement) => void,
@@ -46,11 +46,13 @@ export function modelLine(label, finished) {
  */
 export function mapBar(o) {
   const items = [...(o.items || [])];
-  if (o.licence) items.unshift({ label: t('sim.menu.licence'), reason: o.licence, disabled: true });
+  const alone = !!o.licence && !items.length;   // the licence alone is no menu: it is written on the bar (#1635)
+  if (o.licence && !alone) items.unshift({ label: t('sim.menu.licence'), reason: o.licence, disabled: true });
   return el('div', { class: 'map-bar' },
     el('div', { class: 'map-bar-tools' }, ...(o.left || [])),
     el('div', { class: 'map-bar-end' },
       o.model ? el('span', { class: 'map-bar-model', id: 'sim-model-line' }, o.model) : null,
+      alone ? el('span', { class: 'map-bar-licence', id: 'sim-licence-line' }, o.licence) : null,
       el('button', { type: 'button', class: 'btn', id: 'sim-recompute', disabled: o.busy || o.few, onclick: (e) => o.on.compute(e.currentTarget) }, t('sim.recompute')),
       el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: o.busy, 'aria-describedby': o.busy ? 'sim-regroup-reason' : null, onclick: (e) => o.on.regroup(e.currentTarget) }, t('sim.regroup')),
       o.busy ? null : fiftyoneButton(el('button', { type: 'button', class: 'btn ghost', id: 'sim-fiftyone', onclick: o.on.openApp }, t('sim.open_fo'))),

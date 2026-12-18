@@ -149,8 +149,9 @@
 .sel-bar[hidden] { display: none; }
 .sel-lead { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
 .sel-count { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sel-actions { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; gap: var(--space-2); }
+.sel-actions { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .sel-actions > .btn.primary { margin-left: auto; flex: none; }
+.sel-actions > .btn { flex: none; white-space: nowrap; }   /* the buttons keep their label on one line and the row wraps instead (#1635) */
 .sel-bar .menu { top: auto; bottom: calc(100% + 10px); }   /* the bar is at the bottom of the view: the menu opens upwards */
 .no-labels .thumb-labels { display: none; }
 .bulk-class { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: var(--space-2); }

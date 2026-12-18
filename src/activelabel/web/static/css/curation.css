@@ -296,7 +296,7 @@
 .map-bar-tools { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .map-bar-tools .sim-bar { margin: 0; }
 .map-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
-.map-bar-model { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.map-bar-model, .map-bar-licence { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .map-bar .btn.ghost { background: transparent; border-color: transparent; color: var(--accent-text); }
 .map-bar .btn.ghost:hover { background: var(--bg-hover); }
 .sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
@@ -319,7 +319,7 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .map-legend[hidden] { display: none; }
 .map-legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .map-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model { flex: 1 1 100%; white-space: normal; } }
+@media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model, .map-bar-licence { flex: 1 1 100%; white-space: normal; } }
 
 /* The bar of the images selected on the map (#1406), under the map so it never covers a point (#1537). */
 .sim-selhost:empty { display: none; }

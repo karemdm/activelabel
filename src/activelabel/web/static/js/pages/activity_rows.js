@@ -60,6 +60,18 @@ export function patchRow(li, item) {
 }
 
 /**
+ * What closes a row: the menu of its entries, or just the button when it has only one (#1635).
+ * @param {string} name The name of the line (for the label of the menu).
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @returns {HTMLElement} The button of the only entry, or the button that opens the menu.
+ */
+function actions(name, items) {
+  const only = items();
+  if (only.length !== 1 || !only[0].onclick) return menuButton('more', t('activity.actions', { what: name }), items);
+  return el('button', { type: 'button', class: 'btn small', 'aria-label': `${only[0].label}: ${name}`, onclick: only[0].onclick }, only[0].label);
+}
+
+/**
  * One line of the list.
  * @param {object} item A line (fromQueue or fromEvent).
  * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
@@ -72,7 +84,7 @@ export function jobRow(item, items) {
     el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),
     el('div', { class: 'act-state' }, stateCell(item)),
-    el('div', { class: 'act-actions' }, menuButton('more', t('activity.actions', { what: item.name }), items)));
+    el('div', { class: 'act-actions' }, actions(item.name, items)));
 }
 
 /**
