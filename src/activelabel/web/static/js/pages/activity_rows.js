@@ -4,7 +4,7 @@
  * project; on the right the status, with the progress of a running job, and the menu of the row. */
 import { clockText } from './queue.js';
 import { menuButton } from '../shell/dialogs.js';
-import { el } from '../shell/dom.js';
+import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
 import { jobName, kindHref, projectCell, statusDot, statusWord } from '../cv/activity/activity_format.js';
@@ -52,7 +52,7 @@ export function patchRow(li, item) {
   li.className = `act-row st-${item.status}`;
   li.dataset.sig = rowSig(item);
   const state = li.querySelector('.act-state');
-  if (state) state.replaceChildren(stateCell(item));
+  if (state) fill(state, stateCell(item));
   const name = li.querySelector('.act-name');
   if (name) name.textContent = item.name;
   const when = li.querySelector('.act-when');
