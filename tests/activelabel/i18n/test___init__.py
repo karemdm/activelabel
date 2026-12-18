@@ -252,10 +252,10 @@ def test_help_texts_state_what_the_code_does():
 
 
 def test_deleting_a_dataset_version_uses_one_verb_in_portuguese():
-    """#548: the version is "apagada" in every text of its deletion, not "excluída" in some."""
+    """#548, #1637: the version is "excluída" in every text of its deletion, as are projects and models."""
     texts = load("pt")
     keys = [k for k in texts if k.startswith("ds.delete") or k == "error.dataset_used_by_runs"]
-    assert keys and not [k for k in keys if "exclu" in texts[k].lower()]
+    assert keys and not [k for k in keys if "apag" in texts[k].lower()]
 
 
 def test_task_filter_chip_does_not_repeat_the_word_task():

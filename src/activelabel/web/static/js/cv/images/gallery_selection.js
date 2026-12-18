@@ -46,7 +46,7 @@ export async function excludeSelected(step) {
   const ids = [...step.grid.selected];
   try {
     const r = await api('POST', `/projects/${step.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
-    toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 8000);
+    toast(tn('cur.excluded_here_n', (r && r.changed) ?? ids.length), 'success', 8000);
   } catch (err) {
     toastError(err);
     return;

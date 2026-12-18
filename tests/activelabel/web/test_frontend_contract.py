@@ -908,11 +908,11 @@ def test_numbers_dates_and_run_names_use_the_shared_helpers():
 
 
 def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
-    """#548: "Apagar v1?" is followed by "Apagar ... mesmo assim", not by a second verb."""
+    """#548, #1637: "Excluir v1?" is followed by "Excluir ... mesmo assim", not by a second verb."""
     pt = json.loads((Path(i18n.__file__).parent / "pt.json").read_text(encoding="utf-8"))
-    assert pt["ds.delete_title"].startswith("Apagar") and pt["ds.delete_used_title"].startswith("Apagar")
-    assert pt["ds.delete_used_confirm"].startswith("Apagar")
-    assert "Excluir" not in pt["ds.delete_used_title"] + pt["ds.delete_used_text"]
+    assert pt["ds.delete_title"].startswith("Excluir") and pt["ds.delete_used_title"].startswith("Excluir")
+    assert pt["ds.delete_used_confirm"].startswith("Excluir")
+    assert "Apagar" not in pt["ds.delete_used_title"] + pt["ds.delete_used_text"]
 
 
 def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():

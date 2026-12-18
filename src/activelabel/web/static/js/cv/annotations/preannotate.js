@@ -338,6 +338,7 @@ function draw(block, force = false) {
     return;
   }
   pickDefaults(block);
+  if (block.live.textContent === t('pre.started') && !(block.data.runs || []).some(isActiveJob)) block.live.textContent = '';   // "queued" is not said once the run is over
   const focused = document.activeElement && block.node.contains(document.activeElement) ? document.activeElement.id : null;
   fill(block.node, block.live, formBlock(block), reviewBlock(block), historyBlock(block));
   if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }

@@ -276,3 +276,29 @@ test('#625: an open-vocabulary model has a search text per chosen class, sent wi
     pre.node.remove();
   }
 });
+
+test('#1637: "queued" is said while the run waits and is gone once it is not running any more', async () => {
+  setMessages({ 'pre.started': 'Pre-annotation queued.' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  let runs = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') runs = [{ number: 1, status: 'queued', model: 1, task: 1, scope: 'unlabeled' }];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs }) };
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(pre.node.querySelector('[aria-live="polite"]').textContent, 'Pre-annotation queued.');
+    runs = [{ number: 1, status: 'done', model: 1, task: 1, scope: 'unlabeled', finished: '2026-12-18T10:00:00Z' }];
+    await pre.load();
+    assert.equal(pre.node.querySelector('[aria-live="polite"]').textContent, '');
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
