@@ -10,7 +10,7 @@ from PIL import Image
 from sample_images import make_corrupt, make_image
 
 from activelabel.images.ingest import IngestReport, ingest_files, ingest_folder, ingest_frames, thumbnail
-from activelabel.images.manifest import Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Cancelled, Job, Progress
 
 
@@ -445,3 +445,10 @@ def test_the_frames_of_a_video_end_the_progress_at_n_of_n(manifest, tmp_path):
     ids = ingest_frames(manifest, items, progress)
     assert len(ids) == 4
     assert reports[-1] == (4, 4)
+
+
+def test_thumbnail_of_an_id_that_is_a_path_is_refused(manifest):
+    """Thumbnails are named by id: an id with ``..`` would name a file elsewhere (#1657)."""
+    record = ImageRecord("..\\..\\x", "a.jpg", "images/a.jpg", 1, 1, 1, "2026-01-01T00:00:00+00:00")
+    with pytest.raises(FileNotFoundError):
+        thumbnail(manifest, record)

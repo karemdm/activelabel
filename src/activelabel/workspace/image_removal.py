@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from activelabel.core.safe_paths import is_safe_name
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.tags import forget_images
@@ -29,7 +30,7 @@ def delete_images(project_dir: Path, manifest: Manifest, ids: list[str]) -> int:
         ids = [i for i in dict.fromkeys(ids) if i in known]  # only this project's images reach the disk
         deleted = manifest.delete(ids)
         tasks.remove_images(ids)
-    for image_id in ids:
+    for image_id in filter(is_safe_name, ids):  # an id that is a path never removes a file elsewhere (#1657)
         (project_dir / "thumbs" / f"{image_id}.jpg").unlink(missing_ok=True)
     with annotations_lock(project_dir):
         annotations = load_annotations(project_dir)

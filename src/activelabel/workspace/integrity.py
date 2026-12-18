@@ -181,7 +181,7 @@ def missing_file_ids(project_dir: Path) -> list[str]:
         The ids, in the order of the manifest.
     """
     manifest = Manifest(project_dir)
-    return [r.id for r in manifest.load().values() if not manifest.file_path(r).is_file()]
+    return [r.id for r in manifest.load().values() if not (p := manifest.stored_file(r)) or not p.is_file()]
 
 
 def check_project(project_dir: Path) -> IntegrityReport:

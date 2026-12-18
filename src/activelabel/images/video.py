@@ -17,6 +17,7 @@ import cv2
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
+from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import known_fields, read_json, write_json
 from activelabel.jobs.jobs import Progress
 
@@ -137,8 +138,19 @@ class VideoStore:
 
         Returns:
             Its path in the videos folder.
+
+        Raises:
+            CodedError: ``video_path_unsafe`` when the stored id or extension could name a file outside the
+                videos folder (#1657).
         """
-        return self.folder / f"{info.id}{info.ext}"
+        name = f"{info.id}{info.ext}"
+        if not is_safe_name(name):
+            raise CodedError(
+                "video_path_unsafe",
+                "The stored video points outside the project folder.",
+                name=info.name[:100],
+            )
+        return self.folder / name
 
     def add(self, name: str, ext: str, tmp: Path, video_id: str, size: int) -> VideoInfo:
         """Register a fully written upload (``tmp``, inside the videos folder); moves it into place.
@@ -186,7 +198,8 @@ class VideoStore:
             kept = []
             for info in self.list():
                 if info.id == video_id:
-                    self.file(info).unlink(missing_ok=True)
+                    if is_safe_name(f"{info.id}{info.ext}"):  # a file outside the project is never removed
+                        self.file(info).unlink(missing_ok=True)
                 else:
                     kept.append(info)
             write_json(self.path, [i.as_dict() for i in kept])

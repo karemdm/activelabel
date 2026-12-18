@@ -24,6 +24,7 @@ from typing import IO, Any, BinaryIO
 from PIL import Image, ImageOps
 
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import now, retry
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
@@ -675,7 +676,13 @@ def thumbnail(manifest: Manifest, record: ImageRecord, size: int = 256) -> Path:
 
     Returns:
         ``<project>/thumbs/<id>.jpg`` (EXIF-oriented, RGB, quality 80).
+
+    Raises:
+        FileNotFoundError: the id of the record is not a plain name, so it would name a file outside the
+            thumbnails folder (#1657).
     """
+    if not is_safe_name(record.id):
+        raise FileNotFoundError(record.id)
     target = manifest.project_dir / "thumbs" / f"{record.id}.jpg"
     if target.exists():
         return target

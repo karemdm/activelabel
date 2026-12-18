@@ -2,6 +2,7 @@ import numpy as np
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.workspace import image_removal
 from activelabel.workspace.tasks_store import TaskStore
@@ -30,3 +31,16 @@ def test_delete_images_removes_their_vectors_from_the_map_file(tmp_path):
     with np.load(project_dir / "similarity.npz") as data:  # on disk: the deleted image's row is gone
         assert [str(x) for x in data["ids"]] == [ids[1], ids[2], "ghost"]
         assert data["vectors"].shape == (3, 4) and str(data["backbone"]) == "fake"
+
+
+def test_an_image_id_that_is_a_path_never_removes_a_file_elsewhere(tmp_path):
+    """Thumbnails are named by id: an id with ``..`` must not reach another .jpg (#1657)."""
+    project_dir = tmp_path / "p"
+    manifest = Manifest(project_dir)
+    bad = "..\\..\\victim"
+    manifest.add([ImageRecord(bad, "a.jpg", "images/a.jpg", 1, 1, 1, "2026-01-01T00:00:00+00:00")])
+    victim = tmp_path / "victim.jpg"
+    victim.write_bytes(b"x")
+    (project_dir / "thumbs").mkdir()
+    assert image_removal.delete_images(project_dir, manifest, [bad]) == 1
+    assert victim.exists()

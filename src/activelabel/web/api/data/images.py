@@ -158,10 +158,11 @@ def _original(manifest: Manifest, record: ImageRecord) -> Path:
         The path of the original file.
 
     Raises:
-        ApiError: 404 ``image_file_missing`` when the file is gone (deleted or moved outside the app).
+        ApiError: 404 ``image_file_missing`` when the file is gone (deleted or moved outside the app), or
+            when the stored path points outside the project folder (#1657).
     """
-    path = manifest.file_path(record)
-    if not path.is_file():
+    path = manifest.stored_file(record)
+    if path is None or not path.is_file():
         raise _file_missing(record)
     return path
 

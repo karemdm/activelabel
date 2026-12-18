@@ -25,6 +25,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.safe_paths import inside
 from activelabel.images.curation_record import hash_pairs, load_thresholds
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.similarity_index import SimilarityStore, near_pairs
@@ -92,7 +93,8 @@ def exact_pairs(
             continue
         by_digest: dict[str, list[str]] = {}
         for record in same_size:
-            digest = file_digest(project_dir / record.file)
+            path = inside(project_dir, record.file)
+            digest = file_digest(path) if path is not None else ""
             if digest:
                 by_digest.setdefault(digest, []).append(record.id)
         for ids in by_digest.values():
