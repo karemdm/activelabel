@@ -25,16 +25,6 @@ export function stepPosition(row, step, rows) {
   return to >= 1 && to <= waiting ? to : null;
 }
 
-/**
- * The jobs that run or wait, running first.
- * @returns {Promise<object[]>} The rows of rowsFromQueue, each with its `device` (the lane it waits in).
- */
-export async function readQueue() {
-  const snapshot = await api('GET', '/queue');
-  const device = new Map(snapshot.items.map((i) => [i.id, i.device || '']));
-  return rowsFromQueue(snapshot).map((r) => ({ ...r, device: device.get(r.id) || '' }));
-}
-
 /** The status word of a line. */
 const statusOf = (item) => (item.status === 'running' ? t('queue.running') : item.status === 'queued' ? t('queue.waiting') : statusWord(item.status));
 

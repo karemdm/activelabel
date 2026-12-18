@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { menuItems, readQueue, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
+const { menuItems, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
 
 setMessages({ 'activity.details': 'See details', 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel' }, 'en');
 
@@ -26,17 +26,14 @@ test('a waiting job moves inside its own lane and not past its ends', () => {
   assert.equal(stepPosition(rows[0], 1, rows), null);
 });
 
-test('the queue is read with the lane of each job, running first', async () => {
-  const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ items: [
+test('the rows of the queue keep the lane of each job, running first', async () => {
+  const { rowsFromQueue } = await import('../../../src/activelabel/web/static/js/pages/queue.js');
+  const got = rowsFromQueue({ items: [
     { id: 'w', project_id: 1, project_name: 'Cats', kind: 'preannotate', status: 'queued', device: 'gpu', position: 1 },
     { id: 'r', project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', device: 'cpu' },
     { id: 'l', project_id: 1, project_name: 'Cats', kind: 'fiftyone', status: 'running', device: 'cpu' },
-  ] }) });
-  try {
-    const got = await readQueue();
-    assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['w', 'gpu']]);
-  } finally { globalThis.fetch = real; }
+  ] });
+  assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['w', 'gpu']]);
 });
 
 test('the menu of a finished row only has the details; a waiting one can move and cancel', () => {
