@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import remove_tree
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.features_report import ENVIRONMENT_KINDS, features_report
+from activelabel.web.core.features_report import ENVIRONMENT_KINDS, features_report, forget_environment
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -65,5 +65,7 @@ def remove_environment(body: RemoveEnvironment, state: AppState = STATE) -> dict
             "busy_training",
             "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
         )
-    remove_tree(TrainingEnvironment(state.settings.workspace).path)
+    path = TrainingEnvironment(state.settings.workspace).path
+    remove_tree(path)
+    forget_environment(path)
     return features_report(state)
