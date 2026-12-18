@@ -11,6 +11,7 @@ export const ERROR_PARAMS = {
   field: (field) => tr(`error.field.${field}`, field),
   threshold: (name) => tr(`threshold.${name}`, name),   // the label of the field, as in the Limits panel
   file: (file) => file || t('error.this_file'),
+  job: (kind) => tr(`job.kind.${kind}`, kind),   // the job that holds the queue (busy_training)
   what: (what) => tr(`error.what.${what}`, what),
 };
 

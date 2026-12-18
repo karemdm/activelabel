@@ -4,6 +4,7 @@ from api_client import make_client
 
 from activelabel.training.environment import weights_cache
 from activelabel.web.api.model import weights_cache as weights_cache_api
+from activelabel.web.core import features_report
 
 
 def _client(tmp_path):
@@ -45,7 +46,7 @@ def test_clearing_needs_confirmation_and_reports_the_bytes_freed(tmp_path):
 
 def test_clearing_is_refused_while_a_job_may_use_the_cache(tmp_path, monkeypatch):
     client, state = _client(tmp_path)
-    monkeypatch.setattr(state.scheduler, "snapshot", lambda: {"items": [{"kind": "train"}]})
-    monkeypatch.setattr(weights_cache_api, "ENVIRONMENT_KINDS", ("train",))
+    monkeypatch.setattr(state.scheduler, "snapshot", lambda: {"items": [{"kind": "train", "project_id": 1}]})
+    monkeypatch.setattr(features_report, "ENVIRONMENT_KINDS", ("train",))
     busy = client.request("DELETE", "/api/training/weights-cache", json={"confirm": True})
     assert busy.status_code == 409 and busy.json()["code"] == "busy_training"

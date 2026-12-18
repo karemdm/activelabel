@@ -70,7 +70,12 @@ def test_removing_the_environment_is_refused_while_a_job_uses_it(tmp_path: Path)
     )
     try:
         answer = client.request("DELETE", "/api/training/environment", json={"confirm": True})
-        assert answer.status_code == 409 and answer.json()["code"] == "busy_training"
+        body = answer.json()
+        assert answer.status_code == 409 and body["code"] == "busy_training"
+        assert body["params"] == {
+            "job": "training",
+            "project": "-",
+        }
         assert path.exists()
     finally:
         gate.append(True)

@@ -114,11 +114,30 @@ class AppState:
         if self.jobs.active(project_id):
             raise ApiError(409, BUSY, BUSY_MESSAGE)
         if training and self.runner.has_active(project_id):
-            raise ApiError(
-                409,
-                "busy_training",
-                "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
-            )
+            raise self.busy_training_error(self.scheduler.snapshot(project_id)["items"])
+
+    def busy_training_error(self, items: list[dict[str, Any]]) -> ApiError:
+        """HTTP 409 ``busy_training`` naming the job that holds the queue.
+
+        Args:
+            items: Queue items (:meth:`Scheduler.snapshot`) that block the action; the first one is named.
+
+        Returns:
+            The error, with the job's ``job`` kind (translated in the UI) and ``project`` name as params.
+        """
+        item = items[0] if items else {}
+        kind = str(item.get("kind") or "job")
+        try:
+            project = self.store.get(int(item["project_id"])).name
+        except (KeyError, TypeError, ValueError, ProjectNotFound):
+            project = "-"
+        return ApiError(
+            409,
+            "busy_training",
+            f"Wait for the job '{kind}' of project '{project}' to finish, or cancel it.",
+            job=kind,
+            project=project,
+        )
 
     @contextmanager
     def idle(self, project_id: int, training: bool = False) -> Iterator[None]:
