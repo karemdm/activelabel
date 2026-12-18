@@ -283,8 +283,28 @@ async function read(block) {
 function load(block) {
   return block.poller.start();
 }
+/**
+ * Tells the person that a computation is already going, instead of asking for another (#1629).
+ * @param {SimilarityBlock} block The block.
+ * @param {HTMLElement} button The button pressed, which gets the focus back.
+ * @returns {boolean} True when a map or a regrouping is queued or running (nothing must be started).
+ */
+function alreadyRunning(block, button) {
+  const regrouping = isActiveJob(block.cluster);
+  if (!regrouping && !isActiveJob(block.state)) return false;
+  toast(t(regrouping ? 'sim.busy_regroup' : 'sim.busy_map'), 'info', 5000);
+  returnFocus(button);
+  return true;
+}
+/** Tells that a 409 of the server says a computation is already going (the state shown was old). @param {*} err The failure. */
+function runningError(err) {
+  if (err.status !== 409 || !['similarity_running', 'clustering_running'].includes(err.code)) return false;
+  toast(t(err.code === 'clustering_running' ? 'sim.busy_regroup' : 'sim.busy_map'), 'info', 5000);
+  return true;
+}
 /** @param {SimilarityBlock} block The block. */
 async function regroup(block, button) {
+  if (alreadyRunning(block, button)) return;
   const body = await regroupDialog({ images: mapPoints(block).ids.length, current: block.cluster });
   if (!body) { returnFocus(button); return; }
   try {
@@ -293,7 +313,7 @@ async function regroup(block, button) {
     draw(block);
     block.poller.start(1000);
   } catch (err) {
-    toastError(err);
+    if (!runningError(err)) toastError(err);
     load(block);   // a 409 means the state shown was old
   }
 }
@@ -321,6 +341,7 @@ async function ready(block) {
  *  the job applies it and saves it with the map (#1505). */
 /** @param {SimilarityBlock} block The block. */
 async function start(block, button) {
+  if (alreadyRunning(block, button)) return;
   button.disabled = true;
   try {
     const need = block.reqs || (await requirements(block));
@@ -341,7 +362,7 @@ async function start(block, button) {
     draw(block);
     block.poller.start(1000);
   } catch (err) {
-    toastError(err);
+    if (runningError(err)) load(block); else toastError(err);
   } finally {
     button.disabled = false;
     returnFocus(button, block.node.querySelector('#sim-recompute'), block.node.querySelector('#sim-compute'));
@@ -369,7 +390,7 @@ async function openApp(block) {
 function groupList(block) {
   const typical = new Map((block.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(block, scope);
-  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() }, block.state.provisional ? null : clusterList({ projectId: block.projectId, info: infoOf(block), typical, stats: block.stats, order: block.order, onOrder: (order) => orderBy(block, order), onPick }),
+  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional ? null : clusterList({ projectId: block.projectId, info: infoOf(block), typical, stats: block.stats, order: block.order, onOrder: (order) => orderBy(block, order), onPick }),
     drawnList({
       info: infoOf(block), onPick, onNew: () => block.drawTool.start(), blocked: block.state.provisional ? 'sim-draw-reason' : '', limit: block.limit, projectId: block.projectId,
       onChanged: (id) => groupsChanged(block, drawnScope(id)), onDeleted: (g) => groupDeleted(block, g), onEdit: (g) => block.drawTool.edit(g),

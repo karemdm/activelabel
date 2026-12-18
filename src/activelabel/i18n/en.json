@@ -3300,6 +3300,8 @@
   "sim.regroup.started": "Regrouping queued. It starts when no other heavy work is running.",
   "sim.regroup.cancel": "Cancel regrouping",
   "sim.regroup.wait": "Wait for the map to finish to regroup it.",
+  "sim.busy_map": "A map is already being computed. Wait for it to finish.",
+  "sim.busy_regroup": "The map is already being regrouped. Wait for it to finish.",
   "sim.cluster.queued": "Regrouping queued: waiting for other heavy work to finish.",
   "sim.cluster.running": "Regrouping the images…",
   "sim.cluster.failed": "The map was not regrouped: {error}",

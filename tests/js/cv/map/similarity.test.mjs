@@ -78,6 +78,7 @@ setMessages({
   'error.clustering_running': 'The map is already being regrouped.',
   'error.cluster_groups_range': 'The number of groups goes from {min} to {max}.',
   'error.similarity_running': 'The similarity map is already being computed.',
+  'sim.busy_map': 'A map is already being computed', 'sim.busy_regroup': 'The map is already being regrouped',
 }, 'en');
 
 const READY = { packages: ['torch'], missing: [], install_needed: false, devices: ['auto', 'cpu', 'cuda:0'], images: 9, min_images: 5 };
@@ -615,4 +616,52 @@ test('#1409: selectIds makes the images of a round the selection, the bar counts
   assert.ok(!block.selected());
   assert.equal(block.selectIds(['zzz']), 0);
   assert.ok(!block.selected());
+});
+
+test('#1629: while the map regroups, the lists show it is busy and nothing new is started', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi(DONE, async () => {
+    await block.load();
+    document.getElementById('toasts').replaceChildren();
+    assert.equal(block.node.querySelector('.sim-lists').hasAttribute('inert'), false);
+  });
+  const running = { status: 'running' };
+  const again = await withApi(DONE, async (calls) => {
+    await block.load();
+    await until(() => block.node.querySelector('#sim-progress'));
+    assert.equal(block.node.querySelector('.sim-lists').getAttribute('aria-busy'), 'true');
+    assert.ok(block.node.querySelector('.sim-lists').hasAttribute('inert'));
+    assert.match(block.node.querySelector('#sim-progress').textContent, /Regrouping/);
+    assert.equal(button(block.node, 'Regroup').disabled, true);
+    assert.equal(button(block.node, 'Recompute').disabled, true);
+    block.compute(button(block.node, 'Recompute'));   // the second "Compute map" of the step
+    await tick();
+    assert.match(document.getElementById('toasts').textContent, /already being regrouped/);
+    assert.equal(calls.filter((a) => a[0] === 'POST').length, 0);
+  }, READY, running);
+  assert.ok(asked.length && again.length);
+});
+
+test('#1629: a running map refuses another start with a message; a 409 from the server says the same', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({ ...DONE, status: 'running', phase: 'map' }, async (calls) => {
+    await block.load();
+    document.getElementById('toasts').replaceChildren();
+    block.compute(button(block.node, 'Recompute'));
+    await tick();
+    assert.match(document.getElementById('toasts').textContent, /already being computed/);
+    assert.equal(calls.filter((a) => a[0] === 'POST').length, 0);
+  });
+  const idle = similarityBlock({ projectId: 3 });
+  const refuse = { url: '/api/projects/3/curation/similarity', status: 409, body: { code: 'similarity_running', params: { job: 'j1', project: 3 } } };
+  await withApi(DONE, async () => {
+    await idle.load();
+    document.getElementById('toasts').replaceChildren();
+    // another tab started the map: this page's state is old, so the dialog opens and the server answers 409
+    idle.compute(button(idle.node, 'Recompute'));
+    await until(() => document.querySelector('dialog'));
+    const dialog = document.querySelector('dialog');
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await until(() => document.getElementById('toasts').textContent.includes('already being computed'));
+  }, READY, {}, refuse);
 });
