@@ -5,10 +5,11 @@
  * #604) and cancels through the one cancel route of every job (POST /api/jobs/{id}/cancel). A dot on the button
  * says a job failed since the popover was last opened. */
 import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
+import { cancelJob } from '../shell/job_cancel.js';
 import { poll } from '../shell/poll.js';
+import { readItem, writeItem } from '../shell/storage.js';
 import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
 import { MAX_RECENT, menuBody } from '../cv/activity/activity_menu.js';
@@ -82,19 +83,6 @@ export async function loadQueue() {
   return rowsFromQueue(await api('GET', '/queue'));
 }
 
-/**
- * A running time as a clock: "4:05", or "1:02:09" from an hour on.
- * @param {number} seconds The seconds.
- * @returns {string} The clock.
- */
-export function clockText(seconds) {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
-  const mm = String(Math.floor((s % 3600) / 60));
-  const ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
-}
-
 /** The key in localStorage with the moment the popover was last opened (a failure after it puts the dot on the button). */
 export const SEEN_KEY = 'al-activity-seen';
 
@@ -157,7 +145,7 @@ function initQueueStage1(fm) {
     const inside = !target.isConnected || target.closest('dialog') || fm.panel.contains(target) || fm.button.contains(target);
     if (!fm.panel.hidden && !inside && !document.querySelector('dialog[open]')) close(fm, false);
   });
-  if (!localStorage.getItem(SEEN_KEY)) localStorage.setItem(SEEN_KEY, new Date().toISOString());   // an old failure is not news
+  if (!readItem(SEEN_KEY)) writeItem(SEEN_KEY, new Date().toISOString());   // an old failure is not news
   checkFailures(fm);
   refresh(fm);
 }
@@ -198,7 +186,7 @@ async function loadRecent(fm) {
 async function checkFailures(fm) {
   try {
     const { items } = await api('GET', '/activity/history?limit=1&status=failed&period=today');
-    const seen = Date.parse(localStorage.getItem(SEEN_KEY) || '');
+    const seen = Date.parse(readItem(SEEN_KEY, ''));
     fm.alert.hidden = fm.panel && !fm.panel.hidden ? true : !(items && items[0] && Date.parse(items[0].when) > seen);
   } catch {
     /* the dot is a hint: without the history it stays as it was */
@@ -226,17 +214,14 @@ function refresh(fm) {
   return fm.poller.start();
 }
 async function cancel(fm, row) {
-  const ok = await confirmDialog({ title: t('queue.cancel_title'), text: t('queue.cancel_text', { what: tr(`job.kind.${row.kind}`, row.kind), project: row.project_name }), confirmLabel: t('queue.cancel_confirm'), cancelLabel: t('queue.keep') });
-  if (!ok) return;
-  try { await api('POST', row.cancel); } catch (err) { toastError(err); }
-  refresh(fm);
+  if (await cancelJob(row, tr(`job.kind.${row.kind}`, row.kind))) refresh(fm);
 }
 function open(fm) {
   fm.panel.hidden = false;
   fm.shown = null;
   fm.button.setAttribute('aria-expanded', 'true');
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'queue' } }));
-  localStorage.setItem(SEEN_KEY, new Date().toISOString());
+  writeItem(SEEN_KEY, new Date().toISOString());
   fm.alert.hidden = true;
   draw(fm);
   loadRecent(fm);

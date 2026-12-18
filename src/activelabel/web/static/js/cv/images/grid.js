@@ -8,6 +8,7 @@ import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n
 import { toastError } from '../../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
 import { classColour } from '../common/class_colors.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 const SIZES = [60, 120, 240];
 
@@ -274,7 +275,8 @@ function buildGrid(grid) {
   grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
   grid.size = SIZES[0];
-  try { grid.size = SIZES.includes(Number(localStorage.getItem('al-page-size'))) ? Number(localStorage.getItem('al-page-size')) : grid.size; } catch (e) { /* no storage */ }
+  const savedSize = Number(readItem('al-page-size'));
+  if (SIZES.includes(savedSize)) grid.size = savedSize;
   grid.page = 0;
   grid.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
   grid.shiftNext = false; // the click that changes a checkbox was made with Shift
@@ -406,7 +408,7 @@ function renderPager(grid) {
   });
   const sizeSelect = el('select', { 'aria-label': t('grid.per_page'), onchange: (e) => {
     grid.size = Number(e.target.value);
-    try { localStorage.setItem('al-page-size', String(grid.size)); } catch (err) { /* no storage */ }
+    writeItem('al-page-size', String(grid.size));
     grid.page = 0; load(grid, false);
   } }, ...SIZES.map((n) => el('option', { value: String(n), selected: n === grid.size }, num(n))));
   fill(grid.pager,

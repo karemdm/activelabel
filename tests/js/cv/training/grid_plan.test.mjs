@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { countText, doubleCompensationText, durationText, estimateText, gridFactors, levelOf, trainingsOf, DEFAULT_LIMITS } = await import('../../../../src/activelabel/web/static/js/cv/training/grid_plan.js');
+const { countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf, DEFAULT_LIMITS } = await import('../../../../src/activelabel/web/static/js/cv/training/grid_plan.js');
 
 setMessages({
   'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings', 'tr.count_eq': '{total} = {parts}',
@@ -42,10 +42,6 @@ test('the level warns from 40 and refuses above 50, or the limits the server sen
 });
 
 test('durations are rounded and the estimate is a range with its basis (#730)', () => {
-  assert.equal(durationText(20), 'under 1 min');
-  assert.equal(durationText(150), '3 min');
-  assert.equal(durationText(5400), '1 h 30 min');
-  assert.equal(durationText(7200), '2 h');
   const plan = { valid: true, count: 12, epochs: 600, download_mb: 33.4, estimate: { seconds: 5400, seconds_low: 4300, seconds_high: 7000, basis: 'history', runs: 3 } };
   assert.equal(estimateText(plan), 'Time: 1 h 10 min to 1 h 55 min (3 earlier) · 33.4 MB');
   assert.equal(estimateText({ ...plan, estimate: { ...plan.estimate, basis: 'similar' } }).startsWith('Rough time'), true);

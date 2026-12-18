@@ -106,13 +106,6 @@ test('#862: each read of the queue is sent to the page and kept for a screen tha
   }
 });
 
-test('#867: clockText reads minutes and seconds, and hours from an hour on', () => {
-  assert.equal(queue.clockText(0), '0:00');
-  assert.equal(queue.clockText(65.9), '1:05');
-  assert.equal(queue.clockText(3729), '1:02:09');
-  assert.equal(queue.clockText(-3), '0:00');
-});
-
 test('#867: the queue keeps the times the scheduler gives', () => {
   const rows = rowsFromQueue({ items: [{ id: 'a', kind: 'training', status: 'running', started: 's', eta_seconds: 5, wait_seconds: null }] });
   assert.deepEqual([rows[0].started, rows[0].eta_seconds, rows[0].wait_seconds], ['s', 5, null]);

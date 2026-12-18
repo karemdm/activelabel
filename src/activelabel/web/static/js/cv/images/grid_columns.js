@@ -4,6 +4,7 @@
  * person goes back to the automatic one. */
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { readItem, removeItem, writeItem } from '../../shell/storage.js';
 
 /** The fewest and the most columns the slider offers. */
 export const COLUMNS = { min: 4, max: 12 };
@@ -28,18 +29,12 @@ export function autoColumns(width) {
  * @returns {number|null} The saved number (4 to 12), or null when the layout is automatic or nothing can be read.
  */
 export function savedColumns() {
-  try {
-    const n = Number(localStorage.getItem(PREF_KEY));
-    return Number.isInteger(n) && n >= COLUMNS.min && n <= COLUMNS.max ? n : null;
-  } catch (err) {
-    return null;   // no storage: always automatic
-  }
+  const n = Number(readItem(PREF_KEY));   // no storage: always automatic
+  return Number.isInteger(n) && n >= COLUMNS.min && n <= COLUMNS.max ? n : null;
 }
 
 function remember(n) {
-  try {
-    if (n == null) localStorage.removeItem(PREF_KEY); else localStorage.setItem(PREF_KEY, String(n));
-  } catch (err) { /* not remembered */ }
+  if (n == null) removeItem(PREF_KEY); else writeItem(PREF_KEY, String(n));
 }
 
 /**

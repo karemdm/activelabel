@@ -2,7 +2,7 @@
 /* The rows of the Activity page (#1590): a job or an event as one line, the same for both. On the left the name in
  * the language of the interface (a link when the work has a screen) and the date and time; in the middle the
  * project; on the right the status, with the progress of a running job, and the menu of the row. */
-import { clockText } from './queue.js';
+import { clockText } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';

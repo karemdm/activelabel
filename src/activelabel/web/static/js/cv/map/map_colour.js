@@ -5,6 +5,7 @@
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { classColour } from '../common/class_colors.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** The ways to colour the map; `cluster` is the one of a map nobody chose for. */
 export const MODES = ['cluster', 'annotated', 'class'];
@@ -32,12 +33,8 @@ export function modesFor(task) {
  * @returns {string} The mode (`cluster` when nothing usable is kept).
  */
 export function readMode(projectId, task, storage = undefined) {
-  try {
-    const saved = (storage || localStorage).getItem(MODE_KEY + projectId) || '';
-    return modesFor(task).includes(saved) ? saved : 'cluster';
-  } catch (err) {
-    return 'cluster';
-  }
+  const saved = readItem(MODE_KEY + projectId, '', storage);
+  return modesFor(task).includes(saved) ? saved : 'cluster';
 }
 
 /**
@@ -47,7 +44,7 @@ export function readMode(projectId, task, storage = undefined) {
  * @param {Storage} [storage] Where it is kept (default: localStorage).
  */
 export function rememberMode(projectId, mode, storage = undefined) {
-  try { (storage || localStorage).setItem(MODE_KEY + projectId, mode); } catch (err) { /* not remembered */ }
+  writeItem(MODE_KEY + projectId, mode, storage);
 }
 
 /**
@@ -57,7 +54,7 @@ export function rememberMode(projectId, mode, storage = undefined) {
  * @returns {boolean} Shown or not.
  */
 export function readClusters(projectId, storage = undefined) {
-  try { return (storage || localStorage).getItem(CLUSTERS_KEY + projectId) !== 'off'; } catch (err) { return true; }
+  return readItem(CLUSTERS_KEY + projectId, null, storage) !== 'off';
 }
 
 /**
@@ -67,7 +64,7 @@ export function readClusters(projectId, storage = undefined) {
  * @param {Storage} [storage] Where it is kept (default: localStorage).
  */
 export function rememberClusters(projectId, on, storage = undefined) {
-  try { (storage || localStorage).setItem(CLUSTERS_KEY + projectId, on ? 'on' : 'off'); } catch (err) { /* not remembered */ }
+  writeItem(CLUSTERS_KEY + projectId, on ? 'on' : 'off', storage);
 }
 
 /**

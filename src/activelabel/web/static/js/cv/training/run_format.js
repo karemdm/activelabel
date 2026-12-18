@@ -1,6 +1,7 @@
 // @ts-check
 /* The Training step, the pure formatters of a run: its duration, device, phase and progress, and the names of its
  * hyperparameters, choices, folds and dataset. */
+import { fmtDuration } from '../../shell/duration.js';
 import { fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
 
 export const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
@@ -19,13 +20,6 @@ const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds
 export const foldsNote = (hasTest = false, last = false) => (last ? t('tr.folds_last') : [t('tr.folds_optimistic'), hasTest ? t('tr.folds_test_plain') : null].filter(Boolean).join(' '));
 export const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short', { n: r.dataset }), foldText(r.fold)].filter(Boolean).join(' · '));
 
-export function fmtDuration(ms) {
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-}
 export function durationOf(r) {
   if (!r.started || r.phase === 'environment') return '';   // the environment is being prepared: not training yet (#1097)
   const end = r.finished ? Date.parse(r.finished) : Date.now();

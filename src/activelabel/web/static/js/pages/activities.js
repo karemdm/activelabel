@@ -8,6 +8,7 @@ import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
+import { readJson, writeJson } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from '../cv/datasets/export.js';
@@ -45,9 +46,7 @@ function stage1(fm) {
      closed stay closed (remembered per project in this browser). A hidden live line tells screen
      readers when the activity changes (not at every percent). */
   fm.jobsKey = `al.jobs.${fm.projectId}`;
-  fm.jobsPrefs = (() => {
-    try { const v = JSON.parse(localStorage.getItem(fm.jobsKey) || '{}'); return { min: true, closed: new Set(v.closed || []) }; } catch (err) { return { min: true, closed: new Set() }; }
-  })();
+  fm.jobsPrefs = { min: true, closed: new Set((readJson(fm.jobsKey, {}) || {}).closed || []) };
   fm.jobsFocus = null;
   fm.jobsFade = null;
   fm.jobsSeen = new Set(); // failures the person opened: from then on they fade like successes
@@ -144,7 +143,7 @@ function jobRow(fm, job) {
     job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobError(fm, job)}`) : null);
 }
 function saveJobsPrefs(fm) {
-  try { localStorage.setItem(fm.jobsKey, JSON.stringify({ min: fm.jobsPrefs.min, closed: [...fm.jobsPrefs.closed].slice(-200) })); } catch (err) { /* not remembered */ }
+  writeJson(fm.jobsKey, { min: fm.jobsPrefs.min, closed: [...fm.jobsPrefs.closed].slice(-200) });
 }
 function renderJobs(fm) {
   if (fm.ctx.syncDraw) fm.ctx.syncDraw();

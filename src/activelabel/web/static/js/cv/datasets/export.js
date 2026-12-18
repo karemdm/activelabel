@@ -7,6 +7,7 @@ import { once } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { downloadFile } from '../../shell/download.js';
 
 /** Kind of the job that writes the zip of a version. */
 export const EXPORT_KIND = 'dataset_export';
@@ -21,14 +22,6 @@ export function exportFormats(task) {
 /** Where the zip of a finished export job is served. */
 export const exportUrl = (projectId, version, jobId) => `/api/projects/${projectId}/datasets/${version}/export/${jobId}`;
 
-/** Starts the browser download of the zip of a finished export job. */
-function downloadExport(projectId, job) {
-  const link = el('a', { href: exportUrl(projectId, job.params.number, job.id), download: '' });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
-
 /* export jobs started on this page: their zip is downloaded when they finish */
 const waiting = new Set();
 
@@ -38,7 +31,7 @@ export function downloadFinished(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
     waiting.delete(job.id);
-    if (job.status === 'done') downloadExport(projectId, job);
+    if (job.status === 'done') downloadFile(exportUrl(projectId, job.params.number, job.id));
   }
 }
 

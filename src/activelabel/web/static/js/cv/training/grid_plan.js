@@ -2,6 +2,7 @@
 /* The count of a grid search before it starts (#730): how many trainings the selection makes, as which factors,
  * how close that is to the limit, and the time the server estimates for it. Same rule as the server:
  * trainings = models x product of the grid lists x folds, refused above the limit. */
+import { durationText } from '../../shell/duration.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
 
 /** Trainings at which the screen starts to warn, and the most a grid may make, until the server's own say so. */
@@ -51,16 +52,6 @@ export function countText(factors, paramName) {
     return tn('tr.factor_values', f.count, { name: paramName(f.name) });
   };
   return factors.length > 1 ? t('tr.count_eq', { total: tn('tr.trainings', total), parts: factors.map(part).join(' × ') }) : tn('tr.trainings', total);
-}
-
-/** "about 1 h 30 min" for a number of seconds (rounded to five minutes from ten minutes on, to the minute below). */
-export function durationText(seconds) {
-  const s = Math.max(0, seconds);
-  if (s < 60) return t('tr.est_under_minute');
-  const minutes = s < 600 ? Math.round(s / 60) : Math.round(s / 300) * 5;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h ? (m ? t('tr.est_h_min', { h: num(h), m: num(m) }) : t('tr.est_h', { h: num(h) })) : t('tr.est_min', { m: num(m) });
 }
 
 /**
