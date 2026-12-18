@@ -6,8 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const format = await import('../../../../src/activelabel/web/static/js/cv/activity/activity_format.js');
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const format = await import('../../../src/activelabel/web/static/js/shell/activity_format.js');
 
 setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.result_added': 'added' }, 'en');
 

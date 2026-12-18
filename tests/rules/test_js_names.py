@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "src" / "activelabel" / "web" / "static" / "js"
 
-BASELINE = {"pages/activities.js", "pages/queue.js"}
+BASELINE = {"pages/project_jobs.js", "shell/queue_indicator.js"}
 
 MECHANICAL = re.compile(
     r"\b(?:stage\d+|\w+Stage\d+)\s*\("  # numbered stages

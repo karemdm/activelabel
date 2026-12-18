@@ -2,9 +2,9 @@
 /* What the popover of the activity indicator (#1389) shows: "Running" (up to 5 jobs, each with its status, what and
  * of which project, a thin progress bar and a cancel button), "Recently finished" (up to 3) and the link to the
  * Activity page. Pure builders: the button, the reading and the cancel confirmation are in queue.js. */
-import { el, icon } from '../../shell/dom.js';
-import { num, t, tr } from '../../shell/i18n.js';
-import { progressBar } from '../../shell/widgets.js';
+import { el, icon } from './dom.js';
+import { num, t, tr } from './i18n.js';
+import { progressBar } from './widgets.js';
 import { eventName, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */

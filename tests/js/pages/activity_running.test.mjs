@@ -27,7 +27,7 @@ test('a waiting job moves inside its own lane and not past its ends', () => {
 });
 
 test('the rows of the queue keep the lane of each job, running first', async () => {
-  const { rowsFromQueue } = await import('../../../src/activelabel/web/static/js/pages/queue.js');
+  const { rowsFromQueue } = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
   const got = rowsFromQueue({ items: [
     { id: 'w', project_id: 1, project_name: 'Cats', kind: 'preannotate', status: 'queued', device: 'gpu', position: 1 },
     { id: 'r', project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', device: 'cpu' },

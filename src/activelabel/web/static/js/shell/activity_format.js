@@ -1,11 +1,8 @@
 // @ts-check
 /* What the Activity page (#1387) shows of an event or a job: the relative time, the name of the event, the
  * result in one line, the project (no link once it is deleted) and the status as a dot and a word. */
-import { LOCALE, num, t, tr } from '../../shell/i18n.js';
-import { el } from '../../shell/dom.js';
-
-/** The types of event the history filters by (the order of the menu). */
-export const EVENT_TYPES = ['training', 'version', 'import', 'map', 'preannotate', 'model', 'sync', 'export'];
+import { LOCALE, num, t, tr } from './i18n.js';
+import { el } from './dom.js';
 
 const UNITS = /** @type {[Intl.RelativeTimeFormatUnit, number][]} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
 

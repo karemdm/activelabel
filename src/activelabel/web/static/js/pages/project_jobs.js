@@ -12,7 +12,7 @@ import { readJson, writeJson } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from '../cv/datasets/export.js';
-import { QUEUE_ROWS } from './queue.js';
+import { QUEUE_ROWS } from '../shell/queue_indicator.js';
 
 const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);
 const RUN_KINDS = new Set(['training', 'export', 'preannotate']);
