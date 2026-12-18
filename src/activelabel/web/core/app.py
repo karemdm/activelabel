@@ -71,6 +71,7 @@ from activelabel.web.core.access import TokenGate
 from activelabel.web.core.body_limit import MB, BodyLimit, upload_folders
 from activelabel.web.core.errors import install_error_handlers
 from activelabel.web.core.guard import LocalOnly
+from activelabel.web.core.headers import SecurityHeaders
 from activelabel.web.core.state import AppState
 from activelabel.web.core.touch import TouchProject
 from activelabel.workspace.migrations import migrate
@@ -188,6 +189,7 @@ def create_app(
     if access_token:
         app.add_middleware(TokenGate, token=access_token)  # inside the Host and Origin checks
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)
+    app.add_middleware(SecurityHeaders)  # outermost: also on the answers of the checks above
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(example_api.router)
     app.include_router(projects_api.router)
