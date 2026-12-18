@@ -266,3 +266,9 @@ def test_task_filter_chip_does_not_repeat_the_word_task():
             assert "task {name}" not in texts[key].lower(), (lang, key)
     assert load("en")["tasks.filter_chip"].format(name="Task 1") == "Filter: Task 1"
     assert load("pt")["tasks.filter_chip_job"].format(name="Task 1", n=2) == "Filtro: Task 1, job 2"
+
+
+def test_unlabeled_count_says_it_counts_what_the_file_leaves_out():
+    """#1627: the number is what the file leaves without a label, not the project's unannotated images."""
+    assert "arquivo" in load("pt")["ann.unlabeled"].lower()
+    assert "file" in load("en")["ann.unlabeled"].lower()

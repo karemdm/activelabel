@@ -421,7 +421,7 @@
   "ann.task_same": "Estas anotações são de {task}, como o projeto.",
   "ann.task_diff": "Estas anotações são de {found}, mas o projeto é de {project}.",
   "ann.matched": "Imagens encontradas",
-  "ann.unlabeled": "Imagens do projeto sem anotação",
+  "ann.unlabeled": "Imagens que o arquivo deixa sem rótulo",
   "ann.labels": "Anotações",
   "ann.unmatched_one": "{n} anotação se refere a uma imagem que não está no projeto.",
   "ann.unmatched_other": "{n} anotações se referem a imagens que não estão no projeto.",
