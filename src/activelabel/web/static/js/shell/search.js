@@ -56,101 +56,132 @@ function goTo(href) {
 }
 
 /**
+ * @typedef {object} SearchState What the search window keeps while the page is open.
+ * @property {object} options As for searchItems: projectId, steps and taskLabel.
+ * @property {HTMLElement} button The Buscar button.
+ * @property {HTMLInputElement} input The field where the name is typed.
+ * @property {HTMLElement} list The list of results.
+ * @property {HTMLElement} empty The line shown when nothing was found.
+ * @property {HTMLDialogElement} palette The window.
+ * @property {Array<{id: number|string, name: string, task: string}>} projects The projects read from the server.
+ * @property {Array<{kind: 'step'|'project', label: string, hint: string, href: string}>} items The results on screen.
+ * @property {number} active The index of the selected result.
+ * @property {HTMLElement|null} before Where the keyboard was when the window opened.
+ * @property {() => void} drawFn Draws the results.
+ * @property {() => Promise<void>} openFn Opens the window.
+ */
+
+/**
  * Wires the Buscar button (#search-toggle) and Ctrl K / Cmd K to the search window. Does nothing on a page
  * without the button.
  * @param {object} [options] As for searchItems: projectId, steps and taskLabel.
  * @returns {{ open: () => Promise<void>, palette: HTMLDialogElement } | null} The window, or null.
  */
 export function initSearch(options = {}) {
-  const fm = { options };
-  fm.drawFn = () => draw(fm);
-  fm.openFn = () => open(fm);
-  fm.button = document.getElementById('search-toggle');
-  if (!fm.button) return null;
-  initSearchStage1(fm);
-  return { open: fm.openFn, palette: fm.palette };
-}
-
-function initSearchStage1(fm) {
-  fm.input = el('input', {
+  const button = document.getElementById('search-toggle');
+  if (!button) return null;
+  const input = el('input', {
     type: 'search', class: 'search-input', id: 'search-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false',
     'aria-expanded': 'true', 'aria-controls': 'search-list', 'aria-autocomplete': 'list', 'aria-label': t('search.label'), placeholder: t('search.placeholder'),
   });
-  fm.list = el('ul', { class: 'plain search-list', id: 'search-list', role: 'listbox', 'aria-label': t('search.results') });
-  fm.empty = el('p', { class: 'muted search-empty', hidden: true });
-  fm.palette = el('dialog', { class: 'search-dialog', 'aria-label': t('search.title') },
-    el('div', { class: 'search-field' }, icon('search', 18), fm.input, el('kbd', { class: 'search-esc' }, 'Esc')),
-    fm.list, fm.empty);
-  document.body.appendChild(fm.palette);
-  fm.projects = [];
-  fm.items = [];
-  fm.active = 0;
-  fm.before = null; // where the keyboard was, to give it back on close
-  fm.input.addEventListener('input', fm.drawFn);
-  fm.input.addEventListener('keydown', (e) => {
+  const list = el('ul', { class: 'plain search-list', id: 'search-list', role: 'listbox', 'aria-label': t('search.results') });
+  const empty = el('p', { class: 'muted search-empty', hidden: true });
+  const palette = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'search-dialog', 'aria-label': t('search.title') },
+    el('div', { class: 'search-field' }, icon('search', 18), input, el('kbd', { class: 'search-esc' }, 'Esc')),
+    list, empty));
+  document.body.appendChild(palette);
+  /** @type {SearchState} */
+  const state = {
+    options, button, input, list, empty, palette,
+    projects: [],
+    items: [],
+    active: 0,
+    before: null, // where the keyboard was, to give it back on close
+    drawFn: () => draw(state),
+    openFn: () => open(state),
+  };
+  bindSearch(state);
+  return { open: state.openFn, palette: state.palette };
+}
+
+/** Wires the input, the window and the shortcut of the search.
+ *  @param {SearchState} state The search. */
+function bindSearch(state) {
+  state.input.addEventListener('input', state.drawFn);
+  state.input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (!fm.items.length) return;
-      fm.active = (fm.active + (e.key === 'ArrowDown' ? 1 : fm.items.length - 1)) % fm.items.length;
-      mark(fm);
+      if (!state.items.length) return;
+      state.active = (state.active + (e.key === 'ArrowDown' ? 1 : state.items.length - 1)) % state.items.length;
+      mark(state);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      choose(fm, fm.active);
+      choose(state, state.active);
     }
   });
   /* a click on the backdrop (outside the box) closes it, like Esc */
-  fm.palette.addEventListener('click', (e) => { if (e.target === fm.palette) fm.palette.close(); });
-  fm.palette.addEventListener('close', () => {
-    const back = fm.before && fm.before.isConnected && fm.before !== document.body ? fm.before : fm.button;
+  state.palette.addEventListener('click', (e) => { if (e.target === state.palette) state.palette.close(); });
+  state.palette.addEventListener('close', () => {
+    const back = state.before && state.before.isConnected && state.before !== document.body ? state.before : state.button;
     back.focus();
   });
-  fm.button.addEventListener('click', fm.openFn);
+  state.button.addEventListener('click', state.openFn);
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
-      if (fm.palette.open) fm.palette.close();
-      else open(fm);
+      if (state.palette.open) state.palette.close();
+      else open(state);
     }
   });
 }
 
-function mark(fm) {
-  [...fm.list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === fm.active)));
-  const current = fm.list.children[fm.active];
+/** Marks the selected result and tells it to the field.
+ *  @param {SearchState} state The search. */
+function mark(state) {
+  [...state.list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === state.active)));
+  const current = state.list.children[state.active];
   if (current) {
-    fm.input.setAttribute('aria-activedescendant', current.id);
+    state.input.setAttribute('aria-activedescendant', current.id);
     if (current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
-  } else fm.input.removeAttribute('aria-activedescendant');
+  } else state.input.removeAttribute('aria-activedescendant');
 }
-function draw(fm) {
-  fm.items = searchItems(fm.projects, fm.input.value, fm.options);
-  fm.active = 0;
-  fill(fm.list, ...fm.items.map((item, i) => el('li', {
+/** Lists the results of what is typed.
+ *  @param {SearchState} state The search. */
+function draw(state) {
+  state.items = searchItems(state.projects, state.input.value, state.options);
+  state.active = 0;
+  fill(state.list, ...state.items.map((item, i) => el('li', {
     id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
-    onclick: () => choose(fm, i), onmousemove: () => { if (fm.active !== i) { fm.active = i; mark(fm); } },
+    onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
   }, el('span', { class: 'search-opt-label' }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
-  fm.empty.hidden = fm.items.length > 0;
-  fm.empty.textContent = fm.items.length ? '' : t('search.none');
-  mark(fm);
+  state.empty.hidden = state.items.length > 0;
+  state.empty.textContent = state.items.length ? '' : t('search.none');
+  mark(state);
 }
-function choose(fm, i) {
-  const item = fm.items[i];
+/** Opens the i-th result.
+ *  @param {SearchState} state The search.
+ *  @param {number} i The index of the result. */
+function choose(state, i) {
+  const item = state.items[i];
   if (!item) return;
-  fm.palette.close();
+  state.palette.close();
   goTo(item.href);
 }
-async function open(fm) {
-  if (fm.palette.open || document.querySelector('dialog[open]')) return;
-  fm.before = document.activeElement;
+/** Opens the window and reads the projects.
+ *  @param {SearchState} state The search.
+ *  @returns {Promise<void>} Settles when the projects are read. */
+async function open(state) {
+  if (state.palette.open || document.querySelector('dialog[open]')) return;
+  state.before = /** @type {HTMLElement|null} */ (document.activeElement);
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'search' } }));
-  fm.input.value = '';
-  draw(fm);
-  fm.palette.showModal();
-  fm.input.focus();
+  state.input.value = '';
+  draw(state);
+  state.palette.showModal();
+  state.input.focus();
   try {
-    fm.projects = await api('GET', '/projects');
+    state.projects = await api('GET', '/projects');
   } catch (err) {
-    fm.projects = [];   // the steps of the page on screen can still be found
+    state.projects = [];   // the steps of the page on screen can still be found
   }
-  if (fm.palette.open) draw(fm);
+  if (state.palette.open) draw(state);
 }

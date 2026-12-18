@@ -68,85 +68,108 @@ export function switchHref(id, step, steps) {
 }
 
 /**
+ * @typedef {object} SwitcherState What the switcher keeps while the page is open.
+ * @property {{projectId: number|string, name: string, step: string|null, steps: string[]}} o The project on screen.
+ * @property {Array<{id: number|string, name: string, task?: string, counts?: {active?: number}}>} projects The
+ *   projects read when the popover opened.
+ * @property {Array<{id: number|string, name: string, task?: string, counts?: {active?: number}}>} items The projects
+ *   listed now.
+ * @property {number} active The option the arrows are on.
+ * @property {HTMLElement} button The button of the crumb.
+ * @property {HTMLInputElement} input The search.
+ * @property {HTMLElement} list The options.
+ * @property {HTMLElement} empty "Nothing found".
+ * @property {HTMLElement} panel The popover.
+ * @property {HTMLElement} node The span with the button and the popover.
+ */
+
+/**
  * The switcher: a button and its popover, for the crumb of the project.
  * @param {{ projectId: number|string, name: string, step: string | null, steps: string[] }} o The project on
  *   screen, its name once read (empty while loading), the step on screen and the steps a project has.
  * @returns {HTMLElement} A span with the button and the popover.
  */
 export function projectSwitcher(o) {
-  const fm = { o, projects: /** @type {Array<{id: number|string, name: string, task?: string, counts?: {active?: number}}>} */ ([]), items: [], active: 0 };
-  fm.button = el('button', {
+  /** @type {SwitcherState} */
+  const switcher = /** @type {*} */ ({ o, projects: [], items: [], active: 0 });
+  switcher.button = el('button', {
     type: 'button', class: 'crumb-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
-    'aria-label': t('switcher.label'), title: t('switcher.label'), onclick: () => (fm.panel.hidden ? open(fm) : close(fm, true)),
+    'aria-label': t('switcher.label'), title: t('switcher.label'), onclick: () => (switcher.panel.hidden ? open(switcher) : close(switcher, true)),
   }, o.name ? el('span', { class: 'crumb-switch-name' }, o.name) : el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' }), icon('chevron', 14));
-  fm.input = el('input', {
+  switcher.input = el('input', {
     type: 'search', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
     'aria-controls': 'proj-switch-list', 'aria-autocomplete': 'list', 'aria-label': t('switcher.search'), placeholder: t('switcher.search'),
   });
-  fm.list = el('ul', { class: 'plain switch-list', id: 'proj-switch-list', role: 'listbox', 'aria-label': t('switcher.recent') });
-  fm.empty = el('p', { class: 'muted switch-empty', hidden: true }, t('search.none'));
-  fm.panel = el('div', { class: 'switch-panel card', id: 'proj-switch-panel', hidden: true },
-    fm.input, fm.list, fm.empty, el('a', { class: 'switch-all', href: '/' }, t('switcher.all')));
-  fm.input.addEventListener('input', () => draw(fm));
-  fm.input.addEventListener('keydown', (e) => keys(fm, e));
-  fm.node = el('span', { class: 'proj-switch' }, fm.button, fm.panel);
-  fm.node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !fm.panel.hidden) { e.stopPropagation(); close(fm, true); } });
-  document.addEventListener('click', (e) => { if (!fm.panel.hidden && !fm.node.contains(/** @type {Node} */ (e.target))) close(fm, false); });
-  document.addEventListener(PANEL_OPEN, (e) => { if (/** @type {CustomEvent} */ (e).detail.panel !== 'switcher') close(fm, false); });
-  return fm.node;
+  switcher.list = el('ul', { class: 'plain switch-list', id: 'proj-switch-list', role: 'listbox', 'aria-label': t('switcher.recent') });
+  switcher.empty = el('p', { class: 'muted switch-empty', hidden: true }, t('search.none'));
+  switcher.panel = el('div', { class: 'switch-panel card', id: 'proj-switch-panel', hidden: true },
+    switcher.input, switcher.list, switcher.empty, el('a', { class: 'switch-all', href: '/' }, t('switcher.all')));
+  switcher.input.addEventListener('input', () => draw(switcher));
+  switcher.input.addEventListener('keydown', (e) => keys(switcher, e));
+  switcher.node = el('span', { class: 'proj-switch' }, switcher.button, switcher.panel);
+  switcher.node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !switcher.panel.hidden) { e.stopPropagation(); close(switcher, true); } });
+  document.addEventListener('click', (e) => { if (!switcher.panel.hidden && !switcher.node.contains(/** @type {Node} */ (e.target))) close(switcher, false); });
+  document.addEventListener(PANEL_OPEN, (e) => { if (/** @type {CustomEvent} */ (e).detail.panel !== 'switcher') close(switcher, false); });
+  return switcher.node;
 }
 
-function keys(fm, e) {
+/** @param {SwitcherState} switcher */
+function keys(switcher, e) {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
-    if (!fm.items.length) return;
-    fm.active = (fm.active + (e.key === 'ArrowDown' ? 1 : fm.items.length - 1)) % fm.items.length;
-    mark(fm);
+    if (!switcher.items.length) return;
+    switcher.active = (switcher.active + (e.key === 'ArrowDown' ? 1 : switcher.items.length - 1)) % switcher.items.length;
+    mark(switcher);
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    choose(fm, fm.active);
+    choose(switcher, switcher.active);
   }
 }
-function mark(fm) {
-  [...fm.list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === fm.active)));
-  const current = fm.list.children[fm.active];
-  if (current) fm.input.setAttribute('aria-activedescendant', current.id);
-  else fm.input.removeAttribute('aria-activedescendant');
+/** @param {SwitcherState} switcher */
+function mark(switcher) {
+  [...switcher.list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === switcher.active)));
+  const current = switcher.list.children[switcher.active];
+  if (current) switcher.input.setAttribute('aria-activedescendant', current.id);
+  else switcher.input.removeAttribute('aria-activedescendant');
 }
-function draw(fm) {
-  fm.items = switcherItems(fm.projects, fm.input.value, recentIds());
-  fm.active = Math.max(0, fm.items.findIndex((p) => String(p.id) === String(fm.o.projectId)));
-  fill(fm.list, ...fm.items.map((p, i) => el('li', {
+/** @param {SwitcherState} switcher */
+function draw(switcher) {
+  switcher.items = switcherItems(switcher.projects, switcher.input.value, recentIds());
+  switcher.active = Math.max(0, switcher.items.findIndex((p) => String(p.id) === String(switcher.o.projectId)));
+  fill(switcher.list, ...switcher.items.map((p, i) => el('li', {
     id: `proj-switch-opt-${i}`, role: 'option', class: 'switch-opt', 'aria-selected': 'false',
-    onclick: () => choose(fm, i), onmousemove: () => { if (fm.active !== i) { fm.active = i; mark(fm); } },
+    onclick: () => choose(switcher, i), onmousemove: () => { if (switcher.active !== i) { switcher.active = i; mark(switcher); } },
   }, icon(p.task || 'images', 14), el('span', { class: 'switch-opt-name' }, p.name),
   el('span', { class: 'switch-opt-count' }, String(((p.counts || {}).active) || 0)))));
-  fm.empty.hidden = fm.items.length > 0;
-  mark(fm);
+  switcher.empty.hidden = switcher.items.length > 0;
+  mark(switcher);
 }
-function choose(fm, i) {
-  const p = fm.items[i];
+/** @param {SwitcherState} switcher */
+function choose(switcher, i) {
+  const p = switcher.items[i];
   if (!p) return;
-  close(fm, false);
-  if (String(p.id) !== String(fm.o.projectId)) location.assign(switchHref(p.id, fm.o.step, fm.o.steps));
+  close(switcher, false);
+  if (String(p.id) !== String(switcher.o.projectId)) location.assign(switchHref(p.id, switcher.o.step, switcher.o.steps));
 }
-async function open(fm) {
-  fm.panel.hidden = false;
-  fm.button.setAttribute('aria-expanded', 'true');
+/** @param {SwitcherState} switcher */
+async function open(switcher) {
+  switcher.panel.hidden = false;
+  switcher.button.setAttribute('aria-expanded', 'true');
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'switcher' } }));
-  fm.input.value = '';
-  draw(fm);
-  fm.input.focus();
+  switcher.input.value = '';
+  draw(switcher);
+  switcher.input.focus();
   try {
-    fm.projects = await api('GET', '/projects');
+    switcher.projects = await api('GET', '/projects');
   } catch (err) {
-    fm.projects = [];
+    switcher.projects = [];
   }
-  if (!fm.panel.hidden) draw(fm);
+  if (!switcher.panel.hidden) draw(switcher);
 }
-function close(fm, focusButton) {
-  if (fm.panel.hidden) return;
-  fm.panel.hidden = true;
-  fm.button.setAttribute('aria-expanded', 'false');
-  if (focusButton) fm.button.focus();
+/** @param {SwitcherState} switcher */
+function close(switcher, focusButton) {
+  if (switcher.panel.hidden) return;
+  switcher.panel.hidden = true;
+  switcher.button.setAttribute('aria-expanded', 'false');
+  if (focusButton) switcher.button.focus();
 }
