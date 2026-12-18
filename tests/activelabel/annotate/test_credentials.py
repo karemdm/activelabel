@@ -167,9 +167,9 @@ def test_a_secret_already_saved_for_the_new_address_is_kept(tmp_path, fake_keyri
 def test_a_keyring_that_cannot_delete_the_old_entry_does_not_fail_the_save(
     tmp_path, fake_keyring, monkeypatch
 ):
-    cred.save_settings(tmp_path, "cvat", "http://a", "u", "tok")
+    cred.save_settings(tmp_path, "cvat", "http://a:1", "u", "tok")
     monkeypatch.setattr(fake_keyring, "delete_password", refuse)
-    assert cred.save_settings(tmp_path, "cvat", "http://b", "u", None).secret == "tok"
+    assert cred.save_settings(tmp_path, "cvat", "http://a:2", "u", None).secret == "tok"
 
 
 def refuse(service, key):
@@ -209,3 +209,33 @@ def test_a_secret_that_was_never_stored_is_not_a_warning(tmp_path, fake_keyring,
     with caplog.at_level("WARNING", logger="activelabel.annotate.credentials"):
         cred.forget(tmp_path, "cvat")
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "new_url",
+    ["http://cvat.example.org", "https://other-host.example", "https://cvat.example.org.evil.example"],
+)
+def test_another_scheme_or_host_needs_the_secret_again(tmp_path, fake_keyring, new_url):
+    """#1660: the saved secret must never follow the address to another host or from https to http."""
+    cred.save_settings(tmp_path, "cvat", "https://cvat.example.org", "u", "tok")
+    with pytest.raises(CodedError) as info:
+        cred.save_settings(tmp_path, "cvat", new_url, "u", None)
+    assert info.value.code == "secret_required"
+    assert cred.load_settings(tmp_path, "cvat").url == "https://cvat.example.org"
+    assert fake_keyring.store == {("activelabel", "cvat:https://cvat.example.org"): "tok"}
+
+
+def test_another_host_with_a_typed_secret_is_saved(tmp_path, fake_keyring):
+    cred.save_settings(tmp_path, "cvat", "https://a.example", "u", "old")
+    assert cred.save_settings(tmp_path, "cvat", "http://b.example", "u", "new").secret == "new"
+
+
+@pytest.mark.parametrize("new_url", ["https://CVAT.example.org:8443", "https://cvat.example.org/sub"])
+def test_a_new_port_or_path_on_the_same_host_keeps_the_secret(tmp_path, fake_keyring, new_url):
+    cred.save_settings(tmp_path, "cvat", "https://cvat.example.org", "u", "tok")
+    assert cred.save_settings(tmp_path, "cvat", new_url, "u", None).secret == "tok"
+
+
+def test_another_host_without_a_saved_secret_saves_without_one(tmp_path, fake_keyring):
+    cred.save_settings(tmp_path, "cvat", "https://a.example", "u", None)
+    assert cred.save_settings(tmp_path, "cvat", "http://b.example", "u", None).secret == ""
