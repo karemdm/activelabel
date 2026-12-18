@@ -46,61 +46,94 @@ export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r
   }
 }
 
+/**
+ * What the lightbox's page gives the watcher.
+ *
+ * @typedef {object} QuickEditsPage
+ * @property {{jobs: object[], quickEditJobs: Set<string>, editedWatchers?: ((data: object) => void)[], panels: {annotations: {reveal: (sid: string) => void}}}} ctx
+ *   The project page's shared state.
+ * @property {number|string} projectId The project.
+ * @property {(tab: string, keep?: boolean) => void} showTab Shows another step.
+ */
+
+/**
+ * What one watcher of quick edits keeps.
+ *
+ * @typedef {object} QuickEditsState
+ * @property {QuickEditsPage} page What the project page gives it.
+ * @property {QuickEditsPage['ctx']} ctx The project page's shared state.
+ * @property {number|string} projectId The project.
+ * @property {() => unknown} after Called after an apply or an undo.
+ * @property {(id: string) => Promise<any>} wait Waits for a job to end.
+ * @property {Set<string>} busy The sessions being brought back now.
+ * @property {((data: object) => void)|null} watcherFn The watcher (set once the state exists).
+ * @property {((sid: string) => Promise<void>)|null} bringBackFn Brings a session back (set once the state exists).
+ */
+
 /** Brings back the sessions started from the lightbox (`page.ctx.quickEditJobs`, the job ids of "Edit in FiftyOne")
  *  each time the count of edited images comes (on coming back to the window, see edited.js). `after()` is called
  *  after an apply or an undo (the step redraws its counts and images). Returns the watcher (for the tests). */
 export function watchQuickEdits(page, { after = () => {}, wait = waitJob } = {}) {
-  const fm = { page, after, wait };
-  fm.watcherFn = (data) => watcher(fm, data);
-  fm.bringBackFn = (sid) => bringBack(fm, sid);
-
-  watchQuickEditsStage1(fm);
-  return { watcher: fm.watcherFn, bringBack: fm.bringBackFn };
+  /** @type {QuickEditsState} */
+  const watch = { page, ctx: page.ctx, projectId: page.projectId, after, wait, busy: new Set(), watcherFn: null, bringBackFn: null };
+  watch.watcherFn = (data) => watcher(watch, data);
+  watch.bringBackFn = (sid) => bringBack(watch, sid);
+  watch.ctx.editedWatchers = watch.ctx.editedWatchers || [];
+  watch.ctx.editedWatchers.push(watch.watcherFn);
+  return { watcher: watch.watcherFn, bringBack: watch.bringBackFn };
 }
 
-function watchQuickEditsStage1(fm) {
-  fm.ctx = fm.page.ctx;
-  fm.projectId = fm.page.projectId;
-  fm.busy = new Set();
-  fm.ctx.editedWatchers = fm.ctx.editedWatchers || [];
-  fm.ctx.editedWatchers.push(fm.watcherFn);
-}
-
-async function undo(fm, sid, button) {
+/**
+ * Undoes the apply of a session brought back, from the button of the message.
+ * @param {QuickEditsState} watch The watcher's state.
+ */
+async function undo(watch, sid, button) {
   button.disabled = true;
   try {
-    await api('POST', `/projects/${fm.projectId}/annotate/${encodeURIComponent(sid)}/undo`);
+    await api('POST', `/projects/${watch.projectId}/annotate/${encodeURIComponent(sid)}/undo`);
     toast(t('annotate.undone'), 'success', 6000);
-    await fm.after();
+    await watch.after();
   } catch (err) { button.disabled = false; toastError(err); }
 }
-function review(fm, sid) {
-  fm.page.showTab('annotations', true);
-  setTimeout(() => fm.ctx.panels.annotations.reveal(sid), 80);
+/**
+ * Goes to the Annotations step and brings the session card into view.
+ * @param {QuickEditsState} watch The watcher's state.
+ */
+function review(watch, sid) {
+  watch.page.showTab('annotations', true);
+  setTimeout(() => watch.ctx.panels.annotations.reveal(sid), 80);
 }
-async function bringBack(fm, sid) {
-  fm.busy.add(sid);
+/**
+ * Reads the edits of a session (`pull?apply=auto`) and says what it applied, or leads to the review.
+ * @param {QuickEditsState} watch The watcher's state.
+ */
+async function bringBack(watch, sid) {
+  watch.busy.add(sid);
   try {
-    const started = await api('POST', `/projects/${fm.projectId}/annotate/${encodeURIComponent(sid)}/pull?apply=auto`);
-    const job = await fm.wait(started.id);
+    const started = await api('POST', `/projects/${watch.projectId}/annotate/${encodeURIComponent(sid)}/pull?apply=auto`);
+    const job = await watch.wait(started.id);
     if (job.status !== 'done') { toastError(new Error(job.error || t('quick.failed'))); return; }
     const result = job.result || {};
     if (result.applied) {
-      const undoBtn = el('button', { type: 'button', class: 'btn small', 'data-action': 'quick-undo', onclick: () => undo(fm, sid, undoBtn) }, t('annotate.undo'));
+      const undoBtn = el('button', { type: 'button', class: 'btn small', 'data-action': 'quick-undo', onclick: () => undo(watch, sid, undoBtn) }, t('annotate.undo'));
       toast(el('span', { class: 'quick-applied' }, appliedMessage(result.applied), ' ', undoBtn), 'success', 15000);
-      await fm.after();
+      await watch.after();
     } else if (result.review && result.review !== 'nothing_changed') {
-      const go = el('button', { type: 'button', class: 'btn small', onclick: () => review(fm, sid) }, t('quick.review'));
+      const go = el('button', { type: 'button', class: 'btn small', onclick: () => review(watch, sid) }, t('quick.review'));
       toast(el('span', null, t(result.review === 'asked' ? 'quick.review_asked' : 'quick.review_needed'), ' ', go), 'info', 15000);
     }
   } catch (err) {
     if (err.status !== 409) toastError(err);   // 409: another read of this session is running (the App's button)
   } finally {
-    fm.busy.delete(sid);
+    watch.busy.delete(sid);
   }
 }
-function watcher(fm, data) {
-  if (!fm.ctx.quickEditJobs.size) return;
-  const ids = sessionsOfJobs(fm.ctx.jobs, fm.ctx.quickEditJobs);
-  dueSessions(data, ids, fm.busy).forEach((sid) => { bringBack(fm, sid); });
+/**
+ * Brings back the sessions of the lightbox that were edited in the App, when the count of edited images comes.
+ * @param {QuickEditsState} watch The watcher's state.
+ */
+function watcher(watch, data) {
+  if (!watch.ctx.quickEditJobs.size) return;
+  const ids = sessionsOfJobs(watch.ctx.jobs, watch.ctx.quickEditJobs);
+  dueSessions(data, ids, watch.busy).forEach((sid) => { bringBack(watch, sid); });
 }
