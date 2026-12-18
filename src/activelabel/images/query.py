@@ -142,14 +142,14 @@ def page_items(
         One item per image of the page.
     """
     counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
-    classified = annotations is not None and annotations.task == Task.CLASSIFICATION
+    named = annotations is not None and annotations.task != Task.REGRESSION  # classes of the labels, any type
     measured = annotations is not None and annotations.task == Task.REGRESSION
     duplicate_of = curation_record.load_duplicate_of(project_dir)
     names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
     items = []
     for record in page:
         item = image_item(record, counts.get(record.id, 0))
-        if classified and annotations:
+        if named and annotations:
             confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
             item["classes"] = sorted(
                 {lb.label for lb in confirmed}
