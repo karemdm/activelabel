@@ -94,7 +94,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {() => any} [modelNow] The model chosen.
  * @property {() => {techniques: object[], presets: object}} [augKind] The augmentation techniques of the model's kind.
  * @property {() => string[]} [augLevels] The augmentation levels chosen.
- * @property {() => unknown} [projectPairs] The project's left/right pairs, null while not defined.
+ * @property {() => *} [projectPairs] The project's left/right pairs, null while not defined.
  * @property {(id: string, ...opts: Node[]) => HTMLSelectElement} [sel] Makes a select.
  * @property {HTMLButtonElement} [create] The submit button.
  * @property {HTMLElement} [reviewBox] The review of the run.

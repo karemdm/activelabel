@@ -196,7 +196,7 @@ function augPairs(state, tq) {
   const id = `tr-aug-${tq.name}-pairs`;
   const key = `${tq.name}.flip_pairs`;
   const input = el('input', { id, type: 'text', autocomplete: 'off', class: 'tr-aug-pairs', placeholder: '0-1, 2-3', 'aria-describedby': `${id}-hint`,
-    value: (state.st.aug[tq.name].flip_pairs || []).map((pair) => pair.join('-')).join(', '), 'aria-invalid': state.st.augBad.has(key) ? 'true' : null });
+    value: (/** @type {Array<Array<number|string>>} */ (state.st.aug[tq.name].flip_pairs) || []).map((pair) => pair.join('-')).join(', '), 'aria-invalid': state.st.augBad.has(key) ? 'true' : null });
   input.addEventListener('input', () => {
     const pairs = input.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => s.split('-').map((x) => x.trim()));
     const flat = pairs.flat();
@@ -231,7 +231,7 @@ function drawAug(state) {
   if (state.augBox.hidden) { fill(state.augBox); return; }
   fill(state.augBox, el('legend', null, t('tr.aug_title')),
     el('p', { class: 'hint' }, augEntries(state).length ? t('tr.aug_help') : t('tr.aug_none')),
-    el('div', { class: 'tr-aug-list' }, ...kind.techniques.map((...args) => augItem(state, ...args))),
+    el('div', { class: 'tr-aug-list' }, ...kind.techniques.map((tq) => augItem(state, tq))),
     drawPreview(state, () => augEntries(state)));
 }
 
@@ -314,7 +314,7 @@ export function drawParams(state) {
   const common = state.active.filter((p) => p.group !== 'model');
   const own = state.active.filter((p) => p.group === 'model');
   fill(state.paramsBox, ...common.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
-  fill(state.moreInner, ...own.map((...args) => paramField(state, ...args)));
+  fill(state.moreInner, ...own.map((spec) => paramField(state, spec)));
   state.moreBox.hidden = !own.length;
   syncAug(state);
   state.onChange();
