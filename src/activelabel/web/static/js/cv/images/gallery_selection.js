@@ -2,7 +2,7 @@
 /* The selection bar of the gallery of step 1: how many images are selected, their class, select every image of the
  * filter, exclude them or edit them in the FiftyOne App. */
 import { api } from '../../shell/api.js';
-import { menuButton, once } from '../../shell/dialogs.js';
+import { once } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -27,7 +27,7 @@ export function drawSelection(step) {
     n < step.galleryTotal
       ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(step)) }, t('cur.select_all_n', { n: num(step.galleryTotal) }))
       : null,
-    menuButton('more', t('gal.more_actions'), () => [{ label: t('cur.exclude'), onclick: () => excludeSelected(step) }], 'sel-menu'),
+    el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: () => excludeSelected(step) }, t('cur.exclude')),
     step.canEditInApp()
       ? el('button', { type: 'button', class: 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
       : null);

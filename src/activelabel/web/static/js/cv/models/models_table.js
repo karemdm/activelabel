@@ -6,7 +6,6 @@ import { compareCheck } from './compare.js';
 import { metricName } from '../common/names.js';
 import { isOwn } from './own_model.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
-import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
 
@@ -48,12 +47,10 @@ function currentCell(m, env) {
     onclick: () => env.makeCurrent(m) }, t('md.make_current'));
 }
 
-/** The menu of a row: Delete (a model being exported cannot be deleted yet). */
-function rowMenu(m, env) {
-  return menuButton('more', t('md.delete_aria', { n: m.number }), () => [
-    ...(m.current || m.can_predict === false ? [] : [{ label: t('md.make_current'), onclick: () => env.makeCurrent(m) }, { separator: true }]),
-    env.busy(m) ? { label: t('md.delete'), disabled: true } : { label: t('md.delete'), onclick: () => env.remove(m) },
-  ], 'md-menu');
+/** The Delete button of a row (a model being exported cannot be deleted yet): the only action besides the "Make current" button of its own column, so there is no menu (#1635). */
+function deleteButton(m, env) {
+  return el('button', { type: 'button', class: 'icon-btn small danger md-delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), disabled: env.busy(m),
+    onclick: () => env.remove(m) }, icon('trash', 16));
 }
 
 /**
@@ -87,7 +84,7 @@ export function modelsTable(chosen, models, env) {
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => rowMenu(m, env) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => deleteButton(m, env) },
   ];
   return dataTable({
     columns, rows: models, sort: env.sort, onSort: env.onSort, rowKey: (m) => String(m.number), caption: t('md.caption'), className: 'models-table',

@@ -36,6 +36,17 @@ test('a waiting job says its place; a failed event never shows its raw kind and 
   assert.equal(failed.querySelector('.act-state .act-status.st-failed').textContent, 'Failed');
 });
 
+test('a line with one entry gets that entry as a button, one with several keeps the menu (#1635)', () => {
+  const line = fromEvent({ id: 'k', kind: 'curation_map', type: 'map', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false });
+  let shown = 0;
+  const one = jobRow(line, () => [{ label: 'See details', onclick: () => { shown += 1; } }]);
+  assert.equal(one.querySelector('.menu-wrap'), null);
+  one.querySelector('.act-actions button').click();
+  assert.equal(shown, 1);
+  const many = jobRow(line, () => [{ label: 'A', onclick: () => {} }, { label: 'B', onclick: () => {} }]);
+  assert.ok(many.querySelector('.act-actions .menu-wrap'));
+});
+
 test('the duration is a clock, or a dash when unknown', () => {
   assert.equal(durationText({ duration: 125 }), '2:05');
   assert.equal(durationText({ duration: null }), '—');

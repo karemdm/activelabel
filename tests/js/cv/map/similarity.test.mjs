@@ -475,14 +475,13 @@ test('the model is chosen in the dialog, with its licence and size, and the requ
   assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small', grouping: { method: 'auto', groups: 0, min_size: 5 } });
 });
 
-test('#1398: the bar shows the model of the map with its date, and the menu its licence', async () => {
+test('#1398: the bar shows the model of the map with its date and its licence', async () => {
   const block = similarityBlock({ projectId: 3 });
   await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
   const bar = block.node.querySelector('.map-bar');
   assert.match(bar.querySelector('#sim-model-line').textContent, /^MobileNetV3 small · 12\/13, 0?2:05/);
   assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
-  bar.querySelector('.map-bar-menu').click();
-  assert.match(bar.querySelector('[role=menu]').textContent, /Licence of the model\s*Licence of the weights: BSD-3-Clause/);
+  assert.match(bar.querySelector('#sim-licence-line').textContent, /Licence of the weights: BSD-3-Clause/);
   assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the licence or the model
 });
 

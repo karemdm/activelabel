@@ -4,7 +4,7 @@
 import { deviceName, metricName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
-import { confirmDialog, menuButton } from '../../shell/dialogs.js';
+import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -309,7 +309,7 @@ function historyBlock(block) {
         { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
           cell: (r) => ((block.data.models || []).some((m) => m.number === r.model && m.supported)
-            ? menuButton('more', t('pre.repeat_aria', { n: r.number }), () => [{ label: t('pre.repeat'), onclick: () => repeatRun(block, r) }])
+            ? el('button', { type: 'button', class: 'btn small pre-repeat', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(block, r) }, t('pre.repeat'))
             : null) },
       ],
     }));

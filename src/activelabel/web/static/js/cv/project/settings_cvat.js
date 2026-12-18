@@ -4,7 +4,7 @@
  * workspace, set up in the settings of the app; without it the section only says so and leads there. */
 import { INTEGRATIONS_URL, isHttp, toolName } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, menuButton } from '../../shell/dialogs.js';
+import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -92,7 +92,7 @@ export function cvatSection(page, id) {
       fill(body, linkFacts(link, state.unsent),
         el('div', { class: 'ps-actions' },
           el('button', { type: 'button', class: 'btn primary', id: 'ps-cvat-compare', onclick: () => compare(page, false) }, t('ps.cvat_compare')),
-          menuButton('more', t('ps.cvat_menu'), () => [{ label: t('sync.unlink'), onclick: () => unlink(page, () => { state.unsent = 0; draw(); }) }], 'ps-menu')));
+          el('button', { type: 'button', class: 'btn', id: 'ps-cvat-unlink', onclick: () => unlink(page, () => { state.unsent = 0; draw(); }) }, t('sync.unlink'))));
     }
   };
   const load = async () => {

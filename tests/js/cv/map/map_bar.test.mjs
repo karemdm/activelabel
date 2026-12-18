@@ -33,8 +33,8 @@ test('#1398: the bar keeps what the step puts on the left and ends with the mode
   assert.ok(bar.querySelector('.map-bar-tools .left-tool'));
   assert.equal(bar.querySelector('.map-bar-model').textContent, 'DINOv2 · 13/12');
   assert.deepEqual(labels(bar), ['Recompute', 'Regroup', 'FiftyOne ↗']);
-  bar.querySelector('.map-bar-menu').click();
-  assert.match(bar.querySelector('[role=menu]').textContent, /Licence of the model\s*Licence: MIT/);
+  assert.equal(bar.querySelector('.map-bar-menu'), null, 'the licence alone is no menu (#1635)');
+  assert.equal(bar.querySelector('#sim-licence-line').textContent, 'Licence: MIT');
 });
 
 test('#1398: the buttons call back; while something computes Recompute and Regroup are off and FiftyOne is gone', () => {
