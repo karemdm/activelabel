@@ -27,7 +27,10 @@
 .menu [aria-disabled="true"] { cursor: not-allowed; }
 .menu [aria-disabled="true"] .menu-label { color: var(--text-secondary); font-weight: 500; }
 .menu [aria-disabled="true"]:hover { background: transparent; }
-.task-rename { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: 1 1 100%; align-items: center; }
+.task-rename { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: 1 1 100%; align-items: center; contain: inline-size; }   /* the form takes the width of the name column, it never widens it */
+.task-rename .field-error, .task-rename .name-limit { flex: 1 1 100%; margin: 0; }
+.name-limit.is-full { color: var(--warning-text); }
+.tasks-table tr.is-busy > td:not(.dt-menu) { opacity: 0.55; pointer-events: none; }
 .task-rename input { flex: 1 1 12rem; width: auto; min-width: 0; }
 .task-name { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .task-incomplete { display: inline-flex; flex: none; color: var(--warning-text); }

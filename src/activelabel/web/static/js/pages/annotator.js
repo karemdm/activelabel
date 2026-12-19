@@ -19,7 +19,7 @@ import { loadFeatures } from '../shell/features.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { ANNOTATOR_TYPES, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -362,7 +362,7 @@ export async function initAnnotator() {
   const root = document.getElementById('annotator-root');
   if (!root) return null;
   const projectId = Number(root.dataset.projectId);
-  const back = `/projects/${projectId}#images`;
+  const back = backPath(projectId, location.search);
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);

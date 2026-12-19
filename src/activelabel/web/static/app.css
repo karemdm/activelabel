@@ -5,10 +5,11 @@
 /* #337: parts that did not fit a phone */
 /* sideways scrollers (step tabs, wide tables) show a shadow on the side that has more: the surface-coloured
    covers scroll with the content and hide the fixed shadows at the ends */
+.step-tabs { --scroll-cover: var(--bg-canvas); }   /* the tabs sit on the app background, not on a card */
 .step-tabs, .tr-table-wrap, .ds-table-wrap, .table-wrap, .dist-balance {
   background:
-    linear-gradient(to right, var(--bg-surface) 40%, transparent) left / 2.5rem 100% no-repeat local,
-    linear-gradient(to left, var(--bg-surface) 40%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, var(--scroll-cover, var(--bg-surface)) 40%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--scroll-cover, var(--bg-surface)) 40%, transparent) right / 2.5rem 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, var(--scroll-edge), transparent) left / 0.9rem 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--scroll-edge), transparent) right / 0.9rem 100% no-repeat scroll;
 }

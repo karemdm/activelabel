@@ -107,3 +107,12 @@ test('#1622: boxes, masks and keypoints items count as labelled and in the class
   assert.deepEqual(q.visibleRows(objects, 'done'), [0, 2]);
   assert.deepEqual(q.classCounts(objects), { cat: 2, dog: 1 });
 });
+
+test('Back returns to the screen the annotator was opened from, else to the Gallery', () => {
+  assert.equal(q.annotatorPath(3, { task: 2 }, false, 'images/tasks'), '/projects/3/annotate?task=2&from=images%2Ftasks');
+  assert.equal(q.annotatorPath(3, {}, false, '<script>'), '/projects/3/annotate');
+  assert.equal(q.backPath(3, '?task=2&from=images%2Ftasks'), '/projects/3#images/tasks');
+  assert.equal(q.backPath(3, '?from=annotations/annotate'), '/projects/3#annotations/annotate');
+  assert.equal(q.backPath(3, '?from=evil'), '/projects/3#images');
+  assert.equal(q.backPath(3, ''), '/projects/3#images');
+});

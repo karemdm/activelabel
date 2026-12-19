@@ -114,6 +114,40 @@ test('tasksTable: while renaming the row shows the form, keeps the text typed an
   assert.equal(env.view.renameDraft, 'Other');
 });
 
+test('tasksTable: renaming with no name says so under the field, and a save in progress is busy and locked', async () => {
+  const { env } = envOf();
+  env.view.renaming = 't1';
+  const table = tasksTable([task({ jobs: [job(1, 1, 10)] })], env);
+  const form = table.querySelector('form.task-rename');
+  const input = form.querySelector('input');
+  input.value = '   ';
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  const error = form.querySelector('.field-error');
+  assert.equal(error.hidden, false);
+  assert.equal(error.textContent, en['error.task_name_empty']);
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  input.value = 'x';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(error.hidden, true);
+  let release;
+  globalThis.fetch = () => new Promise((resolve) => { release = () => resolve({ ok: true, status: 200, text: async () => '{}' }); });
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.equal(input.disabled, true);
+  assert.equal(form.querySelector('button[type=submit]').getAttribute('aria-busy'), 'true');
+  release();
+  await new Promise((r) => setTimeout(r, 10));
+  delete globalThis.fetch;
+});
+
+test('tasksTable: a task being deleted is dimmed and its menu says Deleting', () => {
+  const { env } = envOf();
+  env.view.busy = new Set(['t1']);
+  const table = tasksTable([task()], env);
+  assert.ok(rowOf(table).classList.contains('is-busy'));
+  assert.equal(rowOf(table).querySelector('.task-menu'), null);
+  assert.equal(rowOf(table).querySelector('[role=status]').textContent, en['tasks.deleting']);
+});
+
 test('tasksTable: a task cut off midway and the excluded images say so on the row', () => {
   const { env } = envOf();
   const table = tasksTable([task({ incomplete: true, images: 12 })], env);
@@ -126,8 +160,8 @@ test('#1420: with canAnnotate, a task row and each job row have "Annotate here" 
   env.expanded.add(4);
   const t1 = task({ id: 4 });
   const table = tasksTable([t1], env);
-  assert.equal(rowOf(table, '4').querySelector('.annotate-here').getAttribute('href'), '/projects/3/annotate?task=4');
-  assert.deepEqual([...table.querySelectorAll('.job-li .annotate-here')].map((a) => a.getAttribute('href')), ['/projects/3/annotate?task=4&job=1', '/projects/3/annotate?task=4&job=2']);
+  assert.equal(rowOf(table, '4').querySelector('.annotate-here').getAttribute('href'), '/projects/3/annotate?task=4&from=images%2Ftasks');
+  assert.deepEqual([...table.querySelectorAll('.job-li .annotate-here')].map((a) => a.getAttribute('href')), ['/projects/3/annotate?task=4&job=1&from=images%2Ftasks', '/projects/3/annotate?task=4&job=2&from=images%2Ftasks']);
   const off = tasksTable([t1], envOf().env);
   assert.equal(off.querySelector('.annotate-here'), null, 'a project type the annotator does not label has no button');
 });
