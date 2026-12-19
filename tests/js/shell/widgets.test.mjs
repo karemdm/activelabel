@@ -42,6 +42,8 @@ test('chipsInput says which names it left out as repeated, and hides the example
     input.dispatchEvent(event);
   };
   chips.setPlaceholder('e.g. crack');
+  chips.setHelp('Adds the target typed.');
+  assert.equal(chips.node.querySelector('.sr-only').textContent, 'Adds the target typed.', 'the help read with the field follows the wording on screen');
   assert.equal(input.placeholder, 'e.g. crack');
   paste('gato\n\ncachorro; Gato\tgato,\nave');
   assert.deepEqual(chips.get(), ['gato', 'cachorro', 'ave']);

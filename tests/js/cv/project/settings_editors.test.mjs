@@ -31,7 +31,7 @@ function stubPage(project, sent, fail = null) {
 }
 const saveOf = (section) => section.node.querySelector('.ps-actions button');
 
-test('the Keypoints section holds the schema, saves with one PATCH only after a change, and keeps the legend for screen readers', async () => {
+test('the Keypoints section holds the schema, saves with one PATCH only after a change, and names the group by the heading, not by a second legend', async () => {
   const real = globalThis.fetch;
   const project = { id: 21, task: 'keypoints', keypoint_names: ['nose', 'left_eye', 'right_eye'], keypoint_flip_pairs: [[1, 2]], keypoint_skeleton: [[0, 1]] };
   const sent = [];
@@ -40,7 +40,8 @@ test('the Keypoints section holds the schema, saves with one PATCH only after a 
     document.body.replaceChildren(section.node);
     assert.equal(section.node.id, 'settings/keypoints');
     assert.equal(section.node.querySelector('h2').textContent, 'Keypoints');
-    assert.equal(section.node.querySelector('legend').classList.contains('sr-only'), true);
+    assert.equal(section.node.querySelector('legend'), null, 'the heading says it once');
+    assert.equal(section.node.querySelector('[aria-labelledby="settings/keypoints-title"]') !== null, true);
     assert.equal(section.node.querySelector('#e-kp-names').value, 'nose\nleft_eye\nright_eye');
     assert.equal(saveOf(section).disabled, true, 'nothing changed: Save waits');
     const names = section.node.querySelector('#e-kp-names');
@@ -81,7 +82,7 @@ test('a refused save puts the message under the button and keeps what was typed;
   const sent = [];
   try {
     const section = attributesSection(stubPage(project, sent, { code: 'bad_attribute', detail: 'Attribute names must be unique.', params: {} }), 'settings/attributes');
-    document.body.replaceChildren(section.node);
+    document.body.replaceChildren(section.node, Object.assign(document.createElement('div'), { id: 'toasts' }));
     section.node.querySelector('#e-attr-add').click();
     await wait();
     const name = section.node.querySelector('[aria-label="Name of attribute 1"]');
@@ -94,6 +95,9 @@ test('a refused save puts the message under the button and keeps what was typed;
     assert.equal(failure.hidden, false);
     assert.ok(failure.textContent.length > 0);
     assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]').value, 'dup', 'what was typed stays');
+    assert.equal(document.querySelectorAll('.toast').length, 0, '#1690: the error is under the button, not also in a toast');
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal(failure.hidden, true, 'it goes away when the person edits again');
     section.reset();
     assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]'), null, 'reset draws the saved project');
     assert.equal(section.dirty(), false);

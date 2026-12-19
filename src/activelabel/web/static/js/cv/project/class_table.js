@@ -7,6 +7,7 @@ import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { fold } from '../../shell/search.js';
+import { fieldError } from '../../shell/widgets.js';
 
 /**
  * A list with one item moved.
@@ -37,7 +38,7 @@ export function matching(classes, query) {
 /**
  * @typedef {object} ClassTableHandlers
  * @property {(name: string, value: string) => void} recolor A colour was picked.
- * @property {(name: string, to: string, undo: () => void) => void} rename A name was edited; `undo` puts the old one back.
+ * @property {(name: string, to: string, fail: (message: string) => void) => void} rename A name was edited; `fail` says why it was refused beside the field.
  * @property {(name: string) => void} merge Merge with… was chosen.
  * @property {(name: string) => void} remove Delete was chosen.
  * @property {(from: number, to: number) => void} move A class was moved to another place of the full list.
@@ -60,16 +61,21 @@ function handle(name, index, total, row, on) {
   return grip;
 }
 
-/** The name cell: an input that looks like text and renames on Enter or when it loses the focus. */
+let nameErrors = 0;
+
+/** The name cell: an input that looks like text and renames on Enter or when it loses the focus; a refused name
+ *  is said under the field (with the typed text kept to fix) until it changes or Esc brings the old name back. */
 function nameInput(name, on) {
   const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t('ps.name_of', { name }), spellcheck: 'false' }));
+  nameErrors += 1;
+  const error = fieldError(input, `ps-name-error-${nameErrors}`);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); input.blur(); } else if (e.key === 'Escape') { input.value = name; input.blur(); }
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); } else if (e.key === 'Escape') { input.value = name; error.clear(); input.blur(); }
   });
   input.addEventListener('change', () => {
     const next = input.value.trim();
-    if (!next || next === name) { input.value = name; return; }
-    on.rename(name, next, () => { input.value = name; });
+    if (!next || next === name) { input.value = name; error.clear(); return; }
+    on.rename(name, next, error.show);
   });
   return input;
 }

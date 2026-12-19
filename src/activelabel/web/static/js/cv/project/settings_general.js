@@ -7,7 +7,7 @@ import { taskBadge } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { el, fill } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { toast } from '../../shell/toast.js';
 import { fieldError } from '../../shell/widgets.js';
 
 /**
@@ -69,7 +69,7 @@ export function generalSection(page, id) {
   /* the type badge follows the saved project: its mode changes with a save here, or with an import elsewhere */
   const refresh = () => { fill(typeBox, taskBadge(ctx.project.task, segModeOf(ctx.project))); };
   name.addEventListener('input', sync);
-  desc.addEventListener('input', sync);
+  desc.addEventListener('input', () => { failure.hidden = true; sync(); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!name.value.trim()) { nameError.show(t('new.name_required')); return; }
@@ -85,9 +85,8 @@ export function generalSection(page, id) {
     } catch (err) {
       if (err && err.code === 'segmentation_mode_has_instance_models' && mode) mode.fail(err.message);
       else if (err && err.code === 'project_name_taken') nameError.show(err.message);
-      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the button, with what was typed still in the fields
+      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the button, with what was typed still in the fields; no toast
       sync();
-      toastError(err);
     }
   });
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },

@@ -7,7 +7,7 @@ import { keypointEditor } from '../common/keypoints.js';
 import { api } from '../../shell/api.js';
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { toast } from '../../shell/toast.js';
 
 /**
  * A section with an editor and a Save of its own.
@@ -28,13 +28,18 @@ export function editorSection(page, id, title, make) {
     editor = make();
     saved = JSON.stringify(editor.get());
     const legend = editor.node.querySelector('legend');
-    if (legend) legend.classList.add('sr-only');   // the heading of the section says it
+    if (legend) {   // the heading of the section names the group: a legend with the same words would be read twice
+      legend.remove();
+      editor.node.setAttribute('aria-labelledby', `${id}-title`);
+    }
     fill(holder, editor.node);
     failure.hidden = true;
     sync();
   };
   /* the editors redraw their rows on every edit: read what they hold once the event is over */
   for (const type of ['input', 'change', 'click']) holder.addEventListener(type, () => setTimeout(sync, 0));
+  /* the error of a save is about what was typed: it goes away when the person edits again */
+  for (const type of ['input', 'change']) holder.addEventListener(type, () => { failure.hidden = true; });
   save.addEventListener('click', async () => {
     save.disabled = true;
     failure.hidden = true;
@@ -46,8 +51,7 @@ export function editorSection(page, id, title, make) {
       await page.refreshProject();
     } catch (err) {
       failure.textContent = (err && err.message) || '';
-      failure.hidden = false;   // under the button, with what was typed still in the editor
-      toastError(err);
+      failure.hidden = false;   // under the button, with what was typed still in the editor; no toast that would stay after the fix
     }
     sync();
   });

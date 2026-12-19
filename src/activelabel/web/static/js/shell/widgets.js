@@ -105,9 +105,12 @@ export function chipsInput(id, initial) {
   });
   wrap.addEventListener('click', () => input.focus());
   draw();
-  const node = el('div', null, wrap, note, el('p', { id: `${id}-help`, class: 'sr-only' }, t('classes.help')));
+  const help = el('p', { id: `${id}-help`, class: 'sr-only' }, t('classes.help'));
+  const node = el('div', null, wrap, note, help);
   return {
     node,
+    /** The help text read with the field (it says "class" or "target" as the label on screen does). */
+    setHelp: (text) => { help.textContent = text; },
     /** The example text of the empty field (it hides while there are chips). */
     setPlaceholder: (text) => { hint = text; draw(); },
     get: () => {

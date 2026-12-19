@@ -89,7 +89,11 @@ test('a keypoints project asks for point names and sends them; without them noth
   assert.equal(row.hidden, false);
   form.elements.keypoint_names.value = '';
   assert.equal(await sendWith(), null);
-  assert.equal(lastToast().dataset.text, 'Name the points');
+  assert.equal(form.querySelector('#f-points-error').textContent, 'Name the points', 'beside the field, not in a toast that stays (#1690)');
+  assert.equal(form.elements.keypoint_names.getAttribute('aria-invalid'), 'true');
+  assert.equal(document.getElementById('toasts').children.length, 0);
+  form.elements.keypoint_names.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(form.elements.keypoint_names.hasAttribute('aria-invalid'), false, 'it goes away when the names change');
   form.elements.keypoint_names.value = ' nose \n\nleft_eye\n';
   const body = await sendWith();
   assert.equal(body.task, 'keypoints');
@@ -101,8 +105,9 @@ test('a keypoints project asks for point names and sends them; without them noth
 test('a regression project needs at least one target (#996)', async () => {
   form.elements.name.value = 'Age';
   pick('regression');
+  document.getElementById('toasts').replaceChildren();
   assert.equal(await sendWith(), null);
-  assert.equal(lastToast().dataset.text, 'Give a target');
+  assert.equal(document.getElementById('toasts').children.length, 0, 'no toast for a form error (#1690)');
   const targets = form.querySelector('.chips-box input');   // #1082: the error is under the field too
   assert.equal(targets.getAttribute('aria-invalid'), 'true');
   assert.equal(form.querySelector('#f-targets-error').textContent, 'Give a target');

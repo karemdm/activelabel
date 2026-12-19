@@ -116,6 +116,7 @@ test('#1599: a job that runs for a long time is not reported as failed, and the 
   const out = await runExport((n) => (n < 450 ? 'running' : 'done'), { id: 33, name: 'Birds' });
   assert.ok(out.reads >= 450);
   assert.equal(out.toasts.includes('did not finish'), false);
+  assert.equal(out.toasts.includes('Started'), false, '#1690: the "exporting" toast closes when the job ends');
   assert.deepEqual(out.clicks, ['/api/projects/33/package/5']);
 });
 
