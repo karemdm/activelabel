@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage, HTMLElement: window.HTMLElement,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { PAGE_SIZE, labelsText, pageQuery, scoreText, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+
+setMessages({
+  'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
+  'lcs.open': 'Open', 'lcs.accepted': '{name}: now {label}', 'lcs.kept': '{name}: kept', 'lcs.none_of_class': 'None here',
+}, 'en');
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** A server with two suspects of 120 in all; records the requests. */
+function serve(answer) {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push([init.method || 'GET', url, init.body ? JSON.parse(init.body) : null]);
+    const body = url.includes('/suspects') ? answer(url) : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  return calls;
+}
+const page = (items, all = 120) => ({ items, total: all, all, classes: { rose: 80, tulip: 40 } });
+const rows = [
+  { id: 'a', name: 'a.jpg', labels: ['rose'], suggested: 'tulip', score: 0.875 },
+  { id: 'b', name: 'b.jpg', labels: [], suggested: null, score: 0.5 },
+];
+
+test('the score reads as a percentage, the labels joined and the query pages by PAGE_SIZE', () => {
+  assert.equal(scoreText(0.875), '87.5%');
+  assert.equal(labelsText(['rose', 'rose', 'tulip']), 'rose, tulip');
+  assert.equal(labelsText([]), '—');
+  assert.equal(pageQuery({ page: 2, label: null }), `offset=${2 * PAGE_SIZE}&limit=${PAGE_SIZE}`);
+  assert.match(pageQuery({ page: 0, label: 'rose' }), /label=rose/);
+});
+
+test('the list shows each suspect with its thumbnail, labels, suggestion and score, and stays hidden when empty', async () => {
+  serve(() => page([], 0));
+  const empty = suspectsList({ projectId: 3, task: () => 'classification' });
+  await empty.load();
+  assert.equal(empty.node.hidden, true);
+  serve(() => page(rows));
+  const list = suspectsList({ projectId: 3, task: () => 'classification' });
+  await list.load();
+  assert.equal(list.node.hidden, false);
+  assert.match(list.node.querySelector('#h-lcs').textContent, /120 suspicious labels/);
+  const first = list.node.querySelectorAll('tbody tr')[0];
+  assert.equal(first.querySelector('img').getAttribute('src'), '/api/projects/3/images/a/thumb');
+  assert.match(first.textContent, /a\.jpg.*rose.*tulip.*87\.5%/);
+  assert.ok(first.querySelector('[data-act="accept"]'));
+  assert.ok(first.querySelector('a[data-act="open"]').getAttribute('href').includes('image=a'));
+  const second = list.node.querySelectorAll('tbody tr')[1];
+  assert.equal(second.querySelector('[data-act="accept"]'), null);   // nothing to accept without a suggestion
+  assert.ok(list.node.querySelector('#lcs-pager'));
+});
+
+test('Accept relabels the image, Keep keeps it, and both read the list and the counts again', async () => {
+  const calls = serve(() => page(rows));
+  let changes = 0;
+  const list = suspectsList({ projectId: 3, task: () => 'classification', onChange: () => { changes += 1; } });
+  await list.load();
+  list.node.querySelector('[data-act="accept"]').click();
+  await wait();
+  assert.deepEqual(calls.find((c) => c[0] === 'POST')[2], { ids: ['a'], label: 'tulip', mode: 'replace' });
+  assert.ok(calls.find((c) => c[0] === 'POST')[1].endsWith('/projects/3/labels/bulk'));
+  list.node.querySelectorAll('[data-act="keep"]')[1].click();
+  await wait();
+  const keep = calls.filter((c) => c[0] === 'POST')[1];
+  assert.ok(keep[1].endsWith('/projects/3/curation/mistakenness/keep'));
+  assert.deepEqual(keep[2], { ids: ['b'] });
+  assert.equal(changes, 2);
+  assert.ok(calls.filter((c) => c[1].includes('/suspects')).length >= 3);
+});
+
+test('a project the annotator cannot open has no Open, and other types cannot accept a class', async () => {
+  serve(() => page(rows));
+  const list = suspectsList({ projectId: 3, task: () => 'unknown' });
+  await list.load();
+  assert.equal(list.node.querySelector('[data-act="open"]'), null);
+  assert.equal(list.node.querySelector('[data-act="accept"]'), null);
+  assert.equal(list.node.querySelectorAll('[data-act="keep"]').length, 2);
+});
+
+test('an emptied last page falls back to the page before it', async () => {
+  const calls = serve((url) => (url.includes(`offset=${PAGE_SIZE}`) ? page([]) : page(rows)));
+  const list = suspectsList({ projectId: 3, task: () => 'classification' });
+  await list.load();
+  list.node.querySelector('#lcs-pager button[data-page="1"], #lcs-pager [aria-label*="ext"], #lcs-pager button:last-child').click();
+  await wait();
+  const reads = calls.filter((c) => c[1].includes('/suspects')).map((c) => c[1]);
+  assert.ok(reads.some((u) => u.includes(`offset=${PAGE_SIZE}`)));
+  assert.ok(reads.at(-1).includes('offset=0'));
+  assert.equal(list.node.querySelectorAll('tbody tr').length, 2);
+});

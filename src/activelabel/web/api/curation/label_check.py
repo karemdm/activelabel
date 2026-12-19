@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
-from pydantic import Field
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import job as label_job
+from activelabel.curation.label_check import suspects
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
@@ -27,6 +28,13 @@ STATE = Depends(get_state)
 
 
 SCOPE_NAME_MAX = 100  # characters of the name of a scope
+KEEP_MAX = 10_000  # images whose labels one request keeps
+
+
+class KeepBody(BaseModel):
+    """Body of POST /projects/{id}/curation/mistakenness/keep: the images whose labels are right."""
+
+    ids: list[str] = Field(min_length=1, max_length=KEEP_MAX)
 
 
 class StartBody(Scope):
@@ -159,3 +167,57 @@ def cancel_label_check(project_id: int, state: AppState = STATE) -> dict[str, An
     """
     state.project(project_id)
     return label_job.cancel(state.runner, project_id, state.store.dir(project_id))
+
+
+@router.get("/projects/{project_id}/curation/mistakenness/suspects")
+def label_check_suspects(
+    project_id: int,
+    label: str | None = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(suspects.PAGE_SIZE, ge=1, le=suspects.MAX_PAGE),
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """One page of the images the last check put under suspicion and are still to review (#1742).
+
+    Args:
+        project_id: Id of the project.
+        label: Only the images that have this class now; all when not given.
+        offset: The first row of the page.
+        limit: How many rows.
+        state: The shared state of the application.
+
+    Returns:
+        ``{items, total, all, classes}`` (see :func:`suspects.page_of`), the highest score first; every
+        number is 0 before the first check.
+    """
+    state.project(project_id)
+    manifest = state.manifest(project_id)
+    rows = suspects.pending(state.store.dir(project_id), manifest) or []
+    names = {r.id: r.name for r in manifest.active()}
+    return suspects.page_of(rows, names, label or None, offset, limit)
+
+
+@router.post("/projects/{project_id}/curation/mistakenness/keep")
+def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dict[str, Any]:
+    """Keep the labels of images under suspicion: they leave the list until the next check (#1742).
+
+    Args:
+        project_id: Id of the project.
+        body: The images.
+        state: The shared state of the application.
+
+    Returns:
+        ``{kept}``: how many images have their labels kept now.
+
+    Raises:
+        ApiError: 409 ``mistakenness_running`` while a check is queued or running (its rows will change).
+    """
+    state.project(project_id)
+    store = label_job.store(state.store.dir(project_id))
+    with store.lock:
+        data = store.read()
+        if data.get("status") in label_job.ACTIVE:
+            raise ApiError(409, "mistakenness_running", "The labels are being checked.")
+        kept = sorted({*(data.get("kept") or []), *body.ids})
+        store.update(kept=kept)
+    return {"kept": len(kept)}

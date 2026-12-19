@@ -16,7 +16,7 @@ from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality, similar
 from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.limit_counts import limit_counts
-from activelabel.curation.label_check import job as label_job
+from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import curation_record
@@ -37,29 +37,6 @@ router = APIRouter(prefix="/api")
 #: An image is *low uniqueness* when its score (0 almost the same as another image, 1 different from all) is
 #: below this: the value the interface suggests for the "below" filter.
 LOW_UNIQUENESS = 0.3
-#: An image has *suspicious annotations* when the label check gives it a mistakenness of at least this (0..1),
-#: flags an issue on it, or finds an object missing or without a counterpart (as in the label check panel).
-SUSPICIOUS_MISTAKENNESS = 0.5
-
-
-def _is_suspect(row: Any) -> bool:
-    """Whether a row of the label check puts its image under suspicion.
-
-    Args:
-        row: The row of one image in ``mistakenness.json`` (older checks have only ``mistakenness``,
-            ``missing`` and ``spurious``).
-
-    Returns:
-        True for a mistakenness of at least the threshold, an issue, or a missing or spurious object.
-    """
-    if not isinstance(row, dict):
-        return False
-    return bool(
-        (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
-        or row.get("issue")
-        or (row.get("missing") or 0) > 0
-        or (row.get("spurious") or 0) > 0
-    )
 
 
 # -- curation -------------------------------------------------------------------
@@ -93,20 +70,18 @@ def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
     return sum(1 for i, score in scores.items() if i in active and score < LOW_UNIQUENESS)
 
 
-def _suspicious(project_dir: Path, active: set[str]) -> int | None:
-    """How many active images the label check puts under suspicion (see :func:`_is_suspect`).
+def _suspicious(state: AppState, project_id: int) -> int | None:
+    """How many active images the label check puts under suspicion and are still to review (#1742).
 
     Args:
-        project_dir: Folder of the project.
-        active: Ids of the active images.
+        state: The shared state of the application.
+        project_id: Id of the project.
 
     Returns:
-        The count, or ``None`` when no label check was ever run (it needs a saved model).
+        The count, or ``None`` when no label check was ever run.
     """
-    scores = label_job.saved_rows(project_dir)
-    if not scores:
-        return None
-    return sum(1 for i, row in scores.items() if i in active and _is_suspect(row))
+    rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id))
+    return None if rows is None else len(rows)
 
 
 def _curation(state: AppState, project_id: int) -> dict[str, Any]:
@@ -139,7 +114,7 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
             "exact_duplicates": len(exact),
-            "suspicious_annotations": _suspicious(project_dir, active),
+            "suspicious_annotations": _suspicious(state, project_id),
             "low_uniqueness": _low_uniqueness(project_dir, active),
         },
     }

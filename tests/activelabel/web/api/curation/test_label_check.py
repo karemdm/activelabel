@@ -5,6 +5,8 @@ from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
 from activelabel.core import optional
+from activelabel.core.storage import write_json
+from activelabel.curation.label_check import job as label_job
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import load_annotations, save_annotations
 
@@ -175,3 +177,65 @@ def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):
     assert done["scores"][ids[0]]["issue"] is True  # still compared with every labelled image
     assert code(test_client.post(URL, json={"drawn": "nope"}), 409) == "scope_empty"
     assert test_client.post(URL, json={}).json()["scope"] is None
+
+
+def checked(state, rows, **extra):
+    """Save a finished check with these rows (image id to row) for project 1."""
+    write_json(label_job.store(state.store.dir(1)).path, {"status": "done", "scores": rows, **extra})
+
+
+def test_the_suspects_are_listed_by_score_with_their_labels_and_filtered_by_class(client):
+    """#1742: the check found suspicious labels, but no screen listed them."""
+    test_client, state = client
+    assert test_client.get(f"{URL}/suspects").json() == {"items": [], "total": 0, "all": 0, "classes": {}}
+    ids = state.manifest(1).ids()
+    given = {
+        i: [lb.label for lb in labels] for i, labels in load_annotations(state.store.dir(1)).images.items()
+    }
+    other = {i: next(c for c in state.project(1).classes if c not in given[i]) for i in ids}
+    checked(
+        state,
+        {
+            ids[0]: {"mistakenness": 0.6, "suggested": other[ids[0]], "issue": True},
+            ids[1]: {"mistakenness": 0.9, "suggested": other[ids[1]]},
+            ids[2]: {"mistakenness": 0.1},  # not suspicious
+        },
+    )
+    page = test_client.get(f"{URL}/suspects").json()
+    assert [r["id"] for r in page["items"]] == [ids[1], ids[0]] and page["total"] == page["all"] == 2
+    first = page["items"][0]
+    assert (first["labels"], first["suggested"], first["score"]) == (given[ids[1]], other[ids[1]], 0.9)
+    assert first["name"] == next(r.name for r in state.manifest(1).active() if r.id == ids[1])
+    label = given[ids[0]][0]
+    one = test_client.get(f"{URL}/suspects", params={"label": label}).json()
+    assert ids[0] in [r["id"] for r in one["items"]] and one["all"] == 2 and page["classes"][label] >= 1
+    assert len(test_client.get(f"{URL}/suspects", params={"offset": 1, "limit": 1}).json()["items"]) == 1
+    assert test_client.get(f"{URL}/suspects", params={"limit": 500}).status_code == 422
+
+
+def test_a_kept_or_accepted_label_leaves_the_list_and_the_count(client):
+    test_client, state = client
+    ids = state.manifest(1).ids()
+    given = {
+        i: [lb.label for lb in labels] for i, labels in load_annotations(state.store.dir(1)).images.items()
+    }
+    other = {i: next(c for c in state.project(1).classes if c not in given[i]) for i in ids}
+    checked(state, {i: {"mistakenness": 0.8, "suggested": other[i]} for i in ids[:3]})
+    assert test_client.get("/api/projects/1/curation").json()["counts"]["suspicious_annotations"] == 3
+    assert test_client.post(f"{URL}/keep", json={"ids": [ids[0]]}).json() == {"kept": 1}
+    accepted = test_client.post(
+        "/api/projects/1/labels/bulk", json={"ids": [ids[1]], "label": other[ids[1]], "mode": "replace"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert [r["id"] for r in test_client.get(f"{URL}/suspects").json()["items"]] == [ids[2]]
+    assert test_client.get("/api/projects/1/curation").json()["counts"]["suspicious_annotations"] == 1
+    assert test_client.post(f"{URL}/keep", json={"ids": []}).status_code == 422
+    assert (
+        test_client.post("/api/projects/9/curation/mistakenness/keep", json={"ids": ["x"]}).status_code == 404
+    )
+
+
+def test_the_labels_cannot_be_kept_while_a_check_runs(client):
+    test_client, state = client
+    checked(state, {}, status="running")
+    assert code(test_client.post(f"{URL}/keep", json={"ids": ["x"]}), 409) == "mistakenness_running"

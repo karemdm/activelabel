@@ -3,8 +3,10 @@
  * predictions are compared with the labels, which marks the images whose labels may be wrong (the "Suspicious
  * annotations" tile counts them). The block starts the check (a job of the global queue), offers the
  * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,
- * how many look wrong and how many the model had learnt from (their numbers are too good). */
+ * how many look wrong and how many the model had learnt from (their numbers are too good). The images under suspicion
+ * are listed below it (label_suspects.js), to accept the suggested class or keep the label (#1742). */
 import { scopeBody } from '../map/map_actions.js';
+import { suspectsList } from './label_suspects.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -37,7 +39,8 @@ export const isEstimate = (state) => !!state && state.source === 'estimate';
 export const modelLabel = (m) => `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
 
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
- *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer` and whether it is `outOfFold`. */
+ *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer`, whether it is
+ *  `outOfFold`, and the `list` of the images under suspicion. */
 
 /** Whether the check would use the initial estimate (no saved model) before the similarity map's embeddings exist:
  *  then it cannot run and the block offers to compute them. */
@@ -69,7 +72,10 @@ async function read(lc) {
     return false;
   }
   draw(lc);
-  if (was !== lc.state.status && lc.state.status === 'done' && lc.onChange) lc.onChange();
+  if (was !== lc.state.status && lc.state.status === 'done') {
+    lc.list.load();
+    if (lc.onChange) lc.onChange();
+  }
   return isActiveJob(lc.state);
 }
 
@@ -80,6 +86,7 @@ async function load(lc) {
   await readOffer(lc);
   lc.loaded = true;
   draw(lc);
+  lc.list.load();
   return lc.poller.start();
 }
 
@@ -180,11 +187,13 @@ function draw(lc) {
     el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     ...summary(lc),
+    lc.list.node,
     lc.live);
 }
 
-/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button), classification()} (the last says
- *  whether the project is a classification, the only task the estimate without a model covers); `onChange()` is called when a
+/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button), classification(), task()} (
+ *  `classification()` says whether the project is a classification, the only task the estimate without a model covers;
+ *  `task()` is the type of the project, for the actions of the list of suspects); `onChange()` is called when a
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
  *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh,
  *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks
@@ -193,9 +202,10 @@ export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
     page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
-    node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null,
+    node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null, list: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
+  lc.list = suspectsList({ projectId: page.projectId, task: page.task, onChange: page.onChange });
   draw(lc);
   return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name, task = null) => start(lc, null, { scope, name, task }) };
 }
