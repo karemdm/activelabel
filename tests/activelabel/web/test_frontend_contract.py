@@ -598,7 +598,10 @@ def test_task_card_tells_about_excluded_images():
 
 def test_the_cvat_scope_selector_counts_active_images_and_the_review_names_where_its_count_is():
     """#413: the selector counts active images; the review header says whose count it shows."""
-    assert "`${x.name} (${num(x.active)})`" in JS and "`${x.name} (${num(x.images)})`" not in JS
+    assert (
+        "tn('tasks.meta_images', task.active ?? task.images)" in JS
+        and "tn('tasks.meta_images', task.images)" not in JS
+    )
     assert "tn('sync.remote_images', Number(view.remote.images) || 0, { tool: view.name })" in JS
     for lang in ("pt", "en"):
         messages = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -678,7 +681,7 @@ def test_on_a_phone_the_review_table_fits_and_the_scrolling_tabs_show_their_edge
     """#422: the class table shrinks its columns on small screens; the tab bar fades where it can scroll."""
     small = "".join(re.findall(r"@media \(max-width: 480px\) \{(.*?)\n\}", CSS, re.S))  # every phone block
     assert re.search(r"\.diff-table th, \.diff-table td \{[^}]*padding", small)
-    assert re.search(r"\.step-tabs \{[^}]*background:[^}]*local", CSS), "scroll shadows on the tab bar"
+    assert re.search(r"\.step-tabs, [^{]*\{[^}]*background:[^}]*local", CSS), "scroll shadows on the tab bar"
 
 
 def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():

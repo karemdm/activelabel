@@ -2,9 +2,9 @@
 /* The task and job pickers of the gallery and of the annotator (#1701): the tasks of a project and the jobs of a task,
  * read from the server a page at a time with a search (shell/item_picker.js), the tasks used last first. CVAT is not
  * asked: only the names and the counts are listed. */
-import { api } from '../../shell/api.js';
-import { itemPicker } from '../../shell/item_picker.js';
-import { num, rangeText, t, tn } from '../../shell/i18n.js';
+import { api } from './api.js';
+import { itemPicker } from './item_picker.js';
+import { num, rangeText, t, tn } from './i18n.js';
 
 /** How many tasks or jobs one page of a picker reads. */
 export const PICKER_PAGE = 50;

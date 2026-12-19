@@ -1,6 +1,7 @@
 // @ts-check
 /* The sync block of the Annotations step: the card of a comparison (plan) with CVAT: what each direction does, the
  * conflicts to resolve, what exists on one side only, and the button that applies it. */
+import { taskName } from './task_names.js';
 import { TOOLS, isHttp, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -11,7 +12,7 @@ import { toast, toastError } from '../shell/toast.js';
  * What the card of a comparison reads of the sync block.
  *
  * @typedef {object} PlanHost
- * @property {{ctx: {syncDismissed: Set<string>, syncTool: Record<string, string>, tasksList?: {id: number, name: string}[]}, projectId: number, diffView: (projectId: number, diff: object) => HTMLElement,
+ * @property {{ctx: {syncDismissed: Set<string>, syncTool: Record<string, string>, taskNames?: Map<number, string>}, projectId: number, diffView: (projectId: number, diff: object) => HTMLElement,
  *   jobStarted: (job: object) => Promise<void>, openLightbox: (projectId: number, items: {id: string, name: string}[], index: number) => void,
  *   planIsEmpty: (plan: object) => boolean, startSync: (tool: string, body?: object) => Promise<void>, syncJobTool: (job: object) => string|undefined}} sync The synchronisation.
  * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean}>} states The choices made on each plan.
@@ -305,8 +306,7 @@ function perClassText(side) {
  */
 function scopeText(block, sc) {
   if (!sc || sc.scope === 'project' || sc.task == null) return t('sync.scope_project');
-  const found = (block.sync.ctx.tasksList || []).find((x) => x.id === sc.task);
-  const base = `${t('sync.scope_task')} ${found ? found.name : sc.task}`;
+  const base = `${t('sync.scope_task')} ${taskName(block.sync.ctx, sc.task) || sc.task}`;
   return sc.scope === 'job' && sc.job != null ? `${base} · ${t('sync.scope_job')} ${sc.job}` : base;
 }
 function ncText([kind, n]) {

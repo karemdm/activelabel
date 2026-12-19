@@ -110,6 +110,26 @@ export function taskMeta(task) {
 }
 
 
+/** The state of a job in the linked CVAT project (new, in progress, completed, rejected) as a badge, or null. */
+function stateBadge(rj) {
+  const state = rj && rj.state ? String(rj.state).replace(/\s+/g, '_') : '';
+  return state ? el('span', { class: `job-state state-${state}` }, tr(`tasks.job_state.${state}`, rj.state)) : null;
+}
+
+/** Who works on a job and at which stage, as text ('' when CVAT says nothing). */
+function whoText(rj) {
+  return [rj && rj.stage ? tr(`tasks.job_stage.${rj.stage}`, rj.stage) : null,
+    rj && rj.assignee ? t('tasks.job_assignee', { name: rj.assignee }) : null].filter(Boolean).join(' · ');
+}
+
+/** The CVAT state of a task with a single job (it has no job row): the badge, with who works on it as its tooltip. */
+function singleJobState(task) {
+  if (jobCount(task) > 1) return null;
+  const badge = stateBadge(task.remote && (task.remote.jobs || [])[0]);
+  if (badge) badge.title = whoText(task.remote.jobs[0]);
+  return badge;
+}
+
 /**
  * The list of the jobs of a task, with the progress of each and its state in the linked CVAT project; the jobs are
  * read when the task unfolds, a page at a time (#1701), with "Show more jobs" under them while there are more.
@@ -129,13 +149,8 @@ function jobsList(task, env, cid, filtered, open) {
         const on = filtered && env.filter().job === j.n;
         /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
         const rj = j.remote || (task.remote && (task.remote.jobs || []).find((x) => x.n === j.n));
-        const state = rj && rj.state ? String(rj.state).replace(/\s+/g, '_') : '';
-        const badge = state
-          ? el('span', { class: `job-state state-${state}` }, tr(`tasks.job_state.${state}`, rj.state))
-          : null;
-        /* who works on it and at which stage, as text under the row */
-        const who = [rj && rj.stage ? tr(`tasks.job_stage.${rj.stage}`, rj.stage) : null,
-          rj && rj.assignee ? t('tasks.job_assignee', { name: rj.assignee }) : null].filter(Boolean).join(' · ');
+        const badge = stateBadge(rj);
+        const who = whoText(rj);
         return el('li', { class: 'job-li' },
           el('button', { type: 'button', class: `job-row${on ? ' is-filtered' : ''}${badge ? ' has-state' : ''}`, 'aria-pressed': on ? 'true' : 'false',
             'aria-label': t('tasks.see_images_job', { n: j.n, name: task.name }), onclick: () => env.select(task.id, j.n) },
@@ -186,6 +201,7 @@ function nameCell(task, env, cid, filtered, open) {
   return el('span', { class: 'task-name' },
     jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : null,
     taskTitle(task, env, cid, filtered, src),
+    singleJobState(task),
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
 }
 
@@ -195,12 +211,13 @@ function progressCell(task) {
   return el('span', { class: 'task-progress' }, thinBar(task.annotated, task.active, text), el('span', { class: 'task-progress-text' }, text));
 }
 
-/** The last edit session of a task (#526): when, with the tool and how it ended as the tooltip. */
+/** The last edit of a task: when, with the tool and how it ended as the tooltip (a save in the annotator of the application has no session). */
 function editedCell(task) {
   const s = task.last_session;
   if (!s) return '—';
   const cell = /** @type {HTMLElement|string} */ (dateCell(s.at));
   if (typeof cell === 'string') return cell;
+  if (s.tool === 'annotator') { cell.title = t('tasks.last_annotator', { when: fmtDateTime(s.at) }); return cell; }
   cell.title = t('tasks.last_session', { tool: toolName(s.tool), when: fmtDateTime(s.at), status: tr(`annotate.status.${s.status}`, s.status).toLowerCase() });
   return cell;
 }
@@ -211,9 +228,10 @@ const isBusy = (env, task) => !!env.view.busy && env.view.busy.has(task.id);
 /**
  * The columns of the table.
  * @param {object} env What `tasksTable` receives.
+ * @param {object[]} tasks The tasks shown (the Video column is there only when one has a video).
  * @returns {import('../../shell/data_table.js').Column[]} The columns.
  */
-function columns(env) {
+function columns(env, tasks) {
   const share = (x) => (x.active ? x.annotated / x.active : 0);
   const open = (x) => env.expanded.has(x.id);
   const filtered = (x) => env.filter().task === x.id;
@@ -223,7 +241,8 @@ function columns(env) {
       cell: (x) => el('span', { title: taskMeta(x) }, x.images > x.active ? `${num(x.active)} / ${num(x.images)}` : num(x.active)) },
     { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => num(jobCount(x)) },
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
-    { key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' },
+    ...(tasks.some((x) => x.source && x.source.video)   // a project of images only has no Video column
+      ? [{ key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' }] : []),
     { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
     { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x, null, 'images/tasks') : null) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : isBusy(env, x) ? el('span', { class: 'muted small', role: 'status' }, t('tasks.deleting')) : rowMenu(x, env)) },
@@ -256,7 +275,7 @@ function columns(env) {
  */
 export function tasksTable(tasks, env) {
   return dataTable({
-    columns: columns(env), rows: tasks, sort: env.view.sort || null, caption: t('tasks.caption'), className: 'tasks-table',
+    columns: columns(env, tasks), rows: tasks, sort: env.view.sort || null, caption: t('tasks.caption'), className: 'tasks-table',
     presorted: Boolean(env.onSort),
     onSort: env.onSort || ((sort) => { env.view.sort = sort; env.redraw(); }),
     rowKey: (x) => String(x.id),

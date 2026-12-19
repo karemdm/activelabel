@@ -16,7 +16,7 @@ setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne'
 const ANSWERS = {
   '/api/annotation-tools': [{ tool: 'cvat', configured: false }, { tool: 'fiftyone', configured: true }],
   '/api/projects/2/annotate': { sessions: [] },
-  '/api/projects/2/tasks': { tasks: [] },
+  '/api/projects/2/tasks?jobs=false&remote_state=false&limit=1': { tasks: [], total: 0 },
   '/api/projects/2/preannotations': { models: [], runs: [] },
   '/api/projects/2/curation': { issues: {} },
   '/api/projects/2/annotate/prefs': { review_first: false },

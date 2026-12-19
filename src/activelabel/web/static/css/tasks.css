@@ -41,6 +41,8 @@
 .tasks-table td.dt-menu { overflow: visible; }   /* the menu of a row opens over the table (#1634) */
 .tasks-table td:first-child { max-width: 28rem; }
 @media (max-width: 1279px) { .tasks-table .dt-secondary { display: none; } }
+/* a narrow window with the menu open: the number of jobs (the jobs are listed under the task) and the written progress make room for Annotate here and the menu */
+@media (max-width: 1279px) { .tasks-table th:nth-child(3), .tasks-table td:nth-child(3), .task-progress-text { display: none; } .tasks-table td:first-child { max-width: 16rem; } }
 /* a phone: name, images, a short bar and the menu fit without scrolling sideways */
 @media (max-width: 767px) {
   .tasks-table th, .tasks-table td { padding: 0 8px; }

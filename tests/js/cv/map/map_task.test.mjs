@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { changeTask, drawnInTask, gridScope, keepInTask, taskParam, taskPicker } = await import('../../../../src/activelabel/web/static/js/cv/map/map_task.js');
 
 setMessages({
-  'maptask.label': 'Task', 'maptask.all': 'All tasks',
+  'maptask.all': 'All tasks', 'tasks.filter_task': 'Task',
   'maptask.dropped_one': '{n} image outside the task left the selection.', 'maptask.dropped_other': '{n} images outside the task left the selection.',
 }, 'en');
 
@@ -54,26 +54,26 @@ test('changing the task reads its images, then the map and the grid, and keeps t
   } finally { server.restore(); }
 });
 
-test('the picker lists every task with its images and hides with a single task', async () => {
+test('the picker is the paged one, shows the task in use by its name and hides with a single task', async () => {
   let chosen = 'none';
-  let tasks = [{ id: 1, name: 'Day', images: 4 }, { id: 2, name: 'Night', images: 1200 }];
-  const server = serve(() => ({ tasks }));
+  let current = null;
+  let total = 2;
+  const server = serve((url) => (url.includes('ids=') ? { tasks: [{ id: 2, name: 'Night', images: 1200 }] } : { tasks: [], total }));
   try {
-    const picker = taskPicker({ projectId: 1, task: () => null, onChange: (k) => { chosen = k; } });
+    const picker = taskPicker({ projectId: 1, task: () => current, onChange: (k) => { chosen = k; } });
     await picker.load();
-    const select = picker.node.querySelector('select');
     assert.equal(picker.node.hidden, false);
-    assert.equal(picker.node.querySelector('label').textContent.startsWith('Task'), true);
-    assert.deepEqual([...select.options].map((o) => o.textContent), ['All tasks', 'Day (4)', 'Night (1,200)']);
-    select.value = '2';
-    select.dispatchEvent(new window.Event('change'));
-    assert.equal(chosen, 2);
-    select.value = '';
-    select.dispatchEvent(new window.Event('change'));
-    assert.equal(chosen, null);
-    assert.equal(picker.name(), '');
-    tasks = [tasks[0]];
+    assert.ok(picker.node.querySelector('.ipk-btn'), 'the paged picker, not a select with every task');
+    assert.equal(picker.node.querySelector('select'), null);
+    assert.ok(server.asked[0].includes('limit=1'), 'only the count is read, not every task');
+    current = 2;
+    await picker.load();
+    assert.equal(picker.name(), 'Night');
+    assert.equal(picker.node.querySelector('.ipk-value').textContent, 'Night');
+    current = null;
+    total = 1;
     await picker.load();
     assert.equal(picker.node.hidden, true);
+    assert.equal(chosen, 'none');
   } finally { server.restore(); }
 });

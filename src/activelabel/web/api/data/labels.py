@@ -22,6 +22,7 @@ from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.review import router as review_router
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
+from activelabel.workspace.annotator_edits import record as record_edit
 
 router = APIRouter(prefix="/api")
 router.include_router(bulk_router)
@@ -143,6 +144,7 @@ def put_labels(
         raise bad_request(exc) from None
     project_dir = state.store.dir(project_id)
     background.add_task(refresh_fiftyone, project_dir, project_id, image_id, project.task, saved.labels)
+    background.add_task(record_edit, project_dir, image_id)
     return {
         "labels": [lb.as_dict() for lb in saved.labels],
         "revision": saved.revision,

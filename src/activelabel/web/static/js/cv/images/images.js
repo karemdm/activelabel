@@ -15,7 +15,7 @@ import { newTaskDialog } from './new_task.js';
 import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
-import { drawFilter, setFilter } from './task_filter.js';
+import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -262,6 +262,8 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
       step.imageTabs.select('tasks');
       if (window.location.hash.startsWith('#images')) window.history.replaceState(null, '', '#images/tasks');   // the address follows the tab that opened
     }
+    const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
+    if (asked) setFilter(step, asked.task, asked.job);
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload()]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(step);
