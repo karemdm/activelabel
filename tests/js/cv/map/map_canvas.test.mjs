@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedPoints } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
+const { CLUSTER_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedByColour, markedPoints } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
 setMessages({
   'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
@@ -31,8 +31,18 @@ test('the map is drawn on a canvas: one dot per image, coloured by group, y upwa
   assert.equal(canvas.width, 400);
   assert.equal(calls.find((c) => c[0] === 'arc')[2], 392);   // y = 0 is at the bottom
   assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
-  assert.equal(groupColour(GROUP_COLOURS), 'var(--group-1)');   // groups beyond the palette reuse the colours
+  assert.equal(groupColour(CLUSTER_COLOURS), 'var(--group-1)');   // clusters beyond the palette reuse the colours
+  assert.equal(groupColour(9), 'var(--group-10)');   // #1739: ten clusters take ten colours
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per colour, not per dot
+});
+
+test('#1739: marked images keep the colour of their own cluster', () => {
+  const points = { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.5, 0.5], [1, 1]], group: [0, 9, 0] };
+  assert.deepEqual(markedByColour(points, new Set(['a', 'b', 'c'])), [
+    { token: 'var(--group-1)', dots: [[0, 0], [1, 1]] },
+    { token: 'var(--group-10)', dots: [[0.5, 0.5]] },
+  ]);
+  assert.deepEqual(markedByColour(points, new Set()), []);
 });
 
 test('#865: the marked images are drawn last, larger, with a ring, and only those on the map', () => {

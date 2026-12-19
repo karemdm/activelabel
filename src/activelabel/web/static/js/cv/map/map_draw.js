@@ -1,9 +1,9 @@
 // @ts-check
-/* Drawing a group on the similarity map (#1290): a polygon marked point by point over the map (a click, or the arrow
+/* The Lasso of the similarity map (#1290, #1406): a polygon marked point by point over the map (a click, or the arrow
  * keys and Space), closed on its first point, with a double click or Enter; the images inside it (even-odd rule, as
- * the server counts them) stand out while it grows. A name and a colour then save it. The same SVG laid over the
- * canvas shows the outlines of the groups (map_outline.js) and edits one (map_edit.js). A group whose outline is of
- * an older map is drawn again the same way, its images ringed as a guide, and saved without the name form. */
+ * the server counts them) stand out while it grows and become the selection. "Save as group" then asks for a name and a
+ * colour; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
+ * the groups (map_outline.js) and edits one (map_edit.js). */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
 import { MIN_BOX_PX, boxPolygon, idsInBox, toolOfKey, toolSwitch } from './map_select.js';
@@ -69,12 +69,12 @@ export function nameProblem(name, groups, id = '') {
  *   map again (the images inside the outline changed), what saves a new group and a new outline of a group (both
  *   reject with the error of the server), what follows a group changed, what happens when a drawing or an
  *   editing starts or ends and what takes the images picked with the Box or the Lasso (#1406).
- * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, edit: (group: DrawnGroup) => void,
+ * @returns {{bar: HTMLElement, overlay: SVGSVGElement, edit: (group: DrawnGroup) => void,
  *   cancel: (why?: string) => void, active: () => boolean,
  *   allow: (on: boolean, reason?: string) => void, draft: () => Set<string>|null,
  *   tool: (tool: string) => void, toolKey: (e: KeyboardEvent) => boolean, saveAs: (polygon: number[][], ids: string[]) => void,
  *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay over
- *   the canvas, how to start a drawing, edit the outline of a group, draw it again and cancel any of them, whether one
+ *   the canvas, how to edit the outline of a group and cancel any mode, whether one
  *   is on, whether one may start (not while the map is computed; `reason` is the id of the text that says why not), the images inside the outline being drawn, the
  *   images of the group drawn again (its guide) and how to show the outlines of the groups.
  */
@@ -101,7 +101,7 @@ export function drawTool(o) {
   dw.bar = el('div', { class: 'sim-mode', onkeydown: (e) => { if (e.key === 'Escape' && dw.mode) { e.preventDefault(); cancel(dw); } } },
     dw.tools.node, dw.status);
   return {
-    bar: dw.bar, overlay: dw.overlay, start: () => start(dw), cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
+    bar: dw.bar, overlay: dw.overlay, cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
     edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
     allow: (on, reason = '') => { dw.allowed = on; dw.tools.disable(!on && !dw.mode); dw.reason = reason; describe(dw); },
     tool: (tool) => pickTool(dw, tool), toolKey: (e) => toolKey(dw, e), saveAs: (polygon, ids) => saveAs(dw, polygon, ids),
@@ -120,7 +120,7 @@ function pickTool(dw, tool) {
   if (dw.mode && dw.mode !== 'draw' && dw.mode !== 'box') return;
   if (dw.mode) cancel(dw, '', tool === 'move');
   if (tool === 'box') startBox(dw);
-  else if (tool === 'lasso') start(dw, true);
+  else if (tool === 'lasso') start(dw);
 }
 
 /** V, B and L pick the tools (not with a modifier key, not while a name is typed or an outline edited). Returns
@@ -173,15 +173,13 @@ function boxUp(dw, e) {
   dw.o.onSelect(idsInBox(dw.o.points(), box), box);
 }
 
-/** Starts drawing a new group (refused past the limit of groups or while the map is computed). */
-function start(dw, transient = false) {
+/** Starts the Lasso (refused while the map is computed). */
+function start(dw) {
   if (dw.mode || !dw.allowed) return;
-  dw.transient = transient;
-  if (!transient && dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
   dw.pts = [];
   dw.aim = [0.5, 0.5];
   dw.group = null;
-  enter(dw, 'draw', t('groups.drawing'));
+  enter(dw, 'draw', t('sel.lassoing'));
   drawStatus(dw);
   pressMode(dw, true);
   setInside(dw);
@@ -196,8 +194,7 @@ function saveAs(dw, polygon, ids) {
   dw.pts = polygon.map((p) => [...p]);
   dw.picked = ids;
   dw.group = null;
-  dw.transient = false;
-  enter(dw, 'name', t('groups.drawing'));
+  enter(dw, 'name', t('sel.save'));
   setInside(dw);
   paint(dw);
   nameForm(dw);
@@ -231,7 +228,6 @@ function cancel(dw, why = '', refocus = true) {
   dw.picked = null;
   dw.pts = [];
   dw.group = null;
-  dw.transient = false;
   dw.boxA = null;
   dw.boxB = null;
   setInside(dw);
@@ -299,14 +295,13 @@ function onKey(dw, e) {
   e.preventDefault();
 }
 
-/** Closes the outline and asks for a name and a colour (it needs three points and an image inside). */
+/** Closes the outline: its images become the selection (it needs three points and an image inside). */
 function finish(dw) {
   if (dw.pts.length < MIN_POINTS) { say(dw, t('groups.min_points')); return; }
   if (!dw.inside.length) { say(dw, t('error.group_outline_empty')); return; }
-  if (dw.transient) { const [ids, outline] = [dw.inside, dw.pts]; cancel(dw); dw.o.onSelect(ids, outline); return; }
-  dw.mode = 'name';
-  paint(dw);
-  nameForm(dw);
+  const [ids, outline] = [dw.inside, dw.pts];
+  cancel(dw);
+  dw.o.onSelect(ids, outline);
 }
 
 /** Says a refusal in the counter of the bar (read out by screen readers). */
@@ -333,7 +328,7 @@ function drawStatus(dw) {
     return;
   }
   fill(dw.status,
-    el('strong', null, t('groups.drawing')),
+    el('strong', null, t('sel.lassoing')),
     el('span', { class: 'sim-mode-count', role: 'status', 'aria-live': 'polite' }, text),
     el('p', { class: 'hint', id: 'sim-draw-keys' }, t('groups.draw_keys')),
     el('button', { type: 'button', class: 'btn sim-undo', disabled: !n, onclick: () => undo(dw) }, t('groups.undo')),
@@ -364,7 +359,7 @@ function nameForm(dw) {
     }
   };
   fill(dw.status, el('form', { class: 'sim-name-form', novalidate: true, onsubmit: submit },
-    el('strong', null, t('groups.drawing')),
+    el('strong', null, t('sel.save')),
     el('span', { class: 'sim-mode-count' }, tn('groups.inside', dw.inside.length)),
     el('label', { class: 'sim-name-field', for: 'grp-name' }, t('groups.name'), ' ', input),
     colourPicker(colour, (c) => { colour = c; tint(dw, c); }),

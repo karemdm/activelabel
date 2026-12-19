@@ -228,6 +228,7 @@
   /* groups of the similarity map (curation, cv/similarity.js): the categorical series */
   --group-1: var(--series-1); --group-2: var(--series-2); --group-3: var(--series-3); --group-4: var(--series-4);
   --group-5: var(--series-5); --group-6: var(--series-6); --group-7: var(--series-7); --group-8: var(--series-8);
+  --group-9: var(--cat-9); --group-10: var(--cat-10); --group-11: var(--cat-11); --group-12: var(--cat-12);   /* clusters only (#1739) */
   --group-none: var(--text-tertiary);   /* images the map left without a group (HDBSCAN noise): neutral */
   /* classes of a project (cv/viewer_labels.js): the 12 colours of the palette by place in the class list; the
      13th class reuses the first and its chip gets a dashed edge. --class-ring is the inner edge of a chip. */

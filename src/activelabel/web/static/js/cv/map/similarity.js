@@ -189,10 +189,7 @@ function mountBlock(block) {
     onSelect: (ids, polygon) => select(block, ids, polygon),
   });
   block.picker.node.append(block.drawTool.overlay, block.legend);
-  block.canvas.addEventListener('keydown', (e) => {   // V, B and L pick the tools; D draws a group, as the spec of the map keys says
-    if (block.drawTool.toolKey(e)) return;
-    if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); block.drawTool.start(); }
-  });
+  block.canvas.addEventListener('keydown', (e) => { block.drawTool.toolKey(e); });   // V, B and L pick the tools (the Lasso draws, #1739)
   block.poller = poll(block.readFn, { every: 2000, node: block.node });
   draw(block);
 }
@@ -392,7 +389,7 @@ function groupList(block) {
   const onPick = (scope) => pick(block, scope);
   block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional ? null : clusterList({ projectId: block.projectId, info: infoOf(block), typical, stats: block.stats, order: block.order, onOrder: (order) => orderBy(block, order), onPick }),
     drawnList({
-      info: infoOf(block), onPick, onNew: () => block.drawTool.start(), blocked: block.state.provisional ? 'sim-draw-reason' : '', limit: block.limit, projectId: block.projectId,
+      info: infoOf(block), onPick, projectId: block.projectId,
       onChanged: (id) => groupsChanged(block, drawnScope(id)), onDeleted: (g) => groupDeleted(block, g), onEdit: (g) => block.drawTool.edit(g),
     }));
   return block.list;
