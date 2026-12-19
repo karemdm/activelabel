@@ -280,12 +280,6 @@ def test_predict_stops_after_the_inspection_when_settings_are_missing(predict, t
     assert [e["event"] for e in events_of(capsys)] == ["inspected"]
 
 
-def test_allowed_globals_are_network_layers_only(own_model):
-    assert own_model.allowed_global("torch.nn.modules.linear.Linear") is torch.nn.Linear
-    for name in ("os.system", "builtins.eval", "torch.nn.functional.relu", "torch.load", "subprocess.Popen"):
-        assert own_model.allowed_global(name) is None
-
-
 def test_an_ultralytics_checkpoint_is_read_and_run(own_model, predict, tmp_path, capsys, fake_ultralytics):
     path = tmp_path / "yolo.pt"
     torch.save({"model": DetectionModel(), "train_args": {"imgsz": 64, "task": "detect"}}, path)

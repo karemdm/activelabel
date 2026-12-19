@@ -18,7 +18,7 @@ from activelabel.training.runs.store import RunStore
 
 FAKE_WORKER = textwrap.dedent(
     """
-    import json, os, sys, time
+    import json, os, pickle, sys, time, zipfile
     from pathlib import Path
 
     spec = json.loads(Path(sys.argv[1]).read_text())
@@ -56,7 +56,9 @@ FAKE_WORKER = textwrap.dedent(
         print(json.dumps(error), flush=True)
         sys.exit(1)
     (out / "times.json").write_text(json.dumps([started, time.time()]))
-    (out / "best.pt").write_text("weights")
+    # shaped like torch.save's zip: a model package import reads the names its pickle asks for (#1658)
+    with zipfile.ZipFile(out / "best.pt", "w") as weights:
+        weights.writestr("best/data.pkl", pickle.dumps({"state_dict": {}}, protocol=2))
     (out / "last.pt").write_text("weights")
     score = spec["params"].get("score", 1.0) + 0.01 * (spec["fold"] or 0)
     results = {"best_epoch": 2, "val": {"accuracy": score}, "test": None}

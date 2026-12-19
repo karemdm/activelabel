@@ -5,6 +5,9 @@ made the zip. Each image ``file`` and each image or video id is later joined to 
 serve and delete files, so a ``..`` part, a root, a drive or a separator in an id would reach any file of the
 machine. The import refuses such a package (``package_path_unsafe``) and stores every image path in its plain
 form (``images/<id>.jpg``, with ``/`` between the parts).
+
+The weights of its saved models (and any other ``.pt`` file) were written by that person too: a file that asks
+to run code when it is opened is refused as well (``model_weights_unsafe``, #1658).
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.checkpoint_scan import check_weights
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import is_safe_name, normalise_relative
 from activelabel.core.storage import read_json, write_json
@@ -93,14 +97,29 @@ def check_videos(folder: Path) -> None:
             raise _unsafe(VIDEOS_FILE, f"{item['id']}{ext}")
 
 
+def check_weights_files(folder: Path) -> None:
+    """Refuse model weights that ask to run code (see :mod:`activelabel.core.checkpoint_scan`).
+
+    Args:
+        folder: The unpacked project folder.
+
+    Raises:
+        CodedError: ``model_weights_unsafe`` naming the first such file.
+    """
+    for path in sorted(folder.rglob("*.pt")):
+        check_weights(path, path.relative_to(folder).as_posix())
+
+
 def check_stored_paths(folder: Path) -> None:
-    """Check the image and video lists of an unpacked package (see the module docstring).
+    """Check the image and video lists and the model weights of an unpacked package (see the module docs).
 
     Args:
         folder: The unpacked and migrated project folder.
 
     Raises:
-        CodedError: ``package_path_unsafe`` or ``package_invalid``; the folder is then dropped by the import.
+        CodedError: ``package_path_unsafe``, ``package_invalid`` or ``model_weights_unsafe``; the folder is
+            then dropped by the import.
     """
     check_images(folder)
     check_videos(folder)
+    check_weights_files(folder)

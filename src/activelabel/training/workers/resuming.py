@@ -15,6 +15,11 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from run_failures import CodedFailure  # type: ignore[no-redef]
 
 try:
+    from activelabel.training.workers.safe_load import load_checkpoint
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from safe_load import load_checkpoint  # type: ignore[no-redef]
+
+try:
     from activelabel.training.workers.scheduling import Ema, LrSchedule, Precision
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     from scheduling import Ema, LrSchedule, Precision  # type: ignore[no-redef]
@@ -68,11 +73,11 @@ def load_resume(path: Path, digest: str) -> dict[str, Any]:
     Raises:
         CodedFailure: no checkpoint to resume from (``resume_no_checkpoint``), or the training changed since
             (``resume_config_changed``).
+        ValueError: the file names code that is not allowed (see :mod:`safe_load`).
     """
     if not path.exists():
         raise CodedFailure("This run has no checkpoint to resume from.", "resume_no_checkpoint")
-    # weights_only=False: last.pt is written by this worker (never a downloaded file)
-    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    checkpoint = load_checkpoint(path)  # never weights_only=False: a file of a package must not run code
     state = checkpoint.get("resume")
     if not isinstance(state, dict):
         raise CodedFailure("This run has no checkpoint to resume from.", "resume_no_checkpoint")

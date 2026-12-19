@@ -1,12 +1,19 @@
 """Image and video paths of an unpacked project package (#1657)."""
 
+import pickle
+import zipfile
 from pathlib import Path
 
 import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
-from activelabel.workspace.package_paths import check_images, check_stored_paths, check_videos
+from activelabel.workspace.package_paths import (
+    check_images,
+    check_stored_paths,
+    check_videos,
+    check_weights_files,
+)
 
 
 def _image(image_id: str = "ab12", file: object = "images/ab12.jpg") -> dict[str, object]:
@@ -66,3 +73,33 @@ def test_a_list_that_is_not_a_list_of_objects_is_invalid(tmp_path: Path) -> None
     with pytest.raises(CodedError) as caught:
         check_images(tmp_path)
     assert caught.value.code == "package_invalid"
+
+
+class RunsCode:
+    """Creates a file when unpickled: what a malicious best.pt does (#1658)."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def __reduce__(self) -> tuple[object, tuple[str, str]]:
+        return (open, (str(self.path), "w"))
+
+
+def _weights(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("best/data.pkl", pickle.dumps(value, protocol=2))
+
+
+def test_plain_weights_of_the_models_pass(tmp_path: Path) -> None:
+    _weights(tmp_path / "models" / "m1" / "best.pt", {"state_dict": {}})
+    check_weights_files(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["models/m1/best.pt", "runs/r1/last.pt"])
+def test_weights_that_run_code_refuse_the_package(tmp_path: Path, name: str) -> None:
+    _weights(tmp_path / name, {"x": RunsCode(tmp_path / "ran")})
+    with pytest.raises(CodedError) as caught:
+        check_stored_paths(tmp_path)
+    assert caught.value.code == "model_weights_unsafe" and caught.value.params["file"] == name
+    assert not (tmp_path / "ran").exists()

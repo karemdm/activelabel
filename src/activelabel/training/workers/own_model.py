@@ -13,8 +13,8 @@ The files come from a person and are untrusted, so nothing in them is run:
   ``.safetensors`` file by safetensors;
 - an Ultralytics checkpoint holds the network object: the names it needs are listed first
   (``torch.serialization.get_unsafe_globals_in_checkpoint``) and only network layer classes of
-  ``ultralytics.nn`` and ``torch.nn`` (and numpy's scalar types) are allowed; any other name refuses the file,
-  which is then opened with ``weights_only=True`` and those classes allowed;
+  ``ultralytics.nn`` and ``torch.nn`` (and numpy's plain values) are allowed; any other name refuses the file,
+  which is then opened with ``weights_only=True`` and those classes allowed (:mod:`safe_load`);
 - an ONNX file runs in onnxruntime with its CPU (or CUDA) provider and no custom operator library;
 - a Hugging Face model is read by ``transformers`` with ``use_safetensors=True`` and
   ``trust_remote_code=False``.
@@ -74,6 +74,11 @@ try:
 except ImportError:  # optional: only .safetensors checkpoints need it
     safe_open = load_safetensors = None
 try:
+    from activelabel.training.workers.safe_load import load_ultralytics
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from safe_load import load_ultralytics  # type: ignore[no-redef]
+
+try:
     from activelabel.training.workers.own_decode import native_augment
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     from own_decode import native_augment  # type: ignore[no-redef]
@@ -114,15 +119,6 @@ os.environ.setdefault("YOLO_OFFLINE", "true")
 os.environ.setdefault("HF_HOME", str(Path(os.environ.get("TMPDIR") or Path.cwd()) / "hf-cache"))
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
-#: Prefixes of the modules whose network layer classes an Ultralytics checkpoint may name.
-LAYER_MODULES = ("ultralytics.nn.", "torch.nn.")
-#: Other names an Ultralytics checkpoint may name: its settings namespace and numpy's scalar types.
-PLAIN_GLOBALS = (
-    "ultralytics.utils.IterableSimpleNamespace",
-    "numpy.core.multiarray.scalar",
-    "numpy._core.multiarray.scalar",
-    "numpy.dtype",
-)
 #: Ultralytics network class (or task name of its settings and exports) → kind of task.
 YOLO_TASKS = {
     "DetectionModel": "detection",
@@ -278,55 +274,6 @@ def keypoints_hint(weights: dict[str, Any]) -> int | None:
     """
     head = next((v for k, v in weights.items() if k.endswith("kps_score_lowres.weight")), None)
     return int(head.shape[1]) if head is not None else None
-
-
-def allowed_global(name: str) -> Any:
-    """The object an Ultralytics checkpoint may name, or ``None`` when it may not.
-
-    Args:
-        name: ``module.Name`` as listed by ``torch.serialization.get_unsafe_globals_in_checkpoint``.
-
-    Returns:
-        A network layer class (a ``torch.nn.Module`` subclass) of ``ultralytics.nn`` or ``torch.nn``, or one
-        of ``PLAIN_GLOBALS``; ``None`` for anything else (a function, another module...).
-    """
-    module_name, _, attribute = name.rpartition(".")
-    if not module_name or not (name in PLAIN_GLOBALS or name.startswith(LAYER_MODULES)):
-        return None
-    try:
-        found = getattr(importlib.import_module(module_name), attribute, None)
-    except ImportError:
-        return None
-    if name in PLAIN_GLOBALS:
-        return found
-    return found if isinstance(found, type) and issubclass(found, torch.nn.Module) else None
-
-
-def load_ultralytics(path: Path) -> dict[str, Any]:
-    """Read an Ultralytics checkpoint, allowing only network layer classes (see the module docstring).
-
-    Args:
-        path: the ``.pt`` file.
-
-    Returns:
-        The checkpoint (``model`` or ``ema`` is the network).
-
-    Raises:
-        ValueError: the file names something that is not allowed, or holds no network.
-    """
-    names = torch.serialization.get_unsafe_globals_in_checkpoint(str(path))
-    allowed = {name: allowed_global(name) for name in names}
-    refused = sorted(name for name, found in allowed.items() if found is None)
-    if refused:
-        raise ValueError(
-            "This file asks to load code that is not allowed (only network layers of Ultralytics and PyTorch "
-            f"are): {', '.join(refused[:5])}."
-        )
-    with torch.serialization.safe_globals(list(allowed.values())):
-        data = torch.load(path, map_location="cpu", weights_only=True)
-    if not isinstance(data, dict) or not isinstance(data.get("ema") or data.get("model"), torch.nn.Module):
-        raise ValueError("This is not an Ultralytics checkpoint: it holds no network.")
-    return data
 
 
 def open_checkpoint(own: dict[str, Any]) -> Opened:

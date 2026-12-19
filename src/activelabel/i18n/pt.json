@@ -198,6 +198,7 @@
   "error.package_invalid": "Este arquivo não é um pacote de projeto do ActiveLabel.",
   "error.package_newer": "Este pacote foi feito por uma versão mais nova do ActiveLabel (formato {version}; esta lê até {supported}). Atualize o ActiveLabel para abri-lo.",
   "error.package_path_unsafe": "O pacote tem um caminho que não é permitido: {name}",
+  "error.model_weights_unsafe": "Os pesos {file} pedem para executar código não permitido, por isso o modelo não foi importado: {names}.",
   "error.package_too_large": "Este pacote é maior do que uma importação aceita.",
   "package.button": "Exportar projeto",
   "package.started": "Exportando o projeto: o zip baixa quando estiver pronto.",

@@ -30,11 +30,12 @@ import torch
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import fitting
+    from activelabel.training.workers import fitting, safe_load
     from activelabel.training.workers.common import SpecError, emit, run
     from activelabel.training.workers.export_onnx import load_network
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
+    import safe_load  # type: ignore[no-redef]
     from common import SpecError, emit, run  # type: ignore[no-redef]
     from export_onnx import load_network  # type: ignore[no-redef]
 
@@ -206,8 +207,8 @@ def explain(spec: dict[str, Any]) -> dict[str, Any]:
         ``{"images": [{"id", "predicted", "score", "truth", "files"}], "unreadable"}`` (``files`` by
         ``predicted`` and ``truth``).
     """
-    # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
-    checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
+    # never weights_only=False: best.pt may come from an imported package (#1658)
+    checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
     model = load_network(spec, checkpoint)
     worker = importlib.import_module(spec["worker"])
     params = spec["build"].get("params") or {}
