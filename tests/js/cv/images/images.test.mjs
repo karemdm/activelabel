@@ -533,7 +533,7 @@ test('#853, #1397: Exclude on the selection posts the ids with the reason, tells
 
 test('#853, #1701: two tasks give a task picker that filters the gallery, and a task with several jobs adds a job picker', async () => {
   const jobs = [{ n: 1, first: 1, last: 5, active: 5, images: 5, annotated: 2 }, { n: 2, first: 6, last: 9, active: 4, images: 4, annotated: 0 }];
-  setMessages({ 'step.images': 'Images', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_option': 'Job {n} · {first}–{last}' }, 'en');
+  setMessages({ 'step.images': 'Images', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
   const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }, { id: 8, name: 'T8', images: 3, active: 3, annotated: 0, jobs: [], open: false }];
   const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
   try {

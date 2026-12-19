@@ -115,3 +115,8 @@ test('#1148: a metric value always has three decimals, with the decimal sign of 
   setMessages({}, 'en');
   assert.deepEqual([0.4, 0.31].map(i18n.fmtMetric), ['0.400', '0.310']);
 });
+
+test('rangeText writes one number for a one-image range', () => {
+  assert.equal(i18n.rangeText(7, 7), i18n.num(7));
+  assert.equal(i18n.rangeText(5, 7), `${i18n.num(5)}–${i18n.num(7)}`);
+});

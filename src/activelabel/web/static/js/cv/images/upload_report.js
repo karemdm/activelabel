@@ -68,8 +68,11 @@ const reasonText = (reason) => {
 };
 const nameOf = (x) => (typeof x === 'string' ? x : (x && x.name) || '');
 
-function expandable(title, rows) {
-  return el('details', { class: 'expand' }, el('summary', null, title), el('ul', { class: 'plain scroll-box' }, ...rows));
+function expandable(rows) {
+  const summary = el('summary', null, t('images.show_list'));
+  const details = el('details', { class: 'expand' }, summary, el('ul', { class: 'plain scroll-box' }, ...rows));
+  details.addEventListener('toggle', () => { summary.textContent = t(details.open ? 'images.hide_list' : 'images.show_list'); });
+  return details;
 }
 
 /**
@@ -88,12 +91,12 @@ export function reportCard(r, incomplete, failure, onAnnotations) {
   if (r.duplicates_count) {
     rows.push(el('div', { class: 'report-line' }, icon('info'),
       el('div', null, tn('images.duplicates', r.duplicates_count), ': ', el('span', { class: 'muted' }, t('images.duplicates_note')),
-        expandable(t('images.show_list'), r.duplicates.map((d) => el('li', null, nameOf(d)))))));
+        expandable(r.duplicates.map((d) => el('li', null, nameOf(d)))))));
   }
   if (r.rejected_count) {
     rows.push(el('div', { class: 'report-line bad' }, icon('warning'),
       el('div', null, tn('images.rejected', r.rejected_count),
-        expandable(t('images.show_list'), r.rejected.map((x) => el('li', null, el('span', null, nameOf(x)), ' ', el('span', { class: 'muted' }, `— ${reasonText(x.reason || '')}`)))))));
+        expandable(r.rejected.map((x) => el('li', null, el('span', null, nameOf(x)), ' ', el('span', { class: 'muted' }, `— ${reasonText(x.reason || '')}`)))))));
   }
   if (incomplete) rows.push(el('p', { class: 'muted' }, t('images.incomplete')));
   const annotationLike = (r.other_files || []).some((f) => /\.(json|txt|xml|ya?ml|csv)$/i.test(nameOf(f)));

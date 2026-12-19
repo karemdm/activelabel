@@ -4,7 +4,7 @@
  * asked: only the names and the counts are listed. */
 import { api } from '../../shell/api.js';
 import { itemPicker } from '../../shell/item_picker.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { num, rangeText, t, tn } from '../../shell/i18n.js';
 
 /** How many tasks or jobs one page of a picker reads. */
 export const PICKER_PAGE = 50;
@@ -49,7 +49,7 @@ export async function tasksById(projectId, ids) {
 }
 
 /** The text of a job in a picker: "Job 3 · 5–6" (the images it holds), or "Job 3" when they are not known. */
-export const jobText = (job) => (job.first != null ? t('tasks.job_option', { n: job.n, first: num(job.first), last: num(job.last) }) : t('tasks.job_name', { n: job.n }));
+export const jobText = (job) => (job.first != null ? t('tasks.job_option', { n: job.n, range: rangeText(job.first, job.last) }) : t('tasks.job_name', { n: job.n }));
 
 /**
  * The task picker.

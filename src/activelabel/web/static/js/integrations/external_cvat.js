@@ -6,7 +6,7 @@ import { INTEGRATIONS_URL, isHttp, openCvatAudit, serverName, toolName } from '.
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, num, t } from '../shell/i18n.js';
+import { fmtDateTime, num, rangeText, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
 import { dismissPlans } from './sync_block.js';
@@ -70,7 +70,7 @@ export function drawCvatScope(block) {
   const jobSelect = el('select', {
     id: 'cvat-job', 'aria-label': t('sync.scope_job'), disabled: !task || !task.jobs.length,
     onchange: (e) => { c.job = Number(e.target.value); c.scope = 'job'; block.drawScope(); block.drawSend(); },
-  }, ...(task ? task.jobs : []).map((j) => el('option', { value: String(j.n), selected: j.n === c.job }, t('tasks.job_option', { n: j.n, first: num(j.first), last: num(j.last) }))));
+  }, ...(task ? task.jobs : []).map((j) => el('option', { value: String(j.n), selected: j.n === c.job }, t('tasks.job_option', { n: j.n, range: rangeText(j.first, j.last) }))));
   fill(block.cvatScopeBox, el('fieldset', { class: 'field scope-box' },
     el('legend', null, t('sync.scope_title')),
     el('div', { class: 'scope-rows' },
