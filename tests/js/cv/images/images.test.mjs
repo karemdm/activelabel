@@ -639,3 +639,32 @@ test('#1395: the gallery has one title (the panel heading is for screen readers)
     assert.deepEqual([range.min, range.max], ['4', '12']);
   } finally { done(); }
 });
+
+test('#1677: coming back to the gallery reads the grid again only when the counts differ from the ones it was drawn with', async () => {
+  const { page } = makePage(true);
+  page.ctx.project.counts = { annotated: 0, excluded: 3 };
+  page.refreshCounts = async () => {};   // another step already refreshed ctx.project, as Curation does
+  const panel = imagesPanel(page);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url.split('?')[0]);
+    return { ok: true, status: 200, text: async () => JSON.stringify(url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] }) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const loads = () => asked.filter((u) => u === '/api/projects/2/images').length;
+  try {
+    panel.mount();
+    await wait();
+    const first = loads();
+    await panel.show();
+    await wait();
+    assert.equal(loads(), first, 'unchanged counts keep the grid as it is');
+    page.ctx.project = { ...page.ctx.project, counts: { annotated: 20, excluded: 0 } };
+    await panel.show();
+    await wait();
+    assert.equal(loads(), first + 1, 'an import or a restore reloads the grid and its facets');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
