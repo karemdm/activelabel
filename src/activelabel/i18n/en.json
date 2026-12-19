@@ -4044,6 +4044,7 @@
   "activity.col_duration": "Duration",
   "activity.col_when": "When",
   "activity.col_result": "Result",
+  "activity.col_progress": "Progress",
   "activity.move_up": "Move up",
   "activity.move_down": "Move down",
   "activity.actions": "Actions for {what}",

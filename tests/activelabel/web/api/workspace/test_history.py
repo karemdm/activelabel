@@ -1,6 +1,7 @@
 """Tests of the activity history endpoint (``activelabel.web.api.workspace.history``)."""
 
 import json
+import time
 from datetime import UTC, datetime, timedelta
 
 from api_client import make_client
@@ -127,3 +128,15 @@ def test_every_queue_kind_is_in_the_history_with_its_type(tmp_path):
     items = client.get("/api/activity/history").json()["items"]
     assert {e["kind"]: e["type"] for e in items} == expected
     assert [e["id"] for e in client.get("/api/activity/history?type=model").json()["items"]].__len__() == 4
+
+
+def test_a_map_of_the_runner_and_jobs_from_before_a_restart_stay_in_the_history(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "A", "task": "classification"})
+    job_id = state.runner.enqueue_tool(1, "similarity", lambda progress: {"images": 3}, {}, device="cpu")
+    while state.history.get(job_id) is None:
+        time.sleep(0.01)
+    assert _ids(client.get("/api/activity/history?status=done")) == [job_id]
+    restarted, _ = make_client(tmp_path)
+    items = restarted.get("/api/activity/history").json()["items"]
+    assert [(e["id"], e["type"], e["result"]) for e in items] == [(job_id, "map", {"images": 3})]

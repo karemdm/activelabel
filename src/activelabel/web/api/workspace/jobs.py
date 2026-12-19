@@ -12,7 +12,7 @@ from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-JOB_GONE = "This activity no longer exists (the list of finished jobs was cleared or the server restarted)."
+JOB_GONE = "This activity no longer exists (it is older than the history keeps)."
 
 
 # -- jobs -----------------------------------------------------------------------
@@ -48,7 +48,10 @@ def clear_jobs(project_id: int, state: AppState = STATE) -> dict[str, int]:
 
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """One job, of any project (including imports, which belong to project 0).
+    """One job, of any project (including imports, which belong to project 0) and of any kind.
+
+    Runs, maps and other heavy work of the training runner count, and so do the jobs that ended before a
+    restart (kept in the history of the workspace).
 
     Args:
         job_id: Id of the job.
@@ -56,11 +59,14 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
 
     Returns:
         The job.
+
+    Raises:
+        ApiError: 404 ``activity_not_found`` when no job has this id (it left the history).
     """
-    try:
-        return state.jobs.get(job_id).as_dict()
-    except KeyError:
-        raise ApiError(404, "activity_not_found", JOB_GONE) from None
+    job = state.find_job(job_id)
+    if job is None:
+        raise ApiError(404, "activity_not_found", JOB_GONE)
+    return job
 
 
 @router.post("/jobs/{job_id}/cancel")

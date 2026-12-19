@@ -6,6 +6,7 @@ import pytest
 from races import start, start_blocked
 
 from activelabel.core.textcheck import message_of
+from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import (
     BUSY,
     CANCELLED,
@@ -415,3 +416,24 @@ def test_two_concurrent_submits_queue_one_job_and_refuse_the_other(monkeypatch):
     gate.set()
     assert len(manager.list(1)) == 1
     assert [type(e) for e in errors] == [JobRunning] and errors[0].code == BUSY
+
+
+def _fail(progress):
+    raise ValueError("boom")
+
+
+def test_every_job_that_ends_is_recorded_in_the_history(tmp_path):
+    history = JobHistory(tmp_path / "history.jsonl")
+    jobs = JobManager(history=history)
+    gate = threading.Event()
+    blocker = jobs.submit(1, "slow", lambda progress: gate.wait(5) and {})
+    waiting = jobs.submit(1, "next", lambda progress: {})
+    jobs.cancel(waiting.id)
+    gate.set()
+    failed = jobs.submit(1, "bad", _fail)
+    wait(blocker), wait(failed)
+    deadline = time.monotonic() + 5
+    while len(history.list()) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    saved = {e["id"]: e["status"] for e in JobHistory(tmp_path / "history.jsonl").list()}
+    assert saved == {waiting.id: CANCELLED, blocker.id: DONE, failed.id: FAILED}

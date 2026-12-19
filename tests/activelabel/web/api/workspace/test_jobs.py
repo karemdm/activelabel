@@ -58,3 +58,21 @@ def test_clear_jobs(tmp_path):
     assert client.delete("/api/projects/1/jobs").json() == {"removed": 1}
     assert client.get("/api/projects/1/jobs").json() == []
     assert client.delete("/api/projects/9/jobs").status_code == 404
+
+
+def test_a_job_of_the_runner_and_one_from_before_a_restart_have_details(tmp_path):
+    client, state = make_client(tmp_path)
+    stop = threading.Event()
+    job_id = state.runner.enqueue_tool(
+        1, "similarity", lambda progress: stop.wait(5) and {}, {}, device="cpu"
+    )
+    running = client.get(f"/api/jobs/{job_id}")
+    assert running.status_code == 200 and running.json()["kind"] == "similarity"
+    stop.set()
+    job = state.runner.tool_job(job_id)
+    while job.status != "done" or state.history.get(job_id) is None:
+        time.sleep(0.01)
+    restarted, _ = make_client(tmp_path)
+    after = restarted.get(f"/api/jobs/{job_id}")
+    assert after.status_code == 200 and after.json()["status"] == "done"
+    assert restarted.get("/api/jobs/nope").status_code == 404

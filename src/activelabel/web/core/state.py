@@ -10,6 +10,7 @@ from fastapi import Request
 
 from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
+from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import BUSY, BUSY_MESSAGE, Job, JobManager
 from activelabel.jobs.scheduler import Limits, Scheduler
 from activelabel.training.runs.runner import TrainingRunner
@@ -30,14 +31,17 @@ class AppState:
         """
         self.settings = settings
         self.store = ProjectStore(settings.projects_dir)
+        self.history = JobHistory(settings.workspace / "jobs" / "history.jsonl")
         if jobs is None:
             self.scheduler = Scheduler(
                 settings.workspace / "queue.json", Limits(cpu=settings.queue_cpu, gpu=settings.queue_gpu)
             )
-            self.jobs = JobManager(scheduler=self.scheduler)
+            self.jobs = JobManager(scheduler=self.scheduler, history=self.history)
         else:
             self.jobs = jobs
             self.scheduler = jobs.scheduler
+            if jobs.history is None:
+                jobs.history = self.history
         self.scheduler.on_finished(lambda job: self.store.touch(job.project_id))
         self.runner = TrainingRunner(
             settings.workspace,
@@ -45,6 +49,7 @@ class AppState:
             lambda: [p.id for p in self.store.list()],
             project=self.store.get,
             scheduler=self.scheduler,
+            history=self.history,
         )
 
     def project(self, project_id: int) -> Project:
@@ -177,6 +182,33 @@ class AppState:
         with self.jobs.admission(project_id):
             self.project(project_id)
             yield
+
+    def find_job(self, job_id: str) -> dict[str, Any] | None:
+        """One job of any kind: in memory (of the job manager or of the runner) or ended before a restart.
+
+        Args:
+            job_id: Id of the job.
+
+        Returns:
+            The job as JSON-ready data, or None when no one knows it.
+        """
+        try:
+            return self.jobs.get(job_id).as_dict()
+        except KeyError:
+            pass
+        job = self.runner.tool_job(job_id)
+        return job.as_dict() if job is not None else self.history.get(job_id)
+
+    def job_records(self) -> list[dict[str, Any]]:
+        """Every job known: those in memory and those of the history, each once, newest first.
+
+        Returns:
+            The jobs as JSON-ready data; a job still in memory wins over its line in the history.
+        """
+        records = {entry["id"]: entry for entry in self.history.list()}
+        for job in (*self.jobs.list(), *self.runner.jobs()):
+            records[job.id] = job.as_dict()
+        return sorted(records.values(), key=lambda j: str(j.get("created", "")), reverse=True)
 
     def cancel_job(self, job_id: str) -> Job:
         """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).

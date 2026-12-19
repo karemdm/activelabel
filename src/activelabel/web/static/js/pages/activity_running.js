@@ -4,7 +4,7 @@
  * and gives every row its menu (details, and for a live job move and cancel). */
 import { rowsFromQueue } from '../shell/queue_indicator.js';
 import { api } from '../shell/api.js';
-import { fmtDateTime, t } from '../shell/i18n.js';
+import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
 import { durationText } from './activity_rows.js';
@@ -28,6 +28,16 @@ export function stepPosition(row, step, rows) {
 const statusOf = (item) => (item.status === 'running' ? t('queue.running') : item.status === 'queued' ? t('queue.waiting') : statusWord(item.status));
 
 /**
+ * How far a running job is, in words.
+ * @param {{done: number, total: number}} item A running line.
+ * @returns {string} `12 / 40 (30%)`, or the word for running when the job does not count its steps.
+ */
+export function progressText(item) {
+  if (!item.total) return t('queue.running');
+  return `${num(item.done)} / ${num(item.total)} (${num(Math.round((item.done / item.total) * 100))}%)`;
+}
+
+/**
  * The drawer with the details of a line.
  * @param {object} item A line of the list (activity_rows.js).
  * @returns {void}
@@ -37,6 +47,7 @@ export function showDetails(item) {
   /** @type {[string, Node|string][]} */
   const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
   if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), resultText(item) || '—']);
+  if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
   openDetails({ title: item.name, jobId: /^(run|version)-/.test(item.id) ? '' : item.id, fields });
 }
 

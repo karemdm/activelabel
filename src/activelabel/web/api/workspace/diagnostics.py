@@ -13,6 +13,8 @@ from activelabel.web.core.state import AppState
 from activelabel.workspace.diagnostics import DiagnosticsInput, build
 
 router = APIRouter(prefix="/api")
+#: Newest jobs put in the diagnostics package (the history keeps many more).
+DIAGNOSTIC_JOBS = 1000
 
 
 @router.get("/diagnostics")
@@ -28,7 +30,7 @@ def diagnostics(state: AppState = STATE) -> Response:
     source = DiagnosticsInput(
         workspace=state.settings.workspace,
         features=features_report(state),
-        jobs=[job.as_dict() for job in state.jobs.list()],
+        jobs=state.job_records()[:DIAGNOSTIC_JOBS],
         projects=[(p.id, p.name, state.store.dir(p.id)) for p in state.store.list()],
     )
     name = f"activelabel-diagnostics-{datetime.now():%Y%m%d-%H%M%S}.zip"
