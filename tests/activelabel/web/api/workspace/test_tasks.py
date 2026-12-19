@@ -502,3 +502,67 @@ def test_a_task_without_a_usable_image_answers_no_images_added_with_the_report(t
     assert answer.status_code == 400
     assert body["code"] == "no_images_added" and body["detail"] == "No image was added to the task."
     assert "report" in body["params"]
+
+
+def test_the_task_list_comes_in_pages_with_a_search(tmp_path):
+    """#1701: one page of tasks without their jobs, how many the search keeps and how many the project has."""
+    client, _, paths = _setup(tmp_path, 6)
+    for k, name in enumerate(["Rua", "Praça", "Rua norte"]):
+        client.post(
+            "/api/projects/1/tasks",
+            files=_files(paths[2 * k : 2 * k + 2]),
+            data={"name": name, "job_size": "1", "open": "false"},
+        )
+    page = client.get("/api/projects/1/tasks", params={"limit": 2, "jobs": "false"}).json()
+    assert [t["name"] for t in page["tasks"]] == ["Rua", "Praça"]
+    assert (page["total"], page["count"], page["offset"], page["next_number"]) == (3, 3, 0, 1)
+    assert "jobs" not in page["tasks"][0] and page["tasks"][0]["job_count"] == 2
+    found = client.get("/api/projects/1/tasks", params={"q": "rua", "sort": "name", "desc": "true"}).json()
+    assert [t["name"] for t in found["tasks"]] == ["Rua norte", "Rua"] and found["total"] == 2
+    assert [
+        t["name"] for t in client.get("/api/projects/1/tasks", params={"ids": "3,1,9"}).json()["tasks"]
+    ] == ["Rua norte", "Rua"]
+    assert client.get("/api/projects/1/tasks", params={"sort": "colour"}).status_code == 400
+    assert client.get("/api/projects/1/tasks", params={"limit": 0}).status_code == 422
+
+
+def test_the_jobs_of_a_task_come_in_pages(tmp_path):
+    client, _, paths = _setup(tmp_path, 5)
+    client.post(
+        "/api/projects/1/tasks", files=_files(paths), data={"name": "A", "job_size": "1", "open": "false"}
+    )
+    page = client.get("/api/projects/1/tasks/1/jobs", params={"offset": 1, "limit": 2}).json()
+    assert [j["n"] for j in page["jobs"]] == [2, 3] and (page["total"], page["count"]) == (5, 5)
+    assert page["task"] == {"id": 1, "name": "A"}
+    assert [j["n"] for j in client.get("/api/projects/1/tasks/1/jobs", params={"q": "4"}).json()["jobs"]] == [
+        4
+    ]
+    assert client.get("/api/projects/1/tasks/9/jobs").status_code == 404
+
+
+def test_the_cvat_state_is_read_apart_from_the_list(tmp_path, monkeypatch, remotes, fake_keyring):
+    """#1701: the list answers without CVAT; .../tasks/remote and the jobs bring the CVAT state after."""
+    client, state, paths = _setup(tmp_path, 4)
+    client.post(
+        "/api/projects/1/tasks", files=_files(paths), data={"name": "A", "job_size": "2", "open": "false"}
+    )
+    fake = FakeRemote("cvat")
+    monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
+    rid = fake.seed("P").id
+    tid = fake.new_task(rid, "A", [(p.name, []) for p in paths], job_size=2)
+    link = links.new_link("http://cvat", rid, "P")
+    link["tasks"] = {"1": {"remote_task": tid}}
+    links.save_link(state.store.dir(1), "cvat", link)
+    assert (
+        client.put(
+            "/api/annotation-tools/cvat", json={"url": "http://cvat", "username": "u", "secret": "pw"}
+        ).status_code
+        == 200
+    )
+    answer = client.get("/api/projects/1/tasks/remote", params={"ids": "1"}).json()
+    assert answer["linked"] is True and answer["tasks"]["1"]["cvat"] == "ready"
+    assert [j["n"] for j in answer["tasks"]["1"]["remote"]["jobs"]] == [1, 2]
+    jobs = client.get("/api/projects/1/tasks/1/jobs", params={"remote_state": "true"}).json()["jobs"]
+    assert jobs[0]["remote"]["n"] == 1
+    assert client.get("/api/projects/1/tasks/remote", params={"ids": "x"}).status_code == 400
