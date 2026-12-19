@@ -6,9 +6,9 @@ similarity map (:class:`ImageFeatures`, with the model's own image processor: :c
 ``embed_text.py`` the text encoder for a search prompt or the prompts of the project's classes
 (:func:`encode_texts`).
 
-The weights come from the Hugging Face Hub (``transformers``), downloaded into the run's temporary folder
-like every download of a run (see ``hf_models``). Standalone like the workers: it runs in the training
-environment, which has no ActiveLabel.
+The weights come from the Hugging Face Hub (``transformers``), downloaded where ``HF_HOME`` says: the
+app points it to its weights cache, so a model is downloaded once (see ``hf_models``). Standalone like the
+workers: it runs in the training environment, which has no ActiveLabel.
 """
 
 from __future__ import annotations

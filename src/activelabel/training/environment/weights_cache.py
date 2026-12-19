@@ -3,10 +3,13 @@
 By default every run, pre-annotation and export downloads its pretrained weights into its own temporary
 folder and deletes them when it ends (:mod:`activelabel.training.downloads`, #643). Two settings change that:
 
-* **The weights cache**, off by default (a choice in the settings of the workspace, ``settings.json``, under
-  ``weights_cache``): the PyTorch and Hugging Face download folders of the workers point to
-  ``<workspace>/training/weights-cache`` instead of the temporary folder, so the second job that needs a model
-  downloads nothing. The size is shown in the settings and the cache can be cleared there.
+* **The weights cache**, off by default for training (a choice in the settings of the workspace,
+  ``settings.json``, under ``weights_cache``): the PyTorch and Hugging Face download folders of the workers
+  point to ``<workspace>/training/weights-cache`` instead of the temporary folder, so the second job that
+  needs a model downloads nothing. The size is shown in the settings and the cache can be cleared there. The
+  embedding models of the curation (the similarity map, the text search and the zero-shot labels, #1736)
+  always use it: their weights, up to hundreds of megabytes, are downloaded once per model and shared by the
+  projects.
 * **The offline mode**, ``ACTIVELABEL_OFFLINE=1`` in the environment of the server: the workers never go to
   the network (``HF_HUB_OFFLINE``, ``TRANSFORMERS_OFFLINE`` and ``YOLO_OFFLINE``) and pip installs only from a
   folder of wheels (``--no-index --find-links``): ``<workspace>/training/wheels``, or the folder in
@@ -33,6 +36,12 @@ WHEELS_VAR = "ACTIVELABEL_WHEELS"
 #: Written in a job's temporary folder: the weight files the cache held when the job's first process started.
 BEFORE_FILE = "cache-before.json"
 TRUE_VALUES = ("1", "true", "yes", "on")
+#: Prefixes of the temporary folders of the jobs that always use the cache (the curation's embeddings).
+SIMILARITY_PREFIX = "similarity-"
+TEXT_PREFIX = "text-"
+ALWAYS_CACHED = (SIMILARITY_PREFIX, TEXT_PREFIX)
+#: In the cache folder: the embedding models whose weights a finished job left there.
+MODELS_FILE = "models.json"
 
 
 def cache_dir(workspace: Path) -> Path:
@@ -162,13 +171,14 @@ def env(tmp: Path) -> dict[str, str]:
         tmp: The temporary folder of the job (``<workspace>/training/tmp/<job>``).
 
     Returns:
-        With the cache on, ``TORCH_HOME``, ``HF_HOME`` and ``HF_HUB_CACHE`` in the cache folder (the list of
-        its weights at this moment is kept in ``tmp``, to tell later what the job added); in offline mode the
-        variables that stop the libraries from going to the network. Empty when neither is set.
+        With the cache on (always for the jobs of :data:`ALWAYS_CACHED`), ``TORCH_HOME``, ``HF_HOME`` and
+        ``HF_HUB_CACHE`` in the cache folder (the list of its weights at this moment is kept in ``tmp``, to
+        tell later what the job added); in offline mode the variables that stop the libraries from going to
+        the network. Empty when neither is set.
     """
     workspace = workspace_of(tmp)
     out: dict[str, str] = {}
-    if enabled(workspace):
+    if enabled(workspace) or tmp.name.startswith(ALWAYS_CACHED):
         cache = cache_dir(workspace)
         out.update(
             {"TORCH_HOME": str(cache / "t"), "HF_HOME": str(cache / "h"), "HF_HUB_CACHE": str(cache / "h")}
@@ -223,3 +233,33 @@ def added(tmp: Path) -> list[dict[str, Any]]:
             except OSError:
                 continue
     return found
+
+
+def has_model(workspace: Path, model: str) -> bool:
+    """Whether a finished job left the weights of an embedding model in the cache.
+
+    Args:
+        workspace: The workspace folder.
+        model: The key of the embedding model.
+
+    Returns:
+        True when :func:`remember_model` recorded it and the cache still holds weight files.
+    """
+    cache = cache_dir(workspace)
+    models = read_json(cache / MODELS_FILE, [])
+    return isinstance(models, list) and model in models and bool(weight_files(cache))
+
+
+def remember_model(workspace: Path, model: str) -> None:
+    """Record that the weights of an embedding model are in the cache (after a job that used them ended well).
+
+    Args:
+        workspace: The workspace folder.
+        model: The key of the embedding model.
+    """
+    cache = cache_dir(workspace)
+    models = read_json(cache / MODELS_FILE, [])
+    models = models if isinstance(models, list) else []
+    if model not in models:
+        cache.mkdir(parents=True, exist_ok=True)
+        write_json(cache / MODELS_FILE, sorted([*models, model]))

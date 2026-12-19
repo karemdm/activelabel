@@ -331,7 +331,7 @@ async function ready(block) {
   if (!need) return true;
   if (!need.install_needed) return true;
   return confirmDialog({
-    title: t('sim.install_title'),
+    title: t('sim.install_title', { list: need.missing.join(', ') }),
     text: t('tr.packages_note', { list: need.missing.join(', ') }),
     confirmLabel: t('sim.install_confirm'),
     danger: false,

@@ -18,6 +18,7 @@ from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.core.api_common import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.features_report import installed_packages
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -83,7 +84,7 @@ def similarity_requirements(
         raise bad_request(exc) from None
     images = len(_active_ids(state, project_id))
     env = TrainingEnvironment(state.settings.workspace)
-    missing = env.missing(needed) if env.exists() else needed
+    missing = env.missing(needed, installed_packages(env.path, env) or {})  # no environment: all of them
     return {
         "packages": needed,
         "missing": missing,

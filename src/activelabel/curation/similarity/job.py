@@ -1,10 +1,12 @@
 """The job that computes the similarity map of a project (in the global queue: one heavy job per device).
 
 Phases: ``environment`` (torch, torchvision and, for DINOv2, transformers in the training environment,
-installed on first use), ``embedding`` (the worker ``embed.py`` reads every active image), ``map`` (2-D map
-and groups, in the app) and ``fiftyone`` (the map and the groups written to the project's FiftyOne dataset).
-The state is kept in ``similarity.json`` (see :mod:`activelabel.images.similarity_index`); a failure to
-write to FiftyOne does not lose the map, it is only reported (``fiftyone_error``).
+installed on first use), ``weights`` (the worker downloads the weights of a model not yet in the weights
+cache, once per model, see :mod:`activelabel.training.environment.weights_cache`), ``embedding`` (the worker
+``embed.py`` reads every active image), ``map`` (2-D map and groups, in the app) and ``fiftyone`` (the map and
+the groups written to the project's FiftyOne dataset). The state is kept in ``similarity.json`` (see
+:mod:`activelabel.images.similarity_index`); a failure to write to FiftyOne does not lose the map, it is only
+reported (``fiftyone_error``).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
@@ -81,6 +84,8 @@ class _Events:
     def __call__(self, event: dict[str, Any]) -> None:
         """Take one event of the worker (``skipped`` or ``progress``; others are ignored).
 
+        The first ``progress`` ends the download of the weights: the phase becomes ``embedding``.
+
         Args:
             event: A JSON event of the worker.
         """
@@ -89,7 +94,7 @@ class _Events:
             self.unreadable.append(str(event.get("id")))
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
             self._last = time.monotonic()
-            self._store.update(done=event.get("step", 0), total=event.get("steps", 0))
+            self._store.update(phase="embedding", done=event.get("step", 0), total=event.get("steps", 0))
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
 
@@ -155,6 +160,8 @@ def start(
         error_params={},
         fiftyone_error="",
         phase="",
+        done=0,
+        total=0,
     )
 
 
@@ -258,14 +265,18 @@ def run(
             raise ValueError("The project has no image to map.")
         runner.environment.ensure(embedding_models.packages(model), progress.check, partial(_tell, store))
         progress.check()
-        store.update(phase="embedding", message="", total=len(items), done=0)
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
-        tmp = Path(tempfile.mkdtemp(prefix="similarity-", dir=runner.tmp_root))
+        tmp = Path(tempfile.mkdtemp(prefix=weights_cache.SIMILARITY_PREFIX, dir=runner.tmp_root))
+        workspace = weights_cache.workspace_of(tmp)
+        cached = weights_cache.has_model(workspace, model)
+        # the count comes with the worker's first progress: until then it loads the network (and its weights)
+        store.update(phase="embedding" if cached else "weights", message="", total=0, done=0)
         events = _Events(store, progress)
         spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
         runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
         ids = [str(x) for x in read_json(tmp / "out" / "ids.json", [])]
         vectors = np.load(tmp / "out" / "vectors.npy")
+        weights_cache.remember_model(workspace, model)
         progress.check()
         store.update(phase="map", done=len(items))
         result = similarity.build_map(ids, vectors)

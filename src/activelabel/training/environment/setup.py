@@ -16,7 +16,7 @@ import os
 import platform
 import shutil
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -223,7 +223,7 @@ class TrainingEnvironment:
             return {}
         return {str(k): str(v) for k, v in data.items()}
 
-    def missing(self, packages: Iterable[str]) -> list[str]:
+    def missing(self, packages: Iterable[str], installed: Mapping[str, str] | None = None) -> list[str]:
         """The requirements whose distribution is not installed, or not at its pinned version.
 
         A pinned package (``PINNED_VERSIONS``) installed at another version counts as missing, so the next
@@ -231,11 +231,13 @@ class TrainingEnvironment:
 
         Args:
             packages: requirements to check.
+            installed: what the environment has (as :meth:`installed` gives it, for example a kept answer);
+                read from the environment when not given.
 
         Returns:
             The requirements (as given) that are not installed or not at their pinned version.
         """
-        have = {normalize(n): v for n, v in self.installed().items()}
+        have = {normalize(n): v for n, v in (self.installed() if installed is None else installed).items()}
         todo = []
         for requirement in packages:
             found = have.get(normalize(requirement_name(requirement)))

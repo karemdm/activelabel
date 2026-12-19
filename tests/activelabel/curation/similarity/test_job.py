@@ -13,6 +13,7 @@ from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
+from activelabel.training.environment import weights_cache
 from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
@@ -309,3 +310,42 @@ def test_a_grouping_out_of_range_is_refused_before_queueing(setup):
     assert similarity.SimilarityStore(state.store.dir(1)).read().get("status") is None
     response = client.post("/api/projects/1/curation/similarity", json={"grouping": {"method": "nope"}})
     assert response.status_code == 400 and response.json()["code"] == "cluster_method_unknown"
+
+
+#: The fake embeddings worker that also "downloads" its weights where TORCH_HOME says, once.
+DOWNLOADING_EMBED = FAKE_EMBED.replace(
+    "spec = json.loads",
+    "import os\n"
+    "_w = Path(os.environ['TORCH_HOME']) / 'hub' / 'net.pth'\n"
+    "print(json.dumps({'event': 'fetched', 'again': _w.exists()}), flush=True)\n"
+    "_w.parent.mkdir(parents=True, exist_ok=True)\n"
+    "_w.write_bytes(b'w' * 10)\n"
+    "spec = json.loads",
+    1,
+)
+
+
+def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, tmp_path, monkeypatch):
+    """#1736: every map downloaded its weights again, and showed "Reading 0 of N" meanwhile."""
+    client, state, runner, _ = setup
+    (tmp_path / "embed.py").write_text(DOWNLOADING_EMBED)
+    phases = []
+    update = similarity.SimilarityStore.update
+
+    def spy(self, **fields):
+        phases.append((fields.get("phase"), fields.get("total")))
+        return update(self, **fields)
+
+    monkeypatch.setattr(similarity.SimilarityStore, "update", spy)
+    for _ in range(2):
+        similarity_job.start(runner, state.project(1), state.store.dir(1))
+        assert wait_for(finished(state))["status"] == "done"
+    cache = weights_cache.cache_dir(tmp_path / "ws")
+    assert (cache / "t" / "hub" / "net.pth").is_file()  # the weights cache is off, the map uses it anyway
+    assert weights_cache.has_model(tmp_path / "ws", similarity_job.BACKBONE)
+    started = [p for p in phases if p[0] in ("weights", "embedding")]
+    assert started[0] == ("weights", 0)  # the first map downloads, and counts no image yet
+    assert ("weights", 0) not in started[1:] and ("embedding", 0) in started[1:]  # the second only reads
+    queued = similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert (queued["done"], queued["total"]) == (0, 0)  # the queue shows no count of the previous map
+    wait_for(finished(state))
