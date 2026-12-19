@@ -11,6 +11,7 @@ from activelabel.annotations import (
     completion_preview,
     load_staged,
     parse,
+    replacement_preview,
     stage,
     validate,
 )
@@ -506,6 +507,25 @@ def test_addition_preview_counts_the_objects_that_enter_and_those_already_there(
     }
     assert addition_preview(existing, new) == {"objects_added": 2, "objects_skipped": 1}
     assert addition_preview(None, new)["objects_skipped"] == 0
+
+
+def test_replacement_preview_counts_what_goes_and_what_enters(proj):
+    """#1684: Replace says how many current labels in how many images are removed, and how many enter."""
+    ids = _annotated_a_and_b(proj)
+    store, project, _ = proj
+    existing = load_annotations(store.dir(project.id))
+    new = {
+        ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5])],
+        ids["c.png"]: [Label("cat", bbox=[0, 0, 0.2, 0.2]), Label("cat")],  # the second has no box: unusable
+    }
+    current = sum(len(v) for v in existing.images.values())
+    got = replacement_preview(existing, new)
+    assert got == {
+        "labels_removed": current,
+        "images_removed": len([v for v in existing.images.values() if v]),
+        "labels_entering": 2,
+    }
+    assert replacement_preview(None, new) == {"labels_removed": 0, "images_removed": 0, "labels_entering": 3}
 
 
 def test_apply_add_appends_the_objects_the_images_do_not_have_and_makes_a_backup(proj):

@@ -8,6 +8,9 @@ for (const [name, value] of Object.entries({
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const dialogs = window.HTMLDialogElement.prototype;
+if (!dialogs.showModal) dialogs.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!dialogs.close) dialogs.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { annotationsPanel } = await import('../../../../src/activelabel/web/static/js/cv/annotations/annotations.js');
 
@@ -382,6 +385,72 @@ test('Add objects shows how many objects enter and how many are skipped (#873)',
     add.dispatchEvent(new window.Event('change'));
     assert.equal(note.hidden, false);
     assert.ok(note.textContent.includes('6 objects added') && note.textContent.includes('2 objects skipped'));
+    panel.node.remove();
+  });
+});
+
+test('Replace says what it removes, asks before applying, and the text beside Import follows the mode (#1684)', async () => {
+  setMessages({
+    'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_add': 'Add objects', 'ann.mode_replace': 'Replace',
+    'ann.replace_impact_other': '{n} current annotations in {images} will be removed.', 'ann.impact_images_other': '{n} images',
+    'ann.replace_backup': 'A safety copy is made first.', 'ann.replace_title': 'Replace the current annotations?',
+    'ann.summary_merge_other': 'Imports {n} annotations.', 'ann.summary_add_other': 'Adds {n} objects.', 'ann.summary_replace_other': 'Replaces {n} annotations with {entering}.',
+    'option.import': 'Import',
+  }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 20 };
+  const report = mkReport({
+    can_import: true, options: ['import', 'discard'], counts: { labels_total: 89 }, completion: { images_skipped: 20, labels_skipped: 89 },
+    addition: { objects_added: 3, objects_skipped: 86 }, replacement: { labels_removed: 89, images_removed: 20, labels_entering: 89 },
+  });
+  const applied = [];
+  await withFetch((url, init) => { if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return { images_imported: 20 }; } return { report }; }, async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const help = panel.node.querySelector('[data-role=import-help]');
+    assert.equal(help.textContent, 'Imports 0 annotations.');   // Complete on a fully annotated project imports nothing
+    const pick = (mode) => { const r = panel.node.querySelector(`input[name=ann-mode][value=${mode}]`); r.checked = true; r.dispatchEvent(new window.Event('change')); };
+    pick('add');
+    assert.equal(help.textContent, 'Adds 3 objects.');
+    pick('replace');
+    assert.equal(help.textContent, 'Replaces 89 annotations with 89.');
+    assert.equal(panel.node.querySelector('[data-role=replacement-impact]').hidden, false);
+    assert.ok(panel.node.querySelector('[data-role=replacement-impact]').textContent.includes('89 current annotations in 20 images will be removed.'));
+    const answer = async (value) => {
+      panel.node.querySelector('[data-action=import]').click();
+      await wait();
+      const dialog = document.querySelector('dialog');
+      assert.ok(dialog.textContent.includes('89 current annotations in 20 images will be removed.'));
+      dialog.returnValue = value;
+      dialog.dispatchEvent(new window.Event('close'));
+      await wait();
+    };
+    await answer('cancel');
+    assert.deepEqual(applied, [], 'cancelling applies nothing');
+    await answer('ok');
+    assert.deepEqual(applied, [{ action: 'import', mode: 'replace' }]);
+    panel.node.remove();
+  });
+});
+
+test('Complete and Add objects apply without a confirmation (#1684)', async () => {
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 20 };
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 5 } });
+  const applied = [];
+  await withFetch((url, init) => { if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return {}; } return { report }; }, async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    panel.node.querySelector('[data-action=import]').click();
+    await wait();
+    assert.deepEqual(applied, [{ action: 'import', mode: 'merge' }]);
+    assert.equal(document.querySelector('dialog'), null);
     panel.node.remove();
   });
 });

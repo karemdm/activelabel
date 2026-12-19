@@ -580,6 +580,8 @@ def test_the_check_says_what_add_objects_does_and_apply_adds_them(tmp_path):
     files = [("files", ("instances.json", coco_all(["0.png", "1.png"]).encode()))]
     report = client.post("/api/projects/1/annotations", files=files).json()
     assert report["addition"] == {"objects_added": 1, "objects_skipped": 1}
+    assert report["replacement"]["labels_removed"] == 1  # #1684: Replace says what goes
+    assert report["replacement"]["images_removed"] == 1
     summary = client.post(
         f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "add"}
     ).json()

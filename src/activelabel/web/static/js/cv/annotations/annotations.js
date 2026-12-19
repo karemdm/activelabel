@@ -253,7 +253,10 @@ function renderValidation(view, report) {
   const nothing = !(counts.labels_total > 0);  // nothing the project could use: the way on is another file
   const other = el('button', { type: 'button', class: `btn${nothing ? ' primary' : ' small'}`, 'data-action': 'other', onclick: () => view.fileInput.click() }, t('ann.choose_other'));
 
-  const modes = modeChooser(report);
+  /* the text next to Import follows the mode chosen, with what it would do to the project (#1684) */
+  const importHelp = el('span', { class: 'muted', 'data-role': 'import-help' }, optionMeta.import.help);
+  const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
+  if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
 
   const optionList = el('ul', { class: 'options' },
     nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
@@ -261,7 +264,7 @@ function renderValidation(view, report) {
       const meta = optionMeta[o];
       return el('li', null,
         el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget) }, meta.label),
-        el('span', { class: 'muted' }, meta.help));
+        o === 'import' ? importHelp : el('span', { class: 'muted' }, meta.help));
     }));
 
   fill(view.reportBox,
@@ -294,8 +297,9 @@ function renderValidation(view, report) {
 }
 /** How the checked files join the annotations already there (merge, add, replace), with what each choice leaves out.
  *  @param {*} report The report of the check.
+ *  @param {(mode: string) => void} [onChange] Called with the mode each time the person picks another.
  *  @returns {{node: HTMLElement, mode: () => string}} The choice and a reader of the chosen mode. */
-function modeChooser(report) {
+function modeChooser(report, onChange = () => {}) {
   let mode = 'merge';
   /* "Complete" leaves the annotated images as they are: say how many, and how many annotations stay out */
   const skip = report.completion || {};
@@ -308,19 +312,52 @@ function modeChooser(report) {
   const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' },
     el('p', null, tn('ann.addition_objects', add.objects_added || 0)),
     el('p', null, tn('ann.addition_skipped', add.objects_skipped || 0)));
-  const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; };
+  /* "Replace": how many current annotations in how many images go before the import (#1684) */
+  const replaceNote = el('div', { class: 'hint', 'data-role': 'replacement-impact' },
+    el('p', null, replaceImpact(report)),
+    el('p', null, t('ann.replace_backup')));
+  const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; replaceNote.hidden = m !== 'replace'; };
   addNote.hidden = true;
+  replaceNote.hidden = true;
   const modeBox = el('fieldset', { class: 'mode-box' },
     el('legend', null, t('ann.mode_title')),
     ...['merge', 'add', 'replace'].map((m) =>
       el('label', { class: 'radio-row' },
-        el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); } }),
+        el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); onChange(m); } }),
         el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
-    skipNote, addNote);
+    skipNote, addNote, replaceNote);
   return { node: modeBox, mode: () => mode };
+}
+/** "N current annotations in M images will be removed", what Replace does before it imports.
+ *  @param {*} report The report of the check.
+ *  @returns {string} The sentence. */
+function replaceImpact(report) {
+  const r = report.replacement || {};
+  return tn('ann.replace_impact', r.labels_removed || 0, { images: tn('ann.impact_images', r.images_removed || 0) });
+}
+/** What Import would do to the project in a mode, for the line beside its button (#1684).
+ *  @param {*} report The report of the check.
+ *  @param {string} mode `merge`, `add` or `replace`.
+ *  @returns {string} The sentence. */
+function modeSummary(report, mode) {
+  if (mode === 'replace') {
+    const r = report.replacement || {};
+    return tn('ann.summary_replace', r.labels_removed || 0, { entering: r.labels_entering || 0 });
+  }
+  if (mode === 'add') return tn('ann.summary_add', (report.addition || {}).objects_added || 0);
+  const left = ((report.counts || {}).labels_total || 0) - ((report.completion || {}).labels_skipped || 0);
+  return tn('ann.summary_merge', Math.max(left, 0));
+}
+/** Replace removes the current annotations: say how many and ask first (a safety copy is made).
+ *  @param {*} report The report of the check.
+ *  @returns {Promise<boolean>} True when the person confirmed. */
+function confirmReplace(report) {
+  return confirmDialog({ title: t('ann.replace_title'), text: `${replaceImpact(report)} ${t('ann.replace_backup')}`, confirmLabel: t('ann.mode_replace') });
 }
 /** @param {AnnotationsView} view */
 async function apply(view, report, action, mode, button) {
+  const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
+  if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report))) { if (button) button.blur(); return; }
   const all = view.reportBox.querySelectorAll('button');
   all.forEach((b) => { b.disabled = true; });
   try {
