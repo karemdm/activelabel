@@ -86,6 +86,32 @@ def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Labe
     return {"objects_added": added, "objects_skipped": skipped}
 
 
+def replacement_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
+    """What the ``replace`` mode (shown as "Replace") would remove and what would take its place.
+
+    Args:
+        existing: the labels the project has now, or None.
+        labels: the labels read from the files, by image id (those the task cannot use are not counted).
+
+    Returns:
+        ``labels_removed`` and ``images_removed`` (the labels the project has now, and the images that have
+        them: all of it goes before the import) and ``labels_entering`` (the labels of the files that enter).
+    """
+    usable = {k: [replace(lb) for lb in v] for k, v in labels.items()}
+    task = existing.task if existing is not None else None
+    if task is not None:
+        _drop_unusable(task, usable)
+    entering = sum(len(v) for v in usable.values())
+    if existing is None:
+        return {"labels_removed": 0, "images_removed": 0, "labels_entering": entering}
+    current = [items for items in existing.images.values() if items]
+    return {
+        "labels_removed": sum(len(items) for items in current),
+        "images_removed": len(current),
+        "labels_entering": entering,
+    }
+
+
 def _drop_unusable(
     task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
 ) -> dict[str, int]:
