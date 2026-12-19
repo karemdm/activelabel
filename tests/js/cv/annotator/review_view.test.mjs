@@ -11,12 +11,12 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
-  'review.reject': 'Reject', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold',
+  'review.reject': 'Reject', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
 }, 'en');
 
 test('#1422: the review bar shows the count and the batch button, which is off with nothing above', () => {
   const seen = [];
-  const bar = v.reviewBar({ models: ['m1'], classes: ['cat'], threshold: 0.8, modeHref: '/x', onModel: (m) => seen.push(['model', m]), onClass: () => {}, onThreshold: (n) => seen.push(['t', n]), onAcceptAll: () => seen.push('all') });
+  const bar = v.reviewBar({ projectId: 1, models: ['m1'], classes: ['cat'], threshold: 0.8, modeHref: '/x', onModel: (m) => seen.push(['model', m]), onClass: () => {}, onThreshold: (n) => seen.push(['t', n]), onAcceptAll: () => seen.push('all') });
   bar.setCounts(132);
   const all = bar.element.querySelector('.review-all');
   assert.equal(all.textContent, 'Accept all above 0.8 (132)');
@@ -30,6 +30,19 @@ test('#1422: the review bar shows the count and the batch button, which is off w
   bar.setCounts(0);
   assert.equal(all.disabled, true);
   assert.equal(bar.element.querySelector('.review-value').textContent, '0.5');
+});
+
+test('#1722: the class filter of the review bar is the class picker: "all classes" gives an empty name', async () => {
+  const seen = [];
+  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat', 'dog'], threshold: 0.8, modeHref: '/x', onModel: () => {}, onClass: (c) => seen.push(c), onThreshold: () => {}, onAcceptAll: () => {} });
+  document.body.replaceChildren(bar.element);
+  const pick = (name) => [...bar.element.querySelectorAll('#review-class [role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name).click();
+  for (const name of ['dog', 'All classes']) {
+    bar.element.querySelector('#review-class-btn').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    pick(name);
+  }
+  assert.deepEqual(seen, ['dog', '']);
 });
 
 test('#1422: the decision bar has the three decisions, and they go off when nothing waits', () => {

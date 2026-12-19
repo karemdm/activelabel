@@ -21,17 +21,20 @@ test('mergeText says how many labels change', () => {
   assert.equal(mergeText('a', 'b', null), 'Labels of a become b');
 });
 
-test('the dialog offers the other classes, shows the count and resolves with the target', async () => {
+test('the dialog lists the other classes with their labels, waits for a pick and resolves with it', async () => {
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   window.HTMLDialogElement.prototype.close = function (v) { this.returnValue = v ?? this.returnValue; this.open = false; this.dispatchEvent(new window.Event('close')); };
-  const answer = mergeDialog({ source: 'a', classes: ['a', 'b', 'c'], labels: { a: 3 } });
+  const answer = mergeDialog({ source: 'a', classes: ['a', 'b', 'c'], labels: { a: 3, c: 7 }, projectId: 5 });
   const dlg = document.querySelector('dialog');
-  const select = dlg.querySelector('select');
-  assert.deepEqual([...select.options].map((o) => o.value), ['b', 'c']);
-  assert.match(dlg.querySelector('[role=status]').textContent, /3 labels of a become b/);
-  select.value = 'c';
-  select.dispatchEvent(new window.Event('change'));
-  assert.match(dlg.querySelector('[role=status]').textContent, /become c/);
+  const confirm = dlg.querySelector('button[type=submit]');
+  assert.equal(confirm.disabled, true, 'no class is chosen for the user');
+  dlg.querySelector('.ipk-btn').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual([...dlg.querySelectorAll('.ipk-name')].map((o) => o.textContent), ['c', 'b']);
+  assert.deepEqual([...dlg.querySelectorAll('.ipk-meta')].map((o) => o.textContent), ['7', '0']);
+  dlg.querySelector('[role=option]').click();
+  assert.equal(confirm.disabled, false);
+  assert.match(dlg.querySelector('[role=status]').textContent, /3 labels of a become c/);
   dlg.close('ok');
   assert.equal(await answer, 'c');
   const cancelled = mergeDialog({ source: 'a', classes: ['a', 'b'], labels: null });

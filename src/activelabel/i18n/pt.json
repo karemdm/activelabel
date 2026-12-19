@@ -4430,5 +4430,6 @@
   "tasks.clear_search": "Limpar a busca",
   "tasks.more_jobs": "Mostrar mais jobs",
   "classes.picker_label": "Classe",
-  "classes.picker_search": "Buscar classe pelo nome"
+  "classes.picker_search": "Buscar classe pelo nome",
+  "ps.merge_pick": "Escolha uma classe"
 }

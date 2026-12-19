@@ -235,7 +235,6 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-swatch.best { background: var(--text-primary); height: 10px; width: 2px; border-radius: 0; }
 /* precision x recall and F1 x confidence curves of a part of the results (#322) */
 .tr-curve-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
-.tr-curve-pick select { max-width: 100%; }
 .tr-curve-table { margin-top: var(--space-2); }
 .tr-curve-table summary { cursor: pointer; }
 .tr-curve-table summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
