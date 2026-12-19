@@ -73,7 +73,8 @@ def test_groups_are_and_values_inside_a_group_are_or():
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, False, True]
     flt = ImageFilter(objects_min=2, objects_max=4)
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
-    assert keeps(ImageFilter(objects_max=0), empty)
+    assert not keeps(ImageFilter(objects_max=0), empty)  # not annotated yet is not "no objects" (#1680)
+    assert keeps(ImageFilter(objects_max=0), Facts(reviewed=True))
     assert keeps(ImageFilter(classes=frozenset({"x"})), cat, skip="classes")
 
 
@@ -113,7 +114,7 @@ def test_facts_are_worked_out_once_per_version_of_the_labels(monkeypatch):
     assert facts_for(current, ["a", "b"]) == {"a": first["a"], "b": first["b"]}
     assert len(calls) == 3  # the second page reads the memo
     edited = AnnotationSet(Task.DETECTION, ["cat"], {"a": []}, {})  # the file changed: a new shared set
-    assert facts_for(edited, ["a"]) == {"a": Facts()}
+    assert facts_for(edited, ["a"]) == {"a": Facts(reviewed=True)}
     assert len(calls) == 4
     assert facts_for(None, ["a"]) == {"a": Facts()}
 
@@ -133,3 +134,15 @@ def test_facets_skip_an_image_that_two_groups_leave_out():
         "large": 0,
     }  # only b has a cat, without a box
     assert found["annotated"] == {"yes": 0, "no": 0}
+
+
+def test_no_objects_counts_only_the_images_confirmed_empty():
+    """#1680: not annotated is in no bucket of objects per image; confirmed empty is in "0"."""
+    current = AnnotationSet(Task.DETECTION, ["cat"], {"a": [box("cat", 0.2)], "b": []}, {})
+    facts = facts_for(current, ["a", "b", "c"])  # c is not in the annotations
+    assert facts["b"].reviewed and not facts["c"].reviewed
+    found = facets(ImageFilter(), facts, ["a", "b", "c"], ["cat"])
+    assert found["objects"] == {"0": 1, "1": 1, "2-3": 0, "4-10": 0, "11+": 0}
+    assert found["annotated"] == {"yes": 1, "no": 2}  # status still says "c" is not annotated
+    assert [keeps(ImageFilter(objects_min=0, objects_max=0), facts[i]) for i in "abc"] == [False, True, False]
+    assert facts_of(None, Task.DETECTION) == Facts()
