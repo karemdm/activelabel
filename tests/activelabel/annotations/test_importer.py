@@ -438,7 +438,7 @@ def test_a_coco_import_orders_the_classes_by_category_id(tmp_path):
     data = {
         "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
         "categories": [{"id": 3, "name": "mango"}, {"id": 1, "name": "zebra"}, {"id": 2, "name": "apple"}],
-        "annotations": [{"image_id": 1, "category_id": 3, "bbox": [0, 0, 50, 25]}],
+        "annotations": [{"image_id": 1, "category_id": c, "bbox": [0, 0, 50, 25]} for c in (3, 1, 2)],
     }
     token = stage(store.dir(project.id), [("labels.json", io.BytesIO(json.dumps(data).encode()))])
     summary = apply(store, project.id, manifest, token, "import")
@@ -560,3 +560,16 @@ def test_mixed_shapes_import_only_the_ones_of_the_project_task(proj):
     assert summary["task"] == "detection" and summary["labels_dropped"] == {}
     labels = saved.images[manifest.all()[0].id]
     assert len(labels) == 1 and not labels[0].polygons and not labels[0].keypoints
+
+
+def test_a_yolo_import_creates_only_the_classes_that_have_annotations(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    names = "\n".join(f"  {i}: c{i}" for i in range(80))
+    files = [
+        ("data.yaml", io.BytesIO(f"names:\n{names}\n".encode())),
+        ("labels/a.txt", io.BytesIO(b"3 0.5 0.5 0.2 0.2\n7 0.4 0.4 0.2 0.2\n")),
+    ]
+    summary = apply(store, project.id, manifest, stage(store.dir(project.id), files), "import")
+    assert store.get(project.id).classes == ["c3", "c7"]  # not all 80 (#1679)
+    assert summary["classes_added"] == ["c3", "c7"]
+    assert summary["class_map"] == [{"id": 3, "class": "c3"}, {"id": 7, "class": "c7"}]

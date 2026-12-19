@@ -483,7 +483,7 @@ def test_coco_category_ids_are_mapped_by_id_not_by_position(tmp_path):
         {"a.png": expected_boxes(boxes)["a.png"], "b.png": None, "c.png": None, "d.png": None, "e.png": None},
         "coco ids",
     )
-    assert sorted(rig.classes()) == ["bird", "cat", "dog", "fish"]  # an unused class is kept
+    assert sorted(rig.classes()) == ["cat", "dog", "fish"]  # the unused "bird" is not created (#1679)
 
 
 def test_class_names_differing_only_in_case_use_the_projects_spelling(tmp_path):
@@ -506,7 +506,7 @@ def test_yolo_classes_txt_gives_the_names_by_line(tmp_path):
     rig = make_rig(tmp_path)
     rig.load([("classes.txt", "zebra\nant\n"), ("a.txt", "1 0.5 0.5 0.25 0.25\n")])
     assert [lb.label for lb in rig.stored()["a.png"]] == ["ant"]
-    assert sorted(rig.classes()) == ["ant", "zebra"]  # declared and unused "zebra" is kept
+    assert rig.classes() == ["ant"]  # declared and unused "zebra" is not created (#1679)
 
 
 def test_yolo_without_names_uses_class_n_and_warns(tmp_path):
