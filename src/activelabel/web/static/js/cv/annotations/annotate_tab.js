@@ -10,7 +10,7 @@ import { api } from '../../shell/api.js';
 import { dataTable } from '../../shell/data_table.js';
 import { choiceDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { num, rangeText, t, tn } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 import { emptyState, progressBar } from '../../shell/widgets.js';
 
@@ -48,7 +48,7 @@ function jobsList(projectId, task) {
   if (task.jobs.length < 2) return null;
   return el('ul', { class: 'plain annot-jobs' }, ...task.jobs.map((j) => el('li', { class: 'annot-job', 'data-job': String(j.n) },
     el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
-    el('span', { class: 'job-range muted' }, `${num(j.first)}–${num(j.last)}`),
+    el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
     progressCell(j),
     annotateHere(projectId, task, j.n))));
 }

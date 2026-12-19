@@ -69,6 +69,13 @@ export const tn = (key, n, vars) => {
  */
 export const num = (n) => nf.format(Number(n) || 0);
 /**
+ * A range of image numbers: "7" when it is one image, "5–7" otherwise.
+ * @param {number} first The first number.
+ * @param {number} last The last number.
+ * @returns {string} The text.
+ */
+export const rangeText = (first, last) => (first === last ? num(first) : `${num(first)}–${num(last)}`);
+/**
  * A date as people read it (medium style).
  * @param {string} iso The date as the server writes it.
  * @returns {string} The text, or '' when the date cannot be read.

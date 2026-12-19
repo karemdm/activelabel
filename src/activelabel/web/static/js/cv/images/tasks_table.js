@@ -8,7 +8,7 @@ import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
-import { fmtDateTime, nf1, num, t, tn, tr } from '../../shell/i18n.js';
+import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { progressBar } from '../../shell/widgets.js';
 
@@ -131,7 +131,7 @@ function jobsList(task, env, cid, filtered, open) {
           el('button', { type: 'button', class: `job-row${on ? ' is-filtered' : ''}${badge ? ' has-state' : ''}`, 'aria-pressed': on ? 'true' : 'false',
             'aria-label': t('tasks.see_images_job', { n: j.n, name: task.name }), onclick: () => env.select(task.id, j.n) },
           el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
-          el('span', { class: 'job-range muted' }, `${num(j.first)}–${num(j.last)}`),
+          el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
           thinBar(j.annotated, j.active, t('tasks.progress', { done: num(j.annotated), total: num(j.active) })),
           el('span', { class: 'job-count' }, `${num(j.annotated)}/${num(j.active)}`),
           badge,

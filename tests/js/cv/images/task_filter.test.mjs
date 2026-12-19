@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { drawFilter, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
 
-setMessages({ 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {first}–{last}' }, 'en');
+setMessages({ 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
 
 /** A step with two tasks (the first with two jobs) and the grid reloads counted. */
 function makeStep() {
@@ -79,6 +79,6 @@ test('#1701: with one task the pickers hide; a task chosen from the table shows 
   setFilter(step, 1, 2);
   assert.equal(step.taskTabs.hidden, false);
   assert.equal(step.taskTabs.querySelector('#filter-task .ipk-value').textContent, 'A');
-  assert.equal(step.taskTabs.querySelector('#filter-job .ipk-value').textContent, 'Job 2 · 3–3');
+  assert.equal(step.taskTabs.querySelector('#filter-job .ipk-value').textContent, 'Job 2 · 3');
   assert.equal(document.getElementById('filter-clear'), null, 'one control: no chip repeats the task');
 });

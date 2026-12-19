@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { jobPicker, jobsPath, jobText, PICKER_PAGE, taskPicker, tasksById, tasksPath } = await import('../../../../src/activelabel/web/static/js/cv/common/task_picker.js');
 
-setMessages({ 'tasks.job_option': 'Job {n} · {first}–{last}', 'tasks.job_name': 'Job {n}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job', 'tasks.meta_images_one': '{n} image', 'tasks.meta_images_other': '{n} images' }, 'en');
+setMessages({ 'tasks.job_option': 'Job {n} · {range}', 'tasks.job_name': 'Job {n}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job', 'tasks.meta_images_one': '{n} image', 'tasks.meta_images_other': '{n} images' }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Answers the reads of the pickers and records the addresses. */

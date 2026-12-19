@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { dropEntries, emptyReport, filesFromDrop, mergeReport, reportCard } = await import('../../../../src/activelabel/web/static/js/cv/images/upload_report.js');
 
 setMessages({
-  'images.result': 'Result', 'images.none_added': 'No image was added', 'images.show_list': 'Show the list',
+  'images.result': 'Result', 'images.none_added': 'No image was added', 'images.show_list': 'Show the list', 'images.hide_list': 'Hide the list',
   'images.added_one': '{n} image added', 'images.added_other': '{n} images added',
   'images.rejected_one': '{n} file rejected', 'images.rejected_other': '{n} files rejected',
   'images.duplicates_one': '{n} repeated', 'images.duplicates_other': '{n} repeated',
@@ -74,4 +74,14 @@ test('filesFromDrop walks a dropped folder and keeps the folder in the names', a
   };
   const dt = { items: [{ webkitGetAsEntry: () => folder }], files: [] };
   assert.deepEqual(await filesFromDrop(dt), [{ file, name: 'cats/b.png' }]);
+});
+
+test('the list toggle says Hide the list while it is open', () => {
+  const card = reportCard({ ...emptyReport(), duplicates: ['a.png'], duplicates_count: 1 }, false, null, () => {});
+  const details = card.querySelector('details');
+  const summary = details.querySelector('summary');
+  assert.equal(summary.textContent, 'Show the list');
+  details.open = true;
+  details.dispatchEvent(new window.Event('toggle'));
+  assert.equal(summary.textContent, 'Hide the list');
 });
