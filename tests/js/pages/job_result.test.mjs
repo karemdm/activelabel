@@ -12,7 +12,7 @@ const { jobResult, lineResult, paramFields } = await import('../../../src/active
 setMessages({
   'jobs.result_project_export_one': '{n} image, {files} files', 'jobs.result_project_export_other': '{n} images, {files} files',
   'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'activity.result_images': 'images',
-  'activity.param_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
+  'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
   'activity.param_true': 'yes', 'activity.param_false': 'no',
 }, 'en');
 
@@ -30,6 +30,8 @@ test('#1693: a line says its error, the words of its kind, else its numbers with
 });
 
 test('#1693: the parameters are label/value pairs, only those the interface has a name for', () => {
-  assert.deepEqual(paramFields({ number: 2, images: false, format: 'yolo', request: { a: 1 }, unknown_key: 3 }), [['Version', '2'], ['With the images', 'no'], ['Format', 'yolo']]);
+  assert.deepEqual(paramFields({ number: 2, images: false, format: 'yolo', request: { a: 1 }, unknown_key: 3 }, 'dataset_export'), [['Version', '2'], ['With the images', 'no'], ['Format', 'yolo']]);
+  assert.deepEqual(paramFields({ number: 4 }, 'training'), [['Training', '4']], 'the number of a training is the run, not a version');
+  assert.deepEqual(paramFields({ number: 4 }, 'similarity'), [], 'a number with no name for its kind is left out');
   assert.deepEqual(paramFields(undefined), []);
 });
