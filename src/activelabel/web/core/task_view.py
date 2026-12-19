@@ -12,7 +12,7 @@ from activelabel.workspace.tasks_store import ImageTask, jobs
 
 
 def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[str, Any]:
-    """A task for the interface: counts and its jobs (``first``/``last`` are 1-based positions).
+    """A task for the interface: counts, ``job_count`` and its jobs (``first``/``last``: 1-based positions).
 
     Args:
         task: The task.
@@ -23,6 +23,7 @@ def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[st
         The task with its counts and jobs.
     """
     ids = set(task.images)
+    task_jobs = jobs(task)
     return {
         "id": task.id,
         "name": task.name,
@@ -34,6 +35,7 @@ def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[st
         "images": len(task.images),
         "active": len(ids & active),
         "annotated": len(ids & annotated),
+        "job_count": len(task_jobs),
         "jobs": [
             {
                 "n": j.n,
@@ -43,7 +45,7 @@ def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[st
                 "active": len(set(j.image_ids) & active),
                 "annotated": len(set(j.image_ids) & annotated),
             }
-            for j in jobs(task)
+            for j in task_jobs
         ],
     }
 

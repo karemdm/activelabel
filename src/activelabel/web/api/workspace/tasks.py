@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials
@@ -20,6 +20,7 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.remote_status import remote_status
 from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.task_page import PAGE_MAX, id_list, job_page, task_page, without_jobs
 from activelabel.web.core.task_view import task_for_ui, task_sets, task_view
 from activelabel.workspace.tasks_store import (
     STALE_UPLOAD_SECONDS,
@@ -29,6 +30,7 @@ from activelabel.workspace.tasks_store import (
     as_shown,
     check_job_size,
     clean_name,
+    default_name,
 )
 
 router = APIRouter(prefix="/api")
@@ -82,33 +84,173 @@ def _find(store: TaskStore, task_id: int) -> ImageTask:
 
 @router.get("/projects/{project_id}/tasks")
 def list_tasks(
-    project_id: int, refresh: bool = False, remote_state: bool = True, state: AppState = STATE
+    project_id: int,
+    refresh: bool = False,
+    remote_state: bool = True,
+    q: str = "",
+    progress: str = "",
+    sort: str = "",
+    desc: bool = False,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
+    jobs: bool = True,
+    ids: str = "",
+    state: AppState = STATE,
 ) -> dict[str, Any]:
-    """Every task of the project, in creation order.
+    """The tasks of the project, or one page of them (#1701).
+
+    Without ``limit`` every task comes (the screens of a small project and the other steps); with it, one page
+    of the tasks the search and the filter keep, in the order asked for.
 
     Args:
         project_id: Id of the project.
         refresh: Read the state of the CVAT jobs again instead of reusing a read of the last minute.
         remote_state: False leaves CVAT alone: the tasks come without their ``remote`` and ``cvat`` (the
-            annotator only needs the names and jobs).
+            annotator only needs the names and jobs; the task table reads them after, from
+            ``.../tasks/remote``).
+        q: Part of the name, or the id, of the tasks wanted.
+        progress: ``todo``, ``partial`` or ``done`` keeps only those tasks.
+        sort: ``created`` (default), ``name``, ``images``, ``jobs``, ``progress`` or ``edited``.
+        desc: Largest (or latest) first.
+        offset: Tasks skipped.
+        limit: Tasks given at most (all of them when absent).
+        jobs: False leaves the list of jobs out of each task (``job_count`` still says how many).
+        ids: Comma-separated ids: only these tasks, in this order (a search and a page do not apply).
         state: The shared state of the application.
 
     Returns:
-        ``{tasks}`` in creation order.
+        ``{tasks, total, count, offset, next_number}``: the tasks, how many the search and the filter keep,
+        how many the project has, where the page starts and the number of the default name of a new task
+        (``Task <n>``).
     """
     store = _store(state, project_id)
+    loaded = store.load()
     active, annotated = task_sets(state, project_id)
     # an upload cut off shows closed and incomplete; a GET saves nothing (#903), the next change does
-    views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in store.load()]
-    if not remote_state:
-        return {"tasks": views}
-    remote = remote_status(state, project_id, refresh)
-    configured = credentials.is_configured(credentials.load_settings(state.settings.workspace, "cvat"))
+    views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in loaded]
+    _add_sessions(state.store.dir(project_id), views)
+    try:
+        if ids:
+            by_id = {v["id"]: v for v in views}
+            page = [by_id[i] for i in id_list(ids) if i in by_id]
+            total = len(page)
+        else:
+            page, total = task_page(
+                views, query=q, state=progress, sort=sort, desc=desc, offset=offset, limit=limit
+            )
+    except ValueError as exc:
+        raise bad_request(exc) from None
+    if remote_state:
+        _add_remote(state, project_id, page, refresh)
+    if not jobs:
+        page = [without_jobs(v) for v in page]
+    return {
+        "tasks": page,
+        "total": total,
+        "count": len(views),
+        "offset": offset,
+        "next_number": int(default_name(loaded).split()[-1]),
+    }
+
+
+@router.get("/projects/{project_id}/tasks/remote")
+def tasks_remote(
+    project_id: int, ids: str = "", refresh: bool = False, state: AppState = STATE
+) -> dict[str, Any]:
+    """What CVAT says about some tasks, read apart from the list so a slow CVAT never holds it (#1701).
+
+    Args:
+        project_id: Id of the project.
+        ids: Comma-separated task ids (all the tasks when empty).
+        refresh: Read the state of the CVAT jobs again instead of reusing a read of the last minute.
+        state: The shared state of the application.
+
+    Returns:
+        ``{tasks: {task id: {cvat, remote?}}, linked}``: why each task can or cannot be opened in CVAT, its
+        CVAT task and
+        jobs when CVAT answered, and whether any task is linked with CVAT.
+    """
+    store = _store(state, project_id)
+    try:
+        wanted = set(id_list(ids))
+    except ValueError as exc:
+        raise bad_request(exc) from None
+    views: list[dict[str, Any]] = [{"id": t.id} for t in store.load() if not wanted or t.id in wanted]
+    _add_remote(state, project_id, views, refresh)
     link = links.get_link(state.store.dir(project_id), "cvat")
-    last = _last_sessions(state.store.dir(project_id))
+    return {
+        "tasks": {str(v["id"]): {k: v[k] for k in ("cvat", "remote") if k in v} for v in views},
+        "linked": bool((link or {}).get("tasks")),
+    }
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/jobs")
+def task_jobs(
+    project_id: int,
+    task_id: int,
+    q: str = "",
+    progress: str = "",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
+    remote_state: bool = False,
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """The jobs of one task, or one page of them (#1701).
+
+    Args:
+        project_id: Id of the project.
+        task_id: Id of the task.
+        q: Digits of the job number.
+        progress: ``todo``, ``partial`` or ``done`` keeps only those jobs.
+        offset: Jobs skipped.
+        limit: Jobs given at most (all of them when absent).
+        remote_state: Add each job's state in CVAT (``remote``: state, stage, assignee) when the task is
+            linked.
+        state: The shared state of the application.
+
+    Returns:
+        ``{task: {id, name}, jobs, total, count, offset}``.
+    """
+    store = _store(state, project_id)
+    view = task_view(as_shown(_find(store, task_id), STALE_UPLOAD_SECONDS), *task_sets(state, project_id))
+    try:
+        page, total = job_page(view["jobs"], query=q, state=progress, offset=offset, limit=limit)
+    except ValueError as exc:
+        raise bad_request(exc) from None
+    if remote_state:
+        found = remote_status(state, project_id).get(str(task_id)) or {}
+        remote_jobs = {j["n"]: j for j in found.get("jobs") or []}
+        page = [{**j, "remote": remote_jobs[j["n"]]} if j["n"] in remote_jobs else j for j in page]
+    task = {"id": view["id"], "name": view["name"]}
+    return {"task": task, "jobs": page, "total": total, "count": len(view["jobs"]), "offset": offset}
+
+
+def _add_sessions(project_dir: Path, views: list[dict[str, Any]]) -> None:
+    """Writes on each task its newest edit session, when it has one.
+
+    Args:
+        project_dir: Folder of the project.
+        views: The tasks (changed in place).
+    """
+    last = _last_sessions(project_dir)
     for view in views:
         if view["id"] in last:
             view["last_session"] = last[view["id"]]
+
+
+def _add_remote(state: AppState, project_id: int, views: list[dict[str, Any]], refresh: bool) -> None:
+    """Writes on each task its CVAT task and jobs (``remote``), or why it has none (``cvat``).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        views: The tasks (changed in place).
+        refresh: Read the state of the CVAT jobs again instead of reusing a read of the last minute.
+    """
+    remote = remote_status(state, project_id, refresh)
+    configured = credentials.is_configured(credentials.load_settings(state.settings.workspace, "cvat"))
+    link = links.get_link(state.store.dir(project_id), "cvat")
+    for view in views:
         found = remote.get(str(view["id"]))
         if found and found.get("missing"):  # CVAT answered without it: deleted there (#684)
             view["cvat"] = found["missing"]
@@ -116,7 +258,6 @@ def list_tasks(
         if found:
             view["remote"] = found
         view["cvat"] = "ready" if "remote" in view else cvat_reason(view["id"], configured, link)
-    return {"tasks": views}
 
 
 def _last_sessions(project_dir: Path) -> dict[int, dict[str, str]]:
