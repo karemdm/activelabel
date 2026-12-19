@@ -25,6 +25,13 @@ setMessages({
 }, 'en');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Opens the class picker of the bar and picks a class by clicking its row. */
+async function choose(node, name) {
+  node.querySelector('#bulk-class-btn').click();
+  await flush();
+  const row = [...node.querySelectorAll('#bulk-class-list [role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name);
+  row.click();
+}
 const known = new Map([
   ['a', { classes: ['cat'], labels: 1 }], ['b', { classes: ['dog'], labels: 1 }], ['c', { classes: [], labels: 0 }],
 ]);
@@ -78,7 +85,7 @@ function makeBar(answer) {
   document.body.append(bar.node, bar.notice);
   const calls = [];
   globalThis.fetch = async (url, init) => {
-    calls.push({ url, body: JSON.parse(init.body) });
+    calls.push({ url, body: init && init.body ? JSON.parse(init.body) : null });
     const [status, body] = answer(url);
     return { ok: status < 400, status, text: async () => JSON.stringify(body) };
   };
@@ -91,32 +98,33 @@ test('Apply waits for a class, previews, sends the ids and offers Undo in the to
   const apply = bar.node.querySelector('#bulk-apply');
   assert.equal(apply.disabled, true);
   const pick = bar.node.querySelector('#bulk-class');
-  assert.deepEqual([...pick.options].map((o) => o.value), ['', 'cat', 'dog']);
-  pick.value = 'cat';
-  pick.dispatchEvent(new window.Event('change'));
+  bar.node.querySelector('#bulk-class-btn').click();
+  await flush();
+  assert.deepEqual([...pick.querySelectorAll('.ipk-name')].map((o) => o.textContent), ['cat', 'dog']);
+  await choose(bar.node, 'cat');
   assert.equal(apply.disabled, false);
   assert.equal(bar.node.querySelector('#bulk-preview').textContent, 'Will change 1 image (1 has another class)');
   apply.click();
   await flush();
-  assert.equal(calls[0].url, '/api/projects/3/labels/bulk');
-  assert.deepEqual(calls[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
+  const posts = calls.filter((c) => c.body);
+  assert.equal(posts[0].url, '/api/projects/3/labels/bulk');
+  assert.deepEqual(posts[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
   assert.equal(selected.size, 0);
-  assert.equal(pick.value, '');  // the choice goes back to the start (#1681)
+  assert.equal(pick.querySelector('.ipk-value').textContent, 'Class...');  // the choice goes back to the start (#1681)
   assert.deepEqual(events, ['selected', 'reload', 'changed']);
   const toast = document.querySelector('#toasts .toast');
   assert.match(toast.textContent, /Done 2/);
   toast.querySelector('#bulk-undo').click();
   await flush();
-  assert.equal(calls[1].url, '/api/projects/3/labels/bulk/undo');
-  assert.deepEqual(calls[1].body, { token: 'tok' });
+  const undone = calls.filter((c) => c.body)[1];
+  assert.equal(undone.url, '/api/projects/3/labels/bulk/undo');
+  assert.deepEqual(undone.body, { token: 'tok' });
   assert.deepEqual(events.slice(3), ['reload', 'changed']);
 });
 
 test('a refusal changes nothing and lists the images; the selection stays', async () => {
   const { bar, events, selected } = makeBar(() => [409, { code: 'bulk_conflicts', params: { count: 1, images: [{ id: 'b', problem: 'labels_changed' }] } }]);
-  const pick = bar.node.querySelector('#bulk-class');
-  pick.value = 'cat';
-  pick.dispatchEvent(new window.Event('change'));
+  await choose(bar.node, 'cat');
   bar.node.querySelector('#bulk-apply').click();
   await flush();
   assert.equal(bar.notice.hidden, false);

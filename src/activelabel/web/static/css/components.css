@@ -136,6 +136,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .ipk-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; font-weight: 600; }
 .ipk-pop { position: absolute; z-index: var(--z-overlay); top: calc(100% + var(--space-1)); left: 0; display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - 2 * var(--space-3))); padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-lg); }
 .ipk-pop[hidden] { display: none; }
+.ipk-pop.ipk-up { top: auto; bottom: calc(100% + var(--space-1)); }
+.ipk-pop.ipk-up .ipk-list { max-height: min(320px, 40vh); }
 .ipk-search { width: 100%; min-height: var(--control-h); }
 .ipk-list { max-height: min(320px, 50vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .ipk-group { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; }

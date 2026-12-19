@@ -6,6 +6,7 @@
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
+import { classPicker, readClassCounts } from '../../shell/class_picker.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** How long the toast with "Undo" stays (ms). */
@@ -111,15 +112,18 @@ export function bulkClassBar(o) {
     o,
     known: /** @type {Map<string, *>} */ (new Map()),
     names: /** @type {Map<string, string>} */ (new Map()),
-    shown: '',
-    pick: el('select', { id: 'bulk-class', 'aria-label': t('bulk.class') }),
     apply: el('button', { type: 'button', class: 'btn small', id: 'bulk-apply', disabled: true }, t('bulk.apply')),
     preview: el('span', { class: 'muted bulk-preview', id: 'bulk-preview', 'aria-live': 'polite' }),
     notice: el('div', { class: 'bulk-notice', hidden: true }),
   };
-  bar.pick.addEventListener('change', () => update(bar));
+  bar.pick = classPicker({
+    id: 'bulk-class', projectId: o.projectId, label: t('bulk.class'), emptyText: t('bulk.pick'),
+    classes: () => { const p = o.project(); return p ? p.classes : []; },
+    counts: () => { const p = o.project(); return readClassCounts(o.projectId, Boolean(p) && p.task === 'classification'); },
+    onPick: () => update(bar),
+  });
   bar.apply.addEventListener('click', () => applyClass(bar));
-  return { node: el('span', { class: 'bulk-class' }, bar.pick, bar.apply, bar.preview), notice: bar.notice, update: () => update(bar) };
+  return { node: el('span', { class: 'bulk-class' }, bar.pick.node, bar.apply, bar.preview), notice: bar.notice, update: () => update(bar) };
 }
 
 /** Remembers what the grid shows now: the preview and the names in a refusal are worked out from it. */
@@ -130,24 +134,14 @@ function remember(bar) {
   }
 }
 
-/** Fills the class list when the classes of the project changed. */
-function drawClasses(bar, classes) {
-  const key = classes.join('\n');
-  if (key === bar.shown) return;
-  bar.shown = key;
-  const keep = bar.pick.value;
-  fill(bar.pick, el('option', { value: '' }, t('bulk.pick')), ...classes.map((c) => el('option', { value: c }, c)));
-  bar.pick.value = classes.includes(keep) ? keep : '';
-}
-
 /** Redraws the preview and the Apply button for the selection now. */
 function update(bar) {
   const project = bar.o.project();
   if (!project) return;
   remember(bar);
-  drawClasses(bar, project.classes);
   const ids = [...bar.o.grid.selected];
-  const name = bar.pick.value;
+  if (bar.pick.value() && !project.classes.includes(/** @type {string} */ (bar.pick.value()))) bar.pick.setValue(null);   // the class was removed or renamed
+  const name = bar.pick.value() || '';
   bar.apply.disabled = !name || !ids.length;
   bar.preview.textContent = name && ids.length ? previewText(previewCounts(ids, bar.known, name, project.task === 'classification'), name) : '';
 }
@@ -168,14 +162,14 @@ function showConflicts(bar, err) {
 /** Gives the class to the images selected, and offers the way back. */
 async function applyClass(bar) {
   const ids = [...bar.o.grid.selected];
-  const name = bar.pick.value;
+  const name = bar.pick.value();
   if (!name || !ids.length) return;
   hideNotice(bar);
   bar.apply.disabled = true;
   try {
     const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace', origin: bar.o.origin || 'grid' } });
     toast(undoToast(bar, r), 'success', UNDO_MS);
-    bar.pick.value = '';  // back to the start: the next change is a new choice
+    bar.pick.setValue(null);  // back to the start: the next change is a new choice
     bar.known.clear();
     bar.o.grid.setSelected([]);
     bar.o.grid.reload();

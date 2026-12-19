@@ -154,10 +154,10 @@ test('the class goes to the marked images only, with the cluster as origin, and 
   await flush();
   g.node.querySelector('[data-id="a2"]').click();
   g.node.querySelector('[data-id="a5"]').click();
-  const pick = g.node.querySelector('#bulk-class');
-  assert.deepEqual([...pick.options].map((o) => o.value), ['', 'cat', 'dog']);
-  pick.value = 'cat';
-  pick.dispatchEvent(new window.Event('change'));
+  g.node.querySelector('#bulk-class-btn').click();
+  await flush();
+  assert.deepEqual([...g.node.querySelectorAll('#bulk-class-list .ipk-name')].map((o) => o.textContent), ['cat', 'dog']);
+  g.node.querySelector('#bulk-class-list [role=option]').click();
   assert.equal(g.node.querySelector('#bulk-preview').textContent, 'Will change 8 images');
   g.node.querySelector('#bulk-apply').click();
   await flush();

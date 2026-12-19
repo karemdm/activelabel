@@ -19,10 +19,12 @@ const RECENT_PREFIX = 'al.recent.';
  * @property {string} id Names the parts of the picker (ids of the button, the box and the list).
  * @property {string} label What is picked ("Task"), shown before the item chosen and read by screen readers.
  * @property {string|null} [allText] The choice of every item ("All tasks"), first in the list; null for none.
+ * @property {string} [emptyText] What the button shows while nothing is picked (default: `allText`).
  * @property {(query: string, offset: number) => Promise<{items: object[], total: number}>} load Reads a page.
  * @property {(item: object) => string} text The name of an item.
  * @property {(item: object) => string} key What tells an item apart.
  * @property {(item: object) => string} [meta] A short text after the name (a count).
+ * @property {boolean} [hover] Gives each row, and the button, the full name as a tooltip (long names are cut).
  * @property {(item: object|null) => void} onPick Called with the item picked (null: the choice of every item).
  * @property {string} [recentKey] Where the items used last are kept in the browser; none are kept without it.
  * @property {(keys: string[]) => Promise<object[]>} [fresh] Reads the items used last again (the ones gone drop out).
@@ -75,7 +77,8 @@ export function footText(shown, total) {
  */
 export function itemPicker(o) {
   const p = /** @type {any} */ ({ o, items: [], total: 0, query: '', gen: 0, active: -1, timer: 0, loading: false, recent: [] });
-  p.value = el('span', { class: 'ipk-value' }, o.allText || '');
+  p.empty = o.emptyText ?? o.allText ?? '';
+  p.value = el('span', { class: 'ipk-value' }, p.empty);
   p.button = el('button', { type: 'button', class: 'ipk-btn', id: `${o.id}-btn`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => (p.pop.hidden ? open(p) : close(p, true)) },
     el('span', { class: 'ipk-label' }, o.label), p.value, icon('chevron', 16));
   p.input = el('input', { type: 'search', class: 'ipk-search', id: `${o.id}-search`, role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list',
@@ -91,7 +94,7 @@ export function itemPicker(o) {
   p.outside = (e) => { if (!p.node.contains(e.target)) close(p, false); };
   return {
     node: p.node,
-    setValue: (item) => { p.value.textContent = item ? o.text(item) : (o.allText || ''); },
+    setValue: (item) => show(p, item),
     open: () => open(p),
     close: () => close(p, false),
   };
@@ -103,6 +106,8 @@ function open(p) {
   p.button.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', p.outside);
   p.input.value = p.query;
+  const room = p.node.getBoundingClientRect();
+  p.pop.classList.toggle('ipk-up', window.innerHeight - room.bottom < 380 && room.top > window.innerHeight - room.bottom);   // no room below: open upwards
   p.input.focus();
   p.recent = p.o.recentKey ? readRecentItems(p.o.recentKey) : [];
   draw(p);
@@ -176,7 +181,7 @@ function draw(p) {
     if (c.group === 'recent' && (i === 0 || p.rows[i - 1].group !== 'recent')) rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.recent')));
     if (c.group === 'found' && i > 0 && p.rows[i - 1].group === 'recent') rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.results')));
     const meta = c.item && p.o.meta ? p.o.meta(c.item) : '';
-    rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option', 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
+    rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option', title: p.o.hover && c.item ? `${p.o.text(c.item)}${meta ? ` (${meta})` : ''}` : null, 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
       el('span', { class: 'ipk-name' }, c.item ? p.o.text(c.item) : p.o.allText),
       meta ? el('span', { class: 'ipk-meta muted' }, meta) : null));
   });
@@ -186,10 +191,16 @@ function draw(p) {
   if (p.active >= 0) p.input.setAttribute('aria-activedescendant', `${p.o.id}-opt-${p.active}`); else p.input.removeAttribute('aria-activedescendant');
 }
 
+/** Shows the item chosen (or the empty text) on the button; with `hover`, its full name is the tooltip. */
+function show(p, item) {
+  p.value.textContent = item ? p.o.text(item) : p.empty;
+  if (p.o.hover && item) p.value.title = p.o.text(item); else p.value.removeAttribute('title');
+}
+
 /** Picks an item: remembers it, shows it on the button and closes. */
 function pick(p, item) {
   if (item && p.o.recentKey) rememberItem(p.o.recentKey, item, p.o.key);
-  p.value.textContent = item ? p.o.text(item) : (p.o.allText || '');
+  show(p, item);
   close(p, true);
   p.o.onPick(item);
 }

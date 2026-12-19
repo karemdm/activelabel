@@ -4428,5 +4428,7 @@
   "tasks.progress_done": "Done",
   "tasks.no_match": "No task matches the search or the filter.",
   "tasks.clear_search": "Clear the search",
-  "tasks.more_jobs": "Show more jobs"
+  "tasks.more_jobs": "Show more jobs",
+  "classes.picker_label": "Class",
+  "classes.picker_search": "Search class by name"
 }
