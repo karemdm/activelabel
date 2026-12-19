@@ -124,3 +124,25 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .picker-count { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--text-secondary); text-align: right; }
 .picker-empty { padding: var(--space-3) var(--space-2); }
+
+/* a picker of a long list read a page at a time (#1701, shell/item_picker.js): a button with the item chosen and a
+   popover with a search box, the items used last, the results and how many of them are shown */
+.ipk { position: relative; display: inline-block; min-width: 0; max-width: 100%; }
+.ipk-btn { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.ipk-btn:hover { background: var(--bg-hover); }
+.ipk-btn:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 1px; }
+.ipk-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.ipk-label { color: var(--text-secondary); }
+.ipk-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; font-weight: 600; }
+.ipk-pop { position: absolute; z-index: var(--z-overlay); top: calc(100% + var(--space-1)); left: 0; display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - 2 * var(--space-3))); padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-lg); }
+.ipk-pop[hidden] { display: none; }
+.ipk-search { width: 100%; min-height: var(--control-h); }
+.ipk-list { max-height: min(320px, 50vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ipk-group { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; }
+.ipk-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--text-primary); font-size: var(--text-sm); cursor: pointer; }
+.ipk-option:hover { background: var(--bg-hover); }
+.ipk-option[aria-selected="true"] { background: var(--accent-soft); outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.ipk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ipk-meta { flex: none; font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
+.ipk-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ipk-foot { margin: 0; }

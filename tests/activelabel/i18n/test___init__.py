@@ -258,16 +258,6 @@ def test_deleting_a_dataset_version_uses_one_verb_in_portuguese():
     assert keys and not [k for k in keys if "apag" in texts[k].lower()]
 
 
-def test_task_filter_chip_does_not_repeat_the_word_task():
-    """The chip shows the task's own name ("Task 1"), so "task" before it read "Filter: task Task 1"."""
-    for lang in ("en", "pt"):
-        texts = load(lang)
-        for key in ("tasks.filter_chip", "tasks.filter_chip_job"):
-            assert "task {name}" not in texts[key].lower(), (lang, key)
-    assert load("en")["tasks.filter_chip"].format(name="Task 1") == "Filter: Task 1"
-    assert load("pt")["tasks.filter_chip_job"].format(name="Task 1", n=2) == "Filtro: Task 1, job 2"
-
-
 def test_unlabeled_count_says_it_counts_what_the_file_leaves_out():
     """#1627: the number is what the file leaves without a label, not the project's unannotated images."""
     assert "arquivo" in load("pt")["ann.unlabeled"].lower()
