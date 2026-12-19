@@ -157,3 +157,16 @@ test('the Integrity section has its own heading and the id of the anchor, and "C
     globalThis.fetch = real;
   }
 });
+
+test('files without a record and tasks with missing images get their own lists (#1683)', () => {
+  const report = { ...BROKEN, orphan_files: ['images/a.png', 'images/b.png'], tasks_missing_images: [{ id: 1, name: 'Imported', missing: 18 }] };
+  const nodes = reportNodes(report).filter(Boolean);
+  assert.equal(nodes.filter((n) => n.tagName === 'DETAILS').length, 5);
+  const all = text(nodes);
+  assert.match(all, /2 image files with no record in the project/);
+  assert.match(all, /images\/a\.png/);
+  assert.match(all, /1 task lists images that are not in the project/);
+  assert.match(all, /Imported: 18 images missing/);
+  const only = reportNodes({ ...SOUND, ok: false, orphan_files: ['images/a.png'] }).filter(Boolean);
+  assert.equal(only.filter((n) => n.tagName === 'DETAILS').length, 1);
+});

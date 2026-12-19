@@ -111,9 +111,9 @@ async function loadLicences(list) {
   })));
 }
 
-/** How many problems an integrity report counts (images without file, versions, annotations without image and
- *  poses whose number of points is not the project's, #992). */
-export const problemCount = (report) => ['missing_files', 'versions', 'orphan_annotations', 'point_count_mismatch']
+/** How many problems an integrity report counts (images without file, versions, annotations without image,
+ *  poses whose number of points is not the project's, #992, files without a record and tasks with missing images, #1683). */
+export const problemCount = (report) => ['missing_files', 'versions', 'orphan_annotations', 'point_count_mismatch', 'orphan_files', 'tasks_missing_images']
   .reduce((n, field) => n + (report[field] || []).length, 0);
 
 /** One row of the integrity table: the project, the images checked, the result and the way to its repairs. */

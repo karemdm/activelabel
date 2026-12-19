@@ -11,6 +11,10 @@ The package is read in steps, and nothing of the workspace changes until every c
    :func:`activelabel.workspace.migrations.migrate`, and only then moved into the projects folder under a new
    id, as a project made with :meth:`~activelabel.workspace.projects.ProjectStore.create` (the id of the other
    workspace is never kept: ids collide between workspaces; the name gets a number when it is already used);
+   The package must also be whole: ``project.json``, and the list of the images (``images.json``) and of the
+   videos (``videos.json``) whenever it carries files of them, or those files would have no record
+   (``package_incomplete``); a zip cut short or damaged is told apart from a file that is not a zip
+   (``package_corrupt``).
 5. before that move, the image and video paths stored in its lists are checked to stay inside the project
    folder (#1657) and the weights of its models to ask for no code (#1658), see
    :mod:`activelabel.workspace.package_paths`.
@@ -23,6 +27,7 @@ import shutil
 import stat
 import uuid
 import zipfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -49,6 +54,17 @@ def _silent(done: int, total: int) -> None:
         done: files unpacked.
         total: files in all.
     """
+
+
+def _corrupt() -> CodedError:
+    """The error of a zip that is cut short or damaged.
+
+    Returns:
+        A ``package_corrupt`` error.
+    """
+    return CodedError(
+        "package_corrupt", "This package is incomplete or corrupted: download or export it again."
+    )
 
 
 def _json(archive: zipfile.ZipFile, name: str) -> dict[str, Any]:
@@ -182,14 +198,45 @@ def unpack(
         members: What :func:`check_members` returned.
         folder: The project folder to fill.
         progress: Told ``(files unpacked, files in all)``.
+
+    Raises:
+        CodedError: ``package_corrupt`` when a file of the zip cannot be read back whole.
     """
     progress(0, len(members))
     for done, (info, target) in enumerate(members, start=1):
         path = folder.joinpath(*target.parts)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open(info) as source, path.open("wb") as out:
-            shutil.copyfileobj(source, out, 1024 * 1024)
+        try:
+            with archive.open(info) as source, path.open("wb") as out:
+                shutil.copyfileobj(source, out, 1024 * 1024)
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+            raise _corrupt() from None
         progress(done, len(members))
+
+
+def check_required(members: list[tuple[zipfile.ZipInfo, PurePosixPath]]) -> None:
+    """Refuse a package that lacks the files a project cannot do without, before anything is written.
+
+    ``project.json`` is always needed. ``images.json`` is needed when the package carries image files and
+    ``videos.json`` when it carries video files: without the list the files would be unregistered leftovers.
+
+    Args:
+        members: What :func:`check_members` returned.
+
+    Raises:
+        CodedError: ``package_incomplete`` with the names of the missing files in ``files``.
+    """
+    present = {m[1].as_posix() for m in members}
+    top = {m[1].parts[0] for m in members if len(m[1].parts) > 1}
+    needed = ["project.json"]
+    needed += [f"{kind}.json" for kind in ("images", "videos") if kind in top]
+    missing = [name for name in needed if name not in present]
+    if missing:
+        raise CodedError(
+            "package_incomplete",
+            f"This package is incomplete: it lacks {', '.join(missing)}. Nothing was changed.",
+            files=", ".join(missing),
+        )
 
 
 def free_name(name: str, taken: set[str]) -> str:
@@ -252,6 +299,22 @@ def _create(store: ProjectStore, folder: Path) -> Project:
     return project
 
 
+def _starts_like_zip(package: Path) -> bool:
+    """Whether a file begins like a zip (so a zip that cannot be opened was cut short or damaged).
+
+    Args:
+        package: The file.
+
+    Returns:
+        True when it begins with the signature of a zip member.
+    """
+    try:
+        with package.open("rb") as handle:
+            return handle.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
+
+
 def clear_imports(workspace: Path) -> None:
     """Remove what an import left behind when the server stopped in the middle of it.
 
@@ -277,18 +340,24 @@ def import_package(
         The new project (new id; the name has a number when the package's is taken).
 
     Raises:
-        CodedError: ``package_invalid``, ``package_newer``, ``package_path_unsafe``, ``package_too_large``,
-            ``not_enough_disk`` or the refusal of a migration; nothing of the workspace is changed.
+        CodedError: ``package_invalid``, ``package_incomplete``, ``package_corrupt``, ``package_newer``,
+            ``package_path_unsafe``, ``package_too_large``, ``not_enough_disk`` or the refusal of a migration;
+            nothing of the workspace is changed.
     """
     scratch = workspace / TEMP / uuid.uuid4().hex
     try:
         try:
             archive = zipfile.ZipFile(package)
         except (zipfile.BadZipFile, OSError):
-            raise CodedError("package_invalid", "This file is not a zip.", file="") from None
+            raise (
+                _corrupt()
+                if _starts_like_zip(package)
+                else CodedError("package_invalid", "This file is not a zip.", file="")
+            ) from None
         with archive:
             manifest = read_manifest(archive)
             members = check_members(archive, free_bytes)
+            check_required(members)
             folder = scratch / "projects" / "1"
             folder.mkdir(parents=True)
             write_json(scratch / migrations.WORKSPACE_FILE, {FORMAT_KEY: manifest[FORMAT_KEY]})
