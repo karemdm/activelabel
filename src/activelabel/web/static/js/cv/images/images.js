@@ -68,6 +68,7 @@ import { dropZone } from '../../shell/widgets.js';
  * @property {HTMLElement} tools The view controls.
  * @property {*} side The side filters.
  * @property {number} galleryTotal The images the gallery shows.
+ * @property {string} loadedCounts The counts of the project the grid was drawn with (#1677).
  * @property {HTMLElement} selCount How many images are selected.
  * @property {HTMLElement} selLead The start of the selection bar.
  * @property {HTMLElement} selActions What can be done with the selection.
@@ -168,7 +169,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => (step.ctx.project && step.ctx.project.task === 'regression' ? step.ctx.project.classes : null),
     onValue: () => step.refreshCounts(),
-    onLoad: (total, facets) => { drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
+    onLoad: (total, facets) => { step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
@@ -256,7 +257,12 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     return reading;
   };
   step.panel.refresh = () => reload(step);
-  step.panel.show = async () => { await step.refreshCounts(); drawExcludedNote(step); loadTasks(step); loadVersions(step); loadMap(step); }; // coming back from another step (an import, an apply, a sync changed the counts)
+  step.panel.show = async () => { await step.refreshCounts();   // coming back from another step: an import, an apply, a sync or the Excluded tab changed the counts
+    /* the grid and its facets are read again when the counts are not the ones the grid was drawn with, so a plain tab
+       switch keeps the scroll and the selection (#1677) */
+    drawExcludedNote(step); loadTasks(step); loadVersions(step); loadMap(step);
+    if (step.loadedCounts !== countsKey(step)) step.grid.reload();
+  };
   /** Step 4 sends the person here to see one part of a dataset version. */
   step.panel.showDataset = (n, part, fold = null) => {
     step.filter = { task: null, job: null, dataset: { n, part, fold } };
@@ -291,6 +297,13 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     drawFilter(step);
     if (step.panel.mounted) step.grid.reload();
   };
+}
+
+/** the counts of the project as one string, to tell whether the grid was drawn with the current ones (#1677)
+ *  @param {ImagesStep} step
+ *  @returns {string} */
+function countsKey(step) {
+  return JSON.stringify((step.ctx.project || {}).counts || {});
 }
 
 /** the gallery shows how many images are excluded (#1628) and sends the person to the Excluded tab of Curation to restore them;
