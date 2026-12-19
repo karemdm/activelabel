@@ -23,6 +23,7 @@ a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoratio
 .btn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-text); }
 .btn.danger-outline { color: var(--danger-text); border-color: var(--danger-text); }
 .btn.danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger-text); }
+.btn.danger-outline:disabled { color: var(--text-disabled); border-color: var(--border-subtle); }   /* off looks off: the red outline went on after .btn:disabled (#1689) */
 .btn.big { min-height: var(--control-h-lg); font-size: var(--text-md); padding: 0 var(--space-5); }
 .btn.small { min-height: var(--control-h); padding: 0 10px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); border: 1px solid var(--border-default); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-sm); cursor: pointer; padding: 0; }
@@ -54,10 +55,12 @@ input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--text
 input[type="file"]::file-selector-button { min-height: var(--control-h); margin-right: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); border-color: var(--border-strong); }
 /* a switch (a checkbox with role="switch" and class="switch"): a track and a thumb */
-.switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-strong); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
+input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-strong); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-on-accent); box-shadow: var(--shadow-xs); transition: transform var(--dur-base) var(--ease-out); }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(12px); }
+/* a checkbox or a switch with its text on one line (#1689); the same look as .ds-check of the data steps */
+.check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; min-height: 32px; margin: 0 0 var(--space-1); font-weight: 400; cursor: pointer; }
 /* details: the summary carries a chevron that turns when it opens */
 :where(details) > summary { list-style: none; cursor: pointer; }
 :where(details) > summary::-webkit-details-marker { display: none; }

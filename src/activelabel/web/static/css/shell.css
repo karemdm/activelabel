@@ -160,6 +160,8 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .cmd-box code { flex: 1 1 14rem; word-break: break-all; }
 .fo-missing { margin: var(--space-2) 0; }
 .link-btn { margin-top: var(--space-1); }
+button.link-btn { min-height: var(--control-h); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--accent-text); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }   /* a button that reads as a link (#1689) */
+button.link-btn:hover { background: var(--accent-soft); }
 .feature-head .sbadge { display: inline-flex; align-items: center; gap: 0.3rem; }
 /* the settings page (#867): language and theme, the installed parts and the workspace tools */
 .settings { display: grid; gap: var(--space-6); }
