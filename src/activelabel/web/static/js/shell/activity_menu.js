@@ -3,9 +3,9 @@
  * of which project, a thin progress bar and a cancel button), "Recently finished" (up to 3) and the link to the
  * Activity page. Pure builders: the button, the reading and the cancel confirmation are in queue.js. */
 import { el, icon } from './dom.js';
-import { num, t, tr } from './i18n.js';
+import { num, t } from './i18n.js';
 import { progressBar } from './widgets.js';
-import { eventName, relativeTime, statusDot, statusWord } from './activity_format.js';
+import { eventName, jobName, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -19,6 +19,17 @@ const hidden = (text) => el('span', { class: 'sr-only' }, text);
 const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
 
 /**
+ * The project of a row as the line shows it: its name, or its id marked as deleted (as the Activity page does).
+ * @param {{project_id?: number, project_name?: string, project_deleted?: boolean}} row A job or an event.
+ * @returns {string} The text ('' for the work that belongs to no project).
+ */
+export function projectLabel(row) {
+  if (!row.project_id) return '';
+  if (row.project_deleted || !row.project_name) return t('activity.project_deleted', { id: `#${row.project_id}` });
+  return row.project_name;
+}
+
+/**
  * One running or waiting job: its status, what it is, a 4 px progress bar with the percentage (a running job) or its
  * place in the queue (a waiting one), and the cancel button.
  * @param {{id: string, kind: string, status: string, done: number, total: number, position: number|null, project_id: number, project_name: string, cancel: string|null}} row A row of rowsFromQueue.
@@ -26,14 +37,14 @@ const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
  * @returns {HTMLElement} The list item.
  */
 export function runningRow(row, onCancel) {
-  const name = tr(`job.kind.${row.kind}`, row.kind);
+  const name = jobName(row.kind);
   const running = row.status === 'running';
   const pct = row.total > 0 ? Math.min(100, Math.round((row.done / row.total) * 100)) : null;
   const where = row.position ? t('queue.position', { n: num(row.position) }) : t('queue.waiting');
   return el('li', { class: `act-menu-row st-${row.status}`, 'data-job': row.id },
     el('div', { class: 'act-menu-what' },
       statusDot(row.status, hidden(running ? t('queue.running') : t('queue.waiting'))),
-      el('span', { class: 'act-menu-title' }, titleOf(name, row.project_name || (row.project_id ? `#${row.project_id}` : ''))),
+      el('span', { class: 'act-menu-title' }, titleOf(name, projectLabel(row))),
       row.cancel ? el('button', { type: 'button', class: 'act-menu-x', 'data-act': 'cancel', 'aria-label': `${t('queue.cancel')}: ${name}`, title: t('queue.cancel'), onclick: () => onCancel(row) }, icon('close', 14)) : null),
     running
       ? el('div', { class: 'act-menu-progress' }, progressBar(row.done, row.total, name), pct == null ? null : el('span', { class: 'act-menu-pct' }, `${num(pct)}%`))
@@ -42,14 +53,14 @@ export function runningRow(row, onCancel) {
 
 /**
  * One finished event: its status, what it was and of which project, and how long ago.
- * @param {{type: string, status: string, when: string, project_name?: string}} event An event of GET /api/activity/history.
+ * @param {{type: string, kind?: string, status: string, when: string, project_id?: number, project_name?: string, project_deleted?: boolean}} event An event of GET /api/activity/history.
  * @returns {HTMLElement} The list item.
  */
 export function recentRow(event) {
   return el('li', { class: 'act-menu-row' },
     el('div', { class: 'act-menu-what' },
       statusDot(event.status, hidden(statusWord(event.status))),
-      el('span', { class: 'act-menu-title' }, titleOf(eventName(event), event.project_name || '')),
+      el('span', { class: 'act-menu-title' }, titleOf(eventName(event), projectLabel(event))),
       el('span', { class: 'muted small act-menu-when' }, relativeTime(event.when))));
 }
 

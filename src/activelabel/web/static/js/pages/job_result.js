@@ -1,0 +1,79 @@
+// @ts-check
+/* What a finished job gave and what it was started with, in words of the interface (#1693): the strip of a
+ * project, the toasts and the Activity page say the same. A result has a text per kind of job; the other numbers
+ * show with their translated names, and the parameters as label/value pairs (never raw JSON). */
+import { imagesOf, toolName } from '../integrations/tools.js';
+import { resultText } from '../shell/activity_format.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
+import { EXPORT_KIND } from '../cv/datasets/export.js';
+
+/**
+ * The outcome of a finished job in one line, with the words of its kind.
+ * @param {{kind: string, params?: Record<string, *>, result?: Record<string, *>}} job The job (or an event of the history).
+ * @returns {string} The text ('' when its kind has no words of its own).
+ */
+export function jobResult(job) {
+  const r = job.result || {};
+  if (job.kind === 'analyze' && 'measured' in r) {
+    const flagged = Object.values(r.issues || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+    return (r.measured ? tn('jobs.result_analyze', r.measured, { flagged: num(flagged) }) : t('jobs.result_analyze_none', { flagged: num(flagged) }));
+  }
+  if (job.kind === 'import_folder' && 'added' in r) return tn('images.added', r.added);
+  if (job.kind === 'annotate_send' && r.session && typeof r.session === 'object') {
+    return tn('jobs.result_annotate_send', imagesOf(r.session), { tool: toolName(r.session.tool) });
+  }
+  if (job.kind === 'sync_plan' && 'plan_id' in r) {
+    /* every change counts: images, annotations and tasks, each way */
+    const len = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
+    const incoming = len(r.pull) + len(r.remove_local) + len(r.restore_local) + len(r.tasks_new);
+    const sent = 'images_new' in r ? len(r.images_new) : len(r.add) + len(r.tasks_create);  /* images sent for the first time, in new tasks or added */
+    const outgoing = len(r.push) + sent + len(r.remove_remote) + len(r.restore_remote) + len(r.tasks_delete);
+    const conflicts = len(r.conflicts);
+    if (!incoming && !outgoing && !conflicts) return t('jobs.result_sync_plan_none');
+    return t('jobs.result_sync_plan', { pull: num(incoming), push: num(outgoing), conflicts: num(conflicts) });
+  }
+  if (job.kind === 'sync_apply') {
+    const n = (...keys) => Number(keys.map((k) => r[k]).find((v) => v != null)) || 0;
+    const incoming = n('pulled') + n('removed_local') + n('restored_local') + n('tasks_imported');
+    const outgoing = n('pushed') + n('images_new') + n('removed_remote') + n('restored_remote') + n('tasks_deleted');
+    const base = t('jobs.result_sync_apply', { pull: num(incoming), push: num(outgoing) });
+    const left = n('conflicts_left');
+    return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
+  }
+  if (job.kind === EXPORT_KIND && 'images' in r) {
+    return tn('jobs.result_dataset_export', r.images, { version: (job.params || {}).number, format: String(r.format).toUpperCase() });
+  }
+  if (job.kind === 'project_export' && 'images' in r) return tn('jobs.result_project_export', r.images, { files: num(r.files) });
+  if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
+  return '';
+}
+
+/**
+ * The outcome of a line of the Activity page: the error of a failure, the words of its kind, else its numbers.
+ * @param {{kind?: string, type?: string, status: string, error?: string, params?: object, result?: object}} item The line.
+ * @returns {string} The text ('' when there is nothing to say).
+ */
+export function lineResult(item) {
+  if (item.status === 'failed') return item.error || '';
+  return (item.status === 'done' && jobResult({ kind: item.kind || '', params: item.params, result: item.result })) || resultText(/** @type {*} */ (item));
+}
+
+/** The text of one parameter's value ('' for what cannot be said in a few words). */
+function paramValue(value) {
+  if (typeof value === 'boolean') return t(value ? 'activity.param_true' : 'activity.param_false');
+  if (typeof value === 'number') return num(value);
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.every((v) => typeof v !== 'object')) return value.join(', ');
+  return '';
+}
+
+/**
+ * What a job was started with, as label/value pairs: only the parameters the interface has a name for.
+ * @param {Record<string, *>} [params] The parameters of the job.
+ * @returns {[string, string][]} The pairs.
+ */
+export function paramFields(params = {}) {
+  return Object.entries(params || {})
+    .map(([key, value]) => /** @type {[string, string]} */ ([tr(`activity.param_${key}`, ''), paramValue(value)]))
+    .filter(([label, value]) => label && value !== '');
+}

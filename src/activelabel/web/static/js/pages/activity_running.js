@@ -7,8 +7,9 @@ import { api } from '../shell/api.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
-import { durationText } from './activity_rows.js';
-import { projectCell, resultText, statusWord } from '../shell/activity_format.js';
+import { durationText, fromEvent } from './activity_rows.js';
+import { lineResult } from './job_result.js';
+import { projectCell, statusWord } from '../shell/activity_format.js';
 
 /**
  * The place a waiting job takes after a move.
@@ -46,9 +47,36 @@ export function showDetails(item) {
   const finished = item.status !== 'running' && item.status !== 'queued';
   /** @type {[string, Node|string][]} */
   const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
-  if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), resultText(item) || '—']);
+  if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), lineResult(item) || '—']);
   if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
   openDetails({ title: item.name, jobId: /^(run|version)-/.test(item.id) ? '' : item.id, fields });
+}
+
+/**
+ * A job read from the server (GET /api/jobs/<id>) as a line of the list, for the drawer an address opens.
+ * @param {{id: string, kind: string, status: string, project_id?: number, started?: string, finished?: string, created?: string, done?: number, total?: number}} job The job.
+ * @param {{id: number, name: string}[]} projects The projects (to name the job's one).
+ * @returns {object} The line.
+ */
+export function lineOfJob(job, projects) {
+  const project = projects.find((p) => p.id === job.project_id);
+  const seconds = job.started && job.finished ? (Date.parse(job.finished) - Date.parse(job.started)) / 1000 : NaN;
+  return {
+    ...fromEvent({ ...job, project_id: job.project_id || 0, type: 'other', when: job.finished || job.started || job.created || '', project_name: project ? project.name : '', project_deleted: !!job.project_id && !project }),
+    done: job.done || 0, total: job.total || 0, duration: Number.isFinite(seconds) && seconds >= 0 ? seconds : null,
+  };
+}
+
+/**
+ * Opens the drawer of the job an address names (/activity?job=<id>); a job the server no longer knows opens nothing.
+ * @param {string} jobId The job.
+ * @param {{id: number, name: string}[]} projects The projects.
+ * @returns {Promise<void>} Resolves once the drawer is open (or the job was not found).
+ */
+export async function showJobById(jobId, projects) {
+  let job = null;
+  try { job = await api('GET', `/jobs/${encodeURIComponent(jobId)}`); } catch (err) { toastError(err); }
+  if (job) showDetails(lineOfJob(job, projects));
 }
 
 /**

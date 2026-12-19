@@ -111,8 +111,8 @@ def test_every_queue_kind_is_in_the_history_with_its_type(tmp_path):
         "similarity": "map",
         "clustering": "map",
         "uniqueness": "map",
-        "mistakenness": "map",
-        "analyze": "map",
+        "mistakenness": "curation",
+        "analyze": "curation",
         "evaluation": "model",
         "gradcam": "model",
         "own_check": "model",
@@ -140,3 +140,4 @@ def test_a_map_of_the_runner_and_jobs_from_before_a_restart_stay_in_the_history(
     restarted, _ = make_client(tmp_path)
     items = restarted.get("/api/activity/history").json()["items"]
     assert [(e["id"], e["type"], e["result"]) for e in items] == [(job_id, "map", {"images": 3})]
+    assert items[0]["params"] == {}  # what the job started with, for the details (#1693)

@@ -7,12 +7,13 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_RECENT, MAX_RUNNING, menuBody, recentRow, runningRow } = await import('../../../src/activelabel/web/static/js/shell/activity_menu.js');
+const { MAX_RECENT, MAX_RUNNING, menuBody, projectLabel, recentRow, runningRow } = await import('../../../src/activelabel/web/static/js/shell/activity_menu.js');
 
 setMessages({
   'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'queue.cancel': 'Cancel',
   'queue.section_running': 'In progress', 'queue.section_recent': 'Recently finished', 'queue.nothing': 'Nothing in progress.', 'queue.see_all': 'See all activity →',
   'queue.failed': 'Could not read the queue.', 'activity.type_map': 'Similarity map', 'activity.status_done': 'Done', 'activity.status_failed': 'Failed',
+  'job.kind.analyze': 'Analyze images', 'activity.type_curation': 'Curation', 'job.kind.project_export': 'Export project', 'activity.project_deleted': '{id} (deleted)',
 }, 'en');
 
 const job = (id, over = {}) => ({ id, project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', done: 1, total: 4, position: null, cancel: `/jobs/${id}/cancel`, ...over });
@@ -35,10 +36,20 @@ test('a waiting job says its place and has no bar; a job that cannot be cancelle
 });
 
 test('a finished event: its name, project, status for screen readers and how long ago', () => {
-  const row = recentRow({ type: 'map', status: 'failed', when: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), project_name: 'Cats' });
+  const row = recentRow({ type: 'map', status: 'failed', when: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), project_id: 1, project_name: 'Cats' });
   assert.match(row.querySelector('.act-menu-title').textContent, /^Similarity map · Cats$/);
   assert.equal(row.querySelector('.act-status.st-failed .sr-only').textContent, 'Failed');
   assert.ok(row.querySelector('.act-menu-when').textContent.length > 0);
+});
+
+test('#1693: a finished job has its own name, as on the Activity page, and a deleted project says so', () => {
+  const when = new Date().toISOString();
+  const analyze = recentRow({ type: 'curation', kind: 'analyze', status: 'done', when, project_id: 1, project_name: 'Cats' });
+  assert.equal(analyze.querySelector('.act-menu-title').textContent, 'Analyze images · Cats');
+  const gone = recentRow({ type: 'export', kind: 'project_export', status: 'done', when, project_id: 3, project_name: '', project_deleted: true });
+  assert.equal(gone.querySelector('.act-menu-title').textContent, 'Export project · #3 (deleted)');
+  assert.equal(projectLabel({ project_id: 0 }), '');
+  assert.equal(projectLabel({ project_id: 2, project_name: 'Dogs' }), 'Dogs');
 });
 
 test('the body lists at most 5 running and 3 finished, then the link to the Activity page', () => {

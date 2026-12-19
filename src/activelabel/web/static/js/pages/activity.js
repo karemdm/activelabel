@@ -13,7 +13,8 @@ import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filt
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
 import { jobName } from '../shell/activity_format.js';
-import { menuItems, moveJob } from './activity_running.js';
+import { menuItems, moveJob, showJobById } from './activity_running.js';
+import { jobInAddress } from './activity_detail.js';
 import { followQueue, refreshQueue } from '../shell/queue_indicator.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
@@ -154,6 +155,7 @@ export function initActivity() {
   const root = document.getElementById('activity-root');
   if (!root) return;
   const filters = readFilters(location.search, location.hash);
+  const jobId = jobInAddress(location.href);
   history.replaceState(null, '', filtersHref(filters));
   const s = { filters, projects: [], queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '',
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
@@ -167,7 +169,8 @@ export function initActivity() {
   drawChips(s);
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
   act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
-  api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {});
+  api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {})
+    .then(() => (jobId ? showJobById(jobId, s.projects) : undefined));
   loadEvents(s, false);
   followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
 }

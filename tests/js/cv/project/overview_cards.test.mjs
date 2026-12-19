@@ -198,7 +198,7 @@ test('#861: the activity card lists the newest jobs with their kind, state and t
   ];
   const rows = [...activityCard(jobs).querySelectorAll('.ov-rows li')];
   assert.equal(rows.length, CARD_ROWS);
-  assert.deepEqual(rows.map((li) => li.querySelector('.ov-act-name').textContent), ['Analyze images', 'mystery', 'Analyze images']);
+  assert.deepEqual(rows.map((li) => li.querySelector('.ov-act-name').textContent), ['Analyze images', 'activity.type_other', 'Analyze images'], 'an unknown kind is never shown by its internal name (#1693)');
   assert.equal(rows[0].querySelector('.status-badge').textContent, 'Running');
   assert.ok(rows[0].querySelector('.ov-when').textContent);
 });

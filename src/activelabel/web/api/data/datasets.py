@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.datasets.options import parse_options
@@ -24,6 +23,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.dataset_usage import runs_using
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.export_jobs import export_zip
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -375,22 +375,5 @@ def download_dataset_export(
             ``export_not_ready`` while it has not finished well, 404 ``export_gone`` once the zip was removed.
     """
     state.project(project_id)
-    try:
-        job = state.jobs.get(job_id)
-    except KeyError:
-        job = None
-    if (
-        job is None
-        or job.kind != EXPORT_KIND
-        or job.project_id != project_id
-        or job.params["number"] != number
-    ):
-        raise ApiError(404, "export_not_found", "This export does not exist (the server may have restarted).")
-    if job.status != DONE:
-        raise ApiError(409, "export_not_ready", "This export has not finished: wait for it, or export again.")
-    path = exports_dir(state.settings.workspace) / job.result["file"]
-    if not path.is_file():
-        raise ApiError(
-            404, "export_gone", "The zip of this export was removed after a few hours: export again."
-        )
-    return FileResponse(path, filename=job.result["filename"], media_type="application/zip")
+    path, filename = export_zip(state, project_id, job_id, EXPORT_KIND, number)
+    return FileResponse(path, filename=filename, media_type="application/zip")

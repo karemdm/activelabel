@@ -11,15 +11,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from starlette.background import BackgroundTask
 
-from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.exporting.version import drop_old_exports, exports_dir
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.body_limit import DISK_RESERVE_BYTES, free_bytes
-from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.errors import bad_request
+from activelabel.web.core.export_jobs import export_zip
 from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.package_export import export_project
@@ -98,7 +97,7 @@ def _export_job(
 
 @router.get("/projects/{project_id}/package/{job_id}")
 def download_project_export(project_id: int, job_id: str, state: AppState = STATE) -> FileResponse:
-    """The zip a project export job wrote, as a download (the zip is removed once sent).
+    """The zip a project export job wrote, as a download (kept a few hours; it can be downloaded again).
 
     Args:
         project_id: Id of the project.
@@ -107,31 +106,10 @@ def download_project_export(project_id: int, job_id: str, state: AppState = STAT
 
     Returns:
         The zip.
-
-    Raises:
-        ApiError: 404 ``export_not_found`` for a job that is not an export of this project, 409
-            ``export_not_ready`` while it has not finished well, 404 ``export_gone`` once the zip was removed.
     """
     state.project(project_id)
-    try:
-        job = state.jobs.get(job_id)
-    except KeyError:
-        job = None
-    if job is None or job.kind != EXPORT_KIND or job.project_id != project_id:
-        raise ApiError(404, "export_not_found", "This export does not exist (the server may have restarted).")
-    if job.status != DONE:
-        raise ApiError(409, "export_not_ready", "This export has not finished: wait for it, or export again.")
-    path = exports_dir(state.settings.workspace) / job.result["file"]
-    if not path.is_file():
-        raise ApiError(
-            404, "export_gone", "The zip of this export was removed after a few hours: export again."
-        )
-    return FileResponse(
-        path,
-        filename=job.result["filename"],
-        media_type="application/zip",
-        background=BackgroundTask(path.unlink, missing_ok=True),  # the zip is temporary: gone once sent
-    )
+    path, filename = export_zip(state, project_id, job_id, EXPORT_KIND)
+    return FileResponse(path, filename=filename, media_type="application/zip")
 
 
 @router.post("/projects/import-package")

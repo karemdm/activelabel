@@ -6,13 +6,14 @@
  * says a job failed since the popover was last opened. */
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { num, t, tn, tr } from '../shell/i18n.js';
+import { num, t, tn } from '../shell/i18n.js';
 import { cancelJob } from '../shell/job_cancel.js';
 import { poll } from '../shell/poll.js';
 import { readItem, writeItem } from '../shell/storage.js';
 import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
 import { MAX_RECENT, menuBody } from './activity_menu.js';
+import { jobName } from './activity_format.js';
 
 /** The event sent on the document after each read of the queue, with `detail.rows` (as rowsFromQueue gives
  *  them): the projects list follows it instead of reading the queue itself (#862). */
@@ -214,7 +215,7 @@ function refresh(fm) {
   return fm.poller.start();
 }
 async function cancel(fm, row) {
-  if (await cancelJob(row, tr(`job.kind.${row.kind}`, row.kind))) refresh(fm);
+  if (await cancelJob(row, jobName(row.kind))) refresh(fm);
 }
 function open(fm) {
   fm.panel.hidden = false;

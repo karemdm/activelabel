@@ -1,12 +1,34 @@
 // @ts-check
 /* The drawer of the Activity page (#1387): the details of an event or a job, on the right (480 px; the whole
  * screen on a phone). It lists what the row shows and, for a job still known to the server, its parameters,
- * message and error (GET /api/jobs/<id>). It is a modal <dialog> (#1598): the focus stays inside, the page behind
- * is inert, and Esc, the X, a click on the backdrop and the browser's Back close it and give the focus back. */
+ * readable parameters, message and error, and "Download again" while the zip of an export exists (GET /api/jobs/<id>).
+ * It is a modal <dialog> (#1598): the focus stays inside, the page behind is inert, and Esc, the X, a click on the
+ * backdrop and the browser's Back close it and give the focus back. A job's drawer has its address (?job=<id>,
+ * #1693): it can be shared or opened again, and Back closes it. */
 import { api } from '../shell/api.js';
 import { openModal, returnFocus } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
+import { paramFields } from './job_result.js';
+
+/** The parameter of the address that names the job whose drawer is open. */
+export const JOB_PARAM = 'job';
+
+/**
+ * The address of the page with (or without) a job's drawer open.
+ * @param {string} href The address now.
+ * @param {string} jobId The job ('' to leave the drawer out).
+ * @returns {string} The path and the query (the hash stays).
+ */
+export function jobHref(href, jobId) {
+  const url = new URL(href, 'http://x');
+  if (jobId) url.searchParams.set(JOB_PARAM, jobId);
+  else url.searchParams.delete(JOB_PARAM);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** The job the address names ('' for none). */
+export const jobInAddress = (href) => new URL(href, 'http://x').searchParams.get(JOB_PARAM) || '';
 
 /**
  * Opens the drawer.
@@ -22,23 +44,35 @@ export function openDetails({ title, fields, jobId = '' }) {
       el('h2', { id: 'act-drawer-title' }, title),
       el('dl', { class: 'act-fields' }, ...fields.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)])),
       more)));
+  const onBack = () => { if (jobInAddress(location.href) !== jobId && dlg.open) dlg.close(); };
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener('close', () => { dlg.remove(); returnFocus(opener); });
+  dlg.addEventListener('close', () => { dlg.remove(); returnFocus(opener); window.removeEventListener('popstate', onBack); leaveAddress(jobId); });
   document.body.appendChild(dlg);
   openModal(dlg);
+  if (jobId && jobInAddress(location.href) !== jobId) history.pushState({ actJob: jobId }, '', jobHref(location.href, jobId));
+  if (jobId) window.addEventListener('popstate', onBack);
   if (jobId) readJob(jobId, more);
   return { close: () => dlg.close() };
+}
+
+/** Takes the job out of the address when its drawer closes (Back when the drawer put it there). */
+function leaveAddress(jobId) {
+  if (!jobId || jobInAddress(location.href) !== jobId) return;
+  if (history.state && history.state.actJob === jobId) history.back();
+  else history.replaceState(null, '', jobHref(location.href, ''));
 }
 
 /** Fills the lower part of the drawer with what the server still knows of the job. */
 async function readJob(jobId, box) {
   let job = null;
-  try { job = await api('GET', `/jobs/${encodeURIComponent(jobId)}`); } catch { /* the job left the memory of the server */ }
+  try { job = await api('GET', `/jobs/${encodeURIComponent(jobId)}`); } catch { /* the job left the history of the server */ }
   if (!box.isConnected) return;
   box.classList.remove('muted');
   if (!job) { box.classList.add('muted'); fill(box, t('activity.job_gone')); return; }
-  const block = (title, text) => (text ? [el('h3', null, title), el('pre', { class: 'act-log' }, text)] : []);
-  const params = Object.keys(job.params || {}).length ? JSON.stringify(job.params, null, 2) : '';
-  const result = Object.keys(job.result || {}).length ? JSON.stringify(job.result, null, 2) : '';
-  fill(box, ...block(t('activity.params'), params), ...block(t('activity.log'), [job.message, job.error].filter(Boolean).join('\n')), ...block(t('activity.result'), result));
+  const params = paramFields(job.params);
+  const log = [job.message, job.error].filter(Boolean).join('\n');
+  fill(box,
+    job.download ? el('p', null, el('a', { class: 'btn', href: job.download, download: '', 'data-act': 'download' }, t('activity.download_again'))) : null,
+    ...(params.length ? [el('h3', null, t('activity.params')), el('dl', { class: 'act-fields' }, ...params.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)]))] : []),
+    ...(log ? [el('h3', null, t('activity.log')), el('pre', { class: 'act-log' }, log)] : []));
 }

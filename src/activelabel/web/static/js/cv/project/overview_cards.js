@@ -9,6 +9,7 @@ import { barList, SHOWN } from '../datasets/distributions.js';
 import { FOLD_COLOURS, issueName, ISSUES, partName } from '../common/names.js';
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
+import { jobName } from '../../shell/activity_format.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
@@ -313,7 +314,7 @@ export function activityCard(jobs) {
   const when = (j) => j.finished || j.started || j.created || '';
   const shown = jobs.slice().sort((a, b) => String(when(b)).localeCompare(String(when(a)))).slice(0, CARD_ROWS);
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((j) => el('li', null,
-    el('span', { class: 'ov-act-name' }, tr(`job.kind.${j.kind}`, String(j.kind))),
+    el('span', { class: 'ov-act-name' }, jobName(String(j.kind))),
     statusBadge(j.status, tr(`job.status.${j.status}`, String(j.status))),
     when(j) ? el('span', { class: 'ov-sub ov-when' }, fmtDateTime(when(j))) : null))));
 }
