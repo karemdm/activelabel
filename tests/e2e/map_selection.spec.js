@@ -151,7 +151,9 @@ test.describe('map selection', () => {
     await gallery.locator(`.mgal-tile[data-id="${unmarked}"]`).click();
     await expect(gallery.locator('#mgal-title')).toContainText('3 de 4 marcadas');
 
-    await gallery.locator('#bulk-class').selectOption('a');
+    await gallery.locator('#bulk-class-btn').click();
+    await gallery.locator('#bulk-class-search').fill('a');
+    await gallery.locator('#bulk-class-list .ipk-option').filter({ has: page.locator('.ipk-name', { hasText: /^a$/ }) }).click();
     await expect(gallery.locator('#bulk-preview')).toContainText(/Vai mudar (até )?3 imagens/);
     await gallery.locator('#bulk-apply').click();
     await expect(page.getByText('Classe dada a 3 imagens.')).toBeVisible();
