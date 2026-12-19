@@ -25,9 +25,19 @@ from activelabel.core.textcheck import has_control_characters
 MAX_POINTS = 500
 MAX_POINT_NAME = 100
 
-_SIDES = {"left": "left", "l": "left", "right": "right", "r": "right"}
-_SIDE_FIRST = re.compile(r"^(left|right|l|r)[ _.\-]+(.+)$")
-_SIDE_LAST = re.compile(r"^(.+)[ _.\-]+(left|right|l|r)$")
+_SIDES = {
+    "left": "left",
+    "l": "left",
+    "esquerdo": "left",
+    "esquerda": "left",
+    "right": "right",
+    "r": "right",
+    "direito": "right",
+    "direita": "right",
+}
+_SIDE_WORDS = "left|right|l|r|esquerdo|esquerda|direito|direita"
+_SIDE_FIRST = re.compile(rf"^({_SIDE_WORDS})[ _.\-]+(.+)$")
+_SIDE_LAST = re.compile(rf"^(.+)[ _.\-]+({_SIDE_WORDS})$")
 _TAG = re.compile(r"<(circle|line)\b([^>]*)>")
 _ATTRIBUTE = re.compile(r"([\w-]+)\s*=\s*\"([^\"]*)\"")
 
@@ -324,7 +334,7 @@ def pairs_from_flip_idx(order: Any) -> list[list[int]] | None:
 
 
 def infer_pairs(names: list[str]) -> list[list[int]]:
-    """Left/right pairs the names suggest: ``left_eye``/``right_eye``, ``eye_l``/``eye_r``, ``L-wrist``...
+    """Left/right pairs the names suggest: ``left_eye``/``right_eye``, ``eye_l``/``eye_r``, ``olho_esquerdo``.
 
     Args:
         names: the point names.

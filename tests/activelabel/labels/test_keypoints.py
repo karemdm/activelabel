@@ -94,6 +94,9 @@ def test_pairs_inferred_from_the_names():
     assert kp.infer_pairs(["L-wrist", "R-wrist", "l ankle", "r ankle"]) == [[0, 1], [2, 3]]
     assert kp.infer_pairs(["left_eye", "right_nose"]) == []  # no twin of the same part
     assert kp.infer_pairs(["left_hand"]) == []
+    portuguese = ["nariz", "olho_esquerdo", "olho_direito", "mão_esquerda", "mão_direita"]
+    assert kp.infer_pairs(portuguese) == [[1, 2], [3, 4]]
+    assert kp.infer_pairs(["esquerdo_pe", "direito_pe"]) == [[0, 1]]
     assert kp.infer_pairs(["a", "b", "c"]) == []
     assert kp.infer_pairs([]) == []
 

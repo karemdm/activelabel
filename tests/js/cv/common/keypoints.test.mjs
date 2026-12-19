@@ -44,6 +44,8 @@ test('#315: names are typed one per line, trimmed, without empty lines', () => {
 test('#315: the pairs the names suggest are the same as the server finds', () => {
   assert.deepEqual(suggestPairs(['nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear']), [[1, 2], [3, 4]]);
   assert.deepEqual(suggestPairs(['eye_L', 'eye_R', 'mouth']), [[0, 1]]);
+  assert.deepEqual(suggestPairs(['nariz', 'olho_esquerdo', 'olho_direito', 'mão_esquerda', 'mão_direita']), [[1, 2], [3, 4]]);
+  assert.deepEqual(suggestPairs(['esquerdo_pe', 'direito_pe']), [[0, 1]]);
   assert.deepEqual(suggestPairs(['L-wrist', 'R-wrist', 'l ankle', 'r ankle']), [[0, 1], [2, 3]]);
   assert.deepEqual(suggestPairs(['left_eye', 'right_nose', 'left_hand', 'a']), []);
   assert.deepEqual(suggestPairs([]), []);

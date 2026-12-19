@@ -4,15 +4,17 @@
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 
-const SIDE_FIRST = /^(left|right|l|r)[ _.-]+(.+)$/;
-const SIDE_LAST = /^(.+)[ _.-]+(left|right|l|r)$/;
+const SIDE_WORDS = 'left|right|l|r|esquerdo|esquerda|direito|direita';
+const SIDE_FIRST = new RegExp(`^(${SIDE_WORDS})[ _.-]+(.+)$`);
+const SIDE_LAST = new RegExp(`^(.+)[ _.-]+(${SIDE_WORDS})$`);
+const LEFT_SIDES = new Set(['left', 'l', 'esquerdo', 'esquerda']);
 
 /** The point names typed one per line: spaces around are cut and empty lines dropped. */
 export function parseNames(text) {
   return String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
-/** The left/right pairs the names suggest (`left_eye`/`right_eye`, `eye_L`/`eye_R`, `L-wrist`...), as
+/** The left/right pairs the names suggest (`left_eye`/`right_eye`, `eye_L`/`eye_R`, `L-wrist`, `olho_esquerdo`/`olho_direito`...), as
  *  `[left, right]` indexes by left index; the same rule as `infer_pairs` in keypoints.py. */
 export function suggestPairs(names) {
   const sides = new Map();
@@ -24,7 +26,7 @@ export function suggestPairs(names) {
     const side = first ? first[1] : last ? last[2] : null;
     if (base === null) return;
     const entry = sides.get(base) || {};
-    const key = side[0] === 'l' ? 'left' : 'right';
+    const key = LEFT_SIDES.has(side) ? 'left' : 'right';
     if (!(key in entry)) entry[key] = index;
     sides.set(base, entry);
   });
