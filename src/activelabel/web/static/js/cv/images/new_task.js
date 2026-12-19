@@ -8,6 +8,7 @@ import { api } from '../../shell/api.js';
 import { guardDialog, requestClose } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { dropZone, progressBar } from '../../shell/widgets.js';
 
@@ -34,6 +35,7 @@ import { dropZone, progressBar } from '../../shell/widgets.js';
  * @property {HTMLElement} classBox The folder names as classes.
  * @property {HTMLElement} drop The drop zone of the files.
  * @property {HTMLInputElement} nameInput The name of the task.
+ * @property {HTMLElement} nameLimit The note that says how many characters the name takes.
  * @property {HTMLElement} nameError The message of a bad name.
  * @property {HTMLInputElement} jobSizeInput The images per job.
  * @property {HTMLElement} jobSizeError The message of a bad job size.
@@ -119,7 +121,7 @@ function buildForm(dialog) {
   dialog.fileInput.addEventListener('change', () => { stageFiles(dialog, [...dialog.fileInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); dialog.fileInput.value = ''; });
   dialog.folderInput.addEventListener('change', () => { stageFiles(dialog, [...dialog.folderInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); dialog.folderInput.value = ''; });
   // ---- "new task" dialog (name, images per job, then the files; upload progress and report)
-  dialog.nameInput = el('input', { type: 'text', id: 'task-name', autocomplete: 'off', maxlength: '100' }); // the server's limit
+  dialog.nameInput = el('input', { type: 'text', id: 'task-name', autocomplete: 'off' });
   dialog.jobSizeInput = el('input', { type: 'number', id: 'task-job-size', min: '1', step: '1', inputmode: 'numeric', 'aria-describedby': 'task-job-size-hint' });
   /* a wrong "images per job" is said under the field, not in a toast that goes away (#342) */
   dialog.jobSizeError = el('p', { class: 'field-error', id: 'task-job-size-error', role: 'alert', hidden: true });
@@ -127,6 +129,11 @@ function buildForm(dialog) {
   /* a rejected name is said once, under the field (#342); typing a new name clears it */
   dialog.nameError = el('p', { class: 'field-error', id: 'task-name-error', role: 'alert', hidden: true });
   dialog.nameInput.addEventListener('input', () => showNameError(dialog, ''));
+  dialog.nameLimit = nameLimitNote(dialog.nameInput);
+  /* Enter in a field sends the form, as the Create button does once files are chosen */
+  for (const input of [dialog.nameInput, dialog.jobSizeInput]) {
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!dialog.createBtn.disabled) dialog.createBtn.click(); } });
+  }
   dialog.stagedBox = el('div', { class: 'staged', hidden: true });
   /* the dialog's one primary, always in its foot, off until files or frames are chosen (#868) */
   dialog.createBtn = el('button', { type: 'button', class: 'btn primary', id: 'new-task-create', disabled: true,
@@ -138,7 +145,7 @@ function buildForm(dialog) {
   dialog.modeTabs = el('div', { class: 'tabs nt-modes', role: 'group', 'aria-label': t('tasks.new_title') },
     ...['images', 'video'].map((m) => (dialog.modeBtns[m] = el('button', { type: 'button', class: `tab${m === 'images' ? ' active' : ''}`, 'aria-pressed': m === 'images' ? 'true' : 'false', id: `nt-mode-${m}`, onclick: () => setMode(dialog, m) }, t(`video.mode_${m}`)))));
   dialog.fieldsBox = el('div', { class: 'new-task-fields' },
-    el('div', { class: 'field' }, el('label', { for: 'task-name' }, t('tasks.name')), dialog.nameInput, dialog.nameError),
+    el('div', { class: 'field' }, el('label', { for: 'task-name' }, t('tasks.name')), dialog.nameInput, dialog.nameLimit, dialog.nameError),
     el('div', { class: 'field' },
       el('label', { for: 'task-job-size' }, t('tasks.job_size')), dialog.jobSizeInput,
       el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint')), dialog.jobSizeError));
@@ -267,7 +274,7 @@ async function startUpload(dialog, entries) {
     showNameError(dialog, failure.message);
     dialog.nameInput.focus();
   } else {
-    showReport(dialog, merged, sent < files.length, failure);
+    showReport(dialog, merged, sent < files.length, failure, created);
   }
   await dialog.onTasksChanged();
   if (created && mayHaveClassFolders(files)) await offerClassFolders(dialog);
@@ -289,9 +296,14 @@ async function offerClassFolders(dialog) {
     onApplied: dialog.onClassesApplied,
   }));
 }
-/** @param {NewTaskDialog} dialog */
-function showReport(dialog, r, incomplete, failure = null) {
-  fill(dialog.reportBox, reportCard(r, incomplete, failure, () => {
+/** Shows what the upload did, under the name of the task the images went into.
+ *  @param {NewTaskDialog} dialog
+ *  @param {object} r The merged report.
+ *  @param {boolean} incomplete Whether the upload stopped before every file was sent.
+ *  @param {*} failure Why it stopped, or null.
+ *  @param {{name: string}|null} task The task the images went into, or null when none was made. */
+function showReport(dialog, r, incomplete, failure = null, task = null) {
+  fill(dialog.reportBox, task ? el('p', { class: 'report-task' }, t('tasks.report_in_task', { name: task.name })) : null, reportCard(r, incomplete, failure, () => {
     dialog.newDlg.close();
     dialog.showTab('annotations', true);
     if (dialog.ctx.panels.annotations) dialog.ctx.panels.annotations.openFiles();

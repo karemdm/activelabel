@@ -92,6 +92,23 @@ test('a test that fails after the address was saved still refreshes the page wit
   delete globalThis.fetch;
 });
 
+test('an address problem is said under the address field, not at the foot of the dialog', async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'Not an address.', code: 'url_invalid', params: {} }) });
+  tools.openToolSetup('cvat', {}, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  dlg.querySelector('#tool-url').value = 'x';
+  dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  for (let i = 0; i < 20 && dlg.querySelector('#tool-url-error').hidden; i += 1) await new Promise((r) => setTimeout(r, 5));
+  const error = dlg.querySelector('#tool-url-error');
+  assert.equal(error.hidden, false);
+  assert.equal(error.previousElementSibling.id, 'tool-url-help');
+  assert.equal(dlg.querySelector('#tool-result').textContent, '');
+  dlg.querySelector('#tool-url').dispatchEvent(new window.Event('input'));
+  assert.equal(error.hidden, true);
+  dlg.remove();
+  delete globalThis.fetch;
+});
+
 test('#1096: the steps of the training environment read as text, with the packages named', () => {
   assert.equal(jobMessage({ message: 'train_env_create' }), 'Creating the training environment');
   assert.equal(jobMessage({ message: 'train_env_install:ultralytics,pillow,numpy' }), 'Installing ultralytics, pillow, numpy…');

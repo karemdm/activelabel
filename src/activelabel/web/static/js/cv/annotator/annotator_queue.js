@@ -24,6 +24,20 @@ function positive(text) {
   return text && /^\d+$/.test(text) && Number(text) > 0 ? Number(text) : null;
 }
 
+/** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`). */
+export const BACK_PLACES = ['images/tasks', 'annotations/annotate'];
+
+/**
+ * Where "Back" goes: the screen the annotator was opened from, else the Gallery.
+ * @param {number|string} projectId The project.
+ * @param {string} search The query of the address (`?task=2&from=images/tasks`).
+ * @returns {string} For example `/projects/3#images/tasks`.
+ */
+export function backPath(projectId, search) {
+  const from = new URLSearchParams(search).get('from') || '';
+  return `/projects/${projectId}#${BACK_PLACES.includes(from) ? from : 'images'}`;
+}
+
 /**
  * The queue the address asks for.
  * @param {string} search The query of the address (`?task=2&job=3&image=ab12`).
@@ -168,9 +182,10 @@ export function withImage(href, imageId) {
  * @param {{task?: number|null, job?: number|null, round?: number|null, image?: string|null}} [scope] The queue (every image
  *   when empty; a job needs its task; a round stands alone) and the image to open first.
  * @param {boolean} [review] True for the review of pre-annotations.
+ * @param {string} [from] The screen it is opened from (one of `BACK_PLACES`), where "Back" returns to.
  * @returns {string} For example `/projects/3/annotate?task=2&job=1`.
  */
-export function annotatorPath(projectId, scope = {}, review = false) {
+export function annotatorPath(projectId, scope = {}, review = false, from = '') {
   const q = new URLSearchParams();
   if (scope.round) q.set('round', String(scope.round));
   else if (scope.task) {
@@ -179,6 +194,7 @@ export function annotatorPath(projectId, scope = {}, review = false) {
   }
   if (scope.image) q.set('image', scope.image);
   if (review) q.set('mode', 'review');
+  if (BACK_PLACES.includes(from)) q.set('from', from);
   const query = q.toString();
   return `/projects/${projectId}/annotate${query ? `?${query}` : ''}`;
 }

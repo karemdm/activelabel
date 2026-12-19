@@ -19,11 +19,12 @@ import { emptyState, progressBar } from '../../shell/widgets.js';
  * @param {number|string} projectId The project.
  * @param {{id: number, name: string}} task The task.
  * @param {number|null} job The job (1-based), or null for the whole task.
+ * @param {string} [from] The screen it is shown on (one of `BACK_PLACES`), where the annotator's "Back" returns to.
  * @returns {HTMLAnchorElement} A small button that is a link.
  */
-export function annotateHere(projectId, task, job = null) {
+export function annotateHere(projectId, task, job = null, from = 'annotations/annotate') {
   const label = job ? t('annot_tab.here_job', { n: job, name: task.name }) : t('annot_tab.here_task', { name: task.name });
-  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, t('annot_tab.here')));
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }, false, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, t('annot_tab.here')));
 }
 
 /**
@@ -123,11 +124,11 @@ export function annotateTabBlock(page, ways = {}) {
       return;
     }
     const waiting = counts.preannotated || 0;
-    const open = el('a', { class: 'btn primary', id: 'annotate-open', href: counts.active ? annotatorPath(page.projectId) : null, 'aria-disabled': counts.active ? null : 'true' }, t('annot_tab.open'));
+    const open = el('a', { class: 'btn primary', id: 'annotate-open', href: counts.active ? annotatorPath(page.projectId, {}, false, 'annotations/annotate') : null, 'aria-disabled': counts.active ? null : 'true' }, t('annot_tab.open'));
     fill(node,
       el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), open),
       unsent && ways.compare ? unsentNotice(unsent, compare) : null,
-      waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true) }, tn('annot_tab.review', waiting))) : null,
+      waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null,
       tasks.length ? annotateTable(page.projectId, tasks) : el('p', { class: 'muted' }, t('annot_tab.no_tasks')));
   };
   const readUnsent = async () => {

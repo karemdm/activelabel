@@ -47,7 +47,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {any[]} tasks The page of tasks the Tasks and jobs tab shows (#1701).
  * @property {{task: *, job: *, dataset: *, ids?: *}} filter The filter of the grid: a task or job, a part of a dataset
  *   version (step 4), or a list of ids (step 6, Next images).
- * @property {{renaming: *, renameDraft: string|null, focusAfter: string|null}} view What the task cards share.
+ * @property {{renaming: *, renameDraft: string|null, focusAfter: string|null, busy: Set<string>}} view What the task cards share.
  * @property {Set<number>} expanded The tasks whose jobs are shown.
  * @property {number} mapTotal The images on the similarity map.
  * @property {*} exploreCard The card that leads to the map.
@@ -140,7 +140,7 @@ function createParts(step) {
   step.filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text} the worst images of a model (step 6), or a list named by `text` (next images, #149)
   /* what the task cards share: the id of the task being renamed, the text typed so far (kept if the cards are redrawn) and
      the selector to focus once the cards are drawn */
-  step.view = { renaming: null, renameDraft: null, focusAfter: null };
+  step.view = { renaming: null, renameDraft: null, focusAfter: null, busy: new Set() };
   step.expanded = new Set();
   step.mapTotal = 0; // the images on the similarity map
   step.exploreCard = exploreCard({ projectId: step.projectId });
@@ -405,6 +405,14 @@ async function reloadIfChanged(step, err) {
   step.grid.reload();
   return true;
 }
+/** Marks a task row as being deleted (dimmed, no menu) or not, and draws the table.
+ *  @param {ImagesStep} step
+ *  @param {string} id The task.
+ *  @param {boolean} on Whether it is busy. */
+function markBusy(step, id, on) {
+  if (on) step.view.busy.add(id); else step.view.busy.delete(id);
+  drawTasks(step);
+}
 /** @param {ImagesStep} step */
 async function deleteTask(step, task) {
   const ok = await confirmDialog({
@@ -414,6 +422,7 @@ async function deleteTask(step, task) {
     confirmLabel: t('tasks.delete_confirm'),
   });
   if (!ok) return;
+  markBusy(step, task.id, true);
   try {
     const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
     let r;
@@ -428,13 +437,15 @@ async function deleteTask(step, task) {
         p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
         p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
       ].filter(Boolean).join(' ');
+      markBusy(step, task.id, false);
       const again = await confirmDialog({ title: t('tasks.delete_versions_title', { name: task.name }), text, confirmLabel: t('tasks.delete_versions_confirm') });
       if (!again) return;
+      markBusy(step, task.id, true);
       r = await send({ delete_versions: true });
       if (step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else step.ctx.panels.datasets.count();
     }
     toast(tn('tasks.deleted', Number(r && r.deleted) || 0), 'success', 5000);
-  } catch (err) { toastError(err); await reloadIfChanged(step, err); return; }
+  } catch (err) { markBusy(step, task.id, false); toastError(err); await reloadIfChanged(step, err); return; }
   step.expanded.delete(task.id);
   await step.refreshProject();
   await loadTasks(step);

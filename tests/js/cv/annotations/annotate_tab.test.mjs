@@ -34,31 +34,31 @@ async function mount(project, unsent = { linked: false, count: 0 }, ways = {}) {
 }
 
 test('#1420: "Annotate here" of a task and of a job opens the annotator on that queue', () => {
-  assert.equal(annotateHere(7, { id: 2, name: 'Task 2' }).getAttribute('href'), '/projects/7/annotate?task=2');
+  assert.equal(annotateHere(7, { id: 2, name: 'Task 2' }).getAttribute('href'), '/projects/7/annotate?task=2&from=annotations%2Fannotate');
   const jobLink = annotateHere(7, { id: 2, name: 'Task 2' }, 3);
-  assert.equal(jobLink.getAttribute('href'), '/projects/7/annotate?task=2&job=3');
+  assert.equal(jobLink.getAttribute('href'), '/projects/7/annotate?task=2&job=3&from=annotations%2Fannotate');
   assert.match(jobLink.getAttribute('aria-label'), /job 3 of Task 2/);
   assert.ok(jobLink.classList.contains('small'));
 });
 
 test('#1420: the tab lists the tasks with the progress of confirmed labels, and the jobs of a task with several', async () => {
   const node = await mount({ task: 'classification', counts: { active: 13, preannotated: 5 } });
-  assert.equal(node.querySelector('#annotate-open').getAttribute('href'), '/projects/7/annotate');
+  assert.equal(node.querySelector('#annotate-open').getAttribute('href'), '/projects/7/annotate?from=annotations%2Fannotate');
   assert.equal(node.querySelector('#annotate-open').textContent, 'Open annotator');
   const rows = [...node.querySelectorAll('tbody tr[data-key]')];
   assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2'], 'a task without images is left out');
   assert.match(rows[0].textContent, /4\/10/);
   assert.equal(rows[0].querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '40');
-  assert.equal(rows[0].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1');
+  assert.equal(rows[0].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&from=annotations%2Fannotate');
   const jobs = [...node.querySelectorAll('.annot-job')];
   assert.equal(jobs.length, 2, 'only the task with two jobs unfolds them');
   assert.match(jobs[0].textContent, /4\/5/);
-  assert.equal(jobs[1].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2');
+  assert.equal(jobs[1].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2&from=annotations%2Fannotate');
 });
 
 test('#1420: the review link shows the images waiting, and goes to review mode; none, no link', async () => {
   let node = await mount({ task: 'detection', counts: { active: 13, preannotated: 1 } });
-  assert.equal(node.querySelector('#annotate-review').getAttribute('href'), '/projects/7/annotate?mode=review');
+  assert.equal(node.querySelector('#annotate-review').getAttribute('href'), '/projects/7/annotate?mode=review&from=annotations%2Fannotate');
   assert.match(node.querySelector('#annotate-review').textContent, /1 image\)/);
   node = await mount({ task: 'detection', counts: { active: 13, preannotated: 0 } });
   assert.equal(node.querySelector('#annotate-review'), null);

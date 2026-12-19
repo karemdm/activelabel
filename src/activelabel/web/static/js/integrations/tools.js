@@ -160,6 +160,7 @@ export const isUrlError = (err) => !!err && (err.urlField === true || ['url_inva
  * @property {HTMLInputElement} urlInput The address.
  * @property {HTMLInputElement|null} userInput The user name (CVAT only).
  * @property {HTMLInputElement} secretInput The password or token.
+ * @property {HTMLElement} urlError What is wrong with the address, under its field.
  * @property {HTMLElement} message The result of the last save or test.
  * @property {HTMLButtonElement} closeBtn The button that closes the dialog.
  * @property {HTMLElement} secretHelp The help under the password or token.
@@ -179,6 +180,7 @@ function setupControls(tool, entry) {
   const urlInput = el('input', { id: 'tool-url', type: 'text', inputmode: 'url', autocomplete: 'off', value: entry.url || '', placeholder: DEFAULT_URLS[tool] || '', 'aria-describedby': 'tool-url-help' });
   const userInput = tool === 'cvat' ? el('input', { id: 'tool-user', type: 'text', autocomplete: 'off', value: entry.username || '' }) : null;
   const secretInput = el('input', { id: 'tool-secret', type: 'password', autocomplete: 'off', placeholder: entry.configured ? '••••••••' : null, 'aria-describedby': 'tool-secret-help' });
+  const urlError = el('p', { class: 'field-error', id: 'tool-url-error', role: 'alert', hidden: true });
   const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });
   const closeBtn = el('button', { type: 'button', class: 'btn' }, t('common.cancel'));
   const secretHelp = el('p', { id: 'tool-secret-help', class: 'hint' }, entry.configured ? t('annotate.secret_saved') : t('annotate.secret_help'));
@@ -186,7 +188,7 @@ function setupControls(tool, entry) {
   const testBtn = el('button', { type: 'button', class: 'btn' }, t('annotate.test'));
   const forgetBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('annotate.forget'));
   forgetBtn.hidden = !entry.configured;
-  return { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn };
+  return { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn };
 }
 
 /**
@@ -197,14 +199,14 @@ function setupControls(tool, entry) {
  * @returns {HTMLDialogElement} The dialog.
  */
 function setupDialog(tool, controls) {
-  const { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
+  const { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
   const secretLabel = tool === 'cvat' ? t('annotate.field_password') : t('annotate.field_token');
   return el('dialog', { class: 'dialog wide', 'aria-label': t('annotate.setup_title', { tool: toolName(tool) }) },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', null, t('annotate.setup_title', { tool: toolName(tool) })),
       el('p', { class: 'muted' }, t(`annotate.setup_help.${tool}`)),
       el('div', { class: 'field' }, el('label', { for: 'tool-url' }, t('annotate.field_url')), urlInput,
-        el('p', { id: 'tool-url-help', class: 'hint' }, t('annotate.url_help'))),
+        el('p', { id: 'tool-url-help', class: 'hint' }, t('annotate.url_help')), urlError),
       userInput ? el('div', { class: 'field' }, el('label', { for: 'tool-user' }, t('annotate.field_username')), userInput) : null,
       el('div', { class: 'field' }, el('label', { for: 'tool-secret' }, secretLabel), secretInput, secretHelp),
       message,
@@ -233,7 +235,7 @@ function testText(r) {
 export function openToolSetup(tool, entry, onChange) {
   entry = entry || {};
   const controls = setupControls(tool, entry);
-  const { urlInput, userInput, secretInput, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
+  const { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
   const dlg = setupDialog(tool, controls);
   closeBtn.addEventListener('click', () => dlg.close());
 
@@ -255,13 +257,20 @@ export function openToolSetup(tool, entry, onChange) {
   };
   /* a problem of the dialog stays in the dialog: under the address when it is about the address */
   const showError = (err) => {
+    if (isUrlError(err)) {
+      urlError.textContent = err.message;
+      urlError.hidden = false;
+      urlInput.setAttribute('aria-invalid', 'true');
+      urlInput.setAttribute('aria-describedby', 'tool-url-help tool-url-error');
+      urlInput.focus();
+      return;
+    }
     message.className = 'test-result bad';
     fill(message, icon('error'), err.message);
     if (err.code === 'secret_required') secretInput.focus();
-    else if (isUrlError(err)) { urlInput.setAttribute('aria-invalid', 'true'); urlInput.setAttribute('aria-describedby', 'tool-url-help tool-result'); urlInput.focus(); }
   };
   message.id = 'tool-result';
-  const clearMessage = () => { message.className = 'test-result'; message.textContent = ''; urlInput.removeAttribute('aria-invalid'); };
+  const clearMessage = () => { message.className = 'test-result'; message.textContent = ''; urlInput.removeAttribute('aria-invalid'); urlInput.setAttribute('aria-describedby', 'tool-url-help'); urlError.hidden = true; };
   for (const input of [urlInput, userInput, secretInput]) if (input) input.addEventListener('input', clearMessage);   // a message about the old value must not stay
   const busy = (on) => { [saveBtn, testBtn, forgetBtn].forEach((b) => { b.disabled = on; }); };
   dlg.querySelector('form').addEventListener('submit', async (e) => {

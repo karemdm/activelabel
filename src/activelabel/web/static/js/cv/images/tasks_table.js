@@ -9,6 +9,7 @@ import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js';
+import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { progressBar } from '../../shell/widgets.js';
 
@@ -36,15 +37,22 @@ function taskTitle(task, env, cid, filtered, src) {
   const { projectId, view } = env;
   let title;
   if (view.renaming === task.id) {
-    const input = el('input', { type: 'text', id: `${cid}-name`, value: view.renameDraft == null ? task.name : view.renameDraft, 'aria-label': t('tasks.rename_label', { name: task.name }), autocomplete: 'off', maxlength: '100' });
-    input.addEventListener('input', () => { view.renameDraft = input.value; });
+    const input = el('input', { type: 'text', id: `${cid}-name`, value: view.renameDraft == null ? task.name : view.renameDraft, 'aria-label': t('tasks.rename_label', { name: task.name }), autocomplete: 'off' });
+    const limit = nameLimitNote(input);
+    const error = el('p', { class: 'field-error', role: 'alert', hidden: true });
+    const save = el('button', { type: 'submit', class: 'btn small primary' }, t('common.save'));
+    const cancelBtn = el('button', { type: 'button', class: 'btn small', onclick: () => cancel() }, t('common.cancel'));
+    const say = (message) => { error.textContent = message; error.hidden = !message; if (message) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); };
+    const busy = (on) => { for (const x of [input, save, cancelBtn]) x.disabled = on; save.setAttribute('aria-busy', on ? 'true' : 'false'); };
+    input.addEventListener('input', () => { view.renameDraft = input.value; say(''); });
     const cancel = () => { view.renaming = null; view.renameDraft = null; view.focusAfter = `tr[data-key="${task.id}"] .task-menu`; env.redraw(); };
     const form = el('form', { class: 'task-rename', novalidate: true,
       onsubmit: async (e) => {
         e.preventDefault();
         const name = input.value.trim();
-        if (!name) { toastError(new Error(t('error.task_name_empty'))); input.focus(); return; }
+        if (!name) { say(t('error.task_name_empty')); input.focus(); return; }
         if (name === task.name) { cancel(); return; }
+        busy(true);
         try {
           await api('PATCH', `/projects/${projectId}/tasks/${task.id}`, { json: { name } });
           toast(t('tasks.renamed'), 'success', 3000);
@@ -52,11 +60,12 @@ function taskTitle(task, env, cid, filtered, src) {
           view.renameDraft = null;
           view.focusAfter = `tr[data-key="${task.id}"] .task-menu`;
           await env.reload();
-        } catch (err) { toastError(err); if (!(await env.changed(err))) input.focus(); }
+        } catch (err) {
+          busy(false);
+          if (err.status === 404 || err.status === 409) { toastError(err); await env.changed(err); } else { say(err.message); input.focus(); }
+        }
       } },
-    input,
-    el('button', { type: 'submit', class: 'btn small primary' }, t('common.save')),
-    el('button', { type: 'button', class: 'btn small', onclick: cancel }, t('common.cancel')));
+    input, save, cancelBtn, limit, error);
     input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
     title = form;
     view.focusAfter = `#${cid}-name`;
@@ -137,7 +146,7 @@ function jobsList(task, env, cid, filtered, open) {
           badge,
           j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
           who ? el('span', { class: 'job-who muted small' }, who) : null),
-          j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n) : null,
+          j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n, 'images/tasks') : null,
           openMenu(task, env, j.n));
       }),
       page.jobs.length < page.total
@@ -196,6 +205,9 @@ function editedCell(task) {
   return cell;
 }
 
+/** Whether a task is being deleted. */
+const isBusy = (env, task) => !!env.view.busy && env.view.busy.has(task.id);
+
 /**
  * The columns of the table.
  * @param {object} env What `tasksTable` receives.
@@ -213,8 +225,8 @@ function columns(env) {
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
     { key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' },
     { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
-    { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x) : null) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : rowMenu(x, env)) },
+    { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x, null, 'images/tasks') : null) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : isBusy(env, x) ? el('span', { class: 'muted small', role: 'status' }, t('tasks.deleting')) : rowMenu(x, env)) },
   ];
 }
 
@@ -223,7 +235,7 @@ function columns(env) {
  * @param {object[]} tasks The tasks, as the server lists them.
  * @param {object} env What the step gives the table.
  * @param {number} env.projectId The project.
- * @param {{renaming: string|null, renameDraft: string|null, focusAfter: string|null, sort?: {key: string, dir: 'ascending'|'descending'}|null}} env.view
+ * @param {{renaming: string|null, renameDraft: string|null, focusAfter: string|null, busy?: Set<string>, sort?: {key: string, dir: 'ascending'|'descending'}|null}} env.view
  *   The state the rows share: the task being renamed, the text typed so far, the selector to focus once the table is
  *   drawn and the sorted column.
  * @param {Set<string>} env.expanded The tasks whose jobs are unfolded.
@@ -248,7 +260,7 @@ export function tasksTable(tasks, env) {
     presorted: Boolean(env.onSort),
     onSort: env.onSort || ((sort) => { env.view.sort = sort; env.redraw(); }),
     rowKey: (x) => String(x.id),
-    rowClass: (x) => (env.filter().task === x.id ? 'is-chosen' : ''),
+    rowClass: (x) => [env.filter().task === x.id ? 'is-chosen' : '', isBusy(env, x) ? 'is-busy' : ''].filter(Boolean).join(' '),
     rowDetail: (x) => (env.expanded.has(x.id) ? jobsList(x, env, `task-${x.id}`, env.filter().task === x.id, true) : null),
   });
 }
