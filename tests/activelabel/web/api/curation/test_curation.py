@@ -12,7 +12,6 @@ from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
-from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -302,9 +301,6 @@ def test_suspicious_annotations_count_issues_and_missing_objects_like_the_label_
     assert client.get("/api/projects/1/curation").json()["counts"]["suspicious_annotations"] == 2
 
 
-def test_the_overview_lists_the_band_of_similar_images(tmp_path):
-    client, state, (first, second, alone) = duplicate_project(tmp_path)
-    assert client.get("/api/projects/1/curation").json()["similar"] == {"groups": [], "skipped": 0}
-    SimilarityStore(state.store.dir(1)).update(near_pairs=[[second, alone, 0.06]])
-    similar = client.get("/api/projects/1/curation").json()["similar"]
-    assert similar == {"groups": [sorted([second, alone])], "skipped": 0}
+def test_the_overview_no_longer_carries_the_similar_images(tmp_path):
+    client, _, _ = duplicate_project(tmp_path)
+    assert "similar" not in client.get("/api/projects/1/curation").json()

@@ -324,6 +324,22 @@ def test_class_pairs_are_for_classification_projects(tmp_path):
     assert test_client.get("/api/projects/9/curation/similarity/class-pairs").status_code == 404
 
 
+def test_the_groups_of_similar_images_come_by_page(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    add_images(test_client, tmp_path, count=5)
+    url = "/api/projects/1/curation/similarity/similar-groups"
+    assert test_client.get(url).json()["ready"] is False  # no map yet
+    ids = [item["id"] for item in test_client.get("/api/projects/1/images").json()["items"]]
+    vectors = np.array([[1.0, 0.0], [1.0, 0.3], [0.0, 1.0], [0.3, 1.0], [-1.0, 0.0]])
+    similarity.SimilarityStore(state.store.dir(1)).save_vectors(ids, vectors, "test")
+    answer = test_client.get(url, params={"distance": 0.1, "limit": 1}).json()
+    assert answer["ready"] and answer["model"] == "test" and answer["total"] == 2
+    assert len(answer["groups"]) == 1 and answer["images"] == 4
+    second = test_client.get(url, params={"distance": 0.1, "limit": 1, "offset": 1}).json()
+    assert second["offset"] == 1 and second["groups"] != answer["groups"]
+
+
 def test_the_summary_of_a_cluster(tmp_path):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})

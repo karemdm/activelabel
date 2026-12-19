@@ -36,6 +36,7 @@ test('#1397: the step has the four tabs of the map, map first, and its grid quer
   assert.equal(exploreQuery(base).status, 'active');
   assert.equal(exploreQuery({ ...base, similar: { id: 'i0' } }).similar, 'i0');
   assert.deepEqual(exploreQuery({ ...base, similar: { pair: { border: ['a', 'b'] } } }).ids, ['a', 'b']);
+  assert.deepEqual(exploreQuery({ ...base, similar: { group: ['c', 'd'] } }).ids, ['c', 'd'], 'a group of similar images (#1738)');
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).textQuery, 'cat');
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).sort, undefined, 'a search keeps its own order');
 });
@@ -264,7 +265,7 @@ test('#1541: when the map is computed again the groups of similar images are rea
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     let body = BODIES[path] || {};
-    if (path === '/api/projects/6/curation') { summaries += 1; body = { ...body, similar: { groups, skipped: 0 } }; }
+    if (path === '/api/projects/6/curation/similarity/similar-groups') { summaries += 1; body = { ready: true, groups, total: groups.length, images: 2, distance: 0.1, default: 0.1, min: 0.05, max: 0.2, near: 0.02, offset: 0 }; }
     if (path === '/api/projects/6/curation/similarity') body = { ...body, finished: made };
     if (path.endsWith('/images')) body = { total: 2, ids: ['a', 'b'], items: [{ id: 'a', name: 'a.png' }, { id: 'b', name: 'b.png' }] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -279,7 +280,7 @@ test('#1541: when the map is computed again the groups of similar images are rea
     await wait();
     assert.equal(summaries, before, 'the same map does not read the summary again');
     made = '2026-01-02';
-    groups = [['a', 'b']];
+    groups = [{ ids: ['a', 'b'], distance: 0.1 }];
     await panel.loadMap(true);
     await wait();
     assert.ok(summaries > before, 'a new map reads the summary again');

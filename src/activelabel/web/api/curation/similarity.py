@@ -8,9 +8,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
+from activelabel.curation.checks import similar
 from activelabel.curation.similarity import class_pairs, clustering_job, embedding_models
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as cluster_summary
+from activelabel.images import curation_record
 from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
@@ -297,6 +299,34 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
     label_sets = {ids[k]: [lb.label for lb in images.get(ids[k], [])] for k in rows}
     found = class_pairs.confusable_pairs([ids[k] for k in rows], vectors[rows], label_sets)
     return {"ready": True, **found}
+
+
+@router.get("/projects/{project_id}/curation/similarity/similar-groups")
+def similar_image_groups(
+    project_id: int,
+    distance: float | None = None,
+    offset: int = 0,
+    limit: int = similar.PAGE,
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """One page of the groups of similar images of the map (#1738), with the cut-off and its range.
+
+    Args:
+        project_id: Id of the project.
+        distance: The cut-off asked for (None: the map's default, see
+            :mod:`activelabel.curation.checks.similar`).
+        offset: The first group of the page.
+        limit: Groups per page (1 to 100).
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`activelabel.curation.checks.similar.similar_groups`.
+    """
+    project_dir = state.store.dir(project_id)
+    near = curation_record.load_thresholds(project_dir).embedding_distance
+    active = _active_ids(state, project_id)
+    page = min(max(1, limit), 100)
+    return similar.similar_groups(project_dir, near, active, distance, max(0, offset), page)
 
 
 @router.post("/projects/{project_id}/curation/similarity")

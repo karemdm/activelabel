@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import summary as curation_summary
-from activelabel.curation.checks import issues, quality, similar
+from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.label_check import suspects
@@ -94,9 +94,8 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
 
     Returns:
         The curation summary with the thresholds, their defaults, the duplicates, the duplicate groups with
-        the image kept and why, the band of similar images (``similar``, review only), the labels of the
-        reasons and the counts of the problem tiles; ``issue_ids`` also lists the exact copies under
-        ``exact_duplicate``.
+        the image kept and why, the labels of the reasons and the counts of the problem tiles; ``issue_ids``
+        also lists the exact copies under ``exact_duplicate``.
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
@@ -111,7 +110,6 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         "defaults": asdict(curation_record.Thresholds()),
         "duplicate_of": curation_record.load_duplicate_of(project_dir),
         "duplicate_groups": issues.duplicate_groups(manifest),
-        "similar": similar.similar_groups(project_dir, curation_record.load_thresholds(project_dir), active),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
             "exact_duplicates": len(exact),
