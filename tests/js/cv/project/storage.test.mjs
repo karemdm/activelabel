@@ -44,17 +44,27 @@ test('the usage table lists the categories that hold something and the total', (
 
 test('the section shows the usage and enables the cleanup only when a checkpoint is there', async () => {
   await withApi({ 'GET /api/projects/4/storage': usage }, async () => {
-    const section = storageSection(4, 'settings/storage');
+    const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     assert.equal(section.querySelectorAll('tbody tr').length, 3);
     assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '2 runs hold 1 KB');
     assert.equal(section.querySelector('[data-act="remove-checkpoints"]').disabled, false);
   });
   await withApi({ 'GET /api/projects/4/storage': { ...usage, checkpoints: { runs: 0, bytes: 0 }, trash: 5 } }, async () => {
-    const section = storageSection(4, 'settings/storage');
+    const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     assert.equal(section.querySelector('[data-act="remove-checkpoints"]').disabled, true);
     assert.match(section.textContent, /Trash 5 B/);
+  });
+});
+
+test('refresh reads the usage again (the sizes change when a job ends)', async () => {
+  await withApi({ 'GET /api/projects/4/storage': usage }, async (calls) => {
+    const part = storageSection(4, 'settings/storage');
+    await settle();
+    part.refresh();
+    await settle();
+    assert.deepEqual(calls.map((c) => c.join(' ')), ['GET /api/projects/4/storage', 'GET /api/projects/4/storage']);
   });
 });
 
@@ -63,7 +73,7 @@ test('removing the checkpoints calls the API and reloads the numbers', async () 
     'GET /api/projects/4/storage': usage,
     'POST /api/projects/4/storage/remove-checkpoints': { runs: 2, bytes: 1024 },
   }, async (calls) => {
-    const section = storageSection(4, 'settings/storage');
+    const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     section.querySelector('[data-act="remove-checkpoints"]').click();
     await settle();
@@ -74,7 +84,7 @@ test('removing the checkpoints calls the API and reloads the numbers', async () 
 
 test('deleting old runs checks the days and says when there is nothing to delete', async () => {
   await withApi({ 'GET /api/projects/4/storage': usage, 'GET /api/projects/4/storage/old-runs?days=30': { runs: [], bytes: 0 } }, async (calls) => {
-    const section = storageSection(4, 'settings/storage');
+    const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     const days = section.querySelector('#st-days');
     days.value = '0';

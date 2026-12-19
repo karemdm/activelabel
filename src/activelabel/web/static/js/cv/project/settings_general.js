@@ -5,7 +5,7 @@
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
 import { taskBadge } from '../common/names.js';
 import { api } from '../../shell/api.js';
-import { el } from '../../shell/dom.js';
+import { el, fill } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { fieldError } from '../../shell/widgets.js';
@@ -42,7 +42,7 @@ function modeField(project, onChange) {
  * The General section.
  * @param {any} page The page object (`ctx`, `refreshProject`).
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean}} The section; `reset` takes the saved values again, `dirty` says whether something is typed and not saved.
+ * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved.
  */
 export function generalSection(page, id) {
   const { ctx } = page;
@@ -54,17 +54,20 @@ export function generalSection(page, id) {
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
   const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('ps.save')));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
   const mode = p0.task === 'segmentation' ? modeField(p0, () => sync()) : null;
   const form = el('form', { class: 'ps-general', novalidate: true },
     el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
     el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),
-      el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)))),
+      typeBox),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
     mode ? mode.node : null,
     el('div', { class: 'ps-wide ps-actions' }, save, failure));
   const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null });
   const sync = () => { save.disabled = !generalChanged(ctx.project, values()); };
   const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
+  /* the type badge follows the saved project: its mode changes with a save here, or with an import elsewhere */
+  const refresh = () => { fill(typeBox, taskBadge(ctx.project.task, segModeOf(ctx.project))); };
   name.addEventListener('input', sync);
   desc.addEventListener('input', sync);
   form.addEventListener('submit', async (e) => {
@@ -89,5 +92,5 @@ export function generalSection(page, id) {
   });
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('h2', { id: `${id}-title` }, t('ps.general')), form);
-  return { node, reset, dirty: () => !save.disabled };
+  return { node, reset, refresh, dirty: () => !save.disabled };
 }
