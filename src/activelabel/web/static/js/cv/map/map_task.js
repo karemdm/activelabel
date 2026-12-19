@@ -4,13 +4,14 @@
  * count only those images. The task is picked in the bar of the map, beside the scope; when it changes, the
  * selection of the grid keeps only the images of the new task and says how many left it. */
 import { scopeQuery } from './cluster_scope.js';
+import { taskPicker as pagedTaskPicker, tasksById } from '../../shell/task_picker.js';
 import { api } from '../../shell/api.js';
 import { el, fill } from '../../shell/dom.js';
-import { num, t } from '../../shell/i18n.js';
+import { t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 
-/** Every task: the map of the whole project. */
-export const ALL_TASKS = '';
+/** The query that reads no task, only how many there are. */
+const COUNT_ONLY = 'jobs=false&remote_state=false&limit=1';
 
 /**
  * @typedef {{id: number, name: string, images: number}} TaskInfo A task of the project, as the server lists it.
@@ -73,43 +74,36 @@ export async function taskIds(projectId, task) {
 }
 
 /**
- * The select of the task of the map: every task, then each task with its images.
- * @param {{id: string, tasks: TaskInfo[], task: number|null, onChange: (task: number|null) => void}} o Its id, the
- *   tasks, the one in use and what runs when another is picked.
- * @returns {HTMLSelectElement} The select.
- */
-export function taskSelect(o) {
-  const option = (value, label) => el('option', { value, selected: value === (o.task == null ? ALL_TASKS : String(o.task)) }, label);
-  return /** @type {HTMLSelectElement} */ (el('select', { id: o.id, onchange: (e) => o.onChange(e.target.value === ALL_TASKS ? null : Number(e.target.value)) },
-    option(ALL_TASKS, t('maptask.all')),
-    ...o.tasks.map((k) => option(String(k.id), `${k.name} (${num(k.images)})`))));
-}
-
-/**
- * The task picker of the bar of the map; hidden while the project has a single task.
+ * The task picker of the bar of the map: a search and a page of tasks at a time (shell/item_picker.js); hidden while the
+ * project has a single task.
  * @param {{projectId: number, task: () => number|null, onChange: (task: number|null) => void}} o The project, the
  *   task in use and what runs when another is picked.
  * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void, name: () => string}} The picker: `load`
- *   reads the tasks, `draw` shows the task in use and `name` gives its name ('' for every task).
+ *   reads how many tasks there are (and the name of the one in use), `draw` shows the task in use and `name` gives its
+ *   name ('' for every task).
  */
 export function taskPicker(o) {
-  const tp = { o, tasks: /** @type {TaskInfo[]} */ ([]), node: el('div', { class: 'sim-task', hidden: true }) };
-  const name = () => tp.tasks.find((k) => k.id === tp.o.task())?.name || '';
-  return { node: tp.node, load: () => loadTasks(tp), draw: () => drawPicker(tp), name };
+  const tp = { o, total: 0, names: /** @type {Map<number, string>} */ (new Map()), node: el('div', { class: 'sim-task', hidden: true }) };
+  tp.picker = pagedTaskPicker({ projectId: o.projectId, id: 'sim-task', allText: t('maptask.all'),
+    onPick: (task) => { if (task) tp.names.set(task.id, task.name); o.onChange(task ? task.id : null); } });
+  fill(tp.node, tp.picker.node);
+  return { node: tp.node, load: () => loadTasks(tp), draw: () => drawPicker(tp), name: () => tp.names.get(tp.o.task()) || '' };
 }
 
-/** Reads the tasks of the project, then draws the picker. */
+/** Reads how many tasks the project has and the name of the task in use, then draws the picker. */
 async function loadTasks(tp) {
-  try { tp.tasks = (await api('GET', `/projects/${tp.o.projectId}/tasks`)).tasks || []; } catch (err) { tp.tasks = []; }
+  try { tp.total = Number((await api('GET', `/projects/${tp.o.projectId}/tasks?${COUNT_ONLY}`)).total) || 0; } catch (err) { tp.total = 0; }
+  const use = tp.o.task();
+  if (use != null && !tp.names.has(use)) {
+    try { const [found] = await tasksById(tp.o.projectId, [use]); if (found) tp.names.set(use, found.name); } catch (err) { /* the picker shows the name once it is picked again */ }
+  }
   drawPicker(tp);
 }
 
 function drawPicker(tp) {
-  const had = document.activeElement && tp.node.contains(document.activeElement);
-  tp.node.hidden = tp.tasks.length < 2 && tp.o.task() == null;
-  const select = taskSelect({ id: 'sim-task', tasks: tp.tasks, task: tp.o.task(), onChange: tp.o.onChange });
-  fill(tp.node, el('label', { class: 'sim-scope', for: 'sim-task' }, t('maptask.label'), select));
-  if (had) select.focus();
+  const use = tp.o.task();
+  tp.node.hidden = tp.total < 2 && use == null;
+  tp.picker.setValue(use == null ? null : { name: tp.names.get(use) || `#${use}` });
 }
 
 /**

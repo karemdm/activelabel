@@ -3,7 +3,7 @@
  * time, and a job picker when the task has several jobs, in place of a select with every task and job of the project.
  * The task named by the address is read by its id when the bar needs its name; a round of the next images shows as the
  * value of the task picker. */
-import { jobPicker, taskPicker, tasksById } from '../common/task_picker.js';
+import { jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 

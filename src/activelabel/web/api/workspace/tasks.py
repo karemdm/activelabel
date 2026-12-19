@@ -22,6 +22,7 @@ from activelabel.web.core.remote_status import remote_status
 from activelabel.web.core.state import AppState, get_state
 from activelabel.web.core.task_page import PAGE_MAX, id_list, job_page, task_page, without_jobs
 from activelabel.web.core.task_view import task_for_ui, task_sets, task_view
+from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import (
     STALE_UPLOAD_SECONDS,
     ImageTask,
@@ -267,7 +268,8 @@ def _last_sessions(project_dir: Path) -> dict[int, dict[str, str]]:
         project_dir: Folder of the project.
 
     Returns:
-        ``{task id: {tool, at, status}}`` for the tasks that have a session of their own.
+        ``{task id: {tool, at, status}}`` for the tasks that have a session of their own or a save of the
+        annotator of the application (``tool`` is then ``annotator``).
     """
     found: dict[int, dict[str, str]] = {}
     for session in sessions.list_sessions(project_dir):  # newest first
@@ -278,6 +280,11 @@ def _last_sessions(project_dir: Path) -> dict[int, dict[str, str]]:
                 "at": str(session["created"]),
                 "status": str(session["status"]),
             }
+    for task, at in annotator_edits.latest(
+        project_dir
+    ).items():  # the annotator of the application: newest wins
+        if task not in found or at > found[task]["at"]:
+            found[task] = {"tool": "annotator", "at": at, "status": "saved"}
     return found
 
 

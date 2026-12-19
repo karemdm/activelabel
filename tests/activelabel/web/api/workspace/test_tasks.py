@@ -491,6 +491,19 @@ def test_a_task_lists_its_newest_edit_session(tmp_path):
     assert "last_session" not in tasks["B"]
 
 
+def test_a_save_of_the_annotator_is_the_last_edit_of_its_task(tmp_path):
+    client, state, paths = _setup(tmp_path, 2)
+    client.post("/api/projects/1/tasks", files=_files(paths), data={"name": "A", "open": "false"})
+    image = Manifest(state.store.dir(1)).all()[0].id
+    labels = client.get(f"/api/projects/1/images/{image}/labels").json()
+    saved = client.put(
+        f"/api/projects/1/images/{image}/labels", json={"labels": [], "revision": labels["revision"]}
+    )
+    assert saved.status_code == 200
+    last = client.get("/api/projects/1/tasks").json()["tasks"][0]["last_session"]
+    assert (last["tool"], last["status"]) == ("annotator", "saved")
+
+
 def test_a_task_without_a_usable_image_answers_no_images_added_with_the_report(tmp_path):
     client, _, _ = _setup(tmp_path, 0)
     answer = client.post(

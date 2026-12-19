@@ -13,7 +13,7 @@ setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne'
 /** The state of the step with what the modules read. */
 function makeBlock(extra = {}) {
   return {
-    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], tasksList: [], curationSelected: () => ['a', 'b'], ...extra.ctx },
+    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], taskNames: new Map(), curationSelected: () => ['a', 'b'], ...extra.ctx },
     state: { tools: {}, sessions: [], issues: { blur: 2, dark: 0 }, scope: null, issue: '', loaded: true, pre: 2, cvat: { scope: 'project', task: null, job: null, direction: 'both' } },
     scopeKey: 'al-scope-9', projectId: 9, isActive: () => false, issueName: (x) => x, drawScope: () => {}, drawSend: () => {}, loadSessions: async () => {},
     ...extra,
@@ -34,10 +34,13 @@ test('drawCvatScope: without tasks only the whole project can be chosen', () => 
 test('drawCvatScope: choosing a task draws the scope and the buttons again', () => {
   const calls = [];
   const task = { id: 7, name: 'Batch', active: 4, jobs: [{ n: 1, first: 1, last: 4 }] };
-  const block = makeBlock({ ctx: { tasksList: [task], links: [] }, cvatScopeBox: document.createElement('div'), cvatOpenBox: document.createElement('div'),
+  const block = makeBlock({ ctx: { cvatTask: task, taskTotal: 1, links: [] }, cvatScopeBox: document.createElement('div'), cvatOpenBox: document.createElement('div'),
     page: { ctx: { links: [] } }, drawScope: () => calls.push('scope'), drawSend: () => calls.push('send') });
+  block.state.cvat.task = 7;
   document.body.append(block.cvatScopeBox);
   cvat.drawCvatScope(block);
+  assert.ok(block.cvatScopeBox.querySelector('#cvat-task-btn'), 'a paged picker, not a select with every task');
+  assert.equal(block.cvatScopeBox.querySelector('select'), null);
   const radio = block.cvatScopeBox.querySelector('#cvat-scope-task');
   radio.checked = true;
   radio.dispatchEvent(new window.Event('change'));
@@ -62,4 +65,23 @@ test('drawCvatDirection: the three directions, with the one chosen checked', () 
   const radios = [...block.cvatDirBox.querySelectorAll('input[name="cvat-direction"]')];
   assert.deepEqual(radios.map((r) => r.value), ['both', 'pull', 'push']);
   assert.equal(radios.find((r) => r.checked).value, 'both');
+});
+
+test('readCvatTask reads the count and only the task chosen, or the first one when it is gone', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const body = /ids=9$/.test(url) ? { tasks: [] } : /ids=1$/.test(url) ? { tasks: [{ id: 1, name: 'A', jobs: [{ n: 1 }, { n: 2 }] }] } : { tasks: [{ id: 1, name: 'A' }], total: 3000 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const block = makeBlock();
+    block.state.cvat = { scope: 'job', task: 9, job: 5, direction: 'both' };
+    await cvat.readCvatTask(block);
+    assert.equal(block.ctx.taskTotal, 3000);
+    assert.equal(block.state.cvat.task, 1);
+    assert.equal(block.state.cvat.job, 1, 'the job of the gone task is replaced by the first of the new one');
+    assert.ok(asked.every((u) => /limit=1|ids=\d+$/.test(u)), 'never every task of the project');
+  } finally { globalThis.fetch = real; }
 });

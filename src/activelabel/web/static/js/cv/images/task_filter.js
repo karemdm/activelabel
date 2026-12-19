@@ -2,12 +2,38 @@
 /* The filter of the gallery of step 1: a task picker and, for a task of several jobs, a job picker (#1701: searched and
  * read from the server a page at a time, the tasks used last first; "All tasks" clears the filter), and the chips of a dataset part or of a list of
  * images; each chip takes its part of the filter away. */
-import { jobPicker, taskPicker, tasksById } from '../common/task_picker.js';
+import { jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { partName } from '../common/names.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
+
+/**
+ * Puts the task and job of the filter in the address (`?task=2&job=3`), so a reload or Back keeps the gallery filtered.
+ * @param {number|null} task The task, or null for none.
+ * @param {number|null} job The job, or null for none.
+ */
+export function filterToUrl(task, job) {
+  const params = new URLSearchParams(window.location.search);
+  for (const [key, value] of /** @type {[string, number|null][]} */ ([['task', task], ['job', task == null ? null : job]])) {
+    if (value == null) params.delete(key); else params.set(key, String(value));
+  }
+  const query = params.toString();
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+}
+
+/**
+ * The task and job the address asks the gallery to be filtered by.
+ * @param {string} search The query of the address.
+ * @returns {{task: number, job: number|null}|null} The filter, or null when the address names no task.
+ */
+export function filterFromUrl(search) {
+  const params = new URLSearchParams(search);
+  const whole = (text) => (text && /^\d+$/.test(text) && Number(text) > 0 ? Number(text) : null);
+  const task = whole(params.get('task'));
+  return task == null ? null : { task, job: whole(params.get('job')) };
+}
 
 /** The task of this id among the ones the step has read (the chosen one, or one of the table's page).
  *  @param {ImagesStep} step */
@@ -27,6 +53,7 @@ export function focusTasks(step) {
  *  @param {ImagesStep} step */
 export function setFilter(step, task, job, { reveal = false, dataset = null, taskItem = null, jobItem = null } = {}) {
   step.filter = { task, job, dataset };
+  filterToUrl(task, job);
   step.chosenTask = taskItem || taskById(step, task) || null;
   step.chosenJob = jobItem || (job != null ? ((step.chosenTask && step.chosenTask.jobs) || []).find((j) => j.n === job) || { n: job } : null);
   drawFilter(step);

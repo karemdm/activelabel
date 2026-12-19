@@ -3,6 +3,7 @@
  * of a synchronisation, and the button that compares. */
 import { cvatOpenRow, cvatProjectGone } from './open.js';
 import { INTEGRATIONS_URL, isHttp, openCvatAudit, serverName, toolName } from './tools.js';
+import { jobPicker, taskPicker } from '../shell/task_picker.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -16,33 +17,70 @@ import { dismissPlans } from './sync_block.js';
 const DIRECTIONS = ['both', 'pull', 'push'];
 
 /**
- * CVAT: what to synchronise (whole project, one task or one job of it)
- * @param {ExternalState} block The step's state.
- */
-function cvatTasks(block) {
-  return block.ctx.tasksList || [];
-}
-
-/**
- * The task chosen for the synchronisation with CVAT, or null.
+ * The task chosen for the synchronisation with CVAT (read with its jobs and its state in CVAT), or null.
  * @param {ExternalState} block The step's state.
  */
 function cvatTask(block) {
-  return cvatTasks(block).find((x) => x.id === block.state.cvat.task) || null;
+  const task = block.ctx.cvatTask;
+  return task && task.id === block.state.cvat.task ? task : null;
 }
 
 /**
- * Keeps the task and job chosen valid for the tasks the project has now.
+ * Keeps the job and the scope chosen valid for the task chosen.
  * @param {ExternalState} block The step's state.
  */
 function normaliseCvat(block) {
   const c = block.state.cvat;
-  const list = cvatTasks(block);
-  if (!list.length) { c.scope = 'project'; c.task = null; c.job = null; return; }
-  if (!list.some((x) => x.id === c.task)) c.task = list[0].id;
   const task = cvatTask(block);
+  if (!task) { c.scope = 'project'; c.task = null; c.job = null; return; }
   if (!task.jobs.some((j) => j.n === c.job)) c.job = task.jobs.length ? task.jobs[0].n : null;
   if (c.scope === 'job' && c.job == null) c.scope = 'task';
+}
+
+/**
+ * Reads how many tasks the project has and the task chosen for CVAT, with its jobs and its CVAT state: the first task
+ * when none is chosen or the one chosen is gone. Only these are read, never every task of the project.
+ * @param {ExternalState} block The step's state.
+ * @returns {Promise<void>}
+ */
+export async function readCvatTask(block) {
+  const base = `/projects/${block.projectId}/tasks`;
+  const first = await api('GET', `${base}?jobs=false&remote_state=false&limit=1`);
+  block.ctx.taskTotal = Number(first.total) || 0;
+  const firstId = (first.tasks || [])[0] ? first.tasks[0].id : null;
+  let found = null;
+  for (const id of [...new Set([block.state.cvat.task, firstId])].filter((x) => x != null)) {
+    found = ((await api('GET', `${base}?ids=${id}`)).tasks || [])[0] || null;
+    if (found) break;
+  }
+  block.ctx.cvatTask = found;
+  block.state.cvat.task = found ? found.id : null;
+  normaliseCvat(block);
+}
+
+/**
+ * The pickers of the task and the job to synchronise (a search and a page at a time), made once.
+ * @param {ExternalState} block The step's state.
+ */
+function scopePickers(block) {
+  const c = block.state.cvat;
+  if (!block.cvatPickers) {
+    block.cvatPickers = {
+      task: taskPicker({ projectId: block.projectId, id: 'cvat-task', allText: null, onPick: async (task) => {
+        if (!task) return;
+        c.task = task.id; c.job = null;
+        if (c.scope === 'project') c.scope = 'task';
+        try { await readCvatTask(block); } catch (err) { toastError(err); }
+        block.drawScope(); block.drawSend();
+      } }),
+      job: jobPicker({ projectId: block.projectId, id: 'cvat-job', task: () => c.task, allText: null, onPick: (job) => {
+        if (!job) return;
+        c.job = job.n; c.scope = 'job';
+        block.drawScope(); block.drawSend();
+      } }),
+    };
+  }
+  return block.cvatPickers;
 }
 
 /**
@@ -52,8 +90,11 @@ function normaliseCvat(block) {
 export function drawCvatScope(block) {
   normaliseCvat(block);
   const c = block.state.cvat;
-  const list = cvatTasks(block);
+  const some = (block.ctx.taskTotal || 0) > 0;
   const task = cvatTask(block);
+  const pickers = scopePickers(block);
+  pickers.task.setValue(task);
+  pickers.job.setValue(task && c.job != null ? (task.jobs.find((j) => j.n === c.job) || { n: c.job }) : null);
   const focusedId = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'cvat-scope' ? document.activeElement.id : null;
   const row = (scope, label, extra, ok = true) => {
     const id = `cvat-scope-${scope}`;
@@ -63,21 +104,13 @@ export function drawCvatScope(block) {
     return el('div', { class: `scope-row${c.scope === scope ? ' selected' : ''}${ok ? '' : ' is-disabled'}` },
       el('div', { class: 'scope-line' }, input, el('label', { for: id }, label), extra));
   };
-  const taskSelect = el('select', {
-    id: 'cvat-task', 'aria-label': t('sync.scope_task'), disabled: !list.length,
-    onchange: (e) => { c.task = Number(e.target.value); c.job = null; if (c.scope === 'project') c.scope = 'task'; block.drawScope(); block.drawSend(); },
-  }, ...list.map((x) => el('option', { value: String(x.id), selected: x.id === c.task }, `${x.name} (${num(x.active)})`)));
-  const jobSelect = el('select', {
-    id: 'cvat-job', 'aria-label': t('sync.scope_job'), disabled: !task || !task.jobs.length,
-    onchange: (e) => { c.job = Number(e.target.value); c.scope = 'job'; block.drawScope(); block.drawSend(); },
-  }, ...(task ? task.jobs : []).map((j) => el('option', { value: String(j.n), selected: j.n === c.job }, t('tasks.job_option', { n: j.n, range: rangeText(j.first, j.last) }))));
   fill(block.cvatScopeBox, el('fieldset', { class: 'field scope-box' },
     el('legend', null, t('sync.scope_title')),
     el('div', { class: 'scope-rows' },
       row('project', t('sync.scope_project'), el('span', { class: 'count' }, num(counts(block).active || 0))),
-      row('task', t('sync.scope_task'), taskSelect, list.length > 0),
-      row('job', t('sync.scope_job'), jobSelect,list.length > 0 && !!task && task.jobs.length > 0)),
-    list.length ? null : el('p', { class: 'hint' }, t('sync.no_tasks'))));
+      row('task', t('sync.scope_task'), pickers.task.node, some),
+      row('job', t('sync.scope_job'), pickers.job.node, some && !!task && task.jobs.length > 0)),
+    some ? null : el('p', { class: 'hint' }, t('sync.no_tasks'))));
   if (focusedId) { const f = document.getElementById(focusedId); if (f) f.focus(); }
   drawOpen(block);
 }
@@ -144,7 +177,7 @@ function drawCvatInfo(block) {
       el('a', { class: 'btn small', id: 'cvat-connection', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: name }) }, t('annotate.settings'))));
   const entry = block.state.tools.cvat || {};
   /* the task list asks CVAT: when it did not answer, the connection is set up but not "connected" now (#602) */
-  const down = cvatTasks(block).some((x) => x.cvat === 'unreachable');
+  const down = (cvatTask(block) || {}).cvat === 'unreachable';
   const connected = ready && entry.url
     ? el('p', { class: 'muted small cvat-connected' }, t(down ? 'annotate.connected_down' : 'annotate.connected_as', { server: serverName(entry.url), user: entry.username || '?' }))
     : null;
@@ -204,7 +237,7 @@ export function cvatDraw(block, force) {
   if (!block.state.loaded) return;
   const ready = isReady(block, 'cvat');
   if (block.ctx.cvatReady !== ready) { block.ctx.cvatReady = ready; block.sync.draw(); }   // a comparison is not shown while CVAT is not set up
-  const sig = JSON.stringify([block.ctx.links, cvatBusy(block), isReady(block, 'cvat'), cvatProjectGone(block.page), (block.ctx.tasksList || []).length, cvatTasks(block).some((x) => x.cvat === 'unreachable'), block.state.tools.cvat]);
+  const sig = JSON.stringify([block.ctx.links, cvatBusy(block), isReady(block, 'cvat'), cvatProjectGone(block.page), block.ctx.taskTotal || 0, (cvatTask(block) || {}).cvat, block.state.tools.cvat]);
   if (!force && sig === block.cvatSig) return;
   block.cvatSig = sig;
   drawCvatInfo(block);

@@ -2,8 +2,8 @@
 /* The Tasks and jobs tab of the Images step (#1701): one page of tasks at a time with a search, a progress filter, a
  * sort on the server and a pager; the state of CVAT is read after the list (a slow CVAT never holds it), and the jobs of
  * a task when it unfolds. The search, filter, sort and page stay in the address (tasks_list.js). */
-import { tasksById } from '../common/task_picker.js';
-import { drawFilter } from './task_filter.js';
+import { tasksById } from '../../shell/task_picker.js';
+import { drawFilter, filterToUrl } from './task_filter.js';
 import { tasksTable } from './tasks_table.js';
 import { addRemote, headSort, pagePath, readJobs, readTaskQuery, taskToolbar, TASKS_PAGE, withTaskQuery } from './tasks_list.js';
 import { dropEntries } from './upload_report.js';
@@ -94,6 +94,7 @@ async function checkFilter(step) {
     step.filter = { task: null, job: null, dataset: step.filter.dataset, ids: step.filter.ids };
     step.chosenTask = null;
     step.chosenJob = null;
+    filterToUrl(null, null);   // the task is gone: the address stops naming it
     return;
   }
   step.chosenTask = found;   // fresh counts

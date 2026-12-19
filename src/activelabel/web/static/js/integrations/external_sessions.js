@@ -1,6 +1,7 @@
 // @ts-check
 /* Annotating in an external tool from the Annotations step: the cards of the edit sessions of FiftyOne. */
 import { sessionEdited } from './edited.js';
+import { taskName } from './task_names.js';
 import { SESSION_TOOLS, TOOLS, imagesOf, isHttp, statusLabel, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
@@ -18,8 +19,7 @@ import { toast, toastError } from '../shell/toast.js';
  * @returns {string} The scope.
  */
 function sessionScope(block, s) {
-  const sessionTask = s.scope === 'task' ? (block.ctx.tasksList || []).find((x) => x.id === s.task) : null;
-  const taskLabel = sessionTask ? sessionTask.name : `#${s.task}`;
+  const taskLabel = (s.scope === 'task' && taskName(block.ctx, s.task)) || `#${s.task}`;
   let scopeText = tr(`annotate.scope.${s.scope}`, s.scope || '');
   if (s.scope === 'issue' && s.issue) scopeText = t('annotate.scope_issue_named', { issue: block.issueName(s.issue) });
   else if (s.scope === 'selected' && imagesOf(s) === 1) scopeText = t('annotate.scope_one');  // "Edit in FiftyOne" of one image

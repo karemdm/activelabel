@@ -3,6 +3,7 @@
  * setup, and bringing the annotations back. */
 import { editedNotice, editedSession, refreshEdited, sessionEdited } from './edited.js';
 import { fiftyoneOpenRow } from './open.js';
+import { learnTaskNames } from './task_names.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { SESSION_TOOLS, toolName } from './tools.js';
 import { api } from '../shell/api.js';
@@ -10,7 +11,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
-import { cvatDraw, drawCvatDirection, drawCvatScope, drawCvatSend } from './external_cvat.js';
+import { cvatDraw, drawCvatDirection, drawCvatScope, drawCvatSend, readCvatTask } from './external_cvat.js';
 import { defaultScope, issueEntries, rememberScope, scopeAvailable, scopeCount, selectedIds, counts, unlabeledCount } from './external_scope.js';
 import { sessionCard } from './external_sessions.js';
 
@@ -29,7 +30,7 @@ export function leadSession(sessions, edited) {
  * What the Annotations step needs from the project page: the fields of the object it passes to every step.
  *
  * @typedef {object} ExternalPage
- * @property {{links: {tool: string, url?: string, remote_name?: string, images?: number, last_sync?: string}[], jobs: any[], syncDismissed: Set<string>, tasksList?: any[],
+ * @property {{links: {tool: string, url?: string, remote_name?: string, images?: number, last_sync?: string}[], jobs: any[], syncDismissed: Set<string>, taskNames?: Map<number, string>, taskTotal?: number, cvatTask?: any,
  *   project?: {counts?: Record<string, number>, task?: string, segmentation_mode?: string}, curationSelected?: () => string[], fiftyoneEdited?: any,
  *   panels: Record<string, {mounted?: boolean, refresh?: () => void}>, openWhenDone: Map<string, any>, cvatDraw?: (force?: boolean) => void, cvatReady?: boolean|null,
  *   editedWatchers?: ((data: any) => void)[]}} ctx The project page's shared state.
@@ -90,6 +91,7 @@ export function leadSession(sessions, edited) {
  * @property {HTMLElement} fiftyoneSection The FiftyOne tab.
  * @property {string} scopeKey Where the last scope chosen is remembered.
  * @property {string|null} cvatSig What the CVAT card showed last (it is drawn again only when that changes, to keep the focus).
+ * @property {any} [cvatPickers] The task and job pickers of the CVAT scope, made on first use.
  * @property {string|null} editedSig What the sessions showed last.
  * @property {() => void} [drawScope] Draws the choice of images again.
  * @property {() => void} [drawSend] Draws the buttons that send again.
@@ -119,7 +121,7 @@ export function annotateBlock(page) {
     refresh: async () => { block.sync.draw(); await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); await loadSessions(block); },
     show: async () => { await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); drawScope(block); drawSend(block); },
     /** the CVAT tab with one task chosen (review of its pre-annotations) */
-    focusCvatTask: (taskId) => { block.state.cvat.scope = 'task'; block.state.cvat.task = taskId; block.state.cvat.job = null; drawScope(block); drawSend(block); },
+    focusCvatTask: async (taskId) => { block.state.cvat.scope = 'task'; block.state.cvat.task = taskId; block.state.cvat.job = null; try { await readCvatTask(block); } catch (err) { toastError(err); } drawScope(block); drawSend(block); },
     /** the FiftyOne tab with a scope chosen */
     focusScope: async (scope) => { await loadPre(block); block.state.scope = scope; block.chooseBox.open = true; drawScope(block); drawSend(block); },
   };
@@ -321,6 +323,7 @@ async function loadSessions(block) {
   block.state.loaded = true;
   block.editedSig = JSON.stringify(block.ctx.fiftyoneEdited);
   drawSessions(block);
+  learnTaskNames(block.ctx, block.projectId, block.state.sessions.map((s) => (s.scope === 'task' ? s.task : null))).then((added) => { if (added) drawSessions(block); });
   drawEdited(block);
   drawScope(block);
   drawCvatDirection(block);
@@ -346,7 +349,7 @@ function onEdited(block, data) {
  */
 async function loadTasks(block) {
   try {
-    block.ctx.tasksList = (await api('GET', `/projects/${block.projectId}/tasks`)).tasks || [];
+    await readCvatTask(block);
   } catch (err) { if (err.status !== 404) toastError(err); }
   block.sync.draw();
   drawScope(block);

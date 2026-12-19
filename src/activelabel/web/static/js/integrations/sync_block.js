@@ -2,6 +2,7 @@
 /* The sync block of the Annotations step: the plan of a comparison with CVAT, its review and its result. The block
  * keeps its state in one object (`block`) that each function receives. */
 import { planCard } from './sync_plan.js';
+import { learnTaskNames } from './task_names.js';
 import { TOOLS, isHttp, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -17,7 +18,7 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
  * What the sync block reads of the synchronisation (see `SyncState` in `sync.js`).
  *
  * @typedef {object} SyncHost
- * @property {{jobs: object[], links: {tool: string, url?: string, remote_name?: string, supported?: boolean, images?: number, last_sync?: string}[], syncDismissed: Set<string>, tasksList?: {id: number, name: string}[], cvatReady?: boolean|null,
+ * @property {{jobs: object[], links: {tool: string, url?: string, remote_name?: string, supported?: boolean, images?: number, last_sync?: string}[], syncDismissed: Set<string>, taskNames?: Map<number, string>, cvatReady?: boolean|null,
  *   panels?: {annotations?: {mounted?: boolean}}, cvatDraw?: (force: boolean) => void, syncDraw?: () => void, syncTool: Record<string, string>}} ctx The project page's shared state.
  * @property {number} projectId The project.
  * @property {(projectId: number, diff: object) => HTMLElement} diffView Draws a comparison of two sets of images.
@@ -215,7 +216,9 @@ function draw(block, force) {
   const latest = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created))).find((j) => /^sync_/.test(j.kind));
   const failedJob = latest && latest.status === 'failed' && !block.sync.ctx.syncDismissed.has(latest.id) && !plan ? latest : null;
   const done = !plan && !applying ? resultJob(block) : null;
-  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), applying, failedJob && failedJob.id, done && done.id, (block.sync.ctx.tasksList || []).length, block.sync.ctx.cvatReady]);
+  const scope = plan && plan.scope;   // the name of its task is read once, then the block is drawn again
+  if (scope && scope.task != null) learnTaskNames(block.sync.ctx, block.sync.projectId, [scope.task]).then((added) => { if (added) draw(block, true); });
+  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), applying, failedJob && failedJob.id, done && done.id, (block.sync.ctx.taskNames || new Map()).size, block.sync.ctx.cvatReady]);
   if (!force && sig === block.lastSig && !(st && st.error)) return;
   block.lastSig = sig;
   fill(block.box, ...[

@@ -148,6 +148,25 @@ test('tasksTable: a task being deleted is dimmed and its menu says Deleting', ()
   assert.equal(rowOf(table).querySelector('[role=status]').textContent, en['tasks.deleting']);
 });
 
+test('tasksTable: a task with one job shows its CVAT state on the row; the Video column is there only with a video', () => {
+  const { env } = envOf();
+  const one = task({ jobs: [job(1, 1, 10)], remote: { jobs: [{ n: 1, state: 'in progress', assignee: 'ana' }] } });
+  const table = tasksTable([one], env);
+  const badge = rowOf(table).querySelector('.job-state');
+  assert.ok(badge && badge.classList.contains('state-in_progress'));
+  assert.match(badge.title, /ana/);
+  assert.equal(rowOf(tasksTable([task({ remote: { jobs: [{ n: 1, state: 'new' }] } })], env)).querySelector('.job-state'), null, 'several jobs: the job rows say it');
+  const video = tasksTable([task({ source: { video: true, step: 30 } })], env);
+  assert.ok([...video.querySelectorAll('th')].some((th) => th.textContent === en['tasks.col_video']));
+  assert.ok(![...table.querySelectorAll('th')].some((th) => th.textContent === en['tasks.col_video']));
+});
+
+test('tasksTable: the last edit made in the annotator of the application shows its date', () => {
+  const { env } = envOf();
+  const table = tasksTable([task({ last_session: { tool: 'annotator', at: '2026-01-02T03:04:05+00:00', status: 'saved' } })], env);
+  assert.match(rowOf(table).querySelector('.dt-date').title, /annotator/);
+});
+
 test('tasksTable: a task cut off midway and the excluded images say so on the row', () => {
   const { env } = envOf();
   const table = tasksTable([task({ incomplete: true, images: 12 })], env);

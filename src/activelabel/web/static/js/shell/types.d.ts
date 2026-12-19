@@ -109,7 +109,9 @@ export interface Ctx {
   /** The dataset versions, null until read (datasets.js writes; overview reads). */
   versions: object[] | null;
   /** The tasks of the project, null until read (external.js writes; sync, external read). */
-  tasksList: object[] | null;
+  taskNames: Map<number, string>;
+  taskTotal: number;
+  cvatTask: object | null;
   /** Whether the similarity map exists and its clusters, null until read (explore.js writes; stepper reads). */
   map: { ready: boolean, clusters: number } | null;
   /** The ids selected in the curation grid (curation.js writes; external.js reads). */

@@ -13,7 +13,7 @@ setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne'
 /** The state of the step with what the modules read. */
 function makeBlock(extra = {}) {
   return {
-    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], tasksList: [], curationSelected: () => ['a', 'b'], ...extra.ctx },
+    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], taskNames: new Map(), curationSelected: () => ['a', 'b'], ...extra.ctx },
     state: { tools: {}, sessions: [], issues: { blur: 2, dark: 0 }, scope: null, issue: '', loaded: true, pre: 2, cvat: { scope: 'project', task: null, job: null, direction: 'both' } },
     scopeKey: 'al-scope-9', projectId: 9, isActive: () => false, issueName: (x) => x, drawScope: () => {}, drawSend: () => {}, loadSessions: async () => {},
     ...extra,
@@ -46,7 +46,7 @@ test('sessionCard: a pulled session with changes can be applied or discarded; wi
 });
 
 test('sessionCard: the scope of a session says its issue, its task or its one image', () => {
-  const block = makeBlock({ ctx: { fiftyoneEdited: {}, tasksList: [{ id: 4, name: 'Batch A' }] }, issueName: () => 'Blurry' });
+  const block = makeBlock({ ctx: { fiftyoneEdited: {}, taskNames: new Map([[4, 'Batch A']]) }, issueName: () => 'Blurry' });
   assert.match(sessionCard(block, session('open', { scope: 'task', task: 4 })).getAttribute('aria-label'), /Task Batch A/);
   assert.match(sessionCard(block, session('open', { scope: 'issue', issue: 'blur' })).getAttribute('aria-label'), /Issue Blurry/);
   assert.equal(sessionCard(block, session('open', { scope: 'selected', images: 1 })).dataset.session, 's1');

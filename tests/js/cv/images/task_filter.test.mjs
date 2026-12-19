@@ -6,8 +6,9 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+globalThis.history = window.history; globalThis.location = window.location;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { drawFilter, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
+const { drawFilter, filterFromUrl, filterToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
 
 setMessages({ 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
 
@@ -81,4 +82,26 @@ test('#1701: with one task the pickers hide; a task chosen from the table shows 
   assert.equal(step.taskTabs.querySelector('#filter-task .ipk-value').textContent, 'A');
   assert.equal(step.taskTabs.querySelector('#filter-job .ipk-value').textContent, 'Job 2 · 3');
   assert.equal(document.getElementById('filter-clear'), null, 'one control: no chip repeats the task');
+});
+
+test('the task and job of the filter live in the address, so a reload keeps them', () => {
+  window.history.replaceState(null, '', '/projects/2?tq=x#images/tasks');
+  filterToUrl(2, 1);
+  assert.equal(window.location.search, '?tq=x&task=2&job=1');
+  assert.equal(window.location.hash, '#images/tasks');
+  assert.deepEqual(filterFromUrl(window.location.search), { task: 2, job: 1 });
+  filterToUrl(null, 1);
+  assert.equal(window.location.search, '?tq=x');
+  assert.equal(filterFromUrl('?job=3'), null, 'a job without its task is left out');
+  assert.deepEqual(filterFromUrl('?task=4&job=abc'), { task: 4, job: null });
+  assert.equal(filterFromUrl('?task=0'), null);
+});
+
+test('choosing a task in the step writes it in the address', () => {
+  window.history.replaceState(null, '', '/projects/2');
+  const step = makeStep();
+  setFilter(step, 1, 2);
+  assert.equal(window.location.search, '?task=1&job=2');
+  setFilter(step, null, null);
+  assert.equal(window.location.search, '');
 });
