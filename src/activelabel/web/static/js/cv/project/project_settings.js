@@ -51,13 +51,17 @@ export function settingsPanel(page) {
   const node = el('div', { class: 'ps-page settings-layout', hidden: true });
   /** @type {Record<string, any>} */
   let parts = {};
+  /** @type {{ nav: HTMLElement, update: () => void, destroy: () => void } | null} */
+  let spy = null;
   let shown = '';   // the sections drawn: a change of type (regression has no classes) draws the page again
   const build = () => {
     const names = sectionsOf(page.ctx.project);
     shown = names.join();
     parts = Object.fromEntries(names.map((n) => [n, MAKERS[n](page, sectionId(n))]));
-    const spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`), danger: n === 'delete' })), { label: t('ps.nav_label') });
+    if (spy) spy.destroy();
+    spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`), danger: n === 'delete' })), { label: t('ps.nav_label') });
     fill(node, spy.nav, el('div', { class: 'settings-body' }, ...names.map((n) => parts[n].node)));
+    spy.update();
   };
   const panel = {
     node, mounted: false,
@@ -68,9 +72,11 @@ export function settingsPanel(page) {
       await Promise.all(loading);
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
       if (target && target.classList.contains('ps-section')) target.scrollIntoView({ block: 'start' });
+      if (spy) spy.update();   // the panel is shown only now: its sections had no place before
     },
     show() {
       if (!Object.keys(parts).length) return;
+      if (spy) spy.update();
       if (sectionsOf(page.ctx.project).join() !== shown) { panel.mount(); return; }
       for (const part of Object.values(parts)) {
         if (part.reset && !part.dirty()) part.reset();   // what was typed and not saved stays

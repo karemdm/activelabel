@@ -50,7 +50,7 @@ test('the scrollspy marks the section in view when the page scrolls', () => {
 });
 
 test('at the end of the page the last section is the current one, even when it is too short to reach the line', () => {
-  place({ a: -900, b: -400, c: 300 });
+  place({ a: -900, b: -400, c: 600 });
   const { nav, destroy } = subnav(ITEMS, { label: 'S' });
   assert.deepEqual(current(nav), ['b']);
   Object.defineProperty(window, 'scrollY', { value: 900, configurable: true });
@@ -91,4 +91,38 @@ test('the arrow keys, Home and End move the focus along the links', () => {
   press('x'); assert.equal(document.activeElement, c);
   destroy();
   nav.remove();
+});
+
+test('a title in the upper half of the window already marks its section, and a hidden page marks nothing (#1698)', () => {
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+  place({ a: -100, b: 380, c: 800 });   // b's title is above 45% of the window (405 px): it is the one being read
+  const { nav, update, destroy } = subnav(ITEMS, { label: 'S' });
+  assert.deepEqual(current(nav), ['b']);
+  place({ a: -100, b: 450, c: 800 });
+  update();
+  assert.deepEqual(current(nav), ['a'], 'a section still in the lower half is not reached');
+  const hidden = document.createElement('div');
+  hidden.hidden = true;
+  hidden.append(nav);
+  place({ a: 0, b: 0, c: 0 });   // a hidden element has no place: every top reads 0
+  update();
+  assert.deepEqual(current(nav), ['a'], 'the mark is kept while the page is hidden');
+  destroy();
+});
+
+test('a link followed near the end of the page stays marked while its title is on screen (#1698)', () => {
+  Object.defineProperty(window, 'scrollY', { value: 900, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true });
+  Object.defineProperty(document.documentElement, 'scrollHeight', { value: 1600, configurable: true });
+  place({ a: -900, b: 100, c: 450 });
+  const { nav, destroy } = subnav(ITEMS, { label: 'S' });
+  assert.deepEqual(current(nav), ['c'], 'at the end the last section is the current one');
+  nav.querySelector('a[data-section="b"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  window.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(current(nav), ['b'], 'the page cannot scroll further: the link followed keeps the mark');
+  place({ a: -900, b: -500, c: 50 });
+  window.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(current(nav), ['c'], 'once its title leaves the screen the page decides again');
+  destroy();
 });
