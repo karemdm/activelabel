@@ -35,3 +35,9 @@ test('#1693: the parameters are label/value pairs, only those the interface has 
   assert.deepEqual(paramFields({ number: 4 }, 'similarity'), [], 'a number with no name for its kind is left out');
   assert.deepEqual(paramFields(undefined), []);
 });
+
+test('#1703: a sync counts images only, a task by its images', () => {
+  setMessages({ 'jobs.result_sync_plan': 'bring {pull}, send {push}, conflicts {conflicts}', 'jobs.result_sync_apply': 'brought {pull}, sent {push}' }, 'en');
+  assert.equal(jobResult({ kind: 'sync_plan', result: { plan_id: 'p', pull: 1, images_new: 12, labels_new: 5, tasks_create: [{ images: 10 }], conflicts: [] } }), 'bring 1, send 12, conflicts 0');
+  assert.equal(jobResult({ kind: 'sync_apply', result: { pulled: 2, pushed: 1, images_new: 12, labels_new: 5, tasks_created: 2 } }), 'brought 2, sent 13');
+});

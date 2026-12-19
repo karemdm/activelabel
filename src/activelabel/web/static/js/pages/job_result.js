@@ -23,19 +23,21 @@ export function jobResult(job) {
     return tn('jobs.result_annotate_send', imagesOf(r.session), { tool: toolName(r.session.tool) });
   }
   if (job.kind === 'sync_plan' && 'plan_id' in r) {
-    /* every change counts: images, annotations and tasks, each way */
+    /* every change counts, in images (#1703): a task counts for its images */
     const len = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
-    const incoming = len(r.pull) + len(r.remove_local) + len(r.restore_local) + len(r.tasks_new);
-    const sent = 'images_new' in r ? len(r.images_new) : len(r.add) + len(r.tasks_create);  /* images sent for the first time, in new tasks or added */
-    const outgoing = len(r.push) + sent + len(r.remove_remote) + len(r.restore_remote) + len(r.tasks_delete);
+    const images = (tasks) => (Array.isArray(tasks) ? tasks.reduce((n, x) => n + (Number(x && x.images) || 0), 0) : 0);
+    const incoming = len(r.pull) + len(r.remove_local) + len(r.restore_local) + images(r.tasks_new);
+    const sent = 'images_new' in r ? len(r.images_new) : len(r.add) + images(r.tasks_create);  /* images sent for the first time, in new tasks or added */
+    const outgoing = len(r.push) + sent + len(r.remove_remote) + len(r.restore_remote) + images(r.tasks_delete);
     const conflicts = len(r.conflicts);
     if (!incoming && !outgoing && !conflicts) return t('jobs.result_sync_plan_none');
     return t('jobs.result_sync_plan', { pull: num(incoming), push: num(outgoing), conflicts: num(conflicts) });
   }
   if (job.kind === 'sync_apply') {
     const n = (...keys) => Number(keys.map((k) => r[k]).find((v) => v != null)) || 0;
-    const incoming = n('pulled') + n('removed_local') + n('restored_local') + n('tasks_imported');
-    const outgoing = n('pushed') + n('images_new') + n('removed_remote') + n('restored_remote') + n('tasks_deleted');
+    /* images only (#1703): the tasks and labels are in the result card of the sync */
+    const incoming = n('pulled') + n('removed_local') + n('restored_local');
+    const outgoing = n('pushed') + n('images_new') + n('removed_remote') + n('restored_remote');
     const base = t('jobs.result_sync_apply', { pull: num(incoming), push: num(outgoing) });
     const left = n('conflicts_left');
     return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
