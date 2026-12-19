@@ -134,44 +134,6 @@ export const classOf = (labels) => labels.find((lb) => !isPrediction(lb))?.label
 export const confirmedClasses = (labels) => [...new Set(labels.filter((lb) => !isPrediction(lb)).map((lb) => lb.label))].sort();
 
 /**
- * A task of the task list, as far as the scope needs it.
- * @typedef {{id: number, name: string, images: number, jobs: {n: number}[]}} ScopeTask
- */
-
-/**
- * The queues the scope selector offers: every image, then each task and each of its jobs.
- * @param {ScopeTask[]} tasks The tasks of the project.
- * @returns {{task: number|null, job: number|null}[]} The scopes, in menu order (tasks without images are left out).
- */
-export function scopeChoices(tasks) {
-  const out = [{ task: null, job: null }];
-  for (const task of tasks) {
-    if (!task.images) continue;
-    out.push({ task: task.id, job: null });
-    if (task.jobs.length > 1) for (const job of task.jobs) out.push({ task: task.id, job: job.n });
-  }
-  return out;
-}
-
-/**
- * The text that stands for a scope in the selector (`''` all images, `2` a task, `2.3` a job of it, `r4` a round).
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The scope.
- * @returns {string} The key.
- */
-export const scopeKey = (scope) => (scope.round != null ? `r${scope.round}` : scope.task === null ? '' : scope.job === null ? String(scope.task) : `${scope.task}.${scope.job}`);
-
-/**
- * The scope a key stands for.
- * @param {string} key A key made by {@link scopeKey}.
- * @returns {{task: number|null, job: number|null, round?: number|null}} The scope.
- */
-export function scopeOfKey(key) {
-  if (key.startsWith('r')) return { task: null, job: null, round: positive(key.slice(1)) };
-  const [task, job] = key.split('.');
-  return { task: positive(task || null), job: positive(job || null) };
-}
-
-/**
  * The address with another queue in it: the task, job and round are replaced and the image is dropped.
  * @param {string} href The address now.
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.

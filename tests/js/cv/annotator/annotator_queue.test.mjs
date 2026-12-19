@@ -42,10 +42,7 @@ test('#1463: an image with only a model guess (labels but no confirmed class) is
   assert.equal(q.isPrediction({ label: 'x' }), false);
 });
 
-test('#1463: the scope selector offers all images, each task and the jobs of a task with more than one', () => {
-  const tasks = [{ id: 1, name: 'A', images: 4, jobs: [{ n: 1 }, { n: 2 }] }, { id: 2, name: 'B', images: 3, jobs: [{ n: 1 }] }, { id: 3, name: 'C', images: 0, jobs: [] }];
-  assert.deepEqual(q.scopeChoices(tasks), [{ task: null, job: null }, { task: 1, job: null }, { task: 1, job: 1 }, { task: 1, job: 2 }, { task: 2, job: null }]);
-  assert.deepEqual(['', '2', '2.3'].map((k) => q.scopeKey(q.scopeOfKey(k))), ['', '2', '2.3']);
+test('#1463: another queue in the address replaces the task, job and round and drops the image', () => {
   assert.equal(q.withScope('http://x/projects/5/annotate?task=1&job=2&image=ab#z', { task: 2, job: null }), '/projects/5/annotate?task=2#z');
   assert.equal(q.withScope('http://x/projects/5/annotate?task=1&image=ab', { task: null, job: null }), '/projects/5/annotate');
 });
@@ -90,13 +87,11 @@ test('the address of the annotator can open on a given image', () => {
   assert.equal(q.annotatorPath(3, { task: 2, job: 1, image: 'ab12' }, true), '/projects/3/annotate?task=2&job=1&image=ab12&mode=review');
 });
 
-test('#1487: a round asks for its own queue; it wins over a task and is kept through the address, the key and the list path', () => {
+test('#1487: a round asks for its own queue; it wins over a task and is kept through the address and the list path', () => {
   assert.deepEqual(q.queueScope('?round=4&task=2&job=1&image=ab'), { task: null, job: null, round: 4, image: 'ab' });
   assert.deepEqual(q.queueScope('?round=x'), { task: null, job: null, round: null, image: null });
   assert.equal(q.annotatorPath(3, { round: 4 }), '/projects/3/annotate?round=4');
   assert.equal(q.annotatorPath(3, { round: 4, task: 2 }, true), '/projects/3/annotate?round=4&mode=review');
-  assert.equal(q.scopeKey({ task: null, job: null, round: 4 }), 'r4');
-  assert.deepEqual(q.scopeOfKey('r4'), { task: null, job: null, round: 4 });
   assert.equal(q.withScope('http://x/projects/5/annotate?round=4&image=ab', { task: 2, job: null, round: null }), '/projects/5/annotate?task=2');
   assert.equal(q.withScope('http://x/projects/5/annotate?task=2', { task: null, job: null, round: 4 }), '/projects/5/annotate?round=4');
   assert.match(q.listPath(3, { task: null, job: null, round: 4 }, 0), /round=4/);
