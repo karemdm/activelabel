@@ -4412,5 +4412,14 @@
   "item_picker.loading": "Carregando…",
   "item_picker.failed": "Não foi possível carregar a lista.",
   "item_picker.recent": "Recentes",
-  "item_picker.results": "Resultados"
+  "item_picker.results": "Resultados",
+  "tasks.search": "Buscar task por nome ou número",
+  "tasks.progress_filter": "Progresso",
+  "tasks.progress_all": "Todo progresso",
+  "tasks.progress_todo": "Não iniciadas",
+  "tasks.progress_partial": "Em andamento",
+  "tasks.progress_done": "Concluídas",
+  "tasks.no_match": "Nenhuma task corresponde à busca ou ao filtro.",
+  "tasks.clear_search": "Limpar a busca",
+  "tasks.more_jobs": "Mostrar mais jobs"
 }

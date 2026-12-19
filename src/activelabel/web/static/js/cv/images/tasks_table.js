@@ -12,6 +12,9 @@ import { fmtDateTime, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { progressBar } from '../../shell/widgets.js';
 
+/** How many jobs a task has: `job_count` of a page of tasks (#1701), else its list of jobs. */
+export const jobCount = (task) => Number(task.job_count ?? (task.jobs || []).length) || 0;
+
 /** A progress bar of the thin kind (jobs and tasks). */
 const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
 
@@ -93,14 +96,15 @@ export function taskMeta(task) {
     task.images > task.active ? tn('tasks.meta_excluded', task.images - task.active) : null,
     everyText(src),
     task.job_size ? t('tasks.meta_job_size', { n: num(task.job_size) }) : null,
-    tn('tasks.meta_jobs', task.jobs.length),
+    tn('tasks.meta_jobs', jobCount(task)),
   ].filter(Boolean).join(' · ');
 }
 
 
 /**
- * The list of the jobs of a task, with the progress of each and its state in the linked CVAT project.
- * @param {object} task The task (with `jobs`).
+ * The list of the jobs of a task, with the progress of each and its state in the linked CVAT project; the jobs are
+ * read when the task unfolds, a page at a time (#1701), with "Show more jobs" under them while there are more.
+ * @param {object} task The task.
  * @param {object} env What `tasksTable` receives.
  * @param {string} cid The id of the card.
  * @param {boolean} filtered Whether the gallery is filtered by this task.
@@ -108,12 +112,14 @@ export function taskMeta(task) {
  * @returns {HTMLElement|null} The list, or null for a task with one job.
  */
 function jobsList(task, env, cid, filtered, open) {
-  return task.jobs.length > 1
-    ? el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open },
-      ...task.jobs.map((j) => {
+  if (jobCount(task) < 2) return null;
+  const page = env.jobsOf ? env.jobsOf(task) : { jobs: task.jobs || [], total: (task.jobs || []).length };
+  if (!page) return el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open, 'aria-busy': 'true' }, el('li', { class: 'muted small' }, t('item_picker.loading')));
+  return el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open },
+      ...page.jobs.map((j) => {
         const on = filtered && env.filter().job === j.n;
         /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
-        const rj = task.remote && (task.remote.jobs || []).find((x) => x.n === j.n);
+        const rj = j.remote || (task.remote && (task.remote.jobs || []).find((x) => x.n === j.n));
         const state = rj && rj.state ? String(rj.state).replace(/\s+/g, '_') : '';
         const badge = state
           ? el('span', { class: `job-state state-${state}` }, tr(`tasks.job_state.${state}`, rj.state))
@@ -133,8 +139,11 @@ function jobsList(task, env, cid, filtered, open) {
           who ? el('span', { class: 'job-who muted small' }, who) : null),
           j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n) : null,
           openMenu(task, env, j.n));
-      }))
-    : null;
+      }),
+      page.jobs.length < page.total
+        ? el('li', { class: 'job-more' }, el('span', { class: 'muted small' }, t('item_picker.showing', { shown: num(page.jobs.length), total: num(page.total) })),
+          el('button', { type: 'button', class: 'btn small', onclick: () => env.moreJobs(task) }, t('tasks.more_jobs')))
+        : null);
 }
 
 /** The menu of a row: where to open the task, rename it and delete it (after a separator). */
@@ -166,7 +175,7 @@ function nameCell(task, env, cid, filtered, open) {
   const src = task.source && task.source.video ? task.source : null;
   const renaming = env.view.renaming === task.id;
   return el('span', { class: 'task-name' },
-    task.jobs.length > 1 && !renaming ? toggleButton(task, env, cid, open) : null,
+    jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : null,
     taskTitle(task, env, cid, filtered, src),
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
 }
@@ -200,7 +209,7 @@ function columns(env) {
     { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x)) },
     { key: 'images', label: t('tasks.col_images'), numeric: true, value: (x) => x.active,
       cell: (x) => el('span', { title: taskMeta(x) }, x.images > x.active ? `${num(x.active)} / ${num(x.images)}` : num(x.active)) },
-    { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: (x) => x.jobs.length, cell: (x) => num(x.jobs.length) },
+    { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => num(jobCount(x)) },
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
     { key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' },
     { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
@@ -226,12 +235,18 @@ function columns(env) {
  * @param {() => Promise<void>} env.reload Reads the tasks again.
  * @param {(task: object) => void} env.remove Deletes the task (after asking).
  * @param {(err: Error) => Promise<boolean>} env.changed Shows the real state after a 404 or 409; resolves true when it did.
+ * @param {(task: object) => ({jobs: object[], total: number}|null)} [env.jobsOf] The jobs read so far of an unfolded task
+ *   (null while they are read); without it the task's own `jobs` are listed.
+ * @param {(task: object) => void} [env.moreJobs] Reads the next page of the jobs of a task.
+ * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} [env.onSort] Sorts on the server (#1701): the rows
+ *   come sorted; without it the table sorts the rows it has.
  * @returns {HTMLElement} The table in its scrolling box.
  */
 export function tasksTable(tasks, env) {
   return dataTable({
     columns: columns(env), rows: tasks, sort: env.view.sort || null, caption: t('tasks.caption'), className: 'tasks-table',
-    onSort: (sort) => { env.view.sort = sort; env.redraw(); },
+    presorted: Boolean(env.onSort),
+    onSort: env.onSort || ((sort) => { env.view.sort = sort; env.redraw(); }),
     rowKey: (x) => String(x.id),
     rowClass: (x) => (env.filter().task === x.id ? 'is-chosen' : ''),
     rowDetail: (x) => (env.expanded.has(x.id) ? jobsList(x, env, `task-${x.id}`, env.filter().task === x.id, true) : null),

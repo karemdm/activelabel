@@ -11,19 +11,16 @@ import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { thumbLabels } from './thumb_labels.js';
-import { nextTaskNumber } from '../common/names.js';
 import { newTaskDialog } from './new_task.js';
-import { tasksTable } from './tasks_table.js';
+import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { taskOpening } from './task_open.js';
-import { dropEntries } from './upload_report.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, setFilter } from './task_filter.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { dropZone } from '../../shell/widgets.js';
 
 /**
  * The state of the Images step, shared by its helpers.
@@ -47,7 +44,7 @@ import { dropZone } from '../../shell/widgets.js';
  * @property {() => boolean} canEditPoints Whether the points are edited in the image window.
  * @property {(img: object) => Promise<void>} editImage Edits one image in the App.
  * @property {(ids: string[]) => Promise<void>} editImages Edits the images selected in the App.
- * @property {any[]} tasks The tasks of the project.
+ * @property {any[]} tasks The page of tasks the Tasks and jobs tab shows (#1701).
  * @property {{task: *, job: *, dataset: *, ids?: *}} filter The filter of the grid: a task or job, a part of a dataset
  *   version (step 4), or a list of ids (step 6, Next images).
  * @property {{renaming: *, renameDraft: string|null, focusAfter: string|null}} view What the task cards share.
@@ -64,6 +61,14 @@ import { dropZone } from '../../shell/widgets.js';
  * @property {*} [chosenTask] The task the gallery is filtered by, as the server gave it.
  * @property {*} [chosenJob] The job the gallery is filtered by.
  * @property {number} [taskCount] How many tasks the project has.
+ * @property {import('./tasks_list.js').TaskQuery} [taskQuery] The search, filter, sort and page of the Tasks and jobs tab.
+ * @property {number} [taskGen] Counts the reads of the tasks (an older answer is dropped).
+ * @property {number} [taskTotal] How many tasks the search and the filter keep.
+ * @property {boolean} [linked] Whether a task is linked with CVAT.
+ * @property {Map<number, *>} [jobsOf] The jobs read so far of each unfolded task.
+ * @property {HTMLElement} [tasksHead] The head of the Tasks and jobs tab.
+ * @property {HTMLElement} [tasksToolbar] Its search bar.
+ * @property {HTMLElement} [tasksBody] Its table and pager.
  * @property {*} thumbs The labels of the thumbnails.
  * @property {string} sort The order of the gallery.
  * @property {HTMLElement} labelsButton The Labels switch.
@@ -233,6 +238,7 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     projectId: step.projectId, view: step.view, expanded: step.expanded, openItems: step.openItems, canAnnotate: () => ANNOTATOR_TYPES.includes(step.ctx.project && step.ctx.project.task), filter: () => step.filter, select: (task, job) => taskSelectSync(step, task, job), redraw: () => drawTasks(step), reload: (refresh) => loadTasks(step, refresh),
     remove: (task) => deleteTask(step, task), changed: (err) => reloadIfChanged(step, err),
   };
+  initTasksTab(step);
   step.imageTabs = step.tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
@@ -356,65 +362,9 @@ async function loadMap(step) {
   }
   drawExcludedNote(step);
 }
-/** Reads the tasks; `refresh` makes the server ask CVAT for the job states again instead of reusing a read of the last minute.
- *  @param {ImagesStep} step */
-async function loadTasks(step, refresh = false) {
-  try {
-    step.tasks = (await api('GET', `/projects/${step.projectId}/tasks${refresh ? '?refresh=true' : ''}`)).tasks || [];
-  } catch (err) {
-    toastError(err);
-    return;
-  }
-  step.taskCount = step.tasks.length;
-  const current = step.filter.task == null ? null : step.tasks.find((x) => x.id === step.filter.task);
-  if (!current) {
-    step.filter = { task: null, job: null, dataset: step.filter.dataset, ids: step.filter.ids };
-    step.chosenTask = null;
-    step.chosenJob = null;
-  } else {
-    step.chosenTask = current;   // fresh counts and jobs
-    if (step.filter.job != null && !current.jobs.some((j) => j.n === step.filter.job)) { step.filter.job = null; step.chosenJob = null; }
-  }
-  if (!step.tasks.some((x) => x.id === step.view.renaming)) step.view.renaming = null;
-  step.newTask.setNamePlaceholder(t('tasks.name_placeholder', { id: nextTaskNumber(step.tasks) }));
-  drawTasks(step);
-  drawFilter(step);
-  step.imageTabs.setCount('tasks', step.tasks.length);
-}
 /** @param {ImagesStep} step */
 function taskSelectSync(step, task, job) {
-  return setFilter(step, task, job, { reveal: true });
-}
-/** The Update button: reads the tasks again, CVAT job states included, and keeps the focus on it.
- *  @param {ImagesStep} step */
-async function refreshTasks(step) {
-  step.view.focusAfter = '#tasks-refresh';
-  await loadTasks(step, true);
-  toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
-}
-/** @param {ImagesStep} step */
-function drawTasks(step) {
-  const head = el('div', { class: 'tasks-head' },
-    el('h3', { class: 'tasks-title sr-only' }, t('tasks.title'), step.tasks.length ? el('span', { class: 'count-badge' }, num(step.tasks.length)) : null),   // the tab already names and counts them
-    step.tasks.length ? el('div', { class: 'tasks-head-actions' },
-      step.tasks.some((x) => x.remote)   // only tasks linked to CVAT have job states to read again
-        ? el('button', { type: 'button', class: 'btn', id: 'tasks-refresh', title: t('tasks.refresh_help'), onclick: () => refreshTasks(step) }, icon('refresh', 16), t('tasks.refresh'))
-        : null,
-      el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'))) : null);
-  let body;
-  if (step.tasks.length) {
-    body = tasksTable(step.tasks, step.tasksEnv);
-  } else {
-    body = dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
-      dropEntries((entries) => step.openNewTask(entries)),
-      el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title')));
-  }
-  fill(step.tasksBox, head, body);
-  if (step.view.focusAfter) {
-    const f = /** @type {HTMLElement|null} */ (step.tasksBox.querySelector(step.view.focusAfter));
-    step.view.focusAfter = null;
-    if (f) f.focus();
-  }
+  return setFilter(step, task, job, { reveal: true, taskItem: step.tasks.find((x) => x.id === task) || null });
 }
 /** What the lightbox of this step offers: edit in FiftyOne, or the link to the annotator (keypoints projects).
  *  @param {ImagesStep} step */

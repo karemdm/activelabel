@@ -4412,5 +4412,14 @@
   "item_picker.loading": "Loading…",
   "item_picker.failed": "The list could not be loaded.",
   "item_picker.recent": "Recent",
-  "item_picker.results": "Results"
+  "item_picker.results": "Results",
+  "tasks.search": "Search tasks by name or number",
+  "tasks.progress_filter": "Progress",
+  "tasks.progress_all": "Any progress",
+  "tasks.progress_todo": "Not started",
+  "tasks.progress_partial": "In progress",
+  "tasks.progress_done": "Done",
+  "tasks.no_match": "No task matches the search or the filter.",
+  "tasks.clear_search": "Clear the search",
+  "tasks.more_jobs": "Show more jobs"
 }

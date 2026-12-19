@@ -6,6 +6,7 @@ without their jobs, and the jobs of one task when it is opened.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Any
 
@@ -58,6 +59,19 @@ def progress_state(view: dict[str, Any]) -> str:
     return "partial" if annotated else "todo"
 
 
+def natural(text: str) -> tuple[tuple[int, int | str], ...]:
+    """A key that sorts names as people read them: "Task 2" before "Task 10", any case or accent.
+
+    Args:
+        text: The name.
+
+    Returns:
+        The parts of the folded name, numbers as numbers (each tagged so numbers and words compare).
+    """
+    parts = re.split(r"(\d+)", folded(text))
+    return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts if part)
+
+
 def _sort_value(view: dict[str, Any], key: str) -> Any:
     """The value a task is sorted by.
 
@@ -69,7 +83,7 @@ def _sort_value(view: dict[str, Any], key: str) -> Any:
         A value that compares with the same key of the other tasks.
     """
     if key == "name":
-        return folded(str(view["name"]))
+        return natural(str(view["name"]))
     if key == "images":
         return int(view["active"])
     if key == "jobs":

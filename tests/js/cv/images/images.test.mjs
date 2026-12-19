@@ -556,7 +556,7 @@ test('#853, #1701: two tasks give a task picker that filters the gallery, and a 
   } finally { done(); }
 });
 
-test('#853: a job row of a task with several jobs filters the gallery by that job, and the toggle shows or hides the list', async () => {
+test('#853, #1701: a job row of a task with several jobs filters the gallery by that job, and the toggle shows or hides the list', async () => {
   const jobs = [{ n: 1, first: 1, last: 5, active: 5, images: 5, annotated: 2 }, { n: 2, first: 6, last: 9, active: 4, images: 4, annotated: 0 }];
   const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }];
   const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
@@ -565,6 +565,8 @@ test('#853: a job row of a task with several jobs filters the gallery by that jo
     const toggle = panel.node.querySelector('.task-toggle');
     toggle.click();
     assert.ok(panel.node.querySelector('.task-jobs'));
+    await settle();   // the jobs are read when the task unfolds (#1701)
+    assert.ok(seen.some(([, url]) => url.includes('/tasks/7/jobs')));
     assert.equal(panel.node.querySelector('.task-toggle').getAttribute('aria-expanded'), 'true');
     panel.node.querySelectorAll('.job-row')[1].click();
     await settle();
