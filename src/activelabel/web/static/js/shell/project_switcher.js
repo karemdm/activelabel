@@ -91,7 +91,7 @@ export function projectSwitcher(o) {
   const switcher = /** @type {*} */ ({ o, projects: [], items: [], active: 0 });
   switcher.button = el('button', {
     type: 'button', class: 'crumb-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
-    'aria-label': t('switcher.label'), title: t('switcher.label'), onclick: () => (switcher.panel.hidden ? open(switcher) : close(switcher, true)),
+    'aria-label': t('switcher.label'), title: o.name || t('switcher.label'), onclick: () => (switcher.panel.hidden ? open(switcher) : close(switcher, true)),
   }, o.name ? el('span', { class: 'crumb-switch-name' }, o.name) : el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' }), icon('chevron', 14));
   switcher.input = el('input', {
     type: 'search', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
@@ -134,7 +134,7 @@ function draw(switcher) {
   switcher.items = switcherItems(switcher.projects, switcher.input.value, recentIds());
   switcher.active = Math.max(0, switcher.items.findIndex((p) => String(p.id) === String(switcher.o.projectId)));
   fill(switcher.list, ...switcher.items.map((p, i) => el('li', {
-    id: `proj-switch-opt-${i}`, role: 'option', class: 'switch-opt', 'aria-selected': 'false',
+    id: `proj-switch-opt-${i}`, role: 'option', class: 'switch-opt', 'aria-selected': 'false', title: p.name,
     onclick: () => choose(switcher, i), onmousemove: () => { if (switcher.active !== i) { switcher.active = i; mark(switcher); } },
   }, icon(p.task || 'images', 14), el('span', { class: 'switch-opt-name' }, p.name),
   el('span', { class: 'switch-opt-count' }, String(((p.counts || {}).active) || 0)))));

@@ -54,7 +54,7 @@ export function resultText(event) {
 export function projectCell(row) {
   if (!row.project_id) return '—';
   if (row.project_deleted || !row.project_name) return el('span', { class: 'muted' }, t('activity.project_deleted', { id: `#${row.project_id}` }));
-  return el('a', { href: `/projects/${row.project_id}` }, row.project_name);
+  return el('a', { href: `/projects/${row.project_id}`, title: row.project_name }, row.project_name);
 }
 
 /**
