@@ -160,9 +160,9 @@
 .sel-actions > .btn { flex: none; white-space: nowrap; }   /* the buttons keep their label on one line and the row wraps instead (#1635) */
 .sel-bar .menu { top: auto; bottom: calc(100% + 10px); }   /* the bar is at the bottom of the view: the menu opens upwards */
 .no-labels .thumb-labels { display: none; }
-.bulk-class { display: inline-flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: var(--space-2); }
+.bulk-class { display: inline-flex; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .bulk-class select { min-width: 10rem; max-width: 16rem; }
-.bulk-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bulk-preview { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }   /* the sentence wraps, never cut (#1681) */
 .bulk-notice { margin-top: var(--space-3); }
 .bulk-notice[hidden] { display: none; }
 .bulk-conflicts { padding: var(--space-3); background: var(--danger-soft); border: 1px solid var(--danger); border-radius: var(--radius-md); }

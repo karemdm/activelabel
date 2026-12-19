@@ -17,6 +17,8 @@ setMessages({
   'bulk.preview_upto_other': 'Will change up to {n} images', 'bulk.preview_upto_one': 'Will change up to {n} image',
   'bulk.had_other_one': '{n} has another class', 'bulk.had_other_other': '{n} have another class',
   'bulk.preview_none': 'Nothing to change',
+  'bulk.n_objects_one': '{n} object', 'bulk.n_objects_other': '{n} objects', 'bulk.in_images_one': 'in {n} image', 'bulk.in_images_other': 'in {n} images',
+  'bulk.preview_objects': 'Will change {objects} {images} to {name}', 'bulk.preview_objects_upto': 'Will change up to {objects} {images} to {name}',
   'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
   'bulk.conflicts_more_one': 'and {n} more', 'bulk.conflicts_more_other': 'and {n} more',
   'bulk.problem.labels_changed': 'edited since', 'bulk.problem.invalid': 'invalid label', 'common.close': 'Close',
@@ -28,17 +30,28 @@ const known = new Map([
 ]);
 
 test('the preview counts the images that change and the ones that have another class', () => {
-  assert.deepEqual(previewCounts(['a', 'b', 'c'], known, 'cat', true), { change: 2, other: 1, unknown: 0 });
-  assert.equal(previewText({ change: 2, other: 1, unknown: 0 }), 'Will change 2 images (1 has another class)');
-  assert.equal(previewText({ change: 1, other: 0, unknown: 0 }), 'Will change 1 image');
-  assert.equal(previewText({ change: 0, other: 0, unknown: 0 }), 'Nothing to change');
+  assert.deepEqual(previewCounts(['a', 'b', 'c'], known, 'cat', true), { change: 2, other: 1, unknown: 0, objects: 0, exact: true });
+  assert.equal(previewText({ change: 2, other: 1, unknown: 0, objects: 0, exact: true }), 'Will change 2 images (1 has another class)');
+  assert.equal(previewText({ change: 1, other: 0, unknown: 0, objects: 0, exact: true }), 'Will change 1 image');
+  assert.equal(previewText({ change: 0, other: 0, unknown: 0, objects: 0, exact: true }), 'Nothing to change');
 });
 
 test('a shape project leaves the images without labels alone, and an image the grid never showed is an upper bound', () => {
-  assert.deepEqual(previewCounts(['a', 'c'], known, 'dog', false), { change: 1, other: 1, unknown: 0 });
+  assert.deepEqual(previewCounts(['a', 'c'], known, 'dog', false), { change: 1, other: 1, unknown: 0, objects: 1, exact: true });
   const counts = previewCounts(['a', 'zz'], known, 'cat', true);
-  assert.deepEqual(counts, { change: 1, other: 0, unknown: 1 });
+  assert.deepEqual(counts, { change: 1, other: 0, unknown: 1, objects: 0, exact: true });
   assert.equal(previewText(counts), 'Will change up to 1 image');
+});
+
+test('#1681: a shape project says how many objects change, in how many images, and to which class', () => {
+  const grid = new Map([['a', { classes: ['car', 'bus'], labels: 16 }], ['b', { classes: ['car'], labels: 3 }], ['c', { classes: ['dog'], labels: 2 }]]);
+  const counts = previewCounts(['a', 'c'], grid, 'person', false);
+  assert.deepEqual(counts, { change: 2, other: 2, unknown: 0, objects: 18, exact: true });
+  assert.equal(previewText(counts, 'person'), 'Will change 18 objects in 2 images to person');
+  assert.equal(previewText(previewCounts(['a'], grid, 'person', false), 'person'), 'Will change 16 objects in 1 image to person');
+  const some = previewCounts(['a'], grid, 'car', false);  // some objects already are cars: an upper bound
+  assert.equal(previewText(some, 'car'), 'Will change up to 16 objects in 1 image to car');
+  assert.equal(previewText(previewCounts(['b'], grid, 'car', false), 'car'), 'Nothing to change');
 });
 
 test('the refusal lists every image with its problem and how many more the server did not list', () => {
@@ -88,6 +101,7 @@ test('Apply waits for a class, previews, sends the ids and offers Undo in the to
   assert.equal(calls[0].url, '/api/projects/3/labels/bulk');
   assert.deepEqual(calls[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
   assert.equal(selected.size, 0);
+  assert.equal(pick.value, '');  // the choice goes back to the start (#1681)
   assert.deepEqual(events, ['selected', 'reload', 'changed']);
   const toast = document.querySelector('#toasts .toast');
   assert.match(toast.textContent, /Done 2/);

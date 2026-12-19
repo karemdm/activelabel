@@ -19,11 +19,13 @@ const BULK_CONFLICTS = 'bulk_conflicts';
  * @param {string} name The class to give.
  * @param {boolean} classification Whether the project is a classification one (the other types only relabel the
  *   labels an image has, so an image without labels stays as it is).
- * @returns {{change: number, other: number, unknown: number}} Images that will change (`unknown` ones included, as
- *   an upper bound), how many of the known ones have another class now, and how many the grid never showed.
+ * @returns {{change: number, other: number, unknown: number, objects: number, exact: boolean}} Images that will change
+ *   (`unknown` ones included, as an upper bound), how many of the known ones have another class now, how many the grid
+ *   never showed, and, in the types with shapes, the objects of the images that change (every object takes the
+ *   class, #1681): `exact` when no image already has the class on some object, else it is an upper bound.
  */
 export function previewCounts(ids, known, name, classification) {
-  const out = { change: 0, other: 0, unknown: 0 };
+  const out = { change: 0, other: 0, unknown: 0, objects: 0, exact: true };
   for (const id of ids) {
     const img = known.get(id);
     if (!img) { out.change += 1; out.unknown += 1; continue; }
@@ -33,18 +35,27 @@ export function previewCounts(ids, known, name, classification) {
     if (classes.length === 1 && classes[0] === name) continue;
     out.change += 1;
     if (classes.some((c) => c !== name)) out.other += 1;
+    if (!classification) {
+      out.objects += img.labels || 0;
+      if (classes.includes(name)) out.exact = false;
+    }
   }
   return out;
 }
 
 /**
  * The sentence that comes before applying.
- * @param {{change: number, other: number, unknown: number}} counts See {@link previewCounts}.
+ * @param {ReturnType<typeof previewCounts>} counts See {@link previewCounts}.
+ * @param {string} [name] The class to give (named in the sentence of the types with shapes).
  * @returns {string} "Will change 12 images (3 already have another class)", or "Will change up to 12 images" when
- *   some images were never shown on the grid.
+ *   some images were never shown on the grid; in the types with shapes, "Will change 16 objects in 1 image to person".
  */
-export function previewText(counts) {
+export function previewText(counts, name = '') {
   if (!counts.change) return t('bulk.preview_none');
+  if (counts.objects && !counts.unknown) {
+    const parts = { objects: tn('bulk.n_objects', counts.objects), images: tn('bulk.in_images', counts.change), name };
+    return t(counts.exact ? 'bulk.preview_objects' : 'bulk.preview_objects_upto', parts);
+  }
   if (counts.unknown) return tn('bulk.preview_upto', counts.change);
   const head = tn('bulk.preview', counts.change);
   return counts.other ? `${head} (${tn('bulk.had_other', counts.other)})` : head;
@@ -138,7 +149,7 @@ function update(bar) {
   const ids = [...bar.o.grid.selected];
   const name = bar.pick.value;
   bar.apply.disabled = !name || !ids.length;
-  bar.preview.textContent = name && ids.length ? previewText(previewCounts(ids, bar.known, name, project.task === 'classification')) : '';
+  bar.preview.textContent = name && ids.length ? previewText(previewCounts(ids, bar.known, name, project.task === 'classification'), name) : '';
 }
 
 function hideNotice(bar) {
@@ -164,6 +175,7 @@ async function applyClass(bar) {
   try {
     const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace', origin: bar.o.origin || 'grid' } });
     toast(undoToast(bar, r), 'success', UNDO_MS);
+    bar.pick.value = '';  // back to the start: the next change is a new choice
     bar.known.clear();
     bar.o.grid.setSelected([]);
     bar.o.grid.reload();
