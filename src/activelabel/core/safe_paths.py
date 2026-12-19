@@ -8,10 +8,13 @@ are joined to the project folder to read and delete files, so each such value is
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 #: An id or a file extension used as one path component: letters, digits, ``.``, ``_`` and ``-`` only.
 _NAME = re.compile(r"[A-Za-z0-9._-]{1,128}")
+#: What a download file name may not hold: anything other than letters, digits, ``.``, ``_`` and ``-``.
+_UNSAFE_RUN = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 def is_safe_name(text: object) -> bool:
@@ -60,3 +63,17 @@ def inside(folder: Path, relative: str) -> Path | None:
     """
     plain = normalise_relative(relative)
     return None if plain is None else folder / plain
+
+
+def download_label(name: str) -> str:
+    """A project name as the start of a download file name: accents dropped, other symbols as hyphens.
+
+    Args:
+        name: The name typed by the user, for example ``Inspeção de peças``.
+
+    Returns:
+        Letters, digits, ``.``, ``_`` and ``-`` only (``Inspecao-de-pecas``), or ``project`` when
+        nothing is left.
+    """
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return _UNSAFE_RUN.sub("-", plain).strip("-") or "project"

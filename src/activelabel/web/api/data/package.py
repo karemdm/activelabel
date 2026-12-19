@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 import uuid
 from functools import partial
@@ -16,6 +15,7 @@ from starlette.background import BackgroundTask
 
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import download_label
 from activelabel.exporting.version import drop_old_exports, exports_dir
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.body_limit import DISK_RESERVE_BYTES, free_bytes
@@ -60,7 +60,7 @@ def start_project_export(project_id: int, body: PackageBody, state: AppState = S
     workspace = state.settings.workspace
     drop_old_exports(workspace)
     target = exports_dir(workspace) / f"{uuid.uuid4().hex}.zip"
-    label = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "project"
+    label = download_label(project.name)
     job = partial(
         _export_job, state.store.dir(project_id), workspace, body.models, body.runs, target, f"{label}.zip"
     )
