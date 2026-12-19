@@ -17,18 +17,20 @@ test('#1333: a count line sits under each limit and follows the value half a sec
   globalThis.fetch = async (url) => {
     asked.push(String(url));
     const dark = new URL(String(url), 'http://x').searchParams.get('dark');
-    const body = { dark: Number(dark) > 50 ? 5 : 1, bright: 0, low_contrast: 2, blur_floor: 0, blur_relative: 0, blur_ceiling: 0 };
+    const body = { dark: Number(dark) > 50 ? 5 : 1, bright: 0, low_contrast: 2, blur_floor: 0, blur_relative: 0, blur_ceiling: 0, embedding_distance: 3 };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   try {
     const form = document.createElement('form');
-    form.append(limitField('dark', 40), limitField('bright', 215), limitField('low_contrast', 20));
+    form.append(limitField('dark', 40), limitField('bright', 215), limitField('low_contrast', 20), limitField('embedding_distance', 0.02));
     mountLimitCounts(form, 6);
     await wait(30);
     const line = (k) => form.querySelector(`[data-limit-count="${k}"]`);
     assert.equal(line('dark').textContent, 'Finds 1 image');
     assert.equal(line('low_contrast').textContent, 'Finds 2 images');
+    assert.equal(line('embedding_distance').textContent, 'Finds 3 images', 'the near-duplicate distance of the map is counted too (#1738)');
+    assert.ok(asked[0].includes('embedding_distance=0.02'));
     const input = form.querySelector('input[name="dark"]');
     for (const v of ['60', '70', '80']) { input.value = v; form.dispatchEvent(new window.Event('input')); await wait(100); }
     assert.equal(asked.length, 1, 'no request while the value is still moving');
