@@ -20,6 +20,8 @@ ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASK
 
 #: The last training-environment answer per environment folder, with the signature it was computed for.
 _ENVIRONMENT_CACHE: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+#: The packages of each environment folder (None: no environment), with the signature they were read for.
+_PACKAGES_CACHE: dict[str, tuple[tuple[int, ...], dict[str, str] | None]] = {}
 
 
 def refuse_while_environment_in_use(state: AppState) -> None:
@@ -62,6 +64,28 @@ def forget_environment(path: Path) -> None:
         path: The environment folder.
     """
     _ENVIRONMENT_CACHE.pop(str(path), None)
+    _PACKAGES_CACHE.pop(str(path), None)
+
+
+def installed_packages(path: Path, env: TrainingEnvironment) -> dict[str, str] | None:
+    """The packages of the training environment, read once until it changes (#1736).
+
+    Reading them runs Python processes, seconds each; the map asks for them every time it opens.
+
+    Args:
+        path: The environment folder.
+        env: The environment.
+
+    Returns:
+        ``{distribution name: version}``, or None when the environment does not exist.
+    """
+    signature = _signature(path)
+    cached = _PACKAGES_CACHE.get(str(path))
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+    packages = env.installed() if env.exists() else None
+    _PACKAGES_CACHE[str(path)] = (signature, packages)
+    return packages
 
 
 def training_environment(path: Path, env: TrainingEnvironment) -> dict[str, Any]:
@@ -78,12 +102,12 @@ def training_environment(path: Path, env: TrainingEnvironment) -> dict[str, Any]
     cached = _ENVIRONMENT_CACHE.get(str(path))
     if cached is not None and cached[0] == signature:
         return cached[1]
-    exists = env.exists()
+    packages = installed_packages(path, env)
     answer = {
-        "exists": exists,
+        "exists": packages is not None,
         "path": str(path),
-        "bytes": folder_size(path) if exists else 0,
-        "packages": env.installed() if exists else {},
+        "bytes": folder_size(path) if packages is not None else 0,
+        "packages": packages or {},
     }
     _ENVIRONMENT_CACHE[str(path)] = (signature, answer)
     return answer

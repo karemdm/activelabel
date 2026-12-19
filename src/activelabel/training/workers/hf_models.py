@@ -28,7 +28,7 @@ from typing import Any
 
 import torch
 
-# the Hub's downloads go to the run's temporary folder (removed afterwards), and its telemetry is off
+# without HF_HOME (the app always sets it) the downloads go to the run's temporary folder; no telemetry
 os.environ.setdefault("HF_HOME", str(Path(os.environ.get("TMPDIR") or Path.cwd()) / "hf-cache"))
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 

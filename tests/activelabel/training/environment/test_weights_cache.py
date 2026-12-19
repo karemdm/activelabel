@@ -139,3 +139,26 @@ def test_with_the_cache_off_every_run_downloads_and_deletes_its_own(setup, tmp_p
     second = _train(state, runner, tmp_path)
     assert first["downloads"]["bytes"] == second["downloads"]["bytes"] == 100
     assert weights_cache.size(state.settings.workspace) == 0
+
+
+@pytest.mark.parametrize("prefix", weights_cache.ALWAYS_CACHED)
+def test_the_embedding_jobs_of_the_curation_always_use_the_cache(tmp_path, monkeypatch, prefix):
+    """#1736: the map, the text search and the zero-shot downloaded up to 815 MB on every job."""
+    monkeypatch.delenv("ACTIVELABEL_OFFLINE", raising=False)
+    tmp = tmp_path / "training" / "tmp" / f"{prefix}abc"
+    tmp.mkdir(parents=True)
+    assert weights_cache.enabled(tmp_path) is False
+    assert weights_cache.env(tmp)["TORCH_HOME"] == str(weights_cache.cache_dir(tmp_path) / "t")
+
+
+def test_a_model_is_known_as_cached_once_a_job_left_its_weights(tmp_path):
+    assert weights_cache.has_model(tmp_path, "m") is False
+    weights_cache.remember_model(tmp_path, "m")
+    assert weights_cache.has_model(tmp_path, "m") is False  # recorded, but no weight file in the cache
+    (weights_cache.cache_dir(tmp_path) / "t" / "m.pth").parent.mkdir(parents=True)
+    (weights_cache.cache_dir(tmp_path) / "t" / "m.pth").write_bytes(b"w")
+    weights_cache.remember_model(tmp_path, "m")
+    assert weights_cache.has_model(tmp_path, "m") is True
+    assert weights_cache.has_model(tmp_path, "other") is False
+    weights_cache.clear(tmp_path)
+    assert weights_cache.has_model(tmp_path, "m") is False

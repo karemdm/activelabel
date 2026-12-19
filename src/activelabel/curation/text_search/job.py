@@ -1,12 +1,12 @@
 """The jobs of the text search and of the zero-shot classification (global queue, CPU lane; #624).
 
-Both compare the image embeddings of the similarity map with the embeddings of texts, so both need a map
-made by an image-text model (OpenCLIP or SigLIP) and its packages in the training environment (the map
-installed them; a missing environment is a clear error, never a silent install). Phases: ``text`` (the
-worker ``embed_text.py`` embeds the texts in the training environment, downloading the model's weights into
-the run's temporary folder; texts embedded before with the same model are read from the cache instead),
-``scoring`` (in the app, NumPy) and ``fiftyone`` (the result written to the project's FiftyOne dataset; a
-failure there keeps the result and is only reported as ``fiftyone_error``).
+Both compare the image embeddings of the similarity map with the embeddings of texts, so both need a map made
+by an image-text model (OpenCLIP or SigLIP) and its packages in the training environment (the map installed
+them; a missing environment is a clear error, never a silent install). Phases: ``text`` (the worker
+``embed_text.py`` embeds the texts in the training environment, with the model's weights from the weights
+cache, where the map left them; texts embedded before with the same model are read from the text cache
+instead), ``scoring`` (in the app, NumPy) and ``fiftyone`` (the result written to the project's FiftyOne
+dataset; a failure there keeps the result and is only reported as ``fiftyone_error``).
 
 The search keeps its state in ``text_search.json``, the classification in ``zero_shot.json`` (see
 :mod:`activelabel.curation.text_search.search`).
@@ -40,6 +40,7 @@ from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.runs.runner import TrainingRunner
@@ -384,7 +385,7 @@ def _text_vectors(
         return cached
     check_environment(runner.environment, backbone)
     runner.tmp_root.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix="text-", dir=runner.tmp_root))
+    tmp = Path(tempfile.mkdtemp(prefix=weights_cache.TEXT_PREFIX, dir=runner.tmp_root))
     try:
         spec = {"texts": texts, "backbone": backbone, "device": CPU, "output": str(tmp / "out")}
         done = runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "text_search.log", progress)

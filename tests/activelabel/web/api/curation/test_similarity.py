@@ -17,6 +17,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.api.curation import similarity as similarity_api
 
@@ -238,6 +239,22 @@ def test_requirements_say_what_to_install_the_devices_and_the_images(client):
     add_images(test_client, tmp_path, 3)
     assert test_client.get(f"{URL}/requirements").json()["images"] == 3
     assert test_client.get("/api/projects/9/curation/similarity/requirements").status_code == 404
+
+
+def test_the_requirements_read_the_environment_once_until_it_changes(client, monkeypatch):
+    """#1736: the map asked for the installed packages on every visit, seconds each time."""
+    test_client, tmp_path = client
+    reads = []
+    monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: True)
+    monkeypatch.setattr(TrainingEnvironment, "installed", lambda self: reads.append(1) or {"numpy": "2"})
+    first = test_client.get(f"{URL}/requirements").json()
+    assert "numpy" not in first["missing"] and "torch" in first["missing"]
+    test_client.get(f"{URL}/requirements")
+    assert len(reads) == 1
+    path = TrainingEnvironment(tmp_path / "ws").path
+    path.mkdir(parents=True)  # the environment changed: read again
+    test_client.get(f"{URL}/requirements")
+    assert len(reads) == 2
 
 
 def test_too_few_images_or_an_unknown_device_are_refused(client):

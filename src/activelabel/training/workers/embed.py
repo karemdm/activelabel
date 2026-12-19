@@ -4,8 +4,8 @@ Usage: ``python embed.py spec.json``. The spec has ``items`` (``[{"id", "path"}]
 ``BACKBONES``, ``HF_BACKBONES`` or ``image_text.CHECKPOINTS``), ``device`` (``auto``, ``cpu``, ``cuda:N``
 or ``mps``), ``output`` (folder that receives ``vectors.npy``, one float32 row per embedded image, and
 ``ids.json``, the image id of each row) and optionally ``batch_size``. torchvision downloads the ImageNet
-weights into the job's temporary folder (``TORCH_HOME``) and ``transformers`` the Hub weights (``HF_HOME``),
-removed afterwards, like every download of a run.
+weights into ``TORCH_HOME`` and ``transformers`` the Hub weights into ``HF_HOME``: the app points both to its
+weights cache, so a model is downloaded only once.
 
 The backbone is a small ImageNet network without its classifier, or DINOv2 (Hugging Face, #627): the image is
 resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalised with the ImageNet

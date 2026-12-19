@@ -33,6 +33,7 @@ setMessages({
   'sim.embedding': 'Reading {done} of {total}',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
+  'sim.phase.weights': 'Downloading the weights',
   'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
   'sim.interrupted': 'closed',
   'sim.cancelled': 'Cancelled',
@@ -43,7 +44,7 @@ setMessages({
   'sim.images_n_other': '{n} images',
   'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
   'sim.too_few': 'Needs {min} images, has {n}',
-  'sim.install_title': 'Install PyTorch for the map?',
+  'sim.install_title': 'Install {list} for the map?',
   'sim.model_label': 'Model',
   'sim.model_licence': 'Licence of the weights: {licence}.',
   'sim.model_source.torchvision': 'From torchvision.',
@@ -123,6 +124,7 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'sim_test_code', error_params: {} }), 'Failed: Translated text');
   assert.equal(statusText({ status: 'running', phase: 'embedding', done: 2, total: 9 }), 'Reading 2 of 9');
   assert.equal(statusText({ status: 'running', phase: 'map' }), 'Building the map');
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 0, total: 9 }), 'Downloading the weights');   // #1736: not 'Reading 0 of 9'
   assert.equal(statusText({ status: 'running' }), 'Preparing');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: closed');
   assert.equal(statusText({ status: 'cancelled' }), 'Cancelled');
@@ -243,6 +245,7 @@ test('#664: the first map asks before installing PyTorch, and nothing starts whe
       await until(() => document.querySelector('dialog') && /Install and compute/.test(document.querySelector('dialog').textContent));
       const confirm = document.querySelector('dialog');
       assert.match(confirm.textContent, /This computer still needs: torch, torchvision\./);
+      assert.match(confirm.textContent, /Install torch, torchvision for the map\?/);   // #1736: the title names what is missing
       confirm.close(answer);
       await tick(); await tick();
     }, need);
