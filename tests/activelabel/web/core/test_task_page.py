@@ -7,6 +7,7 @@ from activelabel.web.core.task_page import (
     id_list,
     job_page,
     matches,
+    natural,
     progress_state,
     task_page,
     without_jobs,
@@ -83,3 +84,11 @@ def test_a_task_without_its_jobs_and_a_list_of_ids():
     assert id_list("3, 7,3,,12") == [3, 7, 12]
     with pytest.raises(ValueError, match="task id"):
         id_list("3,x")
+
+
+def test_natural_sorts_numbers_inside_names_as_numbers_any_case_or_accent():
+    """#1701: "Task 2" comes before "Task 10", as the table sorted its rows before paging."""
+    names = ["Task 10", "task 2", "Task 1", "Ébano", "abc", "Task 1b"]
+    assert sorted(names, key=natural) == ["abc", "Ébano", "Task 1", "Task 1b", "task 2", "Task 10"]
+    views = [_task(i, f"Task {i}") for i in (10, 2, 1)]
+    assert [v["id"] for v in task_page(views, sort="name")[0]] == [1, 2, 10]

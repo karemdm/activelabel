@@ -76,3 +76,9 @@ test('#1433: rowDetail puts a box under its row over all the columns, and only f
   assert.equal(trs[1].dataset.detail, '1');
   assert.equal(trs[2].dataset.key, '3');
 });
+
+test('#1701: presorted rows (a page sorted by the server) keep their order and the head still says the sort', () => {
+  const box = dataTable({ columns: [name, score], rows: ROWS, sort: { key: 'score', dir: 'descending' }, presorted: true, rowKey: (r) => r.name });
+  assert.deepEqual([...box.querySelectorAll('tbody tr')].map((tr) => tr.getAttribute('data-key')), ROWS.map((r) => r.name));
+  assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
+});

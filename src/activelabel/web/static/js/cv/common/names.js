@@ -59,17 +59,6 @@ export const jobSizeProblem = (raw, badInput = false) => {
 };
 
 /**
- * The number in the automatic name of the next task.
- * @param {{name?: string}[]} tasks The tasks of the project.
- * @returns {number} One more than the highest "Task N" among their names.
- */
-export const nextTaskNumber = (tasks) =>
-  tasks.reduce((highest, x) => {
-    const match = /^task (\d+)$/i.exec(x.name || '');
-    return match ? Math.max(highest, Number(match[1])) : highest;
-  }, 0) + 1;
-
-/**
  * The name of a part of a data split in the interface language.
  * @param {string} p The part: `train`, `val` or `test`.
  * @returns {string} The name (the part itself for another one).

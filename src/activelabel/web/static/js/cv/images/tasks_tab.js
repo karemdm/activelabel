@@ -1,0 +1,205 @@
+// @ts-check
+/* The Tasks and jobs tab of the Images step (#1701): one page of tasks at a time with a search, a progress filter, a
+ * sort on the server and a pager; the state of CVAT is read after the list (a slow CVAT never holds it), and the jobs of
+ * a task when it unfolds. The search, filter, sort and page stay in the address (tasks_list.js). */
+import { tasksById } from '../common/task_picker.js';
+import { drawFilter } from './task_filter.js';
+import { tasksTable } from './tasks_table.js';
+import { addRemote, headSort, pagePath, readJobs, readTaskQuery, taskToolbar, TASKS_PAGE, withTaskQuery } from './tasks_list.js';
+import { dropEntries } from './upload_report.js';
+import { api } from '../../shell/api.js';
+import { add, el, fill, icon } from '../../shell/dom.js';
+import { num, t } from '../../shell/i18n.js';
+import { pager } from '../../shell/pager.js';
+import { toast, toastError } from '../../shell/toast.js';
+import { dropZone } from '../../shell/widgets.js';
+
+/** @typedef {import('./images.js').ImagesStep} ImagesStep */
+
+/**
+ * Prepares the tab: the query from the address, the search bar and what the table asks of the step.
+ * @param {ImagesStep} step The step (its `tasksBox` and `tasksEnv` exist).
+ */
+export function initTasksTab(step) {
+  step.taskQuery = readTaskQuery();
+  step.taskGen = 0;
+  step.taskTotal = 0;
+  step.taskCount = 0;
+  step.linked = false;
+  step.jobsOf = new Map();
+  step.tasksHead = el('div', { class: 'tasks-head' });
+  step.tasksToolbar = taskToolbar(step.taskQuery, (change) => changeQuery(step, { ...change, page: 0 }));
+  step.tasksBody = el('div', { class: 'tasks-body' });
+  fill(step.tasksBox, step.tasksHead, step.tasksToolbar, step.tasksBody);
+  Object.assign(step.tasksEnv, {
+    onSort: (sort) => changeQuery(step, { sort: sort.key, desc: sort.dir === 'descending', page: 0 }),
+    jobsOf: (task) => jobsOf(step, task),
+    moreJobs: (task) => moreJobs(step, task),
+  });
+}
+
+/** Changes the query, writes it in the address and reads the tasks again.
+ *  @param {ImagesStep} step */
+function changeQuery(step, change) {
+  step.taskQuery = { ...step.taskQuery, ...change };
+  window.history.replaceState(window.history.state, '', withTaskQuery(step.taskQuery));
+  return loadTasks(step);
+}
+
+/**
+ * Reads the page of tasks of the query, draws it and then reads what CVAT says about those tasks.
+ * @param {ImagesStep} step The step.
+ * @param {boolean} [refresh] Ask CVAT again instead of reusing a read of the last minute.
+ * @returns {Promise<void>}
+ */
+export async function loadTasks(step, refresh = false) {
+  const gen = ++step.taskGen;
+  let page;
+  try {
+    page = await api('GET', pagePath(step.projectId, step.taskQuery));
+  } catch (err) {
+    toastError(err);
+    return;
+  }
+  if (gen !== step.taskGen) return;   // a newer search was typed meanwhile
+  const listed = (page.tasks || []).length;
+  const total = Number(page.total ?? listed) || 0;
+  if (!(page.tasks || []).length && total && step.taskQuery.page > 0) {   // the last page emptied (a task deleted): the one before
+    await changeQuery(step, { page: Math.ceil(total / TASKS_PAGE) - 1 });
+    return;
+  }
+  step.tasks = page.tasks || [];
+  step.taskTotal = total;
+  step.taskCount = Number(page.count ?? total) || 0;   // every task of the project, whatever the search
+  step.jobsOf.clear();
+  if (!step.tasks.some((x) => x.id === step.view.renaming)) step.view.renaming = null;
+  step.newTask.setNamePlaceholder(t('tasks.name_placeholder', { id: page.next_number || 1 }));
+  drawTasks(step);
+  await checkFilter(step);
+  drawFilter(step);
+  step.imageTabs.setCount('tasks', step.taskCount);
+  loadRemote(step, gen, refresh);
+}
+
+/** The task the gallery is filtered by may be gone (deleted here or in another tab): the filter then goes.
+ *  @param {ImagesStep} step */
+async function checkFilter(step) {
+  const id = step.filter.task;
+  if (id == null) return;
+  let found = step.tasks.find((x) => x.id === id);
+  if (!found) {
+    try { [found] = await tasksById(step.projectId, [id]); } catch { return; }
+  }
+  if (!found) {
+    step.filter = { task: null, job: null, dataset: step.filter.dataset, ids: step.filter.ids };
+    step.chosenTask = null;
+    step.chosenJob = null;
+    return;
+  }
+  step.chosenTask = found;   // fresh counts
+  if (step.filter.job != null && step.filter.job > (found.job_count || 0)) { step.filter.job = null; step.chosenJob = null; }
+}
+
+/** Reads what CVAT says about the tasks of the page and draws them again; the table works without it.
+ *  @param {ImagesStep} step */
+async function loadRemote(step, gen, refresh) {
+  try {
+    const linked = await addRemote(step.projectId, step.tasks, refresh);
+    if (gen !== step.taskGen) return;
+    step.linked = linked;
+    redrawKeepingFocus(step);
+  } catch { /* no state of CVAT: the rows say nothing about it */ }
+}
+
+/** The jobs read so far of an unfolded task; the first page is read the first time (null until it comes).
+ *  @param {ImagesStep} step */
+function jobsOf(step, task) {
+  if (step.jobsOf.has(task.id)) return step.jobsOf.get(task.id);
+  step.jobsOf.set(task.id, null);
+  readJobs(step.projectId, task.id, 0)
+    .then((page) => { step.jobsOf.set(task.id, page); redrawKeepingFocus(step); })
+    .catch((err) => { step.jobsOf.delete(task.id); toastError(err); });
+  return null;
+}
+
+/** Reads the next page of the jobs of a task, under the ones listed.
+ *  @param {ImagesStep} step */
+async function moreJobs(step, task) {
+  const now = step.jobsOf.get(task.id);
+  if (!now) return;
+  try {
+    const page = await readJobs(step.projectId, task.id, now.jobs.length);
+    step.jobsOf.set(task.id, { jobs: [...now.jobs, ...page.jobs], total: page.total });
+    redrawKeepingFocus(step);
+  } catch (err) { toastError(err); }
+}
+
+/** Draws the table again with the focus where it was (a row's control keeps it by its class).
+ *  @param {ImagesStep} step */
+function redrawKeepingFocus(step) {
+  const active = /** @type {HTMLElement|null} */ (document.activeElement);
+  const row = active && step.tasksBody.contains(active) ? active.closest('tr[data-key]') : null;
+  if (row && !step.view.focusAfter && active.classList.length) step.view.focusAfter = `tr[data-key="${row.getAttribute('data-key')}"] .${active.classList[active.classList.length - 1]}`;
+  drawTasks(step);
+}
+
+/** The Update button: reads the tasks again, CVAT job states included, and keeps the focus on it.
+ *  @param {ImagesStep} step */
+async function refreshTasks(step) {
+  step.view.focusAfter = '#tasks-refresh';
+  await loadTasks(step, true);
+  toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
+}
+
+/** The New task button. */
+const newTaskButton = (step) => el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'));
+
+/**
+ * Draws the head, the table of the page and the pager (the search bar stays, so typing keeps the focus).
+ * @param {ImagesStep} step The step.
+ */
+export function drawTasks(step) {
+  const any = step.taskCount > 0;
+  fill(step.tasksHead,
+    el('h3', { class: 'tasks-title sr-only' }, t('tasks.title'), any ? el('span', { class: 'count-badge' }, num(step.taskCount)) : null),   // the tab already names and counts them
+    any ? el('div', { class: 'tasks-head-actions' },
+      step.linked   // only tasks linked to CVAT have job states to read again
+        ? el('button', { type: 'button', class: 'btn', id: 'tasks-refresh', title: t('tasks.refresh_help'), onclick: () => refreshTasks(step) }, icon('refresh', 16), t('tasks.refresh'))
+        : null,
+      newTaskButton(step)) : null);
+  step.tasksToolbar.hidden = step.taskCount < 2 && !step.taskQuery.q && !step.taskQuery.progress;   // one task needs no search
+  if (!any) {
+    fill(step.tasksBody, dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
+      dropEntries((entries) => step.openNewTask(entries)), newTaskButton(step)));
+  } else if (!step.tasks.length) {
+    fill(step.tasksBody, el('div', { class: 'empty-state tasks-no-match' }, el('p', null, t('tasks.no_match')),
+      el('button', { type: 'button', class: 'btn', id: 'tasks-clear-search', onclick: () => clearQuery(step) }, t('tasks.clear_search'))));
+  } else {
+    step.tasksEnv.view.sort = headSort(step.taskQuery);
+    fill(step.tasksBody, tasksTable(step.tasks, step.tasksEnv));
+    if (step.taskTotal > TASKS_PAGE) add(step.tasksBody, pager({ id: 'tasks-pager', page: step.taskQuery.page, size: TASKS_PAGE, total: step.taskTotal, onGo: (p) => goTo(step, p) }));
+  }
+  if (step.view.focusAfter) {
+    const f = /** @type {HTMLElement|null} */ (step.tasksBox.querySelector(step.view.focusAfter));
+    step.view.focusAfter = null;
+    if (f) f.focus();
+  }
+}
+
+/** Goes to a page of the table and brings its top into view.
+ *  @param {ImagesStep} step */
+async function goTo(step, page) {
+  await changeQuery(step, { page });
+  step.tasksBox.scrollIntoView?.({ block: 'start' });
+}
+
+/** Clears the search and the filter.
+ *  @param {ImagesStep} step */
+function clearQuery(step) {
+  const search = /** @type {HTMLInputElement} */ (step.tasksToolbar.querySelector('#tasks-search'));
+  const progress = /** @type {HTMLSelectElement} */ (step.tasksToolbar.querySelector('#tasks-progress'));
+  search.value = '';
+  progress.value = '';
+  search.focus();
+  changeQuery(step, { q: '', progress: '', page: 0 });
+}

@@ -232,3 +232,11 @@
 .video-strip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bg-media); }
 .video-run .report-line { margin: 0 0 var(--space-3); }
 .task-video-icon { display: inline-flex; vertical-align: -3px; margin-right: 0.35rem; color: var(--accent-text); }
+/* the search and the progress filter over the table of tasks, and the pager under it (#1701) */
+.tasks-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.tasks-toolbar[hidden] { display: none; }
+.tasks-toolbar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-height: var(--control-h); }
+.tasks-body > .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
+.pager-range { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.tasks-no-match { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) 0; }
+.job-more { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }

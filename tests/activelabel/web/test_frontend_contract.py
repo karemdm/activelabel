@@ -14,7 +14,6 @@ from activelabel import i18n
 from activelabel.labels.model import AnnotationSet, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.web.core import pages
-from activelabel.workspace import tasks_store
 from activelabel.workspace.backups import REASONS, make_backup
 
 STATIC = Path(pages.STATIC_DIR)
@@ -422,8 +421,9 @@ def test_the_import_page_has_one_setup_button_per_tool():
 
 
 def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
-    """#423: an Update button reads CVAT again; stage and assignee of a job are text, not a tooltip."""
-    assert "`/projects/${step.projectId}/tasks${refresh ? '?refresh=true' : ''}`" in JS
+    """#423, #1701: an Update button reads CVAT again; stage and assignee of a job are text, not a tooltip."""
+    assert "`/projects/${projectId}/tasks/remote?${params}`" in JS
+    assert "if (refresh) params.set('refresh', 'true');" in JS
     assert "id: 'tasks-refresh'" in JS
     assert "class: 'job-who muted small'" in JS
     assert "title: rj.assignee" not in JS
@@ -440,7 +440,7 @@ def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_
 
 def test_the_update_button_shows_only_for_cvat_tasks_and_answers_when_clicked():
     """#461: no silent button, and no CVAT wording on a project without CVAT."""
-    assert "tasks.some((x) => x.remote)" in JS
+    assert "step.linked   // only tasks linked to CVAT" in JS
     refresh = JS[JS.index("async function refreshTasks") :][:400]
     assert "toast(t('tasks.refreshed')" in refresh
 
@@ -884,12 +884,9 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
 
 
 def test_the_new_task_placeholder_is_the_name_the_server_gives():
-    """#554: the placeholder counts the "Task N" names with the server's own pattern, not the ids."""
-    names = (STATIC / "js" / "cv" / "common" / "names.js").read_text(encoding="utf-8")
-    images = (STATIC / "js" / "cv" / "images" / "images.js").read_text(encoding="utf-8")
-    assert "nextTaskNumber(step.tasks)" in images
-    assert tasks_store._DEFAULT_NAME.pattern == r"task (\d+)"
-    assert r"/^task (\d+)$/i" in names
+    """#554, #1701: the placeholder is the number the server gives (a page cannot count every name)."""
+    tab = (STATIC / "js" / "cv" / "images" / "tasks_tab.js").read_text(encoding="utf-8")
+    assert "page.next_number" in tab
 
 
 def test_numbers_dates_and_run_names_use_the_shared_helpers():

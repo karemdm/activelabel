@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { pager, shownPages } = await import('../../../src/activelabel/web/static/js/shell/pager.js');
+
+setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.pages': 'Pages', 'grid.prev': 'Previous page', 'grid.next': 'Next page' }, 'en');
+
+test('shownPages: the first, the last and the pages around the current one, with gaps', () => {
+  assert.deepEqual(shownPages(0, 1), [0]);
+  assert.deepEqual(shownPages(0, 3), [0, 1, 2]);
+  assert.deepEqual(shownPages(0, 4), [0, 1, 2, 3], 'a gap of one page shows the page');
+  assert.deepEqual(shownPages(5, 10), [0, null, 4, 5, 6, null, 9]);
+  assert.deepEqual(shownPages(9, 10), [0, null, 8, 9]);
+  assert.deepEqual(shownPages(1, 10), [0, 1, 2, null, 9]);
+});
+
+test('pager: the range, the current page marked and a click asks for that page', () => {
+  const asked = [];
+  const node = pager({ id: 'pg', page: 1, size: 50, total: 198, onGo: (p) => asked.push(p) });
+  assert.equal(node.id, 'pg');
+  assert.equal(node.querySelector('.pager-range').textContent, '51–100 of 198');
+  const buttons = [...node.querySelectorAll('button')];
+  assert.deepEqual(buttons.map((b) => b.textContent), ['‹', '1', '2', '3', '4', '›']);
+  assert.equal(node.querySelector('[aria-current="page"]').textContent, '2');
+  buttons[0].click();
+  buttons.at(-1).click();
+  buttons[4].click();
+  assert.deepEqual(asked, [0, 2, 3]);
+});
+
+test('pager: the first and last pages disable previous and next; one page shows only the range', () => {
+  const first = pager({ page: 0, size: 50, total: 120, onGo: () => {} });
+  assert.equal(first.querySelector('[aria-label="Previous page"]').disabled, true);
+  const last = pager({ page: 2, size: 50, total: 120, onGo: () => {} });
+  assert.equal(last.querySelector('[aria-label="Next page"]').disabled, true);
+  const one = pager({ page: 0, size: 50, total: 7, onGo: () => {} });
+  assert.equal(one.querySelector('button'), null);
+  assert.equal(one.textContent, '1–7 of 7');
+  assert.equal(pager({ page: 0, size: 50, total: 0, onGo: () => {} }).textContent, '0–0 of 0');
+});

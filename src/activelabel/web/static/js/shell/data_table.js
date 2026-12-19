@@ -111,10 +111,11 @@ export function nextSort(sort, column) {
  *   its parts); null for a row without one.
  * @param {string} [o.caption] Says what the table holds (for screen readers).
  * @param {string} [o.className] More classes for the table.
+ * @param {boolean} [o.presorted] The rows come sorted (by the server, a page at a time): `sort` only marks the head.
  * @returns {HTMLElement} The scrolling box with the table.
  */
-export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, caption = '', className = '' }) {
-  const sorted = sort ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
+export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, caption = '', className = '', presorted = false }) {
+  const sorted = sort && !presorted ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
   const bests = new Map(columns.filter((c) => c.best && c.value).map((c) => [c.key, bestOf(rows, c)]));
   const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
   const head = el('tr', null, ...columns.map((c) => {
