@@ -104,6 +104,12 @@ test('the page has language and theme, the installed parts and the workspace too
   system.dispatchEvent(new window.Event('change'));
   assert.equal(document.documentElement.dataset.theme, undefined, 'the system theme saves nothing');
   assert.equal(localStorage.getItem('al-theme'), null);
+  /* #1695: the header button changes the theme with the page open: the radios follow it */
+  const { setTheme } = await import('../../../src/activelabel/web/static/js/shell/theme.js');
+  setTheme('light');
+  assert.equal(root.querySelector('input[name="set-theme"]:checked').value, 'light');
+  setTheme('dark');
+  assert.equal(root.querySelector('input[name="set-theme"]:checked').value, 'dark');
 });
 
 test('#1101: the licences section lists each licence with its acceptance date, and revoking asks first, then deletes and reloads', async () => {
