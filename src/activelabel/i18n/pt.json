@@ -1121,9 +1121,6 @@
   "tasks.filter_all_tasks": "Todas as tasks",
   "tasks.filter_job": "Job",
   "tasks.filter_all_jobs": "Todos os jobs",
-  "tasks.filter_chip": "Filtro: {name}",
-  "tasks.filter_chip_job": "Filtro: {name}, job {n}",
-  "tasks.filter_clear": "Limpar o filtro",
   "tasks.filter_empty": "Nenhuma imagem nesta task ou neste job.",
   "tasks.refresh": "Atualizar",
   "tasks.refresh_help": "Lê de novo o estado dos jobs no CVAT",
@@ -4405,5 +4402,15 @@
   "activity.empty_running": "Nada rodando agora.",
   "activity.empty_done": "Nenhum job concluído.",
   "activity.empty_failed": "Nada falhou nem foi cancelado.",
-  "activity.empty_versions": "Nenhuma versão salva."
+  "activity.empty_versions": "Nenhuma versão salva.",
+  "item_picker.search": "Buscar {what}",
+  "item_picker.job_search": "Número do job",
+  "item_picker.none": "Nada encontrado",
+  "item_picker.showing": "Mostrando {shown} de {total}",
+  "item_picker.count": "{n} no total",
+  "item_picker.more": "Mostrar mais",
+  "item_picker.loading": "Carregando…",
+  "item_picker.failed": "Não foi possível carregar a lista.",
+  "item_picker.recent": "Recentes",
+  "item_picker.results": "Resultados"
 }

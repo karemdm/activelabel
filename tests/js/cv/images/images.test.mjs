@@ -115,11 +115,14 @@ test('#863: the gallery has a tab per task with its images, every task first; a 
   try {
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const tabs = [...panel.node.querySelectorAll('.task-tab')];
-    assert.deepEqual(tabs.map((b) => [b.textContent, b.getAttribute('aria-pressed')]), [['All tasks8', 'true'], ['Morning3', 'false'], ['Night5', 'false']]);
-    tabs[2].click();
+    assert.equal(panel.node.querySelectorAll('.task-tab').length, 0, 'a picker, not one tab per task (#1701)');
+    panel.node.querySelector('#filter-task-btn').click();
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.equal(panel.node.querySelector('#filter-task-8').getAttribute('aria-pressed'), 'true');
+    const options = [...panel.node.querySelectorAll('#filter-task [role=option]')];
+    assert.deepEqual(options.map((o) => o.querySelector('.ipk-name').textContent), ['All tasks', 'Morning', 'Night']);
+    options[2].click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(panel.node.querySelector('#filter-task .ipk-value').textContent, 'Night');
     assert.ok(asked.some((u) => u.includes('/images?') && u.includes('task=8')));
   } finally {
     globalThis.fetch = real;
@@ -468,7 +471,9 @@ async function openStep({ tasks = [], items = [], total = items.length, answer =
     const custom = answer(method, url);
     if (custom) return { ok: true, status: 200, text: async () => JSON.stringify(custom) };
     let body = { total, items };
-    if (path.endsWith('/tasks')) body = { tasks };
+    const jobsOf = /\/tasks\/(\d+)\/jobs$/.exec(path);
+    if (path.endsWith('/tasks')) body = { tasks, total: tasks.length, count: tasks.length };
+    else if (jobsOf) { const jobs = (tasks.find((x) => x.id === Number(jobsOf[1])) || { jobs: [] }).jobs; body = { jobs, total: jobs.length }; }
     else if (new URL(url, 'http://localhost').searchParams.get('ids_only') === 'true') body = { total, ids: items.map((i) => i.id) };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -526,27 +531,28 @@ test('#853, #1397: Exclude on the selection posts the ids with the reason, tells
   } finally { done(); document.getElementById('toasts')?.remove(); }
 });
 
-test('#853: two tasks give tabs that filter the gallery by task, and a task with several jobs adds a job filter with a chip', async () => {
+test('#853, #1701: two tasks give a task picker that filters the gallery, and a task with several jobs adds a job picker', async () => {
   const jobs = [{ n: 1, first: 1, last: 5, active: 5, images: 5, annotated: 2 }, { n: 2, first: 6, last: 9, active: 4, images: 4, annotated: 0 }];
+  setMessages({ 'step.images': 'Images', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_option': 'Job {n} · {first}–{last}' }, 'en');
   const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }, { id: 8, name: 'T8', images: 3, active: 3, annotated: 0, jobs: [], open: false }];
   const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
   try {
     const asked = () => new URL(seen.filter(([, url]) => /\/images\?/.test(url)).at(-1)[1], 'http://localhost').searchParams;
-    assert.equal(panel.node.querySelector('#filter-task-all').getAttribute('aria-pressed'), 'true');
-    panel.node.querySelector('#filter-task-7').click();
-    await settle();
+    assert.equal(panel.node.querySelector('#filter-task .ipk-value').textContent, 'All tasks');
+    const option = async (picker, name) => {
+      panel.node.querySelector(`#${picker}-btn`).click();
+      await settle();
+      [...panel.node.querySelectorAll(`#${picker} [role=option]`)].find((o) => o.querySelector('.ipk-name').textContent.startsWith(name)).click();
+      await settle();
+    };
+    await option('filter-task', 'T7');
     assert.equal(asked().get('task'), '7');
-    const job = panel.node.querySelector('#filter-job');
-    assert.ok(job, 'a task with two jobs offers the job filter');
-    job.value = '2';
-    job.dispatchEvent(new window.Event('change'));
-    await settle();
+    assert.ok(panel.node.querySelector('#filter-job-btn'), 'a task with two jobs offers the job picker');
+    await option('filter-job', 'Job 2');
     assert.deepEqual([asked().get('task'), asked().get('job')], ['7', '2']);
-    assert.ok(panel.node.querySelector('.filter-chip'));
-    panel.node.querySelector('#filter-clear').click();
-    await settle();
+    await option('filter-task', 'All tasks');
     assert.equal(asked().get('task'), null);
-    assert.equal(panel.node.querySelector('.filter-chip'), null);
+    assert.equal(panel.node.querySelector('#filter-job-btn'), null);
   } finally { done(); }
 });
 

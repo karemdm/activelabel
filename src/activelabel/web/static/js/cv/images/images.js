@@ -17,7 +17,7 @@ import { tasksTable } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { dropEntries } from './upload_report.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
-import { drawFilter, setFilter, taskById } from './task_filter.js';
+import { drawFilter, setFilter } from './task_filter.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -58,7 +58,12 @@ import { dropZone } from '../../shell/widgets.js';
  * @property {any[]} versions The dataset versions, newest first.
  * @property {HTMLElement} tasksBox The Tasks and jobs tab.
  * @property {HTMLElement} filterBox The filter of a task, a part or a list.
- * @property {HTMLElement} taskTabs One tab per task over the gallery.
+ * @property {HTMLElement} taskTabs The task and job pickers over the gallery (#1701).
+ * @property {*} [taskPicker] The task picker.
+ * @property {*} [jobPicker] The job picker.
+ * @property {*} [chosenTask] The task the gallery is filtered by, as the server gave it.
+ * @property {*} [chosenJob] The job the gallery is filtered by.
+ * @property {number} [taskCount] How many tasks the project has.
  * @property {*} thumbs The labels of the thumbnails.
  * @property {string} sort The order of the gallery.
  * @property {HTMLElement} labelsButton The Labels switch.
@@ -138,7 +143,7 @@ function createParts(step) {
   step.versions = []; // the dataset versions, newest first: their parts filter the gallery (#863)
   step.tasksBox = el('div', { class: 'tasks-wrap' });
   step.filterBox = el('div', { class: 'task-filter' });
-  step.taskTabs = el('nav', { class: 'task-tabs', 'aria-label': t('tasks.filter_task'), hidden: true }); // one tab per task, with its images (#863)
+  step.taskTabs = el('div', { class: 'task-pickers', role: 'group', 'aria-label': t('tasks.filter_task'), hidden: true }); // the task and job pickers (#1701)
 }
 
 /** the gallery: its view controls, the grid and the side filters
@@ -266,6 +271,8 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
   /** Step 4 sends the person here to see one part of a dataset version. */
   step.panel.showDataset = (n, part, fold = null) => {
     step.filter = { task: null, job: null, dataset: { n, part, fold } };
+    step.chosenTask = null;
+    step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
     step.imageTabs.select('gallery');
     drawFilter(step);
@@ -273,16 +280,16 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
   };
   /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712). */
   step.panel.showTask = (taskId) => {
-    step.filter = { task: taskId, job: null, dataset: null, ids: null };
     step.side.clear();   // the list another step sends is shown whole
     step.imageTabs.select('gallery');
-    drawFilter(step);
-    step.grid.reload();
+    setFilter(step, taskId, null);
   };
   /** Step 6 sends the person here to see the worst images of a model's evaluation (#611); the Next images tab
    *  (#149) sends a round or the review order, named by `text` (the images keep the order given). */
   step.panel.showIds = (ids, model, text = '') => {
     step.filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text } };
+    step.chosenTask = null;
+    step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
     step.imageTabs.select('gallery');
     drawFilter(step);
@@ -358,9 +365,16 @@ async function loadTasks(step, refresh = false) {
     toastError(err);
     return;
   }
-  const current = taskById(step, step.filter.task);
-  if (!current) step.filter = { task: null, job: null, dataset: step.filter.dataset, ids: step.filter.ids };
-  else if (step.filter.job != null && !current.jobs.some((j) => j.n === step.filter.job)) step.filter.job = null;
+  step.taskCount = step.tasks.length;
+  const current = step.filter.task == null ? null : step.tasks.find((x) => x.id === step.filter.task);
+  if (!current) {
+    step.filter = { task: null, job: null, dataset: step.filter.dataset, ids: step.filter.ids };
+    step.chosenTask = null;
+    step.chosenJob = null;
+  } else {
+    step.chosenTask = current;   // fresh counts and jobs
+    if (step.filter.job != null && !current.jobs.some((j) => j.n === step.filter.job)) { step.filter.job = null; step.chosenJob = null; }
+  }
   if (!step.tasks.some((x) => x.id === step.view.renaming)) step.view.renaming = null;
   step.newTask.setNamePlaceholder(t('tasks.name_placeholder', { id: nextTaskNumber(step.tasks) }));
   drawTasks(step);

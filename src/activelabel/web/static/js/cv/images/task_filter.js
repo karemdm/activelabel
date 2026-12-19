@@ -1,75 +1,92 @@
 // @ts-check
-/* The filter of the gallery of step 1: one tab per task, the job of the task, and the chips of a dataset part or of a
- * list of images; each chip takes its part of the filter away. */
+/* The filter of the gallery of step 1: a task picker and, for a task of several jobs, a job picker (#1701: searched and
+ * read from the server a page at a time, the tasks used last first; "All tasks" clears the filter), and the chips of a dataset part or of a list of
+ * images; each chip takes its part of the filter away. */
+import { jobPicker, taskPicker, tasksById } from '../common/task_picker.js';
 import { partName } from '../common/names.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { num, t } from '../../shell/i18n.js';
+import { t } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
 
-/** The task of this id, if the project has it.
+/** The task of this id among the ones the step has read (the chosen one, or one of the table's page).
  *  @param {ImagesStep} step */
 export function taskById(step, id) {
+  if (id == null) return undefined;
+  if (step.chosenTask && step.chosenTask.id === id) return step.chosenTask;
   return step.tasks.find((x) => x.id === id);
 }
-/** After a chip went away: the focus goes to the tab of every task, or to the title of the grid.
+/** After a chip went away: the focus goes to the task picker, or to the title of the grid.
  *  @param {ImagesStep} step */
 export function focusTasks(step) {
-  const all = document.getElementById('filter-task-all');
-  if (all && !step.taskTabs.hidden) all.focus(); else step.gridTitle.focus();
+  const button = document.getElementById('filter-task-btn');
+  if (button && !step.taskTabs.hidden) button.focus(); else step.gridTitle.focus();
 }
-/** Filters the gallery by a task or job (and a dataset part); `reveal` shows the gallery and goes to it.
+/** Filters the gallery by a task or job (and a dataset part); `reveal` shows the gallery and goes to it. `task` and
+ *  `job` are ids; `taskItem` and `jobItem` the ones a picker gave, when it gave them.
  *  @param {ImagesStep} step */
-export function setFilter(step, task, job, { reveal = false, dataset = null } = {}) {
+export function setFilter(step, task, job, { reveal = false, dataset = null, taskItem = null, jobItem = null } = {}) {
   step.filter = { task, job, dataset };
+  step.chosenTask = taskItem || taskById(step, task) || null;
+  step.chosenJob = jobItem || (job != null ? ((step.chosenTask && step.chosenTask.jobs) || []).find((j) => j.n === job) || { n: job } : null);
   drawFilter(step);
   step.grid.reload();
+  if (task != null && !step.chosenTask) resolveTask(step, task);
   if (reveal) {
     step.imageTabs.select('gallery');
     step.gridTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
     step.gridTitle.focus({ preventScroll: true });
   }
 }
-/** Draws the task tabs, the job choice and the chips of the filter, keeping the focus where it was.
+/** Reads the chosen task when the step did not have it (another page of the table, a link): its name and jobs.
+ *  @param {ImagesStep} step */
+async function resolveTask(step, id) {
+  try {
+    const [found] = await tasksById(step.projectId, [id]);
+    if (step.filter.task !== id) return;
+    step.chosenTask = found || null;
+    drawFilter(step);
+  } catch { /* the picker shows the task by its id until the list is read again */ }
+}
+/** The two pickers of the step, made once.
+ *  @param {ImagesStep} step */
+function pickers(step) {
+  if (!step.taskPicker) {
+    step.taskPicker = taskPicker({ projectId: step.projectId, id: 'filter-task', allText: t('tasks.filter_all_tasks'),
+      onPick: (task) => setFilter(step, task ? task.id : null, null, { dataset: step.filter.dataset, taskItem: task }) });
+    step.jobPicker = jobPicker({ projectId: step.projectId, id: 'filter-job', task: () => step.filter.task, allText: t('tasks.filter_all_jobs'),
+      onPick: (job) => setFilter(step, step.filter.task, job ? job.n : null, { dataset: step.filter.dataset, taskItem: step.chosenTask, jobItem: job }) });
+  }
+  return { tasks: step.taskPicker, jobs: step.jobPicker };
+}
+/** How many jobs the chosen task has (0 when not known). */
+const jobCount = (task) => (task ? Number(task.job_count ?? (task.jobs || []).length) || 0 : 0);
+
+/** A chip that clears part of the filter. */
+function chip(id, text, clearId, clearLabel, onClear) {
+  return el('span', { class: 'chip filter-chip', role: 'status', id },
+    text, el('button', { type: 'button', class: 'chip-x', id: clearId, 'aria-label': clearLabel, title: clearLabel, onclick: onClear }, icon('close', 14)));
+}
+/** Draws the pickers and the chips of the filter.
  *  @param {ImagesStep} step */
 export function drawFilter(step) {
-  const task = taskById(step, step.filter.task);
-  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('.task-filter') ? document.activeElement.id : null;
-  const tabFocused = document.activeElement && step.taskTabs.contains(document.activeElement) ? document.activeElement.id : null;
-  const everyTask = { id: null, name: t('tasks.filter_all_tasks'), images: step.tasks.reduce((n, x) => n + (x.images || 0), 0) };
-  fill(step.taskTabs, ...[everyTask, ...step.tasks].map((x) => el('button', {
-    type: 'button', class: 'task-tab', id: x.id == null ? 'filter-task-all' : `filter-task-${x.id}`,
-    'aria-pressed': String(step.filter.task === x.id), onclick: () => setFilter(step, x.id, null, { dataset: step.filter.dataset }),
-  }, el('span', { class: 'task-tab-name' }, x.name), el('span', { class: 'count' }, num(x.images || 0)))));
-  step.taskTabs.hidden = step.tasks.length < 2;   // one task: the tab would say the same as "every task"
-  if (tabFocused) { const again = document.getElementById(tabFocused); if (again) again.focus(); }
-  const jobSelect = task && task.jobs.length > 1
-    ? el('select', {
-      id: 'filter-job',
-      onchange: (e) => setFilter(step, step.filter.task, e.target.value === '' ? null : Number(e.target.value), { dataset: step.filter.dataset }),
-    },
-    el('option', { value: '' }, t('tasks.filter_all_jobs')),
-    ...task.jobs.map((j) => el('option', { value: String(j.n), selected: j.n === step.filter.job }, t('tasks.job_option', { n: j.n, first: num(j.first), last: num(j.last) }))))
-    : null;
-  const chipText = task && (step.filter.job != null || step.taskTabs.hidden)
-    ? (step.filter.job != null ? t('tasks.filter_chip_job', { name: task.name, n: step.filter.job }) : t('tasks.filter_chip', { name: task.name }))
-    : null;
+  const { tasks, jobs } = pickers(step);
+  const task = step.chosenTask;
+  tasks.setValue(task || (step.filter.task != null ? { name: `#${step.filter.task}` } : null));
+  jobs.setValue(step.chosenJob);
+  const several = jobCount(task) > 1;
+  fill(step.taskTabs, tasks.node, several ? jobs.node : null);
+  const count = step.taskCount != null ? step.taskCount : step.tasks.length;
+  step.taskTabs.hidden = count < 2 && step.filter.task == null;   // one task: "every task" says the same; a task chosen shows in the picker
+  const dataset = step.filter.dataset;
   fill(step.filterBox,
     el('div', { class: 'task-filter-row' },
-      jobSelect ? el('div', { class: 'field inline' }, el('label', { for: 'filter-job', class: 'sr-only' }, t('tasks.filter_job')), jobSelect) : null,
-      chipText
-        ? el('span', { class: 'chip filter-chip', role: 'status' }, chipText,
-          el('button', { type: 'button', class: 'chip-x', id: 'filter-clear', 'aria-label': t('tasks.filter_clear'), title: t('tasks.filter_clear'), onclick: () => { setFilter(step, null, null, { dataset: step.filter.dataset }); focusTasks(step); } }, icon('close', 14)))
-        : null,
-      step.filter.dataset
-        ? el('span', { class: 'chip filter-chip', role: 'status', id: 'filter-dataset-chip' },
-          t('ds.filter_chip', { n: step.filter.dataset.n, part: step.filter.dataset.fold != null ? t('ds.fold', { n: step.filter.dataset.fold + 1 }) : partName(step.filter.dataset.part) }),
-          el('button', { type: 'button', class: 'chip-x', id: 'filter-dataset-clear', 'aria-label': t('ds.filter_clear'), title: t('ds.filter_clear'), onclick: () => { setFilter(step, step.filter.task, step.filter.job); focusTasks(step); } }, icon('close', 14)))
+      dataset
+        ? chip('filter-dataset-chip', t('ds.filter_chip', { n: dataset.n, part: dataset.fold != null ? t('ds.fold', { n: dataset.fold + 1 }) : partName(dataset.part) }),
+          'filter-dataset-clear', t('ds.filter_clear'), () => { setFilter(step, step.filter.task, step.filter.job, { taskItem: step.chosenTask, jobItem: step.chosenJob }); focusTasks(step); })
         : null,
       step.filter.ids
-        ? el('span', { class: 'chip filter-chip', role: 'status', id: 'filter-ids-chip' },
-          step.filter.ids.text || t('md.eval_worst_chip', { n: step.filter.ids.model, count: step.filter.ids.list.length }),
-          el('button', { type: 'button', class: 'chip-x', id: 'filter-ids-clear', 'aria-label': t('md.eval_worst_clear'), title: t('md.eval_worst_clear'), onclick: () => { setFilter(step, step.filter.task, step.filter.job, { dataset: step.filter.dataset }); focusTasks(step); } }, icon('close', 14)))
+        ? chip('filter-ids-chip', step.filter.ids.text || t('md.eval_worst_chip', { n: step.filter.ids.model, count: step.filter.ids.list.length }),
+          'filter-ids-clear', t('md.eval_worst_clear'), () => { setFilter(step, step.filter.task, step.filter.job, { dataset: step.filter.dataset, taskItem: step.chosenTask, jobItem: step.chosenJob }); focusTasks(step); })
         : null));
-  if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
 }

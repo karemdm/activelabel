@@ -550,7 +550,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
    wins over the fixed sizes above; the look on a desktop does not change. */
 @media (max-width: 767px) {
   .icon-btn, .icon-btn.small, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
-  .task-tab, .pl-search input, .rt-search { min-height: 44px; }
+  .ipk-btn, .ipk-option, .pl-search input, .rt-search { min-height: 44px; }
   .icon-btn, .icon-btn.small { width: 44px; height: 44px; }
   .lang-switch a { justify-content: center; }
   .brand, .crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
