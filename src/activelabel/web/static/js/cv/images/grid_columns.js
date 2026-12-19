@@ -1,7 +1,8 @@
 // @ts-check
 /* The columns of the Images gallery (#1395): by default as many as fit (a thumbnail of about 112 px, which is around
  * 8 columns on a 1600 px screen); the slider picks 4 to 12 by hand, and that choice is kept in the browser until the
- * person goes back to the automatic one. */
+ * person goes back to the automatic one. The slider never goes past what fits: a card narrower than the automatic
+ * thumbnail cannot show its name, colours and summary (#1682), so the most is the automatic count of the width. */
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { readItem, removeItem, writeItem } from '../../shell/storage.js';
@@ -22,6 +23,16 @@ const PREF_KEY = 'al-gallery-cols';
 export function autoColumns(width) {
   const fit = Math.floor((width + GAP) / (AUTO_TILE + GAP));
   return Math.min(COLUMNS.max, Math.max(COLUMNS.min, fit));
+}
+
+/**
+ * The most columns the slider offers for a grid of this width: as many as the automatic layout fits, so a card is
+ * never narrower than a thumbnail of the automatic layout.
+ * @param {number} width The width of the grid in pixels.
+ * @returns {number} The most columns (from 4 to 12).
+ */
+export function maxColumns(width) {
+  return autoColumns(width);
 }
 
 /**
@@ -50,17 +61,19 @@ export function columnsControl(grid) {
   const reset = el('button', { type: 'button', class: 'gf-auto', id: 'gallery-cols-auto', title: t('gal.columns_auto_help'), hidden: true }, t('gal.columns_auto'));
   const node = el('span', { class: 'gf-size' }, icon('grid', 16), el('span', { class: 'gf-size-label' }, t('gal.columns')), range, reset);
   const refresh = () => {
-    const shown = state.manual ?? autoColumns(grid.getBoundingClientRect().width);
+    const most = maxColumns(grid.getBoundingClientRect().width);
+    const shown = state.manual == null ? most : Math.min(state.manual, most);   // a wide choice made on a larger screen is kept, but not used here
+    range.max = String(most);
     range.value = String(shown);
     range.setAttribute('aria-valuetext', String(shown));
     reset.hidden = state.manual == null;
     grid.classList.toggle('has-cols', state.manual != null);
-    if (state.manual != null) grid.style.setProperty('--cols', String(state.manual)); else grid.style.removeProperty('--cols');
+    if (state.manual != null) grid.style.setProperty('--cols', String(shown)); else grid.style.removeProperty('--cols');
   };
   range.addEventListener('input', () => { state.manual = Number(range.value); remember(state.manual); refresh(); });
   reset.addEventListener('click', () => { state.manual = null; remember(null); refresh(); range.focus(); });
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (state.manual == null) refresh(); }).observe(grid);
-  window.addEventListener('resize', () => { if (state.manual == null) refresh(); });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(refresh).observe(grid);
+  window.addEventListener('resize', refresh);
   refresh();
   return { node, range, refresh };
 }

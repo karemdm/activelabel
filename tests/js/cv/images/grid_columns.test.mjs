@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { COLUMNS, autoColumns, columnsControl, savedColumns } = await import('../../../../src/activelabel/web/static/js/cv/images/grid_columns.js');
+const { COLUMNS, autoColumns, columnsControl, maxColumns, savedColumns } = await import('../../../../src/activelabel/web/static/js/cv/images/grid_columns.js');
 
 setMessages({ 'gal.columns': 'Columns', 'gal.columns_auto': 'Auto' }, 'en');
 
@@ -48,5 +48,25 @@ test('#1395: with nothing saved the slider follows the width; moving it keeps th
 test('#1395: a saved number out of range is ignored', () => {
   localStorage.setItem('al-gallery-cols', '30');
   assert.equal(savedColumns(), null);
+  localStorage.clear();
+});
+
+test('#1682: the slider never offers more columns than fit, and a wider saved choice is kept but not used', () => {
+  localStorage.clear();
+  assert.equal(maxColumns(880), 7);
+  const grid = box(880);
+  const control = columnsControl(grid);
+  assert.equal(control.range.max, '7');
+  control.range.value = '7';
+  control.range.dispatchEvent(new window.Event('input'));
+  localStorage.setItem('al-gallery-cols', '12');   // chosen on a larger screen
+  const narrow = box(880);
+  const again = columnsControl(narrow);
+  assert.equal(again.range.value, '7');
+  assert.equal(narrow.style.getPropertyValue('--cols'), '7');
+  assert.equal(savedColumns(), 12, 'the choice stays saved for the larger screen');
+  const wide = columnsControl(box(1900));
+  assert.equal(wide.range.max, '12');
+  assert.equal(wide.range.value, '12');
   localStorage.clear();
 });
