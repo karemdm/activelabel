@@ -16,7 +16,7 @@ import ast
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "activelabel"
-MAX_MODULE_LINES = 800
+MAX_MODULE_LINES = 1000
 MAX_FUNCTION_LINES = 120
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 

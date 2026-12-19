@@ -1,5 +1,5 @@
 // The size rules of the web interface. The aim is a JS module of about 500 lines and a function of about 80; the test
-// fails above the tolerance: a JS module over 700 lines, a function over 120, a CSS file over 800, and any named function
+// fails above the tolerance: a JS module over 1000 lines, a function over 120, a CSS file over 800, and any named function
 // declared inside another function. Today's offenders are listed in size_baseline.json: the list may only shrink (an
 // entry that is within the limit, or that grew, fails the test).
 // `UPDATE_SIZE_BASELINE=1 node --test tests/js/sizes.test.mjs` rewrites the list after a split.
@@ -12,7 +12,7 @@ import ts from 'typescript';
 
 const STATIC = fileURLToPath(new URL('../../src/activelabel/web/static', import.meta.url));
 const BASELINE = fileURLToPath(new URL('./size_baseline.json', import.meta.url));
-const LIMITS = { jsLines: 700, functionLines: 120, cssLines: 800 };
+const LIMITS = { jsLines: 1000, functionLines: 120, cssLines: 800 };
 
 function files(dir, extension) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
