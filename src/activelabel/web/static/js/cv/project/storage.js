@@ -95,7 +95,7 @@ async function deleteOldRuns(ctx) {
  * The Storage section of the project settings.
  * @param {number} projectId Id of the project.
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {HTMLElement} The section; it loads the numbers when it is made.
+ * @returns {{node: HTMLElement, refresh: () => void}} The section, which loads the numbers when it is made, and `refresh`, which reads them again (the page calls it when a job ends or the page is shown again).
  */
 export function storageSection(projectId, id) {
   const ctx = {
@@ -111,7 +111,7 @@ export function storageSection(projectId, id) {
   ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
   ctx.oldBtn.addEventListener('click', () => deleteOldRuns(ctx));
   load(ctx);
-  return el('section', { class: 'settings-section ps-section storage-section', id, 'aria-labelledby': 'st-title' },
+  const node = el('section', { class: 'settings-section ps-section storage-section', id, 'aria-labelledby': 'st-title' },
     el('h2', { id: 'st-title' }, t('storage.title')),
     el('p', { class: 'hint' }, t('storage.help')),
     ctx.table,
@@ -121,4 +121,5 @@ export function storageSection(projectId, id) {
       el('div', { class: 'storage-action' },
         el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn)),
     ctx.status);
+  return { node, refresh: () => { load(ctx); } };
 }

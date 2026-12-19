@@ -89,3 +89,14 @@ test('a segmentation project switches its mode: the warning before saving, the 4
     assert.ok([...document.querySelectorAll('#toasts > *')].some((n) => n.dataset.text === 'Overlapping objects: check them.'));
   } finally { globalThis.fetch = real; }
 });
+
+test('the type badge follows the saved project when the page redraws the section', () => {
+  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'segmentation', segmentation_mode: 'instance' }, links: [] }, refreshProject: async () => true };
+  const section = generalSection(page, 'settings/general');
+  document.body.replaceChildren(section.node);
+  const badge = () => section.node.querySelector('.ps-type').textContent;
+  assert.match(badge(), /instance/);
+  page.ctx.project = { ...page.ctx.project, segmentation_mode: 'semantic' };
+  section.refresh();
+  assert.match(badge(), /semantic/);
+});
