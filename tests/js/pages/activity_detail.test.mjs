@@ -11,9 +11,9 @@ const proto = window.HTMLDialogElement.prototype;
 proto.showModal ||= function showModal() { this.setAttribute('open', ''); };
 proto.close = function close() { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { openDetails } = await import('../../../src/activelabel/web/static/js/pages/activity_detail.js');
+const { jobHref, jobInAddress, openDetails } = await import('../../../src/activelabel/web/static/js/pages/activity_detail.js');
 
-setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.result': 'Result', 'activity.job_gone': 'The job is gone.' }, 'en');
+setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.download_again': 'Download again', 'activity.param_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 async function withJob(answer, body) {
@@ -64,15 +64,39 @@ test('closeOpenDialogs (the browser Back) closes the drawer', async () => {
   assert.equal(document.querySelector('dialog[open]'), null);
 });
 
-test('a job with an id shows its parameters, log and result from the server', async () => {
-  await withJob({ params: { epochs: 3 }, message: 'Epoch 3', error: 'boom', result: { number: 2 } }, async (calls) => {
-    openDetails({ title: 'Training', fields: [], jobId: 'a b' });
+test('#1693: a job shows its parameters as label/value pairs (never JSON), its log and the download of its zip', async () => {
+  await withJob({ params: { number: 2, images: true, request: { a: 1 }, secret_internal: 'x' }, message: 'Epoch 3', error: 'boom', result: { number: 2 }, download: '/api/projects/1/datasets/2/export/a' }, async (calls) => {
+    openDetails({ title: 'Export version', fields: [], jobId: 'a b' });
     await settle();
     assert.deepEqual(calls, ['/api/jobs/a%20b']);
     const more = document.querySelector('.act-more');
-    assert.deepEqual([...more.querySelectorAll('h3')].map((n) => n.textContent), ['Parameters', 'Log', 'Result']);
-    assert.match(more.querySelector('pre').textContent, /"epochs": 3/);
-    assert.equal(more.querySelectorAll('pre')[1].textContent, 'Epoch 3\nboom');
+    assert.deepEqual([...more.querySelectorAll('h3')].map((n) => n.textContent), ['Parameters', 'Log']);
+    assert.deepEqual([...more.querySelectorAll('dt')].map((n) => n.textContent), ['Version', 'With the images']);
+    assert.deepEqual([...more.querySelectorAll('dd')].map((n) => n.textContent), ['2', 'yes']);
+    assert.equal(more.querySelector('pre').textContent, 'Epoch 3\nboom');
+    const link = more.querySelector('[data-act="download"]');
+    assert.equal(link.textContent, 'Download again');
+    assert.equal(link.getAttribute('href'), '/api/projects/1/datasets/2/export/a');
+  });
+  await withJob({ params: {}, result: {}, download: '' }, async () => {
+    openDetails({ title: 'Export version', fields: [], jobId: 'b' });
+    await settle();
+    assert.equal(document.querySelector('[data-act="download"]'), null, 'no link once the zip is gone');
+  });
+});
+
+test('#1693: the drawer of a job puts it in the address and takes it out when it closes', async () => {
+  assert.equal(jobHref('/activity?status=done#x', 'j1'), '/activity?status=done&job=j1#x');
+  assert.equal(jobHref('/activity?job=j1&status=done', ''), '/activity?status=done');
+  assert.equal(jobInAddress('/activity?job=j1'), 'j1');
+  assert.equal(jobInAddress('/activity'), '');
+  await withJob({ params: {} }, async () => {
+    history.replaceState(null, '', '/activity?status=done');
+    const handle = openDetails({ title: 'Export', fields: [], jobId: 'j1' });
+    assert.equal(location.search, '?status=done&job=j1');
+    history.replaceState(null, '', '/activity?status=done&job=j1');   // as if the address was opened as it is
+    handle.close();
+    assert.equal(location.search, '?status=done');
   });
 });
 

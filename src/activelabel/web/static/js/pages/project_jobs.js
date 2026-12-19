@@ -1,7 +1,9 @@
 // @ts-check
 /* The activity strip of a project (running and finished jobs), its history, and the job helpers the steps
  * share (is it running, did it go stale, start one and wait for the strip to show it). */
-import { imagesOf, isHttp, jobMessage, statusText, toolName } from '../integrations/tools.js';
+import { isHttp, jobMessage, statusText, toolName } from '../integrations/tools.js';
+import { jobName } from '../shell/activity_format.js';
+import { jobResult } from './job_result.js';
 import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, fill, icon } from '../shell/dom.js';
@@ -88,7 +90,7 @@ function kindText(fm, kind, job) {
     const tool = job ? syncJobTool(fm, job) : '';
     return tool ? t('job.kind.sync_plan', { tool: toolName(tool) }) : t('job.kind.sync_plan_generic');
   }
-  return tr(`job.kind.${kind}`, kind);
+  return jobName(kind);
 }
 function isActive(job) {
   return job.status === 'queued' || job.status === 'running';
@@ -139,7 +141,7 @@ function jobRow(fm, job) {
     active ? el('div', { class: 'job-progress' }, progressBar(job.done, job.total, kindText(fm, job.kind, job)),
       el('span', { class: 'muted' }, job.total ? `${num(job.done)} / ${num(job.total)}` : '')) : null,
     active && job.message ? el('div', { class: 'muted job-msg' }, jobMessage(job)) : null,
-    !active && job.status === 'done' && resultText(job) ? el('div', { class: 'muted job-msg' }, resultText(job)) : null,
+    !active && job.status === 'done' && jobResult(job) ? el('div', { class: 'muted job-msg' }, jobResult(job)) : null,
     job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobError(fm, job)}`) : null);
 }
 function saveJobsPrefs(fm) {
@@ -224,41 +226,6 @@ function openHistory(fm) {
 }
 function closeHistory(fm) { if (fm.historyDlg && fm.historyDlg.open) fm.historyDlg.close(); }
 /* one line saying what a finished job changed */
-function resultText(job) {
-  const r = job.result || {};
-  if (job.kind === 'analyze' && 'measured' in r) {
-    const flagged = Object.values(r.issues || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-    return (r.measured ? tn('jobs.result_analyze', r.measured, { flagged: num(flagged) }) : t('jobs.result_analyze_none', { flagged: num(flagged) }));
-  }
-  if (job.kind === 'import_folder' && 'added' in r) return tn('images.added', r.added);
-  if (job.kind === 'annotate_send' && r.session && typeof r.session === 'object') {
-    return tn('jobs.result_annotate_send', imagesOf(r.session), { tool: toolName(r.session.tool) });
-  }
-  if (job.kind === 'sync_plan' && 'plan_id' in r) {
-    /* every change counts: images, annotations and tasks, each way */
-    const len = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
-    const incoming = len(r.pull) + len(r.remove_local) + len(r.restore_local) + len(r.tasks_new);
-    const sent = 'images_new' in r ? len(r.images_new) : len(r.add) + len(r.tasks_create);  /* images sent for the first time, in new tasks or added */
-    const outgoing = len(r.push) + sent + len(r.remove_remote) + len(r.restore_remote) + len(r.tasks_delete);
-    const conflicts = len(r.conflicts);
-    if (!incoming && !outgoing && !conflicts) return t('jobs.result_sync_plan_none');
-    return t('jobs.result_sync_plan', { pull: num(incoming), push: num(outgoing), conflicts: num(conflicts) });
-  }
-  if (job.kind === 'sync_apply') {
-    const n = (...keys) => Number(keys.map((k) => r[k]).find((v) => v != null)) || 0;
-    const incoming = n('pulled') + n('removed_local') + n('restored_local') + n('tasks_imported');
-    const outgoing = n('pushed') + n('images_new') + n('removed_remote') + n('restored_remote') + n('tasks_deleted');
-    const base = t('jobs.result_sync_apply', { pull: num(incoming), push: num(outgoing) });
-    const left = n('conflicts_left');
-    return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
-  }
-  if (job.kind === EXPORT_KIND && 'images' in r) {
-    return tn('jobs.result_dataset_export', r.images, { version: job.params.number, format: String(r.format).toUpperCase() });
-  }
-  if (job.kind === 'project_export' && 'images' in r) return tn('jobs.result_project_export', r.images, { files: num(r.files) });
-  if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
-  return '';
-}
 async function cancelJob(fm, job) {
   try {
     await api('POST', `/jobs/${job.id}/cancel`);
@@ -295,7 +262,7 @@ async function readJobs(fm) {
     if (job.status === 'done' && fm.ctx.syncNotify && fm.ctx.syncNotify.has(job.id)) {
       fm.ctx.syncNotify.delete(job.id);
       if (job.kind === 'sync_plan' && fm.ctx.tab === 'annotations') continue;  // the plan is already on screen
-      if (job.kind === 'sync_apply') toast(`${t('sync.applied')} ${resultText(job)}`, 'success', 8000);
+      if (job.kind === 'sync_apply') toast(`${t('sync.applied')} ${jobResult(job)}`, 'success', 8000);
       else if (!fm.planIsEmpty(job.result || {})) toast(t('sync.plan_ready'), 'info', 8000);
     }
   }

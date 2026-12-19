@@ -27,7 +27,9 @@ def test_the_export_is_a_job_and_its_zip_is_downloaded_when_done(tmp_path):
     zip_path = tmp_path / "got.zip"
     zip_path.write_bytes(response.content)
     assert "project/project.json" in zipfile.ZipFile(zip_path).namelist()
-    assert not (tmp_path / "ws" / "tmp" / "exports" / result["file"]).exists()  # temporary: removed once sent
+    again = client.get(f"/api/projects/1/package/{job['id']}")  # kept a few hours: it can be downloaded again
+    assert again.status_code == 200 and again.content == response.content
+    assert client.get(f"/api/jobs/{job['id']}").json()["download"] == f"/api/projects/1/package/{job['id']}"
 
 
 def test_the_download_refuses_what_is_not_this_projects_finished_export(tmp_path):

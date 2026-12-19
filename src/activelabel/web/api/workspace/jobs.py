@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from activelabel.jobs.jobs import Job
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.export_jobs import download_url
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
@@ -58,7 +59,8 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        The job.
+        The job, with ``download``: where the zip of a finished export can be downloaded again ('' for other
+        jobs and once the zip was removed).
 
     Raises:
         ApiError: 404 ``activity_not_found`` when no job has this id (it left the history).
@@ -66,7 +68,7 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
     job = state.find_job(job_id)
     if job is None:
         raise ApiError(404, "activity_not_found", JOB_GONE)
-    return job
+    return {**job, "download": download_url(state.settings.workspace, job)}
 
 
 @router.post("/jobs/{job_id}/cancel")

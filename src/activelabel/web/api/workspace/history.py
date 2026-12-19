@@ -22,11 +22,11 @@ JOB_TYPES = {
     "import_folder": "import",
     "import_project": "import",
     "video_task": "import",
-    "analyze": "map",
+    "analyze": "curation",
     "similarity": "map",
     "clustering": "map",
     "uniqueness": "map",
-    "mistakenness": "map",
+    "mistakenness": "curation",
     "evaluation": "model",
     "gradcam": "model",
     "own_check": "model",
@@ -41,7 +41,9 @@ JOB_TYPES = {
     "dataset_export": "export",
     "project_export": "export",
 }
-EventType = Literal["training", "version", "import", "map", "preannotate", "model", "sync", "export", "other"]
+EventType = Literal[
+    "training", "version", "import", "map", "curation", "preannotate", "model", "sync", "export", "other"
+]
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
 StatusFilter = Literal["all", "failed", "done", "stopped"]
@@ -96,7 +98,8 @@ def _event(
         event_type: One of ``EventType``.
         when: When it ended (ISO 8601, UTC).
         status: ``done``, ``failed`` or ``cancelled``.
-        **extra: ``result`` (a short, structured outcome), ``error``, ``id`` and ``started`` (when it began).
+        **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with), ``error``,
+            ``id`` and ``started`` (when it began).
 
     Returns:
         The event; ``project_deleted`` is true when the project no longer exists. ``started`` and
@@ -114,6 +117,7 @@ def _event(
         "project_name": project.name if project else "",
         "project_deleted": bool(project_id) and project is None,
         "result": extra.get("result", {}),
+        "params": extra.get("params", {}),
         "error": str(extra.get("error", "")).strip().splitlines()[0] if extra.get("error") else "",
         "id": extra.get("id", ""),
     }
@@ -190,6 +194,7 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
             str(job.get("finished") or job.get("created") or ""),
             str(job["status"]),
             result=job.get("result") if isinstance(job.get("result"), dict) else {},
+            params=job.get("params") if isinstance(job.get("params"), dict) else {},
             error=job.get("error", ""),
             id=job["id"],
             started=job.get("started", ""),

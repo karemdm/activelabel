@@ -13,10 +13,10 @@ setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (del
 
 test('#1624: every queued kind has a translated name and the screen of its work', () => {
   const row = { project_id: 3, project_name: 'Cats' };
-  const kinds = { similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'explore/map', evaluation: 'models', gradcam: 'models', batch_prediction: 'models', own_check: 'models', dataset_export: 'datasets', project_export: 'datasets', box_masks: 'annotations' };
+  const kinds = { similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation', analyze: 'curation', evaluation: 'models', gradcam: 'models', batch_prediction: 'models', own_check: 'models', dataset_export: 'datasets', project_export: 'settings/package', rebuild_thumbnails: 'settings/integrity', box_masks: 'annotations' };
   for (const [kind, tab] of Object.entries(kinds)) {
     assert.equal(format.kindHref(kind, row), `/projects/3#${tab}`, kind);
-    assert.notEqual(format.jobName(kind, 'other'), 'Other', kind);
+    if (kind !== 'analyze' && kind !== 'rebuild_thumbnails') assert.notEqual(format.jobName(kind, 'other'), 'Other', kind);
   }
 });
 
@@ -31,7 +31,8 @@ test('the result is the error of a failure, the number of a run or version, or t
   assert.equal(format.resultText({ type: 'map', status: 'failed', error: 'Out of memory', result: {} }), 'Out of memory');
   assert.equal(format.resultText({ type: 'training', status: 'done', result: { number: 3 } }), '#3');
   assert.equal(format.resultText({ type: 'version', status: 'done', result: { version: 2 } }), 'v2');
-  assert.equal(format.resultText({ type: 'import', status: 'done', result: { added: 120, note: 'x' } }), 'added 120');
+  assert.equal(format.resultText({ type: 'import', status: 'done', result: { added: 120, note: 'x' } }), '120 added');
+  assert.equal(format.resultText({ type: 'other', status: 'done', result: { files: 83 } }), '', '#1693: a number without a translated name is left out');
   assert.equal(format.resultText({ type: 'map', status: 'done', result: {} }), '');
 });
 
@@ -44,6 +45,8 @@ test('a deleted project has no link and says so', () => {
   assert.equal(gone.textContent, '#4 (deleted)');
   assert.equal(format.projectCell({ project_id: 0 }), '—');
   assert.equal(format.eventName({ type: 'map' }), 'Map');
+  setMessages({ 'job.kind.similarity': 'Compute map', 'activity.type_map': 'Map' }, 'en');
+  assert.equal(format.eventName({ type: 'map', kind: 'similarity' }), 'Compute map', '#1693: the job\'s own name, as the button says');
 });
 
 test('the status is a dot and a word', () => {
@@ -62,7 +65,7 @@ test('a job is named in the language of the interface, never by its internal kin
 
 test('a job leads to the tab of its project that shows its work, unless it has none or the project is gone', () => {
   assert.equal(format.kindHref('training', { project_id: 3, project_name: 'Cats' }), '/projects/3#training');
-  assert.equal(format.kindHref('analyze', { project_id: 3, project_name: 'Cats' }), '/projects/3#explore/map');
+  assert.equal(format.kindHref('analyze', { project_id: 3, project_name: 'Cats' }), '/projects/3#curation');
   assert.equal(format.kindHref('fiftyone', { project_id: 3, project_name: 'Cats' }), '');
   assert.equal(format.kindHref('training', { project_id: 3, project_deleted: true }), '');
   assert.equal(format.kindHref('import_project', { project_id: 0 }), '');

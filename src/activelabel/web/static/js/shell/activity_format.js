@@ -22,15 +22,15 @@ export function relativeTime(iso, now = Date.now()) {
 }
 
 /**
- * The name of what happened.
- * @param {{type: string}} event An event of GET /api/activity/history.
- * @returns {string} The name of its type.
+ * The name of what happened: the name of its job (the verb of the button that started it), else of its type.
+ * @param {{type: string, kind?: string}} event An event of GET /api/activity/history.
+ * @returns {string} The name.
  */
-export const eventName = (event) => t(`activity.type_${event.type}`);
+export const eventName = (event) => jobName(event.kind || '', event.type);
 
 /**
  * The outcome of an event in one line: the first line of the error of a failure, the number of a training or
- * version, otherwise up to two numbers of the job's result.
+ * version, otherwise up to two numbers of the job's result that the interface has a name for ("40 images").
  * @param {{type: string, status: string, error?: string, result?: Record<string, *>}} event The event.
  * @returns {string} The text ('' when there is nothing to say).
  */
@@ -40,9 +40,9 @@ export function resultText(event) {
   if (event.type === 'training' && result.number != null) return `#${result.number}`;
   if (event.type === 'version' && result.version != null) return `v${result.version}`;
   return Object.entries(result)
-    .filter(([, value]) => typeof value === 'number')
+    .filter(([key, value]) => typeof value === 'number' && tr(`activity.result_${key}`, ''))
     .slice(0, 2)
-    .map(([key, value]) => `${tr(`activity.result_${key}`, key.replace(/_/g, ' '))} ${num(value)}`)
+    .map(([key, value]) => `${num(value)} ${t(`activity.result_${key}`)}`)
     .join(' · ');
 }
 
@@ -70,10 +70,11 @@ export const statusWord = (status) => t(`activity.status_${status}`);
 
 /** The tab of the project page where the work of each kind of job shows (the address after `#`). */
 const KIND_TABS = {
-  training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'explore/map',
+  training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'curation',
   import_folder: 'images', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
-  similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'explore/map',
-  evaluation: 'models', gradcam: 'models', own_check: 'models', batch_prediction: 'models', project_export: 'datasets',
+  similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation',
+  evaluation: 'models', gradcam: 'models', own_check: 'models', batch_prediction: 'models', project_export: 'settings/package',
+  rebuild_thumbnails: 'settings/integrity', text_search: 'explore', zero_shot: 'explore',
   sync_plan: 'annotations', sync_apply: 'annotations', annotate_send: 'annotations', annotate_pull: 'annotations',
 };
 
