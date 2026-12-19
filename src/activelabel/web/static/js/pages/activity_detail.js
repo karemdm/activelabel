@@ -46,7 +46,13 @@ export function openDetails({ title, fields, jobId = '' }) {
       more)));
   const onBack = () => { if (jobInAddress(location.href) !== jobId && dlg.open) dlg.close(); };
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener('close', () => { dlg.remove(); returnFocus(opener); window.removeEventListener('popstate', onBack); leaveAddress(jobId); });
+  const ended = () => {
+    if (!dlg.isConnected) return;
+    dlg.remove(); returnFocus(opener); window.removeEventListener('popstate', onBack); leaveAddress(jobId);
+  };
+  dlg.addEventListener('close', ended);
+  /* Esc: Chrome may close the dialog without a `close` event; the end is then seen right after the `cancel` */
+  dlg.addEventListener('cancel', () => setTimeout(() => { if (!dlg.open) ended(); }, 0));
   document.body.appendChild(dlg);
   openModal(dlg);
   if (jobId && jobInAddress(location.href) !== jobId) history.pushState({ actJob: jobId }, '', jobHref(location.href, jobId));
@@ -69,7 +75,7 @@ async function readJob(jobId, box) {
   if (!box.isConnected) return;
   box.classList.remove('muted');
   if (!job) { box.classList.add('muted'); fill(box, t('activity.job_gone')); return; }
-  const params = paramFields(job.params);
+  const params = paramFields(job.params, job.kind);
   const log = [job.message, job.error].filter(Boolean).join('\n');
   fill(box,
     job.download ? el('p', null, el('a', { class: 'btn', href: job.download, download: '', 'data-act': 'download' }, t('activity.download_again'))) : null,

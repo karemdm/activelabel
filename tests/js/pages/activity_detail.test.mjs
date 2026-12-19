@@ -13,7 +13,7 @@ proto.close = function close() { if (!this.hasAttribute('open')) return; this.re
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { jobHref, jobInAddress, openDetails } = await import('../../../src/activelabel/web/static/js/pages/activity_detail.js');
 
-setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.download_again': 'Download again', 'activity.param_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
+setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.download_again': 'Download again', 'activity.param_dataset_export_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 async function withJob(answer, body) {
@@ -56,6 +56,21 @@ test('the drawer is a modal dialog that lists the fields and closes with the X, 
   assert.equal(document.activeElement, row);
 });
 
+test('Esc ends the drawer also when the browser closes it without a close event', async () => {
+  history.replaceState(null, '', '/activity');
+  await withJob({ params: {} }, async () => {
+    openDetails({ title: 'Training', fields: [], jobId: 'j9' });
+    const dlg = document.querySelector('dialog.act-drawer');
+    assert.equal(location.search, '?job=j9');
+    dlg.removeAttribute('open');  // what Chrome did: closed on Esc, `cancel` but no `close`
+    dlg.dispatchEvent(new window.Event('cancel'));
+    await settle();
+    assert.equal(document.querySelector('dialog.act-drawer'), null);
+    await settle();
+    assert.equal(location.search, '');
+  });
+});
+
 test('closeOpenDialogs (the browser Back) closes the drawer', async () => {
   const { closeOpenDialogs } = await import('../../../src/activelabel/web/static/js/shell/dialogs.js');
   openDetails({ title: 'Training', fields: [] });
@@ -65,7 +80,7 @@ test('closeOpenDialogs (the browser Back) closes the drawer', async () => {
 });
 
 test('#1693: a job shows its parameters as label/value pairs (never JSON), its log and the download of its zip', async () => {
-  await withJob({ params: { number: 2, images: true, request: { a: 1 }, secret_internal: 'x' }, message: 'Epoch 3', error: 'boom', result: { number: 2 }, download: '/api/projects/1/datasets/2/export/a' }, async (calls) => {
+  await withJob({ kind: 'dataset_export', params: { number: 2, images: true, request: { a: 1 }, secret_internal: 'x' }, message: 'Epoch 3', error: 'boom', result: { number: 2 }, download: '/api/projects/1/datasets/2/export/a' }, async (calls) => {
     openDetails({ title: 'Export version', fields: [], jobId: 'a b' });
     await settle();
     assert.deepEqual(calls, ['/api/jobs/a%20b']);

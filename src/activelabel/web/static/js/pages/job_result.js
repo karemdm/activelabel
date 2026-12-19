@@ -68,12 +68,15 @@ function paramValue(value) {
 }
 
 /**
- * What a job was started with, as label/value pairs: only the parameters the interface has a name for.
+ * What a job was started with, as label/value pairs: only the parameters the interface has a name for. A name of
+ * its kind comes first (the `number` of a training is the run, of a dataset export the version).
  * @param {Record<string, *>} [params] The parameters of the job.
+ * @param {string} [kind] The kind of the job.
  * @returns {[string, string][]} The pairs.
  */
-export function paramFields(params = {}) {
+export function paramFields(params = {}, kind = '') {
+  const label = (key) => tr(`activity.param_${kind}_${key}`, tr(`activity.param_${key}`, ''));
   return Object.entries(params || {})
-    .map(([key, value]) => /** @type {[string, string]} */ ([tr(`activity.param_${key}`, ''), paramValue(value)]))
+    .map(([key, value]) => /** @type {[string, string]} */ ([label(key), paramValue(value)]))
     .filter(([label, value]) => label && value !== '');
 }
