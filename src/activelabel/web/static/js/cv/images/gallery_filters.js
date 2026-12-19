@@ -6,6 +6,7 @@
  * the similarity map another (one at a time, #1288), when the project has a map. */
 import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from '../map/cluster_scope.js';
 import { nameSearch } from './gallery_search.js';
+import { classFacet, freshClassUi } from './class_facet.js';
 import { groupColour } from '../map/map_canvas.js';
 import { partName } from '../common/names.js';
 import { classColour } from '../common/class_colors.js';
@@ -213,6 +214,7 @@ function group(id, title, inUse, clear, options) {
  *   tools?: HTMLElement, split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o What
  *   galleryFilters was given.
  * @property {*} f The filters in use (see noFilters).
+ * @property {ReturnType<typeof freshClassUi>} classUi The search, page and folded part of the Classes list.
  * @property {*} facets How many images each option would give; null until the grid says.
  * @property {number|null} total The images the filters give; null until the grid says.
  * @property {import('../map/cluster_scope.js').ScopeInfo|null} map The sizes on the similarity map (#1288); null without one.
@@ -239,7 +241,7 @@ function group(id, title, inUse, clear, options) {
  */
 export function galleryFilters(o) {
   /** @type {GalleryFilters} */
-  const filters = /** @type {*} */ ({ o, f: noFilters(), facets: null, total: null, map: null });
+  const filters = /** @type {*} */ ({ o, f: noFilters(), facets: null, total: null, map: null, classUi: freshClassUi() });
   buildFilters(filters);
   return {
     panel: filters.panel,
@@ -248,7 +250,7 @@ export function galleryFilters(o) {
     active: () => activeChips(filters.f).length > 0,
     setFacets: (next, n) => { filters.facets = next || null; filters.total = n; draw(filters); },
     setMap: (info) => setMap(filters, info),
-    clear: () => { filters.f = noFilters(); draw(filters); },
+    clear: () => { filters.f = noFilters(); filters.classUi = freshClassUi(); draw(filters); },
     redraw: () => draw(filters),
   };
 }
@@ -313,10 +315,13 @@ function draw(filters) {
     ]),
     task !== 'regression' && classes.length
       ? group('gf-h-classes', t('gal.classes'), filters.f.classes.length > 0, () => change(filters, { ...filters.f, classes: [] }),
-        classes.map((c, i) => {
-          const { color, dashed } = classColour({ classes, class_colors: colors }, c);
-          return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: filters.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(filters, 'classes', c), onchange: (on) => change(filters, toggled(filters.f, 'classes', c, on)) });
-        }))
+        [classFacet({
+          classes, ui: filters.classUi, count: (c) => counted(filters, 'classes', c), checked: (c) => filters.f.classes.includes(c),
+          row: (c, i) => {
+            const { color, dashed } = classColour({ classes, class_colors: colors }, c);
+            return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: filters.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(filters, 'classes', c), onchange: (on) => change(filters, toggled(filters.f, 'classes', c, on)) });
+          },
+        })])
       : null,
     boxes
       ? group('gf-h-size', t('gal.size'), filters.f.size.length > 0, () => change(filters, { ...filters.f, size: [] }),

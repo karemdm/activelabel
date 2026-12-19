@@ -275,7 +275,9 @@ def apply(
     attributes = _attribute_changes(project, task, result)
     specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
     labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
-    new_classes = _with_new_classes(project.classes, labels.values(), result.classes)
+    used_names = {lb.label.lower() for items in labels.values() for lb in items}
+    declared_used = [c for c in result.classes if c.lower() in used_names]  # unused names are not created
+    new_classes = _with_new_classes(project.classes, labels.values(), declared_used)
     check_classes(new_classes)  # before anything is written: a list the project would refuse stops the import
 
     # read, merge and write under one lock: a review, sync or pre-annotation saved meanwhile is kept
