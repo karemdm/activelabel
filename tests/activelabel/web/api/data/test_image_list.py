@@ -204,7 +204,8 @@ def test_the_image_list_filters_by_annotation_class_objects_and_size(tmp_path):
     assert _ids(client, annotated="yes") == {a, b, c} and _ids(client, annotated="no") == {d}
     assert _ids(client, classes="dog") == {b, c}
     assert _ids(client, classes="cat,dog") == {a, b, c}  # OR inside a group
-    assert _ids(client, objects_min=2) == {b} and _ids(client, objects_max=0) == {d}
+    assert _ids(client, objects_min=2) == {b}
+    assert _ids(client, objects_max=0) == set()  # d is not annotated (#1680)
     assert _ids(client, objects_min=1, objects_max=1) == {a, c}
     assert _ids(client, size="tiny") == {a} and _ids(client, size="tiny,large") == {a, b, c}
     assert _ids(client, classes="cat", size="large") == {b}  # AND between groups

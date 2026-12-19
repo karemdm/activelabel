@@ -62,11 +62,13 @@ class Facts:
         objects: Number of labels.
         classes: Class names of its labels.
         sizes: Size keys of its boxes.
+        reviewed: In the annotations with no objects (confirmed empty), not just not annotated yet.
     """
 
     objects: int = 0
     classes: frozenset[str] = frozenset()
     sizes: frozenset[str] = frozenset()
+    reviewed: bool = False
 
 
 @dataclass(frozen=True)
@@ -177,7 +179,7 @@ def facts_of(labels: Sequence[Label] | None, task: Task | None) -> Facts:
     """The facts of one image.
 
     Args:
-        labels: Its labels (None or empty: not annotated).
+        labels: Its labels (None: not in the annotations; an empty list: confirmed without objects).
         task: The task of the project; classification counts the first label only, regression has no
             classes nor sizes (its labels are values).
 
@@ -185,12 +187,13 @@ def facts_of(labels: Sequence[Label] | None, task: Task | None) -> Facts:
         The facts.
     """
     found = list(labels or [])
+    reviewed = labels is not None and not found
     if task is Task.CLASSIFICATION:
         found = found[:1]
     if task is Task.REGRESSION:
-        return Facts(objects=len(found))
+        return Facts(objects=len(found), reviewed=reviewed)
     sizes = {size_of(lb) for lb in found}
-    return Facts(len(found), frozenset(lb.label for lb in found), frozenset(s for s in sizes if s))
+    return Facts(len(found), frozenset(lb.label for lb in found), frozenset(s for s in sizes if s), reviewed)
 
 
 _MEMO_SIZE = 6  # projects whose facts are kept
@@ -245,6 +248,26 @@ def facts_for(annotations: AnnotationSet | None, ids: Iterable[str]) -> dict[str
     return out
 
 
+def _objects_keep(flt: ImageFilter, facts: Facts) -> bool:
+    """Whether the number of objects of an image is in the range of the filter.
+
+    An image not annotated yet has no objects but is in no range: "no objects" is confirmed empty (#1680).
+
+    Args:
+        flt: The filter.
+        facts: The facts of the image.
+
+    Returns:
+        True when the filter has no range, or the image has a count in it.
+    """
+    low, high = flt.objects_min, flt.objects_max
+    if low is None and high is None:
+        return True
+    if not facts.objects and not facts.reviewed:
+        return False
+    return (low is None or facts.objects >= low) and (high is None or facts.objects <= high)
+
+
 def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
     """The groups of :data:`GROUPS` that leave an image out.
 
@@ -260,8 +283,7 @@ def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
         out.append("annotated")
     if flt.classes and not flt.classes & facts.classes:
         out.append("classes")
-    low, high = flt.objects_min, flt.objects_max
-    if (low is not None and facts.objects < low) or (high is not None and facts.objects > high):
+    if not _objects_keep(flt, facts):
         out.append("objects")
     if flt.size and not flt.size & facts.sizes:
         out.append("size")
@@ -283,11 +305,8 @@ def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
         return False
     if skip != "classes" and flt.classes and not flt.classes & facts.classes:
         return False
-    if skip != "objects":
-        if flt.objects_min is not None and facts.objects < flt.objects_min:
-            return False
-        if flt.objects_max is not None and facts.objects > flt.objects_max:
-            return False
+    if skip != "objects" and not _objects_keep(flt, facts):
+        return False
     return skip == "size" or not flt.size or bool(flt.size & facts.sizes)
 
 
@@ -341,7 +360,8 @@ def facets(
             for name in fact.classes:
                 by_class[name] += 1
         if skip in ("", "objects"):
-            by_count[count_bucket(fact.objects)] += 1
+            if fact.objects or fact.reviewed:  # an image not annotated yet is in no bucket (#1680)
+                by_count[count_bucket(fact.objects)] += 1
         if skip in ("", "size"):
             for key in fact.sizes:
                 by_size[key] += 1
