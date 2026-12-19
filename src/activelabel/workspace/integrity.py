@@ -6,6 +6,8 @@
 - dataset versions with images that left the project (a deleted task or image, #875) or whose file is gone;
 - annotations of image ids the project does not have;
 - poses with another number of points than the project's named points (#992);
+- files in ``images/`` that no image record points to, as a package without its image list leaves (#1683);
+- tasks that list image ids the project does not have (#1683);
 - thumbnails of image ids the project does not have (left in the thumbnail cache).
 
 The report is a plain dict (:meth:`IntegrityReport.as_dict`), so the API and a diagnostic package can carry it
@@ -32,6 +34,7 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
 
 
 @dataclass
@@ -72,6 +75,8 @@ class IntegrityReport:
         orphan_annotations: image ids that have annotations but are not in the project.
         point_count_mismatch: image ids with a pose whose number of points is not the project's (its named
             points); the dataset split leaves those poses out.
+        orphan_files: paths (inside the project folder) of files in ``images/`` no image record points to.
+        tasks_missing_images: ``{id, name, missing}`` of the tasks that list images the project does not have.
         orphan_thumbnails: how many thumbnails belong to no image of the project.
     """
 
@@ -80,12 +85,21 @@ class IntegrityReport:
     versions: list[VersionProblem] = field(default_factory=list)
     orphan_annotations: list[str] = field(default_factory=list)
     point_count_mismatch: list[str] = field(default_factory=list)
+    orphan_files: list[str] = field(default_factory=list)
+    tasks_missing_images: list[dict[str, Any]] = field(default_factory=list)
     orphan_thumbnails: int = 0
 
     @property
     def ok(self) -> bool:
         """True when nothing points to a missing image or file (stray thumbnails do not count: only cache)."""
-        found = (self.missing_files, self.versions, self.orphan_annotations, self.point_count_mismatch)
+        found = (
+            self.missing_files,
+            self.versions,
+            self.orphan_annotations,
+            self.point_count_mismatch,
+            self.orphan_files,
+            self.tasks_missing_images,
+        )
         return not any(found)
 
     def as_dict(self) -> dict[str, Any]:
@@ -93,7 +107,7 @@ class IntegrityReport:
 
         Returns:
             ``{ok, images, missing_files, versions, orphan_annotations, point_count_mismatch,
-            orphan_thumbnails}``.
+            orphan_files, tasks_missing_images, orphan_thumbnails}``.
         """
         return {
             "ok": self.ok,
@@ -102,6 +116,8 @@ class IntegrityReport:
             "versions": [v.as_dict() for v in self.versions],
             "orphan_annotations": self.orphan_annotations,
             "point_count_mismatch": self.point_count_mismatch,
+            "orphan_files": self.orphan_files,
+            "tasks_missing_images": self.tasks_missing_images,
             "orphan_thumbnails": self.orphan_thumbnails,
         }
 
@@ -148,6 +164,45 @@ def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
     if not thumbs.is_dir():
         return []
     return [p for p in thumbs.glob("*.jpg") if p.stem not in known]
+
+
+def _orphan_files(manifest: Manifest, records: dict[str, Any]) -> list[str]:
+    """The files of ``images/`` that no image record points to.
+
+    Args:
+        manifest: the images of the project.
+        records: the image records by id.
+
+    Returns:
+        Their paths relative to the project folder, sorted.
+    """
+    folder = manifest.project_dir / "images"
+    if not folder.is_dir():
+        return []
+    used = {p.resolve() for r in records.values() if (p := manifest.stored_file(r))}
+    return sorted(
+        path.relative_to(manifest.project_dir).as_posix()
+        for path in folder.rglob("*")
+        if path.is_file() and path.resolve() not in used
+    )
+
+
+def _tasks_missing_images(project_dir: Path, known: set[str]) -> list[dict[str, Any]]:
+    """The tasks that list images the project does not have.
+
+    Args:
+        project_dir: folder of the project.
+        known: ids of the images the project has.
+
+    Returns:
+        ``{id, name, missing}`` per task, ``missing`` being how many of its images are not in the project.
+    """
+    out = []
+    for task in TaskStore(project_dir).load():
+        missing = sum(1 for image_id in task.images if image_id not in known)
+        if missing:
+            out.append({"id": task.id, "name": task.name, "missing": missing})
+    return out
 
 
 def keypoint_mismatches(project_dir: Path, annotations: AnnotationSet) -> list[str]:
@@ -204,6 +259,8 @@ def check_project(project_dir: Path) -> IntegrityReport:
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
         report.point_count_mismatch = keypoint_mismatches(project_dir, annotations)
+    report.orphan_files = _orphan_files(manifest, records)
+    report.tasks_missing_images = _tasks_missing_images(project_dir, known)
     report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report
 

@@ -195,3 +195,38 @@ def test_clear_imports_removes_what_a_stopped_import_left(tmp_path):
     (left / "f").write_text("x")
     clear_imports(tmp_path)
     assert not (tmp_path / "tmp" / "imports").exists()
+
+
+def test_a_package_without_its_image_list_is_refused_and_leaves_no_files(tmp_path):
+    package = _package(tmp_path)
+    error = _refused(tmp_path, _rewrite(package, {"project/images.json": None}), "package_incomplete")
+    assert error.params["files"] == "images.json"  # #1683: the images would have no record
+
+
+def test_a_package_without_project_json_is_refused_before_unpacking(tmp_path):
+    package = _package(tmp_path)
+    _refused(tmp_path, _rewrite(package, {"project/project.json": None}), "package_incomplete")
+
+
+def test_a_package_without_images_may_lack_the_image_list(tmp_path):
+    package = _package(tmp_path)
+    with zipfile.ZipFile(package) as src, zipfile.ZipFile(tmp_path / "bare.zip", "w") as dst:
+        for info in src.infolist():
+            if not info.filename.startswith("project/images"):
+                dst.writestr(info, src.read(info))
+    store, workspace = _target(tmp_path)
+    assert import_package(workspace, store, tmp_path / "bare.zip", FREE).name == "Cats"
+
+
+def test_a_zip_cut_short_or_damaged_says_so(tmp_path):
+    package = _package(tmp_path)
+    data = package.read_bytes()
+    cut = tmp_path / "cut.zip"
+    cut.write_bytes(data[: len(data) // 2])
+    _refused(tmp_path, cut, "package_corrupt")
+    damaged = tmp_path / "damaged.zip"
+    bad = bytearray(data)
+    start = data.index(b"png")  # the stored bytes of images/a.png
+    bad[start] ^= 0xFF
+    damaged.write_bytes(bytes(bad))
+    _refused(tmp_path, damaged, "package_corrupt")

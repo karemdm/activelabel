@@ -150,8 +150,9 @@ def import_project_package(file: PACKAGE, state: AppState = STATE) -> dict[str, 
         The new project (see :func:`activelabel.web.core.project_overview.project_overview`).
 
     Raises:
-        ApiError: 400 ``package_invalid``, ``package_newer``, ``package_path_unsafe``, ``package_too_large``
-            or the refusal of a migration or of the new project.
+        ApiError: 400 ``package_invalid``, ``package_incomplete``, ``package_corrupt``, ``package_newer``,
+            ``package_path_unsafe``, ``package_too_large`` or the refusal of a migration or of the new
+            project.
     """
     workspace = state.settings.workspace
     folder = workspace / TEMP

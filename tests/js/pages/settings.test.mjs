@@ -39,6 +39,7 @@ test('an integrity row counts the problems and opens the Integrity section of th
   assert.equal(s.problemCount(BAD), 3);
   assert.equal(s.problemCount(OK), 0);
   assert.equal(s.problemCount({ ...BAD, point_count_mismatch: ['p1', 'p2'] }), 5);   // #992
+  assert.equal(s.problemCount({ ...OK, orphan_files: ['images/a.png'], tasks_missing_images: [{ id: 1 }] }), 2);   // #1683
   const bad = s.integrityRow({ id: 7, name: 'Birds' }, BAD);
   assert.equal(bad.querySelector('th a').getAttribute('href'), '/projects/7#images');
   assert.equal(bad.querySelector('.settings-num').textContent, '1,500');

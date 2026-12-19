@@ -1,7 +1,7 @@
 // @ts-check
 /* The integrity check of a project (#847), the Integrity section of its settings (#1392): images whose file is
  * gone, dataset versions with images that left the project or lost their file, and annotations of ids the project
- * does not have. The check only reads (the report is the one GET /api/projects/<id>/integrity returns, so a
+ * does not have, files of images without a record and tasks that list images the project lacks. The check only reads (the report is the one GET /api/projects/<id>/integrity returns, so a
  * diagnostic package can carry the same data); two repairs, each after a confirmation, remove the images without
  * file and rebuild the thumbnails. */
 import { api, errorParams } from '../../shell/api.js';
@@ -50,8 +50,19 @@ export function reportNodes(report) {
     (report.point_count_mismatch || []).length
       ? problemList(tn('integrity.point_count_mismatch', report.point_count_mismatch.length), report.point_count_mismatch)
       : null,
+    (report.orphan_files || []).length
+      ? problemList(tn('integrity.orphan_files', report.orphan_files.length), report.orphan_files)
+      : null,
+    (report.tasks_missing_images || []).length
+      ? problemList(tn('integrity.tasks_missing_images', report.tasks_missing_images.length), report.tasks_missing_images.map(taskRow))
+      : null,
     thumbs,
   ];
+}
+
+/** One line per task that lists images the project does not have. */
+export function taskRow(task) {
+  return `${task.name}: ${tn('integrity.task_missing', task.missing)}`;
 }
 
 /** The text of the second confirmation when dataset versions use the images without file (the 409

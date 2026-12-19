@@ -16,6 +16,7 @@ from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.workspace.projects import ProjectStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def _snapshot(folder):
@@ -49,6 +50,8 @@ def test_a_sound_project_is_ok(project):
         "versions": [],
         "orphan_annotations": [],
         "point_count_mismatch": [],
+        "orphan_files": [],
+        "tasks_missing_images": [],
         "orphan_thumbnails": 0,
     }
 
@@ -123,3 +126,14 @@ def test_poses_with_another_number_of_points_than_the_project_are_listed(tmp_pat
     save_annotations(folder, AnnotationSet(Task.KEYPOINTS, ["a"], poses, {}))
     report = check_project(folder)
     assert report.point_count_mismatch == ["x"] and report.ok is False
+
+
+def test_a_file_without_a_record_and_a_task_with_missing_images_are_found(project):
+    """#1683: what a package without its image list leaves behind is reported."""
+    folder, manifest, ids = project
+    (folder / "images" / "stray.png").write_bytes(b"x")
+    task = TaskStore(folder).create("Imported", images=[ids[0], "ghost1", "ghost2"])
+    report = check_project(folder)
+    assert not report.ok
+    assert report.orphan_files == ["images/stray.png"]
+    assert report.tasks_missing_images == [{"id": task.id, "name": "Imported", "missing": 2}]
