@@ -8,6 +8,9 @@ export const THEMES = ['light', 'dark', 'system'];
 
 const KEY = 'al-theme';
 
+/** The event the document gets when the theme changes, so a radio group of the settings page can follow the header button. */
+export const THEME_EVENT = 'al-theme';
+
 /** The theme shown now: the chosen one, or the system's. */
 function shown() {
   const root = document.documentElement;
@@ -45,6 +48,7 @@ export function setTheme(choice) {
     /* storage blocked: the choice lasts for this page only */
   }
   paint();
+  document.dispatchEvent(new window.Event(THEME_EVENT));
 }
 
 /**

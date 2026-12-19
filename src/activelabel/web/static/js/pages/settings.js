@@ -8,7 +8,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { diagnosticsCard, drawFeatures } from '../shell/features.js';
 import { fmtDate, num, t, tn } from '../shell/i18n.js';
-import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
+import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
@@ -31,7 +31,7 @@ function segmented(name, labelId, options, current, onPick) {
 function lookSection() {
   const lang = document.documentElement.lang || 'en';
   const goLanguage = (code) => { location.href = `${location.pathname}?lang=${code}${location.hash}`; };
-  return el('section', { class: 'card settings-section', id: 'general', 'aria-labelledby': 'look-title' },
+  const section = el('section', { class: 'card settings-section', id: 'general', 'aria-labelledby': 'look-title' },
     el('h2', { id: 'look-title' }, t('settings.look_title')),
     el('div', { class: 'settings-fields' },
       el('div', { class: 'field' },
@@ -41,6 +41,14 @@ function lookSection() {
         el('span', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
         segmented('set-theme', 'set-theme-label', THEMES.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), setTheme),
         el('p', { class: 'hint' }, t('settings.theme_help')))));
+  /* the header button changes the theme too: the radios follow it while the page is open */
+  const follow = () => {
+    if (!section.isConnected) { document.removeEventListener(THEME_EVENT, follow); return; }
+    const radio = /** @type {HTMLInputElement|null} */ (section.querySelector(`input[name="set-theme"][value="${themeChoice()}"]`));
+    if (radio) radio.checked = true;
+  };
+  document.addEventListener(THEME_EVENT, follow);
+  return section;
 }
 
 /** The installed parts section; its cards are read when the page opens. */
