@@ -196,6 +196,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
             finished=now(),
             phase="",
             scores=result,
+            kept=[],  # the decisions on the rows of the previous check
             unreadable=[],
             checked=len(result),
             seen_in_training=0,

@@ -67,30 +67,34 @@ def store(project_dir: Path) -> StateStore:
     return StateStore(project_dir, STATE_FILE)
 
 
-def _rows_in(path: Path) -> dict[str, Any]:
-    """The ``scores`` of a label-check file (shared by :func:`cached_read`: read-only).
+def _saved_in(path: Path) -> dict[str, Any]:
+    """The ``scores`` and ``kept`` of a label-check file (shared by :func:`cached_read`: read-only).
 
     Args:
         path: The ``mistakenness.json`` file.
 
     Returns:
-        Image id to its row (empty when the file is missing or has none).
+        ``{"scores": image id to its row, "kept": ids whose label was kept}`` (empty when missing).
     """
     data = read_json(path, {})
-    saved = data.get("scores") if isinstance(data, dict) else None
-    return dict(saved) if isinstance(saved, dict) else {}
+    data = data if isinstance(data, dict) else {}
+    scores, kept = data.get("scores"), data.get("kept")
+    return {
+        "scores": dict(scores) if isinstance(scores, dict) else {},
+        "kept": list(kept) if isinstance(kept, list) else [],
+    }
 
 
-def saved_rows(project_dir: Path) -> dict[str, Any]:
-    """The label-check row of each image (empty before the first check).
+def saved(project_dir: Path) -> dict[str, Any]:
+    """The label-check rows of the images and the ids kept as they are (empty before the first check).
 
     Args:
         project_dir: Folder of the project.
 
     Returns:
-        Image id to ``{"mistakenness", ...}`` (shared: read-only).
+        ``{"scores": image id to {"mistakenness", ...}, "kept": [...]}`` (shared: read-only).
     """
-    return cached_read(store(project_dir).path, _rows_in)
+    return cached_read(store(project_dir).path, _saved_in)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
@@ -313,6 +317,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             finished=now(),
             phase="",
             scores=result,
+            kept=[],  # the decisions on the rows of the previous check
             unreadable=events.unreadable,
             checked=len(result),
             seen_in_training=sum(part == label_check_parts.TRAIN for part in parts.values()),

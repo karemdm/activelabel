@@ -324,3 +324,14 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .sim-sel-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
 .sim-selbar .menu-wrap { flex: none; }
 .sim-selbar .menu { top: auto; bottom: calc(100% + 6px); }   /* the bar is under the map: the menu opens upwards over it */
+
+/* The suspicious labels of the label check (#1742): thumbnail and name, labels, score and the decisions. */
+.lcs { margin-top: var(--space-4); }
+.lcs[hidden] { display: none; }
+.lcs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.lcs-head h4 { margin: 0; }
+.lcs-head .ipk-pop { left: auto; right: 0; }   /* the picker ends the row: its list opens towards the page */
+.lcs-image { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.lcs-image img { width: 64px; height: 64px; object-fit: cover; flex: none; border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.lcs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24ch; }
+.lcs-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }
