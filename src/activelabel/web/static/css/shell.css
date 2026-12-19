@@ -77,9 +77,9 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 .topbar-brand { display: none; }
 .crumbs { flex: 1; min-width: 0; }
 .crumbs ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--text-secondary); }
-.crumbs li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.crumbs li:not(:last-child) { flex: none; max-width: 40%; }
-.crumbs li + li::before { content: "›"; margin-right: 6px; color: var(--text-tertiary); }
+.crumbs ol > li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs ol > li:not(:last-child) { flex: none; max-width: 40%; }
+.crumbs ol > li + li::before { content: "›"; margin-right: 6px; color: var(--text-tertiary); }
 .crumbs a { color: inherit; text-decoration: none; }
 .crumbs a:hover { color: var(--text-primary); text-decoration: underline; }
 .crumbs [aria-current] { color: var(--text-primary); font-weight: var(--weight-medium); }
@@ -144,8 +144,14 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 /* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
 @media (max-width: 480px) {
   .topbar .topbar-brand { display: none; }
-  .crumbs li:not(:last-child):not(.crumb-switch) { display: none; }
-  .crumbs li + li::before { content: none; }
+  .crumbs ol > li:not(:last-child):not(.crumb-switch) { display: none; }
+  .crumbs ol > li + li::before { content: none; }
+  /* inside a project the project select takes a row of its own under the buttons: they stay whole (#1688); the bar is taller, so is what hangs under it */
+  body:has(.crumb-switch) { --topbar-h: 94px; }
+  .topbar-inner:has(.crumb-switch) { flex-wrap: wrap; align-content: center; row-gap: var(--space-1); }
+  .topbar-inner:has(.crumb-switch) .crumbs { order: 3; flex: 1 0 100%; }
+  .topbar-inner:has(.crumb-switch) .topbar-tools { margin-left: auto; }
+  .topbar-inner:has(.crumb-switch) .crumbs ol > li.crumb-switch { max-width: 68%; }   /* the step crumb after it keeps its room */
 }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */

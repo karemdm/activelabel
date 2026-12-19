@@ -10,10 +10,11 @@
 .step-primary:empty { display: none; }
 .side-project .step-settings { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
 /* the project switcher of the breadcrumb (#1381) */
-.crumbs li.crumb-switch { overflow: visible; max-width: none; }
-.proj-switch { position: relative; display: inline-flex; }
-.crumb-switch-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 280px; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
+.crumbs ol > li.crumb-switch { overflow: visible; max-width: none; flex: 0 1 auto; min-width: 0; }   /* it shrinks with the bar: the buttons at its right stay whole (#1688) */
+.proj-switch { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
+.crumb-switch-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: min(280px, 100%); min-width: 0; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .crumb-switch-btn:hover { background: var(--bg-hover); }
+.crumb-switch-btn .icon { flex: none; }
 .crumb-switch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-skeleton { display: block; width: 120px; height: 12px; border-radius: var(--radius-xs); background: var(--bg-surface-2); }
 .switch-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: var(--z-dialog); width: min(320px, calc(100vw - 2rem)); padding: var(--space-2); box-shadow: var(--shadow-lg); }
@@ -26,6 +27,7 @@
 .switch-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switch-opt-count { color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .switch-empty { padding: var(--space-2); margin: 0; }
+@media (max-width: 767px) { .proj-switch { position: static; } .switch-panel { position: fixed; top: var(--topbar-h); left: var(--space-2); right: var(--space-2); width: auto; } }   /* a sheet under the bar, not 320 px from the button */
 .switch-all { display: block; margin-top: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); }
 
 /* project: the steps live in the sidebar (#860), in two groups (data | model). Markers keep the state in the
