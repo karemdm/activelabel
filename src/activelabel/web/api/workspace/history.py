@@ -170,7 +170,7 @@ def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
 
 
 def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str, Any]]:
-    """Finished jobs still in memory, including those of projects that were deleted.
+    """Finished jobs of every kind (in memory or in the history on disk), including those of deleted projects.
 
     Trainings are left out: their runs are in the project and outlive the job.
 
@@ -183,19 +183,19 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
     """
     return [
         _event(
-            projects.get(job.project_id),
-            job.project_id,
-            job.kind,
-            JOB_TYPES.get(job.kind, "other"),
-            job.finished or job.created,
-            job.status,
-            result=job.result,
-            error=job.error,
-            id=job.id,
-            started=job.started,
+            projects.get(int(job.get("project_id") or 0)),
+            int(job.get("project_id") or 0),
+            str(job.get("kind", "")),
+            JOB_TYPES.get(str(job.get("kind", "")), "other"),
+            str(job.get("finished") or job.get("created") or ""),
+            str(job["status"]),
+            result=job.get("result") if isinstance(job.get("result"), dict) else {},
+            error=job.get("error", ""),
+            id=job["id"],
+            started=job.get("started", ""),
         )
-        for job in state.jobs.list()
-        if job.status in FINISHED and job.kind != "training"
+        for job in state.job_records()
+        if job.get("status") in FINISHED and job.get("kind") != "training"
     ]
 
 

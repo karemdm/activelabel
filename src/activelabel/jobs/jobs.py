@@ -25,6 +25,7 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED
 from activelabel.core.locks import KeyLockRegistry
 from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
+from activelabel.jobs.history import JobHistory
 from activelabel.jobs.scheduler import LIGHT, Limits, Scheduler
 from activelabel.jobs.tool_job import JobRunning
 
@@ -237,14 +238,22 @@ class JobManager:
     Several managers may share one scheduler: their jobs then wait in the same lanes.
     """
 
-    def __init__(self, workers: int = 1, keep: int = 50, scheduler: Scheduler | None = None) -> None:
+    def __init__(
+        self,
+        workers: int = 1,
+        keep: int = 50,
+        scheduler: Scheduler | None = None,
+        history: JobHistory | None = None,
+    ) -> None:
         """Create the manager.
 
         Args:
             workers: how many light jobs may run at the same time when the manager has its own scheduler.
             keep: finished jobs kept in the list; the oldest finished ones are dropped past it.
             scheduler: the queue shared with other managers; by default one of its own, in memory.
+            history: where every job that ends is recorded (it outlives a restart); None keeps nothing.
         """
+        self.history = history
         self.scheduler = scheduler or Scheduler(limits=Limits(light=workers))
         self._jobs: dict[str, Job] = {}
         self._cancel: dict[str, threading.Event] = {}
@@ -335,7 +344,17 @@ class JobManager:
         try:
             self._execute(job, cancel, function)
         finally:
+            self._record(job)
             self.scheduler.finished(job)
+
+    def _record(self, job: Job) -> None:
+        """Keep a job that ended in the history (when the manager has one).
+
+        Args:
+            job: the finished job.
+        """
+        if self.history is not None:
+            self.history.record(job)
 
     @staticmethod
     def _execute(job: Job, cancel: threading.Event, function: JobFunction) -> None:
@@ -393,6 +412,7 @@ class JobManager:
             if job.status == QUEUED and self.scheduler.discard(job):
                 job.finished, job.message = now(), ""
                 job.status = CANCELLED
+                self._record(job)
             elif job.status == QUEUED:
                 job.message = "Cancelling…"  # it is starting: it stops at its first check
         return job

@@ -15,6 +15,7 @@ from typing import Any
 from activelabel import __version__
 from activelabel.core.storage import now
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progress
 from activelabel.jobs.scheduler import Scheduler, device_lane
 from activelabel.training.environment.processes import (
@@ -63,6 +64,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         poll: float = 0.2,
         scheduler: Scheduler | None = None,
         lane: Callable[[str], str] | None = None,
+        history: JobHistory | None = None,
     ) -> None:
         """Create the runner; nothing runs until a run is queued.
 
@@ -77,6 +79,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             scheduler: the app's global queue (shared with the other activities); by default one of its own.
             lane: function that gives the queue lane of a device choice; by default ``auto`` is the first
                 NVIDIA GPU, else the Apple GPU, else the CPU (looked up once, when first needed).
+            history: where every job of the runner that ends is recorded (the Activity reads it).
         """
         self.workspace = Path(workspace)
         self._project_dir = project_dir
@@ -86,7 +89,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         self._scripts = scripts
         self._poll = poll
         self.tmp_root = self.workspace / "training" / "tmp"
-        self._jobs = JobManager(scheduler=scheduler)
+        self._jobs = JobManager(scheduler=scheduler, history=history)
         self._lane = lane or self._auto_lane
         self._gpus: tuple[int, bool] | None = None
         self._closing = False
@@ -251,6 +254,14 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             return self._jobs.get(job_id)
         except KeyError:
             return None
+
+    def jobs(self) -> list[Job]:
+        """Every job of the runner still in memory (runs, pre-annotations, exports and tools), newest first.
+
+        Returns:
+            The jobs.
+        """
+        return self._jobs.list()
 
     def cancel_tool(self, project_id: int, job_id: str, name: str) -> None:
         """Cancel a job queued with :meth:`enqueue_tool` and stop its worker process.

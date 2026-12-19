@@ -7,9 +7,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { menuItems, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
+const { menuItems, progressText, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
 
-setMessages({ 'activity.details': 'See details', 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel' }, 'en');
+setMessages({ 'activity.details': 'See details', 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running' }, 'en');
 
 const rows = [
   { id: 'a', status: 'running', position: null, device: 'cpu' },
@@ -42,4 +42,9 @@ test('the menu of a finished row only has the details; a waiting one can move an
   const items = menuItems(rows[1], act, rows);
   assert.deepEqual(items.filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Move up', true], ['Move down', false], ['See details', false], ['Cancel', false]]);
   assert.deepEqual(menuItems(rows[0], act, rows).map((i) => i.label), ['See details', 'Cancel']);
+});
+
+test('progressText gives the steps and the percentage of a running job', () => {
+  assert.equal(progressText({ done: 12, total: 40 }), '12 / 40 (30%)');
+  assert.equal(progressText({ done: 0, total: 0 }), 'Running');
 });
