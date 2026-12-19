@@ -6,6 +6,7 @@
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
 import { isAbove } from './review_queue.js';
 
@@ -21,7 +22,7 @@ function choice(label, allText, names, onchange) {
 
 /**
  * The review bar.
- * @param {{models: string[], classes: string[], threshold: number, onModel: (model: string) => void,
+ * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, onModel: (model: string) => void,
  *   onClass: (name: string) => void, onThreshold: (value: number) => void, onAcceptAll: () => void, modeHref: string}} o
  *   The models and classes to choose from, the threshold now, what each control does, and where "Label" goes.
  * @returns {{element: HTMLElement, setCounts: (above: number) => void, setThreshold: (value: number) => void}} The bar
@@ -37,7 +38,7 @@ export function reviewBar(o) {
   let now = o.threshold;
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     choice(t('review.model'), t('review.model_all'), o.models, o.onModel),
-    choice(t('review.class'), t('review.class_all'), o.classes, o.onClass),
+    classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above,
     el('a', { class: 'review-mode', href: o.modeHref }, t('review.to_label')), all);
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = num(next); };

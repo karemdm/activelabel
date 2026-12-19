@@ -123,7 +123,7 @@ export function classesSection(page, id) {
       if (grip) /** @type {HTMLElement | null} */ (grip.querySelector('.ps-grip'))?.focus();   // the keyboard goes on from the moved class
     },
     merge: async (name) => {
-      const target = await mergeDialog({ source: name, classes: classes(), labels: state.counts && state.counts.labels_per_class });
+      const target = await mergeDialog({ source: name, classes: classes(), projectId: ctx.project.id, labels: state.counts && state.counts.labels_per_class });
       if (target && await send(() => api('POST', `/projects/${ctx.project.id}/classes/merge`, { json: { source: name, target } }))) toast(t('ps.merged', { source: name, target }));
     },
     remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),

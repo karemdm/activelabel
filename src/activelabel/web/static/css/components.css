@@ -138,6 +138,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .ipk-pop[hidden] { display: none; }
 .ipk-pop.ipk-up { top: auto; bottom: calc(100% + var(--space-1)); }
 .ipk-pop.ipk-up .ipk-list { max-height: min(320px, 40vh); }
+.dialog .ipk { display: block; }
+.dialog .ipk-pop { position: static; width: 100%; margin-top: var(--space-2); box-shadow: none; }   /* a dialog clips a popover: the list opens in the flow */
 .ipk-search { width: 100%; min-height: var(--control-h); }
 .ipk-list { max-height: min(320px, 50vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .ipk-group { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; }

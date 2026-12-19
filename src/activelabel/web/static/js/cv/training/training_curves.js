@@ -8,6 +8,7 @@
    A part of a detection, instance or keypoint run also has `confusion` (#324), the confusion matrix of objects at the
    suggested threshold in the format of the evaluation of a saved model in FiftyOne ({classes, other, missing,
    matrix} plus iou and threshold), so it is drawn by the same table (model_evaluation.js). */
+import { classPicker } from '../../shell/class_picker.js';
 import { el, fill } from '../../shell/dom.js';
 import { lower, nf2, nf3, num, t } from '../../shell/i18n.js';
 import { confusionTable } from '../models/model_evaluation.js';
@@ -143,6 +144,8 @@ function charts(part, name) {
   ];
 }
 
+let pickers = 0;
+
 /** The block with the curves of a part of the results (`curves`, and the suggestions of the validation) and its
  *  class picker, or null without curves. */
 export function curvesBlock(part) {
@@ -150,15 +153,18 @@ export function curvesBlock(part) {
   if (!hasCurves(curves)) return null;
   const choices = curveChoices(curves);
   const box = el('div', { class: 'tr-curve-box' }, ...charts(part, ''));
-  const picker = el('select', {
-    onchange: (e) => { fill(box, ...charts(part, e.target.value)); },
-  }, ...choices.map((c) => el('option', { value: c.value }, c.support == null ? c.label : `${c.label} (${num(c.support)})`)));
+  const supports = Object.fromEntries(choices.filter((c) => c.value).map((c) => [c.value, c.support || 0]));
+  pickers += 1;
+  const picker = classPicker({
+    id: `tr-curve-class-${pickers}`, label: t('tr.curves_class'), allText: t('tr.curves_all'), classes: () => Object.keys(supports),
+    counts: async () => supports, onPick: (name) => { fill(box, ...charts(part, name || '')); },
+  });
   const match = curves.match === 'mask' ? t('tr.curves_match_mask') : t('tr.curves_match_box');
   return el('div', { class: 'tr-block tr-curves' },
     el('h4', null, t('tr.curves_title')),
     el('p', { class: 'muted tr-note' }, t('tr.curves_help', { iou: nf2.format(curves.iou || 0.5), match })),
     suggestionOf(part, '') != null ? el('p', { class: 'tr-note' }, t('tr.suggested_note', { c: nf2.format(suggestionOf(part, '')) })) : null,
-    el('label', { class: 'tr-curve-pick' }, el('span', null, t('tr.curves_class')), picker),
+    el('div', { class: 'tr-curve-pick' }, picker.node),
     box);
 }
 

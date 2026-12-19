@@ -48,7 +48,8 @@ export async function readClassCounts(projectId, images) {
  * The class picker.
  * @param {object} o
  * @param {string} o.id Names the parts of the picker.
- * @param {number|string} o.projectId The project (the classes used last are kept for it).
+ * @param {number|string|null} [o.projectId] The project: the classes used last are kept for it, and its counts are read
+ *   (without it, no class is remembered and `counts` must say them).
  * @param {string} [o.label] What is picked (default: "Class").
  * @param {() => string[]} o.classes The classes now, in project order.
  * @param {boolean} [o.images] Count images (classification) instead of objects.
@@ -64,7 +65,7 @@ export function classPicker(o) {
   let counts = /** @type {Record<string, number>} */ ({});
   let value = /** @type {string|null} */ (null);
   let reading = /** @type {Promise<void>} */ (Promise.resolve());
-  const read = o.counts || (() => readClassCounts(o.projectId, Boolean(o.images)));
+  const read = o.counts || (() => readClassCounts(/** @type {number|string} */ (o.projectId), Boolean(o.images)));
   const asItem = (name) => ({ name, count: counts[name] ?? null });
   const picker = itemPicker({
     id: o.id, label: o.label || t('classes.picker_label'), allText: o.allText, emptyText: o.emptyText, hover: true,
@@ -78,7 +79,7 @@ export function classPicker(o) {
     text: (item) => item.name,
     key: (item) => item.name,
     meta: (item) => (item.count == null ? '' : num(item.count)),
-    recentKey: `classes.${o.projectId}`,
+    recentKey: o.projectId == null ? undefined : `classes.${o.projectId}`,
     fresh: async (names) => { await reading; const now = new Set(o.classes()); return names.filter((n) => now.has(n)).map(asItem); },
     onPick: (item) => { value = item ? item.name : null; o.onPick(value); },
   });

@@ -65,23 +65,28 @@ test('the table lists every tenth confidence and the last one', () => {
   assert.deepEqual(rows.map((r) => r.confidence), grid.map((c) => Math.round(c * 100) / 100));
 });
 
-test('the block draws both charts, the table, and redraws for the picked class', () => {
+/** Opens the class picker of a block and picks a class by its name. */
+async function pickClass(block, name) {
+  block.querySelector('.ipk-btn').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  [...block.querySelectorAll('[role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name).click();
+}
+
+test('the block draws both charts, the table, and redraws for the picked class', async () => {
   const block = curvesBlock({ curves: CURVES });
   document.body.appendChild(block);
   assert.equal(block.querySelectorAll('svg.tr-svg').length, 2);
   assert.equal(block.querySelectorAll('polyline').length, 2);   // only the mean
   assert.equal(block.querySelectorAll('details table tbody tr').length, 2);   // every tenth of an 11-point grid: 0 and 1
   assert.match(block.textContent, /Best F1 0\.4 at 0\.00/);
-  const select = block.querySelector('select');
-  select.value = 'dog';
-  select.dispatchEvent(new window.Event('change'));
+  await pickClass(block, 'dog');
   assert.equal(block.querySelectorAll('polyline').length, 4);   // the class and the mean, in both charts
   assert.match(block.textContent, /Best F1 0\.8 at 0\.30/);
   assert.match(block.querySelector('table caption').textContent, /dog/);
   block.remove();
 });
 
-test('the F1 chart marks the threshold the validation suggested, for the mean or the class', () => {
+test('the F1 chart marks the threshold the validation suggested, for the mean or the class', async () => {
   const part = { curves: CURVES, suggested_threshold: 0.35, suggested_thresholds: { dog: 0.3 } };
   assert.equal(suggestionOf(part, ''), 0.35);
   assert.equal(suggestionOf(part, 'dog'), 0.3);
@@ -89,9 +94,7 @@ test('the F1 chart marks the threshold the validation suggested, for the mean or
   const block = curvesBlock(part);
   assert.match(block.textContent, /Suggested: 0\.35\./);
   assert.match(block.textContent, /Suggested threshold 0\.35/);
-  const select = block.querySelector('select');
-  select.value = 'cat';
-  select.dispatchEvent(new window.Event('change'));
+  await pickClass(block, 'cat');
   assert.match(block.textContent, /Best F1 1 at 0\.00/);   // no suggestion for cat: its best F1
 });
 
