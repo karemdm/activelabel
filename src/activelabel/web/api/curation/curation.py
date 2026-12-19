@@ -361,6 +361,7 @@ def curation_limit_counts(
     blur_floor: float | None = None,
     blur_relative: float | None = None,
     blur_ceiling: float | None = None,
+    embedding_distance: float | None = None,
     state: AppState = STATE,
 ) -> dict[str, int]:
     """How many images each quality limit finds, trying the given values (nothing is saved or flagged).
@@ -373,6 +374,7 @@ def curation_limit_counts(
         blur_floor: Sharpness below this is blurry.
         blur_relative: Fraction of the typical sharpness below which an image can be blurry.
         blur_ceiling: Sharpness limit of the relative rule.
+        embedding_distance: Images this close on the similarity map are near duplicates.
         state: The shared state of the application.
 
     Returns:
@@ -386,6 +388,7 @@ def curation_limit_counts(
         "blur_floor": blur_floor,
         "blur_relative": blur_relative,
         "blur_ceiling": blur_ceiling,
+        "embedding_distance": embedding_distance,
     }
     current = asdict(curation_record.load_thresholds(state.store.dir(project_id)))
     try:

@@ -6,6 +6,8 @@ import { el } from '../../shell/dom.js';
 import { tn, tr } from '../../shell/i18n.js';
 import { HIST_LIMITS } from './curation_tiles.js';
 
+/** The limits counted that have no histogram: the near-duplicate distance of the similarity map (#1738). */
+export const MAP_LIMITS = ['embedding_distance'];
 /** The pause, in milliseconds, after the last change of a limit before the count is asked. */
 export const COUNT_PAUSE_MS = 500;
 
@@ -23,7 +25,7 @@ export function limitField(k, v) {
  * @returns {void}
  */
 export function mountLimitCounts(form, projectId) {
-  const names = Object.values(HIST_LIMITS).flat();
+  const names = [...Object.values(HIST_LIMITS).flat(), ...MAP_LIMITS];
   /** @type {Map<string, HTMLElement>} */
   const lines = new Map();
   for (const name of names) {

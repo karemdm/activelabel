@@ -12,6 +12,7 @@ from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -102,7 +103,15 @@ def test_limit_counts_try_a_limit_without_saving_it(tmp_path):
     job = client.post("/api/projects/1/curation/analyze", json={}).json()
     assert wait_job(client, 1, job["id"])["status"] == "done"
     base = client.get("/api/projects/1/curation/limit-counts").json()
-    assert set(base) == {"dark", "bright", "low_contrast", "blur_floor", "blur_relative", "blur_ceiling"}
+    assert set(base) == {
+        "dark",
+        "bright",
+        "low_contrast",
+        "blur_floor",
+        "blur_relative",
+        "blur_ceiling",
+        "embedding_distance",
+    }
     assert (
         client.get("/api/projects/1/curation/limit-counts", params={"dark": 255, "bright": 255}).json()[
             "dark"
