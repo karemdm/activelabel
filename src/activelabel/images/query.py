@@ -44,7 +44,8 @@ def flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> li
     Args:
         records: the images kept so far.
         status: ``active``, ``excluded`` or ``all``.
-        issue: a flag, several separated by commas (any of them), ``any`` or empty.
+        issue: a flag, several separated by commas (any of them), ``any`` (any problem, see
+            :func:`~activelabel.images.curation_record.has_problem`) or empty.
         ids: comma-separated image ids, or empty.
 
     Returns:
@@ -52,8 +53,8 @@ def flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> li
     """
     if status != "all":
         records = [r for r in records if r.status == status]
-    if issue == "any":
-        records = [r for r in records if r.issues]
+    if issue == "any":  # a problem: the informative checks alone do not count (#1735)
+        records = [r for r in records if curation_record.has_problem(r.issues)]
     elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
         wanted_issues = set(issue.split(","))
         records = [r for r in records if wanted_issues.intersection(r.issues)]

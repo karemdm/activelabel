@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from activelabel.images.curation_record import has_problem
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
@@ -35,7 +36,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     empty = empty_ids(images_map, ids)
     preannotated = {i for i in ids if image_state(images_map, i) == "pre"}
     measured = [r for r in active if r.metrics]
-    with_issues = [r for r in active if r.issues]
+    with_issues = [r for r in active if has_problem(r.issues)]  # informative checks are not problems
     if not measured:
         curation = "not_analyzed"
     elif len(measured) < len(active):

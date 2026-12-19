@@ -13,11 +13,11 @@ const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
 export const contradictoryLimits = (values) => ORDERED.find(([low, high]) => values[low] > values[high]) || null;
 
 /**
- * Whether a filter chip is off: no image has the issue (the chip "all" and the filter now chosen stay on).
+ * Whether a filter chip is left out: no image has the issue (the chip "all" and the filter now chosen stay).
  * @param {string} key The filter of the chip ('' for "all").
  * @param {number|undefined} count How many images have the issue.
  * @param {string} current The filter chosen now.
- * @returns {boolean} True when the chip cannot be chosen.
+ * @returns {boolean} True when the chip is not shown.
  */
 export const chipIsOff = (key, count, current) => key !== '' && key !== current && !(count > 0);
 
@@ -67,16 +67,16 @@ export function nextChip(keys, current, key) {
 export const LOW_UNIQUENESS = 0.3;
 
 /**
- * The problems the tiles at the top count (#865), with their icon, tone and the grid filter they turn on: `issue`
- * is the server filter (several flags separated by commas), `uniqueness` the "below" filter of the uniqueness,
- * neither for a count the grid cannot filter by (the label check).
+ * The problems the tiles at the top count (#865), with their icon, tone and what they open: `issue` is the server
+ * filter of the grid (several flags separated by commas; `exact_duplicate` is the part of the near duplicates that
+ * are exact copies), `uniqueness` the "below" filter of the uniqueness, `tab` a tab of the step (the label check).
  */
 const TILES = [
-  { key: 'exact_duplicates', icon: 'copy', tone: 'danger', issue: 'near_duplicate', unit: 'cur.tile_copies' },
+  { key: 'exact_duplicates', icon: 'copy', tone: 'danger', issue: 'exact_duplicate' },
   { key: 'near_duplicate', icon: 'images', tone: 'warning', issue: 'near_duplicate' },
   { key: 'blurry', icon: 'warning', tone: 'warning', issue: 'blurry' },
   { key: 'dark_bright', icon: 'moon', tone: 'warning', issue: 'dark,bright' },
-  { key: 'suspicious_annotations', icon: 'error', tone: 'danger' },
+  { key: 'suspicious_annotations', icon: 'error', tone: 'danger', tab: 'labelcheck' },
   { key: 'low_uniqueness', icon: 'chart', tone: 'accent', uniqueness: true },
 ];
 
@@ -85,7 +85,7 @@ const TILES = [
  * server sends as null (no label check run, no uniqueness computed) leaves its tile out.
  *
  * @param {object|null} summary The curation summary (`issues`, `counts`, `totals.active`).
- * @returns {{key: string, icon: string, tone: string, issue: string|null, uniqueness: boolean, unit: string, count: number, share: number}[]}
+ * @returns {{key: string, icon: string, tone: string, issue: string|null, uniqueness: boolean, tab: string|null, count: number, share: number}[]}
  *   One per tile shown, in order.
  */
 export function issueTiles(summary) {
@@ -101,8 +101,8 @@ export function issueTiles(summary) {
     low_uniqueness: counts.low_uniqueness,
   };
   return TILES.filter((x) => countOf[x.key] != null).map((x) => ({
-    key: x.key, icon: x.icon, tone: x.tone, issue: x.issue || null, uniqueness: !!x.uniqueness,
-    unit: x.unit || 'cur.tile_images', count: countOf[x.key], share: active ? Math.min(1, countOf[x.key] / active) : 0,
+    key: x.key, icon: x.icon, tone: x.tone, issue: x.issue || null, uniqueness: !!x.uniqueness, tab: x.tab || null,
+    count: countOf[x.key], share: active ? Math.min(1, countOf[x.key] / active) : 0,
   }));
 }
 
@@ -119,15 +119,19 @@ export function keepReason(summary, code, locale) {
   return texts[String(locale).slice(0, 2)] || texts.en || code;
 }
 
+/** The checks that describe an image rather than find a problem (#1735): filters, but not problems. */
+export const INFORMATIVE = ['small', 'odd_aspect', 'grayscale'];
+
 /**
  * The images the compact map marks (#865): those of the problem chosen in the step.
  *
  * @param {object|null} summary The curation summary (`issue_ids`: `{code: [ids]}`).
- * @param {string} issue The chosen filter: '' for none, '*' for any problem, else one code or several joined by commas.
+ * @param {string} issue The chosen filter: '' for none, '*' for any problem (not an informative check), else one code
+ *   or several joined by commas.
  * @returns {Set<string>} The ids to mark.
  */
 export function markedIds(summary, issue) {
   const lists = (summary && summary.issue_ids) || {};
-  const codes = issue === '*' ? Object.keys(lists) : issue ? issue.split(',') : [];
+  const codes = issue === '*' ? Object.keys(lists).filter((code) => !INFORMATIVE.includes(code)) : issue ? issue.split(',') : [];
   return new Set(codes.flatMap((code) => lists[code] || []));
 }

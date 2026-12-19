@@ -7,7 +7,17 @@ from typing import Any
 import numpy as np
 
 from activelabel.curation.checks.distributions import distributions
-from activelabel.images.curation_record import BLURRY, BRIGHT, DARK, ISSUES, LOW_CONTRAST, NEAR_DUPLICATE
+from activelabel.images.curation_record import (
+    BLURRY,
+    BRIGHT,
+    DARK,
+    EXACT_DUPLICATE,
+    ISSUES,
+    LOW_CONTRAST,
+    NEAR_DUPLICATE,
+    exact_copies,
+    load_duplicate_of,
+)
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet
 from activelabel.labels.tasks import Task
@@ -99,28 +109,45 @@ def project_summary(
     }
 
 
-def _worth_excluding(record: ImageRecord) -> bool:
-    """Whether an image has issues that make it a good candidate for exclusion.
+#: The kinds of suggestion, in the order an image is put in the first that fits (#1735).
+SUGGESTION_KINDS = (EXACT_DUPLICATE, NEAR_DUPLICATE, BLURRY)
+
+
+def _suggestion_kind(record: ImageRecord, exact: set[str]) -> str | None:
+    """The kind of suggestion of an image: an exact copy, a near duplicate, or blurry and badly exposed.
 
     Args:
         record: the image.
+        exact: the ids of the exact copies (:func:`~activelabel.images.curation_record.exact_copies`).
 
     Returns:
-        True for a near duplicate, or a blurry image that is also dark, bright or low contrast.
+        One of :data:`SUGGESTION_KINDS`, or None when the image is not worth excluding.
     """
     issues = set(record.issues)
-    return NEAR_DUPLICATE in issues or (BLURRY in issues and bool(issues & {DARK, BRIGHT, LOW_CONTRAST}))
+    if NEAR_DUPLICATE in issues:
+        return EXACT_DUPLICATE if record.id in exact else NEAR_DUPLICATE
+    if BLURRY in issues and issues & {DARK, BRIGHT, LOW_CONTRAST}:
+        return BLURRY
+    return None
 
 
-def suggest_exclusions(manifest: Manifest) -> list[str]:
-    """Ids of active images the user will most likely want to remove (never excludes anything).
+def suggest_exclusions(manifest: Manifest) -> dict[str, list[str]]:
+    """Ids of active images the user will most likely want to remove, by kind (never excludes anything).
 
-    Conservative: near duplicates, and blurry images that are also dark, overexposed or flat.
+    Conservative: exact copies and near duplicates of the image kept in their group, and blurry images
+    that are also dark, overexposed or flat. Each image is in one kind only.
 
     Args:
         manifest: images of the project.
 
     Returns:
-        The ids of the active images worth excluding.
+        ``{kind: [ids]}`` for every kind of :data:`SUGGESTION_KINDS` (possibly empty).
     """
-    return [r.id for r in manifest.active() if _worth_excluding(r)]
+    active = manifest.active()
+    exact = exact_copies(load_duplicate_of(manifest.project_dir), active)
+    kinds: dict[str, list[str]] = {kind: [] for kind in SUGGESTION_KINDS}
+    for record in active:
+        kind = _suggestion_kind(record, exact)
+        if kind:
+            kinds[kind].append(record.id)
+    return kinds

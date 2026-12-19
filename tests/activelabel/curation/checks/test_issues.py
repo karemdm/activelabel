@@ -11,7 +11,6 @@ from activelabel.curation.checks.issues import (
     _group_duplicates,
     choose_kept,
     duplicate_groups,
-    exact_duplicates,
     flag_files,
     flag_issues,
     keep_image,
@@ -23,6 +22,7 @@ from activelabel.curation.summary import suggest_exclusions, summary
 from activelabel.images.curation_record import (
     Thresholds,
     duplicate_group_of,
+    exact_copies,
     flagged_duplicates,
     load_duplicate_of,
     load_kept_by_hand,
@@ -80,7 +80,7 @@ def test_near_duplicates_keep_the_biggest(tmp_path):
     assert "near_duplicate" not in manifest.get("big").issues
     assert "near_duplicate" not in manifest.get("other").issues
     assert load_duplicate_of(tmp_path) == {"small": "big"}
-    assert "small" in suggest_exclusions(manifest)
+    assert "small" in suggest_exclusions(manifest)["near_duplicate"]
 
 
 def test_excluded_are_ignored(tmp_path):
@@ -229,7 +229,7 @@ def test_a_chain_is_grouped_but_only_the_close_ones_are_suggested(tmp_path):
     flag_issues(manifest, LIMITS)
     assert "near_duplicate" in manifest.get("b").issues
     assert "near_duplicate" not in manifest.get("c").issues  # too far from the kept image
-    assert "c" not in suggest_exclusions(manifest)
+    assert "c" not in suggest_exclusions(manifest)["near_duplicate"]
     assert load_duplicate_of(tmp_path) == {
         "b": "a",
         "c": "a",
@@ -276,10 +276,43 @@ def test_duplicate_groups_say_which_image_is_kept_and_why(tmp_path):
     assert duplicate_groups(manifest) == []  # a group of one is nothing to decide
 
 
-def test_exact_duplicates_count_the_extra_copies_at_distance_zero(tmp_path):
+def test_exact_copies_are_the_near_duplicates_at_distance_zero(tmp_path):
     manifest = _three_copies(tmp_path)
-    assert exact_duplicates(manifest) == 1  # "same" repeats "big"; "near" is 4 bits away
-    assert exact_duplicates(Manifest(tmp_path / "empty")) == 0
+    assert exact_copies(load_duplicate_of(tmp_path), manifest.active()) == {"same"}  # "near" is 4 bits away
+    assert exact_copies({}, manifest.active()) == set()
+
+
+def test_exact_copies_are_never_more_than_the_near_duplicates(tmp_path):
+    """Two far ends of a chain with the same hash are not flagged, so they are not exact copies (#1735)."""
+    manifest = Manifest(tmp_path)
+    manifest.add(
+        [
+            _hashed("a", "0000000000000000", 128, 96),
+            _hashed("b", "000000000000000f"),
+            _hashed("c", "00000000000000ff"),
+            _hashed("d", "00000000000000ff"),
+        ]
+    )
+    flag_issues(manifest, LIMITS)
+    near = {r.id for r in manifest.active() if "near_duplicate" in r.issues}
+    exact = exact_copies(load_duplicate_of(tmp_path), manifest.active())
+    assert near == {"b"} and exact == set()
+    manifest.set_status(sorted(near), EXCLUDED)
+    assert exact_copies(load_duplicate_of(tmp_path), manifest.active()) == set()
+
+
+def test_excluding_the_blurry_images_flags_no_new_ones(tmp_path):
+    """The median sharpness counts the excluded images too, so it does not move after an exclusion (#1735)."""
+    manifest = Manifest(tmp_path)
+    sharpness = [5.0, 20.0, 30.0, 40.0, 100.0, 100.0, 100.0, 100.0]
+    manifest.add([_hashed(f"i{n}", f"{n:016x}", sharpness=s) for n, s in enumerate(sharpness)])
+    limits = Thresholds(phash_distance=0, blur_floor=1.0, blur_relative=0.5, blur_ceiling=150.0)
+    flag_issues(manifest, limits)
+    blurry = sorted(r.id for r in manifest.active() if "blurry" in r.issues)
+    assert blurry == ["i0", "i1", "i2"]  # below half the median (70)
+    manifest.set_status(blurry, EXCLUDED)
+    counts = flag_issues(manifest, limits)
+    assert counts["blurry"] == 0
 
 
 def test_keeping_another_image_survives_a_new_analysis(tmp_path):

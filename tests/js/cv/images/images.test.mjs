@@ -507,10 +507,10 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
   } finally { done(); }
 });
 
-test('#853, #1397: Exclude on the selection posts the ids with the reason, tells the page and the open Explore and Curation steps, and reads the gallery again', async () => {
+test('#853, #1397, #1735: Exclude on the selection asks, posts the ids with the reason, tells the page and the open Explore and Curation steps, and reads the gallery again', async () => {
   setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_here_n_other': '{n} excluded', 'cur.excluded_here_n_one': '{n} excluded' }, 'en');
   let refreshed = 0;
-  const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2 } : null) });
+  const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2, ids: ['a', 'c'] } : null) });
   page.refreshCounts = async () => { refreshed += 1; };
   const steps = [];
   page.ctx.panels.explore = { mounted: true, refresh: () => steps.push('explore') };
@@ -522,6 +522,11 @@ test('#853, #1397: Exclude on the selection posts the ids with the reason, tells
     tick(boxes[2]);
     assert.equal(panel.node.querySelector('#gallery-selection .sel-menu'), null, 'one action is a button, not a menu (#1635)');
     panel.node.querySelector('#gallery-selection #gallery-exclude').click();
+    await settle();
+    const dlg = document.querySelector('dialog:has([data-act="confirm-exclude"])');
+    dlg.returnValue = 'ok';
+    dlg.close('ok');
+    dlg.dispatchEvent(new window.Event('close'));   // jsdom's dialog has no close event
     await settle();
     const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
     assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });

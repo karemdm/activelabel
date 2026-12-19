@@ -4,12 +4,12 @@ from activelabel.curation.checks.issues import flag_issues
 from activelabel.curation.checks.quality import measure_images
 from activelabel.curation.summary import (
     _histogram,
-    _worth_excluding,
+    _suggestion_kind,
     project_summary,
     suggest_exclusions,
     summary,
 )
-from activelabel.images.curation_record import BLURRY, DARK, NEAR_DUPLICATE
+from activelabel.images.curation_record import BLURRY, DARK, EXACT_DUPLICATE, NEAR_DUPLICATE
 from activelabel.images.manifest import EXCLUDED, ImageRecord
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
@@ -38,10 +38,11 @@ def test_suggest_exclusions_is_conservative():
             image_id, f"{image_id}.png", f"images/{image_id}.png", 64, 48, 1, "2026", issues=list(issues)
         )
 
-    assert _worth_excluding(record("a", NEAR_DUPLICATE))
-    assert _worth_excluding(record("b", BLURRY, DARK))
-    assert not _worth_excluding(record("c", BLURRY))  # blur alone is left to the person
-    assert not _worth_excluding(record("d", DARK))
+    assert _suggestion_kind(record("a", NEAR_DUPLICATE), set()) == NEAR_DUPLICATE
+    assert _suggestion_kind(record("a", NEAR_DUPLICATE), {"a"}) == EXACT_DUPLICATE
+    assert _suggestion_kind(record("b", BLURRY, DARK), set()) == BLURRY
+    assert _suggestion_kind(record("c", BLURRY), set()) is None  # blur alone is left to the person
+    assert _suggestion_kind(record("d", DARK), set()) is None
 
 
 def test_suggest_exclusions_skips_excluded_images(tmp_path):
@@ -49,9 +50,9 @@ def test_suggest_exclusions_skips_excluded_images(tmp_path):
     measure_images(manifest)
     flag_issues(manifest, LIMITS)
     manifest.update({"dark": {"issues": [NEAR_DUPLICATE]}})
-    assert suggest_exclusions(manifest) == ["dark"]
+    assert suggest_exclusions(manifest) == {EXACT_DUPLICATE: [], NEAR_DUPLICATE: ["dark"], BLURRY: []}
     manifest.set_status(["dark"], EXCLUDED, "x")
-    assert suggest_exclusions(manifest) == []
+    assert suggest_exclusions(manifest) == {EXACT_DUPLICATE: [], NEAR_DUPLICATE: [], BLURRY: []}
 
 
 def test_the_project_summary_has_classes_coverage_and_issues(tmp_path):

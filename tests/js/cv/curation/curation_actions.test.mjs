@@ -7,10 +7,13 @@ const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div>
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;
+proto.showModal = function showModal() { this.setAttribute('open', ''); };
+proto.close = function close(value) { this.returnValue = value ?? ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { exclude, restore } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { exclude, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -24,10 +27,16 @@ async function withFetch(answer, fn) {
   return calls;
 }
 
-test('exclude sends the selected images with the problem as the reason, then reads the step again', async () => {
+test('exclude asks first, then sends the selected images with the problem as the reason and reads the step again', async () => {
   let after = 0;
   const state = { projectId: 4, issue: 'blur', grid: { selected: new Set(['a', 'b']) }, after: async () => { after += 1; }, panel: { showExcluded() {} } };
-  const calls = await withFetch({ changed: 2 }, () => exclude(state));
+  const calls = await withFetch({ changed: 2, ids: ['a', 'b'] }, async () => {
+    const run = exclude(state);
+    const dlg = document.querySelector('dialog');
+    assert.match(dlg.textContent, /Exclude 2 images/);
+    dlg.close('ok');
+    await run;
+  });
   assert.deepEqual(calls.map((c) => c[0].split('/api')[1]), ['/projects/4/images/exclude']);
   assert.deepEqual(calls[0][1], { ids: ['a', 'b'], reason: 'blur' });
   assert.equal(after, 1);
@@ -39,4 +48,11 @@ test('restore sends the selected images of the Excluded tab', async () => {
   const calls = await withFetch({ changed: 1 }, () => restore(state));
   assert.deepEqual(calls[0][1], { ids: ['c'] });
   assert.equal(after, 1);
+});
+
+test('#1735: the suggestions come by kind, each with its name and its images', () => {
+  const kinds = suggestionKinds({ ids: ['a', 'b'], kinds: { exact_duplicate: ['a'], blurry: ['b'] } });
+  assert.deepEqual(kinds.map((k) => [k.key, k.n, k.ids]), [['exact_duplicate', 1, ['a']], ['blurry', 1, ['b']]]);
+  assert.equal(kinds[0].label, 'Exact copies');
+  assert.deepEqual(suggestionKinds(null), []);
 });

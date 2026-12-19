@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
-from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest, active_among
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS
@@ -216,7 +216,7 @@ def image_file(project_id: int, image_id: str, state: AppState = STATE) -> FileR
 
 
 @router.post("/projects/{project_id}/images/exclude")
-def exclude_images(project_id: int, body: ImageIds, state: AppState = STATE) -> dict[str, int]:
+def exclude_images(project_id: int, body: ImageIds, state: AppState = STATE) -> dict[str, Any]:
     """Leave images out of the project (reversible).
 
     Args:
@@ -225,9 +225,11 @@ def exclude_images(project_id: int, body: ImageIds, state: AppState = STATE) -> 
         state: The shared state of the application.
 
     Returns:
-        ``{changed}``: how many images changed.
+        ``{changed, ids}``: how many images changed and their ids (what an undo restores).
     """
-    return {"changed": state.manifest(project_id).set_status(body.ids, EXCLUDED, body.reason)}
+    manifest = state.manifest(project_id)
+    now = active_among(manifest, body.ids)
+    return {"changed": manifest.set_status(now, EXCLUDED, body.reason), "ids": now}
 
 
 @router.post("/projects/{project_id}/images/restore")

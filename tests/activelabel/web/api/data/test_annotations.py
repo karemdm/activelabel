@@ -335,7 +335,7 @@ def test_replace_keeps_the_labels_of_excluded_images_and_backs_up(tmp_path):
 
     import_replace()
     ids = [r["id"] for r in client.get("/api/projects/1/images").json()["items"]][:2]
-    assert client.post("/api/projects/1/images/exclude", json={"ids": ids}).json() == {"changed": 2}
+    assert client.post("/api/projects/1/images/exclude", json={"ids": ids}).json()["changed"] == 2
     report = client.post("/api/projects/1/annotations", files=files).json()
     codes = {p["code"] for p in report["problems"]}
     assert "excluded_image_entries" in codes and "unmatched_entries" not in codes

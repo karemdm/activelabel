@@ -13,7 +13,6 @@ import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
 import { clearOnEscape } from './clear_key.js';
-import { emptyHint } from './empty_hint.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
@@ -60,14 +59,12 @@ const SETTLE_MS = 600;
  * @property {Record<string, any>|null} summary The answer of the Curation endpoint.
  * @property {Record<string, any>|null} dists The distributions of the annotations.
  * @property {string} issue The problem chosen as filter (a key, ANY, or empty).
- * @property {boolean} exactOn Whether the "Exact duplicates" tile is the one pressed.
  * @property {boolean} lowOn Whether the low-uniqueness tile is pressed.
  * @property {string} view The tab of the grid: active or excluded.
  * @property {boolean} firstLoad Whether the step was not read yet.
  * @property {HTMLElement} noticeBox The line about the analysis.
  * @property {HTMLElement} chipsBox The chips of the problems.
  * @property {HTMLElement} tilesBox The tiles of the problems.
- * @property {HTMLElement} exactNote The note about where the exact copies are.
  * @property {HTMLElement} groupsBox The groups of duplicates.
  * @property {number} groupsShown How many groups are shown.
  * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
@@ -88,7 +85,6 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
- * @property {ReturnType<typeof emptyHint>} hint What to do while nothing is selected.
  * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
  * @property {boolean} analyzing Whether an analysis is running.
@@ -113,15 +109,12 @@ export function curationPanel(page) {
     summary: null,
     dists: null,
     issue: '',
-    exactOn: false, // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
     lowOn: false, // the low-uniqueness tile is pressed: the grid keeps the images below LOW_UNIQUENESS (#865)
     view: 'active',
     firstLoad: true,
     noticeBox: el('div', { class: 'cur-notice' }),
     chipsBox: el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') }),
     tilesBox: el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true }),
-    /* where the exact copies are: the grid has no filter of its own for them */
-    exactNote: el('p', { class: 'hint', role: 'status', hidden: true }, t('cur.exact_where')),
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
     groupsShown: GROUPS_PAGE,
     /* the file names of the images in the groups shown (#1165), read from the images list by id */
@@ -151,12 +144,11 @@ export function curationPanel(page) {
 }
 
 /**
- * Makes the selection line, the hint and the label check, which need the step's functions.
+ * Makes the selection line and the label check, which need the step's functions.
  * @param {CurationState} state The step.
  */
 function buildParts(state) {
   state.selLine = selectionLine({ scope: () => scopeLabel('', ALL, null) }); // above the grid (#1293)
-  state.hint = emptyHint({ onPick: (issue, exact) => choose(state, issue, exact) });   // what to do while nothing is selected (#1334)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || state.ctx.project.task === 'classification',
     mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
@@ -170,7 +162,7 @@ function buildPanel(state) {
     projectId: state.projectId,
     selectable: true,
     query: () => ({ uniqueBelow: state.lowOn && state.view === 'active' ? LOW_UNIQUENESS : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
-    onSelect: (sel) => { state.selLine.selected(sel.size); state.hint.draw(state.summary, sel.size); drawToolbar(state); },
+    onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
     onLoad: (total) => { state.filterTotal = total; drawToolbar(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
@@ -196,7 +188,7 @@ function buildPanel(state) {
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   state.sections = state.tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.hint.node, state.selLine.node, state.grid.node),
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
@@ -211,7 +203,6 @@ function buildPanel(state) {
     state.actionsBar,
     state.nextBox,
     state.tilesBox,
-    state.exactNote,
     state.sections.node);
   /** The Images step sends the person here when every image is excluded. */
   state.panel.showExcluded = () => showExcluded(state);
@@ -280,9 +271,7 @@ async function load(state) {
     if (err.status !== 404) toastError(err);
   }
   if (state.summary && state.ctx.project) {
-    const ids = new Set();
-    Object.values(state.summary.issue_ids || {}).forEach((l) => l.forEach((x) => ids.add(x)));
-              state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: ids.size };
+    state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: (flaggedIds(state) || []).length };
     state.renderStepper();
   }
   state.suggestedCount = null;
@@ -304,7 +293,6 @@ async function loadMap(state) {
 }
 /** @param {CurationState} state The step. */
 function draw(state) {
-  state.hint.draw(state.summary, state.grid.selected.size);
   drawNotice(state);
   drawActions(state);
   drawChips(state);
@@ -348,52 +336,58 @@ function drawChips(state) {
   const mk = (key, label, n, help) =>
     el('button', {
       type: 'button', role: 'radio', class: `chip-btn${state.issue === key ? ' active' : ''}`, 'aria-checked': state.issue === key ? 'true' : 'false',
-      tabindex: state.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: chipIsOff(key, n, state.issue),
+      tabindex: state.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key,
       onclick: () => choose(state, key),
     }, el('span', null, label), el('span', { class: 'count' }, num(n)));
   const flagged = flaggedIds(state);
   redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
     flagged ? mk(ANY, t('cur.only_issues'), flagged.length, t('cur.only_issues.help')) : null,
-    ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
+    /* a filter no image has is left out (#1735), unless it is the one chosen */
+    ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue))
+      .map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
 }
-/* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip, and
-   pressing the chosen one again shows every image */
+/* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip (the label
+   check opens its tab), and pressing the chosen one again shows every image */
 /** @param {CurationState} state The step. */
 function drawTiles(state) {
   state.tilesBox.hidden = !analyzed(state);
   if (state.tilesBox.hidden) return;
-  state.exactNote.hidden = !(state.exactOn && state.issue === 'near_duplicate');
-  redraw(state.tilesBox, ...issueTiles(state.summary).map((x) => {
-    const parts = [
-      el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
-      el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn(x.unit, x.count))),
-      el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })),
-    ];
-    if (!x.issue && !x.uniqueness) {  // a count without a grid filter: shown, not pressed
-      return el('div', { class: `cur-tile is-static tone-${x.tone}`, 'data-tile': x.key, title: t(`cur.tile.${x.key}.help`) }, ...parts);
-    }
-    const pressed = x.uniqueness ? state.lowOn : state.issue === x.issue && (x.key === 'exact_duplicates') === state.exactOn;
-    return el('button', {
-      type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(pressed), 'data-tile': x.key,
-      title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
-      onclick: () => {
-        if (state.view !== 'active') { state.view = 'active'; draw(state); }
-        if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
-          state.issue = ''; state.lowOn = !pressed; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
-        } else {
-          choose(state, pressed ? '' : x.issue, x.key === 'exact_duplicates' && !pressed);
-        }
-        state.sections.select('problems');
-        /** @type {HTMLElement} */ (state.tilesBox.querySelector(`[data-tile="${x.key}"]`)).focus();
-      },
-    }, ...parts);
-  }));
+  const tiles = issueTiles(state.summary);
+  state.tilesBox.style.setProperty('--cur-tiles', String(tiles.length));   // one row, never a lone tile below (#1735)
+  redraw(state.tilesBox, ...tiles.map((x) => tileButton(state, x)));
   state.sections.setCount('problems', flaggedIds(state) ? flaggedIds(state).length : null);
 }
+/**
+ * The button of one tile.
+ * @param {CurationState} state The step.
+ * @param {ReturnType<typeof issueTiles>[number]} x The tile.
+ * @returns {HTMLElement} The button.
+ */
+function tileButton(state, x) {
+  const pressed = x.uniqueness ? state.lowOn : !!x.issue && state.issue === x.issue;
+  return el('button', {
+    type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': x.tab ? null : String(pressed), 'data-tile': x.key,
+    title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
+    onclick: () => {
+      if (x.tab) { state.sections.select(x.tab); return; }
+      if (state.view !== 'active') { state.view = 'active'; draw(state); }
+      if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
+        state.issue = ''; state.lowOn = !pressed; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
+      } else {
+        choose(state, pressed ? '' : /** @type {string} */ (x.issue));
+      }
+      state.sections.select('problems');
+      /** @type {HTMLElement} */ (state.tilesBox.querySelector(`[data-tile="${x.key}"]`)).focus();
+    },
+  },
+  el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
+  el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn('cur.tile_images', x.count))),
+  el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })));
+}
 /** @param {CurationState} state The step. */
-function choose(state, key, exact = false) {
-  state.issue = key; state.exactOn = exact; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
+function choose(state, key) {
+  state.issue = key; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }

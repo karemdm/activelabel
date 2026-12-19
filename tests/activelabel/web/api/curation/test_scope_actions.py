@@ -28,10 +28,12 @@ def test_a_cluster_is_tagged_and_excluded_whole(tmp_path):
     tagged = test_client.post(f"{URL}/tag", json={"group": 1, "tag": "night"})
     assert tagged.json() == {"total": 2, "changed": 2}
     assert sorted(load_tags(state.store.dir(1))) == sorted(ids[2:])
-    assert test_client.post(f"{URL}/exclude", json={"group": 1}).json() == {"total": 2, "changed": 2}
+    done = test_client.post(f"{URL}/exclude", json={"group": 1}).json()
+    assert (done["total"], done["changed"], sorted(done["ids"])) == (2, 2, sorted(ids[2:]))
     excluded = test_client.get("/api/projects/1/images?status=excluded").json()["items"]
     assert sorted(i["id"] for i in excluded) == sorted(ids[2:])
-    assert test_client.post(f"{URL}/exclude", json={"group": 1}).json() == {"total": 2, "changed": 0}
+    again = test_client.post(f"{URL}/exclude", json={"group": 1}).json()
+    assert again == {"total": 2, "changed": 0, "ids": []}  # the undo of #1735 restores only these
 
 
 def test_a_drawn_group_is_tagged_and_the_scope_is_checked(tmp_path):
@@ -77,7 +79,11 @@ def test_a_selection_of_images_is_tagged_and_excluded(tmp_path):
         "changed": 2,
     }
     assert sorted(load_tags(state.store.dir(1))) == sorted([ids[0], ids[3]])
-    assert test_client.post(f"{URL}/exclude", json={"ids": [ids[3]]}).json() == {"total": 1, "changed": 1}
+    assert test_client.post(f"{URL}/exclude", json={"ids": [ids[3]]}).json() == {
+        "total": 1,
+        "changed": 1,
+        "ids": [ids[3]],
+    }
     empty = test_client.post(f"{URL}/exclude", json={"ids": ["nope"]})
     assert (empty.status_code, empty.json()["code"]) == (409, "scope_empty")
 
@@ -90,4 +96,4 @@ def test_the_atypical_scope_is_tagged_and_excluded_as_group_minus_one(tmp_path):
     odd = {"group": similarity.NOISE}
     assert test_client.post(f"{URL}/tag", json={**odd, "tag": "odd"}).json() == {"total": 1, "changed": 1}
     assert list(load_tags(state.store.dir(1))) == [ids[3]]
-    assert test_client.post(f"{URL}/exclude", json=odd).json() == {"total": 1, "changed": 1}
+    assert test_client.post(f"{URL}/exclude", json=odd).json() == {"total": 1, "changed": 1, "ids": [ids[3]]}

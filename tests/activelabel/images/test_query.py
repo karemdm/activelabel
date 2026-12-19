@@ -18,6 +18,13 @@ def test_flagged_keeps_a_status_a_flag_and_the_order_of_the_ids():
     assert [r.id for r in query.flagged(records, "all", "", "c,a")] == ["c", "a"]
 
 
+def test_any_skips_the_images_with_only_informative_checks():
+    """Grayscale, small and odd aspect describe an image; they are not problems (#1735)."""
+    records = [_record("gray", issues=["grayscale", "small"]), _record("dark", issues=["grayscale", "dark"])]
+    assert [r.id for r in query.flagged(records, "all", "any", "")] == ["dark"]
+    assert [r.id for r in query.flagged(records, "all", "grayscale", "")] == ["gray", "dark"]
+
+
 def test_named_ignores_case_and_keeps_all_without_a_text():
     records = [_record("Cat"), _record("dog")]
     assert [r.id for r in query.named(records, " CAT ")] == ["Cat"]

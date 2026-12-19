@@ -3,8 +3,9 @@
  * "Group actions" on the scope line of the Curation step open the same menu. Each action is one the gallery runs on
  * a selection, but on every image of the scope (the server reads their ids), not only the ones on the page. */
 import { scopeQuery } from './cluster_scope.js';
+import { PREVIEW, askExclusion, excludeIds, excludeWithUndo } from '../images/bulk_exclude.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
+import { menuButton, openModal } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -77,18 +78,32 @@ async function askTag(env, o) {
   } catch (err) { toastError(err); }
 }
 
-/** Confirms with the count of the whole scope, then excludes its images. */
+/**
+ * The active images of a scope as the confirmation shows them: how many, and the first ones.
+ * @param {ActionsEnv} env What the actions need.
+ * @param {ActionsOf} o The scope (a cluster or a drawn group).
+ * @returns {Promise<{n: number, ids: string[]}>} The count and the first `PREVIEW` ids.
+ */
+async function scopePreview(env, o) {
+  const body = scopeBody(o.scope, taskOf(env));
+  const params = new URLSearchParams({ status: 'active', limit: String(PREVIEW) });
+  for (const [k, v] of Object.entries(body)) if (v != null && v !== '') params.set(k, String(v));
+  const data = await api('GET', `/projects/${env.projectId}/images?${params}`);
+  return { n: data.total || 0, ids: (data.items || []).map((x) => x.id) };
+}
+
+/** Confirms with the count and a preview of the scope, then excludes its images, with an undo (#1735). */
 async function askExclude(env, o) {
-  const ok = await confirmDialog({
-    title: tn('scopeact.exclude_title', o.n), text: o.ids ? tn('scopeact.exclude_text_sel', o.n) : t('scopeact.exclude_text', { name: o.name }), confirmLabel: tn('scopeact.exclude_confirm', o.n),
+  const done = () => { o.after?.(); env.onDone(); };
+  if (o.ids) { await excludeIds({ projectId: env.projectId, ids: o.ids, reason: 'manual', done, text: 'cur.excluded_n' }); return; }
+  let shown;
+  try { shown = await scopePreview(env, o); } catch (err) { toastError(err); return; }
+  const kinds = [{ key: 'scope', label: o.name, ...shown }];
+  if (!(await askExclusion({ projectId: env.projectId, title: tn('scopeact.exclude_title', shown.n), kinds }))) return;
+  await excludeWithUndo({
+    projectId: env.projectId, done, text: 'cur.excluded_n',
+    send: () => api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env)) }),
   });
-  if (!ok) return;
-  try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env), o.ids) });
-    toast(tn('cur.excluded_n', r.changed), 'success', 8000);
-    o.after?.();
-    env.onDone();
-  } catch (err) { toastError(err); }
 }
 
 /**

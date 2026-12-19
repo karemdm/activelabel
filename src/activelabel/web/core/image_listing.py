@@ -17,7 +17,7 @@ from activelabel.curation.similarity import scope
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.images import filters
+from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import load_annotations_readonly
@@ -36,7 +36,8 @@ class ImageQuery:
 
     Attributes:
         status: ``active``, ``excluded`` or ``all``.
-        issue: Keep the images flagged with this issue (several separated by commas: with any of them).
+        issue: Keep the images flagged with this issue (several separated by commas: with any of them;
+            ``any`` for any problem, ``exact_duplicate`` for the near duplicates that are exact copies).
         ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
@@ -174,7 +175,14 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
         except ValueError as error:
             raise bad_request(error) from None
         records = images_query.among(records, members, reorder=query.task is None)
-    records = images_query.flagged(records, query.status, query.issue, query.ids)
+    exact = query.issue == curation_record.EXACT_DUPLICATE  # near duplicates that are exact copies (#1735)
+    issue = curation_record.NEAR_DUPLICATE if exact else query.issue
+    records = images_query.flagged(records, query.status, issue, query.ids)
+    if exact:
+        copies = curation_record.exact_copies(
+            curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active()
+        )
+        records = [r for r in records if r.id in copies]
     records = images_query.named(records, query.name)
     if query.group is not None or query.drawn:
         keep = set(scope.scope_ids(project_dir, [r.id for r in records], query.group, query.drawn))

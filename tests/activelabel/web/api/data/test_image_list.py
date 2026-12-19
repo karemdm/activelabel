@@ -9,6 +9,7 @@ from sample_images import make_image
 
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.images import similarity_index as similarity
+from activelabel.images.curation_record import save_duplicate_of
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -111,6 +112,22 @@ def test_issue_any_lists_every_flagged_image_whatever_the_count(tmp_path):
     page = client.get("/api/projects/1/images", params={"issue": "any"}).json()
     assert [item["id"] for item in page["items"]] == [first.id]
     assert page["total"] == 1
+
+
+def test_the_exact_duplicate_filter_keeps_the_copies_of_the_kept_image(tmp_path):
+    """#1735: the "Exact duplicates" tile has its own filter, a part of the near duplicates."""
+    client, state = setup_project(tmp_path)
+    first, second = (r.id for r in state.manifest(1).all())
+    state.manifest(1).update(
+        {first: {"phash": "0" * 16}, second: {"phash": "0" * 16, "issues": ["near_duplicate"]}}
+    )
+    save_duplicate_of(state.store.dir(1), {second: first})
+    page = client.get("/api/projects/1/images", params={"issue": "exact_duplicate"}).json()
+    assert [item["id"] for item in page["items"]] == [second]
+    state.manifest(1).update({second: {"phash": "f" * 16}})
+    assert client.get("/api/projects/1/images", params={"issue": "exact_duplicate"}).json()["total"] == 0
+    overview = client.get("/api/projects/1/curation").json()
+    assert overview["counts"]["exact_duplicates"] == 0 and overview["issue_ids"]["exact_duplicate"] == []
 
 
 def test_several_issues_keep_the_images_with_any_of_them(tmp_path):

@@ -18,10 +18,11 @@ test('#340: limits that contradict each other are found', () => {
 });
 
 test('#865: the compact map marks the images of the chosen problem', () => {
-  const summary = { issue_ids: { dark: ['a', 'b'], bright: ['c'], blurry: ['b', 'd'] } };
+  const summary = { issue_ids: { dark: ['a', 'b'], bright: ['c'], blurry: ['b', 'd'], grayscale: ['e'] } };
   assert.deepEqual([...markedIds(summary, 'dark')], ['a', 'b']);
   assert.deepEqual([...markedIds(summary, 'dark,bright')].sort(), ['a', 'b', 'c']);
-  assert.deepEqual([...markedIds(summary, '*')].sort(), ['a', 'b', 'c', 'd']);
+  assert.deepEqual([...markedIds(summary, '*')].sort(), ['a', 'b', 'c', 'd']);   // an informative check is not a problem (#1735)
+  assert.deepEqual([...markedIds(summary, 'grayscale')], ['e']);
   assert.equal(markedIds(summary, '').size, 0);
   assert.equal(markedIds(summary, 'near_duplicate').size, 0);
   assert.equal(markedIds(null, 'dark').size, 0);
@@ -58,8 +59,8 @@ test('#865: six tiles count the problems of the analysis and their share of the 
   const tiles = issueTiles(summary);
   assert.deepEqual(tiles.map((x) => x.key), ['exact_duplicates', 'near_duplicate', 'blurry', 'dark_bright', 'suspicious_annotations', 'low_uniqueness']);
   assert.deepEqual(tiles.map((x) => [x.count, x.share]), [[1, 0.1], [4, 0.4], [1, 0.1], [3, 0.3], [3, 0.3], [5, 0.5]]);
-  assert.deepEqual(tiles.map((x) => x.issue), ['near_duplicate', 'near_duplicate', 'blurry', 'dark,bright', null, null]);
-  assert.equal(tiles[0].unit, 'cur.tile_copies');
+  assert.deepEqual(tiles.map((x) => x.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark,bright', null, null]);
+  assert.equal(tiles[4].tab, 'labelcheck');   // the label check opens its tab (#1735)
   assert.equal(tiles[5].uniqueness, true);
   /* no label check run and no uniqueness computed: those two tiles are left out */
   const fewer = issueTiles({ ...summary, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } });

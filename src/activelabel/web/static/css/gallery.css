@@ -119,3 +119,8 @@
 .tag-near_duplicate { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .tag-excluded { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-text); }
 .grid-info { margin: var(--space-2) 0 0; }
+/* the confirmation of a bulk exclusion (#1735): a box per kind and a strip of the first images */
+.bulk-kinds { margin: 0 0 var(--space-3); padding: 0; border: 0; }
+.bulk-kinds legend { margin-bottom: var(--space-1); font-weight: var(--weight-medium); }
+.bulk-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.bulk-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-sunken); }

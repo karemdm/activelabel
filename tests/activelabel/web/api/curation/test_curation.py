@@ -91,7 +91,9 @@ def test_curation_analyze_thresholds_and_suggestions(tmp_path):
     contradiction = client.put("/api/projects/1/curation/thresholds", json=pair)
     assert contradiction.status_code == 400 and contradiction.json()["code"] == "curation_threshold_order"
     assert client.get("/api/projects/1/curation").json()["thresholds"]["blur_floor"] != 500  # nothing saved
-    assert isinstance(client.get("/api/projects/1/curation/suggested").json()["ids"], list)
+    suggested = client.get("/api/projects/1/curation/suggested").json()
+    assert set(suggested["kinds"]) == {"exact_duplicate", "near_duplicate", "blurry"}
+    assert suggested["ids"] == [i for ids in suggested["kinds"].values() for i in ids]
     small = client.get("/api/projects/1/images", params={"issue": "small"}).json()
     assert small["total"] == 2
 
@@ -169,6 +171,8 @@ def test_reset_curation(tmp_path):
     save_thresholds(folder, Thresholds(dark=50.0))
     write_json(curation_path(folder), {**read_json(curation_path(folder)), "duplicate_of": {"a": "b"}})
     assert client.get("/api/projects/1").json()["steps"]["curation"] == "analyzed"
+    manifest.update({ids[0]: {"issues": ["grayscale"]}})  # informative: not a problem (#1735)
+    assert client.get("/api/projects/1").json()["counts"]["with_issues"] == 2
     assert client.delete("/api/projects/1/curation").json() == {"reset": 3}
     overview = client.get("/api/projects/1").json()
     assert overview["steps"]["curation"] == "not_analyzed" and overview["counts"]["with_issues"] == 0

@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
 }
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
-if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
+proto.close = function close(value) { this.returnValue = value ?? ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { curationPanel } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation.js');
 
@@ -87,7 +87,7 @@ test('the Curation step shows the distribution of the annotations, also before t
   }
 });
 
-test('#340: after the analysis the chips of issues with no image are disabled, and Limits refuses a contradiction', async () => {
+test('#340, #1735: after the analysis the chips of issues with no image are left out, and Limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -104,7 +104,7 @@ test('#340: after the analysis the chips of issues with no image are disabled, a
   try {
     await panel.mount();
     await wait();
-    assert.equal(panel.node.querySelector('[data-issue="dark"]').disabled, true);
+    assert.equal(panel.node.querySelector('[data-issue="dark"]'), null);
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
     assert.equal(panel.node.querySelector('[data-issue=""]').disabled, false);
     const limits = panel.node.querySelector('details#cur-limits');
@@ -179,7 +179,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
 });
 
 
-test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" waits in the menu and the way on is outlined', async () => {
+test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and asks first, per kind; "reset" waits in the menu', async () => {
   setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
@@ -192,13 +192,14 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
     if (init && init.method === 'POST') posted.push([path, JSON.parse(init.body)]);
     const bodies = {
       '/api/projects/6/curation': { totals: { measured: 3, active: 3 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
-      '/api/projects/6/curation/suggested': { ids: ['a', 'b'] },
-      '/api/projects/6/images/exclude': { changed: 2 },
+      '/api/projects/6/curation/suggested': { ids: ['a', 'b'], kinds: { exact_duplicate: [], near_duplicate: ['a'], blurry: ['b'] } },
+      '/api/projects/6/images/exclude': { changed: 1, ids: ['a'] },
     };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
   try {
     await panel.mount();
     await wait();
@@ -214,10 +215,20 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
     assert.deepEqual(shown, ['annotations']);   // step 3 leads to step 4 (#1397)
     filled[0].click();
     await wait();
-    assert.deepEqual(posted.at(-1), ['/api/projects/6/images/exclude', { ids: ['a', 'b'], reason: 'suggested' }]);
+    assert.deepEqual(posted, [], 'nothing is excluded before the confirmation');
+    const dlg = document.querySelector('dialog:has([data-act="confirm-exclude"])');
+    assert.deepEqual([...dlg.querySelectorAll('[data-kind]')].map((x) => x.dataset.kind), ['near_duplicate', 'blurry']);
+    const blurry = dlg.querySelector('[data-kind="blurry"]');
+    blurry.checked = false;
+    blurry.dispatchEvent(new window.Event('change'));
+    dlg.close('ok');
+    await wait();
+    assert.deepEqual(posted.at(-1), ['/api/projects/6/images/exclude', { ids: ['a'], reason: 'suggested' }]);
+    assert.ok(document.querySelector('[data-act="undo-exclude"]'), 'the toast can undo it');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
+    document.getElementById('toasts')?.remove();
   }
 });
 
@@ -264,33 +275,34 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
   }
 });
 
-test('#1095: the exact-duplicates tile and the near-duplicates tile are pressed one at a time, and the note says where the copies are', async () => {
-  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'cur.tile_copies_one': 'copy', 'cur.tile_copies_other': 'copies', 'cur.exact_where': 'Exact copies are among the near duplicates' }, 'en');
+test('#1095, #1735: the exact-duplicates tile has its own filter, a part of the near duplicates, in images like the others', async () => {
+  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
+  const issues = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
-    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, issue_ids: { near_duplicate: ['a', 'b'] }, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
+    if (path.endsWith('/images')) issues.push(new URLSearchParams(url.split('?')[1]).get('issue'));
+    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, issue_ids: { near_duplicate: ['a', 'b'], exact_duplicate: ['a'] }, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   const pressed = (key) => panel.node.querySelector(`[data-tile="${key}"]`).getAttribute('aria-pressed');
-  const note = () => panel.node.querySelector('.cur-notice ~ p[role="status"], .cur-tiles ~ p[role="status"]');
   try {
     await panel.mount();
     await wait();
-    assert.equal(note().hidden, true);
+    assert.match(panel.node.querySelector('[data-tile="exact_duplicates"] .cur-tile-value').textContent, /^1image$/);
     panel.node.querySelector('[data-tile="exact_duplicates"]').click();
     await wait();
     assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['true', 'false']);
-    assert.equal(note().hidden, false);
+    assert.equal(issues.at(-1), 'exact_duplicate');
     panel.node.querySelector('[data-tile="near_duplicate"]').click();
     await wait();
     assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['false', 'true']);
-    assert.equal(note().hidden, true);
+    assert.equal(issues.at(-1), 'near_duplicate');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -313,8 +325,8 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     if (path.endsWith('/images')) statuses.push(new URLSearchParams(url.split('?')[1]).get('status'));
     const bodies = {
       '/api/projects/7/curation': { totals: { measured: 2, active: 2 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
-      '/api/projects/7/curation/suggested': { ids: ['a', 'b'] },
-      '/api/projects/7/images/exclude': { changed: 2 },
+      '/api/projects/7/curation/suggested': { ids: ['a', 'b'], kinds: { blurry: ['a', 'b'] } },
+      '/api/projects/7/images/exclude': { changed: 2, ids: ['a', 'b'] },
     };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -324,6 +336,8 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     await panel.mount();
     await wait();
     panel.node.querySelector('.cur-actions .btn.primary').click();
+    await wait();
+    document.querySelector('dialog').close('ok');
     await wait();
     const action = toasts.querySelector('[data-act="view-excluded"]');
     assert.ok(action, 'the toast has the action');
@@ -371,11 +385,15 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     await wait();
     const groups = panel.node.querySelector('.cur-groups');
     assert.equal(groups.hidden, true);   // only with the near duplicates in the grid
-    assert.equal(panel.node.querySelector('[data-tile="suspicious_annotations"]').tagName, 'DIV');   // no filter for it
+    const suspicious = panel.node.querySelector('[data-tile="suspicious_annotations"]');
+    assert.equal(suspicious.getAttribute('aria-pressed'), null);   // no filter: it opens the label check (#1735)
+    SECTIONS.selected.length = 0;
+    suspicious.click();
+    assert.deepEqual(SECTIONS.selected, ['labelcheck']);
     panel.node.querySelector('[data-tile="near_duplicate"]').click();
     await wait();
     assert.equal(panel.node.querySelector('[data-tile="near_duplicate"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'false');   // same filter, not the same tile (#1095)
+    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'false');   // its own filter (#1735)
     assert.equal(groups.hidden, false);
     assert.match(groups.textContent, /1 group/);
     assert.match(groups.querySelector('.cur-group-reason').textContent, /Kept: larger area/);
