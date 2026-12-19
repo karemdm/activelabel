@@ -11,7 +11,7 @@ const { colourPicker, drawTool, freeColour, nameProblem, suggestedName } = await
 
 setMessages({
   'groups.suggest': 'Group {n}', 'groups.select': 'Select', 'groups.draw': 'Lasso', 'sel.box': 'Box', 'sel.box_label': 'Box', 'sel.box_hint': 'Drag', 'groups.mode': 'Map mode',
-  'groups.drawing': 'Drawing a group', 'groups.draw_keys': 'keys', 'groups.undo': 'Undo point', 'groups.finish': 'Finish outline',
+  'sel.lassoing': 'Drawing with the Lasso', 'sel.save': 'Save as group', 'groups.draw_keys': 'keys', 'groups.undo': 'Undo point', 'groups.finish': 'Finish outline',
   'groups.min_points': 'Place at least 3 points.', 'groups.points_one': '{n} point', 'groups.points_other': '{n} points',
   'groups.inside_one': '{n} image inside', 'groups.inside_other': '{n} images inside', 'groups.name': 'Name', 'groups.colour': 'Colour',
   'groups.colour_n': 'Colour {n}', 'groups.save': 'Save group', 'common.cancel': 'Cancel',
@@ -66,19 +66,22 @@ const key = (node, k, extra = {}) => node.dispatchEvent(new window.KeyboardEvent
 /** A click on the overlay at a point of the map (jsdom lays nothing out: the overlay counts as 400 px). */
 const clickAt = (dw, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent('click', { clientX: 8 + x * 384, clientY: 392 - y * 384, bubbles: true }));
 
-test('#1290: clicks mark the points, the counter says the images inside and a click on the first point closes it', async () => {
+test('#1290, #1739: clicks mark the points, the counter says the images inside, a click on the first point closes it and the selection is saved with a name', async () => {
   const { dw, calls } = tool();
-  dw.start();
+  dw.tool('lasso');
   assert.ok(dw.active());
   assert.deepEqual(calls.modes, [true]);
   assert.equal(document.activeElement, dw.overlay);
   assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Lasso');
+  assert.equal(dw.bar.querySelector('.sim-mode-status strong').textContent, 'Drawing with the Lasso');
   for (const p of SQUARE) clickAt(dw, p);
   clickAt(dw, [0.201, 0.6]);   // the second click of a double click marks nothing
   assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, '4 points · 2 images inside');
   assert.deepEqual([...dw.draft()], ['a', 'b']);
   assert.equal(dw.overlay.querySelectorAll('.sim-draft circle').length, 4);
   clickAt(dw, [0.201, 0.201]);
+  assert.deepEqual(calls.selected, [[['a', 'b'], 4]], 'the Lasso selects; it does not save');
+  dw.saveAs(SQUARE, ['a', 'b']);
   const form = dw.bar.querySelector('form');
   assert.ok(form, 'the name form is open');
   assert.equal(form.querySelector('#grp-name').value, 'Group 1');
@@ -88,13 +91,13 @@ test('#1290: clicks mark the points, the counter says the images inside and a cl
   const round = (pts) => pts.map((p) => p.map((v) => Math.round(v * 1000) / 1000));
   assert.deepEqual(calls.saved.map((b) => ({ ...b, polygon: round(b.polygon) })), [{ name: 'Night', color_index: 0, polygon: SQUARE, ids: ['a', 'b'] }]);
   assert.ok(!dw.active());
-  assert.deepEqual(calls.modes, [true, false]);
+  assert.deepEqual(calls.modes, [true, false, true, false]);
   assert.equal(dw.draft(), null);
 });
 
 test('#1290: the keyboard draws too: arrows move the aim, Space marks, Backspace undoes, Enter needs 3 points', () => {
   const { dw } = tool();
-  dw.start();
+  dw.tool('lasso');
   key(dw.overlay, ' ');
   key(dw.overlay, 'ArrowRight', { shiftKey: true });
   key(dw.overlay, ' ');
@@ -110,15 +113,12 @@ test('#1290: the keyboard draws too: arrows move the aim, Space marks, Backspace
 test('#1290: an outline without images is not closed, and a name taken shows in the field', async () => {
   const taken = Object.assign(new Error('taken'), { status: 409, code: 'group_name_taken' });
   const { dw } = tool({ save: async () => { throw taken; } });
-  dw.start();
+  dw.tool('lasso');
   for (const p of [[0.8, 0.1], [0.95, 0.1], [0.95, 0.2]]) clickAt(dw, p);
   key(dw.overlay, 'Enter');
   assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, 'No image inside the outline.');
-  key(dw.overlay, 'Backspace');
-  key(dw.overlay, 'Backspace');
-  key(dw.overlay, 'Backspace');
-  for (const p of SQUARE) clickAt(dw, p);
-  key(dw.overlay, 'Enter');
+  key(dw.overlay, 'Escape');
+  dw.saveAs(SQUARE, ['a', 'b']);
   const form = dw.bar.querySelector('form');
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
   await new Promise((r) => setTimeout(r, 0));
@@ -127,11 +127,16 @@ test('#1290: an outline without images is not closed, and a name taken shows in 
   assert.ok(dw.active());   // the outline is kept to try another name
 });
 
-test('#1290: no drawing past the limit of groups or while the map is computed', () => {
+test('#1290: no group saved past the limit of groups, and no Lasso while the map is computed', () => {
   const { dw } = tool({ groups: [{ id: 'g', name: 'G', color_index: 0 }], limit: 1 });
-  dw.start();
+  dw.saveAs(SQUARE, ['a']);
   assert.ok(!dw.active());
+  dw.tool('lasso');
+  assert.ok(dw.active(), 'selecting is not limited');
+  dw.cancel();
   dw.allow(false);
+  dw.tool('lasso');
+  assert.ok(!dw.active());
   assert.equal(dw.bar.querySelectorAll('.tab')[1].disabled, true);
 });
 
@@ -146,7 +151,7 @@ test('#1360: a drawing that cannot start names the text that says why', () => {
 
 test('#1365: the stroke of the drawing takes the colour offered, then the one picked', () => {
   const { dw } = tool({ groups: [{ id: 'g', name: 'G', color_index: 0 }] });
-  dw.start();
+  dw.tool('lasso');
   assert.match(dw.overlay.querySelector('.sim-draft').getAttribute('style'), /--group-2/);   // 0 is taken: the next is offered
 });
 

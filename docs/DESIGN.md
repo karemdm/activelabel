@@ -353,6 +353,10 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--group-6` | `#008a17` | `#0aac23` | similarity-map group 6 (= series-6) |
 | `--group-7` | `#6a4ce2` | `#9887ef` | similarity-map group 7 (= series-7) |
 | `--group-8` | `#ec4647` | `#eb6263` | similarity-map group 8 (= series-8) |
+| `--group-9` | `#0b82a0` | `#3cc4dd` | similarity-map cluster 9 (= cat-9; clusters only, drawn groups take 1-8) |
+| `--group-10` | `#8a5a2b` | `#cf9a62` | similarity-map cluster 10 (= cat-10; clusters only, drawn groups take 1-8) |
+| `--group-11` | `#a63bb8` | `#d07be0` | similarity-map cluster 11 (= cat-11; clusters only, drawn groups take 1-8) |
+| `--group-12` | `#5f6f0e` | `#b4c83a` | similarity-map cluster 12 (= cat-12; clusters only, drawn groups take 1-8) |
 | `--group-none` | `#6a7185` | `#80879a` | images the similarity map left without a group |
 
 **Classes in the viewer**

@@ -8,7 +8,7 @@ import { NAME_MAX, nameProblem } from './map_draw.js';
 import { coverageCells, mixCell, orderControl, ordersOf, rankChoices } from './map_rank.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
-import { el, icon } from '../../shell/dom.js';
+import { el } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
@@ -76,18 +76,18 @@ export async function loadDrawn(projectId) {
 }
 
 /**
- * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
- *   limit: number, blocked?: string, projectId: number, onChanged: (id: string) => void,
+ * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void,
+ *   projectId: number, onChanged: (id: string) => void,
  *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
  *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
- *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the id of the text
- *   that says why no group can be drawn now (none: it can), the most groups a project has, the project, what follows a group changed (renamed, coloured or kept by its images) or
+ *   The sizes on the map (with the groups), what a row does (as in clusterList), the project, what follows a group
+ *   changed (renamed, coloured or kept by its images) or
  *   deleted, and what "Edit outline" and "Redraw" do.
  */
 
 /**
  * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
- * them by name past FILTER_FROM groups. "New group" draws one (off at the limit); without groups, the panel says so.
+ * them by name past FILTER_FROM groups; without groups, the panel says how to make one (the Lasso, then "Save as group", #1739).
  * Each row has a menu (rename, also with F2; edit the outline, or draw it again when it is of an older map; change the
  * colour; delete, after a confirmation).
  * @param {GroupListOptions} o What the list shows and does.
@@ -95,13 +95,10 @@ export async function loadDrawn(projectId) {
  */
 export function drawnList(o) {
   const groups = o.info.drawn || [];
-  const full = groups.length >= o.limit;
-  const add = el('button', { type: 'button', class: 'btn small sim-new', disabled: full || !!o.blocked, title: full ? t('error.group_limit', { max: num(o.limit) }) : null, 'aria-describedby': o.blocked || null, onclick: o.onNew },
-    icon('plus', 14), t('groups.new'));
-  const head = el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)), add);
+  const head = el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)));
   if (!groups.length) {
     return el('section', { class: 'sim-panel sim-drawn' }, head,
-      el('div', { class: 'sim-panel-body' }, el('p', { class: 'muted sim-empty' }, t('groups.empty'))));
+      el('div', { class: 'sim-panel-body' }, el('p', { class: 'muted sim-empty' }, t('groups.empty')), el('p', { class: 'hint' }, t('groups.empty_hint'))));
   }
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('groups.title'), onkeydown: moveFocus }, ...groups.map((g) => drawnRow(o, g)));
   const filter = groups.length > FILTER_FROM

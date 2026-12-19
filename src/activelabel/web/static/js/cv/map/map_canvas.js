@@ -5,14 +5,15 @@
 import { el } from '../../shell/dom.js';
 import { num, tn } from '../../shell/i18n.js';
 
-export const GROUP_COLOURS = 8;   // --group-1..8 in tokens.css; more groups reuse the colours
+export const GROUP_COLOURS = 8;   // the colours a drawn group may take (--group-1..8 in tokens.css)
+export const CLUSTER_COLOURS = 12;   // --group-1..12: the clusters of the map; more clusters reuse the colours (#1739)
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
 export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
 
 /** The colour token of a group (numbered from 0); the images without a group have a neutral one. */
 export function groupColour(group) {
   if (group === NO_GROUP) return 'var(--group-none)';
-  return `var(--group-${(group % GROUP_COLOURS) + 1})`;
+  return `var(--group-${(group % CLUSTER_COLOURS) + 1})`;
 }
 
 const MAP_SIZE = 400;   // the map is laid out on a square of this side (CSS pixels); the canvas scales it
@@ -86,6 +87,27 @@ export function markedPoints(points, marked) {
   if (!marked || !marked.size) return [];
   const xy = (points && points.xy) || [];
   return ((points && points.ids) || []).flatMap((id, i) => (marked.has(id) && xy[i] ? [xy[i]] : []));
+}
+
+/**
+ * The marked images by colour, each in the colour the map gives its dot (its cluster, or what the points carry in
+ * `colour`): a picked cluster keeps its colour instead of turning dark (#1739).
+ * @param {{ids?: string[], xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map.
+ * @param {Set<string>|null} marked The ids marked.
+ * @returns {{token: string, dots: number[][]}[]} The dots of each colour.
+ */
+export function markedByColour(points, marked) {
+  if (!marked || !marked.size || !points) return [];
+  const xy = points.xy || [];
+  const groups = points.group || [];
+  /** @type {Map<string, number[][]>} */
+  const buckets = new Map();
+  (points.ids || []).forEach((id, i) => {
+    if (!marked.has(id) || !xy[i]) return;
+    const token = (points.colour && points.colour[i]) || groupColour(groups[i] ?? 0);
+    buckets.set(token, [...(buckets.get(token) || []), xy[i]]);
+  });
+  return [...buckets].map(([token, dots]) => ({ token, dots }));
 }
 
 /** Whether two sets of marked ids hold the same ids (a missing set is an empty one). */
@@ -164,7 +186,7 @@ function drawHull(ctx, canvas, dots, group, side) {
 
 /** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
  *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
- *  scope, then the `marked` images on top, larger and dark with a light ring, and a ring in the colour of a warning
+ *  scope, then the `marked` images on top, larger, in their own colour with a dark ring, and a ring in the colour of a warning
  *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
  *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false) and the
  *  colour token of the dots that fade into the background (`quiet`, #1403). The canvas takes the size of its box, so
@@ -198,12 +220,11 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
   ctx.globalAlpha = 1;
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
-  const picked = markedPoints(points, marked);
-  if (picked.length) {
-    ctx.fillStyle = resolvedColour('var(--text-primary)', canvas);
-    ctx.strokeStyle = resolvedColour('var(--bg-surface)', canvas);
+  ctx.strokeStyle = resolvedColour('var(--text-primary)', canvas);
+  for (const { token, dots } of markedByColour(points, marked)) {
+    ctx.fillStyle = resolvedColour(token, canvas);
     ctx.beginPath();
-    for (const dot of picked) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
+    for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
     ctx.fill();
     ctx.stroke();
   }

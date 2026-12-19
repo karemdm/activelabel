@@ -15,7 +15,7 @@ const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, m
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name',
-  'groups.new': 'New group', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
+  'groups.empty_hint': 'Draw around images with the Lasso.', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
   'groups.edit_outline': 'Edit outline',
 }, 'en');
 
@@ -84,7 +84,7 @@ const GROUPS = [
 
 test('#1290: the drawn groups list their name, images and state, and a row picks the group', () => {
   const picked = [];
-  const panel = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: (s) => picked.push(s), onNew: () => {}, limit: 50 });
+  const panel = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: (s) => picked.push(s) });
   document.body.replaceChildren(panel);
   const rows = [...panel.querySelectorAll('.sim-row')];
   assert.deepEqual(rows.map((r) => r.getAttribute('data-scope')), ['group:g1', 'group:g2', 'group:g3']);
@@ -98,7 +98,7 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
 
 test('#1290: each list keeps its own Tab stop when both are marked', () => {
   const both = document.createElement('div');
-  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), stats: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 50 }));
+  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), stats: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {} }));
   markRows(both, 'group:g2', null);
   const stops = [...both.querySelectorAll('.sim-row-main[tabindex="0"]')].map((b) => b.closest('.sim-row').getAttribute('data-scope'));
   assert.deepEqual(stops, ['cluster:0', 'group:g2']);
@@ -106,7 +106,7 @@ test('#1290: each list keeps its own Tab stop when both are marked', () => {
 
 test('#1290: past FILTER_FROM groups a field filters them by name and the arrows skip the hidden rows', () => {
   const many = Array.from({ length: FILTER_FROM + 1 }, (_, k) => ({ id: `g${k}`, name: k === 3 ? 'Night rain' : `G${k}`, color_index: k, size: 1, status: 'ok' }));
-  const panel = drawnList({ info: { ...INFO, drawn: many }, onPick: () => {}, onNew: () => {}, limit: 50 });
+  const panel = drawnList({ info: { ...INFO, drawn: many }, onPick: () => {} });
   document.body.replaceChildren(panel);
   const field = panel.querySelector('.sim-filter');
   field.value = 'RAIN';
@@ -127,16 +127,12 @@ test('#1290: the groups are read from the server, and an error leaves the map wi
   } finally { globalThis.fetch = real; }
 });
 
-test('#1290: "New group" draws one, is off at the limit, and the panel without groups says so', () => {
-  let asked = 0;
-  const empty = drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => { asked += 1; }, limit: 50 });
+test('#1290, #1739: the panel without groups says how to make one; the Lasso is the one way to draw', () => {
+  const empty = drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {} });
   assert.match(empty.textContent, /No drawn groups\./);
+  assert.match(empty.textContent, /Lasso/);
   assert.equal(empty.querySelector('.sim-rows'), null);
-  empty.querySelector('.sim-new').click();
-  assert.equal(asked, 1);
-  const full = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 3 });
-  assert.equal(full.querySelector('.sim-new').disabled, true);
-  assert.equal(full.querySelector('.sim-new').title, 'Limit of 3 groups per project.');
+  assert.equal(empty.querySelector('.sim-new'), null, 'no "New group" button');
 });
 
 /** A list of the drawn groups in the page with the server answering `answer` (or `status`), and what it was asked. */
@@ -147,7 +143,7 @@ function actions({ status = 200, answer = {} } = {}) {
     return { ok: status < 300, status, text: async () => JSON.stringify(answer) };
   };
   const panel = drawnList({
-    info: { ...INFO, drawn: GROUPS }, onPick: (s) => seen.picked.push(s), onNew: () => {}, limit: 50, projectId: 3,
+    info: { ...INFO, drawn: GROUPS }, onPick: (s) => seen.picked.push(s), projectId: 3,
     onChanged: (id) => seen.changed.push(id), onDeleted: (g) => seen.deleted.push(g.id),
     onEdit: (g) => seen.edited.push(g.id),
   });
@@ -230,12 +226,4 @@ test('#1290: the menu of a group edits its outline', () => {
   menuItem(row(0), 'Edit outline').click();
   assert.deepEqual(seen.edited, ['g1']);
   assert.equal(menuItem(row(1), 'Redraw'), undefined);
-});
-
-test('#1360: "New group" is off, with its reason, while no group can be drawn', () => {
-  const blocked = drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => {}, limit: 50, blocked: 'why' });
-  const add = blocked.querySelector('.sim-new');
-  assert.equal(add.disabled, true);
-  assert.equal(add.getAttribute('aria-describedby'), 'why');
-  assert.equal(drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => {}, limit: 50 }).querySelector('.sim-new').disabled, false);
 });
