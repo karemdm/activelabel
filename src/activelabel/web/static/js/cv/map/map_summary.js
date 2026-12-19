@@ -65,7 +65,7 @@ export function wholeMap(info) {
   const clustered = info.clusters.length > 0 || info.noise > 0;
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, el('h3', { id: 'sim-sum-title' }, scopeName(ALL))),
-    stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)], [t('scope.none'), num(info.noise)]] : [])]),
+    stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)]] : []), ...(info.noise > 0 ? [[scopeName(NONE, info), num(info.noise)]] : [])]),
     el('p', { class: 'muted' }, t('sim.sum.empty')));
 }
 

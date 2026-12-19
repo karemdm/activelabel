@@ -294,6 +294,7 @@ def run(
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
             fiftyone_error=fiftyone_error,
             clustering=clustering,  # a regrouping of the previous map no longer applies
+            grouping=similarity.grouping_entry(**grouping) if grouping else similarity.grouping_entry(),
         )
         refresh_duplicates(
             manifest

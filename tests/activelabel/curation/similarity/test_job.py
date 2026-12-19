@@ -304,6 +304,7 @@ def test_a_chosen_grouping_is_applied_by_the_job_and_saved_with_the_map(setup):
     assert set(done["points"]["group"]) == {0, 1}
     assert done["clustering"]["method"] == "kmeans" and done["clustering"]["groups"] == 2
     assert done["clustering"]["status"] == "done"
+    assert done["grouping"] == {"method": "kmeans", "groups": 2}  # what the map's header shows (#1739)
 
 
 def test_the_automatic_grouping_leaves_the_map_as_it_is(setup):
@@ -311,6 +312,7 @@ def test_the_automatic_grouping_leaves_the_map_as_it_is(setup):
     similarity_job.start(runner, state.project(1), state.store.dir(1), grouping={"method": "auto"})
     done = wait_for(finished(state))
     assert len(done["groups"]) == 3 and done["clustering"] == {}
+    assert done["grouping"] == {"method": "auto"}
 
 
 def test_a_grouping_out_of_range_is_refused_before_queueing(setup):

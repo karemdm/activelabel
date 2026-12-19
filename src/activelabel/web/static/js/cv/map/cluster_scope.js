@@ -17,9 +17,16 @@ export const NONE = 'none';
  *   polygon?: number[][]}} DrawnInfo
  *   A group on the map: its id, name, colour (0 to 7), number of images, state (always `ok`) and, as the server
  *   lists it, the ids of its images and the corners of its outline on the map now.
- * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number, drawn?: DrawnInfo[]}} ScopeInfo
- *   The sizes on the map: every image, each cluster, the images without a cluster and the groups drawn on it.
+ * @typedef {{method: string, groups?: number, min_size?: number}} Grouping
+ *   How the clusters of the map were made: `auto`, `kmeans` (with `groups`) or `hdbscan` (with `min_size`).
+ * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number, drawn?: DrawnInfo[],
+ *   grouping?: Grouping}} ScopeInfo
+ *   The sizes on the map: every image, each cluster, the images without a cluster, the groups drawn on it and the
+ *   grouping that made the clusters.
  */
+
+/** The name of the images without a cluster on the map read last (see `scopeInfo`), for a caller without its sizes. */
+let noiseKey = 'scope.none';
 
 /**
  * The scope of one drawn group.
@@ -90,18 +97,43 @@ export function scopeGroup(scope) {
 }
 
 /**
+ * The grouping that made the clusters of a map: the one the server keeps with the map, else (an older map) a
+ * finished regrouping, else the automatic one (#1739).
+ * @param {{grouping?: Grouping, clustering?: {status?: string, method?: string, groups?: number, min_size?: number}}|null} state
+ *   The state of the similarity map.
+ * @returns {Grouping} The grouping.
+ */
+export function activeGrouping(state) {
+  if (state && state.grouping && state.grouping.method) return state.grouping;
+  const c = state && state.clustering;
+  return c && c.status === 'done' && c.method ? { method: c.method, groups: c.groups, min_size: c.min_size } : { method: 'auto' };
+}
+
+/**
+ * The name of the images a grouping leaves without a cluster: HDBSCAN finds images in no cluster, the others mark
+ * the least dense ones as atypical (#1739).
+ * @param {Grouping|undefined} grouping The grouping.
+ * @returns {string} The key of the name.
+ */
+function noiseKeyOf(grouping) {
+  return grouping && grouping.method === 'hdbscan' ? 'scope.no_cluster' : 'scope.none';
+}
+
+/**
  * The sizes on the map, from the state of the similarity map (each image is in one cluster or in none); a cluster
  * without images is left out.
- * @param {{points_count?: number, provisional?: boolean, groups?: {group: number, size: number}[]}|null} state The
- *   state, with or without its points (a provisional map has no clusters, so none of its images is "without one").
+ * @param {{points_count?: number, provisional?: boolean, groups?: {group: number, size: number}[], grouping?: Grouping,
+ *   clustering?: Record<string, any>}|null} state The state, with or without its points (a provisional map has no
+ *   clusters, so none of its images is "without one").
  * @returns {ScopeInfo} The sizes.
- *  @param {ScopeRowState} state
  */
 export function scopeInfo(state) {
   const clusters = ((state && state.groups) || []).filter((c) => c.size > 0).map((c) => ({ group: c.group, size: c.size }));   // an emptied cluster leaves the lists (#1737)
   const total = (state && state.points_count) || 0;
   const noise = state && state.provisional ? 0 : Math.max(0, total - clusters.reduce((sum, c) => sum + c.size, 0));
-  return { total, clusters, noise };
+  const grouping = activeGrouping(state);
+  noiseKey = noiseKeyOf(grouping);   // the name callers without the sizes use
+  return { total, clusters, noise, grouping };
 }
 
 /**
@@ -122,10 +154,10 @@ export function scopeExists(scope, info) {
  * The name of a scope as the person reads it.
  * @param {string} scope The scope.
  * @param {ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
- * @returns {string} "Cluster 3", "No group", "All" or the name of a drawn group.
+ * @returns {string} "Cluster 3", "Atypical" (or "No cluster" with HDBSCAN), "All" or the name of a drawn group.
  */
 export function scopeName(scope, info = null) {
-  if (scope === NONE) return t('scope.none');
+  if (scope === NONE) return t(info && info.grouping ? noiseKeyOf(info.grouping) : noiseKey);
   if (scopeDrawn(scope)) return drawnOf(scope, info)?.name ?? t('scope.group_unknown');
   const n = scopeCluster(scope);
   return n == null ? t('scope.all') : t('scope.cluster', { n: n + 1 });

@@ -22,15 +22,16 @@ const METHODS = ['auto', 'kmeans', 'hdbscan'];
 
 /**
  * The form that asks how to group.
- * @param {{images?: number, current?: {method?: string, groups?: number, min_size?: number}}} options `images` is how
- *   many images the map has (a number of groups never goes past it), `current` the grouping in use (shown first).
+ * @param {{images?: number, current?: {method?: string, groups?: number, min_size?: number}, clusters?: number}} options
+ *   `images` is how many images the map has (a number of clusters never goes past it), `current` the grouping in use
+ *   (shown first) and `clusters` how many clusters it made (the number k-means starts from, #1739).
  * @returns {{node: HTMLElement, read: () => ({method: string, groups: number, min_size: number}|null)}} Its `node`
  *   (the options and the line of the error) and `read()`, which gives the choice, or shows why it cannot and gives
  *   null.
  */
-export function groupingForm({ images = 0, current = {} }) {
+export function groupingForm({ images = 0, current = {}, clusters = 0 }) {
   const state = /** @type {GroupingFormState} */ ({ images, current, method: METHODS.includes(String(current.method)) ? String(current.method) : 'auto' });
-  state.groupsInput = el('input', { id: 'rg-groups', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(Number(current.groups) >= 2 ? current.groups : 4), 'aria-describedby': 'rg-error' });
+  state.groupsInput = el('input', { id: 'rg-groups', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(startGroups(current, clusters)), 'aria-describedby': 'rg-range rg-error' });
   state.sizeInput = el('input', { id: 'rg-size', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(Number(current.min_size) >= MIN_GROUP_SIZE ? current.min_size : 5), 'aria-describedby': 'rg-error' });
   state.error = el('p', { class: 'tr-form-error', id: 'rg-error', role: 'alert', hidden: true });
   state.options = el('div', { class: 'rg-options' });
@@ -38,6 +39,16 @@ export function groupingForm({ images = 0, current = {} }) {
   return { node: el('div', { class: 'rg-form' }, state.options, state.error), read: () => read(state) };
 }
 
+/**
+ * The number of clusters k-means starts from: the one asked for last, else the clusters the map has now, else 4.
+ * @param {{method?: string, groups?: number}} current The grouping in use.
+ * @param {number} clusters How many clusters the map has now.
+ * @returns {number} The number (2 to the largest allowed).
+ */
+export function startGroups(current, clusters) {
+  if (current.method === 'kmeans' && Number(current.groups) >= 2) return Number(current.groups);
+  return clusters >= 2 ? Math.min(clusters, MAX_GROUPS) : 4;
+}
 /** @param {GroupingFormState} state */
 function choice(state, value, extra) {
   return el('div', { class: 'rg-choice' },
@@ -50,8 +61,17 @@ function choice(state, value, extra) {
 function drawOptions(state) {
   fill(state.options,
     choice(state, 'auto', null),
-    choice(state, 'kmeans', el('div', { class: 'field inline rg-field' }, el('label', { for: 'rg-groups' }, t('sim.regroup.groups')), state.groupsInput)),
+    choice(state, 'kmeans', el('div', { class: 'field inline rg-field' }, el('label', { for: 'rg-groups' }, t('sim.regroup.groups')), state.groupsInput,
+      el('p', { class: 'hint', id: 'rg-range' }, t('sim.regroup.groups_range', { max: num(mostGroups(state)) })))),
     choice(state, 'hdbscan', el('div', { class: 'field inline rg-field' }, el('label', { for: 'rg-size' }, t('sim.regroup.min_size')), state.sizeInput, el('p', { class: 'hint' }, t('sim.regroup.noise_hint')))));
+}
+/**
+ * The most clusters k-means may be asked for: 50, and never more than the images.
+ * @param {GroupingFormState} state The form.
+ * @returns {number} The number.
+ */
+function mostGroups(state) {
+  return Math.min(MAX_GROUPS, state.images || MAX_GROUPS);
 }
 /** @param {GroupingFormState} state */
 function fail(state, key, vars, input) {
@@ -69,7 +89,7 @@ function read(state) {
   const body = { method: state.method, groups: 0, min_size: 5 };
   if (state.method === 'kmeans') {
     const n = parseNumber(state.groupsInput.value);
-    const most = Math.min(MAX_GROUPS, state.images || MAX_GROUPS);
+    const most = mostGroups(state);
     if (!Number.isInteger(n) || n < 2 || n > most) return fail(state, 'sim.regroup.groups_invalid', { max: num(most) }, state.groupsInput);
     body.groups = n;
   } else if (state.method === 'hdbscan') {

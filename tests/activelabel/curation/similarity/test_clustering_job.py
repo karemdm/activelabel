@@ -105,6 +105,7 @@ def test_the_groups_change_and_the_points_stay(setup):
     data = similarity.SimilarityStore(state.store.dir(1)).read()
     assert data["points"]["ids"] == before["ids"] and data["points"]["xy"] == before["xy"]
     assert sorted(set(data["points"]["group"])) == [0, 1, 2]
+    assert data["grouping"] == {"method": "kmeans", "groups": 3}  # what the map's header shows (#1739)
     sizes = [g["size"] for g in data["groups"]]
     assert sizes == sorted(sizes, reverse=True) and sum(sizes) == COUNT
     assert len(published) == 1 and published[0][3]["points"] == data["points"]
@@ -118,6 +119,7 @@ def test_hdbscan_counts_its_noise_and_leaves_it_out_of_the_groups(setup):
     assert done["status"] == "done", done.get("error")
     data = similarity.SimilarityStore(state.store.dir(1)).read()
     assert done["noise"] == 1 and data["points"]["group"][-1] == similarity.NOISE
+    assert data["grouping"] == {"method": "hdbscan", "min_size": 4}
     assert sum(g["size"] for g in data["groups"]) == COUNT - 1
 
 
