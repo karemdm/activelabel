@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import pickle
 import zipfile
 
 import pytest
@@ -119,6 +120,37 @@ def test_a_changed_or_missing_file_is_refused_by_its_hash(packed, tmp_path):
     nohash = make_zip(source, {"model.json": json.dumps({**card, "sha256": None})})
     assert upload(client, pid, nohash).json()["code"] == "package_hash_mismatch"
     assert client.get(f"/api/projects/{pid}/models").json()["models"] == []
+
+
+class RunsCode:
+    """Creates a file when unpickled: what a malicious best.pt does (#1658)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __reduce__(self):
+        return (open, (str(self.path), "w"))
+
+
+def test_weights_that_run_code_are_refused_even_with_a_matching_hash(packed, tmp_path):
+    """The hash is written by whoever made the package: it proves nothing about the weights (#1658)."""
+    client, state, data, _ = packed
+    source = tmp_path / "p.zip"
+    source.write_bytes(data)
+    evil = io.BytesIO()
+    with zipfile.ZipFile(evil, "w") as weights:
+        weights.writestr(
+            "best/data.pkl", pickle.dumps({"state_dict": {}, "x": RunsCode(tmp_path / "ran")}, 2)
+        )
+    card = json.loads(zipfile.ZipFile(source).read("model.json"))
+    card["sha256"] = hashlib.sha256(evil.getvalue()).hexdigest()
+    changed = make_zip(source, {"best.pt": evil.getvalue(), "model.json": json.dumps(card)})
+    pid = new_project(state)
+    response = upload(client, pid, changed)
+    assert response.status_code == 400 and response.json()["code"] == "model_weights_unsafe"
+    assert response.json()["params"] == {"file": "best.pt", "names": f"{open.__module__}.open"}
+    assert client.get(f"/api/projects/{pid}/models").json()["models"] == []
+    assert not (tmp_path / "ran").exists()
 
 
 def test_a_zip_that_is_not_a_package_is_refused(packed, tmp_path):

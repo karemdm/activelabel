@@ -61,9 +61,10 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers import run_failures, scheduling
+    from activelabel.training.workers import run_failures, safe_load, scheduling
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import run_failures  # type: ignore[no-redef]
+    import safe_load  # type: ignore[no-redef]
     import scheduling  # type: ignore[no-redef]
 
 try:
@@ -493,6 +494,7 @@ def resume_checkpoint(out: Path, digest: str, data: Path) -> Path:
     Raises:
         run_failures.CodedFailure: no checkpoint (``resume_no_checkpoint``), or the training changed since it
             stopped (``resume_config_changed``).
+        ValueError: the checkpoint names code that is not allowed (see :mod:`safe_load`).
     """
     last = out / "last.pt"
     state = read_state(out)
@@ -503,8 +505,8 @@ def resume_checkpoint(out: Path, digest: str, data: Path) -> Path:
             "The configuration or the data of this run changed since it stopped: start a new run.",
             "resume_config_changed",
         )
-    # weights_only=False: last.pt is written by this worker from Ultralytics' own checkpoint
-    checkpoint = torch.load(last, map_location="cpu", weights_only=False)
+    # never weights_only=False (#1658); Ultralytics reads the copy by itself, with only allowed names in it
+    checkpoint = safe_load.load_checkpoint(last)
     checkpoint["train_args"]["data"] = str(data)
     checkpoint["train_args"]["project"] = str(out)
     target = out / RUN_NAME / "weights" / "last.pt"
@@ -736,9 +738,12 @@ def export_weights(checkpoint: Path, fmt: str, size: int, opset: int, output: Pa
 
     Raises:
         SpecError: ultralytics is not installed, or an unknown format.
+        ValueError: the weights name code that is not allowed: Ultralytics would run it while reading them
+            (the model may come from an imported package, #1658).
     """
     if YOLO is None:
         raise SpecError("ultralytics is not installed in the training environment.")
+    safe_load.check_globals(checkpoint)
     args = export_args(fmt, size, opset)
     with tempfile.TemporaryDirectory() as work:
         weights = Path(work) / "model.pt"

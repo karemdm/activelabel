@@ -2,9 +2,11 @@
 
 Nothing is added until every check has passed: the zip holds only the files of a package (no folders, links
 or other names), the card names a model of the catalogue, the SHA-256 of the weights and of each export match
-their files, the kind of task fits the project and every class of the model is a class of the project. The
-model is then created with ``source: "imported"``; where it came from (run, data split version, fingerprint)
-stays on the card as ``origin``, read-only, because those numbers mean nothing in this project.
+their files, the weights ask for nothing but tensors and network layers
+(:mod:`activelabel.core.checkpoint_scan`), the kind of task fits the project and every class of the model is a
+class of the project. The model is then created with ``source: "imported"``; where it came from (run, data
+split version, fingerprint) stays on the card as ``origin``, read-only, because those numbers mean nothing
+in this project.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.checkpoint_scan import check_weights
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import file_sha256
 from activelabel.labels.tasks import Task
@@ -161,7 +164,9 @@ def _unpack(archive: zipfile.ZipFile, card: dict[str, Any], staged: Path) -> Non
 
     Raises:
         PackageImportError: ``package_hash_mismatch`` (``file``) when a weights or export file has no hash on
-            the card or does not match it, or an export of the card is missing.
+            the card or does not match it, or an export of the card is missing; ``model_weights_unsafe``
+            (``file``, ``names``) when the weights ask to run code (#1658: the hash proves nothing, the
+            person who made the package wrote it too).
     """
     for info in archive.infolist():
         if info.filename == CARD_FILE:
@@ -180,6 +185,10 @@ def _unpack(archive: zipfile.ZipFile, card: dict[str, Any], staged: Path) -> Non
                 f"{name} does not match its SHA-256: the package is damaged or was changed.",
                 file=name,
             )
+    try:
+        check_weights(staged / WEIGHTS, WEIGHTS)
+    except CodedError as error:
+        raise PackageImportError(error.code, str(error), **error.params) from None
 
 
 def _new_card(card: dict[str, Any], staged: Path, note: str) -> dict[str, Any]:
@@ -235,7 +244,8 @@ def import_package(
 
     Raises:
         PackageImportError: the zip is not a valid model package (``package_not_a_model``, ``package_newer``,
-            ``package_path_unsafe``, ``not_enough_disk``, ``package_hash_mismatch``) or the model does not fit
+            ``package_path_unsafe``, ``not_enough_disk``, ``package_hash_mismatch``, ``model_weights_unsafe``)
+            or the model does not fit
             the project (``package_model_unknown``, ``package_wrong_task``, ``package_classes_mismatch``).
     """
     store.dir.mkdir(parents=True, exist_ok=True)

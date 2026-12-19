@@ -49,10 +49,11 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import fitting, onnx_check
+    from activelabel.training.workers import fitting, onnx_check, safe_load
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
     import onnx_check  # type: ignore[no-redef]
+    import safe_load  # type: ignore[no-redef]
 
 try:
     import onnx
@@ -370,8 +371,8 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         info = worker.export_weights(Path(spec["checkpoint"]), fmt, size, OPSET, tmp)
         os.replace(tmp, out)
         return {"size": out.stat().st_size, "image_size": size, "resize": policy, **info}
-    # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
-    checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
+    # never weights_only=False: best.pt may come from an imported package (#1658)
+    checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
     model = load_network(spec, checkpoint)
     size = int(checkpoint.get("image_size") or params.get("image_size") or 224)
     policy = str(checkpoint.get("resize") or fitting.LEGACY_RESIZE)

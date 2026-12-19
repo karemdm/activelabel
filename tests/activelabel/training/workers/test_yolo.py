@@ -556,7 +556,7 @@ def test_export_weights_uses_ultralytics_on_a_copy_and_moves_the_file(w, monkeyp
     ExportYOLO.calls = []
     checkpoint = tmp_path / "m1" / "best.pt"
     checkpoint.parent.mkdir()
-    checkpoint.write_bytes(b"weights")
+    torch.save({"train_args": {"imgsz": 320}}, checkpoint)
     output = tmp_path / "m1" / "model.part"
     info = w.export_weights(checkpoint, "onnx", 320, 17, output)
     assert output.read_bytes() == b"exported"
@@ -570,6 +570,26 @@ def test_export_weights_uses_ultralytics_on_a_copy_and_moves_the_file(w, monkeyp
         "exporter": "ultralytics",
     }
     assert w.export_weights(checkpoint, "torchscript", 320, 17, output)["opset"] is None
+
+
+class RunsCode:
+    """Creates a file when unpickled: Ultralytics would run it while reading the weights (#1658)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __reduce__(self):
+        return (open, (str(self.path), "w"))
+
+
+def test_export_refuses_weights_that_run_code_before_ultralytics_reads_them(w, monkeypatch, tmp_path):
+    monkeypatch.setattr(w, "YOLO", ExportYOLO)
+    ExportYOLO.calls = []
+    checkpoint = tmp_path / "best.pt"
+    torch.save({"train_args": {}, "x": RunsCode(tmp_path / "ran.txt")}, checkpoint)
+    with pytest.raises(ValueError, match="not allowed"):
+        w.export_weights(checkpoint, "onnx", 320, 17, tmp_path / "model.part")
+    assert ExportYOLO.calls == [] and not (tmp_path / "ran.txt").exists()
 
 
 def test_export_without_ultralytics_says_so(w, monkeypatch, tmp_path):

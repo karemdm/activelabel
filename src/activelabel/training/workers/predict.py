@@ -79,12 +79,13 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import open_vocab, options, own_model, tiles, tta
+    from activelabel.training.workers import open_vocab, options, own_model, safe_load, tiles, tta
     from activelabel.training.workers.scores import DETECTION_KINDS
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
+    import safe_load  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
     from scores import DETECTION_KINDS  # type: ignore[no-redef]
@@ -561,8 +562,8 @@ def _trained_model(spec: dict[str, Any]) -> Loaded:
     task = str(spec.get("task") or "")
     # a regression network is a classification network with one output per target (#619)
     worker = importlib.import_module("classification" if task == "regression" else spec["worker"])
-    # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
-    checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
+    # never weights_only=False: best.pt may come from an imported package (#1658)
+    checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
     build = {**spec["build"], "num_keypoints": checkpoint.get("num_keypoints") or 0}
     built = worker.build_model(build, False)
     model = built[0] if isinstance(built, tuple) else built

@@ -12,7 +12,8 @@ The package is read in steps, and nothing of the workspace changes until every c
    id, as a project made with :meth:`~activelabel.workspace.projects.ProjectStore.create` (the id of the other
    workspace is never kept: ids collide between workspaces; the name gets a number when it is already used);
 5. before that move, the image and video paths stored in its lists are checked to stay inside the project
-   folder (:mod:`activelabel.workspace.package_paths`, #1657).
+   folder (#1657) and the weights of its models to ask for no code (#1658), see
+   :mod:`activelabel.workspace.package_paths`.
 """
 
 from __future__ import annotations
