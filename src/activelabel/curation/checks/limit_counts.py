@@ -6,8 +6,7 @@ matches the number of images the filter shows once the limit is applied.
 
 from __future__ import annotations
 
-from statistics import median
-
+from activelabel.curation.checks.issues import typical_sharpness
 from activelabel.images.curation_record import Thresholds
 from activelabel.images.manifest import Manifest
 
@@ -30,7 +29,7 @@ def limit_counts(manifest: Manifest, thresholds: Thresholds) -> dict[str, int]:
     """
     measured = [r.metrics for r in manifest.active() if r.metrics]
     sharpness = [m["sharpness"] for m in measured if "sharpness" in m]
-    typical = median(sharpness) if sharpness else 0.0
+    typical = typical_sharpness(manifest)
     relative = sum(s < thresholds.blur_relative * typical and s < thresholds.blur_ceiling for s in sharpness)
     return {
         "dark": sum(m.get("brightness", 128) < thresholds.dark for m in measured),

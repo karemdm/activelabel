@@ -8,7 +8,6 @@ first; every analysis applies the choice again.
 
 from __future__ import annotations
 
-from collections import Counter
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -236,30 +235,6 @@ def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
     ]
 
 
-def exact_duplicates(manifest: Manifest) -> int:
-    """How many active images repeat another one exactly (perceptual hashes at distance 0).
-
-    Counts the extra copies, as the near-duplicate count does: a group of three identical images is 2.
-    Reads the groups of the last analysis, so nothing is measured again.
-
-    Args:
-        manifest: images of the project.
-
-    Returns:
-        The number of extra copies (0 before the first analysis).
-    """
-    active = {r.id: r for r in manifest.active()}
-    groups: dict[str, set[str]] = {}
-    for image_id, kept in load_duplicate_of(manifest.project_dir).items():
-        if image_id in active and kept in active:
-            groups.setdefault(kept, {kept}).add(image_id)
-    return sum(
-        count - 1
-        for group in groups.values()
-        for count in Counter(active[i].phash for i in group if active[i].phash).values()
-    )
-
-
 def reviewed_objects(project_dir: Path) -> dict[str, int]:
     """Number of reviewed labels (not pre-annotations) of each annotated image.
 
@@ -298,6 +273,19 @@ def map_links(project_dir: Path, max_distance: float, above: float | None = None
     ]
 
 
+def typical_sharpness(manifest: Manifest) -> float:
+    """The median sharpness of every measured image of the project, active or excluded.
+
+    Args:
+        manifest: images of the project.
+
+    Returns:
+        The median, or 0 when no image was measured.
+    """
+    sharpness = [r.metrics["sharpness"] for r in manifest.all() if "sharpness" in r.metrics]
+    return median(sharpness) if sharpness else 0.0
+
+
 def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dict[str, int]:
     """Flag issues of active, measured images and save them in ``record.issues``.
 
@@ -305,7 +293,9 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     ``blur_floor`` (absolute), or below ``blur_relative`` times the project median while also
     below ``blur_ceiling``. The relative part adapts to the kind of images (a dataset of
     night photos is softer than one of text), the ceiling avoids flagging sharp images of an
-    unusually sharp project, the floor catches hopelessly blurry images in a blurry project.
+    unusually sharp project, the floor catches hopelessly blurry images in a blurry project. The
+    median is of every measured image, excluded ones too (:func:`typical_sharpness`), so excluding
+    the blurry images does not move it and flag new ones (#1735).
 
     Near duplicates are grouped by perceptual hash, chaining (A~B, B~C make one group); pairs the
     similarity map found almost the same (``embedding_distance``, see :func:`map_links`) join those
@@ -327,8 +317,7 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     thresholds = thresholds or load_thresholds(manifest.project_dir)
     active = manifest.active()
     measured = [r for r in active if r.metrics]
-    sharpness = [r.metrics["sharpness"] for r in measured if "sharpness" in r.metrics]
-    typical = median(sharpness) if sharpness else 0.0
+    typical = typical_sharpness(manifest)
     # the file problems found by flag_files stay: thresholds do not change them
     flags: dict[str, list[str]] = {r.id: [i for i in r.issues if i in FILE_ISSUES] for r in measured}
 

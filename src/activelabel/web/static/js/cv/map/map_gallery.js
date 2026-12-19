@@ -6,11 +6,11 @@
  * over the body of the step, under its tabs, so the sidebar and the breadcrumb stay; on a phone it takes the whole
  * screen. Any part of the page opens it with `openMapGallery`. */
 import { bulkClassBar } from '../images/bulk_class.js';
+import { excludeIds } from '../images/bulk_exclude.js';
 import { gridScope } from './map_task.js';
 import { neighbour } from '../images/grid.js';
 import { tagDialog } from './map_actions.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -320,16 +320,16 @@ async function tagMarked(g) {
 /** Excludes the marked images (they can be brought back) and takes them off the gallery. */
 async function excludeMarked(g) {
   const ids = [...g.marked];
-  const ok = await confirmDialog({ title: tn('scopeact.exclude_title', ids.length), text: tn('scopeact.exclude_text_sel', ids.length), confirmLabel: tn('scopeact.exclude_confirm', ids.length) });
-  if (!ok) return;
-  try {
-    const r = await api('POST', `/projects/${g.o.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
-    toast(tn('cur.excluded_n', r.changed), 'success', 8000);
-    const gone = new Set(ids);
-    g.ids = g.ids.filter((id) => !gone.has(id));
-    g.marked = new Set(g.ids.filter((id) => g.marked.has(id)));
-    draw(g);
-    focusTile(g, 0);
+  let first = true;   // the gallery drops the images once; an undo only reads the step again
+  await excludeIds({ projectId: g.o.projectId, ids, reason: 'manual', done: () => {
+    if (first) {
+      first = false;
+      const gone = new Set(ids);
+      g.ids = g.ids.filter((id) => !gone.has(id));
+      g.marked = new Set(g.ids.filter((id) => g.marked.has(id)));
+      draw(g);
+      focusTile(g, 0);
+    }
     if (g.o.onChange) g.o.onChange();
-  } catch (err) { toastError(err); }
+  } });
 }

@@ -6,6 +6,7 @@
 import { borderText, classPairsBlock } from './class_pairs.js';
 import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { clearOnEscape } from '../curation/clear_key.js';
+import { excludeIds } from '../images/bulk_exclude.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { scopeActions } from '../map/map_actions.js';
@@ -21,7 +22,7 @@ import { videoClipsBlock } from './video_clips.js';
 import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, redraw } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { num, t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /**
@@ -369,10 +370,5 @@ async function after(state) {
 }
 /** @param {ExploreState} state The step. */
 async function exclude(state) {
-  const ids = [...state.grid.selected];
-  try {
-    const r = await api('POST', `/projects/${state.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
-    toast(tn('cur.excluded_here_n', (r && r.changed) ?? ids.length), 'success', 5000);
-    await after(state);
-  } catch (err) { toastError(err); }
+  await excludeIds({ projectId: state.projectId, ids: [...state.grid.selected], reason: 'manual', done: () => after(state) });
 }

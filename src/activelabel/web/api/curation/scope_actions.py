@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
-from activelabel.images.manifest import EXCLUDED
+from activelabel.images.manifest import EXCLUDED, active_among
 from activelabel.images.tags import add_tag
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.map_scope import Scope, scope_image_ids
@@ -61,9 +61,11 @@ def exclude_scope(project_id: int, body: Scope, state: AppState = STATE) -> dict
         state: The shared state of the application.
 
     Returns:
-        ``{total, changed}``: the images of the scope and how many were excluded now (the others were
-        already).
+        ``{total, changed, ids}``: the images of the scope, how many were excluded now (the others were
+        already) and their ids (what an undo restores).
     """
+    manifest = state.manifest(project_id)
     ids = scope_image_ids(state, project_id, body)
-    changed = state.manifest(project_id).set_status(ids, EXCLUDED, "manual")
-    return {"total": len(ids), "changed": changed}
+    now = active_among(manifest, ids)
+    changed = manifest.set_status(now, EXCLUDED, "manual")
+    return {"total": len(ids), "changed": changed, "ids": now}

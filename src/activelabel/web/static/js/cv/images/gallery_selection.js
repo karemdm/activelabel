@@ -1,11 +1,11 @@
 // @ts-check
 /* The selection bar of the gallery of step 1: how many images are selected, their class, select every image of the
  * filter, exclude them or edit them in the FiftyOne App. */
-import { api } from '../../shell/api.js';
+import { excludeIds } from './bulk_exclude.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
 
@@ -43,17 +43,11 @@ export async function selectAllImages(step) {
 /** Excludes the images selected (the Excluded tab of Curation can restore them).
  *  @param {ImagesStep} step */
 export async function excludeSelected(step) {
-  const ids = [...step.grid.selected];
-  try {
-    const r = await api('POST', `/projects/${step.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
-    toast(tn('cur.excluded_here_n', (r && r.changed) ?? ids.length), 'success', 8000);
-  } catch (err) {
-    toastError(err);
-    return;
-  }
-  step.grid.reload();
-  step.refreshCounts();
-  refreshDataSteps(step);
+  await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', done: () => {
+    step.grid.reload();
+    step.refreshCounts();
+    refreshDataSteps(step);
+  } });
 }
 /** Clears the selection; the bar goes away, so the focus goes to the title of the grid.
  *  @param {ImagesStep} step */

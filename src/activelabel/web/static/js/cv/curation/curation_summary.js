@@ -1,6 +1,8 @@
 // @ts-check
 /* Step 3, Curation: what the summary of the analysis says (were the images measured, which ones have an issue). */
 
+import { INFORMATIVE } from './curation_tiles.js';
+
 /** @typedef {import('./curation.js').CurationState} CurationState */
 
 /**
@@ -12,12 +14,12 @@ export function analyzed(state) {
   return !!state.summary && ((state.summary.totals || {}).measured || 0) > 0;
 }
 /**
- * The ids of every image with an issue (the union of the per-issue lists).
+ * The ids of every image with a problem (the union of the per-issue lists, informative checks left out).
  * @param {CurationState} state The step.
  * @returns {string[]|null} The ids, or null when there is none.
  */
 export function flaggedIds(state) {
   const ids = new Set();
-  Object.values((state.summary && state.summary.issue_ids) || {}).forEach((l) => l.forEach((x) => ids.add(x)));
+  Object.entries((state.summary && state.summary.issue_ids) || {}).forEach(([code, l]) => { if (!INFORMATIVE.includes(code)) l.forEach((x) => ids.add(x)); });
   return ids.size ? [...ids] : null;
 }

@@ -84,7 +84,9 @@ def test_images_upload_list_exclude_delete(tmp_path):
     assert client.get("/api/projects/1/images/nope/thumb").status_code == 404
     assert client.post(
         "/api/projects/1/images/exclude", json={"ids": [first], "reason": "blurry"}
-    ).json() == {"changed": 1}
+    ).json() == {"changed": 1, "ids": [first]}
+    again = client.post("/api/projects/1/images/exclude", json={"ids": [first], "reason": "blurry"})
+    assert again.json() == {"changed": 0, "ids": []}  # an undo restores only what this call excluded
     assert client.get("/api/projects/1/images", params={"status": "excluded"}).json()["total"] == 1
     assert client.get("/api/projects/1").json()["counts"]["excluded"] == 1
     assert client.post("/api/projects/1/images/restore", json={"ids": [first]}).json() == {"changed": 1}

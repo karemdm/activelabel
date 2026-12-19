@@ -12,7 +12,7 @@ one part; the images suggested for exclusion are those of the map flagged ``near
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,7 @@ import numpy as np
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
+from activelabel.images.manifest import ImageRecord
 from activelabel.images.similarity_index import PAIR_LIMIT
 
 DARK, BRIGHT, LOW_CONTRAST, BLURRY = "dark", "bright", "low_contrast", "blurry"
@@ -37,6 +38,27 @@ FILE_ISSUES = (FILE_MISSING, FILE_CHANGED)
 
 
 ISSUES = (DARK, BRIGHT, LOW_CONTRAST, BLURRY, SMALL, ODD_ASPECT, GRAYSCALE, NEAR_DUPLICATE, *FILE_ISSUES)
+
+
+#: Checks that describe an image rather than find a problem in it (#1735): they are filters, but they do not
+#: count as problems (an industrial dataset in grayscale is not a dataset of problems).
+INFORMATIVE = frozenset({SMALL, ODD_ASPECT, GRAYSCALE})
+
+
+#: The pseudo-filter of the exact copies: near duplicates with the same perceptual hash as the image kept.
+EXACT_DUPLICATE = "exact_duplicate"
+
+
+def has_problem(issues: list[str]) -> bool:
+    """Whether some issue of an image is a problem, not only an informative check (see :data:`INFORMATIVE`).
+
+    Args:
+        issues: The issues of the image.
+
+    Returns:
+        True when at least one issue is not informative.
+    """
+    return any(issue not in INFORMATIVE for issue in issues)
 
 
 @dataclass
@@ -214,6 +236,30 @@ def flagged_duplicates(duplicate_of: dict[str, str], issues_of: Mapping[str, lis
         The entries of ``duplicate_of`` whose image has ``near_duplicate``.
     """
     return {i: kept for i, kept in duplicate_of.items() if NEAR_DUPLICATE in issues_of.get(i, ())}
+
+
+def exact_copies(duplicate_of: dict[str, str], records: Iterable[ImageRecord]) -> set[str]:
+    """The near duplicates that are exact copies of the image kept: the same perceptual hash (#1735).
+
+    Every exact copy is a near duplicate, so the two counts never contradict each other.
+
+    Args:
+        duplicate_of: duplicate image id -> id of the image it repeats (:func:`load_duplicate_of`).
+        records: the active images.
+
+    Returns:
+        The ids of the active images flagged ``near_duplicate`` whose hash equals the kept image's.
+    """
+    by_id = {r.id: r for r in records}
+    return {
+        i
+        for i, kept in duplicate_of.items()
+        if i in by_id
+        and kept in by_id
+        and NEAR_DUPLICATE in by_id[i].issues
+        and by_id[i].phash
+        and by_id[i].phash == by_id[kept].phash
+    }
 
 
 def save_duplicate_of(project_dir: Path, duplicate_of: dict[str, str]) -> None:

@@ -119,13 +119,18 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
     Returns:
         The curation summary with the thresholds, their defaults, the duplicates, the duplicate groups with
         the image kept and why, the band of similar images (``similar``, review only), the labels of the
-        reasons and the counts of the problem tiles.
+        reasons and the counts of the problem tiles; ``issue_ids`` also lists the exact copies under
+        ``exact_duplicate``.
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
-    active = {r.id for r in manifest.active()}
+    records = manifest.active()
+    active = {r.id for r in records}
+    summary = curation_summary.summary(manifest)
+    exact = sorted(curation_record.exact_copies(curation_record.load_duplicate_of(project_dir), records))
+    summary["issue_ids"][curation_record.EXACT_DUPLICATE] = exact  # the tile's own filter (#1735)
     return {
-        **curation_summary.summary(manifest),
+        **summary,
         "thresholds": asdict(curation_record.load_thresholds(project_dir)),
         "defaults": asdict(curation_record.Thresholds()),
         "duplicate_of": curation_record.load_duplicate_of(project_dir),
@@ -133,7 +138,7 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         "similar": similar.similar_groups(project_dir, curation_record.load_thresholds(project_dir), active),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
-            "exact_duplicates": issues.exact_duplicates(manifest),
+            "exact_duplicates": len(exact),
             "suspicious_annotations": _suspicious(project_dir, active),
             "low_uniqueness": _low_uniqueness(project_dir, active),
         },
@@ -419,7 +424,7 @@ def curation_limit_counts(
 
 
 @router.get("/projects/{project_id}/curation/suggested")
-def suggested(project_id: int, state: AppState = STATE) -> dict[str, list[str]]:
+def suggested(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """Images that are probably worth excluding (never excluded automatically).
 
     Args:
@@ -427,6 +432,8 @@ def suggested(project_id: int, state: AppState = STATE) -> dict[str, list[str]]:
         state: The shared state of the application.
 
     Returns:
-        ``{ids}``: the images that are probably worth excluding.
+        ``{ids, kinds}``: every image that is probably worth excluding, and the same images by kind
+        (``exact_duplicate``, ``near_duplicate``, ``blurry``) so each kind can be chosen apart.
     """
-    return {"ids": curation_summary.suggest_exclusions(state.manifest(project_id))}
+    kinds = curation_summary.suggest_exclusions(state.manifest(project_id))
+    return {"ids": [i for ids in kinds.values() for i in ids], "kinds": kinds}

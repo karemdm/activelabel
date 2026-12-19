@@ -443,3 +443,17 @@ class Manifest:
                 if path is not None:
                     path.unlink(missing_ok=True)
         return len(gone)
+
+
+def active_among(manifest: Manifest, ids: list[str]) -> list[str]:
+    """The ids that are active images of the project, in the order given.
+
+    Args:
+        manifest: images of the project.
+        ids: image ids (unknown and excluded ones are left out).
+
+    Returns:
+        The active ones.
+    """
+    active = {r.id for r in manifest.active()}
+    return [i for i in ids if i in active]

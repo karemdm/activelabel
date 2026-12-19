@@ -28,8 +28,8 @@ setMessages({
   'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images', 'bulk.preview_upto_other': 'Up to {n}', 'bulk.preview_upto_one': 'Up to {n}',
   'bulk.had_other_one': '{n} has another', 'bulk.had_other_other': '{n} have another', 'bulk.preview_none': 'Nothing to change',
   'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
-  'scopeact.exclude_title_one': 'Exclude {n} image?', 'scopeact.exclude_title_other': 'Exclude {n} images?', 'scopeact.exclude_confirm_one': 'Exclude {n}', 'scopeact.exclude_confirm_other': 'Exclude {n}',
-  'scopeact.exclude_text_sel_one': 'The selected image leaves.', 'scopeact.exclude_text_sel_other': 'The selected images leave.', 'scopeact.exclude_text': 'Every image of {name} leaves, not only this page.',
+  'bulk.title_one': 'Exclude {n} image?', 'bulk.title_other': 'Exclude {n} images?', 'bulk.confirm_one': 'Exclude {n}', 'bulk.confirm_other': 'Exclude {n}',
+  'bulk.text_one': '{n} image leaves.', 'bulk.text_other': '{n} images leave.',
   'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
@@ -195,14 +195,16 @@ test('#1410: "Annotate N" in the header gives the marked images and follows the 
   plain.close();
 });
 
-test('#1534: Exclude talks only about the marked images, never the whole scope or the page', async () => {
+test('#1534, #1735: Exclude talks only about the marked images, never the whole scope or the page, and shows them', async () => {
   const g = open({ title: 'Selection' });
   g.node.querySelector('#mgal-all').click();   // unmark all
   g.node.querySelector('[data-id="a1"]').click();
+  g.node.querySelector('[data-id="a2"]').click();
   g.node.querySelector('#mgal-exclude').click();
   const dlg = document.querySelector('dialog');
-  assert.equal(dlg.querySelector('h2').textContent, 'Exclude 1 image?');
-  assert.equal(dlg.querySelector('p').textContent, 'The selected image leaves.');
+  assert.equal(dlg.querySelector('h2').textContent, 'Exclude 2 images?');
+  assert.equal(dlg.querySelector('p').textContent, '2 images leave.');
+  assert.deepEqual([...dlg.querySelectorAll('.bulk-preview img')].map((x) => x.getAttribute('src').split('/').at(-2)), ['a1', 'a2']);
   dlg.close('cancel');
   await flush();
   g.close();
