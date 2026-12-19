@@ -18,7 +18,7 @@ import { t, tn } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { queueScope, scopeChoices, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/annotator/review_queue.js';
@@ -28,7 +28,7 @@ import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
-import { loadTasks, message, scopeName } from './annotator.js';
+import { message, scopeName } from './annotator.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
 const TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
@@ -59,18 +59,17 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
  * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
- * @param {import('../cv/annotator/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
-function build(root, project, review, scope, tasks, back) {
+function build(root, project, review, scope, back) {
   const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
-  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
+  a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
   a.bar = reviewBar({ models: review.models, classes: project.classes, threshold: a.threshold, modeHref: withMode(location.href, false), onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
@@ -396,8 +395,7 @@ export async function initReview() {
       message(root, t('review.empty'), back);
       return null;
     }
-    const tasks = await loadTasks(projectId);
-    const a = build(root, project, review, scope, tasks, back);
+    const a = build(root, project, review, scope, back);
     a.keys = reviewKeys(a);
     return a;
   } catch (err) {

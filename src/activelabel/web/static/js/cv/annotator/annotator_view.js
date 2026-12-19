@@ -7,7 +7,8 @@ import { menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { progressBar } from '../../shell/widgets.js';
-import { FILTERS, isLabelled, scopeKey, scopeOfKey } from './annotator_queue.js';
+import { FILTERS, isLabelled } from './annotator_queue.js';
+import { scopeControl } from './annotator_scope.js';
 
 /** A button with an icon or a text, and its name as aria-label and title. */
 const tool = (cls, label, onclick, content) => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, content);
@@ -23,12 +24,12 @@ export function saveText(state) {
 
 /**
  * The top bar.
- * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null, round?: number|null}[],
+ * @param {{back: string, compare: string, project: string, projectId: number,
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onQueue: () => void, onHelp: () => void,
  *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
- *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
- *   offers, the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
+ *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where back goes, where "Compare with CVAT" goes, the project name and id (the task
+ *   and job pickers of the queue read its tasks a page at a time, #1701), the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
  *   of the progress bar and of the count, the labelling ones by default; `mode`, `pending` and `modeHref`: the screen
  *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)"; `menu`: the
  *   items of the "⋯" menu, read when it opens (no menu when none is given or it gives none)).
@@ -39,7 +40,7 @@ export function saveText(state) {
  *   to CVAT; null when the project is not linked).
  */
 export function topBar(o) {
-  const scope = el('select', { class: 'annot-scope', 'aria-label': t('annotator.scope'), onchange: () => { o.onScope(scopeOfKey(scope.value)); scope.blur(); } });
+  const scope = scopeControl({ projectId: o.projectId, scope: o.scope, scopeName: o.scopeName, onScope: o.onScope });
   const position = el('span', { class: 'annot-position' });
   const bar = el('span', { class: 'annot-bar' });
   const done = el('span', { class: 'annot-done muted' });
@@ -63,20 +64,14 @@ export function topBar(o) {
   mode.hidden = !o.modeHref;
   const element = el('header', { class: 'annot-top' },
     el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
-    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope),
+    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
     el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), o.menu?.().length ? menuButton('more', t('annotator.more'), o.menu, 'annot-more') : null));
-  const setScope = (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => {
-    const choices = o.scopes.some((s) => scopeKey(s) === scopeKey(now)) ? o.scopes : [...o.scopes, now]; // an address may name a queue the list lacks
-    fill(scope, ...choices.map((s) => el('option', { value: scopeKey(s) }, o.scopeName(s))));
-    scope.value = scopeKey(now);
-  };
-  setScope(o.scope);
   let pendingNow = o.pending ?? 0;
   return {
     element,
-    setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => { setScope(now); drawMode(pendingNow); },
+    setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => { scope.setScope(now); drawMode(pendingNow); },
     setPending(count) { pendingNow = count; drawMode(count); },
     setProgress(at, total, count) {
       drawMode(pendingNow); // the address carries the image now

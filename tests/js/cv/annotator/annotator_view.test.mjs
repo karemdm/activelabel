@@ -17,9 +17,10 @@ setMessages({
 }, 'en');
 
 test('#1419: the top bar shows the place, the progress and the save state, with Try again only after a failure', () => {
+  globalThis.fetch = async () => { throw new Error('offline'); };   // the task keeps the name the bar gives it
   let retried = 0;
   const scopes = [];
-  const bar = v.topBar({ back: '/projects/1#images', compare: '/projects/1#annotations', project: 'Cats', scopes: [{ task: null, job: null }, { task: 2, job: null }, { task: 2, job: 1 }], scope: { task: 2, job: null }, scopeName: (s) => (s.task === null ? 'All' : s.job === null ? `Task ${s.task}` : `Task ${s.task} · Job ${s.job}`), onScope: (s) => scopes.push(s), onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
+  const bar = v.topBar({ back: '/projects/1#images', compare: '/projects/1#annotations', project: 'Cats', projectId: 1, scope: { task: 2, job: null }, scopeName: (s) => (s.task === null ? 'All' : s.job === null ? `Task ${s.task}` : `Task ${s.task} · Job ${s.job}`), onScope: (s) => scopes.push(s), onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
   bar.setProgress(36, 120, 31);
   assert.match(bar.element.textContent, /37 \/ 120/);
   assert.match(bar.element.textContent, /31 labeled/);
@@ -33,15 +34,12 @@ test('#1419: the top bar shows the place, the progress and the save state, with 
   bar.element.querySelector('.annot-retry').click();
   assert.equal(retried, 1);
   assert.equal(v.saveText('idle'), '');
-  const select = bar.element.querySelector('.annot-scope');
-  assert.deepEqual([...select.options].map((o) => o.textContent), ['All', 'Task 2', 'Task 2 · Job 1']);
-  assert.equal(select.value, '2');
-  select.value = '2.1';
-  select.dispatchEvent(new window.Event('change'));
-  assert.deepEqual(scopes, [{ task: 2, job: 1 }]);
-  bar.setScope({ task: 9, job: null });
-  assert.equal(select.value, '9', 'a queue the list lacks is still shown');
-  assert.equal(select.options.length, 4);
+  const scope = bar.element.querySelector('.annot-crumb .annot-scope');
+  assert.equal(scope.querySelector('#annot-task .ipk-value').textContent, 'Task 2', 'the queue is a task picker (#1701)');
+  bar.setScope({ task: 9, job: 3 });
+  assert.equal(scope.querySelector('#annot-task .ipk-value').textContent, 'Task 9');
+  assert.equal(scope.querySelector('#annot-job').hidden, false);
+  assert.deepEqual(scopes, []);
   const unsent = bar.element.querySelector('.annot-unsent');
   assert.equal(unsent.hidden, true);
   bar.setUnsent(4);

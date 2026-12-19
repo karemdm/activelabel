@@ -14,6 +14,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
+  'tasks.job_name': 'Job {n}',
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
@@ -40,7 +41,14 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
       const queue = queues[[q.get('task'), q.get('job')].filter(Boolean).join('.')] || items;
       body = { total: queue.length, items: structuredClone(queue) };
     } else if (url.startsWith('/api/projects/5/review')) body = { items: structuredClone(reviewItems) };
-    else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks };
+    else if (url.startsWith('/api/projects/5/tasks?')) {   // the task pickers read by id or a page at a time (#1701)
+      const ids = new URL(url, 'http://x').searchParams.get('ids');
+      const found = ids ? tasks.filter((x) => ids.split(',').includes(String(x.id))) : tasks;
+      body = { tasks: found, total: found.length };
+    } else if (/^\/api\/projects\/5\/tasks\/\d+\/jobs\?/.test(url)) {
+      const jobs = (tasks.find((x) => x.id === Number(url.split('/')[5])) || { jobs: [] }).jobs;
+      body = { jobs, total: jobs.length };
+    }
     else if (url === '/api/projects/5') body = project;
     else if (url === '/api/projects/5/sync/cvat/unsent') body = unsent;
     else if (url.endsWith('/labels')) {
@@ -276,18 +284,20 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   const screen = await initAnnotator();
   await settle();
   assert.match(root.querySelector('.annot-progress').textContent, /\/ 3.*1 labeled/, 'the guess is not counted');
-  assert.ok(server.calls.includes('GET /api/projects/5/tasks?remote_state=false'));
-  const select = root.querySelector('.annot-scope');
-  assert.deepEqual([...select.options].map((o) => o.value), ['', '2', '2.1', '2.2']);
-  assert.equal(select.value, '2.1');
-  select.value = '2.2';
-  select.dispatchEvent(new window.Event('change'));
+  assert.ok(!server.calls.some((c) => c.includes('/tasks?remote_state=false')), 'no list of every task and job (#1701)');
+  assert.ok(server.calls.some((c) => c.startsWith('GET /api/projects/5/tasks?ids=2&')), 'the task of the address is read by its id');
+  assert.equal(root.querySelector('#annot-task .ipk-value').textContent, 'B');
+  assert.equal(root.querySelector('#annot-job .ipk-value').textContent, 'Job 1');
+  root.querySelector('#annot-job-btn').click();
+  await settle();
+  const jobOption = [...root.querySelectorAll('#annot-job .ipk-option')].find((o) => o.querySelector('.ipk-name').textContent === 'Job 2');
+  jobOption.click();
   await settle();
   assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 2.*0 labeled/);
   assert.match(location.search, /task=2&job=2/);
   assert.doesNotMatch(location.search, /image=a|image=p/);
   assert.equal(root.querySelectorAll('.annot-row').length, 2);
-  assert.equal(root.querySelector('.annot-scope').value, '2.2');
+  assert.equal(root.querySelector('#annot-job .ipk-value').textContent, 'Job 2');
   screen.keys.destroy();
 });
 
