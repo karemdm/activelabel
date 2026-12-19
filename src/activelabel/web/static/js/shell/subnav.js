@@ -37,23 +37,30 @@ function moveFocus(ev, links) {
  * Builds the subnavigation and starts its scrollspy.
  * @param {SubnavItem[]} items The sections: the id of each element on the page and the text of its link.
  * @param {{ label: string, line?: number }} o The accessible name of the nav and how far from the top (px) a
- *   section counts as reached (default 120, under the top bar).
+ *   section counts as reached (at least 120, under the top bar, and 45% of the window: a title that is in the
+ *   upper half of the screen already counts as the section being read).
  * @returns {{ nav: HTMLElement, update: () => void, destroy: () => void }} The nav to insert, `update` to read the
  *   scroll now and `destroy` to stop listening.
  */
 export function subnav(items, o) {
-  const line = o.line == null ? 120 : o.line;
+  const minLine = o.line == null ? 120 : o.line;
   const links = items.map((it) => el('a', { href: `#${it.id}`, class: `subnav-link${it.danger ? ' danger' : ''}`, 'data-section': it.id }, it.label));
   const nav = el('nav', { class: 'subnav', 'aria-label': o.label }, el('ul', { class: 'plain' }, ...links.map((a) => el('li', null, a))));
+  let picked = '';   // the section of the link followed last, used only at the end of the page
   const mark = (id) => links.forEach((a) => {
     if (a.dataset.section === id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
   });
   const update = () => {
+    if (nav.closest('[hidden]')) return;   // a hidden page has no places: every section would read as reached
     const tops = items.flatMap((it) => {
       const sec = document.getElementById(it.id);
       return sec ? [{ id: it.id, top: sec.getBoundingClientRect().top }] : [];
     });
-    const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    const line = Math.max(minLine, Math.round(window.innerHeight * 0.45));
+    const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    const chosen = tops.find((s) => s.id === picked);
+    if (atEnd && chosen && chosen.top >= 0 && chosen.top < window.innerHeight) { mark(chosen.id); return; }   // at the end the page cannot bring a link followed to the top: it stays marked while its title is on screen
+    if (!atEnd) picked = '';
     mark(atEnd && tops.length ? tops[tops.length - 1].id : activeSection(tops, line));   // a short last section never reaches the line
   };
   links.forEach((a) => a.addEventListener('click', (ev) => {
@@ -64,6 +71,7 @@ export function subnav(items, o) {
     sec.scrollIntoView({ block: 'start' });
     if (!sec.hasAttribute('tabindex')) sec.setAttribute('tabindex', '-1');
     sec.focus({ preventScroll: true });
+    picked = sec.id;
     mark(sec.id);
   }));
   nav.addEventListener('keydown', (ev) => moveFocus(ev, links));
