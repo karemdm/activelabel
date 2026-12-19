@@ -76,6 +76,8 @@ export interface Ctx {
   syncTool: Record<string, unknown>;
   /** Sync notices the person dismissed (sync.js). */
   syncDismissed: Set<string>;
+  /** Whether CVAT is set up, null until the Annotations step read it (external_cvat.js writes; the sync block reads). */
+  cvatReady: boolean | null;
   /** Whether the first read of the jobs happened (project_jobs.js). */
   jobsSeen: boolean;
   /** Called after each redraw of the activity strip (project_jobs.js calls; panels add). */

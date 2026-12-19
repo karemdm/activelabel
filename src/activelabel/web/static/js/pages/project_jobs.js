@@ -27,7 +27,7 @@ export function createActivities(page) {
   const fm = { page };
 
   stage1(fm);
-  return { isActive: isActive, isRemoteGone: isRemoteGone, isStale: (job) => isStale(fm, job), jobError: (job) => jobError(fm, job), jobStarted: (job) => jobStarted(fm, job), kindActive: (...args) => kindActive(fm, ...args), pollJobs: () => pollJobs(fm), renderJobs: () => renderJobs(fm), syncJobTool: (job) => syncJobTool(fm, job), stopPolling: fm.poller.stop, isPolling: () => fm.poller.running };
+  return { isActive: isActive, isRemoteGone: isRemoteGone, isStale: (job) => isStale(fm, job), jobError: jobFailure, jobStarted: (job) => jobStarted(fm, job), kindActive: (...args) => kindActive(fm, ...args), pollJobs: () => pollJobs(fm), renderJobs: () => renderJobs(fm), syncJobTool: (job) => syncJobTool(fm, job), stopPolling: fm.poller.stop, isPolling: () => fm.poller.running };
 }
 
 function stage1(fm) {
@@ -69,16 +69,13 @@ function placeToasts(fm) {
   const h = fm.jobsBox.isConnected && !fm.jobsBox.hidden ? Math.ceil(fm.jobsBox.getBoundingClientRect().height) : 0;
   document.documentElement.style.setProperty('--jobs-h', h ? `${h + TOAST_GAP}px` : '0px');
 }
+/* a failed job's text is the one of its code (jobFailure): a stale comparison says what changed, here or in the tool */
 function isStale(fm, job) {
   return job.kind === 'sync_apply' && STALE_CODES.has(job.error_code);
 }
 /* the linked project was deleted in the tool: say so plainly and how to go on */
 function isRemoteGone(job) {
   return /^sync_/.test(job.kind) && job.error_code === 'remote_gone';
-}
-/* a failed job's text: by its code in the interface language, else the server's own words */
-function jobError(fm, job) {
-  return (isStale(fm, job) ? t('sync.stale') : jobFailure(job));
 }
 function syncJobTool(fm, job) {
   const r = job.result || {};
@@ -142,7 +139,7 @@ function jobRow(fm, job) {
       el('span', { class: 'muted' }, job.total ? `${num(job.done)} / ${num(job.total)}` : '')) : null,
     active && job.message ? el('div', { class: 'muted job-msg' }, jobMessage(job)) : null,
     !active && job.status === 'done' && jobResult(job) ? el('div', { class: 'muted job-msg' }, jobResult(job)) : null,
-    job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobError(fm, job)}`) : null);
+    job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobFailure(job)}`) : null);
 }
 function saveJobsPrefs(fm) {
   writeJson(fm.jobsKey, { min: fm.jobsPrefs.min, closed: [...fm.jobsPrefs.closed].slice(-200) });
@@ -247,7 +244,7 @@ async function readJobs(fm) {
     fm.ctx.jobStatus.set(job.id, job.status);
     if (before && (before === 'queued' || before === 'running') && !isActive(job)) {
       finished = true;
-      const reason = jobError(fm, job) || statusText('failed');
+      const reason = jobFailure(job) || statusText('failed');
       if (job.status === 'failed') toastError(new Error(fm.ctx.openWhenDone.has(job.id) ? t('cur.fo_failed', { reason }) : reason));
       if (fm.ctx.openWhenDone.has(job.id)) {
         const tab = fm.ctx.openWhenDone.get(job.id);

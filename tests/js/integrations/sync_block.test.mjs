@@ -192,3 +192,39 @@ test('the result card lists the renames, not "everything is in sync" (#587)', ()
   assert.doesNotMatch(text, /Everything is in sync/);
   block.node.remove();
 });
+
+const { dismissPlans } = await import('../../../src/activelabel/web/static/js/integrations/sync_block.js');
+const planOf = (id, created, status = 'done') => ({ id, kind: 'sync_plan', status, created, result: { plan_id: 'p-' + id, tool: 'cvat', remote: { name: 'R', images: 1 }, scope: { scope: 'project' } } });
+
+test('the comparison card shows the newest finished comparison (#1702)', () => {
+  const { sync, ctx } = makePage();
+  ctx.jobs = [planOf('a', '2026-01-01')];
+  const block = sync.syncBlock();
+  block.draw();
+  assert.equal(block.node.querySelector('#sync-plan').dataset.plan, 'p-a');
+});
+
+test('a newer comparison running or failed hides the old card (#1702)', () => {
+  for (const status of ['running', 'failed']) {
+    const { sync, ctx } = makePage();
+    ctx.jobs = [planOf('a', '2026-01-01'), { ...planOf('b', '2026-01-02', status), result: null }];
+    const block = sync.syncBlock();
+    block.draw();
+    assert.equal(block.node.querySelector('#sync-plan'), null, status);
+  }
+});
+
+test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
+  const { sync, ctx } = makePage();
+  ctx.jobs = [planOf('a', '2026-01-01')];
+  ctx.cvatReady = false;
+  const block = sync.syncBlock();
+  block.draw();
+  assert.equal(block.node.querySelector('#sync-plan'), null);
+});
+
+test('dismissPlans dismisses every comparison with the unlinked tool only (#1702)', () => {
+  const ctx = { syncDismissed: new Set(), jobs: [planOf('a', '1'), planOf('b', '2'), { ...planOf('c', '3'), result: { plan_id: 'p-c', tool: 'fiftyone' } }, { id: 'x', kind: 'sync_apply', result: { plan_id: 'p-x' } }] };
+  dismissPlans(ctx, 'cvat');
+  assert.deepEqual([...ctx.syncDismissed], ['p-a', 'p-b']);
+});

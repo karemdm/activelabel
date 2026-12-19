@@ -316,7 +316,8 @@ def test_deleted_local_task_keeps_remote_task_by_default(synced):
     p = plan(env)
     assert p["tasks_delete"] == [{"task": 2, "remote_task": beta, "name": "Beta"}]
     result = apply(env, p["plan_id"])
-    assert result["tasks_deleted"] == 0
+    # the result says the task stayed there
+    assert (result["tasks_deleted"], result["tasks_kept_remote"]) == (0, 1)
     assert beta in {t.id for t in env.remote.tasks(SETTINGS, env.rid)}
     assert ("delete_task", beta) not in env.remote.calls
     assert not any(c[0] == "set_frames" and c[1] == beta for c in env.remote.calls)  # left exactly as is
@@ -335,7 +336,7 @@ def test_deleted_local_task_is_deleted_remotely_on_request(synced):
     p = plan(env)
     assert len(p["tasks_delete"]) == 1
     result = apply(env, p["plan_id"], delete_tasks=True)
-    assert result["tasks_deleted"] == 1
+    assert (result["tasks_deleted"], result["tasks_kept_remote"]) == (1, 0)
     assert ("delete_task", beta) in env.remote.calls
     assert not any(c[0] == "set_frames" and c[1] == beta for c in env.remote.calls)
     assert [t.name for t in env.remote.tasks(SETTINGS, env.rid)] == ["Alpha"]
@@ -472,6 +473,7 @@ def test_task_with_a_kept_image_is_not_deleted(synced):
     assert len(p["conflicts"]) == 1 and len(p["tasks_delete"]) == 1
     result = apply(env, p["plan_id"], default="remote", delete_tasks=True)
     assert result["tasks_deleted"] == 0 and ("delete_task", beta) not in env.remote.calls
+    assert result["tasks_kept_remote"] == 1  # asked to delete, but it has an image that is kept
     assert beta in {t.id for t in env.remote.tasks(SETTINGS, env.rid)}
     assert any("not deleted" in w for w in result["warnings"])
     assert "2" in links.get_link(env.dir, "cvat")["tasks"]

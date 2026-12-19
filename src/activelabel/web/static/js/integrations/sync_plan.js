@@ -46,6 +46,7 @@ import { toast, toastError } from '../shell/toast.js';
  * @property {[string, number][]} notConverted Shapes the tool has that the project cannot hold (#519).
  * @property {number} ncTotal How many of them.
  * @property {boolean} nothing Whether there is nothing to apply.
+ * @property {boolean} noRemote Whether the comparison only brings from a tool that has no project yet.
  * @property {{id: string, local: HTMLInputElement, remote: HTMLInputElement}[]} radios The choices of the conflicts.
  * @property {{id: string, name: string}[]} items The images in conflict, for the lightbox.
  * @property {any} here What exists only in this project.
@@ -113,6 +114,8 @@ function planFacts(block, job) {
     notConverted, ncTotal: notConverted.reduce((s, [, n]) => s + Number(n), 0), nothing: block.sync.planIsEmpty(plan), radios: [],
     items: conflicts.map((c) => ({ id: c.image_id, name: c.name })), here, hereTasks: here.tasks || [], hereImages: Number(here.images) || 0,
     direction: plan.direction || 'both',
+    /* "only bring" while the project is not in the tool yet: there is nothing to bring (#1702) */
+    noRemote: !!plan.create && plan.direction === 'pull',
   };
 }
 
@@ -133,8 +136,9 @@ function buildDirections(view) {
       line(t('sync.row_tasks_delete'), view.tDelete.length, el('div', null, sub(view.tDelete, (x) => x.name || `#${x.task}`), view.deleteBox)),
       view.pRename && view.pRename.direction === 'push' ? line(t('sync.row_project_rename'), 1, sub([view.pRename], renameText)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePush.length, sub(view.tRenamePush, renameText)),
-      line(t('sync.row_add'), view.plan.add),
-      line(t('sync.row_new_annot'), view.plan.labels_new, el('p', { class: 'muted dir-sub' }, tn('sync.n_images', Number(view.plan.images_new) || 0))),
+      /* images and labels each in their own line, with their unit (#1703); `add` is the part of `images_new` that goes to tasks already there */
+      line(t('sync.row_images_new'), view.plan.images_new, Number(view.plan.add) > 0 ? el('p', { class: 'muted dir-sub' }, tn('sync.row_images_new_added', Number(view.plan.add), { tool: view.name })) : null),
+      line(t('sync.row_new_annot'), view.plan.labels_new),
       line(t('sync.row_annot'), view.plan.push),
       line(t('sync.row_remove'), view.plan.remove_remote),
       line(t('sync.row_restore'), view.plan.restore_remote)]),
@@ -263,14 +267,15 @@ function buildCard(view) {
       el('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
       el('span', { class: 'sync-direction' }, t(`sync.dir_${view.direction}`, { tool: view.name }))),
     view.dirs,
-    view.nothing ? el('p', { class: 'report-line ok' }, icon('check'), t('sync.in_sync')) : null,
+    view.noRemote ? el('p', { class: 'report-line' }, icon('info'), t('sync.pull_no_remote', { tool: view.name })) : null,
+    view.nothing && !view.noRemote ? el('p', { class: 'report-line ok' }, icon('check'), t('sync.in_sync')) : null,
     view.renameConflicts.length
       ? el('div', { class: 'report-line' }, icon('info'), el('div', null, t('sync.rename_conflicts', { tool: view.name }),
           sub(view.renameConflicts, (x) => t('sync.rename_conflict_item', { here: x.local, there: x.remote, tool: view.name }))))
       : null,
     diffBlock(view.block, t('sync.diff_pull', { tool: view.name }), view.plan.pull, view.plan.diff_pull),
     diffBlock(view.block, t('sync.diff_push', { tool: view.name }), view.plan.push, view.plan.diff_push),
-    view.hereBox,
+    view.noRemote ? null : view.hereBox,
     view.onlyBox,
     view.conflictBox,
     view.errorBox,
@@ -354,7 +359,7 @@ function update(view) {
     r.remote.checked = v === 'remote';
   }
   fill(view.errorBox, ...(view.st.error === 'stale'
-    ? [el('p', { class: 'report-line' }, icon('warning'), t('sync.stale')),
+    ? [el('p', { class: 'report-line' }, icon('warning'), t('error.plan_not_found')),
        el('button', { type: 'button', class: 'btn', onclick: async () => {
          view.block.sync.ctx.syncDismissed.add(view.pid);
          const sc = view.plan.scope || {};
