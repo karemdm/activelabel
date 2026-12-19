@@ -24,7 +24,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
@@ -322,9 +322,11 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         state.update(status=DONE, finished=now(), images=images, unreadable=int(done.get("unreadable") or 0))
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), message="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The Grad-CAM maps of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), message="")
+        raise RecordedFailure from exc
     finally:
         if tmp is not None:
             remove_tree(tmp)

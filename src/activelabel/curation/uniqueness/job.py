@@ -23,7 +23,7 @@ from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
@@ -145,9 +145,11 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         )
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The uniqueness of project %s failed", project.id)
         store.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
 
 
 def _report(progress: Progress, done: int, total: int) -> None:

@@ -34,7 +34,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, image_values, load_annotations
@@ -479,9 +479,11 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)
     except Cancelled:
         _patch(project_dir, model, status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The evaluation of model %s of project %s failed", model, project.id)
         _patch(project_dir, model, status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
 
 
 def forget(project_dir: Path, project_id: int, model: int) -> None:

@@ -28,7 +28,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
@@ -281,6 +281,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, number: int
         )
     except Cancelled:
         store.set_check(number, status=CANCELLED, finished=now())
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The check of model %s of project %s failed", number, project.id)
         if events.found:  # what the files said is kept, even when the model could not run
@@ -295,3 +296,4 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, number: int
             finished=now(),
             message="",
         )
+        raise RecordedFailure from exc

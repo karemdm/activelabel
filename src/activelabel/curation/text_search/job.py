@@ -34,7 +34,7 @@ from activelabel.curation.text_search import search as text_search
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
@@ -347,9 +347,11 @@ def run(
         store.update(**result, status=DONE, finished=now(), phase="", backbone=model.backbone)
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The %s of project %s failed", kind, project.id)
         store.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
 
 
 def _text_vectors(

@@ -40,7 +40,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
@@ -640,9 +640,11 @@ def run(
         state.update(status=DONE, finished=now(), phase="", result=result)
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The masks from boxes of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
     finally:
         if tmp is not None:
             remove_tree(tmp)

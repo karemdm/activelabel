@@ -28,7 +28,7 @@ from activelabel.curation.similarity import fiftyone as similarity_fiftyone
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, failure_fields, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment.shell import remove_tree
@@ -290,9 +290,11 @@ def run(
         refresh_duplicates(manifest)
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The similarity map of project %s failed", project.id)
         store.update(status=FAILED, **failure_fields(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
     finally:
         if tmp is not None:
             remove_tree(tmp)

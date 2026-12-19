@@ -99,6 +99,14 @@ class Cancelled(Exception):
     """The job was cancelled by the user."""
 
 
+class RecordedFailure(Exception):
+    """A failure the job already logged and saved where its own screen reads it.
+
+    Raised ``from`` the original exception: the job then ends failed with the readable text of that exception
+    (as the Activity shows it), without a second traceback in the log.
+    """
+
+
 def check_cancelled() -> None:
     """Stop here if the job running in this thread was cancelled (nothing happens outside a job).
 
@@ -378,19 +386,31 @@ class JobManager:
         except Cancelled:
             job.finished = now()
             job.status = CANCELLED
+        except RecordedFailure as exc:
+            JobManager._fail(job, exc.__cause__ or exc)
         except Exception as exc:  # noqa: BLE001 - shown to the user, the service keeps running
             LOG.error("Job %s (%s) failed: %s", job.id, job.kind, traceback.format_exc(limit=5))
-            failure = failure_fields(exc)
-            job.error, job.error_code, job.error_params = (
-                failure["error"],
-                failure["error_code"],
-                failure["error_params"],
-            )
-            job.result = {}
-            job.finished = now()
-            job.status = FAILED  # last: a reader that sees FAILED finds the error and the traceback
+            JobManager._fail(job, exc)
         finally:
             _CURRENT_CANCEL.reset(token)
+
+    @staticmethod
+    def _fail(job: Job, exc: BaseException) -> None:
+        """Record that a job failed.
+
+        Args:
+            job: the job to update.
+            exc: the exception that ended it.
+        """
+        failure = failure_fields(exc)
+        job.error, job.error_code, job.error_params = (
+            failure["error"],
+            failure["error_code"],
+            failure["error_params"],
+        )
+        job.result = {}
+        job.finished = now()
+        job.status = FAILED  # last: a reader that sees FAILED finds the error and the traceback
 
     def cancel(self, job_id: str) -> Job:
         """Stop a job: a queued one leaves the queue at once, a running one stops at its next check.

@@ -11,6 +11,7 @@ from activelabel.curation.label_check import estimate_job
 from activelabel.curation.label_check import job as label_check_job
 from activelabel.images.curation_record import curation_path
 from activelabel.images.similarity_index import SimilarityStore
+from activelabel.jobs.jobs import RecordedFailure
 from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
@@ -121,7 +122,8 @@ def test_a_failure_is_recorded(setup, monkeypatch):
     store = label_check_job.store(state.store.dir(1))
     store.update(status="queued")
     monkeypatch.setattr(estimate_job.estimate, "estimate_rows", broken_rows)
-    estimate_job.run(state.project(1), state.store.dir(1), SimpleNamespace(check=lambda: None))
+    with pytest.raises(RecordedFailure):
+        estimate_job.run(state.project(1), state.store.dir(1), SimpleNamespace(check=lambda: None))
     saved = store.read()
     assert saved["status"] == "failed" and "division by zero" in saved["error"]
 

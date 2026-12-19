@@ -28,7 +28,7 @@ from activelabel.curation.label_check import view as label_check_view
 from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task
@@ -203,6 +203,8 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         )
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The label estimate of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc

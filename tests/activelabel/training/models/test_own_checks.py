@@ -13,7 +13,7 @@ from sample_images import make_image
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled
+from activelabel.jobs.jobs import Cancelled, RecordedFailure
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models import own_checks, own_models
 from activelabel.training.models.store import ModelNotFound, ModelStore
@@ -71,7 +71,10 @@ class FakeRunner:
         self.cancelled.append((project_id, job_id, name))
 
     def run_queued_job(self, progress: FakeProgress | None = None) -> None:
-        self.functions[JOB](progress or FakeProgress())
+        try:  # as the job manager does: the check already wrote its end, the job only ends
+            self.functions[JOB](progress or FakeProgress())
+        except (Cancelled, RecordedFailure):
+            pass
 
 
 class TellingRunner(FakeRunner):
