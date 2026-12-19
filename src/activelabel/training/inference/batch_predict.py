@@ -25,7 +25,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ACTIVE, ToolJob
 from activelabel.preannotate import options as preannotate_options
@@ -561,9 +561,11 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         )
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), message="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The batch prediction of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), message="")
+        raise RecordedFailure from exc
     finally:
         remove_tree(input_dir(project_dir))
 

@@ -34,7 +34,7 @@ from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import parts as label_check_parts
 from activelabel.curation.label_check import view as label_check_view
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, load_annotations
@@ -320,9 +320,11 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         )
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
+        raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The label check of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
 
 
 def _predict(

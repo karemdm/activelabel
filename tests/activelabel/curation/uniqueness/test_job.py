@@ -162,15 +162,17 @@ def test_cancelling_a_running_job_stops_it_between_chunks(setup, published, monk
     assert runner.cancel_job(data["job"]) is True
     assert wait_for(finished(state))["status"] == "cancelled"
     assert published == []
+    assert wait_for(lambda: runner.tool_job(data["job"]).status == "cancelled")  # the Activity says it too
 
 
 def test_a_scoring_error_is_kept(setup, published, monkeypatch):
     client, state, runner = setup
     save_vectors(state)
     monkeypatch.setattr(uniqueness_job.uniqueness, "scores", broken_scores)
-    uniqueness_job.start(runner, state.project(1), state.store.dir(1))
+    data = uniqueness_job.start(runner, state.project(1), state.store.dir(1))
     failed = wait_for(finished(state))
     assert failed["status"] == "failed" and failed["error"] and failed["phase"] == ""
+    assert wait_for(lambda: runner.tool_job(data["job"]).status == "failed")  # the Activity says it too
 
 
 def test_a_job_left_by_a_previous_start_is_interrupted(setup):

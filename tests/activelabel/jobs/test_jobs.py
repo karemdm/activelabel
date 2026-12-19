@@ -17,6 +17,7 @@ from activelabel.jobs.jobs import (
     Cancelled,
     Job,
     JobManager,
+    RecordedFailure,
     check_cancelled,
     database_failure,
     failure_fields,
@@ -437,3 +438,16 @@ def test_every_job_that_ends_is_recorded_in_the_history(tmp_path):
         time.sleep(0.01)
     saved = {e["id"]: e["status"] for e in JobHistory(tmp_path / "history.jsonl").list()}
     assert saved == {waiting.id: CANCELLED, blocker.id: DONE, failed.id: FAILED}
+
+
+def _recorded(progress):
+    try:
+        raise ValueError("no images to map")
+    except ValueError as exc:
+        raise RecordedFailure from exc
+
+
+def test_a_recorded_failure_ends_the_job_failed_with_the_original_text(caplog):
+    job = wait(JobManager().submit(1, "similarity", _recorded))
+    assert job.status == FAILED and job.error == "no images to map"
+    assert "Job " not in caplog.text  # the job logged its own failure: no second traceback
