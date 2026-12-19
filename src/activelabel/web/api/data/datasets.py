@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from functools import partial
 from pathlib import Path
@@ -14,6 +13,7 @@ from pydantic import BaseModel
 
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import download_label
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -303,7 +303,7 @@ def start_dataset_export(
     workspace = state.settings.workspace
     drop_old_exports(workspace)
     target = exports_dir(workspace) / f"{uuid.uuid4().hex}.zip"
-    label = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "project"
+    label = download_label(project.name)
     filename = f"{label}-v{number}-{body.format}.zip"
     job = partial(_export_job, project_dir, number, body.format, body.images, target, filename)
     params = {"number": number, "format": body.format, "images": body.images}

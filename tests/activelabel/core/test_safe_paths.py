@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from activelabel.core.safe_paths import inside, is_safe_name, normalise_relative
+from activelabel.core.safe_paths import download_label, inside, is_safe_name, normalise_relative
 
 
 @pytest.mark.parametrize("text", ["0123abcd", "a.b_c-d", "x.jpg", ".mp4"])
@@ -52,3 +52,16 @@ def test_inside_joins_a_safe_path_and_refuses_an_unsafe_one(tmp_path: Path) -> N
     assert inside(tmp_path, "images\\a.jpg") == tmp_path / "images" / "a.jpg"
     assert inside(tmp_path, "../outside.txt") is None
     assert inside(tmp_path, str(tmp_path.parent / "outside.txt")) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "label"),
+    [
+        ("Inspeção de peças — São João / Ação nº 3", "Inspecao-de-pecas-Sao-Joao-Acao-no-3"),
+        ("ÇÃÉÍÕÜ", "CAEIOU"),
+        ("My P", "My-P"),
+        ("日本", "project"),
+    ],
+)
+def test_download_label_keeps_accented_letters_as_plain_ones(name: str, label: str) -> None:
+    assert download_label(name) == label

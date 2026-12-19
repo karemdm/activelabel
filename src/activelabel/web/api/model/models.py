@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -14,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.background import BackgroundTask
 
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.jobs.jobs import QUEUED, RUNNING
@@ -569,7 +569,7 @@ def download_model(project_id: int, number: int, kind: str, state: AppState = ST
         raise ApiError(
             404, "model_file_missing", "This file does not exist (export the model first)."
         ) from None
-    project = re.sub(r"[^A-Za-z0-9._-]+", "-", state.project(project_id).name).strip("-") or "project"
+    project = download_label(state.project(project_id).name)
     filename = f"{project}-m{number}-{card['model']}{path.suffix}"
     return FileResponse(path, filename=filename, media_type="application/octet-stream")
 
@@ -600,7 +600,7 @@ def download_package(project_id: int, number: int, state: AppState = STATE) -> F
         raise _missing() from None
     except ModelError as error:
         raise bad_request(error) from None
-    project = re.sub(r"[^A-Za-z0-9._-]+", "-", state.project(project_id).name).strip("-") or "project"
+    project = download_label(state.project(project_id).name)
     filename = f"{project}-m{number}-package.zip"
     return FileResponse(
         target,
