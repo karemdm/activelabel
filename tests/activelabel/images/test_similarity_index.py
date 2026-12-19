@@ -158,10 +158,10 @@ def test_cluster_auto_is_find_groups_with_the_atypical_images_marked():
 def test_cluster_kmeans_gives_the_asked_number_largest_first():
     vectors, truth = blobs([40, 30, 20, 10])
     labels = similarity.cluster(vectors, "kmeans", groups=4)
-    kept = labels != similarity.NOISE  # 5% of the images are atypical
-    assert sorted(set(labels[kept].tolist())) == [0, 1, 2, 3]
+    kept = labels != similarity.NOISE  # clean blobs: no image is atypical (#1739)
+    assert kept.all() and sorted(set(labels.tolist())) == [0, 1, 2, 3]
     sizes = [int((labels == g).sum()) for g in range(4)]
-    assert sizes == sorted(sizes, reverse=True) and sum(sizes) == 95
+    assert sizes == [40, 30, 20, 10]
     assert len(set(labels[(truth == 1) & kept].tolist())) == 1
     assert len(set(similarity.cluster(vectors, "kmeans", groups=2).tolist()) - {similarity.NOISE}) == 2
 
@@ -306,9 +306,24 @@ def test_auto_and_kmeans_mark_the_sparsest_images_as_atypical(method, groups):
     vectors = _blobs_with_outliers()
     labels = similarity.cluster(vectors, method, groups)
     assert labels[-3:].tolist() == [similarity.NOISE] * 3
-    assert int((labels == similarity.NOISE).sum()) == int(len(vectors) * similarity.OUTLIER_SHARE)
+    assert int((labels == similarity.NOISE).sum()) == 3  # the density decides, not a fixed share (#1739)
     assert set(labels[:-3].tolist()) >= {0}
     assert method == "kmeans" or sorted(set(labels[:-3].tolist())) == [0, 1]
+
+
+def test_clean_data_has_no_atypical_images():
+    vectors, _ = blobs([60, 60, 60])
+    assert similarity.NOISE not in similarity.cluster(vectors, "auto").tolist()
+    assert similarity.NOISE not in similarity.cluster(vectors, "kmeans", 3).tolist()
+
+
+def test_atypical_images_never_pass_the_largest_share():
+    vectors, _ = blobs([40])
+    far = np.zeros((10, 16))
+    far[np.arange(10), np.arange(10) + 2] = np.linspace(30.0, 60.0, 10)
+    labels = similarity.cluster(np.vstack([vectors, far]), "auto")
+    assert int((labels == similarity.NOISE).sum()) == int(50 * similarity.OUTLIER_MAX_SHARE)
+    assert labels[-5:].tolist() == [similarity.NOISE] * 5  # the farthest go first
 
 
 def test_few_images_have_no_atypical_ones():

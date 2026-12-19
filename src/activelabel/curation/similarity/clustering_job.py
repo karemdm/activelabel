@@ -214,12 +214,8 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         xy_of = dict(zip(points.get("ids", []), points.get("xy", []), strict=False))
         map_ids = [str(i) for i in points.get("ids", []) if i in row_of]
         progress.update(message="Grouping")
-        labels = similarity.cluster(
-            vectors[[row_of[i] for i in map_ids]],
-            str(entry.get("method")),
-            int(entry.get("groups") or 0),
-            int(entry.get("min_size") or 5),
-        )
+        chosen = (str(entry.get("method")), int(entry.get("groups") or 0), int(entry.get("min_size") or 5))
+        labels = similarity.cluster(vectors[[row_of[i] for i in map_ids]], *chosen)
         progress.check()
         result = {
             **{k: data[k] for k in ("method",) if k in data},
@@ -230,7 +226,12 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
                 "group": [int(g) for g in labels],
             },
         }
-        store.update(groups=result["groups"], points=result["points"], points_version=uuid.uuid4().hex)
+        store.update(
+            groups=result["groups"],
+            points=result["points"],
+            points_version=uuid.uuid4().hex,
+            grouping=similarity.grouping_entry(*chosen),
+        )
         progress.update(message="Writing to FiftyOne")
         fiftyone_error = similarity_job._publish(project, Manifest(project_dir), project_dir, result)
         if not fiftyone_error:

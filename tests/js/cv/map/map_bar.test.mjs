@@ -10,9 +10,11 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { mapBar, modelLine, shortMoment } = await import('../../../../src/activelabel/web/static/js/cv/map/map_bar.js');
+const { groupingLine, mapBar, modelLine, shortMoment } = await import('../../../../src/activelabel/web/static/js/cv/map/map_bar.js');
 
-setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_fo': 'FiftyOne ↗', 'sim.menu': 'More', 'sim.menu.licence': 'Licence of the model' }, 'en');
+setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_fo': 'FiftyOne ↗', 'sim.menu': 'More', 'sim.menu.licence': 'Licence of the model',
+  'sim.grouping.auto': 'Automatic · {clusters}', 'sim.grouping.kmeans': 'k-means · {clusters}', 'sim.grouping.hdbscan': 'HDBSCAN, at least {min} · {clusters}',
+  'sim.clusters_n_one': '{n} cluster', 'sim.clusters_n_other': '{n} clusters', 'sim.grouping_label': 'Grouping in use' }, 'en');
 
 const on = () => ({ compute: () => {}, regroup: () => {}, openApp: () => {} });
 const labels = (bar) => [...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent);
@@ -55,4 +57,15 @@ test('#1398: items added by other parts of the map go after the licence in the m
   const bar = mapBar({ busy: false, few: false, licence: 'MIT', items: [{ label: 'Export', onclick: () => {} }], on: on() });
   bar.querySelector('.map-bar-menu').click();
   assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Licence of the model', 'Export']);
+});
+
+test('#1739: the bar says which grouping made the clusters', () => {
+  assert.equal(groupingLine({ method: 'kmeans', groups: 5 }, 5), 'k-means · 5 clusters');
+  assert.equal(groupingLine({ method: 'hdbscan', min_size: 5 }, 1), 'HDBSCAN, at least 5 · 1 cluster');
+  assert.equal(groupingLine({ method: 'other' }, 3), 'Automatic · 3 clusters');
+  const bar = mapBar({ busy: false, few: false, model: 'DINOv2', grouping: 'k-means · 5 clusters', on: on() });
+  const line = bar.querySelector('#sim-grouping-line');
+  assert.equal(line.textContent, 'k-means · 5 clusters');
+  assert.equal(line.title, 'Grouping in use');
+  assert.equal(mapBar({ busy: false, few: false, on: on() }).querySelector('#sim-grouping-line'), null);
 });

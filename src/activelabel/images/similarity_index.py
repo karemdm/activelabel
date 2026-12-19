@@ -12,7 +12,8 @@ PyTorch. Files of a project:
   its result: the ``method`` of the map, the ``groups`` (size and most typical image of each) and the
   ``points`` (``ids``, ``xy`` scaled to 0..1, ``group`` of each image), and the ``near_pairs``: pairs of
   images whose embeddings are almost the same (``[id, id, cosine distance]``, see :func:`near_pairs`),
-  which the curation adds to its near duplicates (#608).
+  which the curation adds to its near duplicates (#608), and the ``grouping`` that made the groups now
+  (see :func:`grouping_entry`).
 """
 
 from __future__ import annotations
@@ -47,7 +48,8 @@ SEED = 0
 CLUSTER_METHODS = ("auto", "kmeans", "hdbscan")
 MAX_CHOSEN_GROUPS = 50  # most groups a person may ask k-means for
 NOISE = -1
-OUTLIER_SHARE = 0.05  # share of the images of lowest kNN density left out as atypical (auto, kmeans)
+OUTLIER_FENCE = 3.0  # an image is atypical past Q3 + this many IQRs of the kNN distances (Tukey's "far out")
+OUTLIER_MAX_SHARE = 0.1  # never more than this share of the images is called atypical
 OUTLIER_NEIGHBOURS = 5  # neighbours whose mean distance gives the kNN density of an image
 OUTLIER_MIN_IMAGES = 20  # below this many images no image is called atypical
 #: Pairs of images farther apart than this cosine distance are not kept (the curation threshold,
@@ -305,6 +307,24 @@ def check_grouping(method: str, groups: int, min_size: int) -> None:
         raise CodedError("cluster_min_size_small", "The smallest group must have at least 2 images.", min=2)
 
 
+def grouping_entry(method: str = "auto", groups: int = 0, min_size: int = 5) -> dict[str, Any]:
+    """The grouping that made the groups of the map, as the state keeps it and the header shows it (#1739).
+
+    Args:
+        method: ``auto``, ``kmeans`` or ``hdbscan``.
+        groups: With ``kmeans``: how many groups were asked for.
+        min_size: With ``hdbscan``: the smallest group.
+
+    Returns:
+        ``{"method"}`` plus ``groups`` (``kmeans``) or ``min_size`` (``hdbscan``).
+    """
+    if method == "kmeans":
+        return {"method": method, "groups": int(groups)}
+    if method == "hdbscan":
+        return {"method": method, "min_size": int(min_size)}
+    return {"method": "auto"}
+
+
 def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size: int = 5) -> np.ndarray:
     """Group the images again with a chosen method (#614).
 
@@ -343,28 +363,33 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
     return out
 
 
-def mark_outliers(vectors: np.ndarray, labels: np.ndarray, share: float = OUTLIER_SHARE) -> np.ndarray:
-    """Give :data:`NOISE` (the "Atípicas" scope of the map) to the images of lowest kNN density (#1411).
+def mark_outliers(vectors: np.ndarray, labels: np.ndarray) -> np.ndarray:
+    """Give :data:`NOISE` (the "Atípicas" scope of the map) to the images much less dense than the rest.
 
-    The density of an image is the inverse of its mean distance to its nearest neighbours. HDBSCAN finds its
-    own noise, so only ``auto`` and ``kmeans`` use this.
+    The density of an image is the inverse of its mean distance to its nearest neighbours. An image is
+    atypical when that distance is past Tukey's far-out fence of all of them (Q3 + :data:`OUTLIER_FENCE`
+    IQRs): clean data may have none, and never more than :data:`OUTLIER_MAX_SHARE` of the images (the
+    farthest first). HDBSCAN finds its own noise, so only ``auto`` and ``kmeans`` use this.
 
     Args:
         vectors: Embeddings, one row per image.
         labels: The group of each image.
-        share: The share of the images to mark (0 to 1).
 
     Returns:
-        The groups again, renumbered from the largest, with :data:`NOISE` on the ``share`` of images farthest
-        from their neighbours; unchanged under :data:`OUTLIER_MIN_IMAGES` images.
+        The groups again, renumbered from the largest, with :data:`NOISE` on the atypical images; unchanged
+        under :data:`OUTLIER_MIN_IMAGES` images or when no image is atypical.
     """
     count = len(vectors)
-    amount = int(count * share)
-    if count < OUTLIER_MIN_IMAGES or amount < 1:
+    if count < OUTLIER_MIN_IMAGES:
         return labels
     neighbours = min(OUTLIER_NEIGHBOURS, count - 1)
     distances, _ = NearestNeighbors(n_neighbors=neighbours + 1).fit(_reduced(vectors)).kneighbors()
-    sparse = np.argsort(-distances[:, :neighbours].mean(axis=1), kind="stable")[:amount]
+    spread = distances[:, :neighbours].mean(axis=1)
+    low, high = np.percentile(spread, [25, 75])
+    far = np.flatnonzero(spread > high + OUTLIER_FENCE * (high - low))
+    if not len(far):
+        return labels
+    sparse = far[np.argsort(-spread[far], kind="stable")][: int(count * OUTLIER_MAX_SHARE)]
     kept = np.ones(count, dtype=bool)
     kept[sparse] = False
     out = np.full(count, NOISE, dtype=int)

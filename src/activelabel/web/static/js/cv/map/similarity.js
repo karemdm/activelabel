@@ -11,7 +11,7 @@ import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { ALL, drawnScope } from './cluster_scope.js';
+import { ALL, activeGrouping, drawnScope } from './cluster_scope.js';
 import { taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn } from './map_groups.js';
@@ -19,7 +19,7 @@ import { drawTool } from './map_draw.js';
 import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
-import { mapBar, modelLine } from './map_bar.js';
+import { groupingLine, mapBar, modelLine } from './map_bar.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
@@ -305,7 +305,7 @@ function runningError(err) {
 /** @param {SimilarityBlock} block The block. */
 async function regroup(block, button) {
   if (alreadyRunning(block, button)) return;
-  const body = await regroupDialog({ images: mapPoints(block).ids.length, current: block.cluster });
+  const body = await regroupDialog({ images: mapPoints(block).ids.length, current: activeGrouping(block.state), clusters: infoOf(block).clusters.length });
   if (!body) { returnFocus(button); return; }
   try {
     block.cluster = await api('POST', `/projects/${block.projectId}/curation/similarity/clustering`, { json: body });
@@ -459,6 +459,7 @@ function barOf(block) {
       onClusters: (on) => { block.clusters = on; rememberClusters(block.projectId, on); showMap(block); },
     })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
     model: block.state.backbone ? modelLine(modelLabel(models, block.state.backbone), block.state.finished) : '',
+    grouping: block.state.provisional ? '' : groupingLine(activeGrouping(block.state), infoOf(block).clusters.length),
     licence: made ? t('sim.model_licence', { licence: made.licence }) : '',
     on: { compute: (button) => start(block, button), regroup: (button) => regroup(block, button), openApp: block.openAppFn },
   });

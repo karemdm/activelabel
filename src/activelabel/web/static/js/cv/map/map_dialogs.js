@@ -46,9 +46,14 @@ function formDialog(o) {
   });
 }
 
-/** The dialog that asks how to group the map again. Resolves with {method, groups, min_size}, or null when cancelled. */
-export function regroupDialog({ images, current = /** @type {{method?: string, groups?: number, min_size?: number}} */ ({}) }) {
-  const form = groupingForm({ images, current });
+/**
+ * The dialog that asks how to group the map again, starting from the grouping in use (#1739).
+ * @param {{images: number, current?: {method?: string, groups?: number, min_size?: number}, clusters?: number}} o
+ *   How many images the map has, the grouping in use and how many clusters it made.
+ * @returns {Promise<object|null>} {method, groups, min_size}, or null when cancelled.
+ */
+export function regroupDialog({ images, current = {}, clusters = 0 }) {
+  const form = groupingForm({ images, current, clusters });
   return formDialog({
     title: t('sim.regroup.title'), label: t('sim.regroup.title'), submit: t('sim.regroup.start'), read: form.read,
     body: [el('p', { class: 'muted' }, t('sim.regroup.intro')), form.node],

@@ -10,12 +10,12 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { groupingForm } = await import('../../../../src/activelabel/web/static/js/cv/map/grouping_form.js');
+const { groupingForm, startGroups } = await import('../../../../src/activelabel/web/static/js/cv/map/grouping_form.js');
 
 setMessages({
   'sim.regroup.auto': 'Automatic', 'sim.regroup.auto.help': 'the map chooses', 'sim.regroup.kmeans': 'Number of groups', 'sim.regroup.kmeans.help': 'you say how many',
   'sim.regroup.hdbscan': 'Free size', 'sim.regroup.hdbscan.help': 'some stay out', 'sim.regroup.groups': 'Groups', 'sim.regroup.min_size': 'Smallest group',
-  'sim.regroup.noise_hint': 'No group.', 'sim.regroup.groups_invalid': 'Groups: 2 to {max}', 'sim.regroup.min_size_invalid': 'Smallest: at least {min}',
+  'sim.regroup.noise_hint': 'No group.', 'sim.regroup.groups_invalid': 'Groups: 2 to {max}', 'sim.regroup.min_size_invalid': 'Smallest: at least {min}', 'sim.regroup.groups_range': 'From 2 to {max}.',
 }, 'en');
 
 const choose = (form, method) => {
@@ -49,4 +49,16 @@ test('#1398: each way gives its body, and a number out of range gives null with 
   assert.equal(form.read(), null);
   form.node.querySelector('#rg-size').value = '7';
   assert.deepEqual(form.read(), { method: 'hdbscan', groups: 0, min_size: 7 });
+});
+
+test('#1739: k-means starts from the clusters of the map and the range shows before any error', () => {
+  assert.equal(startGroups({ method: 'kmeans', groups: 6 }, 3), 6);
+  assert.equal(startGroups({ method: 'auto' }, 3), 3);
+  assert.equal(startGroups({ method: 'hdbscan' }, 80), 50);
+  assert.equal(startGroups({}, 0), 4);
+  const form = groupingForm({ images: 30, current: { method: 'auto' }, clusters: 5 });
+  choose(form, 'kmeans');
+  assert.equal(form.node.querySelector('#rg-groups').value, '5');
+  assert.equal(form.node.querySelector('#rg-range').textContent, 'From 2 to 30.');
+  assert.equal(form.node.querySelector('#rg-error').hidden, true);
 });
