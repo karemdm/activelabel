@@ -60,7 +60,7 @@ function stage1(fm) {
      each read of the queue (the sidebar's own loop, every 15 s while its panel is closed) reads the project's jobs
      once when this loop is idle, so the strip and the overview's activity card see it within one cycle (#861) */
   fm.shown = false;
-  fm.onQueueRead = () => onQueueRead(fm);   // one function, so the page can stop listening when it is left
+  fm.onQueueRead = (e) => onQueueRead(fm, e);   // one function, so the page can stop listening when it is left
   document.addEventListener(QUEUE_ROWS, fm.onQueueRead);
 }
 
@@ -263,7 +263,8 @@ async function readJobs(fm) {
       else if (!fm.planIsEmpty(job.result || {})) toast(t('sync.plan_ready'), 'info', 8000);
     }
   }
-  if (finished) {
+  if (finished || fm.endedNews) {
+    fm.endedNews = false;
     await fm.refreshProject();
     Object.values(fm.ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
   }
@@ -279,9 +280,14 @@ function readFailed(fm, err) {
 function pollJobs(fm) {
   return fm.poller.start();
 }
-function onQueueRead(fm) {
+function onQueueRead(fm, e) {
   fm.shown = fm.shown || fm.jobsBox.isConnected;
   if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, fm.onQueueRead); return; }   // the page was left
+  /* a job of this project ended (a map, a Reagrupar or a uniqueness from another tab or the API, even one that ran
+     between two reads): the next read of the jobs reads the project and its open steps again (#1737) */
+  const ended = e && e.detail && e.detail.ended ? e.detail.ended[fm.projectId] || 0 : undefined;
+  if (ended !== undefined && fm.ended !== undefined && ended !== fm.ended) fm.endedNews = true;
+  if (ended !== undefined) fm.ended = ended;
   if (!fm.poller.running) pollJobs(fm);
 }
 async function jobStarted(fm, job) {

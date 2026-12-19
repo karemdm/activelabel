@@ -209,6 +209,17 @@ def test_an_image_without_its_file_is_listed_so_the_new_map_is_not_outdated(setu
     assert similarity_job.state(runner, state.store.dir(1), active)["outdated"] is False
 
 
+def test_the_near_duplicates_are_flagged_before_the_map_says_done(setup, monkeypatch):
+    """Whoever reads a finished map reads its near duplicates too, not those of the previous map (#1737)."""
+    client, state, runner, _ = setup
+    seen = []
+    store = similarity.SimilarityStore(state.store.dir(1))
+    monkeypatch.setattr(similarity_job, "refresh_duplicates", lambda manifest: seen.append(store.read()))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert wait_for(finished(state))["status"] == "done"
+    assert [(s["status"], bool(s["groups"])) for s in seen] == [("running", True)]
+
+
 def test_a_new_map_flags_its_near_pairs_as_near_duplicates_when_the_images_were_analysed(setup):
     client, state, runner, published = setup
     project_dir = state.store.dir(1)
@@ -259,7 +270,9 @@ def test_computing_with_another_model_replaces_the_map_and_never_mixes(setup):
     similarity_job.start(runner, state.project(1), state.store.dir(1))
     assert wait_for(finished(state))["backbone"] == similarity_job.BACKBONE
     similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_base")
-    done = wait_for(lambda: (s := store.read()).get("backbone") == "dinov2_base" and s)
+    done = wait_for(
+        lambda: (s := store.read()).get("backbone") == "dinov2_base" and s.get("status") in FINISHED and s
+    )
     assert done["status"] == "done" and store.load_map_vectors()[2] == "dinov2_base"
 
 

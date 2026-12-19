@@ -468,7 +468,7 @@ function draw(block) {
   const active = isActiveJob(block.state);
   const regrouping = isActiveJob(block.cluster);
   const done = hasMap(block);
-  if (block.onMap) block.onMap({ ready: done, noise: done && !block.state.provisional ? noiseCount(mapPoints(block)) : 0, model: block.state.backbone || '', version: block.state.finished || '', total: mapPoints(block).ids.length, clusters: done ? block.state.groups || [] : [], drawn: done ? infoOf(block).drawn : [] });   // sized in the task of the map, as the list is
+  if (block.onMap) block.onMap({ ready: done, noise: done && !block.state.provisional ? noiseCount(mapPoints(block)) : 0, model: block.state.backbone || '', version: block.state.finished || '', total: mapPoints(block).ids.length, clusters: done ? infoOf(block).clusters : [], drawn: done ? infoOf(block).drawn : [] });   // sized in the task of the map, as the list is
   block.drawTool.allow(!active && !regrouping && !block.state.provisional, block.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(block.state) || clusterStatusText(block.cluster);
   block.live.textContent = status;

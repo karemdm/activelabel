@@ -92,7 +92,7 @@ def test_queue_lists_every_project_or_one_with_names(tmp_path: Path, lane: threa
     ghost = state.jobs.submit(99, "ghost", lambda progress: None, device=CPU)  # a deleted project
 
     queue = client.get("/api/queue").json()
-    assert set(queue) == {"limits", "lanes", "items", "interrupted"}
+    assert set(queue) == {"limits", "lanes", "items", "interrupted", "ended"}
     assert queue["limits"] == {"cpu": 1, "gpu": 1, "light": 2}
     by_id = {i["id"]: i for i in queue["items"]}
     assert {blocker.id, a["id"], b["id"], ghost.id} <= set(by_id)

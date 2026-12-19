@@ -16,7 +16,8 @@ import { MAX_RECENT, menuBody } from './activity_menu.js';
 import { jobName } from './activity_format.js';
 
 /** The event sent on the document after each read of the queue, with `detail.rows` (as rowsFromQueue gives
- *  them): the projects list follows it instead of reading the queue itself (#862). */
+ *  them) and `detail.ended` (jobs ended per project id): the projects list follows it instead of reading the queue
+ *  itself (#862), and a project page reads its steps again when one of its jobs ended (#1737). */
 export const QUEUE_ROWS = 'queue:rows';
 
 const isActive = (status) => status === 'queued' || status === 'running';
@@ -79,9 +80,10 @@ export function refreshQueue() {
   return shared.refresh ? shared.refresh() : Promise.resolve();
 }
 
-/** Reads the heavy work of every project from the global queue. */
+/** Reads the heavy work of every project from the global queue, and how many jobs ended per project id. */
 export async function loadQueue() {
-  return rowsFromQueue(await api('GET', '/queue'));
+  const snapshot = await api('GET', '/queue');
+  return { rows: rowsFromQueue(snapshot), ended: (snapshot && snapshot.ended) || {} };
 }
 
 /** The key in localStorage with the moment the popover was last opened (a failure after it puts the dot on the button). */
@@ -197,7 +199,7 @@ async function checkFailures(fm) {
 async function read(fm) {
   const before = fm.rows.length;
   try {
-    fm.rows = await loadQueue();
+    ({ rows: fm.rows, ended: fm.ended } = await loadQueue());
     fm.lastError = '';
     fm.failed = false;
   } catch (err) {
@@ -209,7 +211,7 @@ async function read(fm) {
   draw(fm);
   if (finished) { checkFailures(fm); if (!fm.panel.hidden) loadRecent(fm); }
   shared.last = { rows: fm.rows, failed: fm.failed };
-  document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows, failed: fm.failed } }));
+  document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows, failed: fm.failed, ended: fm.ended } }));
 }
 function refresh(fm) {
   return fm.poller.start();
