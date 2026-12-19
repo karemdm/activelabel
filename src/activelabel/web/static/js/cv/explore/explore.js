@@ -19,23 +19,22 @@ import { similarityBlock } from '../map/similarity.js';
 import { textSearchBlock } from './text_search.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
-import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, redraw } from '../../shell/dom.js';
-import { num, t } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /**
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.
- * @param {{similar: {id?: string, pair?: {border: string[]}}|null, textFilter: object|null, uniqueness: object,
+ * @param {{similar: {id?: string, pair?: {border: string[]}, group?: string[]}|null, textFilter: object|null, uniqueness: object,
  *   scope: string, task: number|null}} o What the step shows now.
  * @returns {object} The query of the grid (see grid.js).
  */
 export function exploreQuery(o) {
   const within = gridScope(o.scope, o.task);
   const emptyText = t('cur.no_match');
-  if (o.similar) return { status: 'active', ...within, ...(o.similar.pair ? { ids: o.similar.pair.border } : { similar: o.similar.id }), emptyText };
+  if (o.similar) return { status: 'active', ...within, ...(o.similar.pair ? { ids: o.similar.pair.border } : o.similar.group ? { ids: o.similar.group } : { similar: o.similar.id }), emptyText };
   if (o.textFilter) return { ...o.textFilter, ...within, emptyText };
   return { ...o.uniqueness, ...within, status: 'active', emptyText };
 }
@@ -66,7 +65,7 @@ export function exploreQuery(o) {
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The step's section.
- * @property {{id?: string, name?: string, pair?: {border: string[]}}|null} similar The neighbours of an image, or the border of two classes.
+ * @property {{id?: string, name?: string, pair?: {border: string[]}, group?: string[]}|null} similar The neighbours of an image, the border of two classes or a group of similar images.
  * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
  * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
  * @property {string} scope The cluster or drawn group the grid shows.
@@ -75,9 +74,7 @@ export function exploreQuery(o) {
  * @property {Promise<void>|null} mapPromise The reading of the map, once asked.
  * @property {boolean} mapDone Whether the map was read.
  * @property {string} [mapMade] The map and its version at the last reading (undefined before the first).
- * @property {boolean} [summaryRead] Whether the summary of the step was read.
  * @property {(() => void)[]} listeners What to tell when the map changes.
- * @property {Record<string, any>|null} summary The summary of the Curation endpoint.
  * @property {number} filterTotal The images of the filter now shown.
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} similarBox The line that says which image the neighbours are of.
@@ -118,7 +115,6 @@ export function explorePanel(page) {
     mapPromise: null,
     mapDone: false,
     listeners: [],
-    summary: null,
     filterTotal: 0,
     toolbar: el('div', { class: 'toolbar' }),
     similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
@@ -140,7 +136,11 @@ function buildBlocks(state) {
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
   state.taskPicker = taskPicker({ projectId: state.projectId, task: () => state.task, onChange: (task) => changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.taskPicker.draw(); }, reload: () => { state.sim.load(); return state.grid.reload(); }, onKept: (n) => state.selLine.from('task', n) }, task) });
   state.uniq = uniquenessBlock({ projectId: state.projectId, onChange: () => { state.grid.reload(); state.videoClips.load(); } });
-  state.similarBand = similarBandBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onOpen: (items, i) => openLightbox(state.projectId, items, i, { similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }) });
+  state.similarBand = similarBandBlock({
+    projectId: state.projectId, compute: (button) => state.sim.compute(button), show: (ids) => showGroup(state, ids), changed: () => after(state),
+    onCount: (n) => { if (state.sections) state.sections.setCount('similar', n); },
+    onOpen: (items, i) => openLightbox(state.projectId, items, i, { similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
+  });
   state.videoClips = videoClipsBlock({
     projectId: state.projectId, ctx: state.ctx, jobStarted: state.page.jobStarted, onChange: () => after(state),
     openImages: (ids, text) => { state.ctx.panels.images.showIds(ids, null, text); state.page.showTab('images', true); },
@@ -198,8 +198,8 @@ function buildPanel(state) {
   state.panel = {
     node: state.node,
     mounted: false,
-    mount: () => Promise.allSettled([loadMap(state), state.taskPicker.load(), state.uniq.load(), state.videoClips.load(), state.txt.load(), loadPairs(state), loadSummary(state), state.grid.reload()]), // a skeleton shows meanwhile (#1103)
-    refresh: () => { loadMap(state, true); state.taskPicker.load(); state.uniq.load(); state.videoClips.load(); state.txt.load(); loadPairs(state); loadSummary(state); state.grid.reload(); },
+    mount: () => Promise.allSettled([loadMap(state), state.taskPicker.load(), state.uniq.load(), state.videoClips.load(), state.txt.load(), loadPairs(state), reloadBand(state), state.grid.reload()]), // a skeleton shows meanwhile (#1103)
+    refresh: () => { loadMap(state, true); state.taskPicker.load(); state.uniq.load(); state.videoClips.load(); state.txt.load(); loadPairs(state); reloadBand(state); state.grid.reload(); },
     loadMap: (force = false) => loadMap(state, force),
     mapRead: () => state.mapDone,
     mapReady: () => state.sim.ready(),
@@ -227,19 +227,27 @@ function loadPairs(state) {
   state.pairs.node.hidden = !classified;
   return classified ? state.pairs.load() : undefined;
 }
-/* the groups of similar images (#1324) come with the curation summary */
+/* the groups of similar images (#1738) read themselves again: images went or the map changed */
 /** @param {ExploreState} state The step. */
-async function loadSummary(state) {
-  try { state.summary = await api('GET', `/projects/${state.projectId}/curation`); } catch { state.summary = null; }
-  state.summaryRead = true;
+function reloadBand(state) {
   drawBand(state);
+  state.similarBand.reload();
 }
-/* the band of similar images: review only, in its own tab; it needs the map's embeddings */
+/* the groups of similar images: in their own tab; they need the map's embeddings */
 /** @param {ExploreState} state The step. */
 function drawBand(state) {
-  const similar = state.summary && state.summary.similar;
-  state.similarBand.set(similar, state.summaryRead && state.mapDone ? state.sim.ready() : null);   // null: still loading (#1358)
-  if (state.sections) state.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
+  state.similarBand.set(state.mapDone ? state.sim.ready() : null);   // null: still loading (#1358)
+}
+/* "Show in the grid" of a group of similar images (#1738): the grid keeps the group's images, selected */
+/** @param {ExploreState} state The step. @param {string[]} ids The images of the group. */
+async function showGroup(state, ids) {
+  state.similar = { group: ids };
+  state.textFilter = null;
+  state.txt.clear();
+  drawSimilar(state);
+  await state.grid.reload();
+  state.grid.setSelected(ids);
+  state.grid.node.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists. */
@@ -248,7 +256,7 @@ function takeMap(state, { ready, noise, model, version, total, clusters, drawn }
   if (state.uniq) state.uniq.setMap(ready);
   if (`${ready}|${model || ''}` !== state.mapKey) { state.mapKey = `${ready}|${model || ''}`; state.txt.load(); loadPairs(state); }
   const made = `${ready}|${version || ''}`;
-  if (state.summaryRead && state.mapMade !== undefined && made !== state.mapMade) loadSummary(state);   // a map was (re)computed: its groups of similar images are new (#1541)
+  if (state.mapMade !== undefined && made !== state.mapMade) reloadBand(state);   // a map was (re)computed: its groups of similar images are new (#1541)
   state.mapMade = made;
   state.mapInfo = { total, clusters, noise, drawn };
   if (!scopeExists(state.scope, state.mapInfo)) {
@@ -333,11 +341,19 @@ async function showPicks(state, ids) {
   await loadMap(state);
   if (!state.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);
 }
+/** What the line above the grid says of the images it keeps.
+ * @param {{name?: string, pair?: any, group?: string[]}} similar What the grid keeps.
+ * @returns {string} The text. */
+export function similarText(similar) {
+  if (similar.pair) return borderText(similar.pair);
+  if (similar.group) return tn('similar.group_shown', similar.group.length, { n: num(similar.group.length) });
+  return t('cur.similar_to', { name: similar.name });
+}
 /** @param {ExploreState} state The step. */
 function drawSimilar(state) {
   state.similarBox.hidden = !state.similar;
   fill(state.similarBox, state.similar
-    ? [el('span', null, state.similar.pair ? borderText(state.similar.pair) : t('cur.similar_to', { name: state.similar.name })),
+    ? [el('span', null, similarText(state.similar)),
       el('button', { type: 'button', class: 'btn small', onclick: () => { state.similar = null; drawSimilar(state); state.grid.reload(); } }, t('cur.similar_clear'))]
     : []);
 }
@@ -364,7 +380,7 @@ async function after(state) {
   await state.page.refreshProject();
   state.grid.reload();
   loadMap(state, true);   // the map: its clusters' coverage, the images it still has, and whether it is outdated
-  loadSummary(state);   // the groups of similar images lose the images that went
+  reloadBand(state);   // the groups of similar images lose the images that went
   const curation = state.ctx.panels && state.ctx.panels.curation;
   if (curation && curation.mounted) curation.refresh();
 }
