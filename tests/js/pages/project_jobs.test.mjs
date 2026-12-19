@@ -14,7 +14,7 @@ const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/shel
 
 setMessages({
   'jobs.title': 'Activities', 'jobs.running_n_one': '{n} running', 'jobs.running_n_other': '{n} running',
-  'job.status.failed': 'Failed', 'jobs.dismiss': 'Dismiss', 'sync.stale': 'Compare again',
+  'job.status.failed': 'Failed', 'jobs.dismiss': 'Dismiss', 'error.sync_remote_changed': 'Changed in CVAT', 'error.sync_local_changed': 'Changed here',
   'error.disk_full': 'Disk full',
 }, 'en');
 
@@ -44,7 +44,8 @@ test('a stale comparison and a deleted remote project are told apart from other 
   assert.ok(acts.isStale({ kind: 'sync_apply', error_code: 'plan_not_found' }));
   assert.ok(!acts.isStale({ kind: 'sync_plan', error_code: 'plan_not_found' }));
   assert.ok(acts.isRemoteGone({ kind: 'sync_plan', error_code: 'remote_gone' }));
-  assert.equal(acts.jobError({ kind: 'sync_apply', error_code: 'sync_remote_changed' }), 'Compare again');
+  assert.equal(acts.jobError({ kind: 'sync_apply', error_code: 'sync_remote_changed' }), 'Changed in CVAT');
+  assert.equal(acts.jobError({ kind: 'sync_apply', error_code: 'sync_local_changed' }), 'Changed here');
   assert.equal(acts.jobError({ kind: 'curation', error_code: 'disk_full', error: 'x' }), 'Disk full');
 });
 

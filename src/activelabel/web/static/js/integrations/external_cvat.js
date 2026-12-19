@@ -9,6 +9,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
+import { dismissPlans } from './sync_block.js';
 
 /** @typedef {import('./external.js').ExternalState} ExternalState */
 
@@ -128,6 +129,7 @@ function drawCvatInfo(block) {
     if (!ok) return;
     try {
       await api('DELETE', `/projects/${block.projectId}/links/cvat`);
+      dismissPlans(block.ctx, 'cvat');   // its comparisons no longer hold (#1702)
       toast(t('sync.unlinked', { tool: name }), 'success', 4000);
       await block.refreshProject();
       block.sync.draw();
@@ -156,7 +158,7 @@ function drawCvatInfo(block) {
             : el('span', null, link.remote_name || name))),
         el('div', null, el('dt', null, t('sync.images_linked')), el('dd', null, num(link.images || 0))),
         el('div', null, el('dt', null, t('sync.last')), el('dd', null, link.last_sync ? fmtDateTime(link.last_sync) : t('sync.never'))))
-    : el('p', { class: 'muted' }, t('sync.creates', { tool: name }));
+    : null;   /* not linked yet: the row below says the comparison creates the project in CVAT (#1703) */
   fill(block.cvatInfoBox, head, connected, facts);
 }
 
@@ -200,6 +202,8 @@ export function drawCvatSend(block) {
  */
 export function cvatDraw(block, force) {
   if (!block.state.loaded) return;
+  const ready = isReady(block, 'cvat');
+  if (block.ctx.cvatReady !== ready) { block.ctx.cvatReady = ready; block.sync.draw(); }   // a comparison is not shown while CVAT is not set up
   const sig = JSON.stringify([block.ctx.links, cvatBusy(block), isReady(block, 'cvat'), cvatProjectGone(block.page), (block.ctx.tasksList || []).length, cvatTasks(block).some((x) => x.cvat === 'unreachable'), block.state.tools.cvat]);
   if (!force && sig === block.cvatSig) return;
   block.cvatSig = sig;

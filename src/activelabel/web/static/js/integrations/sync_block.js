@@ -11,13 +11,13 @@ import { toast, toastError } from '../shell/toast.js';
 import { errorState } from '../shell/widgets.js';
 
 const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
-    'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
+    'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
 
 /**
  * What the sync block reads of the synchronisation (see `SyncState` in `sync.js`).
  *
  * @typedef {object} SyncHost
- * @property {{jobs: object[], links: {tool: string, url?: string, remote_name?: string, supported?: boolean, images?: number, last_sync?: string}[], syncDismissed: Set<string>, tasksList?: {id: number, name: string}[],
+ * @property {{jobs: object[], links: {tool: string, url?: string, remote_name?: string, supported?: boolean, images?: number, last_sync?: string}[], syncDismissed: Set<string>, tasksList?: {id: number, name: string}[], cvatReady?: boolean|null,
  *   panels?: {annotations?: {mounted?: boolean}}, cvatDraw?: (force: boolean) => void, syncDraw?: () => void, syncTool: Record<string, string>}} ctx The project page's shared state.
  * @property {number} projectId The project.
  * @property {(projectId: number, diff: object) => HTMLElement} diffView Draws a comparison of two sets of images.
@@ -65,15 +65,29 @@ export function syncBlock(sync) {
 }
 
 /**
- * The newest finished comparison that was not dismissed or applied, or null.
+ * The newest finished comparison that was not dismissed or applied, or null. A comparison is old news once another
+ * one started (running, failed or stopped) and while CVAT is not set up (forgotten); an unlink dismisses it.
  * @param {SyncBlockState} block The sync block's state.
  */
 function planJob(block) {
-  const jobs = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  const job = jobs.find((j) => j.kind === 'sync_plan' && j.status === 'done' && j.result && j.result.plan_id);
-  if (!job || block.sync.ctx.syncDismissed.has(job.result.plan_id)) return null;
+  const ctx = block.sync.ctx;
+  const jobs = [...ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const at = jobs.findIndex((j) => j.kind === 'sync_plan' && j.status === 'done' && j.result && j.result.plan_id);
+  const job = at < 0 ? null : jobs[at];
+  if (!job || ctx.syncDismissed.has(job.result.plan_id)) return null;
+  if (jobs.slice(0, at).some((j) => j.kind === 'sync_plan')) return null;
+  if ((job.result.tool || block.sync.syncJobTool(job)) === 'cvat' && ctx.cvatReady === false) return null;
   const later = jobs.some((j) => j.kind === 'sync_apply' && j.status !== 'failed' && String(j.created) >= String(job.created));
   return later ? null : job;
+}
+/**
+ * Dismisses every comparison with a tool: after an unlink none of them holds any more (#1702).
+ * @param {{jobs: object[], syncDismissed: Set<string>}} ctx The project page's shared state.
+ * @param {string} tool The tool unlinked.
+ */
+export function dismissPlans(ctx, tool) {
+  ctx.jobs.filter((j) => j.kind === 'sync_plan' && j.result && j.result.plan_id && (j.result.tool || tool) === tool)
+    .forEach((j) => ctx.syncDismissed.add(j.result.plan_id));
 }
 /**
  * The tools a comparison is running for now.
@@ -105,6 +119,7 @@ function linkCard(block, link) {
     if (!ok) return;
     try {
       await api('DELETE', `/projects/${block.sync.projectId}/links/${tool}`);
+      dismissPlans(block.sync.ctx, tool);
       toast(removed ? t('sync.unlinked_removed') : t('sync.unlinked', { tool: toolName(tool) }), 'success', 4000);
       await block.sync.refreshProject();
       draw(block, true);
@@ -175,6 +190,7 @@ function failedCard(block, job) {
     actions = [el('button', { type: 'button', class: 'btn danger-outline', onclick: async () => {
       try {
         await api('DELETE', `/projects/${block.sync.projectId}/links/${tool}`);
+      dismissPlans(block.sync.ctx, tool);
         block.sync.ctx.syncDismissed.add(job.id);
         toast(t('sync.unlinked', { tool: toolName(tool) }), 'success', 4000);
         await block.sync.refreshProject();
@@ -199,7 +215,7 @@ function draw(block, force) {
   const latest = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created))).find((j) => /^sync_/.test(j.kind));
   const failedJob = latest && latest.status === 'failed' && !block.sync.ctx.syncDismissed.has(latest.id) && !plan ? latest : null;
   const done = !plan && !applying ? resultJob(block) : null;
-  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), applying, failedJob && failedJob.id, done && done.id, (block.sync.ctx.tasksList || []).length]);
+  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), applying, failedJob && failedJob.id, done && done.id, (block.sync.ctx.tasksList || []).length, block.sync.ctx.cvatReady]);
   if (!force && sig === block.lastSig && !(st && st.error)) return;
   block.lastSig = sig;
   fill(block.box, ...[

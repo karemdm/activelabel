@@ -147,6 +147,7 @@ function newContext(projectId) {
     links: [],
     syncTool: {},
     syncDismissed: new Set(),
+    cvatReady: null,
     jobsSeen: false,
     watchers: [],  // called after every redraw of the activity strip (the buttons that depend on running jobs)
     fiftyoneEdited: null,  // answer of GET /annotate: the sessions and how many images were edited in the App (#700)

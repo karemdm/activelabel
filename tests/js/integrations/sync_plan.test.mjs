@@ -78,3 +78,26 @@ test('planCard: discarding the comparison asks the server, dismisses it and redr
   assert.equal(host.sync.ctx.syncDismissed.has('p1'), true);
   assert.equal(redraws.length, 1);
 });
+
+const MSG = {
+  'annotate.tool.cvat': 'CVAT', 'sync.row_images_new': 'New images to send', 'sync.row_new_annot': 'New labels to send',
+  'sync.row_images_new_added_one': 'Of these, {n} goes to tasks in {tool}', 'sync.row_images_new_added_other': 'Of these, {n} go to tasks in {tool}',
+  'sync.pull_no_remote': 'Nothing to bring: {tool} has no project yet', 'sync.in_sync': 'Everything is in sync', 'error.plan_not_found': 'Compare again',
+};
+
+test('planCard: new images and new labels are two lines, each with its own unit (#1703)', () => {
+  setMessages(MSG, 'en');
+  const { host } = makeHost();
+  const text = planCard(host, job({ push: 1, images_new: 12, add: 2, labels_new: 5 })).textContent;
+  assert.match(text, /New images to send12/);
+  assert.match(text, /Of these, 2 go to tasks in CVAT/);
+  assert.match(text, /New labels to send5/);
+});
+
+test('planCard: only bringing from a tool with no project says there is nothing to bring (#1702)', () => {
+  setMessages(MSG, 'en');
+  const { host } = makeHost();
+  const text = planCard(host, job({ create: true, direction: 'pull' })).textContent;
+  assert.match(text, /Nothing to bring: CVAT has no project yet/);
+  assert.doesNotMatch(text, /Everything is in sync/);
+});

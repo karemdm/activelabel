@@ -29,9 +29,9 @@ export function leadSession(sessions, edited) {
  * What the Annotations step needs from the project page: the fields of the object it passes to every step.
  *
  * @typedef {object} ExternalPage
- * @property {{links: {tool: string, url?: string, remote_name?: string, images?: number, last_sync?: string}[], jobs: any[], tasksList?: any[],
+ * @property {{links: {tool: string, url?: string, remote_name?: string, images?: number, last_sync?: string}[], jobs: any[], syncDismissed: Set<string>, tasksList?: any[],
  *   project?: {counts?: Record<string, number>, task?: string, segmentation_mode?: string}, curationSelected?: () => string[], fiftyoneEdited?: any,
- *   panels: Record<string, {mounted?: boolean, refresh?: () => void}>, openWhenDone: Map<string, any>, cvatDraw?: (force?: boolean) => void,
+ *   panels: Record<string, {mounted?: boolean, refresh?: () => void}>, openWhenDone: Map<string, any>, cvatDraw?: (force?: boolean) => void, cvatReady?: boolean|null,
  *   editedWatchers?: ((data: any) => void)[]}} ctx The project page's shared state.
  * @property {(projectId: number, diff: object) => HTMLElement} diffView Draws a comparison of two sets of images.
  * @property {(job: object) => boolean} isActive Whether a job is queued or running.

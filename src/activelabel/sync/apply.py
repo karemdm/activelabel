@@ -83,9 +83,10 @@ def apply_plan(
         Counts: ``pulled``, ``pushed``, ``added``, ``images_new`` and ``labels_new`` (images and labels
         sent for the first time, in new tasks or added), ``removed_remote``, ``removed_local``,
         ``restored_remote``, ``restored_local``, ``tasks_created``, ``tasks_imported``,
-        ``tasks_deleted``, ``tasks_renamed``, ``project_renamed`` (whether the project's name was sent or
-        taken), ``conflicts_left``, ``unchanged``, ``new_classes``, ``renamed_classes`` (classes renamed in
-        the tool, renamed here too: ``[{from, to}]``), ``backup``, ``skipped``, ``warnings``,
+        ``tasks_deleted``, ``tasks_kept_remote`` (tasks deleted here and left in the tool), ``tasks_renamed``,
+        ``project_renamed`` (whether the project's name was sent or taken), ``conflicts_left``, ``unchanged``,
+        ``new_classes``, ``renamed_classes`` (classes renamed in the tool, renamed here too:
+        ``[{from, to}]``), ``backup``, ``skipped``, ``warnings``,
         ``videos_as_images`` (names of the imported tasks whose original video could not be used, so they
         stay as images), ``images_rejected`` (frames of imported tasks that are not readable images).
 
@@ -156,6 +157,7 @@ def apply_plan(
         "tasks_created": sent.created,
         "tasks_imported": imported,
         "tasks_deleted": deleted_tasks,
+        "tasks_kept_remote": max(0, len(plan.get("tasks_delete") or []) - deleted_tasks),
         "tasks_renamed": renamed_tasks,
         "project_renamed": renamed_project,
         "conflicts_left": conflicts_left,
