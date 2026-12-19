@@ -147,6 +147,7 @@ class Scheduler:
         self._interrupted: list[dict[str, Any]] = []
         self._listeners: list[Callable[[], None]] = []
         self._finish_listeners: list[Callable[[Queued], None]] = []
+        self._ended: dict[int, int] = {}  # jobs ended since the start, per project
         self._saved: list[dict[str, Any]] | None = None
 
     # -- queue ------------------------------------------------------------
@@ -190,6 +191,7 @@ class Scheduler:
         """
         with self._lock:
             self._running = [j for j in self._running if j.id != job.id]
+            self._ended[job.project_id] = self._ended.get(job.project_id, 0) + 1
             listeners = list(self._finish_listeners)
         for listener in listeners:
             listener(job)
@@ -324,13 +326,15 @@ class Scheduler:
             project_id: only the jobs of this project (the lanes still count every project); None for all.
 
         Returns:
-            ``{limits, lanes, items, interrupted}``: see docs/DESIGN.md, "Work queue".
+            ``{limits, lanes, items, interrupted, ended}``: see docs/DESIGN.md, "Work queue"; ``ended``
+            counts the jobs ended per project id (a page sees one that started and ended between two reads).
         """
         at = now()
         with self._lock:
             running = list(self._running)
             waiting = [j for j, _ in self._waiting]
             interrupted = [dict(e) for e in self._interrupted]
+            ended = {str(p): n for p, n in self._ended.items() if project_id in (None, p)}
         lanes = sorted({j.device for j in (*running, *waiting)} | {CPU})
         items: list[dict[str, Any]] = []
         for job in running:
@@ -359,6 +363,7 @@ class Scheduler:
             ],
             "items": items,
             "interrupted": interrupted,
+            "ended": ended,
         }
 
     @staticmethod

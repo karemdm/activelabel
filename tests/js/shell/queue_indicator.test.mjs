@@ -45,8 +45,9 @@ test('from the global queue: its positions, and Cancel through the one cancel ro
 });
 
 test('loadQueue reads the global queue only (no fallback to the activity lists)', async () => {
-  const rows = await withApi({ '/api/queue': { items: [{ id: 'q', project_id: 1, kind: 'training', status: 'running' }] } }, loadQueue);
+  const { rows, ended } = await withApi({ '/api/queue': { items: [{ id: 'q', project_id: 1, kind: 'training', status: 'running' }], ended: { 1: 2 } } }, loadQueue);
   assert.deepEqual(rows.map((r) => [r.id, r.cancel]), [['q', '/jobs/q/cancel']]);
+  assert.deepEqual(ended, { 1: 2 });
   await assert.rejects(withApi({ '/api/projects': [{ id: 7, name: 'P' }] }, loadQueue), (err) => err.status === 404);
 });
 

@@ -276,6 +276,22 @@ def test_snapshot_shape_and_filter():
     probe.release("a", "b", "c")
 
 
+def test_the_snapshot_counts_the_jobs_ended_per_project():
+    """A page sees that a job of its project ended, even one that ran between two reads (#1737)."""
+    scheduler = Scheduler(limits=Limits(cpu=2))
+    probe = Probe(scheduler)
+    assert scheduler.snapshot()["ended"] == {}
+    probe.add(FakeJob("a", project_id=1))
+    probe.add(FakeJob("b", project_id=2))
+    probe.wait_started(2)
+    probe.release("a", "b")
+    end = time.monotonic() + 5
+    while scheduler.snapshot()["ended"] != {"1": 1, "2": 1} and time.monotonic() < end:
+        time.sleep(0.01)
+    assert scheduler.snapshot()["ended"] == {"1": 1, "2": 1}
+    assert scheduler.snapshot(2)["ended"] == {"2": 1}
+
+
 def test_wait_estimate_is_unknown_without_progress_or_on_a_wide_lane():
     probe = Probe(Scheduler())
     probe.add(FakeJob("a"))  # running without any progress yet

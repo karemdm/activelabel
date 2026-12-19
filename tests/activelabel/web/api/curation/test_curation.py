@@ -281,6 +281,9 @@ def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scor
     state.manifest(1).set_status([first], "excluded")  # excluded images are not counted
     counts = client.get("/api/projects/1/curation").json()["counts"]
     assert (counts["low_uniqueness"], counts["suspicious_annotations"]) == (1, 1)
+    uniqueness.UniquenessStore(folder).update(backbone="mobilenet_v3_small")
+    SimilarityStore(folder).update(backbone="dinov2_small")  # a new map of another model (#1737)
+    assert client.get("/api/projects/1/curation").json()["counts"]["low_uniqueness"] is None
 
 
 def test_suspicious_annotations_count_issues_and_missing_objects_like_the_label_check(tmp_path):

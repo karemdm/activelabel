@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.images.similarity_index import SimilarityStore
 
 
 class Stop(Exception):
@@ -72,3 +73,14 @@ def test_a_state_that_is_not_an_object_reads_as_empty(tmp_path):
 
 def test_identical_images_all_score_zero():
     assert not uniqueness.scores(np.ones((6, 3))).any()
+
+
+def test_scores_of_another_model_than_the_map_are_told_apart(tmp_path):
+    assert uniqueness.other_model(tmp_path) is False  # neither exists
+    uniqueness.UniquenessStore(tmp_path).update(status="done", backbone="mobilenet_v3_small")
+    assert uniqueness.other_model(tmp_path) is False  # no map
+    maps = SimilarityStore(tmp_path)
+    maps.update(backbone="mobilenet_v3_small")
+    assert uniqueness.other_model(tmp_path) is False
+    maps.update(backbone="dinov2_small")
+    assert uniqueness.other_model(tmp_path) is True

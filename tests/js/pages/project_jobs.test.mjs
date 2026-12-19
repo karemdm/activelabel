@@ -155,6 +155,30 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
   }
 });
 
+test('#1737: a job of the project that ended elsewhere (another tab, the API, a map of the runner) reads the project and its open steps again', async () => {
+  let refreshed = 0;
+  const steps = [];
+  const { ctx, jobsBox } = makePage([], { refreshProject: async () => { refreshed += 1; return true; } });
+  ctx.panels = { explore: { mounted: true, refresh: () => steps.push('explore') }, curation: { mounted: false, refresh: () => steps.push('curation') } };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '[]' });
+  const read = async (ended) => {
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [], ended } }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  try {
+    await read({ 9: 3, 4: 1 });
+    assert.deepEqual([refreshed, steps], [0, []], 'what ended before the page was opened is not news');
+    await read({ 9: 3, 4: 2 });
+    assert.deepEqual([refreshed, steps], [0, []], 'nor a job of another project');
+    await read({ 9: 4, 4: 2 });
+    assert.deepEqual([refreshed, steps], [1, ['explore']]);
+  } finally {
+    globalThis.fetch = real;
+    jobsBox.remove();
+  }
+});
+
 /* ---- the card, the history and the texts of a finished job (#853) ---- */
 
 const proto = window.HTMLDialogElement.prototype;

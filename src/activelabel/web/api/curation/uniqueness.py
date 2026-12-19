@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.uniqueness import job as uniqueness_job
-from activelabel.images import similarity_index as similarity
+from activelabel.curation.uniqueness import scores as uniqueness_scores
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 
@@ -42,8 +42,7 @@ def _shown(state: AppState, project_id: int, scores: bool = True) -> dict[str, A
     if not scores:
         data = {k: v for k, v in data.items() if k != "scores"}
         data["scored"] = len(scored) if isinstance(scored, dict) else 0
-    map_model = similarity.SimilarityStore(state.store.dir(project_id)).read().get("backbone")
-    other_model = bool(map_model and data.get("backbone") and map_model != data["backbone"])
+    other_model = uniqueness_scores.other_model(state.store.dir(project_id))
     return {**data, "outdated": outdated, "other_model": other_model}
 
 

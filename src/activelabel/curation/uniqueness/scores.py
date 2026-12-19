@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from activelabel.core.storage import cached_read, read_json
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.jobs.state_store import StateStore
 
 STATE_FILE = "uniqueness.json"
@@ -70,6 +71,33 @@ class UniquenessStore(StateStore):
             project_dir: Folder of the project.
         """
         super().__init__(project_dir, STATE_FILE)
+
+
+def _backbone_in(path: Path) -> str:
+    """The embedding model named in a uniqueness or similarity file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        The model, or ``""`` when the file names none.
+    """
+    data = read_json(path, {})
+    return str(data.get("backbone") or "") if isinstance(data, dict) else ""
+
+
+def other_model(project_dir: Path) -> bool:
+    """Whether the saved scores were made with another model than the similarity map now (#1737).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        True when both name a model and they differ: the scores have to be computed again.
+    """
+    scored = cached_read(UniquenessStore(project_dir).path, _backbone_in)
+    mapped = cached_read(SimilarityStore(project_dir).state_path, _backbone_in)
+    return bool(scored and mapped and scored != mapped)
 
 
 def _scores_in(path: Path) -> dict[str, float]:

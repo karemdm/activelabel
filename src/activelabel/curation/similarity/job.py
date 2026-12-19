@@ -289,16 +289,16 @@ def run(
         fiftyone_error = _publish(project, manifest, project_dir, result)
         store.update(
             **result,
-            status=DONE,
-            finished=now(),
             points_version=uuid.uuid4().hex,
-            phase="",
             backbone=model,
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
             fiftyone_error=fiftyone_error,
             clustering=clustering,  # a regrouping of the previous map no longer applies
         )
-        refresh_duplicates(manifest)
+        refresh_duplicates(
+            manifest
+        )  # before "done": whoever reads the map then reads its near duplicates (#1737)
+        store.update(status=DONE, finished=now(), phase="")
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise

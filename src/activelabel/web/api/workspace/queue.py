@@ -57,7 +57,7 @@ def get_queue(project: int | None = Query(None), state: AppState = STATE) -> dic
         state: The shared state of the application.
 
     Returns:
-        ``{limits, lanes, items, interrupted}``, each item with ``project_name``.
+        ``{limits, lanes, items, interrupted, ended}``, each item with ``project_name``.
     """
     return _snapshot(state, project)
 

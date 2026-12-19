@@ -62,10 +62,11 @@ def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
         active: Ids of the active images.
 
     Returns:
-        The count, or ``None`` when the uniqueness was never computed.
+        The count, or ``None`` when the uniqueness was never computed or its scores are of another model
+        than the map (#1737).
     """
     scores = uniqueness.saved_scores(project_dir)
-    if not scores:
+    if not scores or uniqueness.other_model(project_dir):
         return None
     return sum(1 for i, score in scores.items() if i in active and score < LOW_UNIQUENESS)
 
