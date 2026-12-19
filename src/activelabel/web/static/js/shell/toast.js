@@ -23,14 +23,14 @@ export function toastBox() {
  * @param {string|Node} message The text (or a node).
  * @param {string} [kind] The look of the toast: info, success, warning or error (default 'info').
  * @param {number} [ms] How long it stays, in milliseconds; 0 keeps it (default 7000).
- * @returns {void}
+ * @returns {HTMLElement|null} The toast (so a progress message can be closed when its action ends), or null when there is no box.
  */
 export function toast(message, kind = 'info', ms = 7000) {
   const box = toastBox();
-  if (!box) return;
+  if (!box) return null;
   /** @type {(HTMLElement & {timer?: *})|null|undefined} */
   const same = typeof message === 'string' ? /** @type {HTMLElement[]} */ ([...box.children]).find((n) => n.dataset.kind === kind && n.dataset.text === message) : null;
-  if (same) { clearTimeout(same.timer); same.timer = ms ? setTimeout(() => same.remove(), ms) : 0; return; }   // the same message is shown once
+  if (same) { clearTimeout(same.timer); same.timer = ms ? setTimeout(() => same.remove(), ms) : 0; return same; }   // the same message is shown once
   const node = el(
     'div',
     { class: `toast toast-${kind}`, 'data-kind': kind, 'data-text': typeof message === 'string' ? message : '', role: kind === 'error' ? 'alert' : 'status' },
@@ -40,6 +40,7 @@ export function toast(message, kind = 'info', ms = 7000) {
   );
   box.appendChild(node);
   if (ms) node.timer = setTimeout(() => node.remove(), ms);
+  return node;
 }
 
 /* the red toast with its icon already says it is an error: no "Error:" in front of the server's own words; a call

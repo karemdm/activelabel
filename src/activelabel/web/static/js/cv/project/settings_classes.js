@@ -17,6 +17,17 @@ import { fieldError } from '../../shell/widgets.js';
 export const SEARCH_FROM = 13;
 
 /**
+ * The class that already has this name (letter case ignored).
+ * @param {string[]} classes The classes.
+ * @param {string} name The name typed.
+ * @param {string} [except] A class that does not count (the one being renamed).
+ * @returns {string|undefined} The class as it is in the list (the error names it, not the text typed), or undefined when the name is free.
+ */
+export function takenBy(classes, name, except = '') {
+  return classes.find((c) => c !== except && c.toLowerCase() === name.toLowerCase());
+}
+
+/**
  * Whether a class of this name is already in the list (letter case ignored).
  * @param {string[]} classes The classes.
  * @param {string} name The name typed.
@@ -24,7 +35,7 @@ export const SEARCH_FROM = 13;
  * @returns {boolean} True when another class has it.
  */
 export function isTaken(classes, name, except = '') {
-  return classes.some((c) => c !== except && c.toLowerCase() === name.toLowerCase());
+  return takenBy(classes, name, except) !== undefined;
 }
 
 /**
@@ -42,7 +53,8 @@ async function patchClasses(projectId, changes) {
     } catch (err) {
       if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
       const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
-      const ok = await confirmDialog({ title: t('classes.in_use_title'), text: t('classes.in_use_text', { list }), confirmLabel: t('classes.in_use_remove') });
+      const n = ((err.params && err.params.classes) || []).length;   // the words are singular for one class
+      const ok = await confirmDialog({ title: tn('classes.in_use_title', n), text: tn('classes.in_use_text', n, { list }), confirmLabel: tn('classes.in_use_remove', n) });
       if (!ok) return null;
       decisions.classes_action = 'remove_annotations';
     }
@@ -83,8 +95,8 @@ export function classesSection(page, id) {
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('div', { class: 'ps-head' }, title, form), search, body);
 
-  /** Sends a change of the project; the server may ask about annotations that use a removed class. */
-  const send = async (/** @type {() => Promise<any>} */ request) => {
+  /** Sends a change of the project; the server may ask about annotations that use a removed class. An error goes to `fail` (beside the field) when there is one, else to a toast. */
+  const send = async (/** @type {() => Promise<any>} */ request, /** @type {((message: string) => void)|undefined} */ fail = undefined) => {
     try {
       const updated = await request();
       if (!updated) return false;
@@ -94,7 +106,7 @@ export function classesSection(page, id) {
       await load();
       return true;
     } catch (err) {
-      toastError(err);
+      if (fail) fail(String((err && err.message) || err)); else toastError(err);
       return false;
     }
   };
@@ -115,10 +127,10 @@ export function classesSection(page, id) {
       if (target && await send(() => api('POST', `/projects/${ctx.project.id}/classes/merge`, { json: { source: name, target } }))) toast(t('ps.merged', { source: name, target }));
     },
     remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),
-    rename: async (name, next, undo) => {
-      if (isTaken(classes(), next, name)) { toastError(new Error(t('ps.exists', { name: next }))); undo(); return; }
-      const ok = await send(() => api('POST', `/projects/${ctx.project.id}/classes/rename`, { json: { old: name, new: next } }));
-      if (!ok) undo();
+    rename: async (name, next, fail) => {
+      const taken = takenBy(classes(), next, name);
+      if (taken !== undefined) { fail(t('ps.exists', { name: taken })); return; }   // beside the field, until the name changes
+      await send(() => api('POST', `/projects/${ctx.project.id}/classes/rename`, { json: { old: name, new: next } }), fail);
     },
   };
 
@@ -142,7 +154,8 @@ export function classesSection(page, id) {
     e.preventDefault();
     const name = input.value.trim();
     if (!name) return;
-    if (isTaken(classes(), name)) { inputError.show(t('ps.exists', { name })); return; }
+    const taken = takenBy(classes(), name);
+    if (taken !== undefined) { inputError.show(t('ps.exists', { name: taken })); return; }
     add.disabled = true;
     const ok = await patch({ classes: [...classes(), name] });
     add.disabled = false;

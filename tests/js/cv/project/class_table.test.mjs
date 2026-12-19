@@ -46,14 +46,19 @@ test('the Objects column is marked, so a phone can hide it and the page does not
   assert.equal(table.querySelectorAll('td.ps-col-objects').length, 2);
 });
 
-test('editing the name renames on change, an empty or equal name does nothing, Esc undoes', () => {
+test('editing the name renames on change, an empty or equal name does nothing, a refused name is said beside it, Esc undoes', () => {
   const { table, calls } = make();
   const input = table.querySelector('.ps-name-input');
   input.value = ' kitten ';
   input.dispatchEvent(new window.Event('change'));
   assert.deepEqual(calls.map((c) => c.slice(0, 3)), [['rename', 'cat', 'kitten']]);
-  calls[0][3]();
+  calls[0][3]('That name is taken.');   // a refused name: said under the field, the typed text stays
+  assert.equal(input.value, ' kitten ');
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(input.parentElement.querySelector('.field-error').textContent, 'That name is taken.');
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
   assert.equal(input.value, 'cat');
+  assert.equal(input.parentElement.querySelector('.field-error').hidden, true);
   input.value = '';
   input.dispatchEvent(new window.Event('change'));
   assert.equal(calls.length, 1);

@@ -123,11 +123,12 @@ function exportFailed(p) {
  * downloads the zip when it is done.
  * @param {object} p The project.
  * @param {{id: number}} job The job just started.
+ * @param {HTMLElement|null} progress The "exporting" toast, closed when the job ends.
  * @returns {Promise<void>} Resolves when the loop ended.
  */
-function followExport(p, job) {
+function followExport(p, job, progress) {
   return new Promise((resolve) => {
-    const end = () => { exporting.delete(p.id); resolve(); };
+    const end = () => { if (progress) progress.remove(); exporting.delete(p.id); resolve(); };
     const loop = poll(async () => {
       const now = await api('GET', `/jobs/${job.id}`);
       if (isActiveJob(now)) return true;
@@ -150,11 +151,13 @@ function followExport(p, job) {
 export async function exportProject(p) {
   if (exporting.has(p.id)) return;
   exporting.add(p.id);
+  let progress = null;
   try {
     const job = await api('POST', `/projects/${p.id}/package`, { json: { models: false, runs: false } });
-    toast(t('package.started'), 'info', 4000);
-    await followExport(p, job);
+    progress = toast(t('package.started'), 'info', 0);   // stays while the job runs, then closes with it
+    await followExport(p, job, progress);
   } catch (err) {
+    if (progress) progress.remove();
     exporting.delete(p.id);
     toastError(err);
   }

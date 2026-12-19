@@ -34,7 +34,9 @@ test('the export asks for the models and the runs only when they are ticked, the
   assert.deepEqual(started, ['j9']);
   downloadPackages(6, [{ id: 'j9', status: 'running' }, { id: 'other', status: 'done' }]);
   assert.deepEqual(clicked, []);   // still running, and a job not started here is never downloaded
+  assert.match(document.body.textContent, /Started/, 'the "exporting" toast stays while the job runs');
   downloadPackages(6, [{ id: 'j9', status: 'done' }]);
+  assert.doesNotMatch(document.body.textContent, /Started/, '#1690: and closes when it ends');
   downloadPackages(6, [{ id: 'j9', status: 'done' }]);
   assert.deepEqual(clicked, [packageUrl(6, 'j9')]);   // once
   assert.equal(packageUrl(6, 'j9'), '/api/projects/6/package/j9');

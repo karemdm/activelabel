@@ -12,14 +12,16 @@ import { toast, toastError } from '../../shell/toast.js';
 /** Where the zip of a finished export job is served. */
 export const packageUrl = (projectId, jobId) => `/api/projects/${projectId}/package/${jobId}`;
 
-/* export jobs started on this page: their zip is downloaded when they finish */
-const waiting = new Set();
+/* export jobs started on this page, each with its "exporting" toast: the zip is downloaded and the toast closed when the job ends */
+const waiting = new Map();
 
 /** Downloads the zip of each project export started on this page that is done (called after every read of the jobs);
  *  a failed or cancelled one is only forgotten (the activity panel says why). */
 export function downloadPackages(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
+    const progress = waiting.get(job.id);
+    if (progress) progress.remove();
     waiting.delete(job.id);
     if (job.status !== 'done') continue;
     downloadFile(packageUrl(projectId, job.id));
@@ -29,8 +31,7 @@ export function downloadPackages(projectId, jobs) {
 /** Asks the server to export the project; it says why when it cannot, otherwise the job starts. */
 async function start(page, models, runs) {
   const job = await api('POST', `/projects/${page.projectId}/package`, { json: { models: models.checked, runs: runs.checked } });
-  waiting.add(job.id);
-  toast(t('package.started'), 'info', 4000);
+  waiting.set(job.id, toast(t('package.started'), 'info', 0));
   await page.jobStarted(job);
 }
 

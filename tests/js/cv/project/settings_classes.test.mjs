@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 
-const { SEARCH_FROM, classesSection, isTaken } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_classes.js');
+const { SEARCH_FROM, classesSection, isTaken, takenBy } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_classes.js');
 
 setMessages({ 'ps.classes_heading_one': '{n} class', 'ps.classes_heading_other': '{n} classes', 'ps.new_class': 'New class', 'ps.add': 'Add', 'ps.search': 'Search', 'ps.none': 'None', 'ps.no_match': 'No match',
   'ps.exists': '{name} exists', 'ps.classes_title': 'Classes', 'ps.color_of': 'Color of {name}', 'ps.name_of': 'Name {name}', 'ps.handle': 'H {name}', 'ps.menu': 'M {name}' }, 'en');
@@ -17,6 +17,8 @@ test('a name is taken when another class has it, letter case ignored', () => {
   assert.equal(isTaken(['Cat', 'dog'], 'cat'), true);
   assert.equal(isTaken(['Cat', 'dog'], 'cat', 'Cat'), false);
   assert.equal(isTaken(['Cat'], 'bird'), false);
+  assert.equal(takenBy(['Pug', 'dog'], 'pug'), 'Pug', 'the error names the class that exists, not the text typed');
+  assert.equal(takenBy(['Pug'], 'cat'), undefined);
 });
 
 test('the section counts the classes, reads the counts and adds a class with one PATCH', async () => {
@@ -40,6 +42,7 @@ test('the section counts the classes, reads the counts and adds a class with one
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(sent.length, 0, 'a repeated name is not sent');
     assert.equal(document.querySelector('#ps-new-class-error').hidden, false);
+    assert.equal(document.querySelector('#ps-new-class-error').textContent, 'cat exists', 'it names the existing class');
     input.value = 'bird';
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -57,5 +60,30 @@ test('the search box shows from ' + 'SEARCH_FROM classes on', async () => {
     const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/classes');
     await section.load();
     assert.equal(section.node.querySelector('.ps-search').hidden, false);
+  } finally { globalThis.fetch = real; }
+});
+
+test('a refused rename is said beside the name, with the typed text kept, and goes away when the name changes (#1690)', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) });
+  try {
+    const ctx = { project: { id: 1, classes: ['Pug', 'dog'], class_colors: {} }, panels: {} };
+    const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/classes');
+    const toasts = document.createElement('div');
+    toasts.id = 'toasts';
+    document.body.replaceChildren(toasts, section.node);
+    await section.load();
+    const input = section.node.querySelectorAll('.ps-name-input')[1];
+    input.value = 'pug';
+    input.dispatchEvent(new window.Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const note = input.parentElement.querySelector('.field-error');
+    assert.equal(note.hidden, false);
+    assert.equal(note.textContent, 'Pug exists');
+    assert.equal(input.value, 'pug', 'what was typed stays to be fixed');
+    assert.equal(document.getElementById('toasts').children.length, 0, 'no toast for a form error');
+    input.value = 'puppy';
+    input.dispatchEvent(new window.Event('input'));
+    assert.equal(note.hidden, true);
   } finally { globalThis.fetch = real; }
 });

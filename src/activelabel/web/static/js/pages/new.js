@@ -58,6 +58,7 @@ function bindTypeFields(form, picker, chips, draft) {
     if (label) label.textContent = t(targets ? 'field.targets' : 'field.classes');
     if (hint) hint.textContent = t(targets ? 'new.targets_hint' : 'new.classes_hint');
     chips.setPlaceholder(t(targets ? 'targets.placeholder' : 'classes.placeholder'));
+    chips.setHelp(t(targets ? 'targets.help' : 'classes.help'));
   };
   picker.node.addEventListener('change', wording);
   wording();
@@ -99,6 +100,7 @@ export function initNew() {
   const nameError = fieldError(nameField, 'f-name-error');
   const targetsInput = chips.node.querySelector('input');
   const targetsError = fieldError(targetsInput, 'f-targets-error', chips.node.firstElementChild);
+  const pointsError = fieldError(points, 'f-points-error');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = form.elements.name.value.trim();
@@ -110,17 +112,16 @@ export function initNew() {
     const missing = task === 'keypoints' && !parseNames(points.value).length ? 'new.points_required'
       : task === 'regression' && !chips.get().length ? 'new.targets_required' : null;
     if (missing === 'new.targets_required') {
-      toastError(new Error(t(missing)));
       targetsError.show(t(missing));
       return;
     }
     if (missing) {
-      toastError(new Error(t(missing)));
-      points.focus();
+      pointsError.show(t(missing));   // beside the field, until the names change: not a toast that outlives the fix
       return;
     }
     nameError.clear();
     targetsError.clear();
+    pointsError.clear();
     btn.disabled = true;
     try {
       const project = await api('POST', '/projects', {
