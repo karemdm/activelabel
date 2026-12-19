@@ -602,6 +602,9 @@ test('#853: renaming a task sends the new name, an unchanged or empty name sends
   } finally { done(); document.getElementById('toasts')?.remove(); }
 });
 
+/* jsdom has no layout: a wide grid, so the Columns slider offers its whole range (#1682) */
+window.Element.prototype.getBoundingClientRect = () => ({ width: 1900, height: 0, top: 0, left: 0, right: 1900, bottom: 0, x: 0, y: 0, toJSON: () => ({}) });
+
 test('#853: the label switch, the columns and the order of the gallery act on the grid and are remembered', async () => {
   localStorage.clear();
   const { panel, seen, done } = await openStep({ items: PHOTOS });
