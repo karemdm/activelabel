@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from activelabel.core.errors import CodedError
@@ -19,12 +19,12 @@ from activelabel.curation.label_check import suspects
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.map_scope import Scope, scope_image_ids
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 
 
 SCOPE_NAME_MAX = 100  # characters of the name of a scope

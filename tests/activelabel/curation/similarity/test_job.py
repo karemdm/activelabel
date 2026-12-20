@@ -71,7 +71,7 @@ def test_the_map_is_computed_in_the_queue_and_saved(setup):
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
     assert sorted(g["size"] for g in done["groups"]) == [3, 3, 3]  # the fake worker makes three groups
-    assert done["backbone"] == similarity_job.BACKBONE and done["unreadable"] == []
+    assert done["backbone"] == embedding_models.DEFAULT and done["unreadable"] == []
     assert runner.environment.ensured == [list(similarity_job.PACKAGES)]
     ids, vectors, _ = similarity.SimilarityStore(state.store.dir(1)).load_vectors()
     assert len(ids) == 9 and vectors.shape == (9, 8)
@@ -268,7 +268,7 @@ def test_computing_with_another_model_replaces_the_map_and_never_mixes(setup):
     client, state, runner, _ = setup
     store = similarity.SimilarityStore(state.store.dir(1))
     similarity_job.start(runner, state.project(1), state.store.dir(1))
-    assert wait_for(finished(state))["backbone"] == similarity_job.BACKBONE
+    assert wait_for(finished(state))["backbone"] == embedding_models.DEFAULT
     similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_base")
     done = wait_for(
         lambda: (s := store.read()).get("backbone") == "dinov2_base" and s.get("status") in FINISHED and s
@@ -283,7 +283,7 @@ def test_a_failed_computation_with_a_new_model_leaves_no_usable_mixed_embeddings
     wait_for(finished(state))
     assert store.load_map_vectors() is not None
     store.save_vectors(*store.load_vectors()[:2], "dinov2_small")  # what a run saves before the map changes
-    assert store.read()["backbone"] == similarity_job.BACKBONE and store.load_map_vectors() is None
+    assert store.read()["backbone"] == embedding_models.DEFAULT and store.load_map_vectors() is None
 
 
 def test_an_unknown_model_is_refused_before_anything_is_queued(setup):
@@ -357,7 +357,7 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
         assert wait_for(finished(state))["status"] == "done"
     cache = weights_cache.cache_dir(tmp_path / "ws")
     assert (cache / "t" / "hub" / "net.pth").is_file()  # the weights cache is off, the map uses it anyway
-    assert weights_cache.has_model(tmp_path / "ws", similarity_job.BACKBONE)
+    assert weights_cache.has_model(tmp_path / "ws", embedding_models.DEFAULT)
     started = [p for p in phases if p[0] in ("weights", "embedding")]
     assert started[0] == ("weights", 0)  # the first map downloads, and counts no image yet
     assert ("weights", 0) not in started[1:] and ("embedding", 0) in started[1:]  # the second only reads

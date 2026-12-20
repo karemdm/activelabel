@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.images.curation_record import load_duplicate_of
-from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore
+from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore, unit_vectors
 
 NEIGHBOURS = 50  # nearest neighbours of each image looked at: the most images a group may have
 DEFAULT_PERCENTILE = 10  # default cut-off: this percentile of the nearest-neighbour distances
@@ -76,8 +76,7 @@ def neighbourhood(ids: list[str], vectors: np.ndarray, model: str, k: int = NEIG
     near = np.zeros((rows, k), dtype=np.int64)
     distance = np.zeros((rows, k), dtype=np.float32)
     if k:
-        unit = vectors.astype(np.float32)
-        unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+        unit = unit_vectors(vectors)
         chunk = max(1, PAIR_BLOCK // rows)
         for start in range(0, rows, chunk):
             stop = min(rows, start + chunk)

@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from activelabel.core.storage import cached_read, read_json
-from activelabel.images.similarity_index import SimilarityStore
+from activelabel.images.similarity_index import SimilarityStore, unit_vectors
 from activelabel.jobs.state_store import StateStore
 
 STATE_FILE = "uniqueness.json"
@@ -40,8 +40,7 @@ def scores(vectors: np.ndarray, check: Callable[[int, int], None] | None = None)
     rows = len(vectors)
     if rows < 2:
         return np.zeros(rows, dtype=np.float64)
-    unit = vectors.astype(np.float32)
-    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    unit = unit_vectors(vectors)
     k = min(len(WEIGHTS), rows - 1)
     weights = np.array(WEIGHTS[:k], dtype=np.float64)
     weights /= weights.sum()

@@ -48,7 +48,7 @@ SEED = 0
 #: groups) and ``hdbscan`` (groups of free size; images that fit no group are noise, group -1).
 CLUSTER_METHODS = ("auto", "kmeans", "hdbscan")
 MAX_CHOSEN_GROUPS = 50  # most groups a person may ask k-means for
-NOISE = -1
+NOISE = -1  # the group of the images of no cluster (HDBSCAN's noise, the atypical images)
 OUTLIER_FENCE = 3.0  # an image is atypical past Q3 + this many IQRs of the kNN distances (Tukey's "far out")
 OUTLIER_MAX_SHARE = 0.1  # never more than this share of the images is called atypical
 OUTLIER_NEIGHBOURS = 5  # neighbours whose mean distance gives the kNN density of an image
@@ -58,7 +58,6 @@ OUTLIER_MIN_IMAGES = 20  # below this many images no image is called atypical
 PAIR_LIMIT = 0.1
 PAIR_NEIGHBOURS = 5  # nearest neighbours of each image looked at for near pairs
 PAIR_BLOCK = 4_000_000  # distances computed at once (rows x images), to bound the memory
-NO_GROUP = -1  # the group of the images that have no cluster
 INSTANT_KEPT = 4  # provisional layouts kept in memory (one per map key)
 
 _lock = folder_lock_registry()
@@ -191,7 +190,7 @@ def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, A
         "points": {
             "ids": kept,
             "xy": [[round(float(x), 4), round(float(y), 4)] for x, y in xy],
-            "group": [NO_GROUP] * len(kept),
+            "group": [NOISE] * len(kept),
         },
         "groups": [],
     }
@@ -249,6 +248,20 @@ def without_removed(
     return {**state, "points": kept, "groups": groups, "points_version": version}
 
 
+def unit_vectors(vectors: np.ndarray) -> np.ndarray:
+    """Rows scaled to length 1, as float32 (a zero row stays zero), for cosine distances.
+
+    Args:
+        vectors: Embeddings, one row per image.
+
+    Returns:
+        A new array of the normalised rows.
+    """
+    unit = vectors.astype(np.float32)
+    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    return unit
+
+
 def find_groups(vectors: np.ndarray) -> np.ndarray:
     """Groups of similar images: k-means, with the number of groups (2 to ``MAX_GROUPS``) of best silhouette.
 
@@ -265,12 +278,7 @@ def find_groups(vectors: np.ndarray) -> np.ndarray:
     count = len(vectors)
     if count < 4 or np.allclose(vectors, vectors[0]):
         return np.zeros(count, dtype=int)
-    dims = min(REDUCED_DIMS, count, vectors.shape[1])
-    reduced = (
-        PCA(n_components=dims, random_state=SEED).fit_transform(vectors)
-        if dims < vectors.shape[1]
-        else vectors
-    )
+    reduced = _reduced(vectors)
     best_labels, best_score = np.zeros(count, dtype=int), -1.0
     distinct = len(np.unique(reduced, axis=0))  # copies of an image: never more groups than different rows
     for k in range(2, min(MAX_GROUPS, count - 1, distinct) + 1):
@@ -355,10 +363,9 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
         The group of each image, 0 the largest; ``hdbscan`` gives :data:`NOISE` to images of no group.
 
     Raises:
-        ValueError: unknown method, or a number out of range.
+        CodedError: unknown method, or a number out of range (see :func:`check_grouping`).
     """
-    if method not in CLUSTER_METHODS:
-        raise ValueError(f"The method must be one of: {', '.join(CLUSTER_METHODS)}.")
+    check_grouping(method, groups, min_size)
     count = len(vectors)
     if method == "auto":
         return mark_outliers(vectors, find_groups(vectors))
@@ -366,12 +373,8 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
         return np.zeros(count, dtype=int)
     reduced = _reduced(vectors)
     if method == "kmeans":
-        if not 2 <= groups <= MAX_CHOSEN_GROUPS:
-            raise ValueError(f"The number of groups must be from 2 to {MAX_CHOSEN_GROUPS}.")
         labels = KMeans(n_clusters=min(groups, count), n_init="auto", random_state=SEED).fit_predict(reduced)
         return mark_outliers(vectors, _by_size(labels))
-    if min_size < 2:
-        raise ValueError("The smallest group must have at least 2 images.")
     labels = HDBSCAN(min_cluster_size=min(min_size, count), copy=True).fit_predict(reduced)
     kept = labels != NOISE
     out = np.full(count, NOISE, dtype=int)
@@ -381,7 +384,7 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
 
 
 def mark_outliers(vectors: np.ndarray, labels: np.ndarray) -> np.ndarray:
-    """Give :data:`NOISE` (the "Atípicas" scope of the map) to the images much less dense than the rest.
+    """Give :data:`NOISE` (the "Atypical" scope of the map) to the images much less dense than the rest.
 
     The density of an image is the inverse of its mean distance to its nearest neighbours. An image is
     atypical when that distance is past Tukey's far-out fence of all of them (Q3 + :data:`OUTLIER_FENCE`
@@ -475,8 +478,7 @@ def near_pairs(
     rows = len(ids)
     if rows < 2:
         return []
-    unit = vectors.astype(np.float32)
-    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    unit = unit_vectors(vectors)
     labels = None if apart is None else np.asarray(apart)
     k = min(PAIR_NEIGHBOURS, rows - 1)
     found: dict[tuple[int, int], float] = {}
@@ -516,8 +518,7 @@ def similar_to(ids: list[str], vectors: np.ndarray, image_id: str, limit: int) -
     row = ids.index(image_id) if image_id in ids else -1
     if row < 0:
         raise KeyError(image_id)
-    unit = vectors.astype(np.float32)
-    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    unit = unit_vectors(vectors)
     distances = np.clip(1.0 - unit @ unit[row], 0.0, 2.0)
     distances[row] = np.inf
     count = max(0, min(limit, len(ids) - 1))
@@ -592,13 +593,13 @@ class SimilarityStore:
     def save_vectors(self, ids: list[str], vectors: np.ndarray, backbone: str) -> None:
         """Keep the embeddings for the next features that use them (duplicates, leaks, similar images).
 
+        The file is written beside (under a name of its own) and then moved into place, so a reader (the
+        instant map read while the map is computed) never opens a half-written one.
+
         Args:
             ids: Image id of each row.
             vectors: Embeddings, one row per image.
             backbone: The network that made them.
-
-        The file is written beside (under a name of its own) and then moved into place, so a reader (the
-        instant map read while the map is computed) never opens a half-written one.
         """
         handle, name = tempfile.mkstemp(prefix=self.vectors_path.name, suffix=".tmp", dir=self.project_dir)
         partial = Path(name)  # a name of its own: two writers never write into the same file (#1744)

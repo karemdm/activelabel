@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from activelabel.core import optional
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, need_fiftyone
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 
 
 @router.get("/projects/{project_id}/curation/runs")

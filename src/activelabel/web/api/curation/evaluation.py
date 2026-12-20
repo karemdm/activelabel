@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
@@ -13,11 +13,11 @@ from activelabel.datasets.store import DatasetNotFound
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 #: Codes of an evaluation that cannot start because of what was asked (HTTP 400); the others are 409.
 ASKED = {
     "evaluation_task_unsupported",

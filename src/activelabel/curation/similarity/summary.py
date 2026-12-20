@@ -17,10 +17,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
+from activelabel.images.similarity_index import NOISE
 from activelabel.labels.model import AnnotationSet, Label, image_values, is_preannotation
 from activelabel.labels.tasks import Task
 
-NO_GROUP = -1  # the images HDBSCAN left without a cluster
 MIX_ROWS = 5  # classes shown by name; the rest add up to "others"
 SAMPLE = 6  # images of the strip of the summary
 CACHE_SIZE = 64  # summaries kept (a few clusters of a few projects)
@@ -225,7 +225,7 @@ def cluster_stats(
     Returns:
         ``[{"group", "size", "labelled", "annotated", "bits", "top"}]``, one per cluster of the map (a
         cluster without active images stays, with size 0) and a last one for the images without a cluster
-        (``NO_GROUP``) when there are some. ``labelled`` is how many images have a reviewed label,
+        (``NOISE``) when there are some. ``labelled`` is how many images have a reviewed label,
         ``annotated`` that over ``size``, ``bits`` the entropy of the classes (see :func:`mix_bits`; None
         without a class) and ``top`` the dominant class, ``{"name", "share"}`` with its share of the classes
         counted (None without a class, #1740).
@@ -237,8 +237,8 @@ def cluster_stats(
         if str(image_id) in active:
             found.setdefault(int(group), []).append(str(image_id))
     groups = [int(g.get("group", -2)) for g in data.get("groups") or []]
-    if found.get(NO_GROUP):
-        groups.append(NO_GROUP)
+    if found.get(NOISE):
+        groups.append(NOISE)
     out = []
     for group in groups:
         ids = found.get(group, [])

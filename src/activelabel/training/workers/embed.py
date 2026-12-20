@@ -15,8 +15,8 @@ prepares the image with its own processor and gives its image embedding, the one
 compared with.
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``, after each batch), ``skipped``
-(``{"id", "message"}``) for a file that cannot be read, then ``done``
-(``{"images", "dims", "backbone", "unreadable"}``), or ``error``.
+(``{"id", "message"}``) for a file that cannot be read, then ``done`` (``{"results": {"images", "dims",
+"backbone", "unreadable"}}``), or ``error``.
 """
 
 from __future__ import annotations

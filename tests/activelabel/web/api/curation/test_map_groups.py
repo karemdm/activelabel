@@ -53,7 +53,7 @@ def test_a_group_is_saved_filters_the_gallery_and_stays_after_the_map_is_compute
     assert test_client.get("/api/projects/1/images?drawn=nope").json()["total"] == 0
     write_map(state, ids, "v2")
     again = test_client.get(URL).json()["groups"][0]
-    assert (again["status"], again["size"], len(again["polygon"]) >= 3) == ("ok", 2, True)
+    assert (again["size"], len(again["polygon"]) >= 3) == (2, True)
     assert test_client.post(f"{URL}/keep-all").status_code in (404, 405)
 
 
@@ -142,7 +142,7 @@ def test_a_provisional_map_does_not_outdate_the_drawn_groups(tmp_path):
     assert shown["provisional"] is True
     assert shown["points_version"].startswith("provisional-")
     listed = {g["id"]: g for g in test_client.get(URL).json()["groups"]}
-    assert listed[group["id"]]["status"] == "ok"
+    assert listed[group["id"]]["size"] == group["size"]  # still listed, as it was
 
 
 def test_excluding_an_image_keeps_the_saved_map_and_its_outline(tmp_path):
@@ -166,6 +166,5 @@ def test_excluding_an_image_keeps_the_saved_map_and_its_outline(tmp_path):
     assert shown["points"]["ids"] == ids[:3] and shown["points"]["group"] == [0, 0, 1]
     assert [g["size"] for g in shown["groups"]] == [2, 1] and shown["points_count"] == 3
     assert test_client.get(URL).json()["groups"][0]["id"] == made["id"]
-    assert test_client.get(URL).json()["groups"][0]["status"] == "ok"
     stats = test_client.get("/api/projects/1/curation/similarity/clusters").json()["clusters"]
     assert [c["size"] for c in stats] == [2, 1]

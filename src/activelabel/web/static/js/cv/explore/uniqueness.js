@@ -92,7 +92,7 @@ function changed(block) { if (block.onChange) block.onChange(); }
 async function read(block) {
   const was = block.state.status;
   try {
-    block.state = (await api('GET', `/projects/${block.projectId}/curation/uniqueness?scores=false`)) || {};   // the light answer, how many scored (#902)
+    block.state = (await api('GET', `/projects/${block.projectId}/curation/uniqueness`)) || {};   // a light answer: how many scored (#902)
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return false;

@@ -4,20 +4,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.uniqueness import job as uniqueness_job
 from activelabel.curation.uniqueness import scores as uniqueness_scores
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 
 
-def _shown(state: AppState, project_id: int, scores: bool = True) -> dict[str, Any]:
-    """The state of the uniqueness with ``outdated`` and ``other_model``.
+def _shown(state: AppState, project_id: int) -> dict[str, Any]:
+    """The state of the uniqueness with ``outdated`` and ``other_model``, ``scored`` in place of the scores.
 
     ``outdated``: the scored images differ from the active ones. ``other_model``: the similarity map now was
     made with another model than the scores, so they have to be computed again.
@@ -25,7 +25,6 @@ def _shown(state: AppState, project_id: int, scores: bool = True) -> dict[str, A
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
-        scores: Keep the ``scores`` in the answer; False answers ``scored`` (how many) instead, for polling.
 
     Returns:
         The saved state (``{}`` when it was never computed).
@@ -39,27 +38,27 @@ def _shown(state: AppState, project_id: int, scores: bool = True) -> dict[str, A
     if data.get("status") == "done" and isinstance(scored, dict):  # images without embeddings are `missing`
         active = {r.id for r in state.manifest(project_id).active()}  # only once done (#902)
         outdated = bool(set(scored) - active) or len(active - set(scored)) != data.get("missing", 0)
-    if not scores:
-        data = {k: v for k, v in data.items() if k != "scores"}
-        data["scored"] = len(scored) if isinstance(scored, dict) else 0
+    data = {k: v for k, v in data.items() if k != "scores"}
+    data["scored"] = len(scored) if isinstance(scored, dict) else 0
     other_model = uniqueness_scores.other_model(state.store.dir(project_id))
     return {**data, "outdated": outdated, "other_model": other_model}
 
 
 @router.get("/projects/{project_id}/curation/uniqueness")
-def uniqueness_state(project_id: int, scores: bool = True, state: AppState = STATE) -> dict[str, Any]:
-    """The uniqueness of a project: state of the computation and, once done, the score of each image.
+def uniqueness_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """The uniqueness of a project: state of the computation and how many images were scored (#902).
+
+    The scores themselves are read by the image list (filter and order), never here: the answer stays light
+    to poll while the computation runs.
 
     Args:
         project_id: Id of the project.
-        scores: ``false`` leaves the scores out (``scored`` says how many): a light answer to poll while the
-            computation runs (#902).
         state: The shared state of the application.
 
     Returns:
         The saved state (``{}`` when it was never computed) with ``outdated``.
     """
-    return _shown(state, project_id, scores)
+    return _shown(state, project_id)
 
 
 @router.post("/projects/{project_id}/curation/uniqueness")

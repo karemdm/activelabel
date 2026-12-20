@@ -40,7 +40,7 @@ setMessages({
   'error.uniqueness_running': 'The uniqueness is already being computed.',
 }, 'en');
 
-const DONE = { status: 'done', scored: 2, missing: 1, outdated: false };   // the light answer (?scores=false, #902)
+const DONE = { status: 'done', scored: 2, missing: 1, outdated: false };   // the light answer (#902)
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
 
@@ -201,6 +201,6 @@ test('the state is read with the light answer, without the score of each image (
   const block = uniquenessBlock({ projectId: 3 });
   block.setMap(true);
   const asked = await withApi(DONE, () => block.load());
-  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/uniqueness?scores=false']);
+  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/uniqueness']);
   assert.match(block.node.textContent, /2 images scored\./);
 });
