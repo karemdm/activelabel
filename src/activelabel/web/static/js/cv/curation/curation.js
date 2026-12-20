@@ -2,7 +2,7 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { LOW_UNIQUENESS, chipIsOff, issueTiles, nextChip } from './curation_tiles.js';
+import { chipIsOff, issueTiles, nextChip } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
@@ -110,7 +110,7 @@ export function curationPanel(page) {
     summary: null,
     dists: null,
     issue: '',
-    lowOn: false, // the low-uniqueness tile is pressed: the grid keeps the images below LOW_UNIQUENESS (#865)
+    lowOn: false, // the low-uniqueness tile is pressed: the grid keeps the images below the summary's `low_uniqueness_below` (#865)
     view: 'active',
     firstLoad: true,
     noticeBox: el('div', { class: 'cur-notice' }),
@@ -163,7 +163,7 @@ function buildPanel(state) {
   state.grid = imageGrid({
     projectId: state.projectId,
     selectable: true,
-    query: () => ({ uniqueBelow: state.lowOn && state.view === 'active' ? LOW_UNIQUENESS : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    query: () => ({ uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
     onLoad: (total) => { state.filterTotal = total; drawToolbar(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
@@ -171,7 +171,7 @@ function buildPanel(state) {
     onValue: () => state.refreshProject(),
   });
   state.ctx.curationSelected = () => [...state.grid.selected];
-  clearOnEscape({ node: state.node, grid: state.grid, map: { drawing: () => false, cancelDraw: () => {} } });   // Esc clears the selection (#1334)
+  clearOnEscape({ node: state.node, grid: state.grid });   // Esc clears the selection (#1334)
   state.analyzing = false;
   state.ctx.watchers.push(() => {
     if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
@@ -404,8 +404,9 @@ function drawLimits(state) {
   }));
 }
 /** The preview of the map beside the problems (#865): the images of the chosen problem stand out on it
- *  (map_side.js). The map itself is drawn in Explore (#1397). */
-/** @param {CurationState} state The step. */
+ *  (map_side.js). The map itself is drawn in Explore (#1397).
+ * @param {CurationState} state The step.
+ */
 function drawSide(state) {
   const map = exploreOf(state);
   if (!map || !map.mapReady()) {

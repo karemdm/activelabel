@@ -94,8 +94,9 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
 
     Returns:
         The curation summary with the thresholds, their defaults, the duplicate groups with the image kept and
-        why, the labels of the reasons and the counts of the problem tiles. The ids of an issue are read from
-        the image list, and the map of every copy to its original stays on the server (#1743).
+        why, the labels of the reasons, the counts of the problem tiles and the uniqueness below which an
+        image counts as low (``low_uniqueness_below``, the filter of its tile). The ids of an issue are read
+        from the image list, and the map of every copy to its original stays on the server (#1743).
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
@@ -114,6 +115,7 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
             "suspicious_annotations": _suspicious(state, project_id),
             "low_uniqueness": _low_uniqueness(project_dir, active),
         },
+        "low_uniqueness_below": LOW_UNIQUENESS,
     }
 
 

@@ -9,7 +9,7 @@ import { HIST_LIMITS } from './curation_tiles.js';
 /** The limits counted that have no histogram: the near-duplicate distance of the similarity map (#1738). */
 export const MAP_LIMITS = ['embedding_distance'];
 /** The pause, in milliseconds, after the last change of a limit before the count is asked. */
-export const COUNT_PAUSE_MS = 500;
+const COUNT_PAUSE_MS = 500;
 
 /** One limit as a labelled number field (named after the limit). */
 export function limitField(k, v) {

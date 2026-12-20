@@ -38,7 +38,7 @@ export const needsEmbeddings = (models, mapReady, classification = true) => clas
 
 /** Whether the check has nothing to run on: no saved model and a task the initial estimate does not cover (it is only
  *  for classification), so the person has to save a model; computing the map would not help (#1364). */
-export const needsModel = (models, classification = true) => !classification && !models.length;
+const needsModel = (models, classification = true) => !classification && !models.length;
 
 /** Whether the block still has to read what it shows: its models, or (without a model, for a classification) whether
  *  the similarity map exists; until then it says it is loading and not that the map is missing (#1358). */

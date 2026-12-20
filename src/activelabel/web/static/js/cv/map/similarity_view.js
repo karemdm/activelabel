@@ -43,8 +43,9 @@ export function paintedPoints(block) {
   return block.painted.out;
 }
 /** Draws the map with the scope standing out (and the group under the pointer while nothing is picked); the images of
- *  a drawn group, or inside the outline being drawn, are marked on a faded map. */
-/** @param {SimilarityBlock} block The block. */
+ *  a drawn group, or inside the outline being drawn, are marked on a faded map.
+ * @param {SimilarityBlock} block The block.
+ */
 export function showMap(block) {
   if (!hasMap(block)) return;
   const group = drawnOf(scopeOf(block), infoOf(block));
@@ -59,8 +60,9 @@ export function showMap(block) {
   block.summary.show(scopeOf(block), infoOf(block), String(block.state.points_version || ''), picked && picked.scope == null ? picked.ids : null);
 }
 /** A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
- *  becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection. */
-/** @param {SimilarityBlock} block The block. */
+ *  becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection.
+ * @param {SimilarityBlock} block The block.
+ */
 export function pick(block, scope) {
   const group = scopeCluster(scope) != null || scope === NONE ? scopeGroup(scope) : null;
   const ids = group == null ? [] : idsOfCluster(mapPoints(block), group);

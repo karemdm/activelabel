@@ -265,8 +265,9 @@ async function showGroup(state, ids) {
   state.grid.node.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
- *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists. */
-/** @param {ExploreState} state The step. */
+ *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists.
+ * @param {ExploreState} state The step.
+ */
 function takeMap(state, { ready, noise, model, version, total, clusters, drawn }) {
   if (state.uniq) state.uniq.setMap(ready);
   if (`${ready}|${model || ''}` !== state.mapKey) { state.mapKey = `${ready}|${model || ''}`; state.txt.load(); loadPairs(state); }
@@ -305,8 +306,9 @@ async function openGallery(state, scope) {
   } catch (err) { toastError(err); }
 }
 /** "View images" of the selection on the map (#1529): the same gallery over the map, with the images picked all marked;
- *  Esc closes it and the map keeps the selection. */
-/** @param {ExploreState} state The step. */
+ *  Esc closes it and the map keeps the selection.
+ * @param {ExploreState} state The step.
+ */
 function openSelection(state, ids) {
   showGallery(state, ids, t('sel.gallery_title'), {});
 }
@@ -337,8 +339,9 @@ async function nextCluster(state, scope, direction) {
 }
 /** "Show similar" (#613): the grid keeps this image and the ones closest to it on the map; with `{pair}` it keeps
  *  the border images of a pair of classes, the most similar first (#969), over every image: the scope picked before
- *  is cleared, or it would hide them (#1740). `tab` is the tab to show. */
-/** @param {ExploreState} state The step. */
+ *  is cleared, or it would hide them (#1740). `tab` is the tab to show.
+ * @param {ExploreState} state The step.
+ */
 function showSimilar(state, img, tab) {
   state.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
   if (img.pair && state.scope !== ALL) { state.scope = ALL; drawScopes(state); }
@@ -350,8 +353,9 @@ function showSimilar(state, img, tab) {
   state.grid.reload();
 }
 /** "View on the map" of a round (#1409): the Map tab opens with the images of the round as the selection (the bar counts
- *  them); the ones the map does not have are left out. */
-/** @param {ExploreState} state The step. */
+ *  them); the ones the map does not have are left out.
+ * @param {ExploreState} state The step.
+ */
 async function showPicks(state, ids) {
   state.sections.select('map');
   state.page.showTab('explore', true);

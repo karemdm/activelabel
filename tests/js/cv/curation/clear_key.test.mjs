@@ -68,3 +68,26 @@ test('#1406: Esc clears the images picked on the map before the selection of the
   esc();
   assert.equal(grid.selected.size, 0);
 });
+
+test('a step without a map: Esc clears the selection of the grid', () => {
+  const node = document.createElement('section');
+  document.body.append(node);
+  const grid = { selected: new Set(['a']), setSelected(ids) { this.selected = new Set(ids); } };
+  clearOnEscape({ node, grid });
+  node.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(grid.selected.size, 0);
+});
+
+test('the images picked on the map are cleared before the selection of the grid', () => {
+  const node = document.createElement('section');
+  document.body.append(node);
+  const grid = { selected: new Set(['a']), setSelected(ids) { this.selected = new Set(ids); } };
+  const picked = { on: true };
+  clearOnEscape({ node, grid, map: { drawing: () => false, cancelDraw: () => {}, selected: () => picked.on, clearSelection: () => { picked.on = false; } } });
+  const esc = () => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  esc();
+  assert.equal(picked.on, false);
+  assert.equal(grid.selected.size, 1);
+  esc();
+  assert.equal(grid.selected.size, 0);
+});

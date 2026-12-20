@@ -341,8 +341,9 @@ async function ready(block) {
   });
 }
 /** Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" goes in the request:
- *  the job applies it and saves it with the map (#1505). */
-/** @param {SimilarityBlock} block The block. */
+ *  the job applies it and saves it with the map (#1505).
+ * @param {SimilarityBlock} block The block.
+ */
 async function start(block, button) {
   if (alreadyRunning(block, button)) return;
   button.disabled = true;
@@ -447,8 +448,9 @@ function progressLine(block, status) {
     el('button', { type: 'button', class: 'btn small', onclick: regrouping ? block.cancelRegroupFn : block.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
 }
 /** What the panel shows without a map (#1398): a sentence and the one primary button, the progress of a computation,
- *  or why the last one failed; nothing but "Loading" before the first read. */
-/** @param {SimilarityBlock} block The block. */
+ *  or why the last one failed; nothing but "Loading" before the first read.
+ * @param {SimilarityBlock} block The block.
+ */
 function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
   const few = block.reqs && block.reqs.images < block.reqs.min_images;
