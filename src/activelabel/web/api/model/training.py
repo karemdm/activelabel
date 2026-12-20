@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from activelabel.core.textcheck import message_of
@@ -29,6 +30,7 @@ from activelabel.training.runs.config import (
     double_compensations,
 )
 from activelabel.training.runs.csv import metrics_csv, run_row, runs_csv
+from activelabel.training.runs.listing import MAX_PAGE, RunQuery, page_of, slim, summary
 from activelabel.training.runs.store import RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
@@ -49,31 +51,104 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-@router.get("/projects/{project_id}/runs")
-def list_runs(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Every run of the project, newest first, with its model number and whether it still has its weights.
+def _listed(state: AppState, project_id: int, numbers: list[int] | None = None) -> list[dict[str, Any]]:
+    """The runs as the list gives them: each with its model number and whether it still has its weights.
 
     The weights move to the model when a run is saved, and go with it when the model is deleted.
 
     Args:
-        project_id: Id of the project.
         state: The shared state of the application.
+        project_id: Id of the project.
+        numbers: Only these runs (the unknown ones are left out); every run when ``None``.
 
     Returns:
-        ``{runs}``, newest first; each run has ``model_number`` (``None`` if not saved) and ``has_weights``.
+        The runs, newest first; each has ``model_number`` (``None`` if not saved) and ``has_weights``; an
+        ended run comes without the fields only its details show (``listing.DETAIL_FIELDS``).
     """
     store = run_store(state, project_id)
     saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
-    return {
-        "runs": [
+    if numbers is None:
+        runs = store.list()
+    else:
+        runs = []
+        for n in sorted(set(numbers), reverse=True):
+            try:
+                runs.append(store.get(n))
+            except RunNotFound:
+                continue
+    return [
+        slim(
             {
                 **run_summary(store, r),
                 "model_number": saved.get(r["number"]),
                 "has_weights": (store.path(r["number"]) / WEIGHTS).exists(),
             }
-            for r in store.list()
-        ]
-    }
+        )
+        for r in runs
+    ]
+
+
+def _metric_of(run: dict[str, Any]) -> str:
+    """The metric a run is selected by: the one it was set up with, else the default of its model.
+
+    Args:
+        run: The run, as the list gives it.
+
+    Returns:
+        The metric, empty when unknown (a damaged configuration, a model that left the catalogue).
+    """
+    if run.get("metric"):
+        return str(run["metric"])
+    spec = get_model(str(run.get("model") or ""))
+    return spec.default_metric() if spec is not None else ""
+
+
+@router.get("/projects/{project_id}/runs")
+def list_runs(  # noqa: PLR0913 - the filters of the list are query parameters
+    project_id: int,
+    q: str = "",
+    status: Literal["", "active", "queued", "running", "done", "failed", "cancelled"] = "",
+    tag: Annotated[list[str] | None, Query()] = None,
+    sort: Literal[
+        "number", "name", "status", "model", "best", "duration", "note", "version", "created"
+    ] = "number",
+    desc: bool = True,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE)] = None,
+    numbers: Annotated[str | None, Query(pattern=r"^\d+(,\d+)*$")] = None,
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """The runs of the project, a page at a time, with a summary of all of them (#1775).
+
+    Without ``limit`` every run that passes the filter is listed. With ``numbers`` only those runs are read
+    (the screen follows its active runs that way) and there is no summary.
+
+    Args:
+        project_id: Id of the project.
+        q: Words that must all be in the number (``#12``), name, note or tags of a run.
+        status: ``active``, ``queued``, ``running``, ``done``, ``failed`` or ``cancelled``; empty for all.
+        tag: Tags a run must all have.
+        sort: The column to sort by (``number``, ``name``, ``status``, ``model``, ``best``, ``duration``,
+            ``note``, ``version``, ``created``).
+        desc: Largest first.
+        offset: Runs left out before the page.
+        limit: Runs in the page (at most 200).
+        numbers: Comma-separated run numbers to read, alone.
+        state: The shared state of the application.
+
+    Returns:
+        ``{runs}`` (each with ``model_number`` and ``has_weights``) and, without ``numbers``: ``matched``
+        (the runs that pass the filter), ``offset`` and the summary of every run (``total``, ``counts``,
+        ``active``, ``tags``, ``best``, ``lead``, ``time``, see ``listing.summary``).
+    """
+    if numbers is not None:
+        return {"runs": _listed(state, project_id, [int(n) for n in numbers.split(",")])}
+    runs = _listed(state, project_id)
+    query = RunQuery(
+        text=q, status=status, tags=tuple(tag or ()), sort=sort, descending=desc, offset=offset, limit=limit
+    )
+    page, matched = page_of(runs, query, datetime.now(UTC))
+    return {"runs": page, "matched": matched, "offset": offset, **summary(runs, _metric_of)}
 
 
 def _csv_response(content: bytes, filename: str) -> Response:

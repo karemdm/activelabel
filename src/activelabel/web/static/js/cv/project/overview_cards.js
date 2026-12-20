@@ -276,15 +276,16 @@ function runState(r) {
 /**
  * The training card: the run going on (or the last one) with its state, its model, its best validation value
  * and a mini curve of that metric per epoch when it has two epochs or more.
- * @param {object[]} runs The runs of the project (at least one).
+ * @param {object[]} runs The newest runs of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @param {object[]|null} [metrics] The metrics per epoch of the run shown, when read.
  * @param {string} [modelLabel] The name of its model in the catalog, when read (else its id).
+ * @param {number} [total] How many runs the project has (the list may be one page of them).
  * @returns {HTMLElement} The card.
  */
-export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '') {
-  const head = cardHead(t('step.training'), statusBadge('', tn('status.runs', runs.length)),
+export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '', total = runs.length) {
+  const head = cardHead(t('step.training'), statusBadge('', tn('status.runs', total)),
     counts.active > 0 ? { label: t('ovc.open_training'), step: 'training' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-training' }, head, ...body);
   const r = shownRun(runs);

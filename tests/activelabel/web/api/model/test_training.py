@@ -51,7 +51,7 @@ def test_readable_errors(tmp_path):
     for body, status, text in cases:
         response = client.post(RUNS, json=body)
         assert response.status_code == status and text in response.json()["detail"], body
-    assert client.get(RUNS).json() == {"runs": []}
+    assert client.get(RUNS).json()["runs"] == []
     assert client.get("/api/projects/9/runs").status_code == 404
 
 
@@ -180,7 +180,7 @@ def test_a_run_is_refused_before_it_is_queued_when_the_environment_folder_is_too
     client, _ = training_project(tmp_path)
     refused = client.post(RUNS, json=BODY)
     assert refused.status_code == 400 and refused.json()["code"] == "path_too_long"
-    assert client.get(RUNS).json() == {"runs": []}
+    assert client.get(RUNS).json()["runs"] == []
 
 
 def _boom(self):
@@ -250,7 +250,7 @@ def test_yolo_run_is_refused_until_the_licence_is_accepted(tmp_path):
     refused = client.post(RUNS, json=body)
     assert refused.status_code == 400 and refused.json()["code"] == "licence_not_accepted"
     assert refused.json()["params"] == {"licence": "ultralytics", "name": "AGPL-3.0"}
-    assert client.get(RUNS).json() == {"runs": []}
+    assert client.get(RUNS).json()["runs"] == []
     assert client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}).status_code == 200
     client.post("/api/training/licences/ultralytics/accept", json={"accept": True})
     created = client.post(RUNS, json=body)
@@ -327,7 +327,7 @@ def test_the_plan_counts_and_breaks_down_the_trainings_without_creating_anything
     client.post("/api/training/licences/ultralytics/accept", json={"accept": True})
     plan = client.post(PLAN, json=body).json()
     assert plan["valid"] and plan["error"] is None and plan["licences"][0]["accepted"]
-    assert client.get(RUNS).json() == {"runs": []}
+    assert client.get(RUNS).json()["runs"] == []
 
 
 def test_the_plan_counts_a_selection_over_the_limit_and_says_why(tmp_path):
@@ -445,7 +445,7 @@ def test_a_semantic_project_refuses_to_train_instance_models(tmp_path):
     assert refused.json()["params"] == {"models": ["maskrcnn_resnet50_fpn"]}
     plan = client.post("/api/projects/1/training/plan", json={"dataset": 1, "model": "maskrcnn_resnet50_fpn"})
     assert plan.json()["valid"] is False and plan.json()["error"]["code"] == "model_instance_in_semantic"
-    assert client.get(RUNS).json() == {"runs": []}
+    assert client.get(RUNS).json()["runs"] == []
     ok = client.post(RUNS, json={"dataset": 1, "model": "deeplabv3_resnet50"})
     assert ok.status_code == 200, ok.text
 
@@ -491,3 +491,25 @@ def test_the_plan_of_replicas_counts_the_seeds_and_the_run_keeps_them(tmp_path):
     assert one["error"]["code"] == "replicas_need_seeds" and not one["valid"]
     run = client.post(RUNS, json={**body, "params": {"epochs": 1}, "device": "cpu"}).json()
     assert run["mode"] == "replicas"
+
+
+def test_the_list_pages_filters_and_sums_up_every_run(tmp_path):
+    """#1775: a page of runs with the summary of all of them; the screen follows its active runs alone."""
+    client, state = training_project(tmp_path)
+    for _ in range(4):
+        assert client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}).status_code == 200
+    store = RunStore(state.store.dir(1))
+    store.update(1, status="done", best={"value": 0.5}, packages={"torch": "2"})
+    store.update(2, status="done", best={"value": 0.7})
+    store.describe(3, name="lr small", tags=["grid"])
+    page = client.get(f"{RUNS}?limit=2&offset=1").json()
+    assert [r["number"] for r in page["runs"]] == [3, 2] and page["matched"] == 4 and page["total"] == 4
+    assert page["counts"] == {"queued": 2, "done": 2} and page["active"] == [4, 3]
+    assert page["tags"] == ["grid"] and page["best"]["number"] == 2 and page["lead"] is None  # no weights
+    best = client.get(f"{RUNS}?sort=best&desc=true&status=done").json()["runs"]
+    assert [r["number"] for r in best] == [2, 1] and "packages" not in best[1]
+    assert [r["number"] for r in client.get(f"{RUNS}?q=SMALL&tag=grid").json()["runs"]] == [3]
+    live = client.get(f"{RUNS}?numbers=4,9,3").json()
+    assert set(live) == {"runs"} and [r["number"] for r in live["runs"]] == [4, 3]
+    for bad in ("sort=size", "status=old", "numbers=1;2", "limit=0", "limit=201", "offset=-1"):
+        assert client.get(f"{RUNS}?{bad}").status_code == 422, bad

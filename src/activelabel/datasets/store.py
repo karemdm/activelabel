@@ -301,6 +301,7 @@ class DatasetStore:
             if not self._file(number).exists():
                 raise DatasetNotFound(number)
             self._file(number).unlink()
+            _STALE_CACHE.pop((self.project_dir, number), None)
 
     def image_ids(self, number: int, part: str | None = None, fold: int | None = None) -> list[str]:
         """Image ids of a version, of one part or fold (all of them without ``part``/``fold``).

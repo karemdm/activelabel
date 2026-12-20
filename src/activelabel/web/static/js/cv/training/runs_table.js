@@ -1,44 +1,16 @@
 // @ts-check
-/* The runs of the Training step as a table (#866): name, tags and note, status, model, best result and duration,
-   sorted by any column and filtered by text and by tags, with the button that saves a run as a model, a menu with the
+/* The runs of the Training step as a table (#866): name, tags and note, status, model, best result, duration, version
+   and date, a page at a time as the server sorted and filtered them (#1775), with the button that saves a run as a model, a menu with the
    other actions and the notes of a run (failure, warnings, alerts) under its row. */
 import { compareCheck } from '../models/compare.js';
 import { dataTable } from '../../shell/data_table.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { runName, t } from '../../shell/i18n.js';
+import { fmtDate, runName, t } from '../../shell/i18n.js';
+import { datasetText } from './run_format.js';
 
-const STATUS_ORDER = { running: 0, queued: 1, done: 2, failed: 3, cancelled: 4, skipped: 5 };
 /** The columns of a training run that change on every read (its progress and the time it has taken): they are
  *  drawn again in their cells instead of the whole table (#1772). */
 export const LIVE_COLUMNS = ['status', 'duration'];
-
-/**
- * The tags of the runs, each once, in alphabetical order.
- *
- * @param {object[]} runs The runs.
- * @returns {string[]} The tags.
- */
-export function allTags(runs) {
-  return [...new Set(runs.flatMap((r) => (Array.isArray(r.tags) ? r.tags : [])))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-}
-
-/**
- * The runs that match the filter: every word of the text in the number, name, note or tags, and every chosen tag.
- *
- * @param {object[]} runs The runs.
- * @param {{text?: string, tags?: Iterable<string>}} filter The text typed and the tags chosen.
- * @returns {object[]} The runs kept, in their order.
- */
-export function filterRuns(runs, { text = '', tags = [] } = {}) {
-  const words = String(text).toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const wanted = [...tags];
-  return runs.filter((r) => {
-    const own = Array.isArray(r.tags) ? r.tags : [];
-    if (!wanted.every((tag) => own.includes(tag))) return false;
-    const hay = [`#${r.number}`, r.name || '', r.note || '', ...own].join(' ').toLocaleLowerCase();
-    return words.every((w) => hay.includes(w));
-  });
-}
 
 /**
  * Draws the runs table.
@@ -46,8 +18,8 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  * Each cell carries the key of its column (`data-col`), so {@link updateRunCells} can draw the live ones again.
  *
  * @param {object} o
- * @param {object[]} o.runs The runs to show (already filtered).
- * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
+ * @param {object[]} o.runs The runs to show, as the server filtered and sorted them.
+ * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The column the server sorted by.
  * @param {(sort: object) => void} o.onSort Called with a new sort.
  * @param {Set<number>} o.chosen The runs chosen for the comparison.
  * @param {(r: object) => boolean} o.comparable Whether a run can be compared.
@@ -68,7 +40,7 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  */
 export function runsTable(o) {
   return dataTable({
-    columns: runColumns(o), rows: o.runs, sort: o.sort, onSort: o.onSort, caption: t('rt.caption'), className: 'rt-table',
+    columns: runColumns(o), rows: o.runs, sort: o.sort, onSort: o.onSort, presorted: true, caption: t('rt.caption'), className: 'rt-table',
     rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
   });
 }
@@ -113,8 +85,9 @@ function runColumns(o) {
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
     { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
       cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', null, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
-    { key: 'status', label: t('rt.status'), value: (r) => STATUS_ORDER[r.status] ?? 9, cell: (r) => o.status(r) },
-    { key: 'model', label: t('rt.model'), secondary: true, value: (r) => o.modelText(r) },
+    { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
+    /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
+    { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
     /* a star only when every run has the same metric: values of different metrics do not rank */
     { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, best: o.metricLabel ? 'max' : undefined, value: best,
       cell: (r) => {
@@ -126,33 +99,10 @@ function runColumns(o) {
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },
     { key: 'note', label: t('rt.note'), secondary: true, value: (r) => r.note || '',
       cell: (r) => (r.note ? el('span', { class: 'rt-note muted', title: r.note }, r.note) : null) },
+    /* the version and the date show on a wide screen only (#1772) */
+    { key: 'version', label: t('rt.version'), secondary: true, value: (r) => r.dataset ?? null, cell: (r) => datasetText(r) || '—' },
+    { key: 'created', label: t('rt.created'), secondary: true, value: (r) => r.created || null, cell: (r) => (r.created ? fmtDate(r.created) : '—') },
     { key: 'saved', label: t('rt.col_saved'), cell: o.saved },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')), cell: o.menu },
   ];
-}
-
-/**
- * The figures of the stats strip above the runs: the best result of the finished runs (when every run has the same
- * metric), how many runs there are (running, queued and failed among them) and how long they trained.
- *
- * @param {object[]} runs The runs.
- * @param {(r: object) => (number|null)} durationMs How long a run took (or has taken).
- * @param {boolean} ranked Whether the best results of the runs compare (one metric for all).
- * @returns {{best: (object|null), total: number, running: number, queued: number, failed: number, totalMs: number, timed: number}}
- *   `best` is the finished run with the highest result (#1772: not one still training or cancelled); `timed`
- *   counts the runs with a duration.
- */
-export function runStats(runs, durationMs, ranked) {
-  const scored = ranked ? runs.filter((r) => r.status === 'done' && r.best && Number.isFinite(r.best.value)) : [];
-  const best = scored.reduce((a, r) => (!a || r.best.value > a.best.value ? r : a), null);
-  const times = runs.map(durationMs).filter((ms) => Number.isFinite(ms) && ms > 0);
-  return {
-    best,
-    total: runs.length,
-    running: runs.filter((r) => r.status === 'running').length,
-    queued: runs.filter((r) => r.status === 'queued').length,
-    failed: runs.filter((r) => r.status === 'failed').length,
-    totalMs: times.reduce((a, b) => a + b, 0),
-    timed: times.length,
-  };
 }

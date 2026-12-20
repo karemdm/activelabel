@@ -370,7 +370,7 @@ def test_yolo_is_rejected_before_the_environment_until_the_licence_is_accepted(t
     assert client.post("/api/projects/1/datasets", json={}).status_code == 200
     resp = client.post("/api/projects/1/runs", json={"dataset": 1, "model": "yolov8n"})
     assert resp.status_code == 400 and resp.json()["code"] == "licence_not_accepted"
-    assert client.get("/api/projects/1/runs").json() == {"runs": []}
+    assert client.get("/api/projects/1/runs").json()["runs"] == []
 
 
 # -- catalogue and configuration -----------------------------------------------------------------------

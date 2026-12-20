@@ -7,6 +7,12 @@ import { metricName } from '../common/names.js';
 import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
+import { NO_RUNS } from './runs_list.js';
+
+/** How long the filter field waits after the last key before the runs are read again (ms). */
+const TYPING_PAUSE = 300;
+/** The statuses the runs can be filtered by, with the key of their name. */
+const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], ['done', 'rt.status_done'], ['failed', 'rt.status_failed'], ['cancelled', 'rt.status_cancelled']];
 
 /**
  * What the training panel needs from the project page.
@@ -34,7 +40,19 @@ import { I18N, tn, tr, t } from '../../shell/i18n.js';
  * @property {HTMLElement} [cmpBarBox] Holds the comparison bar.
  * @property {HTMLElement} [cmpBox] Holds the comparison.
  * @property {HTMLElement} [announcer] The live region that announces status changes.
- * @property {object[]} [runs] The runs as last read.
+ * @property {object[]} [runs] The runs of the page as last read.
+ * @property {object[]} [live] The active runs as last read.
+ * @property {import('./runs_list.js').RunsSummary} [info] What the server says of every run.
+ * @property {number} [pageNo] The page of the table (0-based).
+ * @property {boolean} [full] The next read reads the whole page and the summary.
+ * @property {number} [lightReads] Reads of only the active runs since the last whole one.
+ * @property {Set<number>} [deleting] The runs being deleted.
+ * @property {HTMLElement} [pagerBox] Holds the pager.
+ * @property {HTMLElement} [countText] How many runs the filter keeps.
+ * @property {HTMLSelectElement} [statusSelect] The status filter.
+ * @property {ReturnType<typeof setTimeout>|null} [typingTimer] Waits for the end of the typing in the filter field.
+ * @property {() => void} [redraw] Draws the panel again.
+ * @property {() => void} [reload] Reads the first page again (the filter changed).
  * @property {{models: object[]}|null} [catalog] The training catalog, null until read.
  * @property {boolean} [quiet] Set by `load(true)`: the read does not toast its error.
  * @property {boolean} [loaded] Whether the runs were read once.
@@ -47,7 +65,7 @@ import { I18N, tn, tr, t } from '../../shell/i18n.js';
  * @property {(r: object) => object[]} [alertsOf] The alerts of a finished run.
  * @property {(r: object) => boolean} [resumable] Whether a failed or cancelled run can go on from its checkpoint.
  * @property {{key: string, dir: 'ascending'|'descending'}} [runSort] How the table is sorted.
- * @property {{text: string, tags: Set<string>}} [runFilter] The text and tags the table is filtered by.
+ * @property {{text: string, tags: Set<string>, status: string}} [runFilter] The text, status and tags the table is filtered by.
  * @property {HTMLInputElement} [searchInput] The filter field.
  * @property {HTMLElement} [tagBox] Holds the tag filter.
  * @property {HTMLAnchorElement} [csvLink] The link that downloads the runs as CSV.
@@ -79,7 +97,7 @@ import { I18N, tn, tr, t } from '../../shell/i18n.js';
  * Makes the state of a training panel: its nodes, what it knows of the runs and the small functions that say a run.
  *
  * @param {TrainingPage} page What the project page gives the step.
- * @param {() => void} redraw Draws the panel again (the filter text changed).
+ * @param {() => void} redraw Draws the panel again.
  * @returns {TrainingState} The state; `poller`, `load`, `newRunEnv`, `openNew` and `openDetail` are set by the panel.
  */
 export function createTrainingState(page, redraw) {
@@ -92,6 +110,15 @@ export function createTrainingState(page, redraw) {
   state.cmpBox = el('div', { class: 'cmp-box' });
   state.announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   state.runs = [];
+  state.live = [];
+  state.info = NO_RUNS;
+  state.pageNo = 0;
+  state.full = true;
+  state.lightReads = 0;
+  state.deleting = new Set();
+  state.pagerBox = el('div', { class: 'rt-pager' });
+  state.redraw = redraw;
+  state.reload = () => { state.pageNo = 0; state.tagSig = ''; state.load(true); };
   state.catalog = null;
   state.quiet = false; // set by `load(true)`: the read does not toast its error
   state.loaded = false;
@@ -115,12 +142,20 @@ export function createTrainingState(page, redraw) {
   // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */
   state.runSort = { key: 'number', dir: 'descending' };
-  state.runFilter = { text: '', tags: new Set() };
+  state.runFilter = { text: '', tags: new Set(), status: '' };
   state.searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
-  state.searchInput.addEventListener('input', () => { state.runFilter.text = state.searchInput.value; redraw(); });
+  state.typingTimer = null;
+  state.searchInput.addEventListener('input', () => {
+    clearTimeout(state.typingTimer);
+    state.typingTimer = setTimeout(() => { state.runFilter.text = state.searchInput.value; state.reload(); }, TYPING_PAUSE);
+  });
+  state.statusSelect = el('select', { id: 'tr-status-filter', class: 'rt-status-filter', 'aria-label': t('rt.status_filter') },
+    ...STATUS_CHOICES.map(([value, key]) => el('option', { value }, t(key))));
+  state.statusSelect.addEventListener('change', () => { state.runFilter.status = state.statusSelect.value; state.reload(); });
   state.tagBox = el('div', { class: 'rt-tag-filter', role: 'group', 'aria-label': t('rt.tags') });
+  state.countText = el('span', { class: 'rt-count muted', role: 'status' });
   state.csvLink = el('a', { class: 'btn small', id: 'tr-runs-csv', download: '' }, icon('download', 16), t('rt.csv'));
-  state.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, state.searchInput, state.tagBox, el('span', { class: 'rt-gap' }), state.csvLink);
+  state.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, state.searchInput, state.statusSelect, state.tagBox, state.countText, el('span', { class: 'rt-gap' }), state.csvLink);
   state.tagSig = '';
   state.tableSig = '';
   state.durationMs = (r) => (r.started && r.phase !== 'environment' ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);

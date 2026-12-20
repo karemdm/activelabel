@@ -3,7 +3,8 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
-import { allTags, filterRuns, runStats, runsTable, updateRunCells } from './runs_table.js';
+import { runsTable, updateRunCells } from './runs_table.js';
+import { PAGE_SIZE, defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
 import { compareCurves } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -16,7 +17,7 @@ import { fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './run_format.
 import { api } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
-import { LOCALE, decimalSign, listSeparator, runName, num, t, tn, tr } from '../../shell/i18n.js';
+import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
@@ -34,6 +35,15 @@ export function leadRun(runs, weightless = new Set()) {
 }
 
 /**
+ * The run whose "Save as model" is the primary action: the server's choice over every run, unless its weights are
+ * known to be gone (then the newest such run of the page).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @returns {number|null} The run's number, or null.
+ */
+const leadOf = (state) => (state.info.lead != null && !state.ctx.weightless.has(state.info.lead) ? state.info.lead : leadRun(state.runs, state.ctx.weightless));
+
+/**
  * The Training step: the runs of the project (cards or table, progress, comparison), the new-run and detail dialogs,
  * and saving a run as a model.
  * @param {object} page What the project page gives each step (`ctx`, `projectId`, `renderStepper`, ...).
@@ -42,7 +52,7 @@ export function leadRun(runs, weightless = new Set()) {
 export function trainingPanel(page) {
   const state = createTrainingState(page, () => draw(state));
   state.poller = poll(() => read(state), { every: 2000, tries: Infinity });
-  state.load = (isQuiet = false) => { state.quiet = isQuiet; return state.poller.start(); };
+  state.load = (isQuiet = false) => { state.quiet = isQuiet; state.full = true; return state.poller.start(); };
   // ---------------------------------------------------------------- new run dialog
   /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
      repeat (#327), with its `number` and `device`, whose values fill the form */
@@ -74,6 +84,7 @@ function assemblePanel(state) {
     state.toolbar,
     state.cmpBarBox,
     state.tableBox,
+    state.pagerBox,
     state.cmpBox);
   state.panel.mount = () => state.load();
   state.panel.show = () => state.load(true);
@@ -89,10 +100,10 @@ function assemblePanel(state) {
   /** Run counts for the step's status line, before the panel is opened. */
   state.panel.count = async () => {
     try {
-      state.runs = (await api('GET', `/projects/${state.projectId}/runs`)).runs || [];
-      state.ctx.runs = state.runs;
-      state.ctx.runCount = state.runs.length;
-      state.ctx.runActive = state.runs.filter(isActiveJob).length;
+      const d = await api('GET', `/projects/${state.projectId}/runs?limit=${PAGE_SIZE}`);
+      state.ctx.runs = d.runs || [];
+      state.ctx.runCount = d.total ?? state.ctx.runs.length;
+      state.ctx.runActive = (d.active || []).length;
       state.renderStepper();
     } catch (err) { /* the status stays "no runs" */ }
   };
@@ -234,53 +245,6 @@ function runMenu(state, r) {
     ];
   }, 'rt-menu');
 }
-/**
- * one chip per tag of the runs; the chosen ones keep only the runs that have them all
- *
- * @param {TrainingState} state The panel's state.
- */
-function drawTagFilter(state) {
-  const tags = allTags(state.runs);
-  for (const tag of [...state.runFilter.tags]) if (!tags.includes(tag)) state.runFilter.tags.delete(tag);
-  const sig = JSON.stringify([tags, [...state.runFilter.tags]]);
-  if (sig === state.tagSig) return;
-  state.tagSig = sig;
-  const focused = document.activeElement && state.tagBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.tag : null;
-  fill(state.tagBox, ...tags.map((tag) => el('button', {
-    type: 'button', class: `chip-btn${state.runFilter.tags.has(tag) ? ' active' : ''}`, 'aria-pressed': state.runFilter.tags.has(tag) ? 'true' : 'false', 'data-tag': tag,
-    onclick: () => { if (state.runFilter.tags.has(tag)) state.runFilter.tags.delete(tag); else state.runFilter.tags.add(tag); draw(state); },
-  }, tag)));
-  if (focused) { const again = /** @type {HTMLElement[]} */ ([...state.tagBox.children]).find((b) => b.dataset.tag === focused); if (again) again.focus(); }
-}
-/**
- * A metric's name inside a sentence ("Melhor acurácia"): a word starts in lower case, a name such as mAP50-95 or
- * F1 stays as it is (#1772).
- *
- * @param {string} name The metric's name.
- * @returns {string} The name as written inside a sentence.
- */
-const inSentence = (name) => (/^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLocaleLowerCase(LOCALE) + name.slice(1) : name);
-/**
- * the best result (one metric for all runs), how many runs and how long they trained (#866)
- *
- * @param {TrainingState} state The panel's state.
- */
-function drawStats(state) {
-  const metrics = state.metricsOf();
-  const st = runStats(state.runs, state.durationMs, metrics.size === 1);
-  const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.queued, st.failed, Math.round(st.totalMs / 60000), [...metrics], state.catalog ? 1 : 0]);
-  state.statsBox.hidden = !state.runs.length;
-  if (sig === state.statsSig) return;
-  state.statsSig = sig;
-  const stat = (key, value, detail) => el('div', { class: 'rt-stat', 'data-stat': key },
-    el('span', { class: 'rt-stat-k' }, t(`rs.${key}`, { metric: metrics.size === 1 ? inSentence(metricName([...metrics][0])) : '' })),
-    el('strong', { class: 'rt-stat-v' }, value), detail ? el('span', { class: 'rt-stat-d muted' }, detail) : null);
-  const b = st.best;
-  fill(state.statsBox,
-    b ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), state.modelText(b)].filter(Boolean).join(' · ')) : null,
-    stat('runs', String(st.total), [st.running ? t('rs.running', { n: st.running }) : '', st.queued ? t('rs.queued', { n: st.queued }) : '', st.failed ? t('rs.failed', { n: st.failed }) : ''].filter(Boolean).join(' · ')),
-    st.timed ? stat('time', fmtDuration(st.totalMs), st.timed > 1 ? t('rs.mean', { time: fmtDuration(st.totalMs / st.timed) }) : '') : null);
-}
 /** The fields of a run that change on every read while it trains, shown only by its live cells (#1772). */
 const LIVE_FIELDS = new Set(['step', 'steps', 'epoch', 'setup', 'has_checkpoint', 'checkpoint_epoch', 'has_weights']);
 /**
@@ -317,8 +281,8 @@ function redrawLater(state) {
 function drawTable(state, shown) {
   const metrics = state.metricsOf(shown);
   const slots = state.slotsNow();
-  const lead = leadRun(state.runs, state.ctx.weightless);
-  const sig = JSON.stringify([shown.map(rowShape), state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead]);
+  const lead = leadOf(state);
+  const sig = JSON.stringify([shown.map(rowShape), state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead, [...state.deleting]]);
   const parts = tableParts(state, shown, metrics, slots, lead);
   if (sig === state.tableSig || (shown.length && state.tableBox.querySelector('table') && tableInUse(state))) {
     updateRunCells(state.tableBox, parts);
@@ -353,9 +317,10 @@ function drawTable(state, shown) {
  */
 function tableParts(state, shown, metrics, slots, lead) {
   return {
-    runs: shown, sort: state.runSort, onSort: (s) => { state.runSort = s; draw(state); },
+    runs: shown, sort: state.runSort, onSort: (s) => { state.runSort = s; state.pageNo = 0; state.load(true); },
     chosen: state.chosen, comparable: state.comparableRun, onChoose: (n, on) => choose(state, [n], on), onOpen: (n) => state.openDetail(n),
     status: (r) => {
+      if (state.deleting.has(r.number)) return el('span', { class: 'tr-badge running' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), t('tr.deleting'));
       const pct = percentOf(r);
       return el('span', { class: 'rt-status' }, badge(state, r),
         pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
@@ -363,7 +328,7 @@ function tableParts(state, shown, metrics, slots, lead) {
     modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(false, r.best.fold_epoch === 'last')}` : null),
-    saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => runMenu(state, r), notes: (r) => runNotes(state, r),
+    saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => (state.deleting.has(r.number) ? null : runMenu(state, r)), notes: (r) => runNotes(state, r),
   };
 }
 /**
@@ -372,10 +337,11 @@ function tableParts(state, shown, metrics, slots, lead) {
  * @param {TrainingState} state The panel's state.
  */
 function draw(state) {
-  state.newBtn.hidden = !state.runs.length;
-  state.toolbar.hidden = !state.runs.length;
-  if (!state.runs.length) {
+  state.newBtn.hidden = !state.info.total;
+  state.toolbar.hidden = !state.info.total;
+  if (!state.info.total) {
     state.tableSig = '';
+    fill(state.pagerBox);
     fill(state.tableBox, emptyState('chart', t('tr.empty'),
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'))));
     fill(state.cmpBarBox);
@@ -383,11 +349,12 @@ function draw(state) {
     state.statsBox.hidden = true;
     return;
   }
-  state.newBtn.classList.toggle('primary', leadRun(state.runs, state.ctx.weightless) == null);
+  state.newBtn.classList.toggle('primary', leadOf(state) == null);
   state.csvLink.href = `/api/projects/${state.projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}`;
-  drawTagFilter(state);
+  drawTagFilter(state, () => state.reload());
   drawStats(state);
-  drawTable(state, filterRuns(state.runs, state.runFilter));
+  drawCount(state, (p) => { state.pageNo = p; state.load(true); });
+  drawTable(state, state.runs);
   drawCompare(state).catch(toastError);
 }
 /**
@@ -480,18 +447,17 @@ function curvesOf(state, cols, slots) {
 async function read(state) {
   try {
     await ensureCatalog(state).catch(() => null);
-    const d = await api('GET', `/projects/${state.projectId}/runs`);
-    state.runs = d.runs || [];
+    await readRuns(state);
     state.loaded = true;
   } catch (err) {
     if (!state.quiet && !state.loaded) toastError(err);
-    return state.runs.some(isActiveJob);
+    return state.info.active.length > 0;
   }
-  state.ctx.runs = state.runs;
-  state.ctx.runCount = state.runs.length;
-  state.ctx.runActive = state.runs.filter(isActiveJob).length;
-  state.runs.forEach((r) => announce(state, r));
+  if (defaultView(state)) state.ctx.runs = state.runs;
+  state.ctx.runCount = state.info.total;
+  state.ctx.runActive = state.info.active.length;
+  state.runs.forEach((r) => { if (!state.deleting.has(r.number)) announce(state, r); });
   if (state.node.isConnected) draw(state);
   state.renderStepper();
-  return state.runs.some(isActiveJob);
+  return state.info.active.length > 0;
 }

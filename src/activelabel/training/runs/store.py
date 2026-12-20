@@ -7,6 +7,7 @@ line per epoch), ``results.json``. Numbers are never reused (a counter file).
 from __future__ import annotations
 
 import builtins
+import copy
 import json
 import shutil
 import threading
@@ -29,6 +30,34 @@ MAX_TAG = 30
 MAX_TAGS = 10
 
 _lock_for = folder_lock_registry()
+#: ``config.yaml`` read before, by path, with the modification time and size it had (#1775): a long runs list
+#: reads every configuration on each call. Emptied when it holds :data:`_CONFIG_CACHE_MAX` files.
+_CONFIG_CACHE: dict[str, tuple[tuple[int, int], RunConfig]] = {}
+_CONFIG_CACHE_MAX = 4096
+
+
+def _cached_config(file: Path) -> RunConfig:
+    """The configuration in a ``config.yaml``, parsed again only when the file changed.
+
+    Args:
+        file: the ``config.yaml`` of a run.
+
+    Returns:
+        A copy of the configuration (the caller may change it).
+
+    Raises:
+        OSError: the file cannot be read.
+        ConfigError: invalid YAML or content.
+    """
+    info = file.stat()
+    stamp = (info.st_mtime_ns, info.st_size)
+    hit = _CONFIG_CACHE.get(str(file))
+    if hit is None or hit[0] != stamp:
+        if len(_CONFIG_CACHE) >= _CONFIG_CACHE_MAX:
+            _CONFIG_CACHE.clear()
+        hit = (stamp, RunConfig.from_yaml(file.read_text(encoding="utf-8")))
+        _CONFIG_CACHE[str(file)] = hit
+    return copy.deepcopy(hit[1])
 
 
 def read_jsonl(file: Path) -> list[dict[str, Any]]:
@@ -247,7 +276,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
         """
-        return RunConfig.from_yaml((self._require(number) / "config.yaml").read_text(encoding="utf-8"))
+        return _cached_config(self._require(number) / "config.yaml")
 
     def list(self) -> list[dict[str, Any]]:
         """``run.json`` of every run, newest first.

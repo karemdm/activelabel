@@ -32,11 +32,39 @@ const ANSWERS = {
   '/api/training/licences': { licences: [{ id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://www.gnu.org/licenses/agpl-3.0.html', accepted: false }] },
 };
 
+/**
+ * The list of runs as the server answers it (#1775): the runs a query keeps (`numbers`, `tag`, `status`), newest
+ * first, with the summary of every run.
+ */
+function runsAnswer(body, url) {
+  const query = new URL(url, 'http://localhost').searchParams;
+  const all = body.runs || [];
+  const active = all.filter((r) => r.status === 'queued' || r.status === 'running');
+  if (query.has('numbers')) {
+    const wanted = query.get('numbers').split(',').map(Number);
+    return { runs: all.filter((r) => wanted.includes(r.number)) };
+  }
+  const tags = query.getAll('tag');
+  const status = query.get('status');
+  const kept = all.filter((r) => tags.every((tag) => (r.tags || []).includes(tag))
+    && (!status || (status === 'active' ? active.includes(r) : r.status === status))).sort((a, b) => b.number - a.number);
+  const done = all.filter((r) => r.status === 'done' && r.best && Number.isFinite(r.best.value));
+  const counts = {};
+  for (const r of all) counts[r.status] = (counts[r.status] || 0) + 1;
+  return {
+    runs: kept, matched: kept.length, offset: 0, total: all.length, counts, active: active.map((r) => r.number),
+    tags: [...new Set(all.flatMap((r) => r.tags || []))].sort(),
+    best: done.reduce((a, r) => (!a || r.best.value > a.best.value ? r : a), null),
+    lead: leadRun(all), time: { ms: 0, timed: 0 },
+  };
+}
+
 /** Calls fn with the API answering from ANSWERS by path. */
 async function withApi(fn) {
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
-    const body = ANSWERS[url.split('?')[0]];
+    const path = url.split('?')[0];
+    const body = path === '/api/projects/5/runs' && ANSWERS[path] ? runsAnswer(ANSWERS[path], url) : ANSWERS[path];
     return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
   };
   try {
@@ -466,6 +494,7 @@ test('a grid that compared models names them in the ranking, marks a partial res
 });
 
 test('#866: the runs show as a table, filtered by tag, with the CSV of the runs', async () => {
+  setMessages({ 'rt.count_of_one': '{matched} of {n} run', 'rt.count_of_other': '{matched} of {n} runs' }, 'en');
   const runs = [
     { number: 1, status: 'done', model: 'yolo', name: 'baseline', tags: ['a'], best: { value: 0.5 } },
     { number: 2, status: 'done', model: 'yolo', name: 'second', tags: ['b'], best: { value: 0.6 } },
@@ -482,7 +511,9 @@ test('#866: the runs show as a table, filtered by tag, with the CSV of the runs'
       assert.deepEqual(rows(), ['2', '1']);
       assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /\/api\/projects\/5\/runs\.csv\?lang=/);
       panel.node.querySelector('.rt-tag-filter [data-tag="a"]').click();
+      await new Promise((resolve) => setTimeout(resolve, 50));   // the server filters (#1775)
       assert.deepEqual(rows(), ['1']);
+      assert.equal(panel.node.querySelector('.rt-count').textContent, '1 of 2 runs');
       assert.equal(panel.node.querySelector('[data-view]'), null);   // the cards are gone: one view
       panel.node.remove();
     });

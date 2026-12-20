@@ -312,13 +312,13 @@ export async function readDetails(p) {
   const base = `/projects/${p.id}`;
   const [datasets, runs, models] = await Promise.all([
     api('GET', `${base}/datasets`).catch(() => null),
-    api('GET', `${base}/runs`).catch(() => null),
+    api('GET', `${base}/runs?limit=1`).catch(() => null),   // the counts come with the summary of every run (#1775)
     api('GET', `${base}/models`).catch(() => null),
   ]);
-  const runList = runs ? runs.runs || [] : null;
+
   const details = {
     ...(datasets ? { datasetCount: (datasets.versions || []).length } : {}),
-    ...(runList ? { runCount: runList.length, runActive: runList.filter((r) => r.status === 'queued' || r.status === 'running').length } : {}),
+    ...(runs ? { runCount: runs.total ?? (runs.runs || []).length, runActive: (runs.active || []).length } : {}),
     ...(models ? { modelCount: (models.models || []).length } : {}),
   };
   return { details, model: models ? modelLine(models) : '' };
