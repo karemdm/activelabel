@@ -118,6 +118,24 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
     }
 
 
+def _checked_note(note: str) -> str:
+    """The note of a version, stripped and checked.
+
+    Args:
+        note: the note as given.
+
+    Returns:
+        The note without the spaces around it.
+
+    Raises:
+        CodedError: note too long.
+    """
+    note = note.strip()
+    if len(note) > MAX_NOTE:
+        raise CodedError("note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE)
+    return note
+
+
 class DatasetStore:
     """Dataset versions of one project, saved in ``<project>/datasets/v<N>.json``."""
 
@@ -173,11 +191,7 @@ class DatasetStore:
         Raises:
             CodedError: note too long.
         """
-        note = note.strip()
-        if len(note) > MAX_NOTE:
-            raise CodedError(
-                "note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE
-            )
+        note = _checked_note(note)
         with self._lock:
             counter_file = self.dir / "counter.json"
             counter = int((read_json(counter_file, {}) or {}).get("next", 1))
@@ -207,6 +221,27 @@ class DatasetStore:
             write_json(self._file(number), data)
             write_json(counter_file, {"next": number + 1})
         return _summary(data, self._manifest_ids(), dict(FRESH))
+
+    def set_note(self, number: int, note: str) -> dict[str, Any]:
+        """Change the note of a version (#1771); its images and parts stay as they are.
+
+        Args:
+            number: the version number.
+            note: the new note (stripped; empty removes it).
+
+        Returns:
+            The summary of the version.
+
+        Raises:
+            DatasetNotFound: unknown number.
+            CodedError: note too long.
+        """
+        note = _checked_note(note)
+        with self._lock:
+            data = self.read(number)
+            data["note"] = note
+            write_json(self._file(number), data)
+        return _summary(data, self._manifest_ids(), self._stale(number, data))
 
     def versions(self) -> list[dict[str, Any]]:
         """Summaries of every version, newest first.

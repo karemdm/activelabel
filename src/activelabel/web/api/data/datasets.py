@@ -52,6 +52,12 @@ class DatasetBody(BaseModel):
     allow_empty: bool = False
 
 
+class DatasetNote(BaseModel):
+    """Body of PATCH /projects/{id}/datasets/{n}: the new note of the version."""
+
+    note: str = ""
+
+
 class DeleteDataset(BaseModel):
     """Body of DELETE /projects/{id}/datasets/{n}."""
 
@@ -188,6 +194,29 @@ def get_dataset(project_id: int, number: int, state: AppState = STATE) -> dict[s
         return _store(state, project_id).get(number)
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+
+
+@router.patch("/projects/{project_id}/datasets/{number}")
+def edit_dataset_note(
+    project_id: int, number: int, body: DatasetNote, state: AppState = STATE
+) -> dict[str, Any]:
+    """Change the note of a version (#1771); its images and parts do not change.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        body: The new note (empty removes it).
+        state: The shared state of the application.
+
+    Returns:
+        The summary of the version.
+    """
+    try:
+        return _store(state, project_id).set_note(number, body.note)
+    except DatasetNotFound:
+        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    except ValueError as error:
+        raise bad_request(error) from None
 
 
 @router.get("/projects/{project_id}/datasets/{number}/sizes")

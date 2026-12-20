@@ -47,11 +47,11 @@ function checksCell(v) {
 
 /**
  * What the table reads of the Data split step.
- * @typedef {import('./version_card.js').VersionCardStep & {remove: (v: {version: number}) => Promise<void>}} VersionsTableStep
+ * @typedef {import('./version_card.js').VersionCardStep & {remove: (v: {version: number}) => Promise<void>, editNote: (v: {version: number}) => Promise<void>}} VersionsTableStep
  */
 
 /**
- * The menu of a row: a new version from this one, and Delete after a separator.
+ * The menu of a row: a new version from this one, the note (#1771), and Delete after a separator.
  * @param {VersionsTableStep} step The step.
  * @param {{version: number}} v The version.
  * @returns {HTMLElement} The menu button.
@@ -59,6 +59,7 @@ function checksCell(v) {
 function rowMenu(step, v) {
   return menuButton('more', t('ds.actions', { n: v.version }), () => [
     { label: t('ds.new_from'), onclick: () => step.openNew(null, v) },
+    { label: t('ds.note_edit'), onclick: () => step.editNote(v) },
     { separator: true },
     { label: t('ds.delete'), onclick: () => step.remove(v) },
   ], 'ds-menu');

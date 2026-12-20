@@ -19,7 +19,7 @@ const version = (n, extra = {}) => ({ version: n, created: '2026-11-28T10:00:00Z
 function stepOf(over = {}) {
   const calls = [];
   const fm = { projectId: 1, page: {}, ctx: { panels: { training: { startWith: (v) => calls.push(['train', v]) }, images: {} } }, showTab: (x) => calls.push(['tab', x]),
-    openNew: (...a) => calls.push(['new', a[1] && a[1].version]), remove: (v) => calls.push(['remove', v.version]) };
+    openNew: (...a) => calls.push(['new', a[1] && a[1].version]), remove: (v) => calls.push(['remove', v.version]), editNote: (v) => calls.push(['note', v.version]) };
   const env = { open: new Set(), sort: { key: 'version', dir: 'descending' }, lead: null, toggle: (n) => calls.push(['toggle', n]), onSort: (s) => calls.push(['sort', s.key]), ...over };
   return { fm, env, calls };
 }
@@ -65,19 +65,21 @@ test('versionsTable: the checks cell counts the warnings, says a version is inco
   assert.equal(box.querySelector('tr[data-key="1"] .ds-train-with').disabled, true);
 });
 
-test('versionsTable: the menu has a new version from this one and Delete after a separator; the heads sort', () => {
+test('versionsTable: the menu has a new version from this one, the note (#1771) and Delete after a separator; the heads sort', () => {
   const { fm, env, calls } = stepOf();
   const box = versionsTable(fm, [version(2), version(1)], env);
   document.body.appendChild(box);
   box.querySelector('tr[data-key="2"] .ds-menu').click();
   const items = [...document.querySelectorAll('.menu [role="menuitem"]')];
-  assert.deepEqual(items.map((x) => x.textContent), [en['ds.new_from'], en['ds.delete']]);
+  assert.deepEqual(items.map((x) => x.textContent), [en['ds.new_from'], en['ds.note_edit'], en['ds.delete']]);
   assert.ok(document.querySelector('.menu [role="separator"]'));
   items[0].click();
   box.querySelector('tr[data-key="2"] .ds-menu').click();
   [...document.querySelectorAll('.menu [role="menuitem"]')][1].click();
+  box.querySelector('tr[data-key="2"] .ds-menu').click();
+  [...document.querySelectorAll('.menu [role="menuitem"]')][2].click();
   box.querySelector('[data-sort="images"]').click();
-  assert.deepEqual(calls, [['new', 2], ['remove', 2], ['sort', 'images']]);
+  assert.deepEqual(calls, [['new', 2], ['note', 2], ['remove', 2], ['sort', 'images']]);
   assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
   box.remove();
 });
