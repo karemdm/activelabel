@@ -78,3 +78,26 @@ test('openRunDetail: a run over the folds says the mean is optimistic, and that 
   assert.equal(single.dialog.querySelector('[data-testid="tr-folds-note"]'), null);
   single.dialog.close();
 });
+
+test('openRunDetail: a K-fold run opens on its folds, validation and test side by side with their mean (#1773)', async () => {
+  const pairs = [[0.75, 0.75], [0.75, 0], [0.75, 0.25], [1, 0.75], [0.75, 0.75]];
+  const kids = pairs.map((_, fold) => ({ id: `c${fold + 1}`, combo: 1, fold, status: 'done', values: {} }));
+  const row = {
+    combo: 1, rank: 1, values: {}, children: kids.map((c) => c.id), mean: 0.8, std: 0.1118, test_mean: 0.5, test_std: 0.3536,
+    scores: Object.fromEntries(pairs.map(([v], i) => [`c${i + 1}`, v])), test_scores: Object.fromEntries(pairs.map(([, t], i) => [`c${i + 1}`, t])),
+  };
+  const run = {
+    ...RUN, config: { ...RUN.config, metric: 'accuracy' }, children: kids, best_child: 'c4', metrics: [{ epoch: 1, train_loss: 1, val_loss: 1, val_accuracy: 1 }],
+    results: { metric: 'accuracy', folds: 5, ranking: [row], best_combo: 1, val: { accuracy: 1 }, test: { accuracy: 0.75 } },
+  };
+  const { dialog } = await open(run);
+  assert.equal(dialog.querySelector('#trd-children').textContent, en['tr.folds_title']);
+  const lines = [...dialog.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  assert.deepEqual(lines[1], ['Fold 2', '0.750', '0.000']);
+  assert.deepEqual(lines[5], [en['tr.folds_mean'], '0.800 ± 0.112', '0.500 ± 0.354']);
+  assert.equal(dialog.querySelector('.tr-rank caption'), null);   // the heading names the table once
+  assert.equal(dialog.querySelector('#trd-results'), null);   // the summary first, not the best fold
+  assert.equal(dialog.querySelector('#trd-curves'), null);
+  assert.ok(dialog.querySelector('[data-testid="tr-folds-pick"]'));
+  dialog.close();
+});

@@ -9,7 +9,7 @@ from catalog_cases import LEGACY_READS, TRAINABLE, _reads
 from activelabel.training import catalog
 from activelabel.training.catalog import types as catalog_types
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.catalog.types import TILE_PARAM_NAMES
+from activelabel.training.catalog.types import METRICS, TILE_PARAM_NAMES
 from activelabel.training.environment.processes import FAMILY_WORKER_FILES, WORKER_FILES, WORKERS_DIR
 
 
@@ -41,3 +41,9 @@ def test_the_interface_knows_the_same_error_metrics():
     ).read_text("utf-8")
     listed = re.search(r"LOWER_IS_BETTER = \[([^\]]*)\]", text).group(1)
     assert set(re.findall(r"'(\w+)'", listed)) == set(catalog_types.LOWER_IS_BETTER) | {"loss"}
+
+
+def test_keypoint_models_are_selected_by_the_mean_ap_of_their_points():
+    """#1773: the keypoints rank by the OKS mAP of the points, not by the box around the person."""
+    allowed, default = METRICS["keypoints"]
+    assert default == "kp_map50_95" and allowed[0] == "kp_map50_95" and "map50_95" in allowed

@@ -139,6 +139,67 @@ async function showChild(d, id) {
   } catch (err) { toastError(err); }
 }
 
+/** The training whose curves and results are shown: the one chosen, else the one training now, else the best one.
+ *  A run over the folds opens on the summary of its folds, not on its best fold (#1773). */
+function shownChild(d, r) {
+  if (d.childSel) return d.childSel;
+  if (isActiveJob(r)) return r.current;
+  return overFolds(r) ? null : r.best_child;
+}
+
+/** Whether a run trained every fold of a K-fold version (several trainings per combination). */
+const overFolds = (r) => Number((r.results || {}).folds) > 1;
+
+/** The button that shows the curves of one training, or the label that says they are shown (#336). */
+function viewButton(d, r, id, label) {
+  if (shownChild(d, r) === id) return el('span', { class: 'tr-badge tr-showing', 'data-act': 'showing' }, icon('chart', 14), t('tr.showing'));
+  const home = isActiveJob(r) ? r.current : overFolds(r) ? null : r.best_child;
+  return el('button', {
+    type: 'button', class: 'btn small', 'data-act': 'show-curves', 'aria-label': t('tr.show_curves_of', { name: label }),
+    onclick: () => showChild(d, id === home ? null : id) }, t('tr.show_curves'));
+}
+
+/** A mean with its sample deviation, or '—'. */
+const spreadText = (mean, sd) => (mean == null ? '—' : sd == null ? fmtMetric(mean) : `${fmtMetric(mean)} ± ${fmtMetric(sd)}`);
+
+/**
+ * The folds of a K-fold run with one combination (#1773): validation and test of each fold side by side, and their
+ * mean and sample deviation in the last row.
+ *
+ * @param {object} d The dialog's state.
+ * @param {object} r The run.
+ * @param {object} row The one row of its ranking.
+ * @param {string} metric The metric of the values.
+ * @returns {HTMLElement} The table.
+ */
+function foldsTable(d, r, row, metric) {
+  const kids = r.children || [];
+  const scores = row.scores || {};
+  const tests = row.test_scores || {};
+  const hasTest = Object.keys(tests).length > 0;
+  const value = (map, id) => (id in map ? fmtMetric(map[id]) : '—');
+  const rows = (row.children || []).map((id) => {
+    const c = kids.find((x) => x.id === id) || { id };
+    return el('tr', { class: id === r.best_child ? 'best' : null },
+      el('th', { scope: 'row' }, c.fold != null ? t('ds.fold', { n: Number(c.fold) + 1 }) : id),
+      el('td', { class: 'num', title: c.error || null }, id in scores ? value(scores, id) : el('span', { class: 'muted' }, phaseText(c))),
+      hasTest ? el('td', { class: 'num' }, value(tests, id)) : null,
+      el('td', null, c.status && c.status !== 'queued' ? viewButton(d, r, id, childLabel(d, c)) : null));
+  });
+  const total = el('tr', { class: 'tr-folds-mean' },
+    el('th', { scope: 'row' }, t('tr.folds_mean')),
+    el('td', { class: 'num' }, el('strong', null, spreadText(row.mean, row.std))),
+    hasTest ? el('td', { class: 'num' }, el('strong', null, spreadText(row.test_mean, row.test_std))) : null,
+    el('td'));
+  return el('table', { class: 'tr-table tr-rank', 'aria-labelledby': 'trd-children' },
+    el('thead', null, el('tr', null,
+      el('th', { scope: 'col' }, t('tr.fold_col')),
+      el('th', { scope: 'col' }, `${metricName(metric)} · ${t('tr.val').toLowerCase()}`),
+      hasTest ? el('th', { scope: 'col' }, `${metricName(metric)} · ${t('tr.test').toLowerCase()}`) : null,
+      el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('tr.curves'))))),
+    el('tbody', null, ...rows, total));
+}
+
 function trainingsBlock(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
@@ -151,19 +212,15 @@ function trainingsBlock(d, r) {
   const perCombo = replicas ? kids.filter((c) => (c.values || {}).seed === (kids[0].values || {}).seed).length : kids.filter((c) => c.combo === kids[0].combo).length;
   const sized = names.includes('model') && !!ranked;   // models compared: their size in millions of parameters
   const rankedBy = (ranked && res.selection) || metric;   // several regression targets: their normalised error (#885)
-  const shown = d.childSel || (isActiveJob(r) ? r.current : r.best_child);
-  /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
-  const viewBtn = (id, label) => (shown === id
-    ? el('span', { class: 'tr-badge tr-showing', 'data-act': 'showing' }, icon('chart', 14), t('tr.showing'))
-    : el('button', {
-      type: 'button', class: 'btn small', 'data-act': 'show-curves', 'aria-label': t('tr.show_curves_of', { name: label }),
-      onclick: () => showChild(d, id === (isActiveJob(r) ? r.current : r.best_child) ? null : id) }, t('tr.show_curves')));
+  const viewBtn = (id, label) => viewButton(d, r, id, label);
+  const hasTest = !!ranked && ranked.some((row) => row.test_mean != null);
   const head = el('tr', null,
     el('th', { scope: 'col' }, '#'),
     ...names.map((k) => el('th', { scope: 'col' }, columnName(k))),
     sized ? el('th', { scope: 'col' }, t('tr.params_m')) : null,
     perCombo > 1 ? el('th', { scope: 'col' }, t('tr.per_fold')) : null,
     el('th', { scope: 'col' }, ranked && perCombo > 1 ? t('tr.mean_std', { m: metricName(rankedBy) }) : metricName(rankedBy)),
+    hasTest ? el('th', { scope: 'col' }, t('tr.test_mean_std', { m: metricName(metric) })) : null,
     el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('tr.curves'))));
   let rows;
   if (ranked) {
@@ -181,6 +238,7 @@ function trainingsBlock(d, r) {
         perCombo > 1 ? el('td', { class: 'muted' }, ids.map((id) => (id in scores ? fmtMetric(scores[id]) : '—')).join(' · ')) : null,
         el('td', { class: 'num', title: failed.length ? failed.map((c) => c.error).join('\n') : null },
           el('strong', null, mean), failed.length ? el('span', { class: 'tr-fail-note' }, ` ${tn('tr.failed_n', failed.length)}`) : null),
+        hasTest ? el('td', { class: 'num' }, spreadText(row.test_mean, perCombo > 1 ? row.test_std : null)) : null,
         el('td', null, pick ? viewBtn(pick, childLabel(d, entry)) : null));
     });
   } else {
@@ -194,28 +252,30 @@ function trainingsBlock(d, r) {
   /* a grid cut short (cancelled, or stopped by a failure that would repeat in every training): the ranking is partial */
   const stopped = r.stopped_at ? kids.find((c) => c.id === r.stopped_at) : null;
   const notStarted = kids.filter((c) => c.status === 'skipped').length;
+  const folds = ranked && ranked.length === 1 && perCombo > 1 && !replicas;   // a plain K-fold run: its folds, not a ranking of one row
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-children' },
-    el('h3', { id: 'trd-children', class: 'section-title' }, ranked ? t('tr.ranking') : t('tr.trainings_title'),
+    el('h3', { id: 'trd-children', class: 'section-title' }, folds ? t('tr.folds_title') : ranked ? t('tr.ranking') : t('tr.trainings_title'),
       res.partial ? el('span', { class: 'tr-badge partial', 'data-testid': 'tr-partial' }, icon('warning', 14), t('tr.partial')) : null),
-    el('p', { class: 'muted tr-note' }, ranked ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
+    el('p', { class: 'muted tr-note' }, folds ? t('tr.folds_help', { k: perCombo }) : ranked ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
     perCombo > 1 ? el('p', { class: 'muted tr-note', 'data-testid': 'tr-folds-note' }, icon('info', 14), ` ${foldsNote(Object.keys(res.test || {}).length > 0, res.fold_epoch === 'last')}`) : null,
     res.partial ? el('p', { class: 'tr-note', 'data-testid': 'tr-partial-help' }, t('tr.partial_help')) : null,
     stopped ? el('p', { class: 'tr-form-error', role: 'status', 'data-testid': 'tr-stopped' }, icon('error', 16),
       el('span', null, tn('tr.stopped_at', notStarted, { name: childLabel(d, stopped), n: notStarted }), stopped.error ? ` ${jobFailure(stopped)}` : '')) : null,
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-rank' },
-      el('caption', { class: 'sr-only' }, ranked ? t('tr.ranking') : t('tr.trainings_title')),
+    /* the heading names the table: no caption repeating it (#1773) */
+    el('div', { class: 'tr-table-wrap' }, folds ? foldsTable(d, r, ranked[0], metric) : el('table', { class: 'tr-table tr-rank', 'aria-labelledby': 'trd-children' },
       el('thead', null, head), el('tbody', null, ...rows))));
 }
 
 function viewingNote(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
-  const id = d.childSel || (isActiveJob(r) ? r.current : r.best_child);
+  const id = shownChild(d, r);
+  if (!id && overFolds(r)) return el('p', { class: 'tr-viewing muted', 'data-testid': 'tr-folds-pick' }, icon('chart', 16), el('span', null, t('tr.folds_pick')));
   const c = kids.find((x) => x.id === id);
   if (!c) return null;
   const key = d.childSel ? 'tr.viewing' : isActiveJob(r) ? 'tr.viewing_current' : 'tr.viewing_best';
   return el('p', { class: 'tr-viewing' }, icon('chart', 16), el('span', null, t(key, { name: childLabel(d, c) })),
-    d.childSel ? el('button', { type: 'button', class: 'btn small', onclick: () => showChild(d, null) }, t(isActiveJob(r) ? 'tr.view_current' : 'tr.view_best')) : null);
+    d.childSel ? el('button', { type: 'button', class: 'btn small', onclick: () => showChild(d, null) }, t(isActiveJob(r) ? 'tr.view_current' : overFolds(r) ? 'tr.view_folds' : 'tr.view_best')) : null);
 }
 
 function chartsBlock(d, r) {
@@ -263,6 +323,8 @@ function resultsBlock(d, r) {
 function render(d) {
   const r = d.data;
   const view = d.childSel && d.childData ? { ...d.childData, number: r.number } : r;
+  /* a run over the folds opens on its folds: the curves and results of one fold show once it is chosen (#1773) */
+  const own = d.childSel || isActiveJob(r) || !overFolds(r);
   const s = JSON.stringify(r) + d.part + (d.childSel ? JSON.stringify(d.childData) : '');
   if (s === d.sig) return;
   d.sig = s;
@@ -274,7 +336,7 @@ function render(d) {
       el('h2', null, t('tr.detail_title', { n: r.number })),
       d.badge(r),
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => d.dlg.close() }, icon('close', 18))),
-    d.labels.node, actionsBlock(d, r), progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), chartsBlock(d, view), resultsBlock(d, view), setupBlock(view), configBlock(d, r)));
+    d.labels.node, actionsBlock(d, r), progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }

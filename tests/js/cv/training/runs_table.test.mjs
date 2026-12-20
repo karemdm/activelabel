@@ -9,9 +9,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { runsTable, updateRunCells } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
-setMessages({ 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}' }, 'en');
+setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}' }, 'en');
 /** What the step gives the table besides the runs. */
-const PARTS = { foldNote: () => null, saved: () => null, menu: () => document.createElement('span'), notes: () => null };
+const PARTS = { foldNote: () => null, metricText: (r) => (r.number === 3 ? 'mIoU' : 'mAP'), saved: () => null, menu: () => document.createElement('span'), notes: () => null };
 const RUNS = [
   { number: 1, name: 'baseline', tags: ['yolo', 'small'], note: 'first try', status: 'done', best: { value: 0.61 }, dataset: 2, created: '2026-01-02T10:00:00Z' },
   { number: 2, name: '', tags: ['yolo'], note: '', status: 'failed', best: null },
@@ -44,6 +44,9 @@ test('#866: the runs table shows name and tags in the order the server sent them
     status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
   });
   assert.equal(mixed.querySelector('.dt-best'), null);   // different metrics do not rank
+  assert.equal(mixed.querySelector('tr[data-key="1"] td[data-col="best"]').textContent, '0.61 mAP');   // each value says its metric (#1773)
+  assert.equal(mixed.querySelector('tr[data-key="3"] td[data-col="best"]').textContent, '0.72 mIoU');
+  assert.equal(table.querySelector('tr[data-key="1"] .rt-metric'), null);   // one metric: in the header only
 });
 
 test('#866: a compared run shows the colour of its curves beside its checkbox', () => {
@@ -69,4 +72,17 @@ test('#1772: the live cells of a run are drawn again in place; the rest of the r
   assert.equal(box.querySelector('tr[data-key="4"] td[data-col="duration"]').textContent, '20 ms');
   assert.equal(box.querySelector('tr[data-key="4"] td[data-col="menu"]').firstChild, menu);   // the same node
   assert.equal(box.querySelector('tr[data-key="9"]'), null);   // a new run waits for the whole table
+});
+
+test('#1773: a run over the folds shows the mean and sample deviation on validation, then on test', () => {
+  const run = { number: 7, status: 'done', fold: 'all', best: { value: 0.8, std: 0.1118, test_value: 0.5, test_std: 0.3536 } };
+  const table = runsTable({
+    runs: [run], sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'Accuracy', fmtVal: (v) => v.toFixed(3), durationMs: () => null, fmtDuration: String,
+    ...PARTS, foldNote: () => 'mean over the folds',
+  });
+  const cell = table.querySelector('td[data-col="best"] .rt-fold');
+  assert.equal(cell.getAttribute('title'), 'mean over the folds');
+  assert.equal(cell.children[0].textContent, 'val 0.800 ± 0.112');
+  assert.equal(cell.querySelector('.rt-fold-test').textContent, 'test 0.500 ± 0.354');
 });

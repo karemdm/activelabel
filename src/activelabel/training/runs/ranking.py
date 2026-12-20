@@ -289,15 +289,20 @@ def rank_children(
         n_folds: folds per combination (1 without K-fold).
 
     Returns:
-        ``{"ranking", "best_combo", "best_child", "best_value", "best_fold_value", "folds", "selection"}``
-        (``best_value`` is the mean over the folds of ``metric``, ``best_fold_value`` its value for
-        ``best_child``). The combinations are ranked by ``selection``: the ``selection`` the workers wrote
+        ``{"ranking", "best_combo", "best_child", "best_value", "best_std", "best_fold_value",
+        "best_test_value", "best_test_std", "folds", "selection"}`` (``best_value`` is the mean over the
+        folds of ``metric`` and ``best_std`` its sample standard deviation, ``best_fold_value`` its value
+        for ``best_child``, ``best_test_value`` and ``best_test_std`` the same mean and deviation of
+        ``metric`` on the test part, #1773). The combinations are ranked by ``selection``: the
+        ``selection`` the workers wrote
         in their results (a regression with several targets ranks by the normalised error, #885), else
         ``metric``; the ranking rows hold that value.
         A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
         child recorded before the model was kept, or a size the catalogue does not know), ``children``,
         ``scores`` (per finished child), ``mean``,
-        ``std``, ``complete`` and ``closed`` (every child done or failed: not cancelled, skipped or still
+        ``std`` (the sample standard deviation, 0 for one value), ``test_scores``, ``test_mean`` and
+        ``test_std`` (the same of ``metric`` on the test part, empty and ``None`` without one),
+        ``complete`` and ``closed`` (every child done or failed: not cancelled, skipped or still
         to train; an entry without ``status`` counts as done); closed then complete combinations come
         first. A value that is not a finite number counts as missing, so a combination without any finite
         value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best combination, which
@@ -311,6 +316,7 @@ def rank_children(
     for combo, members in combos.items():
         scores = _child_scores(members, results, key)
         values = list(scores.values())
+        tests = _child_scores(members, results, metric, "test")
         model = members[0].get("model")
         spec = get_model(str(model)) if model else None
         ranking.append(
@@ -322,7 +328,10 @@ def rank_children(
                 "children": [e["id"] for e in members],
                 "scores": scores,
                 "mean": statistics.fmean(values) if values else None,
-                "std": statistics.pstdev(values) if values else None,
+                "std": sample_std(values),
+                "test_scores": tests,
+                "test_mean": statistics.fmean(tests.values()) if tests else None,
+                "test_std": sample_std(list(tests.values())),
                 "complete": len(values) == len(members),
                 "closed": all(e.get("status", DONE) in (DONE, FAILED) for e in members),
             }
@@ -350,21 +359,39 @@ def rank_children(
         "best_combo": top["combo"] if top else None,
         "best_child": best_child,
         "best_value": statistics.fmean(real.values()) if real else None,
+        "best_std": sample_std(list(real.values())),
         "best_fold_value": real.get(best_child) if best_child else None,
+        "best_test_value": top["test_mean"] if top else None,
+        "best_test_std": top["test_std"] if top else None,
         "folds": n_folds,
         "selection": key,
     }
 
 
+def sample_std(values: list[float]) -> float | None:
+    """The sample standard deviation of the values of the folds or of a grid combination (#1773).
+
+    Args:
+        values: The values.
+
+    Returns:
+        The deviation with ``n - 1`` in the denominator; 0 for one value, ``None`` for none.
+    """
+    if not values:
+        return None
+    return statistics.stdev(values) if len(values) > 1 else 0.0
+
+
 def _child_scores(
-    members: list[dict[str, Any]], results: dict[str, dict[str, Any] | None], key: str
+    members: list[dict[str, Any]], results: dict[str, dict[str, Any] | None], key: str, part: str = "val"
 ) -> dict[str, float]:
-    """The validation value of each finished child that has a finite one.
+    """The value of each finished child that has a finite one, on the validation or the test part.
 
     Args:
         members: The children (``id``).
         results: ``results.json`` of each finished child by id (``None`` for a failed one).
-        key: The value of ``results["val"]`` to read.
+        key: The value of ``results[part]`` to read.
+        part: ``val`` or ``test``.
 
     Returns:
         Child id -> value; NaN or infinity (a diverged training; ``json.loads`` reads NaN) is no score, so
@@ -372,7 +399,7 @@ def _child_scores(
     """
     scores: dict[str, float] = {}
     for entry in members:
-        value = ((results.get(entry["id"]) or {}).get("val") or {}).get(key)
+        value = ((results.get(entry["id"]) or {}).get(part) or {}).get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             scores[entry["id"]] = float(value)
     return scores

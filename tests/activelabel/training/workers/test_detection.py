@@ -52,12 +52,14 @@ def test_spec(w, tmp_path):
         ({"task": "classification"}, "not classification"),
         ({"family": "ultralytics"}, "torchvision"),
         ({"metric": "accuracy"}, "metric"),
+        ({"metric": "kp_map50_95"}, "metric"),  # the points' mAP is for keypoints only (#1773)
         ({"task": "keypoints"}, "keypoints"),
         ({"parts": {"train": [1], "val": []}}, "validation"),
     ):
         file.write_text(json.dumps({**spec, **change}))
         with pytest.raises(w.SpecError, match=message):
             w.load_spec(file)
+    assert w.KEYPOINT_METRICS[0] == "kp_map50_95"
 
 
 def test_torch_model(w):
@@ -124,7 +126,7 @@ def test_build_spec_objects(det_project):
         model = get_model(model_id)
         config = RunConfig(dataset=1, model=model_id)
         spec = build_spec(project_dir, config, model, run_dir, version)
-        assert spec["task"] == kind and spec["metric"] in ("map50_95", "miou")
+        assert spec["task"] == kind and spec["metric"] in ("map50_95", "miou", "kp_map50_95")
         items = [i for p in spec["parts"].values() for i in p]
         assert items and all("label" not in i and Path(i["path"]).is_absolute() for i in items)
         objects = [o for i in items for o in i["objects"]]
