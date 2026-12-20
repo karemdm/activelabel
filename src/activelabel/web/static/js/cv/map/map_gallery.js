@@ -21,6 +21,8 @@ export const DENSITIES = [96, 140, 200];
 const DENSITY_KEY = 'al-map-gallery-density';
 const TOPBAR = 52;
 const INFO_CHUNK = 200;
+const PAGE = 300;       // tiles drawn at a time: more come as the end of the grid nears (#1743)
+const PARALLEL = 4;     // pages of image info read at once
 
 /**
  * @typedef {{projectId: number, ids: string[], title: string, host?: HTMLElement|null, below?: HTMLElement|null,
@@ -93,18 +95,20 @@ export function openMapGallery(o) {
     head: el('h2', { id: 'mgal-title', class: 'mgal-title', 'aria-live': 'polite' }),
     grid: el('div', { class: 'mgal-grid', role: 'group', 'aria-labelledby': 'mgal-title' }),
     empty: el('p', { class: 'mgal-empty muted', hidden: true }, t('mgal.empty')),
+    more: el('div', { class: 'mgal-more', 'aria-hidden': 'true' }), shown: 0, observer: /** @type {IntersectionObserver|null} */ (null),
     /** @type {Record<string, HTMLButtonElement>} */ buttons: {},
     info: /** @type {object[]} */ ([]), infoToken: 0, bulk: null,
   };
   g.bulk = o.bulk ? classBar(g) : null;
   g.node = el('section', { class: 'map-gallery', id: 'map-gallery', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mgal-title' },
-    header(g), el('div', { class: 'mgal-body' }, g.grid, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
+    header(g), el('div', { class: 'mgal-body' }, g.grid, g.more, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
   g.node.addEventListener('keydown', (e) => keydown(g, e));
   g.reposition = () => reposition(g);
   window.addEventListener('resize', g.reposition);
   if (o.host) o.host.setAttribute('inert', '');
   document.body.appendChild(g.node);
   reposition(g);
+  g.observer = watchEnd(g);
   draw(g);
   focusTile(g, 0);
   g.api = {
@@ -156,21 +160,43 @@ function footer(g) {
     el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, g.bulk ? g.bulk.node : null, tag, exclude));
 }
 
-/** Draws the tiles for `g.ids`, all in `g.marked`. */
+/** Draws the first tiles for `g.ids`; the others come as the grid is scrolled or the focus reaches them. */
 function draw(g) {
   g.tiles.clear();
-  const tiles = g.ids.map((id, i) => tile(g, id, i));
-  fill(g.grid, ...tiles);
+  fill(g.grid);
+  g.shown = 0;
+  grow(g, PAGE);
   g.empty.hidden = g.ids.length > 0;
   sizeTiles(g);
   refresh(g);
   loadInfo(g);
 }
 
+/** Draws more tiles to the end of the grid, up to `upto` of them (all of them without an IntersectionObserver). */
+function grow(g, upto) {
+  const end = g.observer ? Math.min(g.ids.length, upto) : g.ids.length;
+  if (end <= g.shown) return;
+  const tiles = [];
+  for (let i = g.shown; i < end; i++) tiles.push(tile(g, g.ids[i], i));
+  g.grid.append(...tiles);
+  g.shown = end;
+  if (end < g.ids.length && g.observer) { g.observer.unobserve(g.more); g.observer.observe(g.more); }   // still in view: grows again
+}
+
+/** Draws more tiles when the end of the grid comes near; null where the browser cannot tell (every tile is drawn). */
+function watchEnd(g) {
+  if (typeof IntersectionObserver !== 'function') return null;
+  const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) grow(g, g.shown + PAGE); },
+    { root: g.more.parentElement, rootMargin: '600px' });
+  seen.observe(g.more);
+  return seen;
+}
+
 /** One tile: a thumbnail that is a checkbox. */
 function tile(g, id, index) {
+  const on = g.marked.has(id);
   const node = el('div', {
-    class: 'mgal-tile', role: 'checkbox', 'aria-checked': 'true', tabindex: '-1', 'data-id': id,
+    class: on ? 'mgal-tile is-marked' : 'mgal-tile', role: 'checkbox', 'aria-checked': String(on), tabindex: '-1', 'data-id': id,
     'aria-label': t('mgal.tile', { n: num(index + 1) }),
     onclick: () => { g.at = index; toggle(g, id); node.focus(); },
   }, el('img', { src: `/api/projects/${g.o.projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
@@ -225,6 +251,7 @@ function refresh(g) {
 function focusTile(g, index) {
   const id = g.ids[Math.max(0, Math.min(index, g.ids.length - 1))];
   g.at = Math.max(0, Math.min(index, g.ids.length - 1));
+  if (g.at >= g.shown) grow(g, (Math.floor(g.at / PAGE) + 1) * PAGE);
   g.tiles.forEach((node) => node.setAttribute('tabindex', '-1'));
   const node = g.tiles.get(id);
   if (node) { node.setAttribute('tabindex', '0'); node.focus({ preventScroll: false }); }
@@ -279,19 +306,19 @@ function classBar(g) {
   return bulkClassBar({ projectId: g.o.projectId, project: bar.project, grid, origin: 'cluster', changed: bar.changed });
 }
 
-/** Reads the name and the classes of the images shown, a page at a time, for the preview of the class bar. */
+/** Reads the name and the classes of the images shown, `PARALLEL` pages at a time, for the preview of the class bar. */
 async function loadInfo(g) {
   if (!g.bulk) return;
   const mine = ++g.infoToken;
-  const ids = [...g.ids];
+  const parts = [];
+  for (let from = 0; from < g.ids.length; from += INFO_CHUNK) parts.push(g.ids.slice(from, from + INFO_CHUNK));
   const found = [];
   g.info = found;
   try {
-    for (let from = 0; from < ids.length; from += INFO_CHUNK) {
-      const part = ids.slice(from, from + INFO_CHUNK);
-      const data = await api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}`);
+    for (let k = 0; k < parts.length; k += PARALLEL) {
+      const pages = await Promise.all(parts.slice(k, k + PARALLEL).map((part) => api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}`)));
       if (mine !== g.infoToken) return;
-      found.push(...(data.items || []));
+      pages.forEach((data) => found.push(...(data.items || [])));
       g.bulk.update();
     }
   } catch (err) { if (mine === g.infoToken) toastError(err); }
@@ -300,6 +327,7 @@ async function loadInfo(g) {
 /** Closes the gallery and gives the focus back to what opened it. */
 function close(g) {
   window.removeEventListener('resize', g.reposition);
+  if (g.observer) g.observer.disconnect();
   g.node.remove();
   if (g.o.host) g.o.host.removeAttribute('inert');
   if (current && current.node === g.node) current = null;

@@ -209,3 +209,56 @@ test('#1534, #1735: Exclude talks only about the marked images, never the whole 
   await flush();
   g.close();
 });
+
+test('#1743: a big gallery draws its tiles a page at a time, as the end of the grid nears', () => {
+  const watched = [];
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; watched.push(this); }
+    observe() {} unobserve() {} disconnect() { this.off = true; }
+  };
+  try {
+    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1', host: document.getElementById('host') });
+    const drawn = () => g.node.querySelectorAll('.mgal-tile').length;
+    assert.equal(drawn(), 300);
+    assert.equal(g.node.querySelector('#mgal-title').textContent, 'Cluster 1 · 700 of 700 marked');
+    watched[0].callback([{ isIntersecting: true }]);
+    assert.equal(drawn(), 600);
+    g.close();
+    assert.equal(watched[0].off, true, 'closing stops watching');
+  } finally { delete globalThis.IntersectionObserver; }
+});
+
+test('#1743: the focus on a tile not drawn yet draws it, with the marks of now', () => {
+  globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+  try {
+    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1', host: document.getElementById('host') });
+    g.show(ids(700, 'b'), 'Cluster 2');
+    assert.equal(g.node.querySelectorAll('.mgal-tile').length, 300);
+    g.node.querySelector('#mgal-all').click();   // unmark all
+    key(g.node.querySelector('.mgal-tile[tabindex="0"]'), 'End');
+    const tile = g.node.querySelector('[data-id="b699"]');
+    assert.equal(tile === null, false, 'reached by the keys');
+    assert.equal(tile.getAttribute('aria-checked'), 'false');
+    assert.equal(tile.getAttribute('tabindex'), '0');
+    g.close();
+  } finally { delete globalThis.IntersectionObserver; }
+});
+
+test('#1743: the info of the class bar is read a few pages at once', async () => {
+  let open = 0;
+  let most = 0;
+  globalThis.fetch = async (url) => {
+    open += 1; most = Math.max(most, open);
+    await flush();
+    open -= 1;
+    const asked = new URL(url, 'http://localhost').searchParams.get('ids').split(',');
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: asked.length, items: asked.map((id) => ({ id, classes: [] })) }) };
+  };
+  const g = openMapGallery({
+    projectId: 3, ids: ids(1000), title: 'Cluster 1', host: document.getElementById('host'),
+    bulk: { project: () => ({ task: 'classification', classes: ['cat'] }), changed: () => {} },
+  });
+  for (let n = 0; n < 6; n++) await flush();
+  assert.equal(most, 4);
+  g.close();
+});
