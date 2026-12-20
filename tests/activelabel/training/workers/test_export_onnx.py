@@ -179,8 +179,51 @@ def test_metadata_and_input_of_each_kind(module):
     meta = module.onnx_metadata({}, 640, "letterbox", "keypoints")
     assert meta["mean"] == "[]" and meta["task"] == "keypoints"
     assert json.loads(meta["outputs"]) == ["boxes", "labels", "scores", "keypoints", "keypoints_scores"]
+    named = module.onnx_metadata({}, 224, "stretch", "classification", ["cat", "dog"])
+    assert json.loads(named["classes"]) == ["cat", "dog"] and json.loads(named["output_classes"]) == [
+        "cat",
+        "dog",
+    ]
     assert module.input_shape("detection", 640) == {"image": ["3", "640", "640"]}
     assert module.input_shape("semantic", 512) == {"images": ["batch", "3", "512", "512"]}
+
+
+def test_each_index_of_the_outputs_names_its_class(module):
+    assert module.output_classes("classification", ["a", "b"]) == ["a", "b"]
+    assert module.output_classes("semantic", ["a", "b"]) == ["background", "a", "b"]
+    assert module.output_classes("detection", ["a"]) == ["background", "a"]  # label 1 is the first class
+    assert module.output_classes("detection", ["a"], "ultralytics") == ["a"]  # Ultralytics counts from 0
+
+
+def test_an_ultralytics_onnx_file_loses_its_local_paths_and_gets_the_classes(module, tmp_path):
+    onnx = pytest.importorskip("onnx")
+    node = onnx.helper.make_node("Identity", ["x"], ["y"])
+    value = onnx.helper.make_tensor_value_info
+    graph = onnx.helper.make_graph(
+        [node], "g", [value("x", onnx.TensorProto.FLOAT, [1])], [value("y", onnx.TensorProto.FLOAT, [1])]
+    )
+    model = onnx.helper.make_model(graph)
+    for key, text in {
+        "description": "Ultralytics YOLO26n model trained on C:\\Users\\someone\\AppData\\tmp\\data.yaml",
+        "names": "{0: 'a', 1: 'b'}",
+        "args": "{'data': '/home/someone/run/data.yaml'}",
+        "license": "AGPL-3.0 License (https://ultralytics.com/license)",
+        "notes": f"in {tmp_path}",
+        "task": "segment",
+    }.items():
+        entry = model.metadata_props.add()
+        entry.key, entry.value = key, text
+    path = tmp_path / "model.onnx"
+    onnx.save(model, str(path))
+    module.clean_ultralytics_onnx(path, {"classes": '["a", "b"]', "task": "instance"}, [str(tmp_path)])
+    meta = {entry.key: entry.value for entry in onnx.load(str(path)).metadata_props}
+    assert meta == {
+        "description": module.ULTRALYTICS_DESCRIPTION,
+        "names": "{0: 'a', 1: 'b'}",
+        "license": "AGPL-3.0 License (https://ultralytics.com/license)",
+        "classes": '["a", "b"]',
+        "task": "segment",  # Ultralytics reads its own task back
+    }
 
 
 def test_emit_writes_one_json_line(module, capsys):
@@ -360,10 +403,12 @@ def test_a_classifier_exports_from_its_checkpoint(module, tmp_path):
     }
     info = module.export(spec)
     assert info["resize"] == "stretch" and info["image_size"] == 64  # a checkpoint without a policy
+    assert info["mean"] == [0.5] * 3 and info["std"] == [0.25] * 3
     extra = {"activelabel.json": ""}
     loaded = torch.jit.load(spec["output"], _extra_files=extra)
     stored = json.loads(extra["activelabel.json"])
     assert stored["task"] == "classification" and json.loads(stored["std"]) == [0.25] * 3
+    assert json.loads(stored["classes"]) == CLASSES and json.loads(stored["output_classes"]) == CLASSES
     x = torch.rand(3, 3, 64, 64)
     with torch.no_grad():
         assert float((loaded(x) - model(x)).abs().max()) < TOLERANCE
@@ -383,15 +428,21 @@ def fake_export_weights(checkpoint, fmt, size, opset, output):
 
 def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "fake_yolo_worker", SimpleNamespace(export_weights=fake_export_weights))
+    cleaned = []
+    monkeypatch.setattr(module, "clean_ultralytics_onnx", lambda *args: cleaned.append(args))
     params = {"image_size": 320, "resize": "letterbox"}
     spec = {
         "checkpoint": str(tmp_path / "best.pt"),
         "output": str(tmp_path / "model.onnx"),
         "worker": "fake_yolo_worker",
         "task": "detection",
-        "build": {"model": "yolo11n", "family": "ultralytics", "params": params},
+        "build": {"model": "yolo11n", "family": "ultralytics", "classes": ["a", "b"], "params": params},
     }
     info = module.export(spec)
+    ((path, meta, local),) = cleaned
+    assert path == tmp_path / "model.part" and str(tmp_path.parent) in local
+    assert json.loads(meta["classes"]) == ["a", "b"] and json.loads(meta["output_classes"]) == ["a", "b"]
+    assert meta["image_size"] == "320" and meta["task"] == "detection"
     assert (tmp_path / "model.onnx").read_bytes() == b"yolo" and not (tmp_path / "model.part").exists()
     assert info["size"] == 4 and info["image_size"] == 320 and info["resize"] == "letterbox"
     assert info["outputs"] == ["ultralytics"] and info["opset"] == module.OPSET

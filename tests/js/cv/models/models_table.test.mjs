@@ -30,6 +30,18 @@ test('kindChip: trained, public or own, in the one chip', () => {
   assert.equal(kindChip(trained(1)).dataset.kind, 'trained');
   assert.equal(kindChip({ number: 2, source: 'public' }).dataset.kind, 'public');
   assert.equal(kindChip({ number: 3, source: 'own' }).dataset.kind, 'own');
+  const imported = kindChip({ number: 4, source: 'imported' });
+  assert.equal(imported.dataset.kind, 'imported', 'an imported model is not shown as trained here (#1764)');
+  assert.equal(imported.textContent, 'Imported');
+});
+
+test('modelsTable: the result of an imported model says it was measured where it came from (#1764)', () => {
+  const { env, chosen } = envOf();
+  const box = modelsTable(chosen, [trained(1, { source: 'imported' }), trained(2)], env);
+  const cells = (n) => box.querySelectorAll(`tr[data-key="${n}"] td.num span`);
+  assert.equal(cells(1)[0].title, `Accuracy · ${en['md.measured_origin']}`);
+  assert.equal(cells(1)[1].title, en['md.measured_origin']);
+  assert.equal(cells(2)[0].title, 'Accuracy');
 });
 
 test('modelsTable: a row has the name, kind, architecture, result and size; only a trained model has the compare box', () => {

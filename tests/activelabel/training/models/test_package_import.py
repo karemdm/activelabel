@@ -198,3 +198,15 @@ def test_the_card_of_a_package_has_the_hash_of_what_it_holds(packed):
     card = json.loads(archive.read("model.json"))
     assert card["sha256"] == hashlib.sha256(archive.read("best.pt")).hexdigest()
     assert card["package"]["format_version"] == package.PACKAGE_FORMAT
+
+
+def test_a_model_the_project_already_has_is_refused_with_its_number(packed):
+    client, state, data, number = packed
+    pid = new_project(state)
+    assert upload(client, pid, data).status_code == 200
+    again = upload(client, pid, data)
+    assert again.status_code == 400 and again.json()["code"] == "package_already_here"
+    assert again.json()["params"] == {"n": 1}
+    home = upload(client, 1, data)  # sent back to the project it was trained in
+    assert home.status_code == 400 and home.json()["params"] == {"n": number}
+    assert len(client.get(f"/api/projects/{pid}/models").json()["models"]) == 1

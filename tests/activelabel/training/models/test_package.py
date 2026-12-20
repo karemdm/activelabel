@@ -78,3 +78,27 @@ def test_the_package_is_a_download_of_the_zip_and_leaves_no_temporary_file(setup
     refused = client.get(f"/api/projects/1/models/{own}/package")
     assert refused.status_code == 400 and refused.json()["code"] == "model_not_packable"
     assert not list(store.dir.glob(".package-*"))
+
+
+def test_the_readme_says_the_input_side_and_the_normalisation():
+    torchvision = {
+        "resize": "stretch",
+        "exports": {"onnx": {"image_size": 224, "mean": [0.485], "std": [0.229]}},
+    }
+    side, values = package._input_lines(torchvision)
+    assert side == "Input: an RGB image made 224x224 pixels by the resize policy stretch."
+    assert (
+        values == "Values: RGB values 0..1, then (value - mean) / std per channel: mean [0.485], std [0.229]."
+    )
+    detector = {"exports": {"onnx": {"image_size": 640, "mean": [], "std": []}}}
+    assert "normalises them itself" in package._input_lines(detector)[1]
+    yolo = {"exports": {"onnx": {"image_size": 640, "exporter": "ultralytics"}}}
+    assert package._input_lines(yolo)[1] == "Values: RGB values 0..1, no mean or std."
+    bare = package._input_lines({})
+    assert "image_size of config.yaml" in bare[0] and "keys mean and std" in bare[1]
+
+
+def test_the_readme_names_the_onnx_class_keys_only_with_an_onnx_export():
+    with_onnx = package._readme({"task_kind": "detection", "exports": {"onnx": {"image_size": 320}}})
+    assert "output_classes" in with_onnx
+    assert "output_classes" not in package._readme({"task_kind": "detection"})

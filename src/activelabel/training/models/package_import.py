@@ -154,6 +154,26 @@ def check_fits(card: dict[str, Any], task: Task, classes: list[str]) -> None:
         )
 
 
+def check_new(store: ModelStore, card: dict[str, Any]) -> None:
+    """Refuse a package whose weights a model of the project already has.
+
+    That is the same package imported again, or a model of this project sent back to it.
+
+    Args:
+        store: the models of the project.
+        card: the card of the package (its ``sha256``).
+
+    Raises:
+        PackageImportError: ``package_already_here``, with the number ``n`` of that model.
+    """
+    digest = card.get("sha256")
+    same = next((m["number"] for m in store.list() if digest and m.get("sha256") == digest), None)
+    if same is not None:
+        raise PackageImportError(
+            "package_already_here", f"This project already has this model: m{same}.", n=same
+        )
+
+
 def _unpack(archive: zipfile.ZipFile, card: dict[str, Any], staged: Path) -> None:
     """Write the files of the package to a folder, checking their hashes.
 
@@ -245,8 +265,8 @@ def import_package(
     Raises:
         PackageImportError: the zip is not a valid model package (``package_not_a_model``, ``package_newer``,
             ``package_path_unsafe``, ``not_enough_disk``, ``package_hash_mismatch``, ``model_weights_unsafe``)
-            or the model does not fit
-            the project (``package_model_unknown``, ``package_wrong_task``, ``package_classes_mismatch``).
+            or the model does not fit the project (``package_model_unknown``, ``package_wrong_task``,
+            ``package_classes_mismatch``) or is already in it (``package_already_here``).
     """
     store.dir.mkdir(parents=True, exist_ok=True)
     try:
@@ -258,6 +278,7 @@ def import_package(
     with archive:
         card = _read_card(archive)
         check_fits(card, task, classes)
+        check_new(store, card)
         _check_members(archive, shutil.disk_usage(store.dir).free)
         staged.mkdir()
         try:

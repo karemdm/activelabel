@@ -25,8 +25,10 @@ from the Hugging Face Hub, as in training) and the saved weights are loaded into
 
 The photo becomes the S×S input outside the graph, by the resize policy the model was trained with
 (``options.py``: stretch, letterbox or centre crop). The ONNX file records it in its metadata (``resize``,
-``image_size``, ``mean``, ``std``, ``task``, ``outputs``), the TorchScript file in its extra file
-``activelabel.json``, and the export results give it too. ONNX: opset ``OPSET``, dynamic batch size for
+``image_size``, ``mean``, ``std``, ``task``, ``outputs``, ``classes`` and ``output_classes``: the class of
+each index of the outputs), the TorchScript file in its extra file ``activelabel.json``, and the export
+results give it too. An Ultralytics ONNX file gets the same keys next to Ultralytics' own, and a
+``description`` without the local paths of the training. ONNX: opset ``OPSET``, dynamic batch size for
 classification and segmentation, a dynamic number of detections for the detectors. TorchScript: the
 network traced with ``torch.jit.trace`` on an example input (load it with ``torch.jit.load``).
 
@@ -38,6 +40,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -63,6 +66,10 @@ except ImportError:  # the export installs onnx on demand; report it as an error
 OPSET = 17
 FORMATS = ("onnx", "torchscript")
 DETECTION_KINDS = ("detection", "instance", "keypoints")
+BACKGROUND = "background"  # the class of index 0 where the outputs have one
+ULTRALYTICS_DESCRIPTION = "Ultralytics YOLO model exported by ActiveLabel"
+#: An absolute path in a metadata value (a drive letter, or a Unix folder of users or temporaries)
+LOCAL_PATH = re.compile(r"(?:^|[\s'\"(=])(?:[A-Za-z]:[\\/]|/(?:home|Users|tmp|var|mnt|private)/)")
 #: Output tensors of the exported graph, by kind of task (see the module docstring).
 OUTPUTS = {
     "classification": ("logits",),
@@ -159,18 +166,41 @@ class Detections(torch.nn.Module):
         return tuple(found[name] for name in self.names)
 
 
-def onnx_metadata(checkpoint: dict[str, Any], size: int, policy: str, task: str = "") -> dict[str, str]:
-    """What a program needs to turn a photo into the graph's input, as metadata (text values).
+def output_classes(task: str, classes: list[str], family: str = "") -> list[str]:
+    """The class of each index of the outputs (a logit, a channel or a label).
+
+    Args:
+        task: Kind of task.
+        classes: The model's classes, in their order.
+        family: The family of the network (``ultralytics`` counts its classes from 0).
+
+    Returns:
+        The classes, with ``background`` first where index 0 is the background: the channels of a
+        semantic segmentation and the labels of a torchvision or ``transformers`` detector (1 = the first
+        class).
+    """
+    if family != "ultralytics" and (task == "semantic" or task in DETECTION_KINDS):
+        return [BACKGROUND, *classes]
+    return list(classes)
+
+
+def onnx_metadata(
+    checkpoint: dict[str, Any], size: int, policy: str, task: str = "", classes: list[str] | None = None
+) -> dict[str, str]:
+    """What a program needs to turn a photo into the graph's input and read its outputs, as metadata.
 
     Args:
         checkpoint: The saved weights and their meta (``mean`` and ``std`` when the model normalises).
         size: Side of the square input.
         policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
         task: Kind of task (adds ``task`` and the output names when given).
+        classes: The model's classes (adds ``classes`` and ``output_classes`` when given).
 
     Returns:
         ``{"resize", "image_size", "mean", "std"}`` (``mean`` and ``std`` as JSON lists: empty when the
-        network normalises the image itself), with ``task`` and ``outputs`` (a JSON list) for a task.
+        network normalises the image itself), with ``task`` and ``outputs`` (a JSON list) for a task, and
+        ``classes`` and ``output_classes`` (JSON lists, see :func:`output_classes`) for the classes. Text
+        values.
     """
     meta = {
         "resize": policy,
@@ -180,7 +210,45 @@ def onnx_metadata(checkpoint: dict[str, Any], size: int, policy: str, task: str 
     }
     if task:
         meta.update(task=task, outputs=json.dumps(list(OUTPUTS[task])))
+    if classes is not None:
+        meta.update(
+            classes=json.dumps(list(classes)), output_classes=json.dumps(output_classes(task, list(classes)))
+        )
     return meta
+
+
+def clean_ultralytics_onnx(path: Path, metadata: dict[str, str], local: list[str]) -> None:
+    """Give an Ultralytics ONNX file ActiveLabel's metadata and drop the local paths it records.
+
+    Ultralytics writes ``description`` as "... trained on <the data file of the training>", a path in a
+    temporary folder of the person's computer: it becomes a plain description, and any other value that
+    holds one of the ``local`` folders or another absolute path (:data:`LOCAL_PATH`) is removed.
+
+    Args:
+        path: The ONNX file, rewritten in place.
+        metadata: ActiveLabel's keys and values, added next to Ultralytics' own (Ultralytics' value of a key
+            they share stays: Ultralytics reads its ``task`` back when it loads the file).
+        local: Folders that must not appear in the file (the training's and the person's home).
+
+    Raises:
+        ImportError: ``onnx`` is not installed in the training environment.
+    """
+    if onnx is None:
+        raise ImportError("onnx is not installed in the training environment.")
+    graph = onnx.load(str(path))
+    marks = [mark.replace("\\", "/").lower() for mark in local if mark]
+    kept = {
+        entry.key: entry.value
+        for entry in graph.metadata_props
+        if not LOCAL_PATH.search(entry.value)
+        and not any(mark in entry.value.replace("\\", "/").lower() for mark in marks)
+    }
+    kept = {**metadata, **kept, "description": ULTRALYTICS_DESCRIPTION}
+    del graph.metadata_props[:]
+    for key, value in kept.items():
+        entry = graph.metadata_props.add()
+        entry.key, entry.value = key, value
+    onnx.save(graph, str(path))
 
 
 def load_network(spec: dict[str, Any], checkpoint: dict[str, Any]) -> Any:
@@ -342,9 +410,10 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         spec: The job spec (``checkpoint``, ``output``, ``format``, ``worker``, ``task``, ``build``).
 
     Returns:
-        ``{"size", "inputs", "outputs", "opset", "image_size", "resize"}``: file size in bytes, the input
-        shape and output names of the graph, the ONNX opset (``None`` for TorchScript), the input image side
-        and the resize policy that makes a photo that input; an ONNX file adds ``onnx_check`` and
+        ``{"size", "inputs", "outputs", "opset", "image_size", "resize", "mean", "std"}``: file size in
+        bytes, the input shape and output names of the graph, the ONNX opset (``None`` for TorchScript), the
+        input image side, the resize policy that makes a photo that input and the normalisation (empty
+        lists when the network normalises the image itself); an ONNX file adds ``onnx_check`` and
         ``onnx_ms`` (:mod:`onnx_check`: compared with PyTorch on ``check_image``, and timed). An Ultralytics
         export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``.
 
@@ -369,6 +438,16 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         )
         worker = importlib.import_module(spec["worker"])
         info = worker.export_weights(Path(spec["checkpoint"]), fmt, size, OPSET, tmp)
+        classes = list(spec["build"].get("classes") or [])
+        if fmt == "onnx":
+            meta = {
+                "resize": policy,
+                "image_size": str(size),
+                "task": task,
+                "classes": json.dumps(classes),
+                "output_classes": json.dumps(output_classes(task, classes, "ultralytics")),
+            }
+            clean_ultralytics_onnx(tmp, meta, [str(Path(spec["checkpoint"]).parent.parent), str(Path.home())])
         os.replace(tmp, out)
         return {"size": out.stat().st_size, "image_size": size, "resize": policy, **info}
     # never weights_only=False: best.pt may come from an imported package (#1658)
@@ -378,7 +457,7 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     policy = str(checkpoint.get("resize") or fitting.LEGACY_RESIZE)
     emit("log", message=f"exporting {spec['build']['model']} ({task}) to {fmt} at {size}px, resize {policy}")
     module, example, axes = graph_of(model, task, size)
-    metadata = onnx_metadata(checkpoint, size, policy, task)
+    metadata = onnx_metadata(checkpoint, size, policy, task, list(spec["build"].get("classes") or []))
     checked: dict[str, Any] = {}
     if fmt == "onnx":
         write_onnx(module, example, axes, task, tmp)
@@ -396,6 +475,8 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         "opset": OPSET if fmt == "onnx" else None,
         "image_size": size,
         "resize": policy,
+        "mean": list(checkpoint.get("mean") or ()),
+        "std": list(checkpoint.get("std") or ()),
         **checked,
     }
 
