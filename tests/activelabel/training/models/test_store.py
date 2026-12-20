@@ -59,7 +59,7 @@ def test_save_list_current_and_delete(models):
     client, state, runner = models
     first = finished_run(state, runner)
     runs = RunStore(state.store.dir(1))
-    assert (runs.path(first) / "last.pt").exists()
+    assert (runs.path(first) / "best.pt").exists() and not (runs.path(first) / "last.pt").exists()
     resp = client.post("/api/projects/1/models", json={"run": first, "note": " baseline "})
     assert resp.status_code == 200, resp.text
     card = resp.json()

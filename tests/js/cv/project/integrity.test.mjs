@@ -129,7 +129,7 @@ test('the versions confirmation names the versions, the runs and the models', ()
   assert.match(text, /use 2 of these images/);
   assert.match(text, /v1/);
   assert.match(text, /v3/);
-  assert.match(text, /r4/);
+  assert.match(text, /#4/);
   assert.match(text, /m2/);
 });
 

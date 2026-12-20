@@ -156,7 +156,7 @@
   "weights.offline": "O modo offline está ligado (ACTIVELABEL_OFFLINE): os workers não usam a rede, então um modelo cujos pesos não estão no cache não pode ser usado.",
   "error.offline_wheels_missing": "O modo offline está ligado e a pasta de wheels não existe: {folder}. Coloque ali os wheels dos pacotes de treino, ou aponte {variable} para a pasta deles. Ajuda: docs/TROUBLESHOOTING.md",
   "storage.title": "Armazenamento",
-  "storage.help": "Disco que este projeto ocupa, por tipo de conteúdo. Os treinos que não foram salvos como modelo guardam o best.pt e o last.pt (checkpoints) até você removê-los aqui.",
+  "storage.help": "Disco que este projeto ocupa, por tipo de conteúdo. Os treinos que não foram salvos como modelo guardam o best.pt, e um treino que falhou ou foi cancelado também o last.pt (checkpoint), até você removê-los aqui.",
   "storage.col_category": "Categoria",
   "storage.total": "Total",
   "storage.cat.images": "Imagens e vídeos",
