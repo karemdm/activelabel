@@ -2189,6 +2189,7 @@
   "md.export_as": "Export {format}",
   "md.export_queued_at": "{format} export queued (no. {n} in the queue)",
   "md.export_cancelled": "{format} export cancelled",
+  "md.export_cancelling": "Cancelling the {format} export…",
   "md.export_cancel_aria": "Cancel the {format} export of model m{n}",
   "md.export_failed": "The {format} export failed: {error}",
   "md.delete_exporting": "Wait for the export to end, or cancel it, to delete this model",

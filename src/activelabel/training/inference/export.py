@@ -103,7 +103,7 @@ class ModelExports(ProcessRunner):
             )
         if ((card.get("exports") or {}).get(fmt) or {}).get("status") in (QUEUED, RUNNING):
             return card
-        cleared = {"error": "", "error_code": "", "message": ""}
+        cleared = {"error": "", "error_code": "", "message": "", "cancelling": False}
         card = store.set_export(number, fmt, status=QUEUED, requested=now(), **cleared)
         self._submit_export(project_id, number, fmt)
         return card
@@ -137,7 +137,8 @@ class ModelExports(ProcessRunner):
             fmt: export format.
 
         Returns:
-            The model card (an export that is not queued or running is left as it is).
+            The model card (an export that is not queued or running is left as it is; a running one is
+            marked ``cancelling`` until its process stops).
 
         Raises:
             ModelNotFound: unknown model.
@@ -152,7 +153,7 @@ class ModelExports(ProcessRunner):
             job_status = CANCELLED  # no job behind it (lost): it would never run
         if job_status == CANCELLED:  # it left the queue: its job never writes the outcome
             return store.set_export(number, fmt, status=CANCELLED, finished=now(), message="")
-        return store.get(number)
+        return store.set_export(number, fmt, cancelling=True)  # it stops at its next check
 
     def export_position(self, job_id: str) -> int | None:
         """Place of a waiting export in its lane of the queue.
