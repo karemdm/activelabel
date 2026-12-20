@@ -31,11 +31,13 @@ class Base:
         version: its number.
         slot_of: image id -> its part (``train``, ``val``, ``test``) or fold (``fold<n>``).
         lock_test: whether the test part takes no new image.
+        fingerprint: the fingerprint of its parts and labels (a new version equal to it is warned of).
     """
 
     version: int
     slot_of: dict[str, str]
     lock_test: bool
+    fingerprint: str = ""
 
 
 def load_base(project_dir: Path, options: DatasetOptions) -> Base | None:
@@ -72,7 +74,7 @@ def load_base(project_dir: Path, options: DatasetOptions) -> Base | None:
         )
     slot_of = {i: p for p in PARTS for i in (data.get("parts") or {}).get(p, [])}
     slot_of.update({i: f"fold{n}" for n, ids in enumerate(folds or []) for i in ids})
-    return Base(number, slot_of, options.lock_test)
+    return Base(number, slot_of, options.lock_test, str(data.get("fingerprint") or ""))
 
 
 def _group_of(ids: list[str], classes_of: dict[str, set[str]]) -> Group:

@@ -31,6 +31,11 @@
 .ds-fold-3 { background: var(--series-5); }
 .ds-fold-4 { background: var(--series-2); }
 .ds-fold-5 { background: var(--series-6); }
+/* five parts or more (K-fold): one narrow column per part, the share over a thin bar, nothing cut (#1771) */
+.dist-balance.dist-many .dist-balance-head, .dist-balance.dist-many .dist-balance-row { min-width: 0; grid-template-columns: minmax(60px, 1.5fr) repeat(var(--parts), minmax(2.75rem, 1fr)); }
+.dist-balance.dist-many .dist-balance-cell { grid-template-columns: 1fr; row-gap: 2px; text-align: right; }
+.dist-balance.dist-many .dist-balance-cell .bar-track { order: 1; height: 4px; }
+.dist-balance.dist-many .dist-balance-head > span { justify-self: end; }
 .ds-card-balance > summary { cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); }
 .ds-card-balance[open] > summary { margin-bottom: var(--space-2); }
 @media (max-width: 480px) {

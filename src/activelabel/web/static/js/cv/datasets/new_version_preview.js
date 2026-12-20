@@ -159,10 +159,12 @@ function emptyPartNote(host, blocked, reason) {
  * @param {Record<string, any>} d The answer of the preview.
  * @param {ClassTable['items']} items The parts shown.
  * @param {string[]} blocked The empty parts that matter (said above, with the choice).
+ * @param {boolean} driftSaid Whether the line under the fields already gives the real shares (said once, #1771).
  * @returns {{warns: HTMLElement[], infos: HTMLElement[]}} The lines.
  */
-function warningLines(host, d, items, blocked) {
+function warningLines(host, d, items, blocked, driftSaid) {
   const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
+    .filter((w) => !(driftSaid && w.code === 'drift'))  // the real shares are said under the fields
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, items)));
   const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
@@ -176,12 +178,13 @@ function warningLines(host, d, items, blocked) {
  * @param {Record<string, any>} d The answer of the preview.
  * @param {Record<string, any>} sizes The sizes of the parts.
  * @param {ClassTable['items']} items The parts shown.
+ * @param {boolean} [driftSaid] Whether the line under the fields already gives the real shares.
  */
-export function drawReport(host, d, sizes, items) {
+export function drawReport(host, d, sizes, items, driftSaid = false) {
   const blocked = blockedParts(d);
   const emptyNote = emptyPartNote(host, blocked, trainBlockReason(sizes));
   const { table, head } = buildClassTable(host.cls, items, d, d.stats || {});
-  const { warns, infos } = warningLines(host, d, items, blocked);
+  const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),
     partsBar(items, barLabel(items)),

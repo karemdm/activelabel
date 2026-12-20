@@ -162,7 +162,8 @@ def test_kfold_with_too_few_groups_says_how_many(tmp_path):
     pdir, project = build(tmp_path, {"a": ["a"], "b": ["b"], "c": ["c"]})  # one image goes to the test part
     with pytest.raises(CodedError) as caught:
         plan(pdir, project, kfold=3)
-    assert caught.value.code == "kfold_too_few_groups" and caught.value.params == {"groups": 2, "folds": 3}
+    assert caught.value.code == "kfold_too_few_groups"
+    assert caught.value.params == {"groups": 2, "folds": 3, "count": 2}
 
 
 def test_poses_with_another_number_of_points_than_the_project_names_are_left_out(tmp_path):
@@ -173,3 +174,12 @@ def test_poses_with_another_number_of_points_than_the_project_names_are_left_out
     with pytest.raises(CodedError) as caught:
         plan(pdir, named)
     assert caught.value.code == "no_usable_labels"
+
+
+def test_images_without_annotation_left_out_are_counted(tmp_path):
+    """#1771: the chosen tasks had 40 images, the preview used 24 and did not say why."""
+    spec = {f"i{k:02d}": (["a"] if k % 2 else ["b"]) for k in range(12)} | {"e1": [], "e2": [], "e3": []}
+    pdir, project = build(tmp_path, spec)
+    p = plan(pdir, project)
+    assert codes(p)["unlabelled_left_out"] == {"code": "unlabelled_left_out", "images": 3}
+    assert "unlabelled_left_out" not in codes(plan(pdir, project, background=True))  # kept as background

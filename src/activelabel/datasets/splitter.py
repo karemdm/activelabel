@@ -140,6 +140,7 @@ class _Splitter:
                 "or ask for fewer parts.",
                 groups=len(groups),
                 parts=len(shares),
+                count=len(groups),
             )
         rng = random.Random(options.seed)
         folds: list[list[str]] | None = None
@@ -181,6 +182,7 @@ class _Splitter:
                     f"There are only {foldable} groups of images for {options.kfold} folds.",
                     groups=foldable,
                     folds=options.kfold,
+                    count=foldable,
                 )
             k_share = (1 - test_share) / options.kfold
             into = {str(n): pinned.get(f"fold{n}", []) for n in range(options.kfold)}
@@ -303,7 +305,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
         inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, set(chosen))
         warnings += inherited
-    return Plan(
+    plan = Plan(
         options=options,
         type=project.task.value,
         classes=list(project.classes) + [c for c in found if c not in project.classes],
@@ -322,6 +324,9 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         attributes=[dict(a) for a in project.attributes],
         inherit=inherit,
     )
+    if base is not None and base.fingerprint == plan.fingerprint():  # nothing new: the same version again
+        plan.warnings.append({"code": "inherit_identical", "version": base.version})
+    return plan
 
 
 def _candidates(
@@ -343,7 +348,8 @@ def _candidates(
         manifest: the images of the project, by id.
 
     Returns:
-        The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``)
+        The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``,
+        with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out)
         and the ids to place.
 
     Raises:
@@ -369,6 +375,10 @@ def _candidates(
     candidates = [i for i in chosen if labels.get(i) or (options.background and not people.get(i))]
     if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labelled images only: no background images
         candidates = [i for i in candidates if labels.get(i)]
+    placed = set(candidates)
+    bare = sum(1 for i in chosen if not people.get(i) and i not in placed)
+    if bare and candidates:  # images of the chosen tasks nobody annotated: said, not silently dropped (#1771)
+        problems["warnings"].append({"code": "unlabelled_left_out", "images": bare})
     if candidates:
         return chosen, labels, problems, candidates
     if problems["unusable"]:

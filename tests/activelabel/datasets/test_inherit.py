@@ -98,3 +98,12 @@ def test_pin_groups_sends_new_images_to_the_slot_of_most_old_ones():
     assert pinned["val"][0].classes == Counter({"cat": 1})
     assert [g.images for g in pinned["train"]] == [["b"], ["b", "y"]]  # a tie goes to the earliest part
     assert [g.images for g in free] == [["z"]] and left_out == []
+
+
+def test_a_version_equal_to_the_one_it_starts_from_is_warned_of(tmp_path):
+    """#1771: a new version from v1 with no new image was made without a word."""
+    pdir, project, _, _, _ = _two_rounds(tmp_path)
+    same = plan(pdir, project, tasks=[1], base_version=1)
+    assert {"code": "inherit_identical", "version": 1} in same.warnings
+    grown = plan(pdir, project, base_version=1)  # the new task brings new images
+    assert all(w["code"] != "inherit_identical" for w in grown.warnings)

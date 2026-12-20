@@ -6,6 +6,8 @@ import { el, fill } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 
 export const SHOWN = 8;
+/** The most parts the class balance draws as bars; more (the folds of a K-fold) show the shares as numbers. */
+const MANY_PARTS = 4;
 const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
 /**
@@ -108,8 +110,10 @@ export function partBalance(items, per, names) {
   const max = Math.max(1, ...shares.flat());
   /* a class that is there but rounds to 0% reads "<1%" and keeps a sliver of bar, so it does not look absent */
   const shown = (k, i) => (counts[k][i] > 0 && shares[k][i] === 0 ? '<1' : String(shares[k][i]));
-  return el('div', { class: 'dist-balance', style: `--parts:${items.length}` },
-    el('div', { class: 'dist-balance-head' }, el('span', { class: 'sr-only' }, t('dist.class')),
+  /* the first head cell holds its hidden text, so the part names sit over their columns; with more parts than
+     MANY_PARTS (K-fold) the shares are numbers only, as on a phone, so no column is cut (#1771) */
+  return el('div', { class: `dist-balance${items.length > MANY_PARTS ? ' dist-many' : ''}`, style: `--parts:${items.length}` },
+    el('div', { class: 'dist-balance-head' }, el('span', null, el('span', { class: 'sr-only' }, t('dist.class'))),
       ...items.map((x) => el('span', null, el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), x.label))),
     ...names.map((c, k) => el('div', { class: 'dist-balance-row' },
       el('span', { class: 'bar-label', title: c }, c),

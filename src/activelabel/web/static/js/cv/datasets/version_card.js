@@ -5,10 +5,10 @@
 import { partBalance } from './distributions.js';
 import { exportRow } from './export.js';
 import { inheritBadge, inheritText } from './inherit_ui.js';
-import { leakPanel } from './leaks.js';
+import { checkedText, leakPanel } from './leaks.js';
 import { FOLD_COLOURS, partName } from '../common/names.js';
 import { pixelPanel, shareText } from './pixel_stats.js';
-import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
+import { driftReason, staleCount, sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
 import { add, el, icon } from '../../shell/dom.js';
@@ -23,7 +23,7 @@ const WARN_GROUP = {
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
   split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
   group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
-  target_out_of_range: 'balance', background_heavy: 'balance',
+  target_out_of_range: 'balance', background_heavy: 'balance', unlabelled_left_out: 'labels', inherit_identical: 'size',
 };
 
 /**
@@ -138,8 +138,7 @@ export function partsBar(items, label) {
 export function legend(items) {
   return el('ul', { class: 'ds-legend' }, ...items.map((x) => el('li', null,
   el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), `${x.label}: `, el('strong', null, num(x.n)),
-  el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))),
-...(sharesRounded(items.map((x) => x.n)) ? [el('li', { class: 'muted ds-rounded' }, t('ds.shares_rounded'))] : []));
+  el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))));
 }
 
 export function barLabel(items) {
@@ -282,7 +281,8 @@ export function warnText(w, items, short = false) {
     const vars = { n: num(w.count || 0), expected: num(w.expected || 0) };
     return short ? tn(`ds.b_${code}`, w.count || 0, vars) : tn(`ds.w_${code}`, w.count || 0, vars);
   }
-  if (code === 'group_folder_missing' || code === 'group_csv_missing') return tn(`ds.${short ? 'b' : 'w'}_${code}`, w.images || 0, { n: num(w.images || 0) });
+  if (code === 'group_folder_missing' || code === 'group_csv_missing' || code === 'unlabelled_left_out') return tn(`ds.${short ? 'b' : 'w'}_${code}`, w.images || 0, { n: num(w.images || 0) });
+  if (code === 'inherit_identical') return t(`ds.${short ? 'b' : 'w'}_${code}`, { version: num(w.version) });
   if (code === 'group_csv_unknown') {
     const list = (w.examples || []).slice(0, 6).join(', ') + ((w.count || 0) > 6 ? ` (+${w.count - 6})` : '');
     return short ? tn('ds.b_group_csv_unknown', w.count || 0, { n: num(w.count || 0) }) : tn('ds.w_group_csv_unknown', w.count || 0, { n: num(w.count || 0), list });
@@ -365,7 +365,10 @@ export function versionDetail(step, v) {
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
   if (v.inherit) infoBadges.push(el('li', { class: 'ds-badge', title: inheritText(v.inherit) }, inheritBadge(v.inherit)));
   if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
-  if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
+  if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0)) {   // only identical copies were compared without the Curation (#1771)
+    const exactOnly = !(v.leaks.checked || []).includes('phash');
+    infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: checkedText(v.leaks) }) }, icon('check', 14), t(exactOnly ? 'leaks.badge_none_exact' : 'leaks.badge_none')));
+  }
   const id = `ds-v${v.version}`;
   const noTrain = trainBlockReason(sizes);
   const stale = staleCount(v);
