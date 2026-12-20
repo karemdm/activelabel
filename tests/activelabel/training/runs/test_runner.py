@@ -92,6 +92,9 @@ def test_success(setup):
     assert run["activelabel_version"] and run["best"]["epoch"] == 2 and run["epoch"] == 2
     assert [m["epoch"] for m in store.metrics(n)] == [1, 2]
     assert store.results(n)["best_epoch"] == 2
+    # never resumed: only best.pt stays (#1775)
+    wait_for(lambda: not (store.path(n) / "last.pt").exists())
+    assert (store.path(n) / "best.pt").exists()
     val = len(DatasetStore(state.store.dir(1)).read(1)["parts"]["val"])
     assert run["alerts"] == ([{"code": "few_val_images", "params": {"n": val}}] if val < 10 else [])
     log = (store.path(n) / "log.txt").read_text()
@@ -439,7 +442,9 @@ def test_downloaded_weights_are_deleted_and_recorded(setup, fake):
     }
     assert tmp_dirs(runner) == []
     if fake == "ok":  # the trained weights stay in the run's own folder
-        assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
+        assert (store.path(n) / "best.pt").exists()
+        # a finished run keeps no checkpoint (#1775)
+        wait_for(lambda: not (store.path(n) / "last.pt").exists())
 
 
 def test_cancelled_run_deletes_its_downloads(setup):

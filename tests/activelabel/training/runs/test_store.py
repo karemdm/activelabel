@@ -48,6 +48,22 @@ def test_run_store_numbers_and_files(tmp_path):
         store.get(1)
 
 
+def test_a_finished_run_drops_its_checkpoints_and_keeps_its_weights(tmp_path):
+    store = RunStore(tmp_path)
+    store.create(_cfg())
+    folder = store.path(1)
+    child = folder / "children" / "c1"
+    child.mkdir(parents=True)
+    for place in (folder, child):
+        (place / "best.pt").write_bytes(b"w" * 3)
+        (place / "last.pt").write_bytes(b"c" * 5)
+    assert store.drop_checkpoints(1) == 10
+    kept = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*.pt"))
+    assert kept == ["best.pt", "children/c1/best.pt"]
+    assert store.drop_checkpoints(1) == 0  # nothing left to drop
+    assert store.drop_checkpoints(99) == 0  # no folder
+
+
 def test_old_run_without_labels_reads_with_defaults(tmp_path):
     store = RunStore(tmp_path)
     store.create(_cfg())

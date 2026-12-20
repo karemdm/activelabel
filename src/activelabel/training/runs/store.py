@@ -24,6 +24,8 @@ STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
 #: Longest name, note and tag of a run (characters) and most tags a run keeps.
 #: File of a run folder (and of a model folder) with the ``pip freeze`` of the training environment it ran in.
 ENVIRONMENT_FILE = "environment.txt"
+#: Weights and optimizer state a failed or cancelled run resumes from; a finished run drops it (#1775).
+CHECKPOINT = "last.pt"
 MAX_NAME = 80
 MAX_NOTE = 500
 MAX_TAG = 30
@@ -193,6 +195,25 @@ class RunStore:
             ``runs/r<number>`` (it may not exist).
         """
         return self.dir / f"r{number}"
+
+    def drop_checkpoints(self, number: int) -> int:
+        """Delete the checkpoints (``last.pt``) of a run and of its child runs; its ``best.pt`` stays.
+
+        A finished run is never resumed, and its checkpoint (the weights plus the optimizer state) can
+        take more disk than the weights it keeps (#1775).
+
+        Args:
+            number: number of the run.
+
+        Returns:
+            The bytes freed.
+        """
+        freed = 0
+        for file in self.path(number).rglob(CHECKPOINT):
+            if file.is_file():
+                freed += file.stat().st_size
+                file.unlink(missing_ok=True)
+        return freed
 
     def numbers(self) -> list[int]:
         """Numbers of the run folders, oldest first (even when a ``run.json`` is damaged).
