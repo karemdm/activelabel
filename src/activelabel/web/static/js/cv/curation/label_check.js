@@ -13,9 +13,6 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 
-/** Mistakenness from which the label of an image looks wrong (the server's `SUSPICIOUS_MISTAKENNESS`). */
-export const SUSPICIOUS = 0.5;
-
 /** The line that says where the check is. */
 export function statusText(state) {
   if (state.status === 'queued') return t('lc.queued');
@@ -24,13 +21,6 @@ export function statusText(state) {
   if (state.status === 'cancelled') return t('lc.cancelled');
   return '';
 }
-
-/** Whether the check puts an image under suspicion: a label that is probably wrong, or an object missing or
- *  without a counterpart. Rows of earlier checks have only `mistakenness`, `missing` and `spurious`. */
-export const isSuspect = (row) => !!row && ((row.mistakenness || 0) >= SUSPICIOUS || !!row.issue || (row.missing || 0) > 0 || (row.spurious || 0) > 0);
-
-/** How many of the checked images are under suspicion. */
-export const suspects = (scores) => Object.values(scores || {}).filter(isSuspect).length;
 
 /** Whether the numbers come from the initial estimate (no trained model) and not from a model's predictions. */
 export const isEstimate = (state) => !!state && state.source === 'estimate';
@@ -152,8 +142,8 @@ function controls(lc, active) {
 /** What a finished check found, with the warning for images the model had learnt from. */
 function summary(lc) {
   const { state } = lc;
-  if (state.status !== 'done' || !state.scores) return [];
-  const rows = [el('p', null, tn('lc.summary', state.checked || 0, { found: num(suspects(state.scores)) }))];
+  if (state.status !== 'done') return [];
+  const rows = [el('p', null, tn('lc.summary', state.checked || 0, { found: num(state.suspects || 0) }))];
   if (state.scope) rows.push(el('p', { class: 'sim-note', id: 'lc-scope' }, icon('info'), t('lc.scope', { name: state.scope.name || '' })));
   if (isEstimate(state)) rows.push(el('p', { class: 'sim-note', id: 'lc-estimate' }, icon('info'), t('lc.estimate')));
   else if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));

@@ -77,11 +77,19 @@ def label_check_state(project_id: int, state: AppState = STATE) -> dict[str, Any
         state: The shared state of the application.
 
     Returns:
-        The saved state (``{}`` when it was never run); the ``scores`` stay in it and ``source`` says whether
-        they came from a model (``model``) or from the initial estimate without one (``estimate``).
+        The saved state (``{}`` when it was never run), polled while the check runs, so without the row of
+        each image or the ids of its scope (#1743): ``suspects`` counts the images it put under suspicion (the
+        list is ``/suspects``), and ``source`` says whether the numbers came from a model (``model``) or from
+        the initial estimate without one (``estimate``).
     """
     state.project(project_id)  # 404 for an unknown project
-    return label_job.state_of(state.runner, state.store.dir(project_id))
+    data = label_job.state_of(state.runner, state.store.dir(project_id))
+    scores = data.pop("scores", None)
+    if scores is not None:
+        data["suspects"] = sum(1 for row in scores.values() if suspects.is_suspect(row))
+    if isinstance(data.get("scope"), dict):
+        data["scope"] = {k: v for k, v in data["scope"].items() if k != "ids"}
+    return data
 
 
 @router.get("/projects/{project_id}/curation/mistakenness/out-of-fold")
