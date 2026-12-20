@@ -1,4 +1,7 @@
-"""HTTP API of the groups drawn on the similarity map (#1290): list, create, change, sum up, delete them."""
+"""HTTP API of the groups drawn on the similarity map (#1290): list, create, change, sum up, delete them.
+
+It also sums up the images picked on the map with the Box or the Lasso before they are saved (#1739).
+"""
 
 from __future__ import annotations
 
@@ -35,6 +38,13 @@ class GroupChange(BaseModel):
     name: str | None = None
     color_index: int | None = None
     polygon: list[list[float]] | None = None
+
+
+class SelectionBody(BaseModel):
+    """Body of POST /projects/{id}/curation/selection/summary: the images picked on the map (#1739)."""
+
+    ids: list[str] = []
+    task: int | None = None
 
 
 def _map(state: AppState, project_id: int) -> tuple[dict[str, Any], str]:
@@ -182,23 +192,58 @@ def group_summary_of(
     Raises:
         ApiError: 404 ``group_not_found``, 404 ``task_not_found``.
     """
-    project = state.project(project_id)
-    project_dir = state.store.dir(project_id)
+    state.project(project_id)
     try:
-        group = drawn_groups.GroupStore(project_dir).get(group_id)
+        group = drawn_groups.GroupStore(state.store.dir(project_id)).get(group_id)
     except drawn_groups.GroupNotFound as exc:
         raise _refused(exc) from exc
+    return {"id": group.id, **_summary_of(state, project_id, group.ids, task)}
+
+
+@router.post("/projects/{project_id}/curation/selection/summary")
+def selection_summary_of(project_id: int, body: SelectionBody, state: AppState = STATE) -> dict[str, Any]:
+    """Sum up the images picked on the map with the Box or the Lasso, as a drawn group is (#1739).
+
+    Args:
+        project_id: Id of the project.
+        body: The images picked and the task whose map is shown (None: every image).
+        state: The shared state of the application.
+
+    Returns:
+        The summary, as :func:`group_summary_of` answers it, without ``id``.
+
+    Raises:
+        ApiError: 404 ``project_not_found``, 404 ``task_not_found``.
+    """
+    state.project(project_id)
+    return _summary_of(state, project_id, body.ids, body.task)
+
+
+def _summary_of(state: AppState, project_id: int, ids: list[str], task: int | None) -> dict[str, Any]:
+    """The summary of some images of the map, with their typical image for the lightbox.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        ids: The images.
+        task: Sum up only the images of this task; None: every image.
+
+    Returns:
+        The summary of :func:`activelabel.curation.similarity.summary.group_summary` with ``typical_image``
+        (``{id, name, status, width, height}``; None without one).
+    """
+    project = state.project(project_id)
+    project_dir = state.store.dir(project_id)
     data = similarity_job.state(state.runner, project_dir, set())
     active = {r.id for r in state.manifest(project_id).active()}
     annotations = load_annotations_readonly(project_dir)
-    ids = group.ids
     if task is not None:
         keep = task_image_ids(state, project_id, task)
         ids = [i for i in ids if i in keep]
     found = map_summary.group_summary(data, ids, active, annotations, project.task)
     record = state.manifest(project_id).load().get(found["typical"] or "")
     image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
-    return {"id": group.id, **found, "typical_image": image}
+    return {**found, "typical_image": image}
 
 
 @router.delete("/projects/{project_id}/curation/groups/{group_id}")

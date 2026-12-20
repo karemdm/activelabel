@@ -2,7 +2,8 @@
 /* The scope and selection line above the grid of the Curation step (#1293): it names what the grid shows (the task
  * and the cluster or drawn group of the map) and how many images are selected and where they came from (picked on
  * the grid, every image of the filter, the images the analysis suggests, or the ones kept when the task changed,
- * with how many left the selection then). It also holds the two ways to select many images at once. */
+ * with how many left the selection then), and the images picked on the map with the Box or the Lasso (#1739). It also
+ * holds the two ways to select many images at once. */
 import { ALL, scopeName } from '../map/cluster_scope.js';
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
@@ -26,33 +27,38 @@ export function scopeLabel(task, scope, info) {
 
 /**
  * The text of the line.
- * @param {{scope: string, n: number, source: string, dropped: number}} o What the grid shows, the images selected,
- *   where they came from and how many left the selection at the last change of task.
+ * @param {{scope: string, n: number, source: string, dropped: number, onMap?: number}} o What the grid shows, the
+ *   images selected, where they came from, how many left the selection at the last change of task and how many are
+ *   picked on the map (#1739).
  * @returns {string} The line.
  */
 export function lineText(o) {
   const head = t('sel.scope', { scope: o.scope });
-  const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : t('sel.none');
+  const onMap = o.onMap ? tn('sel.on_map', o.onMap) : '';
+  const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : onMap ? '' : t('sel.none');
   const left = o.source === 'task' && o.dropped ? ` ${tn('maptask.dropped', o.dropped)}` : '';
-  return `${head} ${chosen}${left}`;
+  return [head, `${chosen}${left}`, onMap].filter(Boolean).join(' ');
 }
 
 /**
  * The line.
  * @param {{scope: () => string}} o What the grid shows now (see {@link scopeLabel}).
- * @returns {{node: HTMLElement, from: (source: string, dropped?: number) => void, selected: (n: number) => void}}
- *   The line: `from` says where the next selection comes from (else it was picked on the grid), `selected` draws it
- *   with the images selected now.
+ * @returns {{node: HTMLElement, from: (source: string, dropped?: number) => void, selected: (n: number) => void,
+ *   map: (n: number) => void}} The line: `from` says where the next selection comes from (else it was picked on the
+ *   grid), `selected` draws it with the images selected now, `map` with the images picked on the map now.
  */
 export function selectionLine(o) {
-  const sl = { o, next: '', dropped: 0, source: 'grid', node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
+  const sl = { o, next: '', dropped: 0, source: 'grid', n: 0, onMap: 0, node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
+  const draw = () => { sl.node.textContent = lineText({ scope: o.scope(), n: sl.n, source: sl.source, dropped: sl.dropped, onMap: sl.onMap }); };
   return {
     node: sl.node,
     from: (source, dropped = 0) => { sl.next = source; sl.dropped = dropped; },
     selected: (n) => {
       if (sl.next) { sl.source = sl.next; sl.next = ''; } else if (sl.source !== 'grid') { sl.source = 'grid'; sl.dropped = 0; }
-      sl.node.textContent = lineText({ scope: o.scope(), n, source: sl.source, dropped: sl.dropped });
+      sl.n = n;
+      draw();
     },
+    map: (n) => { sl.onMap = n; draw(); },
   };
 }
 

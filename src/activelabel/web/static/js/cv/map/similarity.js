@@ -41,6 +41,7 @@ import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
  * @property {(opts: Record<string, any>) => HTMLElement} [actions] The "Actions" menu of the summary.
  * @property {(scope: string, name: string) => void} [onCheck] Checks the labels of a scope.
  * @property {(ids: string[]) => void} [onSelection] Shows the selected images.
+ * @property {(n: number) => void} [onMapSelection] Says how many images are picked on the map (#1739).
  * @property {(ids: string[]) => void} [onAnnotate] Annotates the selected images.
  */
 
@@ -177,7 +178,7 @@ export function similarityBlock(page) {
  * @param {SimilarityBlock} block The block.
  */
 function mountBlock(block) {
-  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onView: (scope) => block.page.onView?.(scope), onOpen: (image) => block.page.onOpen?.(image), actions: block.page.actions, onCheck: block.page.onCheck });
+  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onView: (scope) => block.page.onView?.(scope), onViewIds: (ids) => block.page.onSelection?.(ids), onOpen: (image) => block.page.onOpen?.(image), actions: block.page.actions, onCheck: block.page.onCheck });
   block.picker = mapPicker({
     canvas: block.canvas, points: block.mapPointsFn, info: () => infoOf(block), scope: () => scopeOf(block),
     onPick: (scope) => pick(block, scope), draw: () => showMap(block),

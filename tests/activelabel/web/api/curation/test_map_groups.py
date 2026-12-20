@@ -102,6 +102,17 @@ def test_the_summary_of_a_group_says_the_clusters_its_images_come_from(tmp_path)
     assert missing.status_code == 404 and missing.json()["code"] == "group_not_found"
 
 
+def test_the_summary_of_a_selection_on_the_map_reads_like_the_one_of_a_group(tmp_path):
+    """#1739: the images picked with the Box or the Lasso are summed up before they are saved."""
+    test_client, _, ids = mapped(tmp_path)
+    out = test_client.post("/api/projects/1/curation/selection/summary", json={"ids": ids[1:]}).json()
+    assert (out["size"], out["share"]) == (3, 0.75)
+    assert out["origin"] == [{"group": 1, "count": 2}, {"group": 0, "count": 1}]
+    assert out["typical_image"]["id"] == out["typical"]
+    assert "id" not in out
+    assert test_client.post("/api/projects/9/curation/selection/summary", json={"ids": []}).status_code == 404
+
+
 def test_the_summary_of_a_group_counts_only_the_images_of_the_task_asked_for(tmp_path):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})

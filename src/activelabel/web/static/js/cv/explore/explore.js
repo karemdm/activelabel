@@ -164,6 +164,7 @@ function buildBlocks(state) {
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
     onSelection: (ids) => openSelection(state, ids),
+    onMapSelection: (n) => state.selLine.map(n),
     onView: (scope) => openGallery(state, scope),
     onAnnotate: (ids) => annotateSelection(state, ids),
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
