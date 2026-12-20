@@ -16,6 +16,8 @@ from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.runs.store import RunStore
 
+SPLIT = {"train": 50, "val": 25, "test": 25}  # version 1 of saved_model_project: val and test get 2 of 8
+
 FAKE_WORKER = textwrap.dedent(
     """
     import json, os, pickle, sys, time, zipfile
@@ -257,7 +259,7 @@ def saved_model_project(tmp_path, images=8):
     ids = [r.id for r in state.manifest(1).all()]
     labels = {i: [Label("a" if k % 2 else "b")] for k, i in enumerate(ids)}
     save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a", "b"], labels, {}))
-    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    assert client.post("/api/projects/1/datasets", json={"split": SPLIT}).status_code == 200
     script = tmp_path / "fake_worker.py"
     script.write_text(FAKE_WORKER)
     (tmp_path / "predict.py").write_text(FAKE_PREDICT)

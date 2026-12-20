@@ -13,6 +13,10 @@ from typing import Any
 
 from activelabel.datasets.groups import Group
 
+SLACK = (
+    0.05  # a part may pass its whole number of images by this share of all the images (the drift warned of)
+)
+
 
 class _Placement:
     """The state of one ``assign`` call: what every part has got so far, and how to choose the next part."""
@@ -38,30 +42,57 @@ class _Placement:
         for g in groups:
             self.totals.update(g.classes)
         self.want_images = {p: total_images * fractions[p] for p in self.parts}
+        slack = int(total_images * SLACK)
+        self.cap = {p: n + slack for p, n in whole_counts(total_images, fractions).items()}
         self.got_images = dict.fromkeys(self.parts, 0)
         self.got: dict[str, Counter[str]] = {p: Counter() for p in self.parts}
 
-    def score(self, p: str, names: list[str]) -> tuple[int, float, float, float]:
-        """How much part ``p`` needs a group: presence of its rarest class, then the deficits.
+    def score(self, p: str, names: list[str]) -> tuple[int, int, float, float, float]:
+        """How much part ``p`` needs a group: presence of its classes, then the deficits.
 
         A part that has none of the group's rarest class comes first, so a rare class reaches every part
-        when it has as many groups as there are parts (its share may then differ from the requested one).
+        when it has as many groups as there are parts (its share may then differ from the requested one);
+        then a part that lacks more of the group's other classes that are frequent enough to reach every part.
 
         Args:
             p: the part to score.
             names: the classes of the group, rarest first.
 
         Returns:
-            1 when the part lacks the rarest class (else 0), then three deficits (rounded, higher = further
-            below target): the rarest class, the sum of the other classes, and the images.
+            1 when the part lacks the rarest class (else 0), the other classes it lacks, then three deficits
+            (rounded, higher = further below target): the rarest class, the sum of the other classes, and the
+            images.
         """
         deficits = [self.totals[c] * self.fractions[p] - self.got[p][c] for c in names]
+        spread = len(self.parts)
         return (
             int(bool(names) and self.got[p][names[0]] == 0),
+            sum(1 for c in names[1:] if self.got[p][c] == 0 and self.totals[c] >= spread),
             round(deficits[0], 6) if deficits else 0.0,
             round(sum(deficits[1:]), 6),
             round(self.want_images[p] - self.got_images[p], 6),
         )
+
+    def roomy(self, g: Group, candidates: list[str]) -> list[str]:
+        """The candidate parts that still have room for ``g`` (the parts least over their size otherwise).
+
+        A part has room when it gets no further above its whole number of images (:func:`whole_counts`, plus
+        :data:`SLACK` of all the images) than it stays below it: the parts follow the shares asked for, and a
+        rare class never pulls every image into the part with the largest share (#1770).
+
+        Args:
+            g: the group to place.
+            candidates: the parts it may go to.
+
+        Returns:
+            The parts the class stratification chooses among.
+        """
+        room = {p: self.cap[p] - self.got_images[p] for p in candidates}
+        fit = [p for p in candidates if 2 * room[p] >= len(g.images)]
+        if fit:
+            return fit
+        most = max(room.values())
+        return [p for p in candidates if room[p] == most]
 
     def pick(self, g: Group, candidates: list[str]) -> str:
         """The candidate part furthest below its targets for ``g`` (ties broken with the random generator).
@@ -309,8 +340,35 @@ def assign(
     totals = placement.totals
     order.sort(key=lambda g: (min((totals[c] for c in g.classes), default=inf), -len(g.images)))
     for g in order:
-        placement.put(g, placement.pick(g, parts))
+        placement.put(g, placement.pick(g, placement.roomy(g, parts)))
     return placement.out
+
+
+def whole_counts(total: int, fractions: dict[str, float]) -> dict[str, int]:
+    """The whole number of images of each part: its share of ``total``, rounded by the largest remainders.
+
+    Args:
+        total: the images to share.
+        fractions: part name -> share (0..1); the shares sum to 1 or less.
+
+    Returns:
+        Part name -> images; the counts sum to ``round(total * sum of the shares)``, and a part with a share
+        above 0 gets at least one image when the largest part can give it one.
+    """
+    raw = {p: total * f for p, f in fractions.items()}
+    counts = {p: int(r) for p, r in raw.items()}
+    left = round(sum(raw.values())) - sum(counts.values())
+    order = sorted(fractions, key=lambda p: (round(counts[p] - raw[p], 6), list(fractions).index(p)))
+    for p in order[: max(0, left)]:
+        counts[p] += 1
+    for p in [
+        p for p in fractions if fractions[p] > 0 and counts[p] == 0
+    ]:  # a tiny share still gets an image
+        donor = max(fractions, key=lambda q: (counts[q], -list(fractions).index(q)))
+        if counts[donor] > 1:
+            counts[donor] -= 1
+            counts[p] = 1
+    return counts
 
 
 def flatten_groups(groups: list[Group], position: dict[str, int]) -> list[str]:

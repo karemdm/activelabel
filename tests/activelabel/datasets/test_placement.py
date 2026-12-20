@@ -14,7 +14,7 @@ from dataset_cases import (
 )
 
 from activelabel.datasets.groups import Group, build_groups
-from activelabel.datasets.placement import assign
+from activelabel.datasets.placement import assign, whole_counts
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -131,3 +131,32 @@ def test_classes_in_enough_groups_reach_every_part(kind):
                 eligible += 1
                 missed += not all(class_counts(gs)[c] for gs in out.values())
     assert missed <= (0.01 * eligible if kind == "multilabel" else 0), (missed, eligible)
+
+
+@pytest.mark.parametrize(
+    ("split", "sizes"),
+    [
+        ((0.7, 0.2, 0.1), (6, 1, 1)),
+        ((0.4, 0.3, 0.3), (3, 3, 2)),
+        ((0.6, 0.4, 0.0), (5, 3, 0)),
+        ((0.1, 0.8, 0.1), (1, 6, 1)),
+    ],
+)
+def test_rare_classes_never_empty_a_requested_part(split, sizes):
+    """Every image with a class of its own: the parts still follow the shares, none left empty (#1770)."""
+    shares = {p: s for p, s in zip(("train", "val", "test"), split, strict=True) if s > 0}
+    groups = [Group([f"i{k}"], Counter({f"only{k}": 1, "person": 1})) for k in range(8)]
+    for seed in range(10):
+        out = assign(groups, shares, random.Random(seed))
+        got = tuple(sum(len(g.images) for g in out.get(p, [])) for p in ("train", "val", "test"))
+        assert all(n >= 1 for n, s in zip(got, split, strict=True) if s > 0), (split, seed, got)
+        assert all(abs(n - want) <= 1 for n, want in zip(got, sizes, strict=True)), (split, seed, got)
+        assert all(class_counts(out[p])["person"] for p in shares)  # in every image: in every part
+
+
+def test_whole_counts_follow_the_largest_remainders():
+    assert whole_counts(8, {"train": 0.7, "val": 0.2, "test": 0.1}) == {"train": 6, "val": 1, "test": 1}
+    assert whole_counts(18, {"train": 0.7, "val": 0.2, "test": 0.1}) == {"train": 13, "val": 3, "test": 2}
+    assert whole_counts(10, {"pool": 0.5, "test": 0.5}) == {"pool": 5, "test": 5}
+    assert whole_counts(18, {"train": 0.01, "val": 0.98, "test": 0.01}) == {"train": 1, "val": 16, "test": 1}
+    assert whole_counts(1, {"train": 0.5, "val": 0.5}) == {"train": 1, "val": 0}
