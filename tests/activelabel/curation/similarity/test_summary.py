@@ -72,9 +72,10 @@ def test_objects_count_in_detection_and_the_classes_past_five_add_up_to_others()
     names = ["a", "a", "a", "b", "c", "d", "e", "f", "g"]
     images = {"i0": [Label(n, bbox=[0, 0, 1, 1]) for n in names]}
     mix = summary.cluster_summary(DATA, 0, ACTIVE, annotations(Task.DETECTION, images), Task.DETECTION)["mix"]
-    assert mix["unit"] == "objects" and mix["classes"][0] == {"name": "a", "share": 3 / 13}
+    assert mix["unit"] == "objects" and mix["classes"][0] == {"name": "a", "share": 3 / 9}  # of the objects
     assert [c["name"] for c in mix["classes"]] == ["a", "b", "c", "d", "e"]
-    assert mix["others"] == {"count": 2, "share": 2 / 13}
+    assert mix["others"] == {"count": 2, "share": 2 / 9}
+    assert mix["unlabelled"] == 4 / 5  # of the images: i1 to i4 have no object
 
 
 def test_a_regression_cluster_gives_the_range_of_each_target():
@@ -102,6 +103,7 @@ def test_the_summary_is_kept_until_the_points_the_images_or_the_annotations_chan
     monkeypatch.setattr(summary, "CACHE_SIZE", 1)
     summary.cached_summary("q", DATA, 1, ACTIVE, None, Task.CLASSIFICATION)
     assert len(summary._cache) <= 4
+    assert all(isinstance(kept[1], int) for kept in summary._cache.values())  # a hash, never the ids
 
 
 def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from():

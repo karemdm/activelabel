@@ -179,6 +179,15 @@ def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):
     assert test_client.post(URL, json={}).json()["scope"] is None
 
 
+def test_a_check_from_a_selection_of_the_map_checks_only_those_images(no_model):
+    test_client, state, ids = no_model
+    picked = [ids[4], ids[1]]
+    queued = test_client.post(URL, json={"ids": picked, "scope_name": "Seleção"}).json()
+    assert queued["scope"] == {"group": None, "drawn": "", "name": "Seleção", "ids": [ids[1], ids[4]]}
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and sorted(done["scores"]) == sorted(picked) and done["checked"] == 2
+
+
 def checked(state, rows, **extra):
     """Save a finished check with these rows (image id to row) for project 1."""
     write_json(label_job.store(state.store.dir(1)).path, {"status": "done", "scores": rows, **extra})

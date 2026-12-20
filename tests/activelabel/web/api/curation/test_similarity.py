@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 import uuid
 
 import fiftyone as fo
@@ -214,6 +216,31 @@ def test_one_regrouping_at_a_time_and_cancel(mapped):
     assert test_client.post(URL, json={}).status_code == 200  # nothing regroups any more
 
 
+def slow_start(real):
+    """``clustering_job.start`` that checks nothing for a moment first: a second request then comes in."""
+    return lambda *args, **kwargs: time.sleep(0.5) or real(*args, **kwargs)
+
+
+def test_a_map_and_a_regrouping_asked_at_once_never_both_start(mapped, monkeypatch):
+    test_client, _ = mapped
+    runner = test_client.app.state.activelabel.runner
+    gate: list[bool] = []
+    runner.enqueue_tool(
+        1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30), device="cpu"
+    )
+    monkeypatch.setattr(clustering_job, "start", slow_start(clustering_job.start))
+    answers: list[int] = []
+    regroup = threading.Thread(
+        target=lambda: answers.append(test_client.post(CLUSTERING, json={"method": "auto"}).status_code)
+    )
+    regroup.start()
+    time.sleep(0.2)  # the regrouping passed its checks and is being queued
+    answers.append(test_client.post(URL, json={}).status_code)
+    regroup.join()
+    gate.append(True)
+    assert sorted(answers) == [200, 409]
+
+
 def test_no_regrouping_while_the_map_is_computed(client, monkeypatch):
     test_client, tmp_path = client
     fake_devices(monkeypatch)
@@ -314,6 +341,25 @@ def test_class_pairs_offer_the_map_then_list_the_confused_classes_of_the_active_
     left = test_client.get(url).json()  # only the active images count: "b" has no image left
     assert left["images"] == 4 and left["classes"] == 2
     assert all(ids[2] not in p["border"] for p in left["pairs"])
+
+
+def test_class_pairs_leave_the_pre_annotations_out(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
+    add_images(test_client, tmp_path, count=4)
+    ids = [item["id"] for item in test_client.get("/api/projects/1/images").json()["items"]]
+    project_dir = state.store.dir(1)
+    vectors = np.array([[1.0, 0.0], [1.0, 0.05], [0.0, 1.0], [0.1, 1.0]])
+    similarity.SimilarityStore(project_dir).save_vectors(ids, vectors, "test")
+    images = {
+        ids[0]: [Label("a")],
+        ids[1]: [Label("b", score=0.4)],  # a model's guess, not reviewed: not a label of the image yet
+        ids[2]: [Label("b")],
+        ids[3]: [Label("b")],
+    }
+    save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["a", "b"], images, {}))
+    answer = test_client.get("/api/projects/1/curation/similarity/class-pairs").json()
+    assert answer["images"] == 3 and all(ids[1] not in p["border"] for p in answer["pairs"])
 
 
 def test_class_pairs_are_for_classification_projects(tmp_path):

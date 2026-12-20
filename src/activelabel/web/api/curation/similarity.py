@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -22,6 +23,7 @@ from activelabel.web.core.api_common import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.features_report import installed_packages
 from activelabel.web.core.state import AppState, get_state
+from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
@@ -279,7 +281,7 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
         ``{"ready": False}`` without the embeddings of a map (the interface offers to compute it), else
         ``{"ready": True, "images", "classes", "pairs"}`` (see
         :func:`activelabel.curation.similarity.class_pairs.confusable_pairs`), over the active images on the
-        map.
+        map and their reviewed labels (pre-annotations left out).
 
     Raises:
         ApiError: 400 ``class_pairs_classification_only`` in a project of another type.
@@ -296,7 +298,8 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
     rows = [k for k, image_id in enumerate(ids) if image_id in active]
     annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
-    label_sets = {ids[k]: [lb.label for lb in images.get(ids[k], [])] for k in rows}
+    reviewed = cluster_summary.reviewed  # a pre-annotation waiting for review is not a label yet (#1744)
+    label_sets = {ids[k]: [lb.label for lb in reviewed(images.get(ids[k], []))] for k in rows}
     found = class_pairs.confusable_pairs([ids[k] for k in rows], vectors[rows], label_sets)
     return {"ready": True, **found}
 
@@ -355,12 +358,50 @@ def start_similarity(
     project = state.project(project_id)
     manifest = state.manifest_with_images(project_id)
     project_dir = state.store.dir(project_id)
+    active = {r.id for r in manifest.active()}
+    with similarity.SimilarityStore(project_dir).lock:  # checked and queued at once (#1744)
+        _refuse_running(state, project_dir, active)
+        return _queue_map(state, project, project_dir, active, body)
+
+
+def _refuse_running(state: AppState, project_dir: Path, active: set[str]) -> None:
+    """Refuse a new map or regrouping while either is queued or running (#1744).
+
+    The caller holds the lock of ``similarity.json``: the check and the start are one step, so a regrouping
+    never runs beside a new map and never writes its groups over it.
+
+    Args:
+        state: The shared state of the application.
+        project_dir: Folder of the project.
+        active: Ids of the active images.
+
+    Raises:
+        ApiError: 409 ``clustering_running`` or ``similarity_running``.
+    """
     if clustering_job.state(state.runner, project_dir).get("status") in clustering_job.ACTIVE:
         raise ApiError(409, "clustering_running", "The map is being regrouped.")
-    active = {r.id for r in manifest.active()}
-    current = similarity_job.state(state.runner, project_dir, active)
-    if current.get("status") in similarity_job.ACTIVE:
-        raise ApiError(409, "similarity_running", "The similarity map is already being computed.")
+    if similarity_job.state(state.runner, project_dir, active).get("status") in similarity_job.ACTIVE:
+        raise ApiError(409, "similarity_running", "The similarity map is being computed.")
+
+
+def _queue_map(
+    state: AppState, project: Project, project_dir: Path, active: set[str], body: StartBody | None
+) -> dict[str, Any]:
+    """Queue the map once nothing else of the map runs (see :func:`start_similarity`).
+
+    Args:
+        state: The shared state of the application.
+        project: The project.
+        project_dir: Folder of the project.
+        active: Ids of the active images.
+        body: The device, the model and the grouping asked for.
+
+    Returns:
+        The saved state, queued.
+
+    Raises:
+        ApiError: 400 as :func:`start_similarity` says.
+    """
     if len(active) < similarity_job.MIN_IMAGES:
         raise ApiError(
             400,
@@ -433,15 +474,13 @@ def start_clustering(project_id: int, body: ClusteringBody, state: AppState = ST
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
-    if clustering_job.state(state.runner, project_dir).get("status") in clustering_job.ACTIVE:
-        raise ApiError(409, "clustering_running", "The map is already being regrouped.")
     active = _active_ids(state, project_id)
-    if similarity_job.state(state.runner, project_dir, active).get("status") in similarity_job.ACTIVE:
-        raise ApiError(409, "similarity_running", "The similarity map is being computed.")
     try:
-        return clustering_job.start(
-            state.runner, project, project_dir, body.method, body.groups, body.min_size
-        )
+        with similarity.SimilarityStore(project_dir).lock:  # checked and queued at once (#1744)
+            _refuse_running(state, project_dir, active)
+            return clustering_job.start(
+                state.runner, project, project_dir, body.method, body.groups, body.min_size
+            )
     except CodedError as exc:
         if exc.code == "similarity_map_needed":
             raise ApiError(409, exc.code, str(exc)) from exc

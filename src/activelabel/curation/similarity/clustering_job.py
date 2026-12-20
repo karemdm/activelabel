@@ -192,6 +192,9 @@ def _record(project: Project, project_dir: Path, entry: dict[str, Any], images: 
 def run(project: Project, project_dir: Path, progress: Progress) -> None:
     """Body of the job: group the map's images again, save the groups, write them to FiftyOne.
 
+    A new map saved while the groups are worked out (a map of another model) wins: the groups of the old
+    points are dropped and the new map keeps its own groups and its ``clustering`` entry.
+
     Args:
         project: The project.
         project_dir: Folder of the project.
@@ -210,6 +213,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         if saved is None or not isinstance(points, dict):
             raise CodedError("similarity_map_needed", "Compute the similarity map first.")
         ids, vectors, _backbone = saved
+        version = data.get("points_version")
         row_of = {image_id: row for row, image_id in enumerate(ids)}
         xy_of = dict(zip(points.get("ids", []), points.get("xy", []), strict=False))
         map_ids = [str(i) for i in points.get("ids", []) if i in row_of]
@@ -226,12 +230,16 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
                 "group": [int(g) for g in labels],
             },
         }
-        store.update(
-            groups=result["groups"],
-            points=result["points"],
-            points_version=uuid.uuid4().hex,
-            grouping=similarity.grouping_entry(*chosen),
-        )
+        with store.lock:
+            if store.read().get("points_version") != version:  # a new map came meanwhile: it stays (#1744)
+                LOG.info("The regrouping of project %s ended after a new map: dropped", project.id)
+                return
+            store.update(
+                groups=result["groups"],
+                points=result["points"],
+                points_version=uuid.uuid4().hex,
+                grouping=similarity.grouping_entry(*chosen),
+            )
         progress.update(message="Writing to FiftyOne")
         fiftyone_error = similarity_job._publish(project, Manifest(project_dir), project_dir, result)
         if not fiftyone_error:
