@@ -1,3 +1,4 @@
+import os
 import threading
 
 import numpy as np
@@ -385,3 +386,20 @@ def test_similar_to_keeps_only_the_nearest_without_sorting_everything():
     assert [i for i, _ in near] == expected
     assert [d for _, d in near] == sorted(d for _, d in near)
     assert similarity.similar_to(ids, vectors, "i0", 0) == []
+
+
+def test_the_saved_vectors_are_read_once_while_the_file_stays_and_cannot_be_written(tmp_path, monkeypatch):
+    """#1743: every reader shares one read of the embeddings file until it changes."""
+    store = similarity.SimilarityStore(tmp_path)
+    store.save_vectors(["a", "b"], np.eye(2), "resnet18")
+    old = 1_000_000_000_000_000_000
+    os.utime(store.vectors_path, ns=(old, old))
+    loads = []
+    real = similarity.np.load
+    monkeypatch.setattr(similarity.np, "load", lambda *a, **k: loads.append(1) or real(*a, **k))
+    first, again = store.load_vectors(), store.load_vectors()
+    assert first is again and len(loads) == 1
+    with pytest.raises(ValueError):
+        first[1][0, 0] = 5.0
+    store.save_vectors(["a"], np.eye(2)[:1], "resnet18")
+    assert store.load_vectors()[0] == ["a"]

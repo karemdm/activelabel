@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import os
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,7 +20,7 @@ from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.safe_paths import inside
-from activelabel.core.storage import file_stamp, read_json, write_json
+from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, read_json, write_json
 
 _lock_for = folder_lock_registry()
 
@@ -30,6 +32,10 @@ _PARSED_LOCK = threading.Lock()
 _PARSED: dict[Path, tuple[tuple[int, int], list[dict[str, Any]], dict[str, dict[str, Any]]]] = {}
 # file -> (mtime, size) and the records built from it, shared by the readers that do not change them (#1009)
 _RECORDS: dict[Path, tuple[tuple[int, int], list[ImageRecord]]] = {}
+MAX_HASHED = 500_000  # stored files whose content was found to be the imported one (#1743)
+_HASHED_LOCK = threading.Lock()
+# stored file -> (mtime, size, image id) when its content hash last matched the id: not hashed again unchanged
+_HASHED: dict[Path, tuple[int, int, str]] = {}
 
 
 def _index(data: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -62,6 +68,42 @@ def _remember(key: Path, stamp: tuple[int, int], data: list[dict[str, Any]]) -> 
         while len(_PARSED) > MAX_CACHED:
             _PARSED.pop(next(iter(_PARSED)))
     return index
+
+
+def _content_problem(path: Path, info: os.stat_result, image_id: str) -> str | None:
+    """Whether a stored file still has the content its image id was made from.
+
+    A file that matched before is not read again while its modification time and size stay; one changed in
+    the last two seconds is not remembered (``RACY_NANOSECONDS``: a second write in the same tick of the
+    file clock would keep its stamp).
+
+    Args:
+        path: the stored file.
+        info: its ``stat`` now.
+        image_id: the image id (the first hex digits of the SHA-256 of the file).
+
+    Returns:
+        ``missing`` (it cannot be read), ``changed`` (another content), or None when it is the same.
+    """
+    seen = (info.st_mtime_ns, info.st_size, image_id)
+    with _HASHED_LOCK:
+        if _HASHED.get(path) == seen:
+            return None
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                digest.update(chunk)
+    except OSError:
+        return "missing"
+    if digest.hexdigest()[: len(image_id)] != image_id:
+        return "changed"
+    if time.time_ns() - info.st_mtime_ns >= RACY_NANOSECONDS:
+        with _HASHED_LOCK:
+            _HASHED[path] = seen
+            while len(_HASHED) > MAX_HASHED:
+                _HASHED.pop(next(iter(_HASHED)))
+    return None
 
 
 @dataclass
@@ -304,7 +346,8 @@ class Manifest:
         """Whether the stored file of an image is still the one that was imported (#620).
 
         The quick check compares the size with the one recorded at import; the deep one also hashes the
-        content, which is the image id for every image but a video frame (whose id is salted).
+        content, which is the image id for every image but a video frame (whose id is salted). A file whose
+        content matched before and whose modification time and size are the same is not read again (#1743).
 
         Args:
             record: the image.
@@ -317,21 +360,13 @@ class Manifest:
         if path is None:
             return "missing"
         try:
-            size = path.stat().st_size
+            info = path.stat()
         except OSError:
             return "missing"
-        if record.size_bytes and size != record.size_bytes:
+        if record.size_bytes and info.st_size != record.size_bytes:
             return "changed"
         if deep and not record.video:
-            digest = hashlib.sha256()
-            try:
-                with path.open("rb") as handle:
-                    while chunk := handle.read(1 << 20):
-                        digest.update(chunk)
-            except OSError:
-                return "missing"
-            if digest.hexdigest()[: len(record.id)] != record.id:
-                return "changed"
+            return _content_problem(path, info, record.id)
         return None
 
     def add(self, records: list[ImageRecord]) -> list[ImageRecord]:

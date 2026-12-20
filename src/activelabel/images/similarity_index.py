@@ -35,7 +35,7 @@ from sklearn.neighbors import NearestNeighbors
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import cached_read, read_json, write_json
 
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"
@@ -146,6 +146,21 @@ def instant_layout(key: str, vectors: np.ndarray) -> np.ndarray:
         while len(_instant) > INSTANT_KEPT:
             _instant.popitem(last=False)
     return points
+
+
+def _vectors_in(path: Path) -> tuple[list[str], np.ndarray, str]:
+    """The embeddings of an embeddings file.
+
+    Args:
+        path: The ``.npz`` file.
+
+    Returns:
+        ``(ids, vectors, backbone)``, the vectors not writable (shared by :func:`cached_read`).
+    """
+    with np.load(path) as data:
+        vectors = np.asarray(data["vectors"])
+        vectors.flags.writeable = False
+        return [str(x) for x in data["ids"]], vectors, str(data["backbone"])
 
 
 def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, Any] | None:
@@ -597,15 +612,15 @@ class SimilarityStore:
             partial.unlink(missing_ok=True)
 
     def load_vectors(self) -> tuple[list[str], np.ndarray, str] | None:
-        """The saved embeddings.
+        """The saved embeddings, read again only when the file changed (#1743).
 
         Returns:
-            ``(ids, vectors, backbone)``, or None when there are none.
+            ``(ids, vectors, backbone)``, or None when there are none (shared by every caller: read-only,
+            the vectors cannot be written).
         """
         if not self.vectors_path.exists():
             return None
-        with np.load(self.vectors_path) as data:
-            return [str(x) for x in data["ids"]], np.asarray(data["vectors"]), str(data["backbone"])
+        return cached_read(self.vectors_path, _vectors_in)
 
     def load_map_vectors(self) -> tuple[list[str], np.ndarray, str] | None:
         """The embeddings of the map that is shown, never those of another model.

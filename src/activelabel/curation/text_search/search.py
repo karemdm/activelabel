@@ -290,12 +290,28 @@ def matches(project_dir: Path, query: str, kept: set[str], count: int) -> dict[s
         CodedError: ``text_search_needed`` when the last finished search is not one of this description
             (a newer search may be running: the finished one is shown until it is done).
     """
-    saved = search_store(project_dir).read()
-    scores = saved.get("scores")
-    if saved.get("query") != " ".join(query.split()) or not isinstance(scores, dict):
+    searched, scores = cached_read(search_store(project_dir).path, _scores_in)
+    if scores is None or searched != " ".join(query.split()):
         raise CodedError("text_search_needed", "Search for this description first.")
-    found = [(image_id, float(score)) for image_id, score in scores.items() if image_id in kept]
+    found = [(image_id, score) for image_id, score in scores if image_id in kept]
     return dict(found[:count])
+
+
+def _scores_in(path: Path) -> tuple[str, list[tuple[str, float]] | None]:
+    """The description and the scores of a text search state file (#1743).
+
+    Args:
+        path: The file.
+
+    Returns:
+        The description searched and ``(image id, cosine)`` best first, or None when the file has no
+        scores (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    scores = data.get("scores") if isinstance(data, dict) else None
+    if not isinstance(scores, dict):
+        return "", None
+    return str(data.get("query") or ""), [(image_id, float(score)) for image_id, score in scores.items()]
 
 
 def _suggestions_in(path: Path) -> dict[str, dict[str, Any]]:
