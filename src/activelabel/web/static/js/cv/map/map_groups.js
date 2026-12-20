@@ -1,13 +1,14 @@
 // @ts-check
 /* The lists beside the similarity map: the clusters (#1289), one button per cluster, then the images without one,
- * and the groups drawn on the map (#1290); each row picks its scope, as the map does. One Tab stop per list; the
- * arrow keys move between its rows. */
+ * a page at a time (#1740), and the groups drawn on the map (#1290); each row picks its scope, as the map does. One
+ * Tab stop per list; the arrow keys move between its rows. */
 import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
 import { GROUP_COLOURS, NO_GROUP, groupColour } from './map_canvas.js';
 import { NAME_MAX, nameProblem } from './map_draw.js';
-import { coverageCells, mixCell, orderControl, ordersOf, rankChoices } from './map_rank.js';
+import { coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, topCell } from './map_rank.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
+import { pager } from '../../shell/pager.js';
 import { el } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -16,21 +17,52 @@ import { toast, toastError } from '../../shell/toast.js';
 export const FILTER_FROM = 8;
 /** The most groups a project has (the server says its own). */
 export const GROUP_LIMIT = 50;
+/** The rows of clusters on one page of the list (HDBSCAN can make many clusters, #1740). */
+export const CLUSTER_PAGE = 20;
 
 /**
- * The panel of the clusters: its title and one row per cluster (with the thumbnail of its typical image), then the
- * images without one.
- * @param {{projectId: number, info: import('./cluster_scope.js').ScopeInfo, typical: Map<number, string>,
+ * @typedef {{projectId: number, info: import('./cluster_scope.js').ScopeInfo, typical: Map<number, string>,
  *   stats: Map<number, import('./map_rank.js').ClusterStat>, order: string, onOrder: (order: string) => void,
- *   onPick: (scope: string) => void}} o The project, the sizes on the map, the typical image of each cluster, how much of
- *   each is annotated, the order of the rows (and what picks another) and what a row does (the scope it picks; the
- *   scope already picked gives every image again).
+ *   onPick: (scope: string) => void, page?: number, onPage?: (page: number) => void}} ClusterListOptions The project,
+ *   the sizes on the map, the typical image of each cluster, how much of each is annotated, the order of the rows (and
+ *   what picks another), what a row does (the scope it picks; the scope already picked gives every image again), and
+ *   the page shown (0-based; past the last one, the last) with what the pager does.
+ */
+
+/**
+ * The rows of the list, in the order picked.
+ * @param {ClusterListOptions} o The sizes on the map, how much of each cluster is annotated and the order.
+ * @returns {{value: string, label: string, count: number, kind: string}[]} The rows.
+ */
+function clusterChoices(o) {
+  return rankChoices(scopeChoices(o.info).filter((c) => c.kind === 'cluster' || c.kind === 'none'), o.stats, o.order);
+}
+
+/**
+ * The page of the list a scope is on.
+ * @param {ClusterListOptions} o The sizes on the map, how much of each cluster is annotated and the order.
+ * @param {string} scope The scope.
+ * @returns {number|null} The page (0-based), or null when the scope has no row.
+ */
+export function clusterPageOf(o, scope) {
+  const at = clusterChoices(o).findIndex((c) => c.value === scope);
+  return at < 0 ? null : Math.floor(at / CLUSTER_PAGE);
+}
+
+/**
+ * The panel of the clusters: its title and one row per cluster (with the thumbnail of its typical image and its
+ * dominant class), then the images without one, CLUSTER_PAGE rows at a time.
+ * @param {ClusterListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
 export function clusterList(o) {
-  const choices = rankChoices(scopeChoices(o.info).filter((c) => c.kind === 'cluster' || c.kind === 'none'), o.stats, o.order);
+  const choices = clusterChoices(o);
+  const last = Math.max(0, Math.ceil(choices.length / CLUSTER_PAGE) - 1);
+  const page = Math.min(Math.max(0, o.page || 0), last);
+  const shown = choices.slice(page * CLUSTER_PAGE, (page + 1) * CLUSTER_PAGE);
+  const coverage = coverageVaries(o.stats);
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('scope.clusters'), onkeydown: moveFocus },
-    ...choices.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
+    ...shown.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
       el('button', {
         type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
         'aria-label': `${c.label}, ${tn('sim.images_n', c.count)}`,
@@ -38,14 +70,15 @@ export function clusterList(o) {
       },
       scopeSwatch(c.value),
       thumb(o, c.value),
-      el('span', { class: 'sim-row-name' }, c.label),
-      mixCell(statOf(o, c.value)),
-      ...coverageCells(statOf(o, c.value)),
+      el('span', { class: 'sim-row-name', title: c.label }, c.label),
+      topCell(statOf(o, c.value)),
+      ...(coverage ? coverageCells(statOf(o, c.value)) : []),
       el('span', { class: 'sim-row-count' }, num(c.count))))));
-  return el('section', { class: 'sim-panel' },
+  const pages = choices.length > CLUSTER_PAGE && o.onPage ? pager({ page, size: CLUSTER_PAGE, total: choices.length, onGo: o.onPage, id: 'sim-cluster-pager' }) : null;
+  return el('section', { class: 'sim-panel sim-clusters' },
     el('div', { class: 'sim-panel-head' }, el('h4', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
       o.stats.size ? orderControl({ order: o.order, orders: ordersOf(o.stats), onOrder: o.onOrder }) : null),
-    el('div', { class: 'sim-panel-body' }, list));
+    el('div', { class: 'sim-panel-body' }, list, pages));
 }
 
 /** How much of a cluster is annotated and how mixed it is (the images without a cluster have the number -1). */

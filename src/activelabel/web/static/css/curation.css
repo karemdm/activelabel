@@ -42,7 +42,13 @@
 .sim-row-count { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sim-order { margin-left: auto; }
 .sim-order-select { min-height: var(--control-h); font-size: var(--text-xs); max-width: 11rem; }
-.sim-mix { flex: none; display: inline-flex; color: var(--warning-text); }
+.sim-clusters .sim-row-main { flex-wrap: nowrap; } /* the count never drops to a line of its own (#1739) */
+.sim-clusters .sim-row-name { flex: 1 1 auto; min-width: 4ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.sim-clusters .sim-row-count { flex: none; }
+.sim-row-top { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; justify-content: flex-end; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+.sim-row-top-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-row-top-pct { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.sim-row-top.is-mixed .sim-row-top-pct { color: var(--warning-text); }
 .sim-mix-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
 .sim-mix-note .btn { margin-left: auto; }
 .sim-row-none { color: var(--text-secondary); white-space: nowrap; }

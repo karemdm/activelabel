@@ -159,6 +159,22 @@ def mix_bits(counts: Counter[str]) -> float | None:
     return max(0.0, -sum(n / total * math.log2(n / total) for n in counts.values()))
 
 
+def top_class(counts: Counter[str]) -> dict[str, Any] | None:
+    """The dominant class of a cluster and its share of the classes counted (#1740).
+
+    Args:
+        counts: The count of each class (see :func:`class_counts`).
+
+    Returns:
+        ``{"name", "share"}`` (a tie goes to the first name in alphabetical order); None without a class.
+    """
+    total = sum(counts.values())
+    if not total:
+        return None
+    name, n = min(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {"name": name, "share": n / total}
+
+
 def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dict[str, Any]:
     """The share of each class in a cluster, the most frequent first.
 
@@ -202,11 +218,12 @@ def cluster_stats(
         task: The task of the project (a regression project has no classes to mix).
 
     Returns:
-        ``[{"group", "size", "labelled", "annotated", "bits"}]``, one per cluster of the map (a cluster
-        without active images stays, with size 0) and a last one for the images without a cluster
+        ``[{"group", "size", "labelled", "annotated", "bits", "top"}]``, one per cluster of the map (a
+        cluster without active images stays, with size 0) and a last one for the images without a cluster
         (``NO_GROUP``) when there are some. ``labelled`` is how many images have a reviewed label,
-        ``annotated`` that over ``size`` and ``bits`` the entropy of the classes (see :func:`mix_bits`; None
-        without a class).
+        ``annotated`` that over ``size``, ``bits`` the entropy of the classes (see :func:`mix_bits`; None
+        without a class) and ``top`` the dominant class, ``{"name", "share"}`` with its share of the classes
+        counted (None without a class, #1740).
     """
     images = annotations.images if annotations else {}
     points = data.get("points") or {}
@@ -222,14 +239,15 @@ def cluster_stats(
         ids = found.get(group, [])
         labels = {i: reviewed(images.get(i, [])) for i in ids}
         labelled = sum(1 for i in ids if labels[i])
-        bits = None if task is Task.REGRESSION else mix_bits(class_counts(task, labels, ids))
+        counts: Counter[str] = Counter() if task is Task.REGRESSION else class_counts(task, labels, ids)
         out.append(
             {
                 "group": group,
                 "size": len(ids),
                 "labelled": labelled,
                 "annotated": labelled / len(ids) if ids else 0.0,
-                "bits": bits,
+                "bits": mix_bits(counts) if counts else None,
+                "top": top_class(counts),
             }
         )
     return out

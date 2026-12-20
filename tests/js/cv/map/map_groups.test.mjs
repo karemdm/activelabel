@@ -10,13 +10,15 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, markRows } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
+const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn, markRows } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name',
   'groups.empty_hint': 'Draw around images with the Lasso.', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
   'groups.edit_outline': 'Edit outline',
+  'grid.range': '{from}–{to} of {total}', 'grid.prev': 'Previous page', 'grid.next': 'Next page', 'grid.pages': 'Pages',
+  'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
 }, 'en');
 
 const INFO = { total: 4, clusters: [{ group: 0, size: 3 }, { group: 1, size: 0 }], noise: 1 };
@@ -226,4 +228,33 @@ test('#1290: the menu of a group edits its outline', () => {
   menuItem(row(0), 'Edit outline').click();
   assert.deepEqual(seen.edited, ['g1']);
   assert.equal(menuItem(row(1), 'Redraw'), undefined);
+});
+
+test('#1740: the list of clusters shows a page at a time, with "N of M", and follows the cluster picked', () => {
+  const many = { total: 450, clusters: Array.from({ length: 45 }, (_, g) => ({ group: g, size: 100 - g })), noise: 0 };
+  const pages = [];
+  const o = { projectId: 3, info: many, typical: new Map(), stats: new Map(), order: 'size', onOrder: () => {}, onPick: () => {}, onPage: (p) => pages.push(p) };
+  const first = clusterList(o);
+  assert.equal(first.querySelectorAll('.sim-row').length, CLUSTER_PAGE);
+  assert.equal(first.querySelector('.count').textContent, '45');
+  assert.equal(first.querySelector('.pager-range').textContent, '1–20 of 45');
+  first.querySelector('[aria-label="Next page"]').click();
+  assert.deepEqual(pages, [1]);
+  const last = clusterList({ ...o, page: 9 });   // past the last page: the last one
+  assert.equal(last.querySelectorAll('.sim-row').length, 5);
+  assert.equal(last.querySelector('.sim-row').getAttribute('data-scope'), 'cluster:40');
+  assert.equal(clusterPageOf(o, 'cluster:25'), 1);
+  assert.equal(clusterPageOf(o, 'group:x'), null);
+  assert.equal(clusterList({ ...o, info: INFO }).querySelector('.pager'), null, 'one page: no pager');
+});
+
+test('#1740: a row shows the dominant class; the coverage only while the clusters differ in it', () => {
+  const stat = (group, labelled, top) => [group, { group, size: 3, labelled, annotated: labelled / 3, bits: 0, top }];
+  const o = { projectId: 3, info: INFO, typical: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} };
+  const same = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 3, null)]) });
+  assert.equal(same.querySelector('.sim-row-top').textContent, 'rose100%');
+  assert.equal(same.querySelector('.sim-cov'), null, 'every cluster is 100% annotated: not repeated on each row');
+  const differ = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 0, null)]) });
+  assert.equal(differ.querySelectorAll('.sim-cov').length, 2);
+  assert.equal(differ.querySelectorAll('.sim-row-none').length, 1);
 });

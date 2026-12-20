@@ -4434,8 +4434,6 @@
   "sim.cov_of_one": "{done} de {n} imagem anotada",
   "sim.cov_of_other": "{done} de {n} imagens anotadas",
   "sim.order.mixed": "Mais misturados",
-  "sim.mix_bits_one": "Classes misturadas: {bits} bit",
-  "sim.mix_bits_other": "Classes misturadas: {bits} bits",
   "mgal.marked_one": "{marked} de {total} marcada",
   "mgal.marked_other": "{marked} de {total} marcadas",
   "mgal.empty": "Nenhuma imagem aqui.",
@@ -4490,5 +4488,7 @@
   "sel.on_map_one": "Seleção no mapa: {n} imagem.",
   "sel.on_map_other": "Seleção no mapa: {n} imagens.",
   "sim.sum.picked": "Seleção no mapa",
-  "sim.sum.typical_help_picked": "A mais próxima do centro da seleção."
+  "sim.sum.typical_help_picked": "A mais próxima do centro da seleção.",
+  "sim.top_of": "Classe dominante: {name} ({share} das classes anotadas).",
+  "sim.mixed": "Classes misturadas."
 }
