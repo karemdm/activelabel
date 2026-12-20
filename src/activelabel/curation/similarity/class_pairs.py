@@ -75,21 +75,28 @@ def neighbours(vectors: np.ndarray, names: list[str]) -> Neighbours:
         The :class:`Neighbours` of the rows.
     """
     classes = sorted(set(names))
-    labels = np.array([classes.index(n) for n in names], dtype=int)
+    place = {name: k for k, name in enumerate(classes)}
+    labels = np.array([place[n] for n in names], dtype=int)
     unit = vectors.astype(np.float32)
     unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
     rows = len(unit)
+    # the columns grouped by class: the nearest of each class is a minimum over a slice, with no copy (#1743)
+    order = np.argsort(labels, kind="stable")
+    column = np.empty(rows, dtype=int)
+    column[order] = np.arange(rows)
+    starts = np.searchsorted(labels[order], np.arange(len(classes)))
+    grouped = unit[order]
     nearest = np.zeros(rows, dtype=int)
     to_class = np.full((rows, len(classes)), np.inf, dtype=np.float32)
     chunk = max(1, BLOCK // rows)
     for start in range(0, rows, chunk):
         stop = min(rows, start + chunk)
-        distances = np.clip(1.0 - unit[start:stop] @ unit.T, 0.0, 2.0)
-        distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbour
-        nearest[start:stop] = np.argmin(distances, axis=1)
-        for k in range(len(classes)):
-            columns = labels == k
-            to_class[start:stop, k] = distances[:, columns].min(axis=1)
+        distances = unit[start:stop] @ grouped.T
+        np.subtract(1.0, distances, out=distances)
+        np.clip(distances, 0.0, 2.0, out=distances)
+        distances[np.arange(stop - start), column[start:stop]] = np.inf  # not its own neighbour
+        nearest[start:stop] = order[np.argmin(distances, axis=1)]
+        to_class[start:stop] = np.minimum.reduceat(distances, starts, axis=1)
     return Neighbours(classes, labels, nearest, to_class)
 
 
@@ -116,7 +123,8 @@ def _pair(found: Neighbours, ids: list[str], a: int, b: int) -> dict[str, Any]:
     other = np.where(in_a, found.to_class[:, b], np.where(in_b, found.to_class[:, a], np.inf))
     confused = (in_a & (near_labels == b)) | (in_b & (near_labels == a))
     rows = np.flatnonzero(confused & np.isfinite(other))
-    order = rows[np.argsort(other[rows], kind="stable")][:BORDER_LIMIT]
+    closeness = np.round(other[rows], 6)  # two images nearest to each other tie, whatever the float rounding
+    order = rows[np.argsort(closeness, kind="stable")][:BORDER_LIMIT]
     return {
         "a": found.classes[a],
         "b": found.classes[b],
