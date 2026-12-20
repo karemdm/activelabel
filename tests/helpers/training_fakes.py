@@ -194,6 +194,7 @@ class FakeEnv(TrainingEnvironment):
     def ensure(self, packages, check, step):
         self.ensured = [*getattr(self, "ensured", []), list(packages)]
         step("train_env_install:torch")
+        return self.installed()
 
     def python(self):
         return Path(sys.executable)

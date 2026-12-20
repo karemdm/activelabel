@@ -42,6 +42,8 @@ from activelabel.training.environment.shell import IS_WINDOWS, CheckFn, capture,
 TROUBLESHOOTING_GUIDE = "docs/TROUBLESHOOTING.md"
 MAX_PATH_LENGTH = 90  # longer environment paths break the 260-character limit on Windows
 
+#: Ends with code 0 when the Python of the environment finds pip (without importing it).
+_HAS_PIP_SCRIPT = "import importlib.util, sys; sys.exit(importlib.util.find_spec('pip') is None)"
 _DUMP_SCRIPT = (
     "import importlib.metadata as m, json;"
     "print(json.dumps({d.metadata['Name']: d.version for d in m.distributions() if d.metadata['Name']}))"
@@ -164,12 +166,13 @@ class TrainingEnvironment:
         """Whether the environment has been created and works (a venv without pip does not count).
 
         Returns:
-            ``True`` when its Python runs ``pip --version`` successfully.
+            ``True`` when its Python runs and finds pip. Looking pip up is enough: ``pip --version`` imports
+            pip and takes seconds, and a run used to ask several times (#1772).
         """
         python = self.python()
         if not python.exists():
             return False
-        code, _ = capture([str(python), "-m", "pip", "--version"], timeout=60)
+        code, _ = capture([str(python), "-c", _HAS_PIP_SCRIPT], timeout=60)
         return code == 0
 
     # -- detection -------------------------------------------------------
@@ -349,13 +352,19 @@ class TrainingEnvironment:
             )
         return folder
 
-    def ensure(self, packages: Iterable[str], check: CheckFn, step: StepFn) -> None:
+    def ensure(self, packages: Iterable[str], check: CheckFn, step: StepFn) -> dict[str, str]:
         """Create the environment if needed and install the missing packages at their pinned versions.
+
+        What the environment has is read once and kept for every check: each read starts its Python, which
+        takes seconds, and an environment already ready used to hold a run 10 to 30 s (#1772).
 
         Args:
             packages: requirements the environment must have.
             check: function called while commands run; it raises to cancel.
             step: function that receives the step code (``train_env_install:<packages>``).
+
+        Returns:
+            What the environment has afterwards, as :meth:`installed` gives it.
 
         Raises:
             TrainingEnvError: the environment could not be created, a package could not be installed, a
@@ -367,15 +376,18 @@ class TrainingEnvironment:
         if problem:
             raise TrainingEnvError(problem)
         LicenceStore(self.workspace).require(licences_of_packages(packages))
-        self.check_space(packages)
-        self.create(check, step)
-        todo = self.missing(packages)
+        have = self.installed()
+        self.check_space(packages, have)
+        if not have:
+            self.create(check, step)
+            have = self.installed()
+        todo = self.missing(packages, have)
         gpu = self.gpu() if any(is_torch(p) for p in packages) else None
-        swap = torch_build_mismatch(self.installed(), gpu)  # a CPU build with a GPU here: replace it (#887)
+        swap = torch_build_mismatch(have, gpu)  # a CPU build with a GPU here: replace it (#887)
         if swap:
             todo += [p for p in packages if is_torch(p) and p not in todo]
         if not todo:
-            return
+            return have
         wheels = self.offline_wheels()
         step("train_env_install:" + ",".join(todo))
         for cmd in pip_commands(
@@ -388,19 +400,23 @@ class TrainingEnvironment:
                     if self._long_path_in_log()
                     else self._fail(f"Could not install {', '.join(todo)}")
                 )
+        return self.installed()
 
-    def check_space(self, packages: Iterable[str]) -> None:
+    def check_space(self, packages: Iterable[str], installed: Mapping[str, str] | None = None) -> None:
         """Refuse an install when the disk has no room for it, before the environment or pip run (#887).
 
         Args:
             packages: requirements the environment must have.
+            installed: what the environment has (as :meth:`installed` gives it), read when not given; empty
+                when there is no environment yet.
 
         Raises:
             TrainingEnvError: with code ``train_env_no_space`` (params ``need``, ``free`` in MB) when the free
                 space where the environment goes is under the estimate for what is missing.
         """
         packages = list(packages)
-        todo = self.missing(packages) if self.exists() else packages
+        have = self.installed() if installed is None else installed
+        todo = self.missing(packages, have) if have else packages
         if not todo:
             return
         gpu = self.gpu() if any(is_torch(p) for p in todo) else None

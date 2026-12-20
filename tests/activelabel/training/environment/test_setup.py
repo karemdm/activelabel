@@ -258,6 +258,25 @@ def test_ensure_installs_only_missing(env, monkeypatch):
     assert rec.cmds == [] and steps == []
 
 
+def test_ensure_on_a_ready_environment_reads_it_once_without_pip(env, monkeypatch):
+    """#1772: each start of the environment's Python takes seconds; a ready one used to be read many times."""
+    pins = PINNED_VERSIONS
+    have = {name: pins[name] for name in ("torch", "timm")}
+    env.python().parent.mkdir(parents=True, exist_ok=True)
+    env.python().write_text("")
+    calls = []
+
+    def fake(cmd, timeout=30):
+        calls.append(cmd)
+        return 0, json.dumps(have)
+
+    monkeypatch.setattr(envmod, "capture", fake)
+    monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: None)
+    assert env.ensure(["torch", "timm"], nothing, lambda s: None) == have
+    assert len(calls) == 2  # does it run (pip found), then what it has
+    assert not [c for c in calls if "--version" in c]
+
+
 GPU = GpuInfo("RTX", "561", "12.6")
 
 
@@ -366,7 +385,7 @@ def test_an_install_that_windows_refused_for_a_long_path_has_a_code(env, monkeyp
         return 1
 
     monkeypatch.setattr(envmod, "run_logged", run)
-    monkeypatch.setattr(env, "missing", lambda packages: list(packages))
+    monkeypatch.setattr(env, "missing", lambda packages, installed=None: list(packages))
     with pytest.raises(TrainingEnvError) as caught:
         env.ensure(["numpy"], nothing, lambda step: None)
     assert caught.value.code == "path_too_long"
