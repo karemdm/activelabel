@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { classMix, clusterSummary, drawnSummary, summaryPanel, wholeMap } = await import('../../../../src/activelabel/web/static/js/cv/map/map_summary.js');
+const { classMix, clusterSummary, drawnSummary, pickedSummary, summaryPanel, wholeMap } = await import('../../../../src/activelabel/web/static/js/cv/map/map_summary.js');
 
 setMessages({
   'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
@@ -17,7 +17,7 @@ setMessages({
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
   'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
-  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'scope.group_unknown': 'Drawn group', 'scopeact.button': 'Actions',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'sim.sum.picked': 'Selection on the map', 'sim.sum.typical_help_picked': 'The closest to the centre of the selection.', 'scope.group_unknown': 'Drawn group', 'scopeact.button': 'Actions',
 }, 'en');
 
 const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
@@ -158,4 +158,24 @@ test('#1412: a mixed cluster says so under the class mix and checks its labels; 
   assert.deepEqual(checked, [['cluster:1', 'Cluster 2']]);
   const pure = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {}, onCheck: () => {} }, 'cluster:1', { ...SUMMARY, mix: { ...SUMMARY.mix, bits: 0 } });
   assert.equal(pure.querySelector('.sim-mix-note'), null);
+});
+
+test('#1739: the images picked with the Box or the Lasso are summed up, read once per selection', async () => {
+  const seen = [];
+  const node = pickedSummary({ onView: () => {}, onViewIds: (ids) => seen.push(ids) }, ['a', 'b', 'c'], INFO);
+  assert.equal(node.querySelector('h3').textContent, 'Selection on the map');
+  assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['3', '5%']);
+  node.querySelector('.btn.primary').click();
+  assert.deepEqual(seen, [['a', 'b', 'c']]);
+  const panel = summaryPanel({ projectId: 3, onView: () => {}, onOpen: () => {}, task: () => 7 });
+  const picked = new Set(['a', 'b']);
+  const answer = { ...SUMMARY, size: 2, origin: [{ group: 0, count: 2 }] };
+  const asked = await withApi(answer, () => panel.show('all', INFO, 'v1', picked));
+  assert.deepEqual(asked, ['/api/projects/3/curation/selection/summary']);
+  assert.match(panel.node.textContent, /centre of the selection/);
+  assert.deepEqual([...panel.node.querySelectorAll('.sim-from li')].map((li) => li.textContent), ['Cluster 12']);
+  assert.deepEqual(await withApi(answer, () => panel.show('all', INFO, 'v1', picked)), [], 'read once per selection');
+  assert.equal((await withApi(answer, () => panel.show('all', INFO, 'v1', new Set(['c'])))).length, 1);
+  await withApi(answer, () => panel.show('all', INFO, 'v1'));
+  assert.match(panel.node.textContent, /Pick a cluster/, 'without a selection the whole map again');
 });

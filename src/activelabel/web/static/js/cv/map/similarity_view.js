@@ -56,7 +56,7 @@ export function showMap(block) {
   block.drawTool.outline(block.state.provisional ? [] : block.drawn, group ? group.id : '');   // the outlines belong to the saved map's layout
   drawSelection(block, picked);
   if (block.list) markRows(block.list, scopeOf(block), block.picker.hover());
-  block.summary.show(scopeOf(block), infoOf(block), String(block.state.points_version || ''));
+  block.summary.show(scopeOf(block), infoOf(block), String(block.state.points_version || ''), picked && picked.scope == null ? picked.ids : null);
 }
 /** A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
  *  becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection. */
@@ -99,6 +99,7 @@ export function clearSelection(block) {
 export function drawSelection(block, picked) {
   if (block.selShown === picked) return;
   block.selShown = picked;
+  block.page.onMapSelection?.(picked ? picked.ids.size : 0);
   if (!picked) { fill(block.selHost); return; }
   const ids = [...picked.ids];
   const actions = block.page.actions ? block.page.actions({ scope: ALL, n: ids.length, name: t('sel.name'), label: t('sel.more'), icon: true, ids, after: () => clearSelection(block) }) : null;

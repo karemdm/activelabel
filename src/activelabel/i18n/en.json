@@ -4486,5 +4486,9 @@
   "tasks.more_jobs": "Show more jobs",
   "classes.picker_label": "Class",
   "classes.picker_search": "Search class by name",
-  "ps.merge_pick": "Choose a class"
+  "ps.merge_pick": "Choose a class",
+  "sel.on_map_one": "Selected on the map: {n} image.",
+  "sel.on_map_other": "Selected on the map: {n} images.",
+  "sim.sum.picked": "Selection on the map",
+  "sim.sum.typical_help_picked": "The closest to the centre of the selection."
 }

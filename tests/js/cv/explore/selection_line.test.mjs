@@ -16,6 +16,7 @@ setMessages({
   'sel.from.all_other': 'Selection: {n} images, all of this filter.', 'sel.from.suggested_other': 'Selection: {n} images suggested by the analysis.',
   'sel.from.task_one': 'Selection: {n} image kept when the task changed.', 'sel.from.task_other': 'Selection: {n} images kept when the task changed.',
   'maptask.dropped_one': '{n} image outside the task left the selection.', 'maptask.dropped_other': '{n} images outside the task left the selection.',
+  'sel.on_map_one': 'Selected on the map: {n} image.', 'sel.on_map_other': 'Selected on the map: {n} images.',
   'cur.suggested_n_other': '{n} suggested.', 'cur.suggested_none': 'None suggested.',
 }, 'en');
 
@@ -43,6 +44,17 @@ test('a selection keeps its source until the next one is picked on the grid', ()
   line.selected(2);
   assert.equal(line.node.textContent, 'Scope: Task 2. Selection: 2 images picked on the grid.');
   assert.equal(line.node.getAttribute('role'), 'status');
+});
+
+test('#1739: the images picked on the map with the Box or the Lasso are named on the line', () => {
+  const line = selectionLine({ scope: () => 'every image' });
+  line.map(20);
+  assert.equal(line.node.textContent, 'Scope: every image. Selected on the map: 20 images.');
+  line.selected(2);
+  assert.equal(line.node.textContent, 'Scope: every image. Selection: 2 images picked on the grid. Selected on the map: 20 images.');
+  line.selected(0);
+  line.map(0);
+  assert.equal(line.node.textContent, 'Scope: every image. Nothing selected.');
 });
 
 test('selecting every image of the filter or the suggested ones names the source', async () => {
