@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { kindChip, modelsTable } = await import('../../../../src/activelabel/web/static/js/cv/models/models_table.js');
+const { kindChip, modelsTable, sortedModels } = await import('../../../../src/activelabel/web/static/js/cv/models/models_table.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -76,4 +76,13 @@ test('modelsTable: a model that cannot predict cannot be made current, and the h
   assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
   box.querySelector('[data-sort="size"]').click();
   assert.deepEqual(calls, [['sort', 'size']]);
+});
+
+test('sortedModels: every model in the order of the sorted column, before the step cuts a page (#1765)', () => {
+  const models = [trained(1, { results: { val: { accuracy: 0.2 } } }), trained(2, { results: { val: { accuracy: 0.9 } } }), trained(3)];
+  assert.deepEqual(sortedModels(models, { sort: { key: 'metric', dir: 'descending' }, arch: () => '' }).map((m) => m.number), [2, 3, 1]);
+  assert.deepEqual(sortedModels(models, { sort: { key: 'number', dir: 'descending' }, arch: () => '' }).map((m) => m.number), [3, 2, 1]);
+  const same = sortedModels(models, { sort: null, arch: () => '' });
+  assert.deepEqual(same.map((m) => m.number), [1, 2, 3]);
+  assert.notEqual(same, models, 'a copy');
 });

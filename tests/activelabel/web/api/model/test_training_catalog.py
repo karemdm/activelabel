@@ -15,6 +15,16 @@ def test_catalog(tmp_path):
     assert client.get("/api/training/catalog", params={"type": "x"}).status_code == 400
 
 
+def test_the_brief_catalog_gives_the_models_without_their_parameters(tmp_path):
+    """#1765: the models screen needs only the names, not the hyperparameters of every architecture."""
+    client, _ = make_client(tmp_path)
+    full = client.get("/api/training/catalog", params={"type": "segmentation"}).json()
+    brief = client.get("/api/training/catalog", params={"type": "segmentation", "brief": True}).json()
+    assert list(brief) == ["models"]
+    assert [m["id"] for m in brief["models"]] == [m["id"] for m in full["models"]]
+    assert not any("params" in m for m in brief["models"])
+
+
 def test_augmentation_catalog(tmp_path):
     client, _ = make_client(tmp_path)
     body = client.get("/api/training/augmentations").json()

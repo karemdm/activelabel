@@ -27,7 +27,8 @@ async function exportModel(state, m, fmt) {
     await api('POST', `/projects/${state.projectId}/models/${m.number}/export`, { json: { format: fmt } });
     state.announcer.textContent = t('md.export_queued', { format: FORMAT_NAMES[fmt] || fmt });
   } catch (err) { toastError(err); }
-  state.quiet = true;   // the same as `load(state, true)`
+  state.quiet = true;   // the same as `load(state, true)`: every model is read again
+  state.full = true;
   await state.poller.start();
 }
 
@@ -41,6 +42,7 @@ async function cancelExport(state, m, fmt) {
     state.announcer.textContent = t('md.export_cancelled', { format: FORMAT_NAMES[fmt] || fmt });
   } catch (err) { toastError(err); }
   state.quiet = true;
+  state.full = true;
   await state.poller.start();
 }
 

@@ -116,28 +116,67 @@ def _missing() -> ApiError:
 
 
 @router.get("/projects/{project_id}/models")
-def list_models(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Every saved model of the project (newest first) with its results, and the current one.
+def list_models(project_id: int, numbers: str | None = None, state: AppState = STATE) -> dict[str, Any]:
+    """The saved models of the project (newest first) with their results and evaluation, and the current one.
 
     Args:
         project_id: Id of the project.
+        numbers: Only these models, as ``"3,7"`` (the screen reads only the busy ones while it waits, #1765);
+            every model when omitted.
         state: The shared state of the application.
 
     Returns:
-        ``{models, current}``.
+        ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
+        which only the evaluation shows) and ``evaluation`` (``{status, evaluated}`` of its last evaluation,
+        ``{}`` when it has none); ``evaluating`` is the model being evaluated now, or None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
+    wanted = {int(n) for n in numbers.split(",") if n.strip().isdigit()} if numbers is not None else None
+    project_dir = state.store.dir(project_id)
+    evaluations = evaluation_job.store(project_dir).read().get("models", {})
     models = [
         {
             **card,
             "exports": _exports_view(state, card),
-            "results": store.results(card["number"]),
+            "results": _list_results(store.results(card["number"])),
+            "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             **_own_view(state, project_id, card, classes),
         }
         for card in store.list()
+        if wanted is None or card["number"] in wanted
     ]
-    return {"models": models, "current": store.current()}
+    evaluating = evaluation_job.active_model(project_dir)
+    return {"models": models, "current": store.current(), "evaluating": evaluating}
+
+
+def _list_results(results: dict[str, Any]) -> dict[str, Any]:
+    """The results of a model as the list gives them: without the confusion matrices (#1765).
+
+    Args:
+        results: The model's results.
+
+    Returns:
+        The results; each part (``val``, ``test``) without ``confusion_matrix``.
+    """
+    return {
+        key: {k: v for k, v in part.items() if k != "confusion_matrix"} if isinstance(part, dict) else part
+        for key, part in results.items()
+    }
+
+
+def _evaluation_summary(entry: Any) -> dict[str, Any]:
+    """What the list says of a model's evaluation, so the screen reads the whole one only when it is shown.
+
+    Args:
+        entry: The model's entry in the evaluations file (None when it was never evaluated).
+
+    Returns:
+        ``{status, evaluated}`` (``evaluated``: it has a result); ``{}`` for a model never evaluated.
+    """
+    if not isinstance(entry, dict) or not entry:
+        return {}
+    return {"status": str(entry.get("status") or ""), "evaluated": bool(entry.get("result"))}
 
 
 def _exports_view(state: AppState, card: dict[str, Any]) -> dict[str, Any]:
@@ -213,17 +252,21 @@ def _own_view(state: AppState, project_id: int, card: dict[str, Any], classes: l
 
 
 @router.get("/projects/{project_id}/models/public-catalog")
-def public_catalog(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def public_catalog(project_id: int, count: bool = False, state: AppState = STATE) -> dict[str, Any]:
     """Public pretrained models for this project's type, each with a suggested mapping to its classes.
 
     Args:
         project_id: Id of the project.
+        count: Only how many there are (the Models step asks whether there is any, #1765).
         state: The shared state of the application.
 
     Returns:
-        ``{models, project_classes}``: the public models for the project type, each with a suggested mapping.
+        ``{models, project_classes}``: the public models for the project type, each with a suggested mapping;
+        ``{count}`` with ``count``.
     """
     project = state.project(project_id)
+    if count:
+        return {"count": len(public_for(project.task.value))}
     classes = list(project.classes)
     return {
         "models": [
