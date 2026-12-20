@@ -62,6 +62,23 @@ def test_get_without_labels_and_not_found(tmp_path):
     assert client.post("/api/projects/9/datasets/preview", json={}).status_code == 404
 
 
+def test_the_note_of_a_version_is_edited_and_its_parts_stay(tmp_path):
+    """#1771: the note is changed from the menu of the row; the split itself does not change."""
+    client, state, _ = _setup(tmp_path)
+    client.post(BASE, json={"seed": 1, "note": "first"})
+    before = client.get(f"{BASE}/1").json()
+    edited = client.patch(f"{BASE}/1", json={"note": "  baseline  "})
+    assert edited.status_code == 200 and edited.json()["note"] == "baseline"
+    after = client.get(f"{BASE}/1").json()
+    assert after["note"] == "baseline" and after["parts"] == before["parts"]
+    assert after["fingerprint"] == before["fingerprint"] and after["created"] == before["created"]
+    assert client.patch(f"{BASE}/1", json={"note": ""}).json()["note"] == ""
+    too_long = client.patch(f"{BASE}/1", json={"note": "x" * 1001})
+    assert too_long.status_code == 400 and too_long.json()["code"] == "note_too_long"
+    assert client.patch(f"{BASE}/9", json={"note": "x"}).status_code == 404
+    assert client.patch("/api/projects/9/datasets/1", json={"note": "x"}).status_code == 404
+
+
 def test_sizes_of_a_version_come_from_the_manifest_and_its_boxes(tmp_path):
     """#977: the photos are 64 x 48 and each box half of each side (32 x 24 pixels)."""
     client, _, _ = _setup(tmp_path, n=6)

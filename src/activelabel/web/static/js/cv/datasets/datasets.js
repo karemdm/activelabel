@@ -10,6 +10,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
 import { normSizes, trainBlockReason } from './version_card.js';
+import { editVersionNote } from './version_note.js';
 import { versionsTable } from './versions_table.js';
 
 /**
@@ -40,6 +41,7 @@ import { versionsTable } from './versions_table.js';
  * @property {(trigger: HTMLElement|null, from?: {version: number}|null) => Promise<void>} openNew Opens the dialog of a new version.
  * @property {() => Promise<void>} reload Reads the list again.
  * @property {(v: {version: number}) => Promise<void>} remove Deletes a version after asking.
+ * @property {(v: {version: number}) => Promise<void>} editNote Edits the note of a version (#1771).
  */
 
 /**
@@ -89,6 +91,7 @@ function buildPanel(state) {
   state.openNew = (trigger, from) => openNewVersion(state, trigger, from);
   state.reload = () => load(state);
   state.remove = (v) => remove(state, v);
+  state.editNote = async (v) => { if (await editVersionNote(state.projectId, v)) await load(state); };
 }
 
 /** @param {DatasetsState} state The step.
