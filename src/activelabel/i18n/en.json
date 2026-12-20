@@ -156,7 +156,7 @@
   "weights.offline": "Offline mode is on (ACTIVELABEL_OFFLINE): the workers do not use the network, so a model whose weights are not in the cache cannot be used.",
   "error.offline_wheels_missing": "Offline mode is on and the folder of wheels does not exist: {folder}. Put the wheels of the training packages there, or set {variable} to their folder. Help: docs/TROUBLESHOOTING.md",
   "storage.title": "Storage",
-  "storage.help": "Disk this project takes, by what it holds. Training runs that are not saved as a model keep their best.pt and last.pt checkpoints until you remove them here.",
+  "storage.help": "Disk this project takes, by what it holds. Training runs that are not saved as a model keep their best.pt, and a failed or cancelled run also its last.pt checkpoint, until you remove them here.",
   "storage.col_category": "Category",
   "storage.total": "Total",
   "storage.cat.images": "Images and videos",

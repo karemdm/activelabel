@@ -236,7 +236,7 @@ test('deleting a task used by data split versions names them and deletes only af
     document.querySelector('dialog[aria-label="tasks.delete_title"]').close('ok');
     await new Promise((resolve) => setTimeout(resolve, 30));
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
-    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Runs r3 stay. Models m4 stay.');
+    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Runs #3 stay. Models m4 stay.');
     assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
     assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
     second.close('ok');

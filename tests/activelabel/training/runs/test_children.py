@@ -40,7 +40,7 @@ def test_grid_search_ranks_and_keeps_best_weights(setup):
     assert (
         results["val"] == {"accuracy": 0.9} and results["metric"] == "accuracy" and "replicas" not in results
     )
-    assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
+    assert (store.path(n) / "best.pt").exists() and not (store.path(n) / "last.pt").exists()
     assert not list(store.path(n).glob("c*/*.pt"))
     assert [m["epoch"] for m in store.metrics(n)] == [1, 2] == [m["epoch"] for m in store.metrics(n, "c1")]
     assert store.child_config(n, "c3").params == {"epochs": 2, "score": 0.5}
