@@ -65,7 +65,12 @@ test('errorParams joins lists, skips objects and formats numbers', () => {
 test('errorParams names known ids in the interface language', () => {
   assert.equal(en.errorParams({ task: 'classification' }).task, 'classification');
   assert.equal(pt.errorParams({ task: 'classification' }).task, 'classificação');
-  assert.equal(en.errorParams({ runs: 3 }).runs, 'r3');
+  assert.equal(en.errorParams({ runs: 3 }).runs, '#3');   // as the screens name the runs (#1772)
+});
+
+test('#1775: an error that names only the first runs says that more are left out', () => {
+  assert.equal(en.errorParams({ runs: [1, 2], count: 2 }).runs, '#1, #2');
+  assert.equal(en.errorParams({ runs: [1, 2], count: 301 }).runs, '#1, #2, …');
 });
 
 /** Replaces fetch for one call of fn; returns what fn returned (or threw). */

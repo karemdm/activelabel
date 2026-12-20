@@ -80,16 +80,21 @@ def _plan(state: AppState, project_id: int, body: DatasetBody) -> Plan:
         raise bad_request(error) from None
 
 
+#: How many run numbers an error names; the others are only counted (#1775: a version used by 300 runs).
+SHOWN_RUNS = 5
+
+
 def _numbers(runs: list[int]) -> str:
-    """Run numbers as readable text.
+    """Run numbers as readable text, the first :data:`SHOWN_RUNS` of them.
 
     Args:
         runs: Run numbers.
 
     Returns:
-        The numbers as text (``#1, #2``, as the screens name the runs).
+        The numbers as text (``#1, #2``, as the screens name the runs; ``, …`` when some are left out).
     """
-    return ", ".join(f"#{n}" for n in runs)
+    shown = ", ".join(f"#{n}" for n in runs[:SHOWN_RUNS])
+    return shown + (", …" if len(runs) > SHOWN_RUNS else "")
 
 
 def _store(state: AppState, project_id: int) -> DatasetStore:
@@ -214,7 +219,8 @@ def delete_dataset(
 
     Refused with 409 while a queued or running training run uses the version. Finished runs that use
     it cannot be repeated afterwards (saved models keep working): they must be acknowledged with
-    ``{"confirm_runs": true}``, otherwise the answer is 409 naming them.
+    ``{"confirm_runs": true}``, otherwise the answer is 409. Both answers name the first
+    :data:`SHOWN_RUNS` runs (``runs``) and count them all (``count``).
 
     Args:
         project_id: Id of the project.
@@ -234,7 +240,8 @@ def delete_dataset(
             409,
             "dataset_in_use",
             f"Training run(s) {_numbers(active)} use this version and have not finished: cancel them first.",
-            runs=active,
+            runs=active[:SHOWN_RUNS],
+            count=len(active),
         )
     if finished and not body.confirm_runs:
         raise ApiError(
@@ -242,7 +249,8 @@ def delete_dataset(
             "dataset_used_by_runs",
             f"Training run(s) {_numbers(finished)} used this version and could not be repeated after "
             "it is deleted (saved models keep working): confirm to delete it anyway.",
-            runs=finished,
+            runs=finished[:SHOWN_RUNS],
+            count=len(finished),
         )
     try:
         store.delete(number)

@@ -912,7 +912,8 @@ def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
     pt = json.loads((Path(i18n.__file__).parent / "pt.json").read_text(encoding="utf-8"))
     assert pt["ds.delete_title"].startswith("Excluir") and pt["ds.delete_used_title"].startswith("Excluir")
     assert pt["ds.delete_used_confirm"].startswith("Excluir")
-    assert "Apagar" not in pt["ds.delete_used_title"] + pt["ds.delete_used_text"]
+    used = pt["ds.delete_used_text_one"] + pt["ds.delete_used_text_other"]
+    assert "Apagar" not in pt["ds.delete_used_title"] + used
 
 
 def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():
