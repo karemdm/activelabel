@@ -35,11 +35,11 @@ def test_a_group_keeps_its_images_and_gets_an_outline_on_a_new_map(tmp_path):
     with pytest.raises(CodedError) as err:
         store.create("Empty", 0, [[0.8, 0.0], [0.85, 0.0], [0.85, 0.05]], POINTS, "v1")
     assert err.value.code == "group_outline_empty"
-    groups, gone = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
+    groups = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
     assert groups[0]["polygon"] == SQUARE  # the outline drawn, on the map it was drawn on
     moved = {"ids": ["a", "b", "c"], "xy": [[0.6, 0.6], [0.8, 0.6], [0.7, 0.9]]}
-    groups, gone = store.listed("v2", {"a", "b", "c", "d"}, moved)
-    assert (gone, groups[0]["status"], groups[0]["size"]) == (0, "ok", 2)
+    groups = store.listed("v2", {"a", "b", "c", "d"}, moved)
+    assert (groups[0]["status"], groups[0]["size"]) == ("ok", 2)
     assert len(groups[0]["polygon"]) == 4  # the images are two points: a small box around them
     assert store.ids_of(made["id"]) == {"a", "b"} and store.ids_of("nope") == set()
 
@@ -60,12 +60,25 @@ def test_rename_colour_redraw_and_delete(tmp_path):
     assert store.delete(other["id"]) and not store.delete(other["id"])
 
 
-def test_images_that_left_the_project_are_dropped_on_reading(tmp_path):
+def test_images_that_left_the_project_are_dropped_on_reading_without_writing(tmp_path):
     store = GroupStore(tmp_path)
     store.create("Night", 0, SQUARE, POINTS, "v1")
-    groups, gone = store.listed("v1", {"a"}, POINTS)
-    assert (gone, groups[0]["ids"], groups[0]["size"]) == (1, ["a"], 1)
-    assert store.listed("v1", {"a"}, POINTS)[1] == 0  # saved without them
+    before = store.path.stat().st_mtime_ns
+    groups = store.listed("v1", {"a"}, POINTS)
+    assert (groups[0]["ids"], groups[0]["size"]) == (["a"], 1)
+    assert store.path.stat().st_mtime_ns == before  # a reading writes nothing (#1743)
+    assert store.ids_of(groups[0]["id"]) == {"a", "b"}
+
+
+def test_deleted_images_are_forgotten_by_every_group(tmp_path):
+    store = GroupStore(tmp_path)
+    one = store.create("Night", 0, SQUARE, POINTS, "v1")
+    two = store.create("Day", 1, SQUARE, POINTS, "v1")
+    assert store.forget(["b", "zz"]) == 2
+    assert store.ids_of(one["id"]) == store.ids_of(two["id"]) == {"a"}
+    before = store.path.stat().st_mtime_ns
+    assert store.forget(["zz"]) == 0
+    assert store.path.stat().st_mtime_ns == before  # nothing left: nothing written
 
 
 def test_the_limit_of_groups(tmp_path, monkeypatch):
@@ -95,5 +108,5 @@ def test_the_hull_is_the_outline_of_the_points():
 def test_a_group_with_an_outline_and_no_ids_gets_them_once(tmp_path):
     store = GroupStore(tmp_path)
     store.save([drawn_groups.DrawnGroup("g1", "Old", 0, SQUARE, [], "v1")])
-    groups, _ = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
+    groups = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
     assert groups[0]["ids"] == ["a", "b"] and store.ids_of("g1") == {"a", "b"}

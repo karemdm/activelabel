@@ -3379,8 +3379,6 @@
   "scope.group_unknown": "Drawn group",
   "groups.title": "Drawn groups",
   "groups.filter": "Filter groups by name",
-  "groups.gone_one": "{n} image of the group no longer exists.",
-  "groups.gone_other": "{n} images of the group no longer exist.",
   "groups.select": "Move",
   "groups.draw": "Lasso",
   "sel.box": "Box",

@@ -242,14 +242,12 @@ class GroupStore:
         """
         write_json(self.path, {"groups": [asdict(g) for g in groups]})
 
-    def listed(
-        self, version: str, existing: set[str], points: dict[str, Any]
-    ) -> tuple[list[dict[str, Any]], int]:
+    def listed(self, version: str, existing: set[str], points: dict[str, Any]) -> list[dict[str, Any]]:
         """The groups as the interface reads them, without the images that left the project.
 
-        A group of an earlier version that has an outline and no ids has them worked out once here, from the
-        outline
-        on the map it was drawn on, and saved.
+        A reading writes the file only to migrate it once (#1743): the images deleted leave their groups when
+        they are deleted (:meth:`forget`); a group of an earlier version that has an outline and no ids gets
+        them here, from the outline on the map it was drawn on, and is saved with them.
 
         Args:
             version: The version of the points of the map now.
@@ -257,21 +255,41 @@ class GroupStore:
             points: The points of the map now.
 
         Returns:
-            The groups (see :func:`shown`) and how many images were dropped from them (saved without them).
+            The groups (see :func:`shown`).
         """
+        groups = self.load()
+        legacy = [g for g in groups if not g.ids and g.polygon and g.points_version == version]
+        if legacy:
+            with self.lock:
+                groups = self.load()
+                for group in groups:
+                    if not group.ids and group.polygon and group.points_version == version:
+                        group.ids = ids_inside(group.polygon, points)
+                self.save(groups)
+        for group in groups:
+            group.ids = [i for i in group.ids if i in existing]
+        return [shown(g, version, points) for g in groups]
+
+    def forget(self, image_ids: list[str]) -> int:
+        """Take images deleted from the project out of every group.
+
+        Args:
+            image_ids: The images deleted.
+
+        Returns:
+            How many images left a group (the file is written only when some did).
+        """
+        drop = set(image_ids)
         with self.lock:
             groups = self.load()
             gone = 0
-            changed = False
             for group in groups:
-                if not group.ids and group.polygon and group.points_version == version:
-                    group.ids, changed = ids_inside(group.polygon, points), True
-                kept = [i for i in group.ids if i in existing]
+                kept = [i for i in group.ids if i not in drop]
                 gone += len(group.ids) - len(kept)
                 group.ids = kept
-            if gone or changed:
+            if gone:
                 self.save(groups)
-            return [shown(g, version, points) for g in groups], gone
+            return gone
 
     def create(
         self,

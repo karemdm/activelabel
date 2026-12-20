@@ -100,7 +100,7 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
     const answer = url.split('?')[0].endsWith('/similarity/clusters') ? { clusters: body.stats || [] } : url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
-      : url.endsWith('/curation/groups') ? { groups: body.drawn || [], gone: body.gone || 0 } : asServer(body, url, opts);
+      : url.endsWith('/curation/groups') ? { groups: body.drawn || [] } : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await fn(asked); } finally { globalThis.fetch = real; }

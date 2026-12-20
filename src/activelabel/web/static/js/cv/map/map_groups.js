@@ -95,16 +95,15 @@ function thumb(o, scope) {
 /**
  * The groups drawn on the map of a project, without the images that left it.
  * @param {number} projectId The project.
- * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], gone: number, limit: number}>} The groups, how
- *   many of their images left the project since the last reading and the most groups a project has (no groups when
- *   they cannot be read).
+ * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], limit: number}>} The groups and the most
+ *   groups a project has (no groups when they cannot be read).
  */
 export async function loadDrawn(projectId) {
   try {
     const answer = await api('GET', `/projects/${projectId}/curation/groups`);
-    return { groups: (answer && answer.groups) || [], gone: (answer && answer.gone) || 0, limit: (answer && answer.limit) || GROUP_LIMIT };
+    return { groups: (answer && answer.groups) || [], limit: (answer && answer.limit) || GROUP_LIMIT };
   } catch {
-    return { groups: [], gone: 0, limit: GROUP_LIMIT };   // an older server, or the project went away: the map works without groups
+    return { groups: [], limit: GROUP_LIMIT };   // an older server, or the project went away: the map works without groups
   }
 }
 

@@ -122,10 +122,10 @@ test('#1290: past FILTER_FROM groups a field filters them by name and the arrows
 test('#1290: the groups are read from the server, and an error leaves the map without them', async () => {
   const real = globalThis.fetch;
   try {
-    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ groups: GROUPS, gone: 2, limit: 7 }) });
-    assert.deepEqual(await loadDrawn(3), { groups: GROUPS, gone: 2, limit: 7 });
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ groups: GROUPS, limit: 7 }) });
+    assert.deepEqual(await loadDrawn(3), { groups: GROUPS, limit: 7 });
     globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
-    assert.deepEqual(await loadDrawn(3), { groups: [], gone: 0, limit: GROUP_LIMIT });
+    assert.deepEqual(await loadDrawn(3), { groups: [], limit: GROUP_LIMIT });
   } finally { globalThis.fetch = real; }
 });
 

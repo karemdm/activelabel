@@ -3379,8 +3379,6 @@
   "scope.group_unknown": "Grupo desenhado",
   "groups.title": "Grupos desenhados",
   "groups.filter": "Filtrar grupos pelo nome",
-  "groups.gone_one": "{n} imagem do grupo não existe mais.",
-  "groups.gone_other": "{n} imagens do grupo não existem mais.",
   "groups.select": "Mover",
   "groups.draw": "Laço",
   "sel.box": "Caixa",
