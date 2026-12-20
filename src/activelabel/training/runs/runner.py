@@ -429,6 +429,8 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
                 val_image_count(self._project_dir(project_id), store, number),
             )
             store.update(number, status=DONE, finished=now(), phase="", alerts=alerts)
+            # a finished run is not resumed: only its best weights stay (#1775)
+            store.drop_checkpoints(number)
         finally:
             with self._lock:
                 self._procs.pop(key, None)
