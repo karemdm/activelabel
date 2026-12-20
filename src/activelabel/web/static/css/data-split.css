@@ -140,4 +140,4 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .versions-table .ds-split-cell { display: block; }
 .versions-table .ds-split-cell .muted { display: block; font-size: var(--text-xs); }
 /* a narrow window: the train button keeps its icon, so the split and the note fit without scrolling sideways */
-@media (max-width: 1099px) { .versions-table .ds-train-with { font-size: 0; gap: 0; padding-inline: var(--space-2); } }
+@media (max-width: 1279px) { .versions-table .ds-train-with { font-size: 0; gap: 0; padding-inline: var(--space-2); } }
