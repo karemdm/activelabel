@@ -50,6 +50,22 @@ def _open_child(child_dir: Path, log_file: Path, child: RunConfig, entry: dict[s
         log.write(f"== {entry['id']}: {describe(entry)} ==\n")
 
 
+def _fold_spread(summary: dict[str, Any]) -> dict[str, Any]:
+    """The deviation over the folds and the mean on the test part, beside the validation mean (#1773).
+
+    Args:
+        summary: what :func:`rank_children` returns.
+
+    Returns:
+        ``std``, ``test_value`` and ``test_std`` of the best combination (``None`` when unknown).
+    """
+    return {
+        "std": summary["best_std"],
+        "test_value": summary["best_test_value"],
+        "test_std": summary["best_test_std"],
+    }
+
+
 class ChildRuns(WorkerTraining):
     """Trains the children of a composite run and ranks them (a base of the runner)."""
 
@@ -379,6 +395,7 @@ class ChildRuns(WorkerTraining):
                 "value": summary["best_value"],
                 "best_fold_value": summary["best_fold_value"],
                 "fold_epoch": best_results.get("fold_epoch", "best"),  # the epoch each training kept (#980)
+                **(_fold_spread(summary) if n_folds > 1 else {}),
             },
             best_child=best_id,
         )

@@ -70,6 +70,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from detection_eval import epoch_scores, evaluate, set_score_thresh  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50")
+#: The keypoints are also selected by the OKS mAP of their points (#1773).
+KEYPOINT_METRICS = ("kp_map50_95", "kp_map50", *METRICS)
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
 
@@ -109,8 +111,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
         raise SpecError(f"This worker trains torchvision and transformers models, not {spec['family']}.")
     if spec["start"] not in ("transfer", "finetune", "scratch"):
         raise SpecError(f"Unknown start '{spec['start']}'.")
-    if spec["metric"] not in METRICS:
-        raise SpecError(f"The selection metric must be one of: {', '.join(METRICS)}.")
+    allowed = KEYPOINT_METRICS if spec["task"] == "keypoints" else METRICS
+    if spec["metric"] not in allowed:
+        raise SpecError(f"The selection metric must be one of: {', '.join(allowed)}.")
     parts = spec["parts"]
     if not parts.get("train") or not parts.get("val"):
         raise SpecError("Training needs images in the train and validation parts.")

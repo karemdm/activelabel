@@ -23,7 +23,8 @@ METRICS: dict[str, tuple[tuple[str, ...], str]] = {
     "detection": (("map50_95", "map50"), "map50_95"),
     "semantic": (("miou", "pixel_accuracy"), "miou"),
     "instance": (("map50_95", "map50"), "map50_95"),
-    "keypoints": (("map50_95", "map50"), "map50_95"),
+    # the keypoints are ranked by their own OKS mAP, not by the box around the person (#1773)
+    "keypoints": (("kp_map50_95", "kp_map50", "map50_95", "map50"), "kp_map50_95"),
     "regression": (("rmse", "mae", "r2"), "rmse"),
 }
 #: Selection metrics where a lower value is better (errors, #619); every other metric is better higher.

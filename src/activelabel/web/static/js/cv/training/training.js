@@ -325,9 +325,9 @@ function tableParts(state, shown, metrics, slots, lead) {
       return el('span', { class: 'rt-status' }, badge(state, r),
         pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
     },
-    modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
+    modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
-    foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(false, r.best.fold_epoch === 'last')}` : null),
+    foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(r.best.test_value != null, r.best.fold_epoch === 'last')}` : null),
     saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => (state.deleting.has(r.number) ? null : runMenu(state, r)), notes: (r) => runNotes(state, r),
   };
 }

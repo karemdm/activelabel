@@ -32,6 +32,7 @@ export const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(r: object) => Node} o.status The badge of a run (with its progress while it trains).
  * @param {(r: object) => string} o.modelText The model of a run.
  * @param {string} o.metricLabel The name of the metric of the best result, empty when the runs have different ones.
+ * @param {(r: object) => string} o.metricText The name of the metric of a run, written beside its value when the runs have different ones (#1773).
  * @param {(v: number) => string} o.fmtVal Formats a result.
  * @param {(r: object) => (number|null)} o.durationMs How long a run took (or has taken).
  * @param {(ms: number) => string} o.fmtDuration Formats a duration.
@@ -66,6 +67,28 @@ export function updateRunCells(box, o) {
 }
 
 /**
+ * The best result of a run as its cell shows it: the value, with the name of its metric when the table mixes metrics;
+ * a run over the folds shows the mean and sample deviation on validation, then on test (#1773).
+ *
+ * @param {object} o What {@link runsTable} is given.
+ * @param {object} r The run.
+ * @param {number|null} value Its best result.
+ * @returns {Node|string} The content of the cell.
+ */
+function bestCell(o, r, value) {
+  if (value == null) return '—';
+  const unit = o.metricLabel ? null : el('span', { class: 'muted rt-metric' }, ` ${o.metricText(r)}`);
+  const note = o.foldNote(r);
+  if (!note) return unit ? el('span', null, o.fmtVal(value), unit) : o.fmtVal(value);
+  const b = r.best || {};
+  const spread = (mean, sd) => (sd == null ? o.fmtVal(mean) : `${o.fmtVal(mean)} ± ${o.fmtVal(sd)}`);
+  return el('span', { class: 'rt-fold', title: note },
+    el('span', null, t('rt.fold_val', { v: spread(value, b.std) }), unit),
+    b.test_value == null ? null : el('span', { class: 'rt-fold-test' }, t('rt.fold_test', { v: spread(b.test_value, b.test_std) })),
+    icon('info', 14));
+}
+
+/**
  * The columns of the runs table.
  *
  * @param {object} o What {@link runsTable} is given.
@@ -90,11 +113,7 @@ function runColumns(o) {
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
     /* a star only when every run has the same metric: values of different metrics do not rank */
     { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, best: o.metricLabel ? 'max' : undefined, value: best,
-      cell: (r) => {
-        const note = best(r) == null ? null : o.foldNote(r);
-        if (best(r) == null) return '—';
-        return note ? el('span', { class: 'rt-fold', title: note }, o.fmtVal(best(r)), icon('info', 14)) : o.fmtVal(best(r));
-      } },
+      cell: (r) => bestCell(o, r, best(r)) },
     { key: 'duration', label: t('rt.duration'), numeric: true, secondary: true, value: (r) => o.durationMs(r),
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },
     { key: 'note', label: t('rt.note'), secondary: true, value: (r) => r.note || '',

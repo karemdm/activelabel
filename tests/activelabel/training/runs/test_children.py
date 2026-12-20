@@ -69,8 +69,10 @@ def test_all_folds_with_grid_mean_and_std(setup):
     results = store.results(n)
     top = results["ranking"][0]
     assert top["combo"] == 1 and top["children"] == ["c1", "c2"] and results["folds"] == 2
-    assert top["mean"] == pytest.approx(0.805) and top["std"] == pytest.approx(0.005)
+    # the sample deviation of 0.8 and 0.81 (#1773): sqrt(2 * 0.005**2 / 1)
+    assert top["mean"] == pytest.approx(0.805) and top["std"] == pytest.approx(0.00707107)
     assert run["best_child"] == "c2" and run["best"]["value"] == pytest.approx(0.805)
+    assert run["best"]["std"] == pytest.approx(0.00707107) and "test_value" in run["best"]
     folded = composite(state, dataset=2, fold="all")
     runner.enqueue(1, folded)
     run = wait_for(finished(store, folded))

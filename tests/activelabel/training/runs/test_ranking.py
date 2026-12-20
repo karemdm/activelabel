@@ -94,3 +94,23 @@ def test_the_replicas_of_a_run_are_one_combination_ranked_by_their_mean():
     summary = rank_children(entries, results, "accuracy", 1)
     assert summary["best_child"] == "c2" and summary["best_value"] == pytest.approx(0.75)
     assert len(summary["ranking"]) == 1 and summary["ranking"][0]["children"] == ["c1", "c2", "c3"]
+
+
+def test_a_k_fold_run_gives_the_test_mean_and_the_sample_deviation():
+    """#1773: the five folds of the issue, validation 0.8 and test 0.5, with the sample deviation (n - 1)."""
+    entries = [{"id": f"c{i}", "combo": 1, "fold": i - 1, "status": "done"} for i in range(1, 6)]
+    pairs = [(0.75, 0.75), (0.75, 0.0), (0.75, 0.25), (1.0, 0.75), (0.75, 0.75)]
+    results = {
+        f"c{i}": {"val": {"accuracy": v}, "test": {"accuracy": t}} for i, (v, t) in enumerate(pairs, 1)
+    }
+    summary = rank_children(entries, results, "accuracy", 5)
+    row = summary["ranking"][0]
+    assert row["mean"] == pytest.approx(0.8) and row["std"] == pytest.approx(math.sqrt(0.05 / 4))
+    assert row["test_scores"] == {"c1": 0.75, "c2": 0.0, "c3": 0.25, "c4": 0.75, "c5": 0.75}
+    assert row["test_mean"] == pytest.approx(0.5) and row["test_std"] == pytest.approx(math.sqrt(0.5 / 4))
+    assert summary["best_child"] == "c4" and summary["best_fold_value"] == 1.0
+    assert summary["best_test_value"] == pytest.approx(0.5) and summary["best_std"] == pytest.approx(
+        0.1118034
+    )
+    alone = rank_children(entries[:1], {"c1": {"val": {"accuracy": 0.7}}}, "accuracy", 1)
+    assert alone["ranking"][0]["std"] == 0.0 and alone["best_test_value"] is None

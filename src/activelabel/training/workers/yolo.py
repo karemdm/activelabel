@@ -86,7 +86,10 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 METRICS = ("map50_95", "map50", "accuracy", "macro_f1")
 TASKS = ("detection", "instance", "keypoints", "classification")
 #: Selection metrics of each task.
-TASK_METRICS = {"classification": ("accuracy", "macro_f1")}
+TASK_METRICS = {
+    "classification": ("accuracy", "macro_f1"),
+    "keypoints": ("kp_map50_95", "kp_map50", "map50_95", "map50"),  # the points' own mAP first (#1773)
+}
 STATE_FILE = "yolo_state.json"
 RUN_NAME = "yolo"
 #: Ultralytics optimizer names of the ``optimizer`` option.
