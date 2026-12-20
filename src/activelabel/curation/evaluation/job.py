@@ -30,6 +30,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
+from activelabel.curation.evaluation import semantic
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -66,10 +67,10 @@ def confidence_for(kind: str) -> float:
         kind: The kind of the model (``detection``, ``classification``...).
 
     Returns:
-        ``EVAL_SCORE_THRESH`` (no minimum) for a detector, as in its training run; ``CONFIDENCE`` for
-        the others.
+        ``EVAL_SCORE_THRESH`` (no minimum) for a detector, as in its training run, and for a semantic
+        segmentation model (every pixel keeps the class the model gave it); ``CONFIDENCE`` for the others.
     """
-    return EVAL_SCORE_THRESH if kind in DETECTION_KINDS else CONFIDENCE
+    return EVAL_SCORE_THRESH if kind in (*DETECTION_KINDS, "semantic") else CONFIDENCE
 
 
 def object_threshold(card: dict[str, Any]) -> tuple[float, str]:
@@ -289,15 +290,24 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
 class _Events:
     """Takes the worker's events: the labels predicted per image, unreadable images and the progress."""
 
-    def __init__(self, project_dir: Path, model: int, progress: Progress) -> None:
+    def __init__(
+        self,
+        project_dir: Path,
+        model: int,
+        progress: Progress,
+        pixels: semantic.PixelScores | None = None,
+    ) -> None:
         """Start collecting the events of one evaluation.
 
         Args:
             project_dir: Folder of the project.
             model: Number of the saved model.
             progress: Progress handle of the job.
+            pixels: For a semantic segmentation model, where the pixels of each image are counted as its
+                prediction arrives (#1760).
         """
         self.predictions: dict[str, list[Label]] = {}
+        self.pixels = pixels
         self.unreadable: list[str] = []
         self._project_dir = project_dir
         self._model = model
@@ -312,6 +322,8 @@ class _Events:
         """
         kind = event.get("event")
         if kind == "prediction":
+            if self.pixels is not None:
+                self.pixels.add(str(event["id"]), event.get("labels") or [])
             self.predictions[str(event["id"])] = preannotate.mask_labels(event.get("labels") or [])
         elif kind == "skipped":
             self.unreadable.append(str(event.get("id")))
@@ -355,9 +367,10 @@ def start(
         ModelNotFound: unknown model.
         RunnerError: a model that cannot predict on this project (see ``TrainingRunner.predictor``).
     """
-    evaluation_fiftyone.refuse(project.task)
+    evaluation_fiftyone.refuse(project.task, by_pixels=True)  # the task; shapely once the model is known
     card = ModelStore(project_dir).get(model)
-    runner.predictor(project.id, model)  # refused now rather than in the queue
+    predictor = runner.predictor(project.id, model)  # refused now rather than in the queue
+    evaluation_fiftyone.refuse(project.task, predictor.kind == "semantic")
     version, part, fold, ids = target(project_dir, card, version, part, fold)
     images = len(evaluable(project_dir, project.task, ids))
     if not images:
@@ -455,7 +468,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         items = evaluable(project_dir, project.task, ids)
         if not items:
             raise CodedError("no_images_in_part", "No image of this part has labels a person reviewed.")
-        events = _Events(project_dir, model, progress)
+        events = _Events(project_dir, model, progress, _pixel_scores(project, project_dir, predictor.kind))
         tta = bool(entry.get("tta"))
         given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation
         # a model trained on tiles (#331) is evaluated on tiles of the same size, like it pre-annotates
@@ -483,7 +496,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
         threshold, source = object_threshold(predictor.card)
         result = evaluation_fiftyone.evaluate(
-            dataset, project.task, model, events.predictions, drawn, threshold
+            dataset, project.task, model, events.predictions, drawn, threshold, events.pixels
         )
         if result["kind"] == "detection":
             result["metrics"]["threshold_source"] = source
@@ -533,6 +546,24 @@ def forget(project_dir: Path, project_id: int, model: int) -> None:
             evaluation_fiftyone.forget(dataset, model)
     except Exception:  # noqa: BLE001 - the model is deleted either way
         LOG.exception("Could not remove the evaluation of model %s from FiftyOne", model)
+
+
+def _pixel_scores(project: Project, project_dir: Path, kind: str) -> semantic.PixelScores | None:
+    """Where a semantic segmentation model's pixels are counted (#1760); None for the other models.
+
+    Args:
+        project: The project (its classes).
+        project_dir: Folder of the project (its annotations and image sizes).
+        kind: The kind of the model.
+
+    Returns:
+        The counter, with the objects a person drew and the size of each active image.
+    """
+    if kind != "semantic":
+        return None
+    annotations = load_annotations(project_dir)
+    sizes = {r.id: (int(r.width or 0), int(r.height or 0)) for r in Manifest(project_dir).active()}
+    return semantic.PixelScores(project.classes, annotations.images if annotations else {}, sizes)
 
 
 def _record(dataset: Any, model: int, entry: dict[str, Any], result: dict[str, Any]) -> None:

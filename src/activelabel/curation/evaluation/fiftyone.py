@@ -21,7 +21,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
-from activelabel.curation.evaluation import keypoints, regression
+from activelabel.curation.evaluation import keypoints, regression, semantic
 from activelabel.curation.evaluation import objects as object_metrics
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields
@@ -79,11 +79,13 @@ def prediction_field(task: Task, model: int) -> str:
     return f"{key}_pred" if task in (Task.CLASSIFICATION, Task.REGRESSION) else key
 
 
-def refuse(task: Task) -> None:
+def refuse(task: Task, by_pixels: bool = False) -> None:
     """Stop for a project type that cannot be evaluated here.
 
     Args:
         task: Task of the project.
+        by_pixels: Whether the model is measured by its pixels (a semantic segmentation model, #1760), which
+            needs no ``shapely``.
 
     Raises:
         CodedError: ``evaluation_task_unsupported`` for a task not in :data:`TASKS`;
@@ -96,7 +98,7 @@ def refuse(task: Task) -> None:
             f"A {task.value} model cannot be evaluated in FiftyOne here yet.",
             task=task.value,
         )
-    if task is Task.SEGMENTATION and find_spec("shapely") is None:
+    if task is Task.SEGMENTATION and not by_pixels and find_spec("shapely") is None:
         raise CodedError(
             "evaluation_needs_shapely",
             "Evaluating polygons needs the shapely package. Add it with: pip install shapely",
@@ -232,6 +234,7 @@ def evaluate(
     predictions: dict[str, list[Label]],
     truth: dict[str, list[Label]] | None = None,
     threshold: float = object_metrics.DEFAULT_THRESHOLD,
+    pixels: semantic.PixelScores | None = None,
 ) -> dict[str, Any]:
     """Write the predictions to the dataset, evaluate them in FiftyOne and read the results back.
 
@@ -249,24 +252,29 @@ def evaluate(
         truth: Image id to the objects a person drew: the poses of a keypoints evaluation
             (:func:`_keypoints`); the other tasks read the ground truth from the dataset.
         threshold: Lowest confidence of a prediction counted in the precision, recall and F1 of objects.
+        pixels: The pixel counts of a semantic segmentation model (#1760): it is measured by them
+            (:func:`_semantic`), not by FiftyOne's evaluation of objects.
 
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``; ``metrics`` has
         ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``
         and the ``threshold`` they were counted at),
         ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
-        and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`).
+        and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`); a semantic
+        segmentation has the scores of its pixels (:func:`_semantic`).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
     """
-    refuse(task)
+    refuse(task, pixels is not None)
     key, field = key_of(model), prediction_field(task, model)
     present = set(dataset.values("image_id"))  # an image deleted meanwhile is left out
     values = {} if task is Task.REGRESSION else {i: _prediction(task, lbs) for i, lbs in predictions.items()}
     values = {i: label for i, label in values.items() if i in present}
     if task is Task.REGRESSION:
         return _regression(dataset, model, predictions, present)
+    if pixels is not None:
+        return _semantic(dataset, model, values, pixels)
     if task is Task.KEYPOINTS:
         return _keypoints(
             dataset, model, predictions, {i: lbs for i, lbs in (truth or {}).items() if i in present}
@@ -412,4 +420,45 @@ def _keypoints(
         "metrics": metrics,
         "worst": keypoints.worst(scores, WORST_IMAGES),
         "fields": [key],
+    }
+
+
+def _semantic(
+    dataset: Any, model: int, values: dict[str, Any], pixels: semantic.PixelScores
+) -> dict[str, Any]:
+    """Keep a semantic segmentation model's predictions and the IoU of each image in the dataset (#1760).
+
+    The polygons the model's masks became go to ``eval_m<N>_pred`` (to see them next to the ground truth) and
+    the mean IoU of each image to ``eval_m<N>``, which the App can sort by.
+
+    Args:
+        dataset: The project's FiftyOne dataset.
+        model: Number of the saved model.
+        values: Image id to the FiftyOne polylines of its predictions (only images in the dataset).
+        pixels: The pixel counts of the evaluated images (:class:`semantic.PixelScores`).
+
+    Returns:
+        ``{"kind": "semantic", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``
+        (:func:`semantic.report`).
+
+    Raises:
+        CodedError: ``no_images_in_part`` when no evaluated image is in the dataset.
+    """
+    key, field = key_of(model), f"{key_of(model)}_pred"
+    scores = {i: score for i, score in pixels.scores.items() if i in values}
+    if not scores:
+        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+    _clean(dataset, key, field)
+    dataset.add_sample_field(field, fo.EmbeddedDocumentField, embedded_doc_type=fo.Polylines)
+    dataset.add_sample_field(key, fo.FloatField)
+    dataset.set_values(field, {i: values[i] for i in scores}, key_field="image_id")
+    dataset.set_values(key, scores, key_field="image_id")
+    view = dataset.match(F("image_id").is_in(list(scores)))
+    dataset.save_view(view_name(model), view, overwrite=True)
+    return {
+        "kind": "semantic",
+        "view": view_name(model),
+        "images": len(scores),
+        **semantic.report(pixels, MATRIX_CLASSES, WORST_IMAGES),
+        "fields": [field, key],
     }

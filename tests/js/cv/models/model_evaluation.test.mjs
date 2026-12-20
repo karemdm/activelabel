@@ -317,6 +317,35 @@ test('#1761: precision, recall and F1 of objects say the confidence they were co
   assert.doesNotMatch(node.textContent, /every prediction counts/);
 });
 
+test('#1760: a semantic segmentation shows mIoU, Dice and pixel accuracy, the IoU of each class and the pixel matrix', () => {
+  setMessages({
+    'tr.metric.miou': 'mIoU', 'tr.metric.dice': 'Dice', 'tr.metric.pixel_accuracy': 'Pixel accuracy', 'tr.metric.iou': 'IoU',
+    'tr.support.pixels': 'Pixels', 'px.background': 'Background', 'md.eval_class': 'Class', 'md.eval_classes': 'Metrics of each class',
+    'md.eval_pixels': '{n} pixels compared', 'md.eval_worst_semantic': 'Lowest mean IoU', 'md.eval_fo_hint_semantic': 'Sort by {key}',
+    'md.eval_conf_all': 'every prediction counts', 'tr.confusion': 'Confusion matrix', 'tr.confusion_help': 'Rows are real',
+    'md.eval_worst': 'See the worst images ({n})',
+  }, 'en');
+  const r = {
+    kind: 'semantic', version: 1, part: 'test', fold: null, images: 2, evaluated: '2026-12-20T10:00:00+00:00', unreadable: [], view: 'evaluation m2',
+    confidence: 0, metrics: { miou: 0.5, dice: 0.666667, pixel_accuracy: 0.92, pixels: 200 }, worst: ['i1'], fields: [],
+    classes: [{ class: 'background', iou: 0.9, dice: 0.95, support: 168, predicted: 184 }, { class: 'leaf', iou: 0.5, dice: 0.666667, support: 32, predicted: 16 }],
+    confusion: { classes: ['leaf'], other: false, missing: false, background: true, matrix: [[16, 16], [0, 168]] },
+  };
+  assert.deepEqual(ev.mainMetrics(r).map(([k]) => k), ['mIoU', 'Dice', 'Pixel accuracy']);
+  assert.equal(ev.confidenceText(r), ''); // every pixel has a class: no minimum confidence to tell
+  const node = ev.evaluationResult({ number: 2, classes: ['leaf'] }, { status: 'done', result: r }, { worst() {}, openApp() {} });
+  const text = node.textContent;
+  assert.match(text, /200 pixels compared/);
+  assert.match(text, /Lowest mean IoU/);
+  assert.match(text, /Sort by eval_m2/);
+  assert.doesNotMatch(text, /every prediction counts|Precision/);
+  const heads = [...node.querySelectorAll('.md-eval-classes th[scope="col"]')].map((th) => th.textContent);
+  assert.deepEqual(heads, ['Class', 'IoU', 'Dice', 'Pixels']);
+  const firstRow = [...node.querySelectorAll('.md-eval-classes tbody tr')][0].textContent;
+  assert.match(firstRow, /^Background0.9000.950168$/);
+  assert.match(node.querySelector('.md-eval-matrix').textContent, /leaf.*Background/);
+});
+
 const REGRESSION = {
   kind: 'regression', version: 2, part: 'test', fold: null, images: 3, evaluated: '2026-11-27T10:00:00+00:00', unreadable: [], view: 'evaluation m3',
   confidence: 0.05, metrics: { mae_norm: 0.4, r2: 0.6 }, worst: ['c', 'a'], fields: [],

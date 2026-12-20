@@ -7,6 +7,7 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.evaluation import fiftyone as ef
+from activelabel.curation.evaluation import semantic
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
@@ -55,6 +56,7 @@ def test_polygons_need_shapely(monkeypatch):
         "install": "pip install shapely"
     }
     ef.refuse(Task.DETECTION)  # boxes do not
+    ef.refuse(Task.SEGMENTATION, by_pixels=True)  # nor a semantic model, measured by its pixels (#1760)
 
 
 def test_the_classes_are_listed_with_the_most_frequent_first():
@@ -301,3 +303,41 @@ def test_poses_are_scored_by_their_mean_oks_and_the_worst_listed(poses):
     assert dataset.has_saved_view("evaluation m6")
     with pytest.raises(CodedError):
         ef.evaluate(dataset, Task.KEYPOINTS, 6, {"i2": []}, truth)
+
+
+@pytest.mark.integration
+def test_a_semantic_model_is_measured_by_its_pixels_without_fiftyone_s_object_evaluation(
+    tmp_path, monkeypatch
+):
+    """#1760: mIoU, Dice and pixel accuracy of the pixels; the polygons and the IoU of each image are kept."""
+    monkeypatch.setattr(ef, "find_spec", lambda name: None)  # no shapely needed
+    truth = {"i0": [Label("leaf", polygons=SQUARE)], "i1": [Label("leaf", polygons=SQUARE)]}
+    dataset = make_dataset(tmp_path, Task.SEGMENTATION, list(truth.values()))
+    try:
+        pixels = semantic.PixelScores(["leaf"], truth, {"i0": (10, 10), "i1": (10, 10)})
+        square = semantic.truth_map(truth["i0"], ["leaf"], 10, 10) == 1  # the 4 x 4 pixels of SQUARE
+        pixels.add("i0", [{"label": "leaf", "mask": _rle(square)}])  # exact
+        pixels.add("i1", [])  # missed
+        predictions = {"i0": [Label("leaf", polygons=SQUARE, score=0.9)], "i1": []}
+        result = ef.evaluate(dataset, Task.SEGMENTATION, 3, predictions, pixels=pixels)
+        assert result["kind"] == "semantic" and result["images"] == 2
+        assert result["metrics"] == {"miou": 0.5, "dice": 0.666667, "pixel_accuracy": 0.92, "pixels": 200}
+        assert result["worst"] == ["i1"] and result["fields"] == ["eval_m3_pred", "eval_m3"]
+        assert dict(zip(*dataset.values(["image_id", "eval_m3"]), strict=True)) == {"i0": 1.0, "i1": 0.0}
+        assert len(dataset.values("eval_m3_pred.polylines")[0]) == 1
+        assert "eval_m3" not in dataset.list_evaluations() and dataset.has_saved_view("evaluation m3")
+    finally:
+        dataset.delete()
+
+
+def _rle(mask):
+    """Run-length form of a boolean mask (zeros first), as the worker sends it."""
+    flat = mask.reshape(-1).tolist()
+    counts, current, run = [], False, 0
+    for value in flat:
+        if value != current:
+            counts.append(run)
+            current, run = value, 0
+        run += 1
+    counts.append(run)
+    return {"size": list(mask.shape), "counts": counts}
