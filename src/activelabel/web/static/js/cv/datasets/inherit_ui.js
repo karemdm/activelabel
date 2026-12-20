@@ -6,9 +6,9 @@ import { el } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 
 /**
- * Builds the "start from" choice of the dialog: a version select (the latest one, or the version the dialog was
- * opened from) and the switch that locks the test part. Sets `state.baseSel`, `state.lockBox`, `state.lockRow` and
- * `state.baseRow` (null when the project has no version yet).
+ * Builds the "start from" choice of the dialog: a version select (none, or the version the dialog was opened from:
+ * "New version" splits everything again, #1771) and the switch that locks the test part. Sets `state.baseSel`,
+ * `state.lockBox`, `state.lockRow`, `state.baseHelp` and `state.baseRow` (null when the project has no version yet).
  * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog (`step.versions`, `from`).
  * @returns {void}
  */
@@ -17,16 +17,17 @@ export function baseFields(state) {
   state.baseSel = el('select', { id: 'ds-base', 'aria-describedby': 'ds-base-help' },
     el('option', { value: '' }, t('ds.base_none')),
     ...versions.map((v) => el('option', { value: String(v.version) }, t('ds.base_option', { n: num(v.version) }))));
-  const start = state.from ? state.from.version : (versions[0] || {}).version;
+  const start = state.from ? state.from.version : null;
   state.baseSel.value = start != null && versions.some((v) => v.version === start) ? String(start) : '';
   state.lockBox = el('input', { type: 'checkbox', id: 'ds-lock-test', role: 'switch', checked: true });
   state.lockRow = el('div', { class: 'field ds-switch' },
     el('label', { for: 'ds-lock-test', class: 'ds-check' }, state.lockBox, el('span', null, t('ds.lock_test'))),
     el('p', { class: 'muted ds-help' }, t('ds.lock_test_help')));
+  state.baseHelp = el('p', { class: 'muted ds-help', id: 'ds-base-help' }, t('ds.base_help'));
   state.baseRow = versions.length
     ? el('fieldset', { class: 'field ds-base' }, el('legend', null, t('ds.base')),
       el('div', { class: 'field ds-num' }, el('label', { for: 'ds-base' }, t('ds.base_label')), state.baseSel),
-      el('p', { class: 'muted ds-help', id: 'ds-base-help' }, t('ds.base_help')), state.lockRow)
+      state.baseHelp, state.lockRow)
     : null;
   syncBase(state);
 }
@@ -42,12 +43,25 @@ export function baseVersion(state) {
 }
 
 /**
- * Shows the test-lock switch only when a version is chosen.
+ * Shows the help and the test-lock switch only when a version is chosen.
  * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog.
  * @returns {void}
  */
 export function syncBase(state) {
-  state.lockRow.hidden = !baseVersion(state);
+  const none = !baseVersion(state);
+  state.lockRow.hidden = none;
+  state.baseHelp.hidden = none;
+}
+
+/**
+ * The mode a version made from the chosen one must use (that version's), or null without a version (#1771).
+ * @param {import('./new_version.js').NewVersionState} state The state of the new-version dialog.
+ * @returns {'split'|'kfold'|null} The mode, or null when any mode can be chosen.
+ */
+export function baseMode(state) {
+  const base = baseVersion(state);
+  if (!base) return null;
+  return (base.options || {}).kfold ? 'kfold' : 'split';
 }
 
 /**

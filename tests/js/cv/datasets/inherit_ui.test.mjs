@@ -13,13 +13,19 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 
 const VERSIONS = [{ version: 3, options: {} }, { version: 1, options: {} }];
 
-test('baseFields starts from the latest version, with the test locked', () => {
+test('baseFields starts from no version, the help and the lock showing only once one is chosen', () => {
   const state = { step: { versions: VERSIONS }, from: null };
   baseFields(state);
-  assert.equal(state.baseSel.value, '3');
+  assert.equal(state.baseSel.value, '');
   assert.deepEqual([...state.baseSel.options].map((o) => o.value), ['', '3', '1']);
+  assert.deepEqual([...state.baseSel.options].map((o) => o.textContent).slice(1), ['v3', 'v1']);
+  assert.equal(state.lockRow.hidden, true);
+  assert.equal(state.baseHelp.hidden, true);
+  state.baseSel.value = '3';
+  syncBase(state);
   assert.equal(state.lockBox.checked, true);
   assert.equal(state.lockRow.hidden, false);
+  assert.equal(state.baseHelp.hidden, false);
   const body = {};
   baseBody(state, body);
   assert.deepEqual(body, { base_version: 3, lock_test: true });

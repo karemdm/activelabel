@@ -4,29 +4,21 @@
 import { t, tn } from '../../shell/i18n.js';
 
 /**
- * Whole percentages of some counts that add up to 100 (largest remainder). Equal counts always show the same
- * percentage, so a group of equal counts gets the extra points together or not at all: when the leftover points
- * cannot cover a group, it keeps its rounded-down share and the sum can then fall short of 100.
+ * Whole percentages of some counts that add up to 100 (largest remainder; equal remainders go to the smaller, then the
+ * first parts), so the legend, the line under the fields and the warnings show the same numbers (#1771).
  * @param {number[]} counts The counts of the parts.
  * @returns {number[]} The percentages, in the same order (all zeros when the total is 0).
  */
 export function sharesOf(counts) {
   const total = counts.reduce((a, n) => a + n, 0);
   if (!(total > 0)) return counts.map(() => 0);
-  const out = counts.map((n) => Math.floor((n / total) * 100));
-  let left = 100 - out.reduce((a, n) => a + n, 0);
-  /* the remainders, largest first (then the bigger groups of equal counts); a group that does not fit is left out */
-  const groups = [...new Set(counts)].map((n) => {
-    const share = (n / total) * 100;
-    return { n, at: counts.flatMap((c, i) => (c === n ? [i] : [])), rest: Number((share - Math.floor(share)).toFixed(9)) };
-  }).sort((a, b) => b.rest - a.rest || b.at.length - a.at.length || b.n - a.n);
-  for (const g of groups) {
-    if (g.rest > 0 && g.at.length <= left) { g.at.forEach((i) => { out[i] += 1; }); left -= g.at.length; }
-  }
+  const raw = counts.map((n) => (n / total) * 100);
+  const out = raw.map(Math.floor);
+  const left = 100 - out.reduce((a, n) => a + n, 0);
+  const order = raw.map((r, i) => ({ i, rest: Number((r - out[i]).toFixed(9)) })).sort((a, b) => b.rest - a.rest || counts[a.i] - counts[b.i] || a.i - b.i);
+  order.slice(0, left).forEach(({ i }) => { out[i] += 1; });
   return out;
 }
-/** Whether the shares of some counts do not add up to 100, so that they are said to be rounded (#1050). */
-export const sharesRounded = (counts) => counts.some((n) => n > 0) && sharesOf(counts).reduce((a, n) => a + n, 0) !== 100;
 /** What a number field holds when it is a whole number, else NaN: "70.5", "1e2" and "" are not (parseInt would
  *  have cut them to 70, 1 and NaN while the field kept showing what was typed). */
 export const wholeNumber = (text) => (/^\s*[+-]?\d+\s*$/.test(String(text)) ? parseInt(String(text), 10) : NaN);
@@ -51,7 +43,7 @@ export function realSplitText(version) {
   if (Array.isArray(sizes.folds)) return '';
   const counts = ['train', 'val', 'test'].filter((p) => sizes[p] != null).map((p) => Number(sizes[p]) || 0);
   if (!(counts.length > 1 && counts.some((n) => n > 0))) return '';
-  return `${sharesOf(counts).join('/')} %${sharesRounded(counts) ? ` · ${t('ds.shares_rounded')}` : ''}`;
+  return `${sharesOf(counts).join('/')} %`;
 }
 /** The line under the fields once the preview shows a split that is not the one asked for (#1092): groups of images
  *  and rare classes can move more than two points. Empty when the split matches what was asked.

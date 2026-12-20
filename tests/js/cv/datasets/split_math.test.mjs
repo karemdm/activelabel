@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_MODES, driftReason, staleCount, sharesOf, sharesRounded, wholeNumber, kfoldSumText, realSplitText, realSumText, MAX_SEED, MAX_NOTE } = await import('../../../../src/activelabel/web/static/js/cv/datasets/split_math.js');
+const { GROUP_MODES, driftReason, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, realSumText, MAX_SEED, MAX_NOTE } = await import('../../../../src/activelabel/web/static/js/cv/datasets/split_math.js');
 
 test('staleCount adds the images changed, added and removed since the version was made', () => {
   assert.equal(staleCount({}), 0);
@@ -21,17 +21,15 @@ test('the shares of the parts are whole percentages that add up to 100 (#636)', 
   const five = sharesOf([18, 18, 18, 18, 18, 10]);
   assert.equal(five.reduce((a, n) => a + n, 0), 100);
   assert.deepEqual(sharesOf([0, 0]), [0, 0]);
-  const folds = sharesOf([2, 2, 2, 2, 2, 110]);
-  assert.equal(new Set(folds.slice(0, 5)).size, 1, 'equal parts show the same percentage');
   /* #1050: 4, 1 and 1 images of 6 showed 67/17/17 (101 %) */
   assert.deepEqual(sharesOf([4, 1, 1]), [66, 17, 17]);
-  assert.equal(sharesRounded([4, 1, 1]), false, 'a sum of 100 is not said to be rounded');
-  assert.equal(sharesRounded([2, 2, 2, 2, 2, 110]), true, 'a sum short of 100 is said to be rounded');
-  assert.equal(sharesRounded([0, 0]), false);
+  /* #1771: 5 folds and the test part of 4 images each showed 16 % each (96 %) */
+  assert.deepEqual(sharesOf([4, 4, 4, 4, 4, 4]), [17, 17, 17, 17, 16, 16]);
+  assert.deepEqual(sharesOf([6, 1, 1]), [75, 13, 12]);
   assert.equal(realSplitText({ sizes: { train: 4, val: 1, test: 1 } }), '66/17/17 %');
-  assert.ok(realSplitText({ sizes: { train: 1, val: 1, test: 1 } }).startsWith('33/33/33 % · '), 'the rounded note follows the shares');
-  for (const counts of [[4, 1, 1], [5, 3, 2], [7, 1, 1, 1], [2, 2, 2, 2, 2, 110]]) {
-    assert.ok(sharesOf(counts).reduce((a, n) => a + n, 0) <= 100, `never above 100 for ${counts}`);
+  assert.equal(realSplitText({ sizes: { train: 1, val: 1, test: 1 } }), '34/33/33 %');
+  for (const counts of [[4, 1, 1], [5, 3, 2], [7, 1, 1, 1], [2, 2, 2, 2, 2, 110], [3, 3, 3], [1, 1, 1, 1, 1, 1, 1]]) {
+    assert.equal(sharesOf(counts).reduce((a, n) => a + n, 0), 100, `always 100 for ${counts}`);
   }
 });
 

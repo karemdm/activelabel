@@ -1,9 +1,9 @@
 // @ts-check
 /* Step 4, Data split: the dialog that makes a new dataset version (ratios or k folds, the grouping, the seed, the live
  * preview of the split and its checks). The dialog keeps its state in one object (`state`) that each function receives. */
-import { baseFields, baseVersion, syncBase } from './inherit_ui.js';
+import { baseFields, baseMode, baseVersion, syncBase } from './inherit_ui.js';
 import { blockedParts, drawReport } from './new_version_preview.js';
-import { drawMode, drawRatios, field, int, limitK, linkShares, numInput, options } from './new_version_options.js';
+import { drawMode, drawRatios, field, int, kOff, limitK, linkShares, numInput, options } from './new_version_options.js';
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, realSumText } from './split_math.js';
 import { api } from '../../shell/api.js';
 import { openModal, returnFocus } from '../../shell/dialogs.js';
@@ -60,6 +60,7 @@ import { isClassification, normSizes, partItems } from './version_card.js';
  * @property {HTMLButtonElement} create The "Create" button.
  * @property {HTMLSelectElement} baseSel The version to start from.
  * @property {HTMLInputElement} lockBox The switch that locks the test part.
+ * @property {HTMLElement} baseHelp What starting from a version does (shown only when one is chosen).
  * @property {HTMLElement} lockRow The row of that switch.
  * @property {HTMLElement|null} baseRow The "start from" fieldset (null without versions).
  * @property {HTMLElement[]} taskBoxes One row per task.
@@ -279,6 +280,7 @@ function buildDialog(state) {
     applyBase(state);
     syncBase(state);
     /** @type {HTMLInputElement} */ (state.form.querySelector(`#ds-mode-${state.st.mode}`)).checked = true;
+    syncModes(state);
     drawMode(state);
     changed(state);
   });
@@ -308,6 +310,7 @@ function buildDialog(state) {
   });
   state.dlg.addEventListener('close', () => { clearTimeout(state.timer); state.token += 1; state.dlg.remove(); returnFocus(state.trigger, state.opener, state.step.node.querySelector('.ds-empty-actions .btn')); });
   drawMode(state);
+  syncModes(state);
   syncGap(state);
   syncGroup(state);
   document.body.appendChild(state.dlg);
@@ -315,6 +318,22 @@ function buildDialog(state) {
   changed(state);
   const first = state.dlg.querySelector('input');
   if (first) first.focus();
+}
+
+/**
+ * A version made from another one keeps that version's mode: the other mode is off, and says why (#1771).
+ * @param {NewVersionState} state The dialog.
+ */
+function syncModes(state) {
+  const fixed = baseMode(state);
+  for (const mode of ['split', 'kfold']) {
+    const radio = /** @type {HTMLInputElement|null} */ (state.form.querySelector(`#ds-mode-${mode}`));
+    if (!radio) continue;
+    const other = fixed != null && mode !== fixed;
+    radio.disabled = other || (mode === 'kfold' && kOff(state));
+    const label = radio.closest('label');
+    if (label) label.title = other ? t('ds.base_mode_fixed', { n: num(Number(state.baseSel.value)) }) : '';
+  }
 }
 
 /** @param {NewVersionState} state The dialog. */
@@ -355,12 +374,13 @@ function renderPreview(state, d) {
   const items = partItems(sizes, d.options);
   if (limitK(state, d.max_kfold) && state.st.mode === 'kfold') { changed(state); return; } // the preview again, with the K allowed
   const asked = state.st.mode === 'split' ? [int(state, state.train), int(state, state.val), int(state, state.test)] : [int(state, state.ktestInput)];
+  syncModes(state);   // the preview may have changed the most folds
   const realSum = realSumText(sizes, asked);
   if (realSum) { state.sumText.className = 'ds-sum warn'; state.sumText.textContent = realSum; } // the real shares, not the asked ones, under the fields
   state.videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
   noMap(state, !(d.map_groups > 0));
   state.st.blocked = blockedParts(d).length > 0;
-  drawReport(state, d, sizes, items);
+  drawReport(state, d, sizes, items, !!realSum);
 }
 
 /** @param {NewVersionState} state The dialog. */

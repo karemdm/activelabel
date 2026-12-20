@@ -50,10 +50,16 @@ test('openNewVersion: Cancel closes the dialog and leaves nothing in the page', 
   assert.equal(document.querySelector('dialog'), null);
 });
 
-/** Opens the dialog in a project that has versions; returns the bodies of the previews asked and the dialog. */
-async function openWithVersions(versions) {
+/**
+ * Opens the dialog in a project that has versions, then chooses the version to start from.
+ * @param {any[]} versions The versions of the project.
+ * @param {string} pick The value chosen in the "start from" list.
+ * @returns {Promise<{bodies: any[], dialog: any, first: string}>} The bodies of the previews asked, the dialog and the first value of the list.
+ */
+async function openWithVersions(versions, pick) {
   const real = globalThis.fetch;
   const bodies = [];
+  let first = null;
   globalThis.fetch = async (url, init) => {
     if (String(url).endsWith('/preview')) bodies.push(JSON.parse(init.body));
     const body = String(url).endsWith('/tasks') ? { tasks: [{ id: 't1', name: 'Task 1', active: 5, images: 5, jobs: [] }] } : {};
@@ -66,17 +72,23 @@ async function openWithVersions(versions) {
   try {
     await openNewVersion(fm, document.body, null);
     await new Promise((resolve) => setTimeout(resolve, 500));
+    const base = document.querySelector('dialog #ds-base');
+    first = base.value;
+    base.value = pick;
+    base.dispatchEvent(new window.Event('change'));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   } finally {
     globalThis.fetch = real;
   }
-  return { bodies, dialog: document.querySelector('dialog') };
+  return { bodies, dialog: document.querySelector('dialog'), first };
 }
 
-test('openNewVersion: starts from the latest version, with its mode and K and the test locked (#975)', async () => {
-  const { bodies, dialog } = await openWithVersions([{ version: 2, options: { kfold: 4, split: { train: 80, val: 0, test: 20 } } }]);
-  assert.equal(dialog.querySelector('#ds-base').value, '2');
+test('openNewVersion: starts from no version; choosing one takes its mode and K, locks the test and fixes the mode (#975)', async () => {
+  const { bodies, dialog, first } = await openWithVersions([{ version: 2, options: { kfold: 4, split: { train: 80, val: 0, test: 20 } } }], '2');
+  assert.equal(first, '');
   assert.equal(dialog.querySelector('#ds-mode-kfold').checked, true);
   assert.equal(dialog.querySelector('#ds-k').value, '4');
+  assert.equal(dialog.querySelector('#ds-mode-split').disabled, true);
   const last = bodies[bodies.length - 1];
   assert.equal(last.base_version, 2);
   assert.equal(last.lock_test, true);

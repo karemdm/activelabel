@@ -67,7 +67,8 @@ def test_group_by_task_with_too_few_tasks_is_refused_with_a_code(tmp_path):
     pdir, project = build(tmp_path, balanced(), tasks=tasks_of(2))
     with pytest.raises(CodedError) as caught:
         plan(pdir, project, group_by="task")
-    assert caught.value.code == "split_too_few_groups" and caught.value.params == {"groups": 2, "parts": 3}
+    assert caught.value.code == "split_too_few_groups"
+    assert caught.value.params == {"groups": 2, "parts": 3, "count": 2}
     plan(pdir, project, group_by="task", split={"train": 50, "val": 50, "test": 0})  # two parts: fine
     with pytest.raises(CodedError) as folds:
         plan(pdir, project, group_by="task", kfold=3, split={"train": 0, "val": 0, "test": 0})
