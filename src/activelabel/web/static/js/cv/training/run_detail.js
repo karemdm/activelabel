@@ -270,7 +270,7 @@ function viewingNote(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
   const id = shownChild(d, r);
-  if (!id && overFolds(r)) return el('p', { class: 'tr-viewing muted', 'data-testid': 'tr-folds-pick' }, icon('chart', 16), el('span', null, t('tr.folds_pick')));
+  if (!id && overFolds(r)) return el('p', { class: 'tr-viewing muted', 'data-testid': 'tr-folds-pick' }, icon('chart', 16), el('span', null, t('tr.folds_pick', { button: t('tr.show_curves') })));
   const c = kids.find((x) => x.id === id);
   if (!c) return null;
   const key = d.childSel ? 'tr.viewing' : isActiveJob(r) ? 'tr.viewing_current' : 'tr.viewing_best';

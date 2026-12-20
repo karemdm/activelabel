@@ -2047,7 +2047,7 @@
   "tr.folds_help": "Validação e teste de cada um dos {k} folds; a última linha traz a média ± desvio padrão amostral.",
   "tr.folds_mean": "Média ± dp",
   "tr.fold_col": "Fold",
-  "tr.folds_pick": "Escolha um fold em \"Mostrar curvas\" para ver as curvas e os resultados dele.",
+  "tr.folds_pick": "Clique em \"{button}\" num fold para ver as curvas e os resultados dele.",
   "tr.view_folds": "Voltar ao resumo dos folds",
   "tr.test_mean_std": "{m} no teste (média ± dp)",
   "tr.trainings_title": "Treinos incluídos",

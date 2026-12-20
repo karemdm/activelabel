@@ -2047,7 +2047,7 @@
   "tr.folds_help": "Validation and test of each of the {k} folds; the last row gives the mean ± sample standard deviation.",
   "tr.folds_mean": "Mean ± sd",
   "tr.fold_col": "Fold",
-  "tr.folds_pick": "Choose a fold with \"Show curves\" to see its curves and results.",
+  "tr.folds_pick": "Click \"{button}\" on a fold to see its curves and results.",
   "tr.view_folds": "Back to the folds summary",
   "tr.test_mean_std": "{m} on test (mean ± sd)",
   "tr.trainings_title": "Trainings included",
