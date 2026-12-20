@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
@@ -21,12 +21,12 @@ from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import apply_predictions, image_state
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, coded_error
 from activelabel.web.core.image_listing import reviewed_classes
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 #: Coded errors that are a conflict with the state of the project (the others are bad input: 400).
 CONFLICTS = ("similarity_map_needed", "text_model_needed", "text_environment_needed")
 

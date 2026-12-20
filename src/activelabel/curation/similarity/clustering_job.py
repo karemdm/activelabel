@@ -212,18 +212,19 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         points = data.get("points")
         if saved is None or not isinstance(points, dict):
             raise CodedError("similarity_map_needed", "Compute the similarity map first.")
-        ids, vectors, _backbone = saved
+        ids, vectors, _ = saved
         version = data.get("points_version")
         row_of = {image_id: row for row, image_id in enumerate(ids)}
         xy_of = dict(zip(points.get("ids", []), points.get("xy", []), strict=False))
         map_ids = [str(i) for i in points.get("ids", []) if i in row_of]
         progress.update(message="Grouping")
         chosen = (str(entry.get("method")), int(entry.get("groups") or 0), int(entry.get("min_size") or 5))
-        labels = similarity.cluster(vectors[[row_of[i] for i in map_ids]], *chosen)
+        on_map = vectors[[row_of[i] for i in map_ids]]
+        labels = similarity.cluster(on_map, *chosen)
         progress.check()
         result = {
             **{k: data[k] for k in ("method",) if k in data},
-            "groups": similarity.typical_images(map_ids, vectors[[row_of[i] for i in map_ids]], labels),
+            "groups": similarity.typical_images(map_ids, on_map, labels),
             "points": {
                 "ids": map_ids,
                 "xy": [xy_of[i] for i in map_ids],

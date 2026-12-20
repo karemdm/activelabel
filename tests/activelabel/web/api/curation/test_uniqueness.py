@@ -68,20 +68,17 @@ def test_the_scores_are_computed_and_shown(client):
     save_vectors(state)
     assert test_client.post(URL).json()["status"] == "queued"
     done = wait_for(finished(test_client))
-    assert done["status"] == "done" and len(done["scores"]) == 6 and done["outdated"] is False
+    assert done["status"] == "done" and done["scored"] == 6 and done["outdated"] is False
 
 
-def test_polling_can_leave_the_scores_out(client):
-    """A light answer while the computation runs (#902): the state without the score of every image."""
+def test_the_answer_leaves_the_scores_out(client):
+    """A light answer to poll (#902): the state with how many images were scored, not the score of each."""
     test_client, state, _ = client
     save_vectors(state)
     test_client.post(URL)
     done = wait_for(finished(test_client))
-    light = test_client.get(URL, params={"scores": "false"}).json()
-    assert "scores" not in light and light["scored"] == len(done["scores"]) == 6
-    assert {k: v for k, v in done.items() if k != "scores"} == {
-        k: v for k, v in light.items() if k != "scored"
-    }
+    saved = uniqueness.UniquenessStore(state.store.dir(1)).read()
+    assert "scores" not in done and done["scored"] == len(saved["scores"]) == 6
 
 
 def test_one_computation_at_a_time_and_cancel(client, monkeypatch):

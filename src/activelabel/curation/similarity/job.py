@@ -44,7 +44,6 @@ KIND = "similarity"
 PACKAGES = embedding_models.BASE_PACKAGES
 #: Fewest active images for a map (t-SNE needs 5; fewer images are easier to look at one by one).
 MIN_IMAGES = 5
-BACKBONE = embedding_models.DEFAULT
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to similarity.json
 ACTIVE = (QUEUED, RUNNING)
 
@@ -115,7 +114,7 @@ def start(
     project: Project,
     project_dir: Path,
     device: str = "auto",
-    model: str = BACKBONE,
+    model: str = embedding_models.DEFAULT,
     grouping: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Queue the computation of the map.

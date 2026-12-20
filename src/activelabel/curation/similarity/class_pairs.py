@@ -22,6 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.images.similarity_index import unit_vectors
+
 MAX_PAIRS = 10  # pairs shown, the most confused first
 BORDER_LIMIT = 60  # images of the border of a pair the gallery shows
 BLOCK = 4_000_000  # distances computed at once (rows x images), to bound the memory
@@ -77,8 +79,7 @@ def neighbours(vectors: np.ndarray, names: list[str]) -> Neighbours:
     classes = sorted(set(names))
     place = {name: k for k, name in enumerate(classes)}
     labels = np.array([place[n] for n in names], dtype=int)
-    unit = vectors.astype(np.float32)
-    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    unit = unit_vectors(vectors)
     rows = len(unit)
     # the columns grouped by class: the nearest of each class is a minimum over a slice, with no copy (#1743)
     order = np.argsort(labels, kind="stable")
@@ -178,7 +179,7 @@ def confusable_pairs(
     kept = vectors[rows].astype(np.float32)
     kept_ids = [ids[r] for r in rows]
     found = neighbours(kept, names)
-    unit = kept / np.maximum(np.linalg.norm(kept, axis=1, keepdims=True), 1e-12)
+    unit = unit_vectors(kept)
     pairs = []
     for a, b in combinations(range(len(found.classes)), 2):
         pair = _pair(found, kept_ids, a, b)

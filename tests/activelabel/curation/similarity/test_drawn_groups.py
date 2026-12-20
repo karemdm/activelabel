@@ -29,7 +29,8 @@ def test_names_and_outlines_are_checked():
 def test_a_group_keeps_its_images_and_gets_an_outline_on_a_new_map(tmp_path):
     store = GroupStore(tmp_path)
     made = store.create("Night", 9, SQUARE, POINTS, "v1")
-    assert (made["ids"], made["size"], made["color_index"], made["status"]) == (["a", "b"], 2, 1, "ok")
+    assert (made["ids"], made["size"], made["color_index"]) == (["a", "b"], 2, 1)
+    assert "status" not in made
     with pytest.raises(GroupNameTaken):
         store.create("night", 0, SQUARE, POINTS, "v1")  # unique without regard to case
     with pytest.raises(CodedError) as err:
@@ -39,7 +40,7 @@ def test_a_group_keeps_its_images_and_gets_an_outline_on_a_new_map(tmp_path):
     assert groups[0]["polygon"] == SQUARE  # the outline drawn, on the map it was drawn on
     moved = {"ids": ["a", "b", "c"], "xy": [[0.6, 0.6], [0.8, 0.6], [0.7, 0.9]]}
     groups = store.listed("v2", {"a", "b", "c", "d"}, moved)
-    assert (groups[0]["status"], groups[0]["size"]) == ("ok", 2)
+    assert groups[0]["size"] == 2
     assert len(groups[0]["polygon"]) == 4  # the images are two points: a small box around them
     assert store.ids_of(made["id"]) == {"a", "b"} and store.ids_of("nope") == set()
 
@@ -54,7 +55,7 @@ def test_rename_colour_redraw_and_delete(tmp_path):
     assert (renamed["name"], renamed["color_index"]) == ("Rain", 3)
     whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
     redrawn = store.change(first["id"], "v2", POINTS, polygon=whole)
-    assert (redrawn["size"], redrawn["status"], redrawn["points_version"]) == (4, "ok", "v2")
+    assert (redrawn["size"], redrawn["points_version"]) == (4, "v2")
     with pytest.raises(GroupNotFound):
         store.change("nope", "v3", POINTS, name="x")
     assert store.delete(other["id"]) and not store.delete(other["id"])

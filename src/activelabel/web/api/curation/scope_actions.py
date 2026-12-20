@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import Field
 
 from activelabel.images.manifest import EXCLUDED, active_among
 from activelabel.images.tags import add_tag
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.map_scope import Scope, scope_image_ids
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 TAG_MAX = 50  # characters of a tag
 
 

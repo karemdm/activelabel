@@ -108,7 +108,7 @@ test('#1289: a cluster that left the map leaves the panel as it was and is read 
 });
 
 test('#1290: a drawn group shows its numbers at once, then its summary and the clusters its images come from', async () => {
-  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok', ids: ['a'] }] };
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, ids: ['a'] }] };
   const views = [];
   const node = drawnSummary({ onView: (s) => views.push(s) }, 'group:g1', info);
   assert.equal(node.querySelector('h3').textContent, 'Night');
@@ -133,7 +133,7 @@ test('#1291: the summary of a cluster or a group offers the actions on all its i
   const actions = (o) => { asked.push(o); return document.createElement('button'); };
   const o = { projectId: 1, onView: () => {}, onOpen: () => {}, actions };
   clusterSummary(o, 'cluster:1', SUMMARY);
-  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 4, status: 'ok' }] };
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 4 }] };
   drawnSummary(o, 'group:g1', info);
   assert.deepEqual(asked, [
     { scope: 'cluster:1', n: 30, name: 'Cluster 2', label: 'Actions' },
@@ -143,7 +143,7 @@ test('#1291: the summary of a cluster or a group offers the actions on all its i
 });
 
 test('#1356: the summary of a drawn group is read in the task of the map', async () => {
-  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok', ids: ['a'] }] };
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, ids: ['a'] }] };
   const panel = summaryPanel({ projectId: 3, task: () => 7, onView: () => {}, onOpen: () => {} });
   const asked = await withApi(SUMMARY, () => panel.show('group:g1', info, 'v1:task7'));
   assert.deepEqual(asked, ['/api/projects/3/curation/groups/g1/summary?task=7']);

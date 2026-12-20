@@ -29,7 +29,6 @@ MAX_GROUPS = 50  # per project
 MAX_NAME = 60  # characters of a name
 COLOURS = 8  # the --group-1..8 tokens of the interface
 MIN_POINTS = 3  # corners of an outline
-OK = "ok"
 PAD = 0.01  # half the side of the outline of a group of fewer than three distinct points
 _lock_for = folder_lock_registry()
 
@@ -54,7 +53,6 @@ class DrawnGroup:
             drawn.
         ids: The images of the group.
         points_version: The version of the map the outline was drawn on.
-        status: Always ``ok`` (kept so that files of earlier versions read).
     """
 
     id: str
@@ -63,7 +61,6 @@ class DrawnGroup:
     polygon: list[list[float]] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
     points_version: str = ""
-    status: str = OK
 
 
 def inside(polygon: list[list[float]], x: float, y: float) -> bool:
@@ -205,12 +202,11 @@ def shown(group: DrawnGroup, version: str, points: dict[str, Any]) -> dict[str, 
 
     Returns:
         Its fields with ``size``; ``polygon`` is the outline drawn while the map is the one it was drawn on,
-        else the
-        outline of its images on this map; ``status`` is ``ok``.
+        else the outline of its images on this map.
     """
     drawn = bool(group.polygon) and group.points_version == version
     outline = group.polygon if drawn else outline_of(group.ids, points)
-    return {**asdict(group), "polygon": outline, "status": OK, "size": len(group.ids)}
+    return {**asdict(group), "polygon": outline, "size": len(group.ids)}
 
 
 class GroupStore:
@@ -467,4 +463,4 @@ def _redraw(group: DrawnGroup, corners: list[list[float]], points: dict[str, Any
     ids = ids_inside(corners, points)
     if not ids:
         raise CodedError("group_outline_empty", "No image inside the outline.")
-    group.polygon, group.ids, group.points_version, group.status = corners, ids, version, OK
+    group.polygon, group.ids, group.points_version = corners, ids, version

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
@@ -19,14 +19,13 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
-from activelabel.web.core.api_common import task_image_ids
+from activelabel.web.core.api_common import STATE, task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.features_report import installed_packages
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 
 
 class ClusteringBody(BaseModel):
@@ -240,7 +239,7 @@ def cluster_summary_of(
         data = of_task(data, task, task_image_ids(state, project_id, task))
     if not (data.get("points") or {}).get("ids"):
         return {"ready": False}
-    known = {int(g.get("group", -2)) for g in data.get("groups") or []} | {cluster_summary.NO_GROUP}
+    known = {int(g.get("group", -2)) for g in data.get("groups") or []} | {similarity.NOISE}
     if group not in known:
         raise ApiError(404, "cluster_not_found", "That cluster is not on the map.")
     active = _active_ids(state, project_id)

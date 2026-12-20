@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.active_learning import diversity, rounds, suggest, uncertainty
@@ -12,11 +12,11 @@ from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ACTIVE
 from activelabel.training.catalog.types import lower_is_better
 from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 #: Codes of :func:`activelabel.active_learning.suggest.suggest` that are not a bad input.
 STATUS = {"al_run_not_found": 404, "similarity_map_needed": 409}
 

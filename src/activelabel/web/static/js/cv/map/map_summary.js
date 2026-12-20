@@ -38,7 +38,7 @@ export function summaryPanel(o) {
 function keyOf(scope, info, version) {
   if (scope === ALL) return `${version}|${scope}|${info.total}|${info.noise}`;
   const g = drawnOf(scope, info);
-  return g ? `${version}|${scope}|${g.name}|${g.color_index}|${g.status}|${g.size}|${(g.ids || []).join(',')}` : `${version}|${scope}`;
+  return g ? `${version}|${scope}|${g.name}|${g.color_index}|${g.size}|${(g.ids || []).join(',')}` : `${version}|${scope}`;
 }
 
 /** Draws the images picked on the map: their numbers at once, then the rest of their summary when it is read. */

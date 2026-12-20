@@ -26,6 +26,7 @@ import numpy as np
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.images.curation_record import NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord
+from activelabel.images.similarity_index import unit_vectors
 from activelabel.labels.model import Label, is_preannotation
 
 #: The reason of the frames an earlier version excluded by thinning (the restore brings back only these).
@@ -87,19 +88,6 @@ def group_by_video(records: list[ImageRecord]) -> dict[str, list[ImageRecord]]:
     return {video: sorted(frames, key=order_key) for video, frames in videos.items()}
 
 
-def _unit(vectors: np.ndarray) -> np.ndarray:
-    """Rows scaled to length 1 (zero rows stay zero).
-
-    Args:
-        vectors: embeddings, one row each.
-
-    Returns:
-        The normalised rows as float32.
-    """
-    unit = vectors.astype(np.float32)
-    return unit / np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
-
-
 def step_distances(frames: list[ImageRecord], vectors: Mapping[str, np.ndarray]) -> tuple[str, list[float]]:
     """Distance between each frame and the next one, on the best signal the frames have.
 
@@ -114,7 +102,7 @@ def step_distances(frames: list[ImageRecord], vectors: Mapping[str, np.ndarray])
     if len(frames) < 2:
         return NO_BASIS, []
     if all(f.id in vectors for f in frames):
-        unit = _unit(np.stack([vectors[f.id] for f in frames]))
+        unit = unit_vectors(np.stack([vectors[f.id] for f in frames]))
         steps = 1.0 - np.einsum("ij,ij->i", unit[:-1], unit[1:])
         return EMBEDDINGS, [max(0.0, float(d)) for d in steps]
     if all(f.phash for f in frames):

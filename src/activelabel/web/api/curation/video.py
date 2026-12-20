@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import numpy as np
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from activelabel.core.constants import ACTIVE, DATASET_STEPS, PROGRESS_STEPS
@@ -20,12 +20,12 @@ from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.video import VideoStore
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import load_annotations
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, need_fiftyone
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 Distance = Annotated[float | None, Query(gt=0, le=1)]
 
 
