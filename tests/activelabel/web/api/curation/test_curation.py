@@ -93,7 +93,10 @@ def test_curation_analyze_thresholds_and_suggestions(tmp_path):
     assert client.get("/api/projects/1/curation").json()["thresholds"]["blur_floor"] != 500  # nothing saved
     suggested = client.get("/api/projects/1/curation/suggested").json()
     assert set(suggested["kinds"]) == {"exact_duplicate", "near_duplicate", "blurry"}
-    assert suggested["ids"] == [i for ids in suggested["kinds"].values() for i in ids]
+    counted = client.get("/api/projects/1/curation/suggested", params={"count": 1}).json()
+    assert counted["kinds"] == {kind: len(ids) for kind, ids in suggested["kinds"].items()}
+    assert counted["total"] == len({i for ids in suggested["kinds"].values() for i in ids})
+    assert "duplicate_of" not in client.get("/api/projects/1/curation").json()
     small = client.get("/api/projects/1/images", params={"issue": "small"}).json()
     assert small["total"] == 2
 

@@ -48,7 +48,7 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     vectors = np.load(tmp_path / "out" / "vectors.npy")
     assert vectors.shape == (1, 4) and np.isclose(np.linalg.norm(vectors[0]), 1)
     events = [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()]
-    assert events == ["progress", "skipped", "progress"]
+    assert events == ["skipped", "progress"]  # one progress per batch, not one per image
 
 
 def test_any_error_of_one_image_skips_only_that_image(module, tmp_path, monkeypatch, capsys):

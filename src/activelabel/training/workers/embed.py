@@ -14,8 +14,9 @@ so that distances compare directions. An image-text model (OpenCLIP or SigLIP, #
 prepares the image with its own processor and gives its image embedding, the one its text encoder can be
 compared with.
 
-Prints JSON lines on stdout: ``progress`` (``step``/``steps``), ``skipped`` (``{"id", "message"}``) for a file
-that cannot be read, then ``done`` (``{"images", "dims", "backbone", "unreadable"}``), or ``error``.
+Prints JSON lines on stdout: ``progress`` (``step``/``steps``, after each batch), ``skipped``
+(``{"id", "message"}``) for a file that cannot be read, then ``done``
+(``{"images", "dims", "backbone", "unreadable"}``), or ``error``.
 """
 
 from __future__ import annotations
@@ -232,7 +233,9 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
                 rows.append(features.flatten(1).cpu().numpy().astype(np.float32))
                 ids.extend(batch_ids)
                 batch, batch_ids = [], []
-            emit("progress", step=step, steps=len(items))
+                emit("progress", step=step, steps=len(items))  # once per batch, not per image (#1743)
+            elif step == len(items):
+                emit("progress", step=step, steps=len(items))
     if not ids:
         raise ValueError("None of the images could be read.")
     vectors = normalise(np.concatenate(rows))

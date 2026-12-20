@@ -175,6 +175,7 @@ def test_the_state_can_leave_the_points_out_and_says_when_they_change(mapped):
     full = test_client.get(URL).json()
     light = test_client.get(URL, params={"points": 0}).json()
     assert len(full["points"]["ids"]) == 9 and "points" not in light
+    assert "near_pairs" not in full  # the interface never used them (#1743)
     assert light["points_count"] == 9 and light["points_version"] == full["points_version"] != ""
     assert light["groups"] == full["groups"] and light["status"] == "done"
     test_client.post(CLUSTERING, json={"method": "kmeans", "groups": 2})

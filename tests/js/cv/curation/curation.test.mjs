@@ -140,7 +140,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
       totals: { measured, active: 4 }, issues: { dark: 2 }, issue_ids: { dark: ['a', 'b'] }, thresholds: { dark: 40, bright: 215, min_side: 224 },
       histograms: { brightness: { counts: [1, 2, 1], edges: [0, 100, 200, 300] } },
     };
-    const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { ids: ['a', 'b'] } : path.endsWith('/curation') ? summary : {};
+    const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { total: 2 } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -192,7 +192,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
     if (init && init.method === 'POST') posted.push([path, JSON.parse(init.body)]);
     const bodies = {
       '/api/projects/6/curation': { totals: { measured: 3, active: 3 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
-      '/api/projects/6/curation/suggested': { ids: ['a', 'b'], kinds: { exact_duplicate: [], near_duplicate: ['a'], blurry: ['b'] } },
+      '/api/projects/6/curation/suggested': { total: 2, kinds: { exact_duplicate: [], near_duplicate: ['a'], blurry: ['b'] } },
       '/api/projects/6/images/exclude': { changed: 1, ids: ['a'] },
     };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
@@ -325,7 +325,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     if (path.endsWith('/images')) statuses.push(new URLSearchParams(url.split('?')[1]).get('status'));
     const bodies = {
       '/api/projects/7/curation': { totals: { measured: 2, active: 2 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
-      '/api/projects/7/curation/suggested': { ids: ['a', 'b'], kinds: { blurry: ['a', 'b'] } },
+      '/api/projects/7/curation/suggested': { total: 2, kinds: { blurry: ['a', 'b'] } },
       '/api/projects/7/images/exclude': { changed: 2, ids: ['a', 'b'] },
     };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};

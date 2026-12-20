@@ -93,9 +93,9 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         project_id: Id of the project.
 
     Returns:
-        The curation summary with the thresholds, their defaults, the duplicates, the duplicate groups with
-        the image kept and why, the labels of the reasons and the counts of the problem tiles; ``issue_ids``
-        also lists the exact copies under ``exact_duplicate``.
+        The curation summary with the thresholds, their defaults, the duplicate groups with the image kept and
+        why, the labels of the reasons and the counts of the problem tiles; ``issue_ids`` also lists the exact
+        copies under ``exact_duplicate``. The map of every copy to its original stays on the server (#1743).
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
@@ -108,7 +108,6 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         **summary,
         "thresholds": asdict(curation_record.load_thresholds(project_dir)),
         "defaults": asdict(curation_record.Thresholds()),
-        "duplicate_of": curation_record.load_duplicate_of(project_dir),
         "duplicate_groups": issues.duplicate_groups(manifest),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
@@ -401,16 +400,21 @@ def curation_limit_counts(
 
 
 @router.get("/projects/{project_id}/curation/suggested")
-def suggested(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def suggested(project_id: int, count: bool = False, state: AppState = STATE) -> dict[str, Any]:
     """Images that are probably worth excluding (never excluded automatically).
 
     Args:
         project_id: Id of the project.
+        count: Only the numbers (the step shows how many; the ids are read when the person acts, #1743).
         state: The shared state of the application.
 
     Returns:
-        ``{ids, kinds}``: every image that is probably worth excluding, and the same images by kind
-        (``exact_duplicate``, ``near_duplicate``, ``blurry``) so each kind can be chosen apart.
+        ``{kinds}``: the images that are probably worth excluding by kind (``exact_duplicate``,
+        ``near_duplicate``, ``blurry``) so each kind can be chosen apart; with ``count``, ``{total, kinds}``
+        with how many images in all (each once) and in each kind.
     """
     kinds = curation_summary.suggest_exclusions(state.manifest(project_id))
-    return {"ids": [i for ids in kinds.values() for i in ids], "kinds": kinds}
+    if count:
+        total = len({i for ids in kinds.values() for i in ids})
+        return {"total": total, "kinds": {kind: len(ids) for kind, ids in kinds.items()}}
+    return {"kinds": kinds}

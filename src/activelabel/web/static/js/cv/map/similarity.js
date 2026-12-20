@@ -265,11 +265,13 @@ async function read(block) {
     block.state = (await api('GET', `/projects/${block.projectId}/curation/similarity?points=0${pickedQuery(block, '&')}${taskParam(taskOf(block), '&')}`)) || {};   // while it runs: the state only
     const before = block.map && block.map.version;
     await loadPoints(block);
-    if (block.map && block.map.version !== before) block.sel = null;   // a new map: the images picked are not on it
-    await loadMarks(block);
-    if (!isActiveJob(block.state) && !isActiveJob(block.cluster)) block.stats = hasMap(block) && !block.state.provisional ? await loadStats(block.projectId, taskOf(block)) : new Map();   // not on every poll of a running job
-    if (block.drawTool.active() && block.map && block.map.version !== before) block.drawTool.cancel(t('groups.draft_dropped'));
-    if (hasMap(block)) await readDrawn(block);
+    const changed = !block.map || block.map.version !== before;
+    if (block.map && changed) block.sel = null;   // a new map: the images picked are not on it
+    const polling = isActiveJob(block.state) || isActiveJob(block.cluster);   // a poll of a running job reads only what changed (#1743)
+    if (!polling || changed || !block.marks) await loadMarks(block);
+    if (!polling) block.stats = hasMap(block) && !block.state.provisional ? await loadStats(block.projectId, taskOf(block)) : new Map();
+    if (block.drawTool.active() && block.map && changed) block.drawTool.cancel(t('groups.draft_dropped'));
+    if (hasMap(block) && (!polling || changed || !block.drawn)) await readDrawn(block);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return unread(block);

@@ -13,7 +13,7 @@ import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
 import { clearOnEscape } from './clear_key.js';
-import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from '../explore/selection_line.js';
+import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
 import { analyzed, flaggedIds } from './curation_summary.js';
@@ -277,7 +277,7 @@ async function load(state) {
   }
   state.suggestedCount = null;
   if (analyzed(state)) {
-    try { state.suggestedCount = suggestedIds(await api('GET', `/projects/${state.projectId}/curation/suggested`)).length; } catch { state.suggestedCount = null; }
+    try { state.suggestedCount = (await api('GET', `/projects/${state.projectId}/curation/suggested?count=1`)).total; } catch { state.suggestedCount = null; }
   }
   if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedIds(state)) state.issue = ANY; }  // problems first
   else if (state.issue === ANY && !flaggedIds(state)) state.issue = '';

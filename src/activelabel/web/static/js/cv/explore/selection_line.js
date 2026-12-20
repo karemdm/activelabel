@@ -75,12 +75,12 @@ export async function selectAll(grid, line) {
 }
 
 /**
- * The ids of the images the analysis suggests excluding, as the server answers them.
- * @param {unknown} data The answer (a list, or `{ids}`).
+ * The ids of the images the analysis suggests excluding, each once, from the answer by kind.
+ * @param {{kinds?: Record<string, string[]>}|null} data The answer of the suggestions.
  * @returns {string[]} The ids.
  */
 export function suggestedIds(data) {
-  return /** @type {string[]} */ (Array.isArray(data) ? data : (data && /** @type {{ids?: string[]}} */ (data).ids) || []);
+  return [...new Set(Object.values((data && data.kinds) || {}).flat())];
 }
 
 /**
