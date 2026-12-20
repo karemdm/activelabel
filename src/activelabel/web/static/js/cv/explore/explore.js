@@ -16,7 +16,7 @@ import { changeTask, gridScope, taskPicker } from '../map/map_task.js';
 import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
 import { similarBandBlock } from '../map/similar_band.js';
 import { similarityBlock } from '../map/similarity.js';
-import { textSearchBlock } from './text_search.js';
+import { filterText, textSearchBlock } from './text_search.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { once } from '../../shell/dialogs.js';
@@ -58,7 +58,7 @@ export function exploreQuery(o) {
  * @property {() => void} refreshProject Reads the project again.
  * @property {(job: {id?: string}) => Promise<void>|void} jobStarted Tells the page a job started.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
- * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => Tabs} tabsView Makes a step's tabs.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[], onShow?: () => void}[], first: string) => Tabs} tabsView Makes a step's tabs.
  */
 
 /**
@@ -133,7 +133,7 @@ export function explorePanel(page) {
  * @param {ExploreState} state The step.
  */
 function buildBlocks(state) {
-  state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo, state.similar && state.similar.pair ? t('cpair.border_scope', { a: state.similar.pair.a, b: state.similar.pair.b }) : '') });
+  state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo, gridFilterText(state)) });
   state.scopeActions = scopeActions({ projectId: state.projectId, task: () => state.task, onDone: () => after(state), onCheck: (scope, name) => checkLabels(state, scope, name) });
   state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope), actions: state.scopeActions });
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
@@ -183,17 +183,17 @@ function buildPanel(state) {
     selectable: true,
     query: () => exploreQuery({ similar: state.similar, textFilter: state.textFilter, uniqueness: state.uniq.query(), scope: state.scope, task: state.task }),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
-    onLoad: (total) => { state.filterTotal = total; state.scopeRow.shown(total); drawToolbar(state); },
+    onLoad: (total) => { state.filterTotal = total; state.scopeRow.shown(total); state.txt.shown(total); state.selLine.draw(); drawToolbar(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
     targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
     onValue: () => state.page.refreshProject(),
   });
   clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
   state.sections = state.page.tabsView('explore', t('explore.sections'), [
-    { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node] },
-    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node] },
-    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node] },
-    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node] },   // the sorting and filter by uniqueness only here (#1741)
+    { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node], onShow: () => state.scopeRow.picker(false) },   // the bar of the map has the select (#1741)
+    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => state.scopeRow.picker(true) },
+    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => state.scopeRow.picker(true) },
+    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => state.scopeRow.picker(true) },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');
   fill(state.node,
     el('h2', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
@@ -214,6 +214,17 @@ function buildPanel(state) {
     showSimilar: (img) => showSimilar(state, img, 'similar'),
     showPicks: (ids) => showPicks(state, ids),
   };
+}
+
+/**
+ * What else keeps the grid besides the task and the scope, for the scope line: the border of two classes (#1740), a
+ * text search or a zero-shot class (#1741).
+ * @param {ExploreState} state The step.
+ * @returns {string} The text ('' when nothing else keeps it).
+ */
+function gridFilterText(state) {
+  if (state.similar && state.similar.pair) return t('cpair.border_scope', { a: state.similar.pair.a, b: state.similar.pair.b });
+  return state.similar ? '' : filterText(state.textFilter);
 }
 
 /** Reads the map once (another step may ask first: Curation shows its preview), or again with `force`. @param {ExploreState} state The step. */

@@ -45,8 +45,9 @@ export function lineText(o) {
  * The line.
  * @param {{scope: () => string}} o What the grid shows now (see {@link scopeLabel}).
  * @returns {{node: HTMLElement, from: (source: string, dropped?: number) => void, selected: (n: number) => void,
- *   map: (n: number) => void}} The line: `from` says where the next selection comes from (else it was picked on the
- *   grid), `selected` draws it with the images selected now, `map` with the images picked on the map now.
+ *   map: (n: number) => void, draw: () => void}} The line: `from` says where the next selection comes from (else it
+ *   was picked on the grid), `selected` draws it with the images selected now, `map` with the images picked on the
+ *   map now, and `draw` again when what the grid shows changed (a search or a cluster, #1741).
  */
 export function selectionLine(o) {
   const sl = { o, next: '', dropped: 0, source: 'grid', n: 0, onMap: 0, node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
@@ -60,6 +61,7 @@ export function selectionLine(o) {
       draw();
     },
     map: (n) => { sl.onMap = n; draw(); },
+    draw,
   };
 }
 
