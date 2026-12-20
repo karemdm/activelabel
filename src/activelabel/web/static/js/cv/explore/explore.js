@@ -3,7 +3,7 @@
  * clusters (the one place the map is drawn in full; other steps show a preview of it), the text search, the
  * similar images and the uniqueness. One grid under the tabs shows the images of the map's scope, of a search, of
  * an image's neighbours or of a border between two classes, sorted or filtered by uniqueness. */
-import { borderText, classPairsBlock } from './class_pairs.js';
+import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
 import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { clearOnEscape } from '../curation/clear_key.js';
 import { excludeIds } from '../images/bulk_exclude.js';
@@ -30,7 +30,7 @@ export const TEXT_MODEL = 'clip_vit_b32';
 /**
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.
- * @param {{similar: {id?: string, pair?: {border: string[]}, group?: string[]}|null, textFilter: object|null, uniqueness: object,
+ * @param {{similar: {id?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null, textFilter: object|null, uniqueness: object,
  *   scope: string, task: number|null}} o What the step shows now.
  * @returns {object} The query of the grid (see grid.js).
  */
@@ -68,7 +68,7 @@ export function exploreQuery(o) {
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The step's section.
- * @property {{id?: string, name?: string, pair?: {border: string[]}, group?: string[]}|null} similar The neighbours of an image, the border of two classes or a group of similar images.
+ * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null} similar The neighbours of an image, the border of two classes or a group of similar images.
  * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
  * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
  * @property {string} scope The cluster or drawn group the grid shows.
@@ -133,7 +133,7 @@ export function explorePanel(page) {
  * @param {ExploreState} state The step.
  */
 function buildBlocks(state) {
-  state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo) });
+  state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo, state.similar && state.similar.pair ? t('cpair.border_scope', { a: state.similar.pair.a, b: state.similar.pair.b }) : '') });
   state.scopeActions = scopeActions({ projectId: state.projectId, task: () => state.task, onDone: () => after(state), onCheck: (scope, name) => checkLabels(state, scope, name) });
   state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope), actions: state.scopeActions });
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
@@ -325,10 +325,12 @@ async function nextCluster(state, scope, direction) {
   return { scope: next, title: scopeName(next, state.mapInfo), ids: await scopeImageIds(state.projectId, next, state.task) };
 }
 /** "Show similar" (#613): the grid keeps this image and the ones closest to it on the map; with `{pair}` it keeps
- *  the border images of a pair of classes, the most similar first (#969). `tab` is the tab to show. */
+ *  the border images of a pair of classes, the most similar first (#969), over every image: the scope picked before
+ *  is cleared, or it would hide them (#1740). `tab` is the tab to show. */
 /** @param {ExploreState} state The step. */
 function showSimilar(state, img, tab) {
   state.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
+  if (img.pair && state.scope !== ALL) { state.scope = ALL; drawScopes(state); }
   state.textFilter = null;
   state.txt.clear();
   drawSimilar(state);
@@ -356,9 +358,11 @@ export function similarText(similar) {
 /** @param {ExploreState} state The step. */
 function drawSimilar(state) {
   state.similarBox.hidden = !state.similar;
+  const clear = () => { state.similar = null; drawSimilar(state); state.grid.reload(); };
+  if (state.similar && state.similar.pair) { fill(state.similarBox, borderChip(state.similar.pair, clear), el('span', { class: 'muted' }, similarText(state.similar))); return; }
   fill(state.similarBox, state.similar
     ? [el('span', null, similarText(state.similar)),
-      el('button', { type: 'button', class: 'btn small', onclick: () => { state.similar = null; drawSimilar(state); state.grid.reload(); } }, t('cur.similar_clear'))]
+      el('button', { type: 'button', class: 'btn small', onclick: clear }, t('cur.similar_clear'))]
     : []);
 }
 /* "Check labels" on a scope (#1291): the check is a part of Curation, which opens on it */

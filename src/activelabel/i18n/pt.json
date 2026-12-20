@@ -369,7 +369,6 @@
   "cpair.col.share": "Total",
   "cpair.col.centroid": "Semelhança dos centros",
   "cpair.col.border": "Imagens da fronteira",
-  "cpair.needs_map": "Este quadro usa os embeddings do mapa de semelhança, que ainda não foi calculado. Calcule o mapa acima.",
   "cpair.none": "É preciso ao menos duas classes com imagens no mapa (imagens com exatamente uma classe: {images}).",
   "cpair.failed": "Não foi possível ler os pares de classes.",
   "error.class_pairs_classification_only": "Os pares de classes existem só em projetos de classificação.",
@@ -4493,5 +4492,8 @@
   "sim.sum.picked": "Seleção no mapa",
   "sim.sum.typical_help_picked": "A mais próxima do centro da seleção.",
   "sim.top_of": "Classe dominante: {name} ({share} das classes anotadas).",
-  "sim.mixed": "Classes misturadas."
+  "sim.mixed": "Classes misturadas.",
+  "cpair.share_short": "{from} → {to}: {pct} ({n} de {total})",
+  "cpair.no_confusion": "Nenhum par de classes confundido: toda imagem comparada tem a vizinha mais próxima na própria classe.",
+  "cpair.border_scope": "Fronteira {a} × {b}"
 }

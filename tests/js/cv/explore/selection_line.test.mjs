@@ -27,6 +27,7 @@ test('the scope names the task and the cluster or drawn group', () => {
   assert.equal(scopeLabel('Task 2', 'all', INFO), 'Task 2');
   assert.equal(scopeLabel('Task 2', 'cluster:0', INFO), 'Task 2 · Cluster 1');
   assert.equal(scopeLabel('', 'group:g', INFO), 'Night');
+  assert.equal(scopeLabel('', 'all', INFO, 'Border a × b'), 'Border a × b');   // #1740
 });
 
 test('the line says what is selected and where it came from, in singular or plural', () => {

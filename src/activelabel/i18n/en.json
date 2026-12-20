@@ -369,7 +369,6 @@
   "cpair.col.share": "Overall",
   "cpair.col.centroid": "Centre similarity",
   "cpair.col.border": "Border images",
-  "cpair.needs_map": "This table uses the embeddings of the similarity map, which has not been computed yet. Compute the map above.",
   "cpair.none": "At least two classes with images on the map are needed (images with exactly one class: {images}).",
   "cpair.failed": "The class pairs could not be read.",
   "error.class_pairs_classification_only": "Only classification projects have class pairs.",
@@ -4493,5 +4492,8 @@
   "sim.sum.picked": "Selection on the map",
   "sim.sum.typical_help_picked": "The closest to the centre of the selection.",
   "sim.top_of": "Dominant class: {name} ({share} of the classes annotated).",
-  "sim.mixed": "Mixed classes."
+  "sim.mixed": "Mixed classes.",
+  "cpair.share_short": "{from} → {to}: {pct} ({n} of {total})",
+  "cpair.no_confusion": "No pair of classes is confused: every compared image has its nearest image in its own class.",
+  "cpair.border_scope": "Border {a} × {b}"
 }

@@ -18,10 +18,11 @@ export const SOURCES = ['grid', 'all', 'suggested', 'task'];
  * @param {string} task The name of the task ('' for every task).
  * @param {string} scope The scope of the map.
  * @param {import('../map/cluster_scope.js').ScopeInfo|null} info The sizes on the map (a drawn group is named there).
- * @returns {string} "Task 2 · Cluster 1", "Cluster 1", "Task 2" or "every image".
+ * @param {string} [within] What else keeps the grid, as the border of two classes (#1740); '' for nothing.
+ * @returns {string} "Task 2 · Cluster 1", "Cluster 1", "Task 2", "Border cat × lynx" or "every image".
  */
-export function scopeLabel(task, scope, info) {
-  const parts = [task, scope === ALL ? '' : scopeName(scope, info)].filter(Boolean);
+export function scopeLabel(task, scope, info, within = '') {
+  const parts = [task, scope === ALL ? '' : scopeName(scope, info), within].filter(Boolean);
   return parts.length ? parts.join(' · ') : t('sel.everything');
 }
 

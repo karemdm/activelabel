@@ -213,7 +213,7 @@ test('#969: a classification project lists its confused class pairs; a pair show
     const line = panel.node.querySelector('.similar-line');
     assert.equal(line.hidden, false);
     assert.match(line.textContent, /Border cat\/lynx: 2/);
-    [...line.querySelectorAll('button')].find((b) => b.textContent === 'Show all').click();
+    line.querySelector('.chip-x').click();   // #1740: the border is a chip with its ✕
     assert.equal(line.hidden, true);
   } finally {
     globalThis.fetch = real;
