@@ -63,8 +63,6 @@ export function nextChip(keys, current, key) {
   return null;
 }
 
-/** Uniqueness below which an image counts as low uniqueness (the server's `LOW_UNIQUENESS`, the tile's filter). */
-export const LOW_UNIQUENESS = 0.3;
 
 /**
  * The problems the tiles at the top count (#865), with their icon, tone and what they open: `issue` is the server

@@ -15,6 +15,7 @@ from activelabel.images.curation_record import Thresholds, curation_path, load_t
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.web.api.curation import curation as curation_api
 
 
 def setup_project(tmp_path, task="detection"):
@@ -269,8 +270,10 @@ def test_keeping_an_image_that_cannot_be_kept_says_why(tmp_path):
 
 def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scores(tmp_path):
     client, state, (first, second, alone) = duplicate_project(tmp_path)
-    counts = client.get("/api/projects/1/curation").json()["counts"]
+    answer = client.get("/api/projects/1/curation").json()
+    counts = answer["counts"]
     assert counts["suspicious_annotations"] is None and counts["low_uniqueness"] is None  # never computed
+    assert answer["low_uniqueness_below"] == curation_api.LOW_UNIQUENESS  # the filter of the tile
     folder = state.store.dir(1)
     write_json(
         uniqueness.UniquenessStore(folder).path,

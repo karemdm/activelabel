@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS, LOW_UNIQUENESS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: a filter with no images is off, except "all" and the one already chosen', () => {
   assert.equal(chipIsOff('dark', 0, ''), true);
@@ -62,8 +62,4 @@ test('#865: the reason a duplicate is kept reads in the language of the page', (
   assert.equal(keepReason(summary, 'area', 'pt-BR'), 'maior área');
   assert.equal(keepReason(summary, 'area', 'fr'), 'larger area');
   assert.equal(keepReason(summary, 'manual', 'en'), 'manual');
-});
-
-test('LOW_UNIQUENESS is the share below which an image counts as low uniqueness', () => {
-  assert.equal(LOW_UNIQUENESS, 0.3);
 });

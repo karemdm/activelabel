@@ -413,7 +413,7 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
   }
 });
 
-test('#865: the low-uniqueness tile keeps the images below 0.3 and the dark-or-bright tile asks for both flags', async () => {
+test('#865: the low-uniqueness tile keeps the images below the limit the server gives and the dark-or-bright tile asks for both flags', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -422,7 +422,7 @@ test('#865: the low-uniqueness tile keeps the images below 0.3 and the dark-or-b
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) asked.push(url);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1 }, flagged: 1, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: 2 } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1 }, flagged: 1, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: 2 }, low_uniqueness_below: 0.25 };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary
       : path.endsWith('/uniqueness') ? { scored: 4, status: 'done' } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -437,7 +437,7 @@ test('#865: the low-uniqueness tile keeps the images below 0.3 and the dark-or-b
     asked.length = 0;
     panel.node.querySelector('[data-tile="low_uniqueness"]').click();
     await wait();
-    assert.ok(asked.some((u) => u.includes('unique_below=0.3') && !u.includes('issue=dark')));
+    assert.ok(asked.some((u) => u.includes('unique_below=0.25') && !u.includes('issue=dark')));
     assert.equal(panel.node.querySelector('[data-tile="low_uniqueness"]').getAttribute('aria-pressed'), 'true');
     assert.equal(panel.node.querySelector('[data-tile="dark_bright"]').getAttribute('aria-pressed'), 'false');
     panel.node.querySelector('[data-tile="low_uniqueness"]').click();   // again: no uniqueness filter
