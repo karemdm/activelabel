@@ -34,7 +34,7 @@ def write_map(state, ids, version):
 def test_without_a_map_no_group_is_drawn(tmp_path):
     test_client, _ = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
-    assert test_client.get(URL).json() == {"groups": [], "gone": 0, "limit": 50}
+    assert test_client.get(URL).json() == {"groups": [], "limit": 50}
     answer = test_client.post(URL, json={"name": "G", "polygon": SQUARE})
     assert answer.status_code == 409 and answer.json()["code"] == "group_no_map"
     assert test_client.get("/api/projects/9/curation/groups").status_code == 404
@@ -80,14 +80,17 @@ def test_a_group_is_saved_from_a_selection_by_its_ids(tmp_path):
 
 
 def test_images_deleted_from_the_project_leave_their_groups(tmp_path):
-    test_client, _, ids = mapped(tmp_path)
+    test_client, state, ids = mapped(tmp_path)
     test_client.post(URL, json={"name": "Night", "polygon": SQUARE})
     assert (
         test_client.post("/api/projects/1/images/delete", json={"ids": [ids[0]], "confirm": True}).status_code
         == 200
     )
-    answer = test_client.get(URL).json()
-    assert answer["gone"] == 1 and answer["groups"][0]["ids"] == [ids[1]]
+    assert test_client.get(URL).json()["groups"][0]["ids"] == [ids[1]]
+    stored = state.store.dir(1) / "map_groups.json"
+    written = stored.stat().st_mtime_ns
+    test_client.get(URL)  # reading writes nothing (#1743)
+    assert stored.stat().st_mtime_ns == written
 
 
 def test_the_summary_of_a_group_says_the_clusters_its_images_come_from(tmp_path):

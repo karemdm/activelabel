@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import UploadFile
 
+from activelabel.curation.similarity.drawn_groups import GroupStore
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
 from activelabel.web.core.state import AppState
@@ -29,6 +30,8 @@ def ingest_uploads(manifest: Manifest, files: list[UploadFile]) -> tuple[dict[st
 def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
     """Delete images for good (see :func:`activelabel.workspace.image_removal.delete_images`).
 
+    They also leave the groups drawn on the map, so that reading the groups never writes (#1743).
+
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
@@ -41,4 +44,7 @@ def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
         ApiError: 409 when a job or a training of the project is running.
     """
     state.busy(project_id, training=True)
-    return image_removal.delete_images(state.store.dir(project_id), state.manifest(project_id), ids)
+    project_dir = state.store.dir(project_id)
+    deleted = image_removal.delete_images(project_dir, state.manifest(project_id), ids)
+    GroupStore(project_dir).forget(ids)
+    return deleted

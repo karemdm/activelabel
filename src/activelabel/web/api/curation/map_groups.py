@@ -105,17 +105,14 @@ def list_groups(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{"groups", "gone", "limit"}``: the groups (each with ``size``, ``ids`` and ``polygon``, the outline
-            on the
-        map now), how many of their images left the project since the last reading (dropped now) and the
-        most groups a project has.
+        ``{"groups", "limit"}``: the groups (each with ``size``, ``ids`` and ``polygon``, the outline on the
+        map now) and the most groups a project has. Reading writes nothing (#1743).
     """
     state.project(project_id)
     points, version = _map(state, project_id)
     existing = {r.id for r in state.manifest(project_id).all_readonly()}
     store = drawn_groups.GroupStore(state.store.dir(project_id))
-    groups, gone = store.listed(version, existing, points)
-    return {"groups": groups, "gone": gone, "limit": drawn_groups.MAX_GROUPS}
+    return {"groups": store.listed(version, existing, points), "limit": drawn_groups.MAX_GROUPS}
 
 
 @router.post("/projects/{project_id}/curation/groups")

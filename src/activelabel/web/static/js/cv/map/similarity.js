@@ -6,7 +6,7 @@ import { api, jobFailure } from '../../shell/api.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
-import { num, t, tn, tr } from '../../shell/i18n.js';
+import { num, t, tr } from '../../shell/i18n.js';
 import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -240,12 +240,11 @@ async function colourBy(block, mode) {
   await loadMarks(block);
   showMap(block);
 }
-/** Reads the drawn groups (a toast says when some of their images left the project). @param {SimilarityBlock} block The block. */
+/** Reads the drawn groups. @param {SimilarityBlock} block The block. */
 async function readDrawn(block) {
   const answer = await loadDrawn(block.projectId);
   block.drawn = answer.groups;
   block.limit = answer.limit;
-  if (answer.gone) toast(tn('groups.gone', answer.gone), 'info', 6000);
 }
 /** A read that failed: the block shows what it has (no map) instead of waiting, and does not poll. @param {SimilarityBlock} block The block. */
 function unread(block) {
