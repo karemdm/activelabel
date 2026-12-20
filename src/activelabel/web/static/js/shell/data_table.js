@@ -120,7 +120,7 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
   const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
   const head = el('tr', null, ...columns.map((c) => {
     const on = !!sort && sort.key === c.key;
-    const th = el('th', { scope: 'col', class: kind(c), 'aria-sort': on ? sort.dir : null });
+    const th = el('th', { scope: 'col', class: kind(c), 'data-col': c.key, 'aria-sort': on ? sort.dir : null });
     if (!c.value || !onSort) return add(th, c.label);
     return add(th, el('button', { type: 'button', class: 'dt-sort', 'data-sort': c.key, 'data-dir': on ? sort.dir : null, onclick: () => onSort(nextSort(sort, c)) },
       c.label, on ? icon('chevron', 14) : null));

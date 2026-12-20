@@ -54,7 +54,7 @@ export function dataCards(ctx, summary, showTab, curve) {
     counts.analyzed > 0 ? curationCard(summary, counts, showTab) : null,
     some(ctx.versions) ? versionsCard(ctx.versions, counts, showTab) : null,
     some(ctx.models) ? modelsCard(ctx.models, counts, showTab) : null,
-    some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label) : null,
+    some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label, ctx.runCount ?? ctx.runs.length) : null,
     some(ctx.jobs) ? activityCard(ctx.jobs) : null,
   ].filter(Boolean);
 }

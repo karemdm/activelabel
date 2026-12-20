@@ -1,0 +1,91 @@
+from datetime import UTC, datetime
+
+from activelabel.training.runs.listing import (
+    RunQuery,
+    all_tags,
+    best_run,
+    duration_ms,
+    lead_run,
+    matches,
+    page_of,
+    slim,
+    summary,
+)
+
+NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+
+def run(number, status="done", **fields):
+    return {
+        "number": number,
+        "status": status,
+        "name": "",
+        "note": "",
+        "tags": [],
+        "started": "2026-01-01T10:00:00+00:00",
+        "finished": "2026-01-01T10:01:00+00:00" if status not in ("queued", "running") else None,
+        **fields,
+    }
+
+
+RUNS = [
+    run(5, "running", name="big", tags=["yolo"], best={"value": 0.9}),
+    run(4, "queued"),
+    run(3, best={"value": 0.7}, note="lr 0.01", tags=["small", "yolo"], model_number=1),
+    run(2, "failed"),
+    run(1, best={"value": 0.8}, name="first"),
+]
+
+
+def test_matches_words_status_and_tags():
+    assert [r["number"] for r in RUNS if matches(r, RunQuery(text="LR"))] == [3]
+    assert [r["number"] for r in RUNS if matches(r, RunQuery(text="#2"))] == [2]
+    assert [r["number"] for r in RUNS if matches(r, RunQuery(tags=("yolo", "small")))] == [3]
+    assert [r["number"] for r in RUNS if matches(r, RunQuery(status="active"))] == [5, 4]
+    assert [r["number"] for r in RUNS if matches(r, RunQuery(status="failed"))] == [2]
+
+
+def test_page_sorts_pages_and_counts_the_matches():
+    page, matched = page_of(RUNS, RunQuery(offset=1, limit=2), NOW)
+    assert [r["number"] for r in page] == [4, 3] and matched == 5
+    page, _ = page_of(RUNS, RunQuery(sort="best", descending=True), NOW)
+    assert [r["number"] for r in page] == [5, 1, 3, 4, 2]  # no value last, in both directions
+    page, _ = page_of(RUNS, RunQuery(sort="best", descending=False), NOW)
+    assert [r["number"] for r in page] == [3, 1, 5, 4, 2]
+    page, _ = page_of(RUNS, RunQuery(sort="status", descending=False), NOW)
+    assert [r["number"] for r in page] == [5, 4, 3, 1, 2]
+    page, matched = page_of(RUNS, RunQuery(text="nothing"), NOW)
+    assert page == [] and matched == 0
+
+
+def test_duration_leaves_out_the_environment_and_an_open_end():
+    assert duration_ms(RUNS[2]) == 60000
+    assert duration_ms(RUNS[0]) is None  # still training, no time to count to
+    assert duration_ms(RUNS[0], NOW) == 2 * 3600 * 1000
+    assert duration_ms({**RUNS[0], "phase": "environment"}, NOW) is None
+    assert duration_ms({"started": "not a time"}) is None
+
+
+def test_best_needs_one_metric_and_a_finished_run():
+    assert best_run(RUNS, lambda r: "accuracy")["number"] == 1  # 0.9 is still training
+    assert best_run(RUNS, lambda r: "accuracy" if r["number"] != 3 else "f1") is None
+
+
+def test_lead_is_the_newest_finished_run_not_saved_with_its_weights():
+    assert lead_run(RUNS) == 1
+    assert lead_run([*RUNS, run(6, has_weights=False)]) == 1
+    assert lead_run([run(7, model_number=2)]) is None
+
+
+def test_summary_of_every_run():
+    out = summary(RUNS, lambda r: "accuracy")
+    assert out["total"] == 5 and out["counts"] == {"running": 1, "queued": 1, "done": 2, "failed": 1}
+    assert out["active"] == [5, 4] and out["tags"] == all_tags(RUNS) == ["small", "yolo"]
+    assert out["best"]["number"] == 1 and out["lead"] == 1
+    assert out["time"] == {"ms": 3 * 60000, "timed": 3}
+
+
+def test_slim_keeps_the_details_of_an_active_run_only():
+    heavy = {"packages": {"torch": "2"}, "setup": {"amp": False}, "device": {}}
+    assert "packages" not in slim(run(1, **heavy)) and slim(run(1, **heavy))["number"] == 1
+    assert slim(run(2, "running", **heavy))["setup"] == {"amp": False}

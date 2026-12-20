@@ -34,6 +34,10 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-tag-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .rt-tag-filter:empty { display: none; }
 .rt-gap { flex: 1; }
+.rt-count { font-size: var(--text-sm); }
+.rt-count:empty { display: none; }
+.rt-pager { margin-top: var(--space-2); }
+.rt-pager:empty { display: none; }
 .rt-name { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); min-width: 9rem; }
 .rt-tags { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); }
 .rt-cmp { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -281,11 +285,13 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
-/* a laptop with the side menu open: the secondary columns (name, model, duration, note) fold away, as in the other tables */
+/* below a wide screen the version and the date fold away; on a laptop with the side menu open the other secondary
+   columns (name, duration, note) too, as in the other tables, while the model stays (#1772) */
+@media (max-width: 1439px) { .rt-table :is(th, td):is([data-col="version"], [data-col="created"]) { display: none; } }
 @media (max-width: 1279px) { .rt-table .dt-secondary { display: none; } }
-/* a phone: the model column (the one before the menu) folds away, its button is in the menu */
+/* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
-  .rt-table :is(th, td):nth-last-child(2) { display: none; }
+  .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
   table.rt-table thead th { white-space: normal; }
 }
 .tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
@@ -549,7 +555,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
    wins over the fixed sizes above; the look on a desktop does not change. */
 @media (max-width: 767px) {
   .icon-btn, .icon-btn.small, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
-  .ipk-btn, .ipk-option, .pl-search input, .rt-search { min-height: 44px; }
+  .ipk-btn, .ipk-option, .pl-search input, .rt-search, .rt-status-filter { min-height: 44px; }
   .icon-btn, .icon-btn.small { width: 44px; height: 44px; }
   .lang-switch a { justify-content: center; }
   .brand, .crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }

@@ -21,6 +21,9 @@ from activelabel.training.catalog.types import METRICS, STARTS, TILE_PARAM_NAMES
 from activelabel.training.runs import search as random_search
 from activelabel.training.workers import imbalance
 
+#: The C YAML loader when PyYAML has it: it reads the configurations of a long runs list much faster (#1775).
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 #: most trainings (models x combinations x folds) one run may make
 MAX_GRID = 50
 #: from this number of trainings the new-run dialog warns that the run is close to the limit (#730)
@@ -183,7 +186,7 @@ class RunConfig:
             ConfigError: invalid YAML or content.
         """
         try:
-            return cls.from_dict(yaml.safe_load(text))
+            return cls.from_dict(yaml.load(text, Loader=_LOADER))  # noqa: S506 - a safe loader
         except yaml.YAMLError:
             raise ConfigError("config_invalid_yaml", "The configuration is not valid YAML.") from None
 
