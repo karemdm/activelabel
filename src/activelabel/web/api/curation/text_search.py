@@ -18,7 +18,11 @@ from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
 from activelabel.images import similarity_index as similarity
+from activelabel.labels.model import Label, load_annotations_readonly
+from activelabel.labels.tasks import Task
+from activelabel.preannotate.run import apply_predictions, image_state
 from activelabel.web.core.errors import ApiError, coded_error
+from activelabel.web.core.image_listing import reviewed_classes
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -150,12 +154,36 @@ def text_search_state(project_id: int, state: AppState = STATE) -> dict[str, Any
     """
     available = _available(state, project_id)
     project_dir = state.store.dir(project_id)
+    zero_shot = _zero_shot_shown(text_search_job.state(state.runner, project_dir, text_search_job.ZERO_SHOT))
+    if zero_shot.get("summary"):
+        zero_shot = {**zero_shot, **_suggestion_counts(state, project_id)}
     return {
         "available": available,
         "search": _search_shown(text_search_job.state(state.runner, project_dir, text_search_job.SEARCH)),
-        "zero_shot": _zero_shot_shown(
-            text_search_job.state(state.runner, project_dir, text_search_job.ZERO_SHOT)
-        ),
+        "zero_shot": zero_shot,
+    }
+
+
+def _suggestion_counts(state: AppState, project_id: int) -> dict[str, int]:
+    """How many active images the suggestions disagree with, and how many they could pre-annotate (#1741).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        ``{"diverging", "unlabeled"}``: active images whose suggestion is not one of their labels' classes,
+        and active images with a suggestion and no label at all (0 outside a classification project).
+    """
+    project_dir = state.store.dir(project_id)
+    active = {r.id for r in state.manifest(project_id).active()}
+    suggested = {i: s for i, s in text_search.suggestions(project_dir).items() if i in active}
+    annotations = load_annotations_readonly(project_dir)
+    images = annotations.images if annotations else {}
+    classified = state.project(project_id).task is Task.CLASSIFICATION
+    return {
+        "diverging": len(text_search.diverging(suggested, reviewed_classes(project_dir))),
+        "unlabeled": sum(image_state(images, i) == "none" for i in suggested) if classified else 0,
     }
 
 
@@ -233,6 +261,39 @@ def start_zero_shot(
     except CodedError as exc:
         raise _coded(exc) from None
     return _zero_shot_shown(saved)
+
+
+@router.post("/projects/{project_id}/curation/zero-shot/preannotate")
+def zero_shot_preannotate(project_id: int, state: AppState = STATE) -> dict[str, int]:
+    """Write the zero-shot suggestions as pre-annotations of the images without labels (#1741).
+
+    Each image gets its suggested class with the confidence as ``score``: a pre-annotation to review in the
+    annotator, like a model's. Images a person labelled (or reviewed as empty) are never touched.
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The counts of :func:`activelabel.preannotate.run.apply_predictions` (``images`` written).
+
+    Raises:
+        ApiError: 400 ``zero_shot_preannotate_classification`` outside a classification project; 409
+            ``zero_shot_needed`` without suggestions, or ``zero_shot_running`` while a classification runs.
+    """
+    project = state.project(project_id)
+    if project.task is not Task.CLASSIFICATION:
+        raise ApiError(400, "zero_shot_preannotate_classification", "Only a classification project.")
+    project_dir = state.store.dir(project_id)
+    if text_search_job.state(state.runner, project_dir, text_search_job.ZERO_SHOT).get("status") in (
+        text_search_job.ACTIVE
+    ):
+        raise ApiError(409, "zero_shot_running", "This is already being computed.")
+    suggested = text_search.suggestions(project_dir)
+    if not suggested:
+        raise ApiError(409, "zero_shot_needed", "Run the zero-shot classification first.")
+    predictions = {i: [Label(str(s["label"]), score=float(s["confidence"]))] for i, s in suggested.items()}
+    return apply_predictions(project_dir, project, predictions, "unlabeled")
 
 
 @router.post("/projects/{project_id}/curation/zero-shot/cancel")

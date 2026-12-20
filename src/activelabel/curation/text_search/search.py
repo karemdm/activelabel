@@ -327,3 +327,19 @@ def suggestions(project_dir: Path) -> dict[str, dict[str, Any]]:
         ``{image id: {"label", "confidence"}}`` (empty without a classification).
     """
     return cached_read(zero_shot_store(project_dir).path, _suggestions_in)
+
+
+def diverging(suggested: dict[str, dict[str, Any]], classes_of: dict[str, set[str]]) -> set[str]:
+    """The images whose zero-shot class is not one of the classes a person gave them (#1741).
+
+    These are the first to look at for a wrong label. Images without a reviewed label are left out: there
+    is nothing to disagree with.
+
+    Args:
+        suggested: The suggestion per image (:func:`suggestions`).
+        classes_of: The classes of the reviewed labels of each image (no pre-annotations).
+
+    Returns:
+        The ids of the images whose suggestion differs from their labels.
+    """
+    return {i for i, s in suggested.items() if classes_of.get(i) and s["label"] not in classes_of[i]}

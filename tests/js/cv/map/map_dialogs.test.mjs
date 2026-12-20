@@ -10,11 +10,11 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { computeDialog, modelFacts, modelLabel, regroupDialog } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
+const { computeDialog, modelFacts, modelLabel, modelNote, regroupDialog } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
 
 setMessages({
   'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced', 'sim.model_label': 'Model', 'tr.device_label': 'Device', 'tr.device_auto': 'Automatic', 'tr.device_cpu': 'CPU',
-  'sim.model_facts': '{licence} · ~{size} MB', 'sim.model_source.torchvision': 'From torchvision.', 'sim.model_source.huggingface': '{checkpoint} ({size} MB).', 'sim.model_replaces': 'Replaces {old} with {new}.',
+  'sim.model_facts': '{licence} · ~{size} MB', 'sim.model_source.torchvision': 'From torchvision.', 'sim.model_source.huggingface': '{checkpoint} ({size} MB).', 'sim.model_source.huggingface_text': '{checkpoint}: text search.', 'sim.model_text': 'text search', 'sim.model_replaces': 'Replaces {old} with {new}.',
   'common.cancel': 'Cancel', 'sim.regroup.title': 'Regroup the map', 'sim.regroup.intro': 'Only the groups change.', 'sim.regroup.start': 'Regroup',
   'sim.regroup.auto': 'Automatic', 'sim.regroup.auto.help': 'the map chooses', 'sim.regroup.kmeans': 'Number of groups', 'sim.regroup.kmeans.help': 'you say how many',
   'sim.regroup.hdbscan': 'Free size', 'sim.regroup.hdbscan.help': 'some stay out', 'sim.regroup.groups': 'Groups', 'sim.regroup.min_size': 'Smallest group', 'sim.regroup.noise_hint': 'No group.',
@@ -29,6 +29,10 @@ const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event
 
 test('#1398: a model is told with its licence and size, and found by its key', () => {
   assert.equal(modelFacts(MODELS[1]), 'Apache-2.0 · ~90 MB');
+  const clip = { key: 'clip', label: 'OpenCLIP', source: 'huggingface', checkpoint: 'laion/clip', licence: 'MIT', size_mb: 605, text: 'softmax' };
+  assert.equal(modelFacts(clip), 'MIT · ~605 MB · text search');   // #1741: the models that read text say so
+  assert.equal(modelNote(clip), 'laion/clip: text search.');
+  assert.equal(modelNote(MODELS[1]), `${MODELS[1].checkpoint} (90 MB).`);
   assert.equal(modelLabel(MODELS, 'b'), 'Net B');
   assert.equal(modelLabel(MODELS, 'gone'), 'gone');
   assert.equal(modelLabel(undefined, 'x'), 'x');
