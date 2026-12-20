@@ -147,7 +147,8 @@ def similarity_state(
     Returns:
         The saved state (``{}`` when there is nothing to show) with ``outdated``, ``points_count`` (images
         on the map), ``points_version`` (changes when the points do: a new map, a regrouping or another
-        task) and ``provisional`` (the points are the instant layout, ``method`` ``pca``).
+        task) and ``provisional`` (the points are the instant layout, ``method`` ``pca``); without the
+        ``near_pairs`` of the map.
 
     Raises:
         ApiError: 404 ``task_not_found``.
@@ -177,6 +178,7 @@ def similarity_state(
         data = of_task({**data, "points": shown, "points_version": version}, task, keep)
         shown, version = data["points"], data["points_version"]
     data = {**data, "points_count": len(shown.get("ids") or []), "points_version": version}
+    data.pop("near_pairs", None)  # the curation reads them from the file: the interface never did (#1743)
     if not points:
         data.pop("points", None)
     return data

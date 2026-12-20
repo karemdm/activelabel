@@ -51,7 +51,7 @@ test('restore sends the selected images of the Excluded tab', async () => {
 });
 
 test('#1735: the suggestions come by kind, each with its name and its images', () => {
-  const kinds = suggestionKinds({ ids: ['a', 'b'], kinds: { exact_duplicate: ['a'], blurry: ['b'] } });
+  const kinds = suggestionKinds({ kinds: { exact_duplicate: ['a'], blurry: ['b'] } });
   assert.deepEqual(kinds.map((k) => [k.key, k.n, k.ids]), [['exact_duplicate', 1, ['a']], ['blurry', 1, ['b']]]);
   assert.equal(kinds[0].label, 'Exact copies');
   assert.deepEqual(suggestionKinds(null), []);

@@ -65,11 +65,11 @@ test('selecting every image of the filter or the suggested ones names the source
   await selectAll({ ...grid, allIds: async () => null }, line);   // the filter changed meanwhile: nothing happens
   assert.match(line.node.textContent, /all of this filter/);
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ ids: ['a', 'b', 'c'] }) });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ kinds: { blurry: ['a', 'b'], near_duplicate: ['c'] } }) });
   try {
     await selectSuggested(1, grid, line);
     assert.equal(line.node.textContent, 'Scope: every image. Selection: 3 images suggested by the analysis.');
   } finally { globalThis.fetch = real; }
-  assert.deepEqual(suggestedIds(['x']), ['x']);
+  assert.deepEqual(suggestedIds({ kinds: { blurry: ['x', 'y'], near_duplicate: ['y'] } }), ['x', 'y']);
   assert.deepEqual(suggestedIds(null), []);
 });
