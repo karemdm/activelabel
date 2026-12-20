@@ -127,7 +127,7 @@ def test_the_exact_duplicate_filter_keeps_the_copies_of_the_kept_image(tmp_path)
     state.manifest(1).update({second: {"phash": "f" * 16}})
     assert client.get("/api/projects/1/images", params={"issue": "exact_duplicate"}).json()["total"] == 0
     overview = client.get("/api/projects/1/curation").json()
-    assert overview["counts"]["exact_duplicates"] == 0 and overview["issue_ids"]["exact_duplicate"] == []
+    assert overview["counts"]["exact_duplicates"] == 0 and "issue_ids" not in overview
 
 
 def test_several_issues_keep_the_images_with_any_of_them(tmp_path):

@@ -224,11 +224,13 @@ function takeState(block, answer) {
   const { points, ...rest } = answer || {};
   block.state = rest;
 }
-/** Reads which images are annotated and their classes, when the map is coloured by them (#1403). @param {SimilarityBlock} block The block. */
+/** Reads which images are annotated and their classes, when the map is coloured by them (#1403), a number per point (#1743). @param {SimilarityBlock} block The block. */
 async function loadMarks(block) {
   if (block.mode === 'cluster') return;
   try {
-    block.marks = marksOf(await api('GET', `/projects/${block.projectId}/curation/similarity/marks`));
+    const answer = await api('GET', `/projects/${block.projectId}/curation/similarity/marks${pickedQuery(block, '?')}${taskParam(taskOf(block), block.picked ? '&' : '?')}`);
+    const map = block.map;   // the codes follow the points of one version: another one is read again at the next read
+    block.marks = map && answer && answer.points_version === map.version ? marksOf(answer, map.points.ids || []) : null;
   } catch (err) {
     if (err.status !== 404) toastError(err);
   }

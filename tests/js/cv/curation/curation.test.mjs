@@ -39,7 +39,7 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     asked.push(url.split('?')[0]);
-    const body = url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    const body = url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, thresholds: {} };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
@@ -63,7 +63,7 @@ test('the Curation step shows the distribution of the annotations, also before t
   const real = globalThis.fetch;
   const answer = (distributions) => async (url) => {
     const path = url.split('?')[0];
-    const body = path.endsWith('/distributions') ? distributions : path.endsWith('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    const body = path.endsWith('/distributions') ? distributions : path.endsWith('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, thresholds: {} };
     return { ok: path !== '/api/projects/7/curation/distributions' || !!distributions, status: distributions ? 200 : 500, text: async () => JSON.stringify(body) };
   };
   const ctx = { project: { id: 7, counts: {} }, jobs: [], panels: {}, watchers: [] };
@@ -96,7 +96,7 @@ test('#340, #1735: after the analysis the chips of issues with no image are left
   globalThis.fetch = async (url, init) => {
     const path = url.split('?')[0];
     if (init && init.method === 'PUT') sent.push(path);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, issue_ids: {}, thresholds: { dark: 40, bright: 215, blur_floor: 10, blur_ceiling: 150 } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, thresholds: { dark: 40, bright: 215, blur_floor: 10, blur_ceiling: 150 } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -137,7 +137,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     const summary = {
-      totals: { measured, active: 4 }, issues: { dark: 2 }, issue_ids: { dark: ['a', 'b'] }, thresholds: { dark: 40, bright: 215, min_side: 224 },
+      totals: { measured, active: 4 }, issues: { dark: 2 }, flagged: 2, thresholds: { dark: 40, bright: 215, min_side: 224 },
       histograms: { brightness: { counts: [1, 2, 1], edges: [0, 100, 200, 300] } },
     };
     const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { total: 2 } : path.endsWith('/curation') ? summary : {};
@@ -191,7 +191,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
     const path = url.split('?')[0];
     if (init && init.method === 'POST') posted.push([path, JSON.parse(init.body)]);
     const bodies = {
-      '/api/projects/6/curation': { totals: { measured: 3, active: 3 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
+      '/api/projects/6/curation': { totals: { measured: 3, active: 3 }, flagged: 2, issues: { blurry: 2 }, thresholds: {} },
       '/api/projects/6/curation/suggested': { total: 2, kinds: { exact_duplicate: [], near_duplicate: ['a'], blurry: ['b'] } },
       '/api/projects/6/images/exclude': { changed: 1, ids: ['a'] },
     };
@@ -242,7 +242,7 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) asked.push(url);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, issue_ids: { blurry: ['a', 'b'] }, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -285,7 +285,7 @@ test('#1095, #1735: the exact-duplicates tile has its own filter, a part of the 
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) issues.push(new URLSearchParams(url.split('?')[1]).get('issue'));
-    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, issue_ids: { near_duplicate: ['a', 'b'], exact_duplicate: ['a'] }, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -324,7 +324,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     const path = url.split('?')[0];
     if (path.endsWith('/images')) statuses.push(new URLSearchParams(url.split('?')[1]).get('status'));
     const bodies = {
-      '/api/projects/7/curation': { totals: { measured: 2, active: 2 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
+      '/api/projects/7/curation': { totals: { measured: 2, active: 2 }, flagged: 2, issues: { blurry: 2 }, thresholds: {} },
       '/api/projects/7/curation/suggested': { total: 2, kinds: { blurry: ['a', 'b'] } },
       '/api/projects/7/images/exclude': { changed: 2, ids: ['a', 'b'] },
     };
@@ -363,7 +363,7 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   const summary = (kept, reason) => ({
-    totals: { measured: 4, active: 4 }, issues: { near_duplicate: 1 }, issue_ids: { near_duplicate: ['b'] }, thresholds: {},
+    totals: { measured: 4, active: 4 }, issues: { near_duplicate: 1 }, flagged: 1, thresholds: {},
     counts: { exact_duplicates: 1, suspicious_annotations: 2, low_uniqueness: 1 },
     duplicate_groups: [{ kept, images: kept === 'a' ? ['a', 'b'] : ['b', 'a'], reason }],
     keep_reasons: { area: { en: 'larger area' }, manual: { en: 'chosen by hand' } },
@@ -422,7 +422,7 @@ test('#865: the low-uniqueness tile keeps the images below 0.3 and the dark-or-b
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) asked.push(url);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1 }, issue_ids: { dark: ['a'] }, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: 2 } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1 }, flagged: 1, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: 2 } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary
       : path.endsWith('/uniqueness') ? { scored: 4, status: 'done' } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -466,7 +466,7 @@ test('#1397: the preview of the map comes from Explore, which owns the map, and 
   document.body.appendChild(panel.node);
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
-    const body = url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    const body = url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, thresholds: {} };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
@@ -481,6 +481,37 @@ test('#1397: the preview of the map comes from Explore, which owns the map, and 
     panel.node.querySelector('[data-act="open-map"]').click();
     assert.deepEqual(selected, ['map']);
     assert.deepEqual(shown, ['explore']);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#1743: the map preview reads the images of the chosen problem from the image list, once per problem', async () => {
+  setMessages({ 'cur.side_map_marked_one': '{n} image marked', 'cur.side_map_marked_other': '{n} images marked' }, 'en');
+  const explore = {
+    mounted: false, mapRead: () => true, mapReady: () => true, points: () => ({ ids: ['a', 'b', 'c'], xy: [[0, 0], [1, 1], [2, 2]], group: [0, 0, 0] }),
+    mapInfo: () => ({ total: 3, clusters: [{ group: 0, size: 3 }], noise: 0 }), compute: () => {}, showSimilar: () => {},
+    loadMap: async () => {}, onMap: () => {},
+  };
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: { explore }, watchers: [], subtabs: {} };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const ids = url.includes('ids_only=true');
+    const body = ids ? { total: 2, ids: ['a', 'c'] } : url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const reads = asked.filter((u) => u.includes('ids_only=true'));
+    assert.equal(reads.length, 1);
+    assert.match(reads[0], /status=active&issue=any&ids_only=true/);   // the problems are chosen first
+    assert.match(panel.node.querySelector('.cur-side-legend').textContent, /2 images marked/);
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

@@ -99,7 +99,7 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.split('?')[0].endsWith('/similarity/clusters') ? { clusters: body.stats || [] } : url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
+    const answer = url.split('?')[0].endsWith('/similarity/clusters') ? { clusters: body.stats || [] } : url.split('?')[0].endsWith('/similarity/marks') ? { points_version: body.version || 'v1', classes: ['cat', 'dog'], codes: [2, 3] } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
       : url.endsWith('/curation/groups') ? { groups: body.drawn || [] } : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
@@ -537,7 +537,7 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
   const ctx = { openWhenDone: new Map(), project: { id: 3, task: 'detection', classes: ['cat', 'dog'], class_colors: { cat: '#aabbcc' } } };
   const block = similarityBlock({ projectId: 3, ctx });
   const asked = await withApi(DONE, () => block.load());
-  assert.equal(asked.some((a) => a[1].endsWith('/similarity/marks')), false);   // the clusters need no marks
+  assert.equal(asked.some((a) => a[1].split('?')[0].endsWith('/similarity/marks')), false);   // the clusters need no marks
   const select = block.node.querySelector('#sim-colour-by');
   assert.deepEqual([...select.options].map((o) => o.value), ['cluster', 'annotated', 'class']);
   assert.equal(block.node.querySelector('.map-bar #sim-show-clusters').checked, true);
@@ -547,7 +547,7 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
     select.dispatchEvent(new window.Event('change'));
     await until(() => block.node.querySelector('.map-legend li'));
   });
-  assert.ok(later.some((a) => a[1].endsWith('/similarity/marks')));
+  assert.ok(later.some((a) => a[1].split('?')[0].endsWith('/similarity/marks')));
   assert.equal(kept.get('al-map-colour:3'), 'class');
   assert.deepEqual([...block.node.querySelectorAll('.map-legend li')].map((li) => li.textContent), ['cat', 'dog', 'No class']);
   assert.equal(block.node.querySelector('.map-legend').hidden, false);

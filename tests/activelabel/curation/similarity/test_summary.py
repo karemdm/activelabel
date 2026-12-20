@@ -141,6 +141,13 @@ def test_marks_tell_the_annotated_images_and_the_class_each_has_most_often():
     assert summary.image_marks(None, ACTIVE, ["cat"]) == {"annotated": [], "classes": {}}
 
 
+def test_the_marks_are_one_number_per_point_in_the_order_of_the_map():
+    marks = {"annotated": ["i0", "i1", "i2"], "classes": {"cat": ["i0"], "dog": ["i2"]}}
+    out = summary.point_marks(marks, ["i2", "i9", "i1", "i0"])
+    assert out == {"classes": ["cat", "dog"], "codes": [3, 0, 1, 2]}
+    assert summary.point_marks({"annotated": [], "classes": {}}, []) == {"classes": [], "codes": []}
+
+
 def test_stats_give_the_coverage_of_each_cluster_and_of_the_images_without_one():
     images = {
         "i0": [Label("cat")],

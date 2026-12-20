@@ -252,20 +252,34 @@ def cluster_summary_of(
 
 
 @router.get("/projects/{project_id}/curation/similarity/marks")
-def similarity_marks(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def similarity_marks(
+    project_id: int, model: str | None = None, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Which images are annotated and the class of each, to colour the dots of the map (#1403).
+
+    One small number per point of the map the same ``model`` and ``task`` show (see
+    :func:`similarity_state`), not the ids again (#1743).
 
     Args:
         project_id: Id of the project.
+        model: The embedding model chosen now (as in :func:`similarity_state`).
+        task: The task whose map is shown; None: every image.
         state: The shared state of the application.
 
     Returns:
-        ``{"annotated": [ids], "classes": {name: [ids]}}`` (see
-        :func:`activelabel.curation.similarity.summary.image_marks`).
+        ``{"points_version", "classes", "codes"}``: the version of the points the codes follow (see
+        :func:`activelabel.curation.similarity.summary.point_marks`).
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
     """
     project = state.project(project_id)
+    shown = similarity_state(project_id, True, model, task, state)
+    ids = (shown.get("points") or {}).get("ids") or []
     annotations = load_annotations_readonly(state.store.dir(project_id))
-    return cluster_summary.image_marks(annotations, _active_ids(state, project_id), list(project.classes))
+    marks = cluster_summary.image_marks(annotations, _active_ids(state, project_id), list(project.classes))
+    version = str(shown.get("points_version") or "")
+    return {"points_version": version, **cluster_summary.point_marks(marks, ids)}
 
 
 @router.get("/projects/{project_id}/curation/similarity/class-pairs")

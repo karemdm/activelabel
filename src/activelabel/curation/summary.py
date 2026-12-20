@@ -16,6 +16,7 @@ from activelabel.images.curation_record import (
     LOW_CONTRAST,
     NEAR_DUPLICATE,
     exact_copies,
+    has_problem,
     load_duplicate_of,
 )
 from activelabel.images.manifest import ImageRecord, Manifest
@@ -52,15 +53,17 @@ def summary(manifest: Manifest) -> dict[str, Any]:
         manifest: images of the project.
 
     Returns:
-        ``{"totals": {images, active, excluded, measured}, "issues": {name: count},
-        "issue_ids": {name: [image ids]}, "histograms": {metric: {"edges", "counts"}}}``.
+        ``{"totals": {images, active, excluded, measured}, "issues": {name: count}, "flagged": count,
+        "histograms": {metric: {"edges", "counts"}}}``: ``flagged`` counts the images with a problem (an
+        informative check alone is not one, see :func:`has_problem`); the ids of an issue are read from the
+        image list (``issue`` with ``ids_only``), not sent here (#1743).
     """
     records = manifest.all()
     active = [r for r in records if r.status == "active"]
-    issue_ids: dict[str, list[str]] = {issue: [] for issue in ISSUES}
+    counts: dict[str, int] = dict.fromkeys(ISSUES, 0)
     for record in active:
         for issue in record.issues:
-            issue_ids.setdefault(issue, []).append(record.id)
+            counts[issue] = counts.get(issue, 0) + 1
     return {
         "totals": {
             "images": len(records),
@@ -68,8 +71,8 @@ def summary(manifest: Manifest) -> dict[str, Any]:
             "excluded": len(records) - len(active),
             "measured": sum(1 for r in active if r.metrics),
         },
-        "issues": {issue: len(ids) for issue, ids in issue_ids.items()},
-        "issue_ids": issue_ids,
+        "issues": counts,
+        "flagged": sum(1 for r in active if has_problem(r.issues)),
         "histograms": {
             metric: _histogram([r.metrics[metric] for r in active if metric in r.metrics])
             for metric in HISTOGRAM_METRICS

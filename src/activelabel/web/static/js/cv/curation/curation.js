@@ -2,7 +2,7 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { LOW_UNIQUENESS, chipIsOff, issueTiles, markedIds, nextChip } from './curation_tiles.js';
+import { LOW_UNIQUENESS, chipIsOff, issueTiles, nextChip } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
@@ -16,7 +16,7 @@ import { clearOnEscape } from './clear_key.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
-import { analyzed, flaggedIds } from './curation_summary.js';
+import { analyzed, flaggedCount } from './curation_summary.js';
 import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
@@ -91,6 +91,7 @@ const SETTLE_MS = 600;
  * @property {HTMLButtonElement} openFoBtn The button that opens FiftyOne.
  * @property {HTMLButtonElement} pullFoBtn The button that pulls the exclusions of FiftyOne.
  * @property {ReturnType<CurationPage['tabsView']>} sections The tabs.
+ * @property {{summary: object|null, issue: string, ids: Set<string>}|null} [marked] The images the map preview marks, and what they were read for.
  */
 
 /**
@@ -272,15 +273,15 @@ async function load(state) {
     if (err.status !== 404) toastError(err);
   }
   if (state.summary && state.ctx.project) {
-    state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: (flaggedIds(state) || []).length };
+    state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: flaggedCount(state) };
     state.renderStepper();
   }
   state.suggestedCount = null;
   if (analyzed(state)) {
     try { state.suggestedCount = (await api('GET', `/projects/${state.projectId}/curation/suggested?count=1`)).total; } catch { state.suggestedCount = null; }
   }
-  if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedIds(state)) state.issue = ANY; }  // problems first
-  else if (state.issue === ANY && !flaggedIds(state)) state.issue = '';
+  if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedCount(state)) state.issue = ANY; }  // problems first
+  else if (state.issue === ANY && !flaggedCount(state)) state.issue = '';
   draw(state);
   state.grid.reload();
 }
@@ -340,10 +341,10 @@ function drawChips(state) {
       tabindex: state.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key,
       onclick: () => choose(state, key),
     }, el('span', null, label), el('span', { class: 'count' }, num(n)));
-  const flagged = flaggedIds(state);
+  const flagged = flaggedCount(state);
   redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
-    flagged ? mk(ANY, t('cur.only_issues'), flagged.length, t('cur.only_issues.help')) : null,
+    flagged ? mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help')) : null,
     /* a filter no image has is left out (#1735), unless it is the one chosen */
     ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue))
       .map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
@@ -357,7 +358,7 @@ function drawTiles(state) {
   const tiles = issueTiles(state.summary);
   state.tilesBox.style.setProperty('--cur-tiles', String(tiles.length));   // one row, never a lone tile below (#1735)
   redraw(state.tilesBox, ...tiles.map((x) => tileButton(state, x)));
-  state.sections.setCount('problems', flaggedIds(state) ? flaggedIds(state).length : null);
+  state.sections.setCount('problems', flaggedCount(state) || null);
 }
 /**
  * The button of one tile.
@@ -411,11 +412,31 @@ function drawSide(state) {
     fill(state.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
     return;
   }
-  const problem = state.view !== 'active' ? null : markedIds(state.summary, state.issue);
+  const problem = state.view !== 'active' ? null : sideMarked(state);
   const view = sideView(map.points(), ALL, map.mapInfo(), problem);
   state.sideCanvas.show(map.points(), view.marked, view.look);
   fill(state.sideMap, state.sideCanvas, el('p', { class: 'cur-side-legend' },
     view.count ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null, view.legend));
+}
+/**
+ * The images of the chosen problem the map preview marks (#865): read from the image list once per problem and
+ * summary (#1743), the preview drawn again when they come.
+ * @param {CurationState} state The step.
+ * @returns {Set<string>} The ids (empty while they are read).
+ */
+function sideMarked(state) {
+  if (!state.issue) return new Set();
+  const kept = state.marked;
+  if (kept && kept.summary === state.summary && kept.issue === state.issue) return kept.ids;
+  const want = { summary: state.summary, issue: state.issue, ids: new Set() };
+  state.marked = want;
+  const params = new URLSearchParams({ status: 'active', issue: state.issue === ANY ? 'any' : state.issue, ids_only: 'true', limit: '1' });
+  api('GET', `/projects/${state.projectId}/images?${params}`).then((answer) => {
+    if (state.marked !== want) return;
+    want.ids = new Set((answer && answer.ids) || []);
+    drawSide(state);
+  }, toastError);
+  return want.ids;
 }
 /** Opens the Active or the Excluded tab (the other filters of the step are left). @param {CurationState} state The step. */
 function openView(state, v) {

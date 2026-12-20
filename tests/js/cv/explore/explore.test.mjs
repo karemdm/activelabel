@@ -75,7 +75,7 @@ test('#1397: the map is read once for every step that asks, and a map that appea
 
 
 const BODIES = {
-  '/api/projects/6/curation': { totals: { measured: 0 }, issue_ids: {}, thresholds: {} },
+  '/api/projects/6/curation': { totals: { measured: 0 }, thresholds: {} },
   '/api/projects/6/curation/uniqueness': { status: 'done', scored: 2, missing: 0, outdated: false },
   '/api/projects/6/curation/similarity': { status: 'done', method: 'tsne', groups: [{ group: 0, size: 1, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, -1, -1] } },
   '/api/projects/6/curation/similarity/clustering': { status: 'done', method: 'hdbscan', min_size: 5, noise: 2 },
@@ -154,7 +154,7 @@ test('#613: "Show similar" filters the grid by the image and "Show all" clears i
   const map = { status: 'done', points_count: 2, points_version: 'v1', points: { ids: ['i0', 'i1'], xy: [[0, 0], [1, 1]], group: [0, 0] }, groups: [] };
   globalThis.fetch = async (url) => {
     asked.push(url);
-    let body = { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    let body = { totals: { measured: 0 }, thresholds: {} };
     if (url.includes('/images')) body = { total: 2, items: [{ id: 'i0', name: 'a.png', status: 'active' }, { id: 'i1', name: 'b.png', status: 'active' }] };
     else if (url.includes('/similarity/requirements')) body = { images: 2, min_images: 2, devices: ['auto'] };
     else if (url.includes('/similarity')) body = map;
@@ -194,7 +194,7 @@ test('#969: a classification project lists its confused class pairs; a pair show
   const pairs = { ready: true, images: 2, classes: 2, pairs: [{ a: 'cat', b: 'lynx', size_a: 1, size_b: 1, count_ab: 1, count_ba: 1, share_ab: 1, share_ba: 1, share: 1, centroid: 0.9, border: ['i1', 'i0'] }] };
   globalThis.fetch = async (url) => {
     asked.push(url);
-    let body = { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    let body = { totals: { measured: 0 }, thresholds: {} };
     if (url.includes('/images')) body = { total: 2, items: [{ id: 'i1', name: 'b.png', status: 'active' }, { id: 'i0', name: 'a.png', status: 'active' }] };
     else if (url.includes('/class-pairs')) body = pairs;
     else if (url.includes('/similarity/requirements')) body = { images: 2, min_images: 2, devices: ['auto'] };

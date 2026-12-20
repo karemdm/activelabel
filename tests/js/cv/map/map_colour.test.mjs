@@ -16,7 +16,7 @@ setMessages({
 
 const PROJECT = { classes: ['cat', 'dog', 'bird'], class_colors: { cat: '#aabbcc', dog: 'cat-5' } };
 const POINTS = { ids: ['a', 'b', 'c', 'd'] };
-const MARKS = marksOf({ annotated: ['a', 'b', 'c'], classes: { cat: ['a'], dog: ['b', 'c'] } });
+const MARKS = marksOf({ classes: ['cat', 'dog'], codes: [2, 3, 3, 0] }, POINTS.ids);
 
 test('a regression project has no class mode; the mode and the outline switch are kept for each project', () => {
   assert.deepEqual(modesFor('detection'), ['cluster', 'annotated', 'class']);
@@ -51,7 +51,7 @@ test('the legend lists what the map shows: two colours, or the classes in use an
   assert.deepEqual(legendOf('class', MARKS, PROJECT).map((e) => [e.label, e.colour]), [['cat', '#aabbcc'], ['dog', 'var(--cat-5-dark)'], ['No class', QUIET]]);
   assert.deepEqual(legendOf('cluster', MARKS, PROJECT), []);
   const many = { classes: Array.from({ length: 13 }, (_, i) => `c${i}`) };
-  const all = marksOf({ classes: { c12: ['x'] } });
+  const all = marksOf({ classes: ['c12'], codes: [2] }, ['x']);
   assert.equal(legendOf('class', all, many)[0].dashed, true);   // the 13th class is dashed
   const box = legendBox(legendOf('class', MARKS, PROJECT));
   assert.equal(box.hidden, false);
@@ -74,4 +74,12 @@ test('the controls offer the modes and tell what was chosen', () => {
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.deepEqual(seen, ['class', false]);
+});
+
+test('#1743: the marks are a number per point: 0 not annotated, 1 annotated without a class, 2 + k the class k', () => {
+  const marks = marksOf({ classes: ['cat'], codes: [1, 2, 0] }, ['a', 'b', 'c']);
+  assert.deepEqual([...marks.annotated], ['a', 'b']);
+  assert.deepEqual([...marks.byClass], [['b', 'cat']]);
+  assert.equal(marksOf(null, ['a']).annotated.size, 0);
+  assert.equal(marksOf({ classes: [], codes: [1] }, ['a', 'b']).annotated.size, 1);   // a point the codes do not reach is not annotated
 });
