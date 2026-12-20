@@ -5,7 +5,7 @@ import { setConnected } from './online.js';
 
 /* how the interface names the values an error carries (the server sends raw ids, names and numbers) */
 export const ERROR_PARAMS = {
-  runs: (n) => `r${n}`,
+  runs: (n) => `#${n}`,   // as the screens name the runs (#1772)
   versions: (n) => `v${n}`,
   models: (n) => `m${n}`,
   field: (field) => tr(`error.field.${field}`, field),
@@ -28,6 +28,8 @@ export function errorParams(params) {
     if (Array.isArray(value)) out[key] = value.filter((x) => typeof x !== 'object').map(one).join(', ');
     else if (value === null || typeof value !== 'object') out[key] = one(value);
   }
+  /* an error that names only the first runs and counts them all (#1775) */
+  if (Array.isArray(params && params.runs) && typeof params.count === 'number' && params.count > params.runs.length) out.runs += ', …';
   return out;
 }
 

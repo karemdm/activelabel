@@ -213,7 +213,22 @@ def test_runs_in_the_messages_are_named_like_on_the_screens(tmp_path):
     reply = client.request("DELETE", BASE + "/1", json={"confirm": True})
     assert reply.status_code == 409 and reply.json()["code"] == "dataset_in_use"
     assert "Training run(s) #1, #2 use this version" in reply.json()["detail"]
-    assert reply.json()["params"]["runs"] == [1, 2]
+    assert reply.json()["params"]["runs"] == [1, 2] and reply.json()["params"]["count"] == 2
+
+
+def test_a_version_used_by_many_runs_names_a_few_and_counts_them_all(tmp_path):
+    """#1775: a version used by hundreds of runs does not list them all in the answer."""
+    client, state, _ = _setup(tmp_path)
+    assert client.post(BASE, json={"seed": 1}).status_code == 200
+    runs = RunStore(state.store.dir(1))
+    for _ in range(7):
+        number = runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}))["number"]
+        runs.update(number, status="done")
+    reply = client.request("DELETE", BASE + "/1", json={"confirm": True})
+    assert reply.status_code == 409 and reply.json()["code"] == "dataset_used_by_runs"
+    assert reply.json()["params"]["count"] == 7
+    assert len(reply.json()["params"]["runs"]) == 5
+    assert ", …" in reply.json()["detail"]
 
 
 def _export(client, number=1, **body):

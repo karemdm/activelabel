@@ -5,7 +5,7 @@ import { downloadFinished } from './export.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
-import { t } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
@@ -150,7 +150,7 @@ async function remove(state, v) {
       if (err.code !== 'dataset_used_by_runs') throw err;
       const again = await confirmDialog({
         title: t('ds.delete_used_title', { n: v.version }),
-        text: t('ds.delete_used_text', { runs: errorParams(err.params).runs }),
+        text: tn('ds.delete_used_text', (err.params || {}).count ?? 1, { runs: errorParams(err.params).runs }),
         confirmLabel: t('ds.delete_used_confirm'),
       });
       if (!again) return;
