@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, MutationObserver: window.MutationObserver })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
@@ -165,4 +165,36 @@ test('#1403: the outline of the cluster of the scope can be hidden', () => {
   drawMap(canvas, points, null, { scope: 1, hull: false });
   canvas.remove();
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 0);
+});
+
+test('#1743: one theme observer for every canvas; a canvas out of the page is dropped, and drawn again when shown', async () => {
+  const points = { ids: ['a'], xy: [[0.5, 0.5]], group: [0] };
+  const counted = () => {
+    const canvas = mapCanvas();
+    canvas.draws = 0;
+    canvas.getContext = () => { canvas.draws += 1; return null; };
+    document.body.append(canvas);
+    canvas.show(points);
+    return canvas;
+  };
+  const kept = counted();
+  const gone = counted();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  kept.draws = 0;
+  gone.draws = 0;
+  gone.remove();
+  document.documentElement.setAttribute('data-theme', kept.draws ? 'light' : 'dark');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(kept.draws, 1);
+  assert.equal(gone.draws, 0);
+  document.body.append(gone);
+  gone.show(points);   // the same points: drawn again all the same, the theme may have changed meanwhile
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(gone.draws, 1);
+  kept.show(points);   // nothing changed for it: not drawn again
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(kept.draws, 1);
+  kept.remove();
+  gone.remove();
+  document.documentElement.removeAttribute('data-theme');
 });

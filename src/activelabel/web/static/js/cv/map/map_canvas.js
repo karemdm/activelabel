@@ -242,18 +242,41 @@ export function drawMap(canvas, points, marked = null, look = {}) {
 const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
   && (a.hull !== false) === (b.hull !== false) && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null);
 
+/** The redraws of the map canvases in the page, called when the theme changes; a canvas out of the page leaves
+ *  the set at the next change, and comes back with its next `show` (#1743). */
+const themed = new Set();
+let themeHooked = false;
+
+/** Redraws the canvases in the page with the new theme, and forgets the ones no longer in it. */
+function redrawThemed() {
+  for (const entry of [...themed]) {
+    if (entry.canvas.isConnected) entry.redraw();
+    else themed.delete(entry);
+  }
+}
+
+/** Follows the theme once for every canvas (not an observer per canvas, which kept each one alive). */
+function hookTheme() {
+  if (themeHooked) return;
+  themeHooked = true;
+  if (typeof MutationObserver === 'function') new MutationObserver(redrawThemed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawThemed);
+}
+
 /** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
  *  saying what stands out (see groupAlpha); the canvas
- *  redraws itself when its box changes size or the theme changes. Built once per block: its observers are
- *  registered once, however often the block redraws. */
+ *  redraws itself when its box changes size or the theme changes. Built once per block. */
 export function mapCanvas() {
   const canvas = el('canvas', { class: 'sim-canvas', role: 'img' });
   let shown = null;
   let marks = null;
   let seen = {};
   const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown, marks, seen); };
+  const entry = { canvas, redraw };
   canvas.show = (points, marked = null, look = {}) => {
-    const same = points === shown && sameMarks(marked, marks) && sameLook(look, seen);
+    const back = !themed.has(entry);   // out of the page at a theme change: drawn again with the theme now
+    themed.add(entry);
+    const same = !back && points === shown && sameMarks(marked, marks) && sameLook(look, seen);
     shown = points;
     marks = marked;
     seen = look;
@@ -264,7 +287,6 @@ export function mapCanvas() {
     if (!same) queueMicrotask(redraw);   // after the canvas is in the page, so it has its size
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(redraw).observe(canvas);
-  if (typeof MutationObserver === 'function') new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+  hookTheme();
   return canvas;
 }
