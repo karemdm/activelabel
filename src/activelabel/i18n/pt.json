@@ -2189,6 +2189,7 @@
   "md.export_as": "Exportar {format}",
   "md.export_queued_at": "Exportação {format} na fila (n.º {n})",
   "md.export_cancelled": "Exportação {format} cancelada",
+  "md.export_cancelling": "Cancelando a exportação {format}…",
   "md.export_cancel_aria": "Cancelar a exportação {format} do modelo m{n}",
   "md.export_failed": "A exportação {format} falhou: {error}",
   "md.delete_exporting": "Espere a exportação terminar, ou cancele-a, para excluir este modelo",

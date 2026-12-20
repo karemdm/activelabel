@@ -52,6 +52,25 @@ test('exportBlocks: a queued export says its place in the queue and has Cancel, 
   assert.match(running.textContent, /^ONNX export queued/);
 });
 
+test('exportBlocks: a running export says at once that it is being cancelled, with no second Cancel (#1759)', async () => {
+  const card = { number: 2, exports: { onnx: { status: 'running', cancelling: true } } };
+  globalThis.fetch = async () => new Response(JSON.stringify(card), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const state = { projectId: 5, announcer: document.createElement('p'), quiet: false, poller: { start: async () => {} } };
+  const m = { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'running' } } };
+  const holder = document.createElement('div');
+  holder.append(...exportBlocks(state, m));
+  holder.querySelector('[data-act="export-cancel-onnx"]').click();
+  const shown = holder.querySelector('[data-cancelling="true"]');
+  assert.equal(shown.textContent, 'Cancelling the ONNX export…');
+  assert.equal(shown.getAttribute('role'), 'status');
+  assert.equal(holder.querySelector('button'), null);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(state.announcer.textContent, 'Cancelling the ONNX export…');
+  const [later] = exportBlocks(state, { ...m, ...card, export_formats: ['onnx'] });
+  assert.equal(later.dataset.cancelling, 'true');
+  assert.equal(later.querySelector('button'), null);
+});
+
 test('exportBlocks: a failed export says so in the interface language, by its code when it has one (#1759)', () => {
   const failed = (e) => exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'failed', ...e } } })[0].querySelector('.tr-fail').textContent;
   assert.equal(failed({ error: 'RuntimeError deep inside' }), 'The ONNX export failed: RuntimeError deep inside');

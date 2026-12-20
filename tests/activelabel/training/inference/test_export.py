@@ -8,6 +8,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.scheduler import CPU
 from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports, check_image
+from activelabel.training.models import store as store_module
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
@@ -97,6 +98,31 @@ def test_a_queued_export_can_be_cancelled_and_says_its_place_in_the_queue(tmp_pa
         assert again["exports"]["onnx"]["status"] == "cancelled"
     finally:
         gate.set()
+        runner.shutdown()
+
+
+def test_a_running_export_is_marked_cancelling_until_it_stops_and_a_new_one_clears_it(tmp_path, monkeypatch):
+    """#1759: a running export stops at its next check; meanwhile the card says it is being cancelled."""
+    store = own_model(tmp_path / "project")
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
+    gate = threading.Event()
+    try:
+        running = runner._jobs.submit(1, "export", lambda progress: gate.wait(10), device=CPU)
+        wait_for(lambda: running.status == "running")
+        store.set_export(1, "onnx", status="running", job=running.id)
+        card = runner.cancel_export(1, 1, "onnx")
+        assert card["exports"]["onnx"]["status"] == "running"
+        assert card["exports"]["onnx"]["cancelling"] is True
+    finally:
+        gate.set()
+        runner.shutdown()
+    store.set_export(1, "onnx", status="cancelled")
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
+    try:
+        monkeypatch.setattr(store_module, "export_formats", lambda card: ["onnx"])
+        monkeypatch.setattr(runner, "_submit_export", lambda *args: None)  # only the card matters here
+        assert runner.enqueue_export(1, 1, "onnx")["exports"]["onnx"]["cancelling"] is False
+    finally:
         runner.shutdown()
 
 

@@ -33,13 +33,18 @@ async function exportModel(state, m, fmt) {
 }
 
 /**
- * Cancels the export of a model in one format (#1759): a queued one leaves the queue, a running one stops.
+ * Cancels the export of a model in one format (#1759): a queued one leaves the queue, a running one stops
+ * at its next check, which takes a while: the block says it is being cancelled until then.
  * @param {ModelsState} state The panel's state.
+ * @param {HTMLElement} [block] The export's block, marked at once while the request goes.
  */
-async function cancelExport(state, m, fmt) {
+async function cancelExport(state, m, fmt, block) {
+  if (block) block.replaceWith(cancellingBlock(m, fmt));
   try {
-    await api('POST', `/projects/${state.projectId}/models/${m.number}/export/${fmt}/cancel`);
-    state.announcer.textContent = t('md.export_cancelled', { format: FORMAT_NAMES[fmt] || fmt });
+    const card = await api('POST', `/projects/${state.projectId}/models/${m.number}/export/${fmt}/cancel`);
+    const left = card?.exports?.[fmt]?.status;
+    const key = left === 'queued' || left === 'running' ? 'md.export_cancelling' : 'md.export_cancelled';
+    state.announcer.textContent = t(key, { format: FORMAT_NAMES[fmt] || fmt });
   } catch (err) { toastError(err); }
   state.quiet = true;
   state.full = true;
@@ -102,15 +107,28 @@ export function onnxNote(e) {
 }
 
 /**
+ * The export of a format that is being cancelled: it says so, with no button, until its process stops.
+ * @param {object} m The model.
+ * @param {string} fmt The format.
+ * @returns {HTMLElement} The block.
+ */
+function cancellingBlock(m, fmt) {
+  return el('span', { class: 'md-export busy', 'data-format': fmt, 'data-cancelling': 'true', role: 'status' },
+    el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), t('md.export_cancelling', { format: FORMAT_NAMES[fmt] || fmt }));
+}
+
+/**
  * The export of one format: the progress, the download with its check, or the button that starts it.
  * @param {ModelsState} state The panel's state.
  */
 export function exportBlock(state, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
   const format = FORMAT_NAMES[fmt] || fmt;
+  if ((e.status === 'queued' || e.status === 'running') && e.cancelling) return cancellingBlock(m, fmt);
   if (e.status === 'queued' || e.status === 'running') {
-    return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), busyText(e, format),
-      el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt) }, t('common.cancel')));
+    const block = el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), busyText(e, format));
+    block.append(el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt, block) }, t('common.cancel')));
+    return block;
   }
   if (e.status === 'done') {
     const link = el('a', { class: 'btn small', href: download(state, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
