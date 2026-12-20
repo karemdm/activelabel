@@ -25,7 +25,7 @@ const ANSWERS = {
 };
 
 /** Opens the dialog with the API answering from `answers`; returns the paths it asked for, in order. */
-async function open(answers = ANSWERS) {
+async function open(answers = ANSWERS, version = 1, preset = null) {
   const real = globalThis.fetch;
   const asked = [];
   globalThis.fetch = async (url) => {
@@ -35,7 +35,7 @@ async function open(answers = ANSWERS) {
   };
   const env = { ensureCatalog: async () => catalog, ctx: { project: { id: 5, task: 'detection', classes: ['a'] } }, catalog, projectId: 5, load: async () => {}, node: document.body };
   try {
-    await openNewRun(env, document.body, 1, null);
+    await openNewRun(env, document.body, version, preset);
     await new Promise((resolve) => setTimeout(resolve, 30));
   } finally {
     globalThis.fetch = real;
@@ -89,4 +89,26 @@ test('openNewRun: a network without batch norm warns when the learning rate goes
   } finally {
     catalog.models = saved;
   }
+});
+
+test('#1772: repeating a run whose version is gone asks for another version instead of picking one', async () => {
+  const answers = { ...ANSWERS, '/api/projects/5/datasets': { versions: [
+    { version: 3, created: '2026-01-03T00:00:00', options: { kfold: 5 } }, { version: 2, created: '2026-01-02T00:00:00', options: {} },
+  ] } };
+  const preset = { number: 4, dataset: 1, model: 'frcnn', start: 'transfer', mode: 'single', metric: 'map', fold: null, params: { epochs: 3 }, grid: {} };
+  await open(answers, 1, preset);
+  const dialog = document.querySelector('dialog[open]');
+  const select = /** @type {HTMLSelectElement} */ (document.getElementById('tr-dataset'));
+  assert.equal(select.value, '', 'no version is chosen on its own');
+  assert.equal(select.options[0].textContent, 'Pick a version…');
+  assert.match(dialog.querySelector('.tr-repeat-note').textContent, /v1 no longer exists: pick another version\./);
+  const start = /** @type {HTMLButtonElement} */ ([...dialog.querySelectorAll('button.primary')].at(-1));
+  assert.equal(start.disabled, true);
+  assert.match(dialog.querySelector('.tr-blocked').textContent, /Split version/);
+  assert.equal(document.getElementById('tr-fold').closest('.field').hidden, true);
+  select.value = '2';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(start.disabled, false);
+  assert.equal(dialog.querySelector('.tr-blocked').hidden, true);
+  dialog.close();
 });
