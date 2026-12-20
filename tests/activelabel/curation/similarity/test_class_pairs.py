@@ -94,3 +94,21 @@ def test_random_embeddings_give_consistent_numbers():
 def test_centroid_similarity_of_a_zero_mean_is_zero():
     vectors = np.array([[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0]])
     assert class_pairs.centroid_similarity(vectors, np.array([0, 0, 1]), 0, 1) == 0.0
+
+
+def test_the_neighbours_match_a_direct_search_with_mixed_classes_and_a_lone_image(monkeypatch):
+    """#1743: the columns grouped by class give the same nearest images, a block of rows at a time."""
+    monkeypatch.setattr(class_pairs, "BLOCK", 50)  # several blocks
+    rng = np.random.default_rng(3)
+    vectors = rng.normal(size=(23, 5)).astype(np.float32)
+    names = [["b", "a", "c"][k % 3] for k in range(22)] + ["d"]  # the classes interleaved; d has one image
+    found = class_pairs.neighbours(vectors, names)
+    unit = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    distances = np.clip(1.0 - unit @ unit.T, 0.0, 2.0)
+    np.fill_diagonal(distances, np.inf)
+    assert found.classes == ["a", "b", "c", "d"]
+    assert (found.nearest == np.argmin(distances, axis=1)).all()
+    for k, name in enumerate(found.classes):
+        columns = np.array([n == name for n in names])
+        assert np.allclose(found.to_class[:, k], distances[:, columns].min(axis=1))
+    assert np.isinf(found.to_class[22, 3])  # no other image of its class
