@@ -159,7 +159,7 @@ def test_poses_must_have_the_same_number_of_points(tmp_path):
 
 
 def test_kfold_with_too_few_groups_says_how_many(tmp_path):
-    pdir, project = build(tmp_path, {"a": ["a"], "b": ["b"]})
+    pdir, project = build(tmp_path, {"a": ["a"], "b": ["b"], "c": ["c"]})  # one image goes to the test part
     with pytest.raises(CodedError) as caught:
         plan(pdir, project, kfold=3)
     assert caught.value.code == "kfold_too_few_groups" and caught.value.params == {"groups": 2, "folds": 3}

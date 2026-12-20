@@ -180,9 +180,9 @@ def test_video_options_are_passed_and_reported(tmp_path):
 
 
 def test_empty_training_or_validation_part_is_refused_unless_allowed(tmp_path):
-    client, _, _ = _setup(tmp_path, n=2)
+    client, _, _ = _setup(tmp_path, n=1)
     preview = client.post(BASE + "/preview", json={"seed": 1}).json()
-    assert "val" in preview["empty_parts"] and preview["groups"] == 2
+    assert "val" in preview["empty_parts"] and preview["groups"] == 1
     refused = client.post(BASE, json={"seed": 1})
     assert refused.status_code == 409 and "validation" in refused.json()["detail"]
     assert client.get(BASE).json() == {"versions": []}
@@ -198,7 +198,7 @@ def test_preview_tells_the_largest_kfold(tmp_path):
     assert body["groups"] == 30 and body["max_kfold"] == 10 and body["empty_parts"] == []
     few, _, _ = _setup(tmp_path / "few", n=4)[0], None, None
     small = few.post(BASE + "/preview", json={"seed": 1}).json()
-    assert small["max_kfold"] == 2  # two classes of 2 images: the test part takes one of each (#347)
+    assert small["max_kfold"] == 3  # the test part takes its share, one image of four (#1770)
     assert few.post(BASE + "/preview", json={"kfold": 5}).status_code == 400
 
 
