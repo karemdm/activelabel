@@ -54,6 +54,7 @@ import { I18N, tn, tr, t } from '../../shell/i18n.js';
  * @property {HTMLElement} [toolbar] The filter bar.
  * @property {string} [tagSig] The tags drawn last.
  * @property {string} [tableSig] What the table showed last.
+ * @property {ReturnType<typeof setTimeout>|null} [redrawTimer] The timer of a redraw put off while the table was in use.
  * @property {string} [statsSig] What the summary showed last.
  * @property {string} [cmpSig] What the comparison showed last.
  * @property {(r: object) => number|null} [durationMs] How long a run trained, in ms.

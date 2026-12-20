@@ -10,11 +10,17 @@ import { toast, toastError } from '../../shell/toast.js';
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
 /**
- * Goes on with a failed or cancelled run from its checkpoint.
+ * Asks, then goes on with a failed or cancelled run from its checkpoint.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
  */
 export async function resumeRun(state, r) {
+  const ok = await confirmDialog({
+    title: t('tr.resume_title', { n: r.number }), text: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }),
+    confirmLabel: t('tr.resume'), danger: false, cancelLabel: t('tr.keep_back'),
+  });
+  if (!ok) return;
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/resume`);
     toast(t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }), 'success', 4000);
@@ -23,18 +29,33 @@ export async function resumeRun(state, r) {
 }
 
 /**
- * Asks, then cancels a running run.
+ * Asks, then cancels a queued or running run.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
  */
-export async function cancelRun(state, r) {
-  const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text: t('tr.cancel_text'), confirmLabel: t('tr.cancel') });
+export async function cancelRun(state, r, onDone = null) {
+  const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text: t('tr.cancel_text'), confirmLabel: t('tr.cancel'), cancelLabel: t('tr.keep_back') });
   if (!ok) return;
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/cancel`);
     toast(t('tr.cancelled', { n: r.number }), 'success', 3000);
   } catch (err) { toastError(err); }
+  if (onDone) onDone();
   await state.load(true);
+}
+
+/**
+ * "Cancel run" in the detail dialog of a queued or running run (#1772): the same question as in the row's menu.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @param {() => void} onDone Called after the answer.
+ * @returns {HTMLElement} The button.
+ */
+export function cancelButton(state, r, onDone) {
+  return el('button', { type: 'button', class: 'btn small danger-outline', 'data-act': 'cancel', onclick: () => cancelRun(state, r, onDone) }, icon('close', 14), t('tr.cancel'));
 }
 
 /**

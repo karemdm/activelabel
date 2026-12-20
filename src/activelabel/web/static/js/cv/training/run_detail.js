@@ -89,9 +89,11 @@ function setupBlock(r) {
     el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
 }
 
-/* "Save as model" and "Repeat" are in the detail too, as in the cards, for whoever works from the table (#1106) */
+/* "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from the
+   table (#1106, #1772) */
 function actionsBlock(d, r) {
   const done = r.status === 'done';
+  if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r));
   if (!done && r.config_error) return null;
   const save = !done ? null : r.model_number
     ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
@@ -294,7 +296,7 @@ async function read(d) {
  * Opens the detail dialog of a run and keeps it up to date while the run is going.
  * @param {object} env What the Training step gives the dialog: `ctx`, `projectId`, `modelOf`, `load` and the
  *   blocks and actions it shares with the cards (`configError`, `warningsBlock`, `alertsBlock`, `runError`,
- *   `repeatButton`, `replicasButton`, `saveModel`, `badge`, `keepFocus`).
+ *   `repeatButton`, `replicasButton`, `cancelButton`, `saveModel`, `badge`, `keepFocus`).
  * @param {number} number The run.
  * @param {string} [section] The id of the heading to show first (the alerts badge of a card opens the details at the alerts).
  * @returns {void}

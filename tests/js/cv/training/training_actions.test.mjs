@@ -15,7 +15,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { repeatButton, replicasButton } = await import(JS + 'cv/training/training_actions.js');
+const { cancelButton, repeatButton, replicasButton, resumeRun } = await import(JS + 'cv/training/training_actions.js');
 
 const state = { projectId: 5, ctx: { weightless: new Set() }, modelOf: () => undefined, load: async () => {} };
 
@@ -31,4 +31,43 @@ test('replicasButton: only a finished single run offers to repeat with several s
   assert.equal(replicasButton(state, { number: 3, status: 'done', mode: 'single', config_error: 'broken' }), null);
   const button = replicasButton(state, { number: 3, status: 'done', mode: 'single' });
   assert.equal(button.dataset.act, 'replicas');
+});
+
+/** Calls fn while fetch records the calls and answers {}. */
+async function recording(fn) {
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => { calls.push(`${init.method || 'GET'} ${url}`); return { ok: true, status: 200, text: async () => '{}' }; };
+  try { await fn(); } finally { globalThis.fetch = real; }
+  return calls;
+}
+/** Waits for the next round of the event loop. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('#1772: Resume asks first, and Back leaves the run as it is', async () => {
+  const calls = await recording(async () => {
+    const pending = resumeRun(state, { number: 3, checkpoint_epoch: 7 });
+    const dlg = document.querySelector('dialog[open]');
+    assert.equal(dlg.querySelector('h2').textContent, 'Resume run #3?');
+    assert.match(dlg.textContent, /epoch 7/);
+    assert.deepEqual([...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent), ['Back', 'Resume']);
+    dlg.querySelector('.form-actions button').click();
+    await pending;
+  });
+  assert.deepEqual(calls, []);
+});
+
+test('#1772: the detail dialog cancels a run with the same question, which says the checkpoint is kept', async () => {
+  let done = 0;
+  const calls = await recording(async () => {
+    cancelButton(state, { number: 4 }, () => { done += 1; }).click();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /checkpoint is kept/);
+    assert.deepEqual([...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent), ['Back', 'Cancel run']);
+    dlg.returnValue = 'ok';
+    dlg.close('ok');
+    for (let i = 0; i < 5; i += 1) await tick();
+  });
+  assert.deepEqual(calls, ['POST /api/projects/5/runs/4/cancel']);
+  assert.equal(done, 1);
 });
