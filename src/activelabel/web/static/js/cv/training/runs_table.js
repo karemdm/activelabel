@@ -4,7 +4,7 @@
    other actions and the notes of a run (failure, warnings, alerts) under its row. */
 import { compareCheck } from '../models/compare.js';
 import { dataTable } from '../../shell/data_table.js';
-import { el, icon } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { runName, t } from '../../shell/i18n.js';
 
 const STATUS_ORDER = { running: 0, queued: 1, done: 2, failed: 3, cancelled: 4, skipped: 5 };
@@ -88,7 +88,7 @@ export function updateRunCells(box, o) {
     for (const c of row ? live : []) {
       const td = row.querySelector(`td[data-col="${c.key}"]`);
       const shown = td ? c.cell(r) : null;
-      if (td) td.replaceChildren(...(shown == null ? [] : [shown]));
+      if (td) fill(td, shown);
     }
   }
 }

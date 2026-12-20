@@ -33,7 +33,7 @@ class LicensedEnv(FakeEnv):
 
     def ensure(self, packages, check, step):
         LicenceStore(self.workspace).require(licences_of_packages(packages))
-        super().ensure(packages, check, step)
+        return super().ensure(packages, check, step)
 
 
 def composite(state, **kwargs):

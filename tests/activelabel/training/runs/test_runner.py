@@ -64,9 +64,10 @@ def test_the_start_of_a_run_is_after_the_environment_was_prepared(setup):
     original = runner.environment.ensure
 
     def slow_install(packages, check, step):
-        original(packages, check, step)
+        have = original(packages, check, step)
         time.sleep(1.2)
         installed.append(now())
+        return have
 
     runner.environment.ensure = slow_install
     n = new_run(state, epochs=1)
@@ -147,7 +148,8 @@ def test_cancel_running(setup):
     assert resp.status_code == 200 and resp.json()["status"] == "cancelled"
     wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
     assert client.post("/api/projects/1/runs/99/cancel").status_code == 404
-    assert client.post(f"/api/projects/1/runs/{n}/cancel").json()["status"] == "cancelled"
+    again = client.post(f"/api/projects/1/runs/{n}/cancel")  # already cancelled: nothing to do (#1772)
+    assert again.status_code == 409 and again.json()["code"] == "run_not_active"
 
 
 def test_one_at_a_time_and_queue_position(setup, tmp_path):

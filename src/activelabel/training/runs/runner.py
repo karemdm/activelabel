@@ -459,7 +459,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
 
         env = self.environment
         packages = [p for m in models.values() for p in m.packages]  # every model of a grid: one install
-        env.ensure(
+        installed = env.ensure(
             list(dict.fromkeys([*packages, *EXTRA_PACKAGES])),
             progress.check,
             partial(report_step, store, number, progress),
@@ -476,7 +476,6 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             version = DatasetStore(project_dir).read(config.dataset)
         except (DatasetNotFound, KeyError):
             raise RunnerError("The data split version of this run was deleted.") from None
-        installed = env.installed()
         (run_dir / ENVIRONMENT_FILE).write_text(environment_text(installed), encoding="utf-8")
         store.update(
             number,
