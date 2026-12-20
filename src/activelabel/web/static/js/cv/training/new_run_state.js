@@ -27,7 +27,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * What the form is set to: the choices the person made.
  *
  * @typedef {object} NewRunChoices
- * @property {number} dataset The dataset version.
+ * @property {number|null} dataset The dataset version (null until the person picks one: a repeated run's version is gone).
  * @property {string} fold `'all'` or the number of one fold.
  * @property {string} family The model family.
  * @property {string} model The model id.
@@ -227,8 +227,10 @@ function initChoices(state) {
   state.shown = state.presetModel || state.first;
   state.touched = !!state.presetModel; // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
   const repeated = state.presetModel ? preset : null;
+  const asked = versions.find((v) => v.version === state.version);
   state.st = {
-    dataset: (versions.find((v) => v.version === state.version) || versions[0]).version, fold: 'all', family: state.shown.family, model: state.shown.id,
+    /* a repeated run whose version is gone does not get another one on its own (#1772): the person picks it */
+    dataset: asked ? asked.version : preset ? null : versions[0].version, fold: 'all', family: state.shown.family, model: state.shown.id,
     start: repeated ? repeated.start || 'transfer' : 'transfer', mode: repeated && ['grid', 'random', 'replicas'].includes(repeated.mode) ? repeated.mode : 'single', metric: repeated ? repeated.metric || '' : '',
     vals: {}, sel: {}, scale: {}, search: { trials: '10', seed: '0' }, replicas: presetReplicas(repeated), aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null,
   };

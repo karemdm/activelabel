@@ -33,7 +33,8 @@ function buildDataFields(state) {
   // data
   state.datasetSel = state.sel('tr-dataset', ...state.versions.map((v) => el('option', { value: String(v.version) },
     [`v${v.version}`, fmtDateTime(v.created), foldCount(v) ? t('ds.kfold_short', { k: foldCount(v) }) : realSplitText(v), v.note && String(v.note).trim().toLowerCase() !== `v${v.version}` ? String(v.note).slice(0, 40) : null].filter(Boolean).join(' · '))));
-  state.datasetSel.value = String(state.st.dataset);
+  if (state.st.dataset == null) state.datasetSel.prepend(el('option', { value: '', disabled: true }, t('tr.dataset_pick')));
+  state.datasetSel.value = state.st.dataset == null ? '' : String(state.st.dataset);
   state.foldSel = state.sel('tr-fold');
   state.foldField = el('div', { class: 'field', hidden: true }, el('label', { for: 'tr-fold' }, t('tr.fold')), state.foldSel);
   /* a version freezes its labels: say so when the labels changed afterwards (training is not blocked) */
@@ -195,7 +196,7 @@ function drawRepeatNote(state) {
   const changed = changedPackages(state.preset.packages, state.st.env && state.st.env.exists ? state.st.env.packages : null);
   fill(state.repeatNote, icon('info', 14), [
     t('tr.repeat_note', { n: state.preset.number }),
-    state.versions.some((v) => v.version === state.preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: state.preset.dataset, now: state.st.dataset }),
+    state.versions.some((v) => v.version === state.preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: state.preset.dataset }),
     state.presetModel ? '' : t('tr.repeat_model_gone', { model: state.preset.model }),
     changed.length ? t('tr.repeat_packages_differ', { n: state.preset.number, list: changed.map(([name, was, now]) => `${name} ${was} → ${now}`).join(', ') }) : '',
   ].filter(Boolean).join(' '));
@@ -219,7 +220,8 @@ export function drawFolds(state) {
  * @param {NewRunState} state The dialog's state.
  */
 export function drawStale(state) {
-  const n = staleCount(state.versionOf());
+  const v = state.versionOf();
+  const n = v ? staleCount(v) : 0;
   state.staleNote.hidden = !n;
   fill(state.staleNote, ...(n ? [icon('warning', 14), tn('ds.stale_train', n, { n: num(n), version: state.st.dataset })] : []));
 }
