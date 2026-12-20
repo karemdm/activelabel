@@ -261,6 +261,7 @@ function modelDetail(state, m) {
       : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
         /* the metric value leads the card in mono (#867); the words around it stay in the text font */
         val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
+        val != null && isImported(m) ? el('span', { class: 'muted', 'data-testid': 'md-measured-origin' }, ` (${t('md.measured_origin')})`) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,
         isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null, res.fold_epoch === 'last'), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,

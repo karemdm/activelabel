@@ -51,6 +51,31 @@ def packable(card: dict[str, Any]) -> bool:
     return card.get("source") not in ("public", "own")
 
 
+def _input_lines(card: dict[str, Any]) -> list[str]:
+    """What turns a photo into the model's input: its side and normalisation, as the exports recorded them.
+
+    Args:
+        card: the card of the package.
+
+    Returns:
+        Two lines of ``README.txt``.
+    """
+    exports = [entry for entry in (card.get("exports") or {}).values() if isinstance(entry, dict)]
+    size = next((e["image_size"] for e in exports if e.get("image_size")), None)
+    side = f"{size}x{size} pixels" if size else "the image_size of config.yaml"
+    policy = card.get("resize") or "as in config.yaml"
+    norm = next(((e["mean"], e.get("std") or []) for e in exports if isinstance(e.get("mean"), list)), None)
+    if any(e.get("exporter") == "ultralytics" for e in exports):
+        values = "RGB values 0..1, no mean or std."
+    elif norm is not None and norm[0]:
+        values = f"RGB values 0..1, then (value - mean) / std per channel: mean {norm[0]}, std {norm[1]}."
+    elif norm is not None:
+        values = "RGB values 0..1: the network normalises them itself."
+    else:
+        values = "RGB values 0..1, then the mean and std of best.pt (keys mean and std), when it has them."
+    return [f"Input: an RGB image made {side} by the resize policy {policy}.", f"Values: {values}"]
+
+
 def _readme(card: dict[str, Any]) -> str:
     """The short text that says what goes in and what comes out.
 
@@ -65,12 +90,19 @@ def _readme(card: dict[str, Any]) -> str:
         f"ActiveLabel model package: {card.get('model')} ({kind}).",
         "",
         f"Classes, in this order: {', '.join(card.get('classes') or []) or '-'}",
-        f"Input: an RGB image; resize policy: {card.get('resize') or 'as in config.yaml'}.",
+        *_input_lines(card),
     ]
     if card.get("tiling"):
         lines.append(f"Tiling: {json.dumps(card['tiling'], sort_keys=True)}.")
     lines += [
         f"Output: {OUTPUTS.get(kind, 'see config.yaml')}.",
+    ]
+    if "onnx" in (card.get("exports") or {}):
+        lines.append(
+            "model.onnx metadata: classes (the names) and output_classes (the name of each class "
+            "index the network outputs; background, when present, is index 0)."
+        )
+    lines += [
         "",
         "Files: model.json (the card), config.yaml and results.json (training), environment.txt "
         "(the packages it was trained with), best.pt (PyTorch weights) and the exports, when present.",

@@ -4,6 +4,7 @@
  * actions and the evaluation unfold under the row. */
 import { compareCheck } from './compare.js';
 import { metricName } from '../common/names.js';
+import { isImported } from './model_package.js';
 import { isOwn } from './own_model.js';
 import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
 import { el, icon } from '../../shell/dom.js';
@@ -21,12 +22,12 @@ const testOf = (m) => {
 };
 
 /**
- * The kind of a model as a chip (#867): trained here, public or own.
+ * The kind of a model as a chip (#867): trained here, imported from another project (#1764), public or own.
  * @param {object} m The model.
  * @returns {HTMLElement} The chip.
  */
 export function kindChip(m) {
-  const kind = isOwn(m) ? 'own' : isPublic(m) ? 'public' : 'trained';
+  const kind = isOwn(m) ? 'own' : isPublic(m) ? 'public' : isImported(m) ? 'imported' : 'trained';
   return el('span', { class: `md-kind kind-${kind}`, 'data-kind': kind }, t(`md.${kind}_badge`));
 }
 
@@ -68,8 +69,8 @@ function columnsOf(chosen, env) {
     { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
     { key: 'metric', label: t('md.col_result'), numeric: true, value: valueOf,
-      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: metricName(m.metric) }, fmtMetric(valueOf(m)))) },
-    { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : fmtMetric(testOf(m))) },
+      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: isImported(m) ? `${metricName(m.metric)} · ${t('md.measured_origin')}` : metricName(m.metric) }, fmtMetric(valueOf(m)))) },
+    { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : el('span', { title: isImported(m) ? t('md.measured_origin') : null }, fmtMetric(testOf(m)))) },
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
