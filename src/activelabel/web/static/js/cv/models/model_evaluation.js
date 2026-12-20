@@ -174,11 +174,13 @@ export function evaluationStore(projectId, onChange) {
     get: (n) => cache.states.get(n) || {},
     /** The model being evaluated now (any), or null. */
     active: () => cache.activeModel,
+    /** Says which model is being evaluated now, as the list of the models tells it (#1765). */
+    setActive(n) { cache.activeModel = n ?? null; },
     /** What the cards show, to know when to draw them again. */
     signature: () => JSON.stringify([...cache.states]) + String(cache.activeModel),
     /** Whether an evaluation is queued or running (the page keeps polling). */
     busy: () => [...cache.states.values()].some(running),
-    /** Reads the states of models not read yet and of the running ones. */
+    /** Reads the states of models not read yet and of the running ones; forgets the others (read again when asked). */
     async sync(numbers) {
       for (const n of [...cache.states.keys()]) if (!numbers.includes(n)) cache.states.delete(n);
       await Promise.all(numbers.filter((n) => !cache.states.has(n) || running(cache.states.get(n))).map(cache.loadOneFn));

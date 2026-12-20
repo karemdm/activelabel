@@ -174,7 +174,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     let body = { models: [] };
     if (m && init && init.method === 'POST') body = { status: 'queued', job: 'j', active: Number(m[1]) };
     else if (m) body = evaluations[m[1]];
-    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }, { number: 2, model: 'resnet18', task_kind: 'classification', source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
+    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10, evaluation: { status: 'done', evaluated: true } }, { number: 2, model: 'resnet18', task_kind: 'classification', source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
     else if (String(url).includes('public-catalog')) body = { models: [] };
     else if (String(url).includes('/training/catalog')) body = { models: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -186,6 +186,10 @@ test('a model card offers Evaluate and shows the result across the row, with the
     const first = panel.node.querySelector('#model-1');
     const second = panel.node.querySelector('#model-2');
     assert.ok(first.classList.contains('has-eval') && !second.classList.contains('has-eval'));
+    // the list says which models have an evaluation: only those are read (#1765)
+    assert.deepEqual(asked.filter((x) => x[1].includes('/evaluation')), [['GET', '/api/projects/4/models/1/evaluation']]);
+    assert.ok(asked.some((x) => x[1] === '/api/training/catalog?type=classification&brief=true'), 'the catalogue without hyperparameters');
+    assert.ok(asked.some((x) => x[1] === '/api/projects/4/models/public-catalog?count=true'), 'only whether there are public models');
     assert.match(first.textContent, /Evaluation of m1/);
     assert.equal(second.querySelector('[data-act="evaluate"]').textContent, 'Evaluate');
     assert.ok(second.querySelector('[data-act="gradcam"]'), 'a classifier trained here offers heat maps (#959)');
@@ -471,4 +475,38 @@ test('onnxNote: checked with its time, a difference as a warning, a check that c
   assert.equal(failed.textContent, 'Differs (boxes: 0.46, tolerance 0.10)');
   assert.equal(onnxNote({ onnx_check: { passed: false, output: 'scores', max_diff: null, tolerance: 0.01 } }).textContent, 'Differs (scores: count)');
   assert.equal(onnxNote({ onnx_check: { passed: null, error: 'no onnxruntime' } }).textContent.trim(), 'Not checked: no onnxruntime');
+});
+
+test('#1765: a large project shows a page of models with the search, and while one is busy reads only that one', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'md.search_count': '{n} of {total}', 'md.exporting': 'Exporting {format}…' }, 'en');
+  const ctx = { project: { id: 7, task: 'classification' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 7, renderStepper: () => {}, showTab: () => {} });
+  const base = { model: 'resnet18', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'accuracy', size: 10, export_formats: ['onnx'] };
+  const models = Array.from({ length: 30 }, (_, i) => ({ ...base, number: 30 - i, exports: i === 0 ? { onnx: { status: 'running' } } : {} }));
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const only = String(url).match(/models\?numbers=([\d,]+)$/);
+    const body = only ? { models: models.filter((m) => only[1].split(',').includes(String(m.number))), current: null }
+      : String(url).endsWith('/models') ? { models, current: null } : { models: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(panel.node.querySelectorAll('.models-table tbody tr[data-key]').length, 25);
+    assert.match(panel.node.querySelector('#md-pager').textContent, /1–25 of 30/);
+    assert.equal(panel.node.querySelector('.md-toolbar').hidden, false, 'the search, from some models on');
+    assert.equal(asked.filter((u) => u.includes('/evaluation')).length, 0, 'no evaluation is read for models without one');
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });  // jsdom counts the page as hidden: the poll would wait
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    assert.ok(asked.includes('/api/projects/7/models?numbers=30'), 'the poll reads only the model being exported');
+  } finally {
+    delete document.hidden;
+    panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
 });

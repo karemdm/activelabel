@@ -28,7 +28,11 @@ def env(tmp_path: Path) -> tuple[TestClient, int]:
 
 def test_a_new_project_has_no_models(env: tuple[TestClient, int]) -> None:
     client, pid = env
-    assert client.get(f"/api/projects/{pid}/models").json() == {"models": [], "current": None}
+    assert client.get(f"/api/projects/{pid}/models").json() == {
+        "models": [],
+        "current": None,
+        "evaluating": None,
+    }
 
 
 def test_unknown_model_is_a_404_with_a_code(env: tuple[TestClient, int]) -> None:
@@ -78,6 +82,27 @@ def test_public_catalog_lists_models_with_the_project_classes(env: tuple[TestCli
     answer = client.get(f"/api/projects/{pid}/models/public-catalog").json()
     assert answer["project_classes"] == ["cat"]
     assert isinstance(answer["models"], list)
+
+
+def test_the_public_catalog_can_say_only_how_many_models_it_has(env: tuple[TestClient, int]) -> None:
+    """#1765: the screen asks only whether there are public models, not the whole catalogue."""
+    client, pid = env
+    whole = client.get(f"/api/projects/{pid}/models/public-catalog").json()
+    assert client.get(f"/api/projects/{pid}/models/public-catalog", params={"count": True}).json() == {
+        "count": len(whole["models"])
+    }
+
+
+def test_the_list_gives_a_short_evaluation_and_results_without_matrices() -> None:
+    """#1765: the list says only whether a model was evaluated and leaves the confusion matrices out."""
+    assert models_api._evaluation_summary(None) == {}
+    assert models_api._evaluation_summary({"status": "done", "result": {"map": 1}}) == {
+        "status": "done",
+        "evaluated": True,
+    }
+    assert models_api._evaluation_summary({"status": "running"}) == {"status": "running", "evaluated": False}
+    results = {"val": {"accuracy": 0.9, "confusion_matrix": [[1]]}, "epochs": 3}
+    assert models_api._list_results(results) == {"val": {"accuracy": 0.9}, "epochs": 3}
 
 
 def test_unknown_public_model_is_a_404(env: tuple[TestClient, int]) -> None:
@@ -423,3 +448,14 @@ def test_a_queued_export_lists_its_place_and_can_be_cancelled(own: tuple[TestCli
     cancelled = client.post(f"/api/projects/{pid}/models/1/export/onnx/cancel")
     assert cancelled.status_code == 200, cancelled.text
     assert cancelled.json()["exports"]["onnx"]["status"] == "cancelled"
+
+
+def test_the_list_can_read_only_some_models(own: tuple[TestClient, AppState, int]) -> None:
+    """#1765: while a model is busy the screen reads only that one again."""
+    client, _, pid = own
+    add_onnx(client, pid)
+    add_onnx(client, pid)
+    url = f"/api/projects/{pid}/models"
+    assert {m["number"] for m in client.get(url).json()["models"]} == {1, 2}
+    assert [m["number"] for m in client.get(url, params={"numbers": "2,x"}).json()["models"]] == [2]
+    assert all(m["evaluation"] == {} for m in client.get(url).json()["models"])

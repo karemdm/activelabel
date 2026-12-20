@@ -4,13 +4,14 @@
 import { openBatchPredict } from './batch_predict.js';
 import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
-import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
+import { evaluateControl, evaluationResult, evaluationStore, openApp, running, ttaControl } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { download, exportBlocks, exportFormats, exporting, onnxNote } from './model_export.js';
 import { modelName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
-import { modelsTable } from './models_table.js';
+import { busyNumbers, keepModels, listFooter, modelsSearch, openAtFirst, pageOf, SEARCH_FROM } from './models_list.js';
+import { modelsTable, sortedModels } from './models_table.js';
 import { metricName, startName } from '../common/names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
@@ -56,6 +57,10 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {object[]} catalog The catalogue.
  * @property {any[]} models The saved models as last read.
  * @property {boolean} quiet Whether a read does not toast its error.
+ * @property {boolean} full Whether the next read reads every model (else only the busy ones, #1765).
+ * @property {number} rev Counts the changes of the models read, for the signature of what the table shows.
+ * @property {{query: string, page: number}} view The search typed and the page of the table (0-based).
+ * @property {HTMLElement} toolbar The search bar (kept between redraws).
  * @property {string} sig What the table showed last.
  * @property {boolean|null} publicAvailable Whether the catalogue has public models for this project type, null until known.
  * @property {Set<number>} chosen The models chosen for the comparison.
@@ -68,11 +73,6 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {{publicAvailable: () => boolean, onPublic: (trigger: HTMLElement) => unknown, onOwn: (trigger: HTMLElement) => unknown, onPackage: (trigger: HTMLElement) => unknown}} [addWays] The ways to add a model.
  * @property {HTMLElement} [mdActions] The buttons of the header.
  */
-
-/** Up to this many models the table opens with every row unfolded. */
-const UNFOLDED_AT_FIRST = 6;
-
-
 
 /**
  * The Models step: the saved models, comparing, downloading, choosing the current one and adding one.
@@ -88,6 +88,7 @@ export function modelsPanel(page) {
     box: el('div', { class: 'md-body' }), announcer: el('p', { class: 'sr-only', 'aria-live': 'polite' }), labels: {},
     staleOf: null, // dataset version -> images changed after it was made (#958), read when two models are compared
     catalog: [], models: [], quiet: false, // the reads after the first one do not toast their errors
+    full: true, rev: 0, view: { query: '', page: 0 }, toolbar: null,
     sig: '', publicAvailable: null, // whether the catalogue has public models for this project type (asked once; null = not known yet)
     chosen: new Set(), // the models chosen for the comparison (#214): only trained ones have metrics to compare
     open: new Set(), // the models unfolded under their row
@@ -128,6 +129,7 @@ function assemblePanel(state) {
       el('div', null, el('h2', { id: 'h-models' }, t('step.models')), el('p', { class: 'muted' }, t('md.intro'))),
       state.mdActions),
     state.announcer,
+    state.toolbar = modelsSearch((query) => { state.view = { query, page: 0 }; shown(state); }),
     state.box);
   state.panel.mount = () => load(state);
   state.panel.show = () => load(state, true);
@@ -166,17 +168,17 @@ function isPublic(m) {
 async function ensurePublic(state) {
   if (state.publicAvailable !== null) return;
   try {
-    state.publicAvailable = ((await api('GET', `/projects/${state.projectId}/models/public-catalog`)).models || []).length > 0;
+    state.publicAvailable = ((await api('GET', `/projects/${state.projectId}/models/public-catalog?count=true`)).count || 0) > 0;
   } catch (err) { state.publicAvailable = true; }  // the button stays and says why when it is used
 }
 /**
- * Reads the catalogue once, for the name of each model.
+ * Reads the catalogue once, without the hyperparameters (#1765), for the name, family and kind of each model.
  * @param {ModelsState} state The panel's state.
  */
 async function ensureLabels(state) {
   if (Object.keys(state.labels).length) return;
   try {
-    const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}`);
+    const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}&brief=true`);
     state.catalog = cat.models || [];
     state.catalog.forEach((x) => { state.labels[x.id] = modelName(x); });
   } catch (err) { /* the catalogue ids are shown instead */ }
@@ -391,8 +393,8 @@ function refocus(state, redraw) {
 function tableEnv(state) {
   return {
     open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy: exporting,
-    toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); state.sig = ''; draw(state); },
-    onSort: (sort) => { state.sort = sort; state.sig = ''; draw(state); },
+    toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); shown(state); },
+    onSort: (sort) => { state.sort = sort; shown(state); },
     choose: (n, on) => choose(state, [n], on),
     makeCurrent: (m) => change(state, m, { current: true }, t('md.made_current', { n: m.number })),
     remove: (m) => removeModel(state, m),
@@ -403,9 +405,10 @@ function tableEnv(state) {
  * @param {ModelsState} state The panel's state.
  */
 function draw(state) {
-  const s = JSON.stringify(state.models) + state.publicAvailable + [...state.chosen].join(',') + state.evals.signature() + [...state.open].join(',') + JSON.stringify(state.sort);
+  const s = state.rev + String(state.publicAvailable) + [...state.chosen].join(',') + state.evals.signature() + [...state.open].join(',') + JSON.stringify(state.sort) + JSON.stringify(state.view);
   if (s === state.sig) return;
   state.sig = s;
+  state.toolbar.hidden = state.models.length < SEARCH_FROM && !state.view.query;
   if (!state.models.length) {
     state.mdActions.hidden = true;  // the ways to get a model are offered in the empty state instead
     fill(state.box, emptyState('star', state.publicAvailable === false ? t('md.empty_no_public') : t('md.empty'),
@@ -414,16 +417,14 @@ function draw(state) {
     return;
   }
   state.mdActions.hidden = false;
-  if (!state.opened) {   // a short list unfolds whole at first; a long one only the current model and the ones evaluated
-    state.opened = true;
-    state.models.filter((m) => state.models.length <= UNFOLDED_AT_FIRST || m.current || state.evals.get(m.number)).forEach((m) => state.open.add(m.number));
-  }
+  const page = visible(state);
   refocus(state, () => fill(state.box, ...[
     comparable(state).length >= 2
       ? compareBar({ prefix: 'md-cmp', chosen: comparable(state).filter((m) => state.chosen.has(m.number)).length, total: comparable(state).length,
         onAll: (on) => choose(state, comparable(state).map((m) => m.number), on), onClear: () => choose(state, [...state.chosen], false) })
       : null,
-    modelsTable(state.chosen, state.models, tableEnv(state)),
+    modelsTable(state.chosen, page.rows, tableEnv(state)),
+    ...listFooter({ total: page.total, all: state.models.length, page: page.page, query: state.view.query, onGo: (p) => goTo(state, p), onClear: () => clearSearch(state) }),
     compareBlock(state),
     state.models.some((m) => !isPublic(m) && exportFormats(state, m).length) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
   ].filter(Boolean)));
@@ -436,9 +437,13 @@ async function read(state) {
   try {
     await ensureLabels(state);
     await ensurePublic(state);
-    const d = await api('GET', `/projects/${state.projectId}/models`);
-    state.models = d.models || [];
-    await state.evals.sync(state.models.map((m) => m.number));
+    const only = state.full ? [] : busyNumbers(state);   // while one waits, only the busy models are read again
+    const d = await api('GET', `/projects/${state.projectId}/models${only.length ? `?numbers=${only.join(',')}` : ''}`);
+    keepModels(state, d.models || [], only);
+    state.full = false;
+    state.evals.setActive(d.evaluating);
+    openAtFirst(state);
+    await state.evals.sync(evaluatedShown(state));
     state.ctx.modelCount = state.models.length;
     state.ctx.models = state.models;   // the overview lists them (#861)
     state.ctx.currentModel = d.current;
@@ -446,10 +451,60 @@ async function read(state) {
     draw(state);
   } catch (err) { if (!state.quiet) toastError(err); }
   state.quiet = true;
-  return !state.node.hidden && (state.models.some(exporting) || state.models.some(checking) || state.evals.busy());
+  return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy());
 }
 /**
  * Reads the models now, or at the next poll.
  * @param {ModelsState} state The panel's state.
  */
-function load(state, isQuiet = false) { state.quiet = isQuiet; return state.poller.start(); }
+function load(state, isQuiet = false) { state.quiet = isQuiet; state.full = true; return state.poller.start(); }
+/**
+ * The page of the table: the models that match the search, sorted, cut to the page.
+ * @param {ModelsState} state The panel's state.
+ * @returns {{rows: object[], total: number, page: number}} The page.
+ */
+function visible(state) {
+  const arch = (m) => archName(state, m);
+  return pageOf(state.models, state.view, arch, (rows) => sortedModels(rows, { sort: state.sort, arch }));
+}
+/**
+ * The models whose evaluation the screen shows (unfolded on the page, with one) or waits for: the only ones read (#1765).
+ * @param {ModelsState} state The panel's state.
+ * @returns {number[]} Their numbers.
+ */
+function evaluatedShown(state) {
+  return visible(state).rows.filter((m) => (state.open.has(m.number) && Object.keys(m.evaluation || {}).length) || running(state.evals.get(m.number))).map((m) => m.number);
+}
+/**
+ * Draws what changed in the view (the search, the page, a model unfolded), reading the evaluations it now shows.
+ * @param {ModelsState} state The panel's state.
+ */
+async function shown(state) {
+  state.sig = '';
+  draw(state);
+  const before = state.evals.signature();
+  await state.evals.sync(evaluatedShown(state));
+  if (state.evals.signature() !== before) { state.sig = ''; draw(state); }
+}
+/**
+ * Shows another page of the table and puts the keyboard on the pager's current page.
+ * @param {ModelsState} state The panel's state.
+ * @param {number} page The page (0-based).
+ */
+async function goTo(state, page) {
+  state.view = { ...state.view, page };
+  await shown(state);
+  const current = /** @type {HTMLElement|null} */ (state.box.querySelector('#md-pager [aria-current="page"]'));
+  if (current) current.focus();
+}
+/**
+ * Clears the search and gives the keyboard back to it.
+ * @param {ModelsState} state The panel's state.
+ */
+function clearSearch(state) {
+  const input = /** @type {HTMLInputElement} */ (state.toolbar.querySelector('input'));
+  input.value = '';
+  state.view = { query: '', page: 0 };
+  shown(state);
+  input.focus();
+}

@@ -32,6 +32,7 @@ ASKED_TYPES = PROJECT_TYPES
 def catalog(
     type: str | None = None,  # noqa: A002 - the query parameter is named type
     segmentation_mode: str | None = None,
+    brief: bool = False,
 ) -> dict[str, Any]:
     """Models (with their hyperparameter specs) a project type offers; all without ``type``.
 
@@ -39,12 +40,15 @@ def catalog(
         type: Project type to list the models of (all when omitted).
         segmentation_mode: ``semantic`` leaves out the instance models of the ``segmentation`` type (a
             semantic project cannot train them); ``instance`` or none lists them all.
+        brief: Only ``models``, without their hyperparameter specs (``params``): their names, family and
+            kind for the screens that only show models (#1765).
 
     Returns:
         ``{models, common, metrics, default_arch, grid}``: each model has its ``arch`` and ``variant`` (the
         dialog's architecture and size fields), ``experimental``, ``params_m`` and ``file_mb``;
         ``default_arch`` is the architecture a family proposes first (``{"ultralytics": "YOLO26"}``); ``grid``
-        is ``{max, warn_at}``, the most trainings a run may make and the number from which the dialog warns.
+        is ``{max, warn_at}``, the most trainings a run may make and the number from which the dialog warns;
+        only ``{models}`` with ``brief``.
     """
     if type is not None and type not in ASKED_TYPES:
         raise ApiError(
@@ -63,6 +67,8 @@ def catalog(
     models = models_for(type)
     if type == "segmentation" and segmentation_mode == "semantic":
         models = [m for m in models if m.task_kind != "instance"]
+    if brief:
+        return {"models": [{k: v for k, v in m.as_dict().items() if k != "params"} for m in models]}
     return {
         "models": [m.as_dict() for m in models],
         "common": [p.as_dict() for p in COMMON_PARAMS],

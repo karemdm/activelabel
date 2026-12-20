@@ -5,7 +5,7 @@
 import { compareCheck } from './compare.js';
 import { metricName } from '../common/names.js';
 import { isOwn } from './own_model.js';
-import { dataTable, dateCell } from '../../shell/data_table.js';
+import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
 
@@ -55,9 +55,44 @@ function deleteButton(m, env) {
 }
 
 /**
+ * The columns of the table.
+ * @param {Set<number>} chosen The models chosen for the comparison.
+ * @param {object} env What the step gives the table (see `modelsTable`).
+ * @returns {import('../../shell/data_table.js').Column[]} The columns.
+ */
+function columnsOf(chosen, env) {
+  return [
+    { key: 'cmp', label: el('span', { class: 'sr-only' }, t('cmp.bar')),
+      cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
+    { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
+    { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
+    { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
+    { key: 'metric', label: t('md.col_result'), numeric: true, value: valueOf,
+      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: metricName(m.metric) }, fmtMetric(valueOf(m)))) },
+    { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : fmtMetric(testOf(m))) },
+    { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
+    { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
+    { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => deleteButton(m, env) },
+  ];
+}
+
+/**
+ * The models in the order of the table's sorted column (#1765: the step sorts every model, then shows a page).
+ * @param {object[]} models The models.
+ * @param {{sort: {key: string, dir: 'ascending'|'descending'}|null, arch: (m: object) => string}} env The sort and the architecture names.
+ * @returns {object[]} A sorted copy (the same order without a sort).
+ */
+export function sortedModels(models, env) {
+  if (!env.sort) return [...models];
+  const column = columnsOf(new Set(), /** @type {any} */ (env)).find((c) => c.key === env.sort.key) || null;
+  return sortRows(models, column, env.sort.dir);
+}
+
+/**
  * The table of the models.
  * @param {Set<number>} chosen The models chosen for the comparison.
- * @param {object[]} models The models, as GET /models gives them.
+ * @param {object[]} models The models to show (a page of `sortedModels`; the table sorts them by `env.sort` too).
  * @param {object} env What the step gives the table.
  * @param {Set<number>} env.open The models unfolded.
  * @param {{key: string, dir: 'ascending'|'descending'}|null} env.sort The sorted column.
@@ -72,21 +107,7 @@ function deleteButton(m, env) {
  * @returns {HTMLElement} The table in its scrolling box.
  */
 export function modelsTable(chosen, models, env) {
-  /** @type {import('../../shell/data_table.js').Column[]} */
-  const columns = [
-    { key: 'cmp', label: el('span', { class: 'sr-only' }, t('cmp.bar')),
-      cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
-    { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
-    { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
-    { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
-    { key: 'metric', label: t('md.col_result'), numeric: true, value: valueOf,
-      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: metricName(m.metric) }, fmtMetric(valueOf(m)))) },
-    { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : fmtMetric(testOf(m))) },
-    { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
-    { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
-    { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => deleteButton(m, env) },
-  ];
+  const columns = columnsOf(chosen, env);
   return dataTable({
     columns, rows: models, sort: env.sort, onSort: env.onSort, rowKey: (m) => String(m.number), caption: t('md.caption'), className: 'models-table',
     rowClass: (m) => (m.current ? 'is-current' : ''),
