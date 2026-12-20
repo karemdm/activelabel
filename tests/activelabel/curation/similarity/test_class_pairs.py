@@ -42,11 +42,13 @@ def test_the_pair_that_mixes_its_neighbours_comes_first():
     assert all(p["share"] == 0 for p in far) and all(p["centroid"] < first["centroid"] for p in far)
 
 
-def test_the_border_is_the_images_closest_to_the_other_class_most_similar_first():
-    first = class_pairs.confusable_pairs(IDS, VECTORS, LABELS)["pairs"][0]
+def test_the_border_is_the_images_whose_nearest_is_in_the_other_class_most_similar_first():
+    """#1740: not the whole of a small class, only the images a nearest-neighbour rule would get wrong."""
+    found = class_pairs.confusable_pairs(IDS, VECTORS, LABELS)
+    first = found["pairs"][0]
     assert set(first["border"][:2]) == {"c1", "l1"}  # the closest cat and lynx to each other
-    assert set(first["border"]) == {"c1", "c2", "c3", "l1", "l2", "l3"}
-    assert first["border"].index("l3") > first["border"].index("c3")
+    assert set(first["border"]) == {"c1", "c2", "l1"}  # c3, l2 and l3 have their nearest in their own class
+    assert [(p["a"], p["b"]) for p in found["pairs"]] == [("cat", "lynx")]  # no image mixes up the cars
 
 
 def test_only_images_with_exactly_one_class_are_compared():
@@ -76,10 +78,11 @@ def test_random_embeddings_give_consistent_numbers():
     ids = [f"i{k}" for k in range(60)]
     labels = {image_id: [f"k{k % 4}"] for k, image_id in enumerate(ids)}
     found = class_pairs.confusable_pairs(ids, vectors, labels, limit=100)
-    assert len(found["pairs"]) == 6
+    assert 0 < len(found["pairs"]) <= 6
     for pair in found["pairs"]:
-        assert 0 <= pair["share_ab"] <= 1 and 0 <= pair["share_ba"] <= 1 and -1 <= pair["centroid"] <= 1
-        assert pair["size_a"] == pair["size_b"] == 15 and len(pair["border"]) == 30
+        assert 0 < pair["share"] and 0 <= pair["share_ab"] <= 1 and 0 <= pair["share_ba"] <= 1
+        assert -1 <= pair["centroid"] <= 1 and pair["size_a"] == pair["size_b"] == 15
+        assert len(pair["border"]) == pair["count_ab"] + pair["count_ba"]
     shares = [p["share"] for p in found["pairs"]]
     assert shares == sorted(shares, reverse=True)
     # each image's nearest neighbour is of one class: the pairs plus the same class count every image

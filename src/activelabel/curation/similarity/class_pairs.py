@@ -9,8 +9,9 @@ such image (cosine distance of the normalised embeddings, a block of rows at a t
   nearest is one of A), which says how often a nearest-neighbour classifier would answer the other class;
 - the centroid similarity: the cosine of the mean embeddings of A and B.
 
-The border of a pair are its images closest to the other class, most similar first: those are the images to
-look at when the two classes are confused (a wrong label, an unclear class definition).
+The border of a pair are its images whose nearest image is in the other class, most similar first (#1740):
+those are the images to look at when the two classes are confused (a wrong label, an unclear class
+definition). A pair no image confuses is left out.
 """
 
 from __future__ import annotations
@@ -104,8 +105,8 @@ def _pair(found: Neighbours, ids: list[str], a: int, b: int) -> dict[str, Any]:
     Returns:
         ``{a, b, size_a, size_b, count_ab, count_ba, share_ab, share_ba, share, border}``: ``count_ab``
         images of A have their nearest image in B (``share_ab`` of A), ``share`` is the share of both classes
-        together and ``border`` the ids of the images of A and B closest to the other class, most similar
-        first.
+        together and ``border`` the ids of the images of A whose nearest image is in B and of B whose
+        nearest is in A, the closest to the other class first.
     """
     in_a, in_b = found.labels == a, found.labels == b
     near_labels = found.labels[found.nearest]
@@ -113,7 +114,8 @@ def _pair(found: Neighbours, ids: list[str], a: int, b: int) -> dict[str, Any]:
     count_ba = int(np.sum(in_b & (near_labels == a)))
     size_a, size_b = int(in_a.sum()), int(in_b.sum())
     other = np.where(in_a, found.to_class[:, b], np.where(in_b, found.to_class[:, a], np.inf))
-    rows = np.flatnonzero((in_a | in_b) & np.isfinite(other))
+    confused = (in_a & (near_labels == b)) | (in_b & (near_labels == a))
+    rows = np.flatnonzero(confused & np.isfinite(other))
     order = rows[np.argsort(other[rows], kind="stable")][:BORDER_LIMIT]
     return {
         "a": found.classes[a],
@@ -158,9 +160,9 @@ def confusable_pairs(
         limit: How many pairs to return at most.
 
     Returns:
-        ``{"images", "classes", "pairs"}``: the images compared, the classes they have and the pairs (see
-        :func:`_pair`, plus ``centroid``), the highest ``share`` first, then the closest centroids. No pair
-        below two classes.
+        ``{"images", "classes", "pairs"}``: the images compared, the classes they have and the pairs some
+        image confuses (see :func:`_pair`, plus ``centroid``), the highest ``share`` first, then the closest
+        centroids. No pair below two classes.
     """
     rows, names = single_labels(ids, label_sets)
     if len(set(names)) < 2:
@@ -172,6 +174,8 @@ def confusable_pairs(
     pairs = []
     for a, b in combinations(range(len(found.classes)), 2):
         pair = _pair(found, kept_ids, a, b)
+        if not pair["share"]:
+            continue  # no image of A or B has its nearest image in the other class (#1740)
         pair["centroid"] = centroid_similarity(unit, found.labels, a, b)
         pairs.append(pair)
     pairs.sort(key=lambda p: (-p["share"], -p["centroid"], p["a"], p["b"]))

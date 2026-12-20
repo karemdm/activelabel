@@ -1,9 +1,11 @@
 // @ts-check
 /* Classes that the embeddings of the similarity map mix up (#969), in the Map tab of the Curation step: per pair of
  * classes, how many images of one have their nearest image in the other, and how close the two class centres are.
- * A pair opens its border images in the grid, the most similar first. Classification projects only. */
+ * A pair opens its border images in the grid (the ones whose nearest image is in the other class), the most similar
+ * first. Only the pairs some image confuses are listed; the block stays hidden until the map exists (#1740).
+ * Classification projects only. */
 import { api } from '../../shell/api.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { nf1, num, t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 
@@ -12,10 +14,11 @@ export function pctText(share) {
   return `${nf1.format((Number(share) || 0) * 100)}%`;
 }
 
-/** The line of one direction of a pair: "12% of A (3 of 25) have their nearest image in B". */
-export function shareText(pair, from) {
+/** The line of one direction of a pair: "12% of A (3 of 25) have their nearest image in B"; `short` gives the cell
+ *  of the table, "A → B: 12% (3 of 25)". */
+export function shareText(pair, from, short = false) {
   const ab = from === 'a';
-  return t('cpair.share', {
+  return t(short ? 'cpair.share_short' : 'cpair.share', {
     pct: pctText(ab ? pair.share_ab : pair.share_ba),
     from: ab ? pair.a : pair.b,
     to: ab ? pair.b : pair.a,
@@ -27,6 +30,21 @@ export function shareText(pair, from) {
 /** The text of the line above the grid while it shows the border of a pair. */
 export function borderText(pair) {
   return t('cpair.border_of', { a: pair.a, b: pair.b, n: num(pair.border.length) });
+}
+
+/**
+ * The chip above the grid while it shows the border of a pair (#1740), with the ✕ that leaves it.
+ * @param {{a: string, b: string}} pair The pair.
+ * @param {() => void} onClear What the ✕ (or Delete on it) does.
+ * @returns {HTMLElement} The chip.
+ */
+export function borderChip(pair, onClear) {
+  const name = t('cpair.border_scope', { a: pair.a, b: pair.b });
+  return el('span', { class: 'chip filter-chip cpair-chip' }, name,
+    el('button', {
+      type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name }), title: t('gal.remove', { name }), onclick: onClear,
+      onkeydown: (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onClear(); } },
+    }, icon('close', 14)));
 }
 
 /**
@@ -46,8 +64,8 @@ export function borderText(pair) {
  */
 
 /** The block. `page` gives {projectId, onPair(pair)}: `onPair` shows the border images of a pair in the grid. Without a
- *  map it only says so: the map block above it has the one button that computes it. Returns {node, load}: `load()` reads the pairs again
- *  (the step calls it when the map or its model changes).
+ *  map it is hidden: the map block above it says the map is missing and has the one button that computes it (#1740).
+ *  Returns {node, load}: `load()` reads the pairs again (the step calls it when the map or its model changes).
  *  @param {ClassPairsPage} page */
 export function classPairsBlock(page) {
   /** @type {ClassPairsState} */
@@ -69,11 +87,16 @@ async function load(state) {
   draw(state);
 }
 
+/** One direction of a pair in the table: the short text, the whole sentence in its tooltip. */
+function shareCell(pair, from) {
+  return el('div', { title: shareText(pair, from) }, shareText(pair, from, true));
+}
+
 /** @param {ClassPairsPage} page */
 function pairRow(page, pair) {
   return el('tr', null,
     el('th', { scope: 'row' }, t('cpair.pair', { a: pair.a, b: pair.b })),
-    el('td', { class: 'cpair-shares' }, el('div', null, shareText(pair, 'a')), el('div', null, shareText(pair, 'b'))),
+    el('td', { class: 'cpair-shares' }, shareCell(pair, 'a'), shareCell(pair, 'b')),
     el('td', { class: 'num' }, pctText(pair.share)),
     el('td', { class: 'num' }, pctText(pair.centroid)),
     el('td', null, el('button', { type: 'button', class: 'btn small', disabled: !pair.border.length, onclick: () => page.onPair(pair) }, t('cpair.show'))));
@@ -81,7 +104,7 @@ function pairRow(page, pair) {
 
 /** @param {ClassPairsPage} page */
 function pairsTable(page, pairs) {
-  return el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table cpair-table' },
+  return el('div', { class: 'cpair-wrap' }, el('table', { class: 'tr-table cpair-table' },
     el('caption', { class: 'sr-only' }, t('cpair.title')),
     el('thead', null, el('tr', null,
       el('th', { scope: 'col' }, t('cpair.col.pair')),
@@ -96,13 +119,15 @@ function pairsTable(page, pairs) {
 function body(state) {
   const answer = state.answer;
   if (!answer) return state.failed ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
-  if (!answer.ready) return [el('p', { class: 'hint', id: 'cpair-needs-map' }, t('cpair.needs_map'))];
-  if (!answer.pairs.length) return [el('p', { class: 'hint' }, t('cpair.none', { images: num(answer.images) }))];
+  if (!answer.ready) return [];   // the block is hidden
+  if (answer.classes < 2) return [el('p', { class: 'hint' }, t('cpair.none', { images: num(answer.images) }))];
+  if (!answer.pairs.length) return [el('p', { class: 'hint' }, t('cpair.no_confusion'))];
   return [el('p', { class: 'muted' }, t('cpair.summary', { images: num(answer.images), classes: num(answer.classes) })), pairsTable(state.page, answer.pairs)];
 }
 
 /** @param {ClassPairsState} state */
 function draw(state) {
+  state.node.hidden = !state.failed && !(state.answer && state.answer.ready);   // no map yet: nothing to explain
   fill(state.node,
     el('h3', { id: 'h-cpair' }, t('cpair.title')),
     el('p', { class: 'muted' }, t('cpair.intro')),
