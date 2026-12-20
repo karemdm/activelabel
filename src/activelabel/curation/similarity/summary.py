@@ -286,6 +286,24 @@ def image_marks(annotations: AnnotationSet | None, active: set[str], classes: li
     return {"annotated": annotated, "classes": by_class}
 
 
+def point_marks(marks: dict[str, Any], ids: list[str]) -> dict[str, Any]:
+    """The marks of :func:`image_marks` as one small number per point of the map, in its order (#1743).
+
+    Args:
+        marks: ``{"annotated": [ids], "classes": {name: [ids]}}``.
+        ids: The ids of the points of the map, in their order.
+
+    Returns:
+        ``{"classes": [names], "codes": [n per point]}``: 0 not annotated, 1 annotated without a class, and
+        ``2 + k`` annotated under ``classes[k]``.
+    """
+    names = list(marks["classes"])
+    code = dict.fromkeys(marks["annotated"], 1)
+    for k, name in enumerate(names):
+        code.update(dict.fromkeys(marks["classes"][name], 2 + k))
+    return {"classes": names, "codes": [code.get(image_id, 0) for image_id in ids]}
+
+
 def value_ranges(labels: dict[str, list[Label]], ids: list[str], targets: list[str]) -> list[dict[str, Any]]:
     """Minimum, mean and maximum of each target of a regression project over a cluster.
 

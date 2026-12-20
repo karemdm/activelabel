@@ -94,8 +94,8 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
 
     Returns:
         The curation summary with the thresholds, their defaults, the duplicate groups with the image kept and
-        why, the labels of the reasons and the counts of the problem tiles; ``issue_ids`` also lists the exact
-        copies under ``exact_duplicate``. The map of every copy to its original stays on the server (#1743).
+        why, the labels of the reasons and the counts of the problem tiles. The ids of an issue are read from
+        the image list, and the map of every copy to its original stays on the server (#1743).
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
@@ -103,7 +103,6 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
     active = {r.id for r in records}
     summary = curation_summary.summary(manifest)
     exact = sorted(curation_record.exact_copies(curation_record.load_duplicate_of(project_dir), records))
-    summary["issue_ids"][curation_record.EXACT_DUPLICATE] = exact  # the tile's own filter (#1735)
     return {
         **summary,
         "thresholds": asdict(curation_record.load_thresholds(project_dir)),

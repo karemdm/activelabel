@@ -73,14 +73,23 @@ export function rememberClusters(projectId, on, storage = undefined) {
  */
 
 /**
- * The marks of the answer of the server.
- * @param {{annotated?: string[], classes?: Record<string, string[]>}|null} answer The answer.
+ * The marks of the answer of the server: a number per point of the map, in its order (#1743).
+ * @param {{classes?: string[], codes?: number[]}|null} answer The answer: 0 not annotated, 1 annotated without a
+ *   class, `2 + k` annotated under `classes[k]`.
+ * @param {string[]} ids The ids of the points the codes follow.
  * @returns {Marks} The images annotated, and the class of each.
  */
-export function marksOf(answer) {
+export function marksOf(answer, ids) {
+  const names = (answer && answer.classes) || [];
+  const codes = (answer && answer.codes) || [];
+  const annotated = new Set();
   const byClass = new Map();
-  for (const [name, ids] of Object.entries((answer && answer.classes) || {})) for (const id of ids) byClass.set(id, name);
-  return { annotated: new Set((answer && answer.annotated) || []), byClass };
+  ids.forEach((id, k) => {
+    const code = codes[k] || 0;
+    if (code > 0) annotated.add(id);
+    if (code > 1) byClass.set(id, names[code - 2]);
+  });
+  return { annotated, byClass };
 }
 
 /**

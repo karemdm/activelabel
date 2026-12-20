@@ -446,16 +446,23 @@ def test_the_marks_of_the_map_tell_annotated_and_class(tmp_path):
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
     add_images(test_client, tmp_path, count=4)
     url = "/api/projects/1/curation/similarity/marks"
-    assert test_client.get(url).json() == {"annotated": [], "classes": {}}
+    assert test_client.get(url).json() == {"points_version": "", "classes": [], "codes": []}  # no map yet
     ids = sorted(item["id"] for item in test_client.get("/api/projects/1/images").json()["items"])
+    order = [ids[3], ids[2], ids[1], ids[0]]  # the codes follow the points, not the ids
+    saved = {
+        "status": "done",
+        "groups": [{"group": 0, "size": 4, "typical": ids[0]}],
+        "points": {"ids": order, "xy": [[k / 10, k / 10] for k in range(4)], "group": [0, 0, 0, 0]},
+        "points_version": "v1",
+    }
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
     images = {ids[0]: [Label("a")], ids[1]: [Label("b")], ids[2]: [Label("a")]}
     save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a", "b"], images, {}))
-    assert test_client.get(url).json() == {
-        "annotated": ids[:3],
-        "classes": {"a": [ids[0], ids[2]], "b": [ids[1]]},
-    }
+    found = test_client.get(url).json()
+    assert found == {"points_version": "v1", "classes": ["a", "b"], "codes": [0, 2, 3, 2]}
     test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[2]], "reason": "x"})
-    assert test_client.get(url).json()["annotated"] == ids[:2]
+    found = test_client.get(url).json()  # the map without the excluded image (see similarity_state)
+    assert found["codes"] == [0, 3, 2] and found["points_version"] != "v1"
     assert test_client.get("/api/projects/9/curation/similarity/marks").status_code == 404
 
 

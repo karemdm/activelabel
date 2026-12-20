@@ -1,6 +1,6 @@
 // @ts-check
 /* Step 3, Curation, the pure parts: the limits and the chips of the filter, the problem tiles with their counts, the
- * lines of the histograms, the reason a duplicate is kept and the images the compact map marks. */
+ * lines of the histograms, and the reason a duplicate is kept. */
 
 /** Pairs of limits where the first must not be above the second (the server refuses them too, #340). */
 const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
@@ -117,21 +117,4 @@ export function issueTiles(summary) {
 export function keepReason(summary, code, locale) {
   const texts = ((summary && summary.keep_reasons) || {})[code] || {};
   return texts[String(locale).slice(0, 2)] || texts.en || code;
-}
-
-/** The checks that describe an image rather than find a problem (#1735): filters, but not problems. */
-export const INFORMATIVE = ['small', 'odd_aspect', 'grayscale'];
-
-/**
- * The images the compact map marks (#865): those of the problem chosen in the step.
- *
- * @param {object|null} summary The curation summary (`issue_ids`: `{code: [ids]}`).
- * @param {string} issue The chosen filter: '' for none, '*' for any problem (not an informative check), else one code
- *   or several joined by commas.
- * @returns {Set<string>} The ids to mark.
- */
-export function markedIds(summary, issue) {
-  const lists = (summary && summary.issue_ids) || {};
-  const codes = issue === '*' ? Object.keys(lists).filter((code) => !INFORMATIVE.includes(code)) : issue ? issue.split(',') : [];
-  return new Set(codes.flatMap((code) => lists[code] || []));
 }

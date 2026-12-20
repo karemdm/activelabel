@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip, HIST_LIMITS, LOW_UNIQUENESS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS, LOW_UNIQUENESS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: a filter with no images is off, except "all" and the one already chosen', () => {
   assert.equal(chipIsOff('dark', 0, ''), true);
@@ -15,17 +15,6 @@ test('#340: limits that contradict each other are found', () => {
   assert.deepEqual(contradictoryLimits({ dark: 20, bright: 100, blur_floor: 500, blur_ceiling: 5 }), ['blur_floor', 'blur_ceiling']);
   assert.equal(contradictoryLimits({ dark: 40, bright: 40, blur_floor: 5, blur_ceiling: 5 }), null);
   assert.equal(contradictoryLimits({}), null);
-});
-
-test('#865: the compact map marks the images of the chosen problem', () => {
-  const summary = { issue_ids: { dark: ['a', 'b'], bright: ['c'], blurry: ['b', 'd'], grayscale: ['e'] } };
-  assert.deepEqual([...markedIds(summary, 'dark')], ['a', 'b']);
-  assert.deepEqual([...markedIds(summary, 'dark,bright')].sort(), ['a', 'b', 'c']);
-  assert.deepEqual([...markedIds(summary, '*')].sort(), ['a', 'b', 'c', 'd']);   // an informative check is not a problem (#1735)
-  assert.deepEqual([...markedIds(summary, 'grayscale')], ['e']);
-  assert.equal(markedIds(summary, '').size, 0);
-  assert.equal(markedIds(summary, 'near_duplicate').size, 0);
-  assert.equal(markedIds(null, 'dark').size, 0);
 });
 
 test('#340: a limit is a line on the histogram of its metric, only when it falls inside the chart', () => {

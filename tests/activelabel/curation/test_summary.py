@@ -9,7 +9,7 @@ from activelabel.curation.summary import (
     suggest_exclusions,
     summary,
 )
-from activelabel.images.curation_record import BLURRY, DARK, EXACT_DUPLICATE, NEAR_DUPLICATE
+from activelabel.images.curation_record import BLURRY, DARK, EXACT_DUPLICATE, NEAR_DUPLICATE, has_problem
 from activelabel.images.manifest import EXCLUDED, ImageRecord
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
@@ -20,7 +20,8 @@ def test_summary(tmp_path):
     measure_images(manifest)
     flag_issues(manifest, LIMITS)
     data = summary(manifest)
-    assert data["issue_ids"]["dark"] == ["dark"]
+    flagged = sum(1 for r in manifest.active() if has_problem(r.issues))
+    assert "issue_ids" not in data and data["flagged"] == flagged > 0
     assert data["issues"]["dark"] == 1
     hist = data["histograms"]["brightness"]
     assert len(hist["counts"]) == 20 and sum(hist["counts"]) == 7 and len(hist["edges"]) == 21

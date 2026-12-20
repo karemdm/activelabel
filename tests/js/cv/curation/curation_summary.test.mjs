@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { analyzed, flaggedIds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_summary.js');
+const { analyzed, flaggedCount } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_summary.js');
 
 test('analyzed is true only when images were measured', () => {
   assert.equal(analyzed({ summary: null }), false);
@@ -18,7 +18,8 @@ test('analyzed is true only when images were measured', () => {
   assert.equal(analyzed({ summary: { totals: { measured: 3 } } }), true);
 });
 
-test('flaggedIds is the union of the lists of the issues, or null when there is none', () => {
-  assert.equal(flaggedIds({ summary: null }), null);
-  assert.deepEqual(flaggedIds({ summary: { issue_ids: { blur: ['a', 'b'], dark: ['b', 'c'] } } }).sort(), ['a', 'b', 'c']);
+test('#1743: flaggedCount is the count of the server, 0 when there is none', () => {
+  assert.equal(flaggedCount({ summary: null }), 0);
+  assert.equal(flaggedCount({ summary: { totals: {} } }), 0);
+  assert.equal(flaggedCount({ summary: { flagged: 3 } }), 3);
 });
