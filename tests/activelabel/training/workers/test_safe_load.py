@@ -68,3 +68,33 @@ def test_an_ultralytics_checkpoint_needs_a_network(safe_load, tmp_path):
     torch.save({"model": None}, path)
     with pytest.raises(ValueError, match="holds no network"):
         safe_load.load_ultralytics(path)
+
+
+def test_an_ultralytics_classifier_with_its_image_transforms_opens(safe_load, tmp_path):
+    """A YOLO classifier's best.pt keeps the torchvision transforms of its input (model.transforms)."""
+    transforms = pytest.importorskip("torchvision.transforms")
+    model = torch.nn.Sequential(torch.nn.Linear(2, 1))
+    model.transforms = transforms.Compose(
+        [
+            transforms.Resize(224, interpolation=transforms.InterpolationMode.BILINEAR),
+            transforms.CenterCrop(224),
+            transforms.ToTensor(),
+            transforms.Normalize((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
+        ]
+    )
+    path = tmp_path / "best.pt"
+    torch.save({"model": model, "ema": None}, path)
+    data = safe_load.load_ultralytics(path)
+    steps = data["model"].transforms.transforms
+    assert [type(step).__name__ for step in steps] == ["Resize", "CenterCrop", "ToTensor", "Normalize"]
+    assert steps[0].interpolation is transforms.InterpolationMode.BILINEAR
+
+
+def test_only_the_classifier_transforms_of_torchvision_are_allowed(safe_load):
+    pytest.importorskip("torchvision.transforms")
+    for name in (
+        "torchvision.transforms.transforms.Lambda",
+        "torchvision.io.read_file",
+        "torchvision.ops.nms",
+    ):
+        assert safe_load.allowed_global(name) is None

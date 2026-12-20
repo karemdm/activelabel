@@ -6,7 +6,8 @@ pickle can call any function while it is read, so no checkpoint is opened with `
 - the names the file asks to load are listed first (``torch.serialization.get_unsafe_globals_in_checkpoint``);
 - only network layer classes of ``ultralytics.nn`` and ``torch.nn`` (subclasses of ``torch.nn.Module``) and
   the plain values of :data:`PLAIN_GLOBALS` (Ultralytics' settings namespace, numpy's scalars and arrays, as
-  in the random state of ``last.pt``) are allowed; any other name refuses the file;
+  in the random state of ``last.pt``, and the torchvision image transforms an Ultralytics classifier keeps)
+  are allowed; any other name refuses the file;
 - the file is then read with ``torch.load(weights_only=True)`` and those names allowed.
 
 A checkpoint written by ActiveLabel's own training (``state_dict``, settings, the state of the optimizer and
@@ -25,7 +26,9 @@ import torch
 
 #: Prefixes of the modules whose network layer classes a checkpoint may name.
 LAYER_MODULES = ("ultralytics.nn.", "torch.nn.")
-#: Other names a checkpoint may name: Ultralytics' settings namespace, numpy's scalars, types and arrays.
+#: Other names a checkpoint may name: Ultralytics' settings namespace, numpy's scalars, types and arrays, and
+#: the torchvision transforms an Ultralytics classifier keeps in ``model.transforms`` (classes whose
+#: unpickling only sets their settings).
 PLAIN_GLOBALS = (
     "ultralytics.utils.IterableSimpleNamespace",
     "numpy.core.multiarray.scalar",
@@ -34,6 +37,12 @@ PLAIN_GLOBALS = (
     "numpy._core.multiarray._reconstruct",
     "numpy.ndarray",
     "numpy.dtype",
+    "torchvision.transforms.transforms.Compose",
+    "torchvision.transforms.transforms.Resize",
+    "torchvision.transforms.transforms.CenterCrop",
+    "torchvision.transforms.transforms.ToTensor",
+    "torchvision.transforms.transforms.Normalize",
+    "torchvision.transforms.functional.InterpolationMode",
 )
 #: numpy's dtype classes (``numpy.dtypes.Float64DType``...): a numpy value names ``numpy.dtype``
 #: and the unpickler then meets its class, which ``get_unsafe_globals_in_checkpoint`` does not list.
