@@ -1,13 +1,14 @@
 """Grad-CAM maps of a saved classification model, as a job of the global queue (#959).
 
-The person picks a model and a part of its dataset version (validation or test); the first ``count`` images of
-that part with a file are explained by ``workers/gradcam.py`` in the training environment, on the model's
+The person picks a model, a part of its dataset version (validation or test) and which of its images: the
+first ones, only those the model gets wrong, or images named one by one. At most ``count`` images with a
+file are explained by ``workers/gradcam.py`` in the training environment, on the model's
 ``best.pt``: one picture of where the model looked for the class it predicted, and one for the class the image
 is labelled with when it is another. Only the convolutional families with a target layer in the catalogue
 (:mod:`activelabel.training.catalog.gradcam_layers`) are offered; the others are refused with a reason.
 
 One set of maps per project (the last asked for); its state is ``gradcam.json`` and its pictures are in
-``gradcam/``.
+``gradcam/``. Deleting the model the maps belong to deletes them (:func:`forget`).
 """
 
 from __future__ import annotations
@@ -44,7 +45,10 @@ WORKER = "gradcam"
 STATE_FILE = "gradcam.json"
 FOLDER = "gradcam"
 PARTS = ("val", "test")
+#: Which images of the part: the first ones, only the wrong ones, or the ones named.
+PICKS = ("first", "wrong", "names")
 MAX_COUNT = 24
+MAX_NAMES = 200
 FILE_NAME = re.compile(r"^[\w.-]+_(predicted|truth)\.jpg$")
 
 
@@ -132,17 +136,36 @@ def explained_model(project_dir: Path, number: int) -> tuple[dict[str, Any], Mod
     return card, spec, layer
 
 
-def items_of(project_dir: Path, config: RunConfig, part: str, count: int) -> list[dict[str, Any]]:
-    """The first images of a part of the model's version, with their file and labelled class.
+def explains(card: dict[str, Any]) -> bool:
+    """Whether the maps of a saved model can be drawn (the screen offers them only then).
+
+    Args:
+        card: The model's card.
+
+    Returns:
+        True for a classifier trained in this project whose family has a target layer.
+    """
+    if card.get("source") in ("public", "own"):
+        return False
+    spec = get_model(str(card.get("model") or ""))
+    return spec is not None and target_layer(spec) is not None
+
+
+def items_of(
+    project_dir: Path, config: RunConfig, part: str, count: int | None, names: set[str] | None = None
+) -> list[dict[str, Any]]:
+    """The images of a part of the model's version, in its order, with their file and labelled class.
 
     Args:
         project_dir: Folder of the project.
         config: The training configuration of the model (version and fold).
         part: ``val`` or ``test``.
-        count: How many images at most.
+        count: How many images at most; None for all of them.
+        names: Only the images with one of these file names (lower case, with or without their folder);
+            None for any image.
 
     Returns:
-        ``[{"id", "path", "truth"}]``.
+        ``[{"id", "name", "path", "truth"}]``.
     """
     fold = config.fold if isinstance(config.fold, int) else None
     try:
@@ -156,20 +179,78 @@ def items_of(project_dir: Path, config: RunConfig, part: str, count: int) -> lis
     items = []
     for image_id in ids:
         record = active.get(image_id)
-        path = manifest.file_path(record) if record is not None else None
+        if record is None or (names is not None and not keys_of(record.name) & names):
+            continue
+        path = manifest.file_path(record)
         if path is None or not path.exists():
             continue
         truth = next((lb.label for lb in labels.get(image_id, [])), None)
-        items.append({"id": image_id, "path": str(path.resolve()), "truth": truth})
-        if len(items) >= count:
+        items.append({"id": image_id, "name": record.name, "path": str(path.resolve()), "truth": truth})
+        if count is not None and len(items) >= count:
             break
     return items
 
 
+def keys_of(name: str) -> set[str]:
+    """The names an image answers to: its name in the project and its file name without the folder.
+
+    Args:
+        name: The image's name (``folder/file.jpg`` for an image imported in a folder).
+
+    Returns:
+        Both, in lower case.
+    """
+    lower = name.lower()
+    return {lower, lower.rsplit("/", 1)[-1]}
+
+
+def wanted_names(names: list[str] | tuple[str, ...]) -> set[str]:
+    """The file names asked for, cleaned up (blank ones dropped, case ignored).
+
+    Args:
+        names: The names as typed.
+
+    Returns:
+        The names, in lower case.
+    """
+    return {name.strip().lower() for name in names if name.strip()}
+
+
+def chosen_items(
+    project_dir: Path, config: RunConfig, part: str, pick: str, count: int, names: set[str]
+) -> list[dict[str, Any]]:
+    """The images the worker reads for a choice.
+
+    Args:
+        project_dir: Folder of the project.
+        config: The training configuration of the model.
+        part: ``val`` or ``test``.
+        pick: One of :data:`PICKS`.
+        count: How many images get maps (1 to ``MAX_COUNT``).
+        names: The file names asked for (``names`` pick).
+
+    Returns:
+        The first ``count`` images; every image of the part for ``wrong`` (the worker keeps the first
+        ``count`` the model gets wrong); the named ones for ``names``.
+    """
+    if pick == "wrong":
+        return items_of(project_dir, config, part, None)
+    if pick == "names":
+        return items_of(project_dir, config, part, count, names)
+    return items_of(project_dir, config, part, count)
+
+
 def start(
-    runner: TrainingRunner, project: Project, project_dir: Path, model: int, part: str = "val", count: int = 8
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    model: int,
+    part: str = "val",
+    count: int = 8,
+    pick: str = "first",
+    names: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """Queue the maps of a model on the first images of a part of its version.
+    """Queue the maps of a model on images of a part of its version.
 
     Args:
         runner: The training runner.
@@ -177,26 +258,40 @@ def start(
         project_dir: Folder of the project.
         model: Number of the saved model.
         part: ``val`` or ``test``.
-        count: How many images (1 to ``MAX_COUNT``).
+        count: How many images get maps (1 to ``MAX_COUNT``).
+        pick: Which images (one of :data:`PICKS`).
+        names: The file names of the images, for the ``names`` pick.
 
     Returns:
-        The state, queued.
+        The state, queued (``missing``: the names asked for that the part does not have).
 
     Raises:
         ModelNotFound: unknown model.
-        CodedError: a model that cannot be explained, ``gradcam_part_invalid``, ``gradcam_no_images`` or
-            ``gradcam_running``.
+        CodedError: a model that cannot be explained, ``gradcam_part_invalid``, ``gradcam_count_invalid``,
+            ``gradcam_pick_invalid``, ``gradcam_no_names``, ``gradcam_names_not_found``, ``gradcam_no_images``
+            or ``gradcam_running``.
     """
     if part not in PARTS:
         raise CodedError("gradcam_part_invalid", "Choose the validation or the test part.")
+    if not 1 <= count <= MAX_COUNT:
+        raise CodedError("gradcam_count_invalid", f"Choose 1 to {MAX_COUNT} images.", max=MAX_COUNT)
+    if pick not in PICKS:
+        raise CodedError("gradcam_pick_invalid", "Choose the first images, the wrong ones or named images.")
+    asked = wanted_names(names)
+    if pick == "names" and not asked:
+        raise CodedError("gradcam_no_names", "Type the file names of the images.")
     explained_model(project_dir, model)
     folder = ModelStore(project_dir).path(model)
     config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
-    total = len(items_of(project_dir, config, part, max(1, min(count, MAX_COUNT))))
-    if not total:
+    items = chosen_items(project_dir, config, part, pick, count, asked)
+    if not items and pick == "names":
+        raise CodedError("gradcam_names_not_found", "No image of this part has these names.", part=part)
+    if not items:
         raise CodedError(
             "gradcam_no_images", "This part of the model's dataset version has no image.", part=part
         )
+    found: set[str] = set().union(*(keys_of(str(item["name"])) for item in items))
+    missing = sorted(name for name in asked if name not in found) if pick == "names" else []
     enqueue = partial(
         runner.enqueue_tool,
         project.id,
@@ -210,14 +305,17 @@ def start(
         enqueue,
         model=model,
         part=part,
-        count=max(1, min(count, MAX_COUNT)),
+        count=count,
+        pick=pick,
+        names=sorted(asked) if pick == "names" else [],
+        missing=missing,
         created=now(),
         started="",
         finished="",
         error="",
         message="",
         done=0,
-        total=total,
+        total=len(items),
         images=[],
         unreadable=0,
     )
@@ -248,6 +346,26 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
         The state.
     """
     return lifecycle(project_dir).cancel(runner, project_id)
+
+
+def forget(project_dir: Path, model: int) -> bool:
+    """Delete the maps of a model that is deleted (the maps of another model stay).
+
+    Args:
+        project_dir: Folder of the project.
+        model: Number of the deleted model.
+
+    Returns:
+        True when the maps were the model's and are gone.
+    """
+    state = store(project_dir)
+    with state.lock:
+        if state.read().get("model") != model:
+            return False
+        remove_tree(pictures(project_dir))
+        state.path.unlink(missing_ok=True)
+        (project_dir / "gradcam.log").unlink(missing_ok=True)
+    return True
 
 
 def _tell(state: StateStore, event: dict[str, Any]) -> None:
@@ -292,7 +410,10 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         card, spec, layer = explained_model(project_dir, number)
         folder = ModelStore(project_dir).path(number)
         config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
-        items = items_of(project_dir, config, str(entry["part"]), int(entry["count"]))
+        pick = str(entry.get("pick") or "first")
+        items = chosen_items(
+            project_dir, config, str(entry["part"]), pick, int(entry["count"]), set(entry.get("names") or [])
+        )
         runner.environment.ensure([*spec.packages, *EXTRA_PACKAGES], progress.check, partial(_say, state))
         progress.check()
         state.update(message="")
@@ -311,6 +432,8 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             "classes": list(card.get("classes") or []),
             "layer": layer,
             "items": items,
+            "count": int(entry["count"]),
+            "only_wrong": pick == "wrong",
             "output_dir": str(tmp / "out"),
         }
         log = project_dir / "gradcam.log"

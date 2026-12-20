@@ -6,8 +6,13 @@ from training_fakes import FAKE_GRADCAM, saved_model_project, wait_for
 from activelabel.core.errors import CodedError
 from activelabel.training.inference import gradcam
 from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.runs.config import RunConfig
 
 FINISHED = ("done", "failed", "cancelled")
+
+
+def config_of(project_dir):
+    return RunConfig.from_yaml((ModelStore(project_dir).path(1) / "config.yaml").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -93,3 +98,55 @@ def test_maps_being_drawn_can_be_cancelled_and_refuse_another_start(project):
     gradcam.cancel(runner, 1, project_dir)
     wait_for(finished(project_dir))
     assert gradcam.store(project_dir).read()["status"] == "cancelled"
+
+
+def test_only_the_wrong_images_are_asked_of_the_worker_among_the_whole_part(project):
+    client, state, runner, project_dir = project
+    queued = gradcam.start(runner, state.project(1), project_dir, 1, "val", 1, pick="wrong")
+    wait_for(finished(project_dir))
+    spec = json.loads((ModelStore(project_dir).path(1) / "gradcam_spec.json").read_text())
+    assert spec["only_wrong"] is True and spec["count"] == 1
+    # every image of the part: the worker keeps the wrong ones
+    assert len(spec["items"]) == queued["total"] >= 1
+    assert gradcam.store(project_dir).read()["pick"] == "wrong"
+
+
+def test_images_are_chosen_by_their_file_names(project):
+    client, state, runner, project_dir = project
+    named = gradcam.items_of(project_dir, config_of(project_dir), "val", None)
+    first = named[0]["name"]
+    names = [f" {first.upper()} ", "x.png"]
+    queued = gradcam.start(runner, state.project(1), project_dir, 1, "val", 5, pick="names", names=names)
+    assert queued["missing"] == ["x.png"] and queued["total"] == 1
+    wait_for(finished(project_dir))
+    spec = json.loads((ModelStore(project_dir).path(1) / "gradcam_spec.json").read_text())
+    assert [item["name"] for item in spec["items"]] == [first] and spec["only_wrong"] is False
+
+
+def test_a_count_over_the_limit_is_refused_not_cut(project):
+    client, state, runner, project_dir = project
+    with pytest.raises(CodedError) as over:
+        gradcam.start(runner, state.project(1), project_dir, 1, "val", gradcam.MAX_COUNT + 1)
+    assert over.value.code == "gradcam_count_invalid" and over.value.params == {"max": gradcam.MAX_COUNT}
+
+
+def test_forget_keeps_the_maps_of_another_model(project):
+    client, state, runner, project_dir = project
+    gradcam.start(runner, state.project(1), project_dir, 1, "val", 1)
+    wait_for(finished(project_dir))
+    assert gradcam.forget(project_dir, 2) is False and gradcam.pictures(project_dir).is_dir()
+    assert gradcam.forget(project_dir, 1) is True and not gradcam.pictures(project_dir).exists()
+
+
+def test_only_classifiers_with_a_target_layer_are_explained(project):
+    client, state, runner, project_dir = project
+    card = ModelStore(project_dir).get(1)
+    assert gradcam.explains(card) is True
+    assert gradcam.explains({**card, "model": "yolo26n-cls"}) is False
+    assert gradcam.explains({**card, "source": "public"}) is False
+    assert gradcam.explains({**card, "model": "nothing"}) is False
+
+
+def test_a_name_matches_with_or_without_its_folder():
+    assert gradcam.keys_of("Petunia/Train_1.JPG") == {"petunia/train_1.jpg", "train_1.jpg"}
+    assert gradcam.keys_of("a.png") == {"a.png"}

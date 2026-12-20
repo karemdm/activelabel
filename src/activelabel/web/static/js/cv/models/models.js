@@ -32,7 +32,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * What the models panel needs from the project page.
  *
  * @typedef {object} ModelsPage
- * @property {{project: {task: string, classes: string[]}, weightless: Set<number>, models: object[], modelCount: number, currentModel: number|null, panels: {images: {showIds: (ids: string[], n: number) => void}, training: {count: () => void, refresh: () => void}, annotations: {preannotateWith: (model: number) => void}}}} ctx
+ * @property {{project: {task: string, classes: string[]}, weightless: Set<number>, models: object[], modelCount: number, currentModel: number|null, panels: {images: {showIds: (ids: string[], n: number, text?: string) => void}, training: {count: () => void, refresh: () => void}, annotations: {preannotateWith: (model: number) => void}}}} ctx
  *   The project page's shared state.
  * @property {number} projectId The project.
  * @property {() => void} renderStepper Draws the steps again (their counts changed).
@@ -278,7 +278,7 @@ function modelDetail(state, m) {
       m.blocker || m.can_predict === false ? null : evaluateControl(m, state.evals),
       m.blocker || m.can_predict === false ? null : ttaControl(m, state.evals),
       m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
-      m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('search', 14), t('md.gradcam')),
+      m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(state, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
@@ -287,6 +287,17 @@ function modelDetail(state, m) {
       ),
     evaluated);
 }
+/**
+ * Shows in the gallery the images of a model's heat maps (#1763).
+ * @param {ModelsState} state The panel's state.
+ * @param {string[]} ids The images.
+ * @param {number} n The model.
+ */
+function showMapImages(state, ids, n) {
+  state.ctx.panels.images.showIds(ids, n, tn('gc.chip', ids.length, { model: n }));
+  state.showTab('images', true);
+}
+
 /**
  * The models with metrics to compare.
  * @param {ModelsState} state The panel's state.
