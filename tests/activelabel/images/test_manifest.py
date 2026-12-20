@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 
 import pytest
 
@@ -87,6 +88,28 @@ def test_file_problem_finds_missing_resized_and_replaced_files(tmp_path):
     assert manifest.file_problem(plain) == "changed"
     manifest.file_path(plain).write_bytes(content.upper())  # same size, other content
     assert manifest.file_problem(plain) is None and manifest.file_problem(plain, deep=True) == "changed"
+
+
+def test_deep_check_reads_a_file_again_only_when_its_stamp_changed(tmp_path):
+    """#1743: a file whose content matched is not hashed again while its modification time and size stay."""
+    manifest = Manifest(tmp_path)
+    content = b"pretend image bytes"
+    image_id = hashlib.sha256(content).hexdigest()[:16]
+    plain = ImageRecord(image_id, "a.png", f"images/{image_id}.png", 4, 4, len(content), "t")
+    path = manifest.file_path(plain)
+    path.parent.mkdir()
+    path.write_bytes(content)
+    old = 1_000_000_000_000_000_000
+    os.utime(path, ns=(old, old))
+    assert manifest.file_problem(plain, deep=True) is None
+    path.write_bytes(content.upper())  # same size, same stamp: taken as the file already checked
+    os.utime(path, ns=(old, old))
+    assert manifest.file_problem(plain, deep=True) is None
+    os.utime(path, ns=(old + 10**9, old + 10**9))  # another stamp: read again
+    assert manifest.file_problem(plain, deep=True) == "changed"
+    path.write_bytes(content)  # just written: checked, but not remembered
+    assert manifest.file_problem(plain, deep=True) is None
+    assert manifest_module._HASHED[path][0] == old  # still the stamp of the first check
 
 
 class _CountedRecord(ImageRecord):

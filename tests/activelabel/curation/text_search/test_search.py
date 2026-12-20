@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 
@@ -108,3 +110,21 @@ def test_the_stores_use_their_own_files(tmp_path):
     text_search.zero_shot_store(tmp_path).update(template="t")
     assert (tmp_path / text_search.SEARCH_FILE).exists() and (tmp_path / text_search.ZERO_SHOT_FILE).exists()
     assert text_search.search_store(tmp_path).read() == {"query": "q"}
+
+
+def test_matches_reads_the_search_file_again_only_when_it_changed(tmp_path, monkeypatch):
+    """#1743: the scores of the last search are parsed once while the file stays the same."""
+    store = text_search.search_store(tmp_path)
+    store.update(query="a red flower", scores={"a": 0.9, "b": 0.5, "c": 0.1})
+    old = 1_000_000_000_000_000_000
+    os.utime(store.path, ns=(old, old))
+    reads = []
+    real = text_search.read_json
+    monkeypatch.setattr(text_search, "read_json", lambda *a: reads.append(1) or real(*a))
+    assert text_search.matches(tmp_path, " a  red flower", {"a", "c"}, 5) == {"a": 0.9, "c": 0.1}
+    assert text_search.matches(tmp_path, "a red flower", {"a", "b", "c"}, 2) == {"a": 0.9, "b": 0.5}
+    assert len(reads) == 1
+    with pytest.raises(CodedError):
+        text_search.matches(tmp_path, "a blue flower", {"a"}, 5)
+    store.update(query="a blue flower", scores={"b": 0.7})
+    assert text_search.matches(tmp_path, "a blue flower", {"a", "b"}, 5) == {"b": 0.7}
