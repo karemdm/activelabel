@@ -34,7 +34,7 @@ export function statusText(state) {
  * @returns {string} The text, or ''.
  */
 export function confidenceText(r) {
-  if (typeof r.confidence !== 'number' || r.kind === 'regression') return ''; // a predicted value has no confidence
+  if (typeof r.confidence !== 'number' || ['regression', 'semantic'].includes(r.kind)) return ''; // a value, or a class per pixel
   if (r.metrics && typeof r.metrics.threshold === 'number') return '';
   return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
 }
@@ -68,6 +68,7 @@ export function mainMetrics(result) {
     return [...own, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
   }
   if (result.kind === 'keypoints') return [[t('md.eval_oks'), m.oks], [t('md.eval_found'), m.found]];   // #960
+  if (result.kind === 'semantic') return [[t('tr.metric.miou'), m.miou], [t('tr.metric.dice'), m.dice], [t('tr.metric.pixel_accuracy'), m.pixel_accuracy]]; // #1760
   return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
 }
 
@@ -89,6 +90,22 @@ export function classTable(rows, kind) {
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.class }, r.class),
         el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
+}
+
+/** The table with the IoU, Dice and pixels of the background and of each class of a semantic segmentation (#1760). */
+export function pixelTable(rows) {
+  if (!rows || !rows.length) return null;
+  const heads = [t('md.eval_class'), t('tr.metric.iou'), t('tr.metric.dice'), t('tr.support.pixels')];
+  return el('div', { class: 'tr-block md-eval-classes' },
+    el('h4', null, t('md.eval_classes')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
+      el('caption', { class: 'sr-only' }, t('md.eval_classes')),
+      el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', null, ...rows.map((r) => {
+        const name = r.class === 'background' ? t('px.background') : r.class;
+        return el('tr', null, el('th', { scope: 'row', title: name }, name),
+          el('td', null, fmtMetric(r.iou)), el('td', null, fmtMetric(r.dice)), el('td', null, num(r.support)));
+      })))));
 }
 
 /** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
@@ -127,6 +144,7 @@ export function confusionTable(confusion, kind = 'detection', order = []) {
   const names = ordered.classes;
   if (confusion.other) names.push(t('md.eval_other_classes'));
   if (confusion.missing) names.push(t('md.eval_none'));
+  if (confusion.background) names.push(t('px.background')); // a semantic segmentation (#1760): its pixels
   const matrix = ordered.matrix;
   if (!names.length || !matrix.length) return null;
   return el('div', { class: 'tr-block md-eval-matrix' },
@@ -252,16 +270,17 @@ export function evaluationResult(m, state, ways) {
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) }), thresholdText(r) ? ` ${thresholdText(r)}` : '') : null,
     r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
+    r.kind === 'semantic' ? el('p', { class: 'muted tr-note' }, t('md.eval_pixels', { n: num(r.metrics.pixels || 0) })) : null,
     r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
-      : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
+      : el('div', { class: 'md-eval-grid' }, r.kind === 'semantic' ? pixelTable(r.classes) : classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
     el('div', { class: 'tr-actions md-eval-actions' },
       worst.length
         ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))
         : el('span', { class: 'muted' }, t('md.eval_no_worst')),
       fiftyoneButton(el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-open', onclick: () => ways.openApp(r, m.number) }, t('md.eval_open_fo')))),
-    ['regression', 'keypoints'].includes(r.kind) ? el('p', { class: 'muted tr-note' }, t(`md.eval_worst_${r.kind}`)) : null,
-    el('p', { class: 'hint' }, t(['regression', 'keypoints'].includes(r.kind) ? `md.eval_fo_hint_${r.kind}` : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
+    ['regression', 'keypoints', 'semantic'].includes(r.kind) ? el('p', { class: 'muted tr-note' }, t(`md.eval_worst_${r.kind}`)) : null,
+    el('p', { class: 'hint' }, t(['regression', 'keypoints', 'semantic'].includes(r.kind) ? `md.eval_fo_hint_${r.kind}` : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
 }
 
 /** Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}. */

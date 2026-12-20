@@ -30,7 +30,7 @@ class FakeEvaluate:
         self.truth = []
         self.thresholds = []
 
-    def __call__(self, dataset, task, model, predictions, truth=None, threshold=None):
+    def __call__(self, dataset, task, model, predictions, truth=None, threshold=None, pixels=None):
         self.calls.append((dataset, task, model, predictions))
         self.truth.append(truth)
         self.thresholds.append(threshold)
@@ -532,11 +532,11 @@ def test_a_model_being_evaluated_cannot_be_deleted(setup):
 
 
 def test_a_detector_is_evaluated_with_every_detection_like_its_training_run(tmp_path):
-    """#1107: the threshold of a detector is the one of its training run; the other kinds keep 0.05."""
+    """#1107: a detector keeps every detection; #1760: a semantic model every pixel; the others keep 0.05."""
     assert evaluation_job.confidence_for("detection") == EVAL_SCORE_THRESH == 0.0
-    for kind in ("keypoints", "instance", "obb"):
+    for kind in ("keypoints", "instance", "obb", "semantic"):
         assert evaluation_job.confidence_for(kind) == EVAL_SCORE_THRESH
-    for kind in ("classification", "semantic", "regression"):
+    for kind in ("classification", "regression"):
         assert evaluation_job.confidence_for(kind) == evaluation_job.CONFIDENCE
 
 
