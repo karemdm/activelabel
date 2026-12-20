@@ -25,6 +25,7 @@ from activelabel.training.catalog.public_models import (
     suggest_names,
 )
 from activelabel.training.environment.processes import RunnerError
+from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.store import RunNotFound
@@ -128,10 +129,59 @@ def list_models(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
     models = [
-        {**card, "results": store.results(card["number"]), **_own_view(state, project_id, card, classes)}
+        {
+            **card,
+            "exports": _exports_view(state, card),
+            "results": store.results(card["number"]),
+            **_own_view(state, project_id, card, classes),
+        }
         for card in store.list()
     ]
     return {"models": models, "current": store.current()}
+
+
+def _exports_view(state: AppState, card: dict[str, Any]) -> dict[str, Any]:
+    """The exports of a model, each queued one with its place in the queue (#1759).
+
+    Args:
+        state: The shared state of the application.
+        card: The model's card.
+
+    Returns:
+        The card's ``exports``; a queued export also has ``position`` (1 for the next job of its lane, None
+        once it is about to start).
+    """
+    exports = dict(card.get("exports") or {})
+    for fmt, entry in exports.items():
+        if isinstance(entry, dict) and entry.get("status") == QUEUED:
+            exports[fmt] = {**entry, "position": state.runner.export_position(str(entry.get("job") or ""))}
+    return exports
+
+
+def _in_use(state: AppState, project_id: int, number: int) -> bool:
+    """Whether a job that reads the model's files is queued or running.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        number: Number of the model.
+
+    Returns:
+        True while a pre-annotation, an evaluation, heat maps or a batch prediction uses the model.
+    """
+    project_dir = state.store.dir(project_id)
+    if evaluation_job.active_model(project_dir) == number:
+        return True
+    if any(
+        r.get("model") == number and r.get("status") in (QUEUED, RUNNING)
+        for r in PreannotationStore(project_dir).list()
+    ):
+        return True
+    tools = (gradcam.lifecycle(project_dir), batch_predict.lifecycle(project_dir))
+    return any(
+        job.get("model") == number and job.get("status") in (QUEUED, RUNNING)
+        for job in (tool.state(state.runner) for tool in tools)
+    )
 
 
 def _own_view(state: AppState, project_id: int, card: dict[str, Any], classes: list[str]) -> dict[str, Any]:
@@ -485,16 +535,12 @@ def delete_model(
     store = _store(state, project_id)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this model.")
-    using = [
-        r
-        for r in PreannotationStore(state.store.dir(project_id)).list()
-        if r.get("model") == number and r.get("status") in (QUEUED, RUNNING)
-    ]
-    if using or evaluation_job.active_model(state.store.dir(project_id)) == number:
+    if _in_use(state, project_id, number):
         raise ApiError(
             409,
             "model_in_use",
-            "A pre-annotation or an evaluation with this model is queued or running: wait for it to end.",
+            "A pre-annotation, an evaluation, heat maps or a batch prediction with this model is queued or "
+            "running: wait for it to end.",
         )
     try:
         store.delete(number)
@@ -532,6 +578,26 @@ def export_model(project_id: int, number: int, body: ExportModel, state: AppStat
         raise _missing() from None
     except ModelError as error:
         raise bad_request(error) from None
+
+
+@router.post("/projects/{project_id}/models/{number}/export/{fmt}/cancel")
+def cancel_export(project_id: int, number: int, fmt: str, state: AppState = STATE) -> dict[str, Any]:
+    """Cancel an export: a queued one leaves the queue, a running one stops at its next check (#1759).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the model.
+        fmt: The export format.
+        state: The shared state of the application.
+
+    Returns:
+        The model card.
+    """
+    _store(state, project_id)
+    try:
+        return state.runner.cancel_export(project_id, number, fmt)
+    except ModelNotFound:
+        raise _missing() from None
 
 
 @router.get("/projects/{project_id}/models/{number}/download/{kind}")

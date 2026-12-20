@@ -103,7 +103,8 @@ class ModelExports(ProcessRunner):
             )
         if ((card.get("exports") or {}).get(fmt) or {}).get("status") in (QUEUED, RUNNING):
             return card
-        card = store.set_export(number, fmt, status=QUEUED, error="", message="", requested=now())
+        cleared = {"error": "", "error_code": "", "message": ""}
+        card = store.set_export(number, fmt, status=QUEUED, requested=now(), **cleared)
         self._submit_export(project_id, number, fmt)
         return card
 
@@ -115,13 +116,54 @@ class ModelExports(ProcessRunner):
             number: number of the saved model.
             fmt: export format.
         """
-        self._jobs.submit(
+        job = self._jobs.submit(
             project_id,
             "export",
             lambda p: self._export(project_id, number, fmt, p),
             {"number": number, "format": fmt},
             device=CPU,
         )
+        try:
+            ModelStore(self._project_dir(project_id)).set_export(number, fmt, job=job.id)
+        except ModelNotFound:
+            pass  # deleted meanwhile: the job finds no model and does nothing
+
+    def cancel_export(self, project_id: int, number: int, fmt: str) -> dict[str, Any]:
+        """Cancel an export: a queued one leaves the queue at once, a running one stops at its next check.
+
+        Args:
+            project_id: id of the project.
+            number: number of the saved model.
+            fmt: export format.
+
+        Returns:
+            The model card (an export that is not queued or running is left as it is).
+
+        Raises:
+            ModelNotFound: unknown model.
+        """
+        store = ModelStore(self._project_dir(project_id))
+        entry = (store.get(number).get("exports") or {}).get(fmt) or {}
+        if entry.get("status") not in (QUEUED, RUNNING):
+            return store.get(number)
+        try:
+            job_status = self._jobs.cancel(str(entry.get("job") or "")).status
+        except KeyError:
+            job_status = CANCELLED  # no job behind it (lost): it would never run
+        if job_status == CANCELLED:  # it left the queue: its job never writes the outcome
+            return store.set_export(number, fmt, status=CANCELLED, finished=now(), message="")
+        return store.get(number)
+
+    def export_position(self, job_id: str) -> int | None:
+        """Place of a waiting export in its lane of the queue.
+
+        Args:
+            job_id: id of the export's job.
+
+        Returns:
+            1 for the next job of the lane, 2 for the one after it…; None when the job is not waiting.
+        """
+        return self._jobs.scheduler.position(job_id) if job_id else None
 
     def _export(self, project_id: int, number: int, fmt: str, progress: Progress) -> None:
         """Job of an export: set up the environment, run the export process and record the outcome.
@@ -195,7 +237,7 @@ class ModelExports(ProcessRunner):
             self._export_failed(store, number, fmt, "This model was deleted.")
         except FileNotFoundError:
             message = "A file of this model is missing (best.pt): save the training run as a model again."
-            self._export_failed(store, number, fmt, message)
+            self._export_failed(store, number, fmt, message, "export_weights_missing")
         except Exception as exc:  # noqa: BLE001 - shown to the person
             self._export_failed(store, number, fmt, str(exc) or type(exc).__name__)
         finally:
@@ -218,7 +260,7 @@ class ModelExports(ProcessRunner):
             pass
 
     @staticmethod
-    def _export_failed(store: ModelStore, number: int, fmt: str, message: str) -> None:
+    def _export_failed(store: ModelStore, number: int, fmt: str, message: str, code: str = "") -> None:
         """Remove the partial file and mark the export as failed (nothing is recorded if the model is gone).
 
         Args:
@@ -226,9 +268,10 @@ class ModelExports(ProcessRunner):
             number: number of the saved model.
             fmt: export format.
             message: error to show.
+            code: code of the error, which the interface translates (empty: it shows ``message``).
         """
         ModelExports._drop_partial_export(store, number, fmt)
         try:
-            store.set_export(number, fmt, status=FAILED, error=message, finished=now())
+            store.set_export(number, fmt, status=FAILED, error=message, error_code=code, finished=now())
         except ModelNotFound:
             pass  # the model folder is gone: nothing to record

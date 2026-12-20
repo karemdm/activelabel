@@ -3,7 +3,7 @@
  * for ONNX, how it compares with PyTorch (#979). */
 import { fmtBytes, nf3, t } from '../../shell/i18n.js';
 import { el, icon } from '../../shell/dom.js';
-import { api } from '../../shell/api.js';
+import { api, jobFailure } from '../../shell/api.js';
 import { toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./models.js').ModelsState} ModelsState */
@@ -29,6 +29,52 @@ async function exportModel(state, m, fmt) {
   } catch (err) { toastError(err); }
   state.quiet = true;   // the same as `load(state, true)`
   await state.poller.start();
+}
+
+/**
+ * Cancels the export of a model in one format (#1759): a queued one leaves the queue, a running one stops.
+ * @param {ModelsState} state The panel's state.
+ */
+async function cancelExport(state, m, fmt) {
+  try {
+    await api('POST', `/projects/${state.projectId}/models/${m.number}/export/${fmt}/cancel`);
+    state.announcer.textContent = t('md.export_cancelled', { format: FORMAT_NAMES[fmt] || fmt });
+  } catch (err) { toastError(err); }
+  state.quiet = true;
+  await state.poller.start();
+}
+
+/**
+ * Whether an export of the model is queued or running (the model cannot be deleted meanwhile).
+ * @param {object} m The model.
+ * @returns {boolean} Whether one is.
+ */
+export function exporting(m) {
+  return Object.values(m.exports || {}).some((e) => e && (e.status === 'queued' || e.status === 'running'));
+}
+
+/**
+ * What an export queued or running says: its place in the queue, the package being installed, or exporting.
+ * @param {object} e The export's state.
+ * @param {string} format The format's name.
+ * @returns {string} The text.
+ */
+function busyText(e, format) {
+  if (e.status === 'queued') return e.position ? t('md.export_queued_at', { format, n: e.position }) : t('md.export_queued', { format });
+  if (e.message && e.message.startsWith('train_env_install:')) return t('md.installing', { pkg: e.message.split(':')[1] });
+  return t('md.exporting', { format });
+}
+
+/**
+ * Why an export failed, in the interface language (#1759).
+ * @param {object} e The export's state.
+ * @param {string} format The format's name.
+ * @returns {string} The text.
+ */
+function failureText(e, format) {
+  if (e.error === 'interrupted') return t('md.interrupted');
+  const known = e.error_code ? jobFailure(e) : '';
+  return known && known !== e.error ? known : t('md.export_failed', { format, error: e.error || '' });
 }
 
 /**
@@ -61,8 +107,8 @@ export function exportBlock(state, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
   const format = FORMAT_NAMES[fmt] || fmt;
   if (e.status === 'queued' || e.status === 'running') {
-    const text = e.status === 'queued' ? t('md.export_queued', { format }) : e.message && e.message.startsWith('train_env_install:') ? t('md.installing', { pkg: e.message.split(':')[1] }) : t('md.exporting', { format });
-    return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
+    return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), busyText(e, format),
+      el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt) }, t('common.cancel')));
   }
   if (e.status === 'done') {
     const link = el('a', { class: 'btn small', href: download(state, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
@@ -71,7 +117,7 @@ export function exportBlock(state, m, fmt) {
   }
   return el('span', { class: 'md-export', 'data-format': fmt },
     el('button', { type: 'button', class: 'btn small', 'data-act': `export-${fmt}`, onclick: () => exportModel(state, m, fmt) }, t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format })),
-    e.status === 'failed' ? el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, e.error === 'interrupted' ? t('md.interrupted') : e.error || '')) : null);
+    e.status === 'failed' ? el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, failureText(e, format))) : null);
 }
 
 /**

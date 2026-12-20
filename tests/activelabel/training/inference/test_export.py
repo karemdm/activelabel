@@ -1,10 +1,12 @@
+import threading
 from pathlib import Path
 
 import pytest
-from training_fakes import saved_model_project
+from training_fakes import saved_model_project, wait_for
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
+from activelabel.jobs.scheduler import CPU
 from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports, check_image
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelError, ModelNotFound, ModelStore
@@ -74,3 +76,43 @@ def test_an_onnx_file_is_checked_on_a_validation_image_of_the_model_version(tmp_
         assert check_image(project_dir, config) is None
     finally:
         runner.shutdown()
+
+
+def test_a_queued_export_can_be_cancelled_and_says_its_place_in_the_queue(tmp_path):
+    """#1759: an export waiting behind another job leaves the queue when cancelled and is marked so."""
+    store = own_model(tmp_path / "project")
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
+    gate = threading.Event()
+    try:
+        ahead = runner._jobs.submit(1, "training", lambda progress: gate.wait(10), device=CPU)
+        wait_for(lambda: ahead.status == "running")
+        waiting = runner._jobs.submit(1, "export", lambda progress: None, device=CPU)
+        store.set_export(1, "onnx", status="queued", job=waiting.id)
+        assert runner.export_position(waiting.id) == 1
+        assert runner.export_position("") is None
+        card = runner.cancel_export(1, 1, "onnx")
+        assert card["exports"]["onnx"]["status"] == "cancelled"
+        assert waiting.status == "cancelled" and runner.export_position(waiting.id) is None
+        again = runner.cancel_export(1, 1, "onnx")  # nothing left to cancel
+        assert again["exports"]["onnx"]["status"] == "cancelled"
+    finally:
+        gate.set()
+        runner.shutdown()
+
+
+def test_a_queued_export_whose_job_is_gone_is_marked_cancelled(tmp_path):
+    store = own_model(tmp_path / "project")
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
+    try:
+        store.set_export(1, "onnx", status="queued", job="lost")
+        assert runner.cancel_export(1, 1, "onnx")["exports"]["onnx"]["status"] == "cancelled"
+        with pytest.raises(ModelNotFound):
+            runner.cancel_export(1, 9, "onnx")
+    finally:
+        runner.shutdown()
+
+
+def test_a_missing_weights_file_fails_with_a_code_the_interface_translates(tmp_path):
+    store = own_model(tmp_path / "project")
+    ModelExports._export_failed(store, 1, "onnx", "missing", "export_weights_missing")
+    assert store.get(1)["exports"]["onnx"]["error_code"] == "export_weights_missing"

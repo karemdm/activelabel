@@ -62,6 +62,8 @@ test('modelsTable: an unfolded model shows its detail under the row; Delete is a
   assert.equal(remove(1).getAttribute('aria-label'), 'Delete model m1');
   remove(2).click();
   assert.equal(remove(3).disabled, true, 'a model being exported is not deleted');
+  assert.match(remove(3).title, /cancel it/, 'and the button says why (#1759)');
+  assert.match(remove(3).getAttribute('aria-label'), /m3 .*exported/);
   remove(3).click();
   assert.deepEqual(calls, [['remove', 2]]);
 });

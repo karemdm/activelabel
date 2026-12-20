@@ -15,7 +15,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { download, exportBlocks, exportFormats } = await import(JS + 'cv/models/model_export.js');
+const { download, exportBlocks, exportFormats, exporting } = await import(JS + 'cv/models/model_export.js');
 
 test('download: the address of one export of a model', () => {
   assert.equal(download({ projectId: 5 }, { number: 2 }, 'onnx'), '/api/projects/5/models/2/download/onnx');
@@ -31,4 +31,30 @@ test('exportBlocks: a model with no format says it can be exported later; a done
   assert.equal(none.length, 1);
   const [link] = exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'done' } } });
   assert.equal(link.getAttribute('href'), '/api/projects/5/models/1/download/onnx');
+});
+
+test('exportBlocks: a queued export says its place in the queue and has Cancel, which asks the server (#1759)', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([init.method, String(url)]); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  const state = { projectId: 5, announcer: document.createElement('p'), quiet: false, poller: { start: async () => calls.push(['poll']) } };
+  const m = { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'queued', position: 3 } } };
+  assert.equal(exporting(m), true);
+  assert.equal(exporting({ exports: { onnx: { status: 'failed' } } }), false);
+  const [block] = exportBlocks(state, m);
+  assert.match(block.textContent, /ONNX export queued \(no\. 3 in the queue\)/);
+  const cancel = block.querySelector('[data-act="export-cancel-onnx"]');
+  assert.equal(cancel.getAttribute('aria-label'), 'Cancel the ONNX export of model m2');
+  cancel.click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls[0], ['POST', '/api/projects/5/models/2/export/onnx/cancel']);
+  assert.equal(state.announcer.textContent, 'ONNX export cancelled');
+  const [running] = exportBlocks(state, { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'queued' } } });
+  assert.match(running.textContent, /^ONNX export queued/);
+});
+
+test('exportBlocks: a failed export says so in the interface language, by its code when it has one (#1759)', () => {
+  const failed = (e) => exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'failed', ...e } } })[0].querySelector('.tr-fail').textContent;
+  assert.equal(failed({ error: 'RuntimeError deep inside' }), 'The ONNX export failed: RuntimeError deep inside');
+  assert.match(failed({ error: 'missing', error_code: 'export_weights_missing' }), /^A file of this model is missing/);
+  assert.equal(failed({ error: 'interrupted' }), 'Interrupted when ActiveLabel stopped.');
 });
