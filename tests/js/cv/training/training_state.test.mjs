@@ -27,13 +27,23 @@ test('createTrainingState: the panel starts empty, sorted by the newest run', ()
   assert.equal(state.chosen.size, 0);
 });
 
-test('createTrainingState: typing in the filter redraws with the text', () => {
-  let drawn = 0;
-  const state = createTrainingState(page(), () => { drawn += 1; });
+test('createTrainingState: the filter reads the first page again once the typing pauses, and on a new status (#1775)', async () => {
+  const state = createTrainingState(page(), () => {});
+  const loads = [];
+  state.load = (quiet) => { loads.push(state.pageNo); return Promise.resolve(quiet); };
+  state.pageNo = 3;
+  state.searchInput.value = 'ab';
+  state.searchInput.dispatchEvent(new window.Event('input'));
   state.searchInput.value = 'abc';
   state.searchInput.dispatchEvent(new window.Event('input'));
+  assert.deepEqual(loads, [], 'nothing is read while typing');
+  await new Promise((resolve) => setTimeout(resolve, 350));
   assert.equal(state.runFilter.text, 'abc');
-  assert.equal(drawn, 1);
+  assert.deepEqual(loads, [0], 'one read, of the first page');
+  state.statusSelect.value = 'failed';
+  state.statusSelect.dispatchEvent(new window.Event('change'));
+  assert.equal(state.runFilter.status, 'failed');
+  assert.equal(loads.length, 2);
 });
 
 test('createTrainingState: a run is resumable only when it failed or was cancelled with a checkpoint', () => {
