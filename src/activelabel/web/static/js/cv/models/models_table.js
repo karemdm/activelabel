@@ -47,10 +47,11 @@ function currentCell(m, env) {
     onclick: () => env.makeCurrent(m) }, t('md.make_current'));
 }
 
-/** The Delete button of a row (a model being exported cannot be deleted yet): the only action besides the "Make current" button of its own column, so there is no menu (#1635). */
+/** The Delete button of a row: the only action besides the "Make current" button of its own column, so there is no menu (#1635); a model being exported cannot be deleted yet, and the button says why (#1759). */
 function deleteButton(m, env) {
-  return el('button', { type: 'button', class: 'icon-btn small danger md-delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), disabled: env.busy(m),
-    onclick: () => env.remove(m) }, icon('trash', 16));
+  const busy = env.busy(m);
+  return el('button', { type: 'button', class: 'icon-btn small danger md-delete', 'aria-label': t(busy ? 'md.delete_aria_exporting' : 'md.delete_aria', { n: m.number }),
+    title: busy ? t('md.delete_exporting') : t('md.delete'), disabled: busy, onclick: () => env.remove(m) }, icon('trash', 16));
 }
 
 /**

@@ -7,7 +7,7 @@ import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
-import { download, exportBlocks, exportFormats, onnxNote } from './model_export.js';
+import { download, exportBlocks, exportFormats, exporting, onnxNote } from './model_export.js';
 import { modelName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
 import { modelsTable } from './models_table.js';
@@ -159,9 +159,6 @@ function archName(state, m) {
 function isPublic(m) {
   return m.source === 'public';
 }
-function busy(m) {
-  return Object.values(m.exports || {}).some((e) => e && (e.status === 'queued' || e.status === 'running'));
-}
 /**
  * Asks once whether the catalogue has public models for this project type.
  * @param {ModelsState} state The panel's state.
@@ -275,11 +272,11 @@ function modelDetail(state, m) {
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(state, m) }, icon('edit', 16))),
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
-      busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
-      busy(m) || m.blocker || m.can_predict === false ? null : evaluateControl(m, state.evals),
-      busy(m) || m.blocker || m.can_predict === false ? null : ttaControl(m, state.evals),
-      busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
-      busy(m) || m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('search', 14), t('md.gradcam')),
+      m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
+      m.blocker || m.can_predict === false ? null : evaluateControl(m, state.evals),
+      m.blocker || m.can_predict === false ? null : ttaControl(m, state.evals),
+      m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
+      m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(state, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
@@ -393,7 +390,7 @@ function refocus(state, redraw) {
  */
 function tableEnv(state) {
   return {
-    open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy,
+    open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy: exporting,
     toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); state.sig = ''; draw(state); },
     onSort: (sort) => { state.sort = sort; state.sig = ''; draw(state); },
     choose: (n, on) => choose(state, [n], on),
@@ -449,7 +446,7 @@ async function read(state) {
     draw(state);
   } catch (err) { if (!state.quiet) toastError(err); }
   state.quiet = true;
-  return !state.node.hidden && (state.models.some(busy) || state.models.some(checking) || state.evals.busy());
+  return !state.node.hidden && (state.models.some(exporting) || state.models.some(checking) || state.evals.busy());
 }
 /**
  * Reads the models now, or at the next poll.

@@ -16,6 +16,7 @@ from sample_images import make_image
 
 from activelabel.training.models.own_models import effective, run_digest
 from activelabel.training.models.store import ModelStore
+from activelabel.web.api.model import models as models_api
 from activelabel.web.core.state import AppState
 
 
@@ -38,6 +39,7 @@ def test_unknown_model_is_a_404_with_a_code(env: tuple[TestClient, int]) -> None
         client.post(f"/api/projects/{pid}/models/7/export", json={}),
         client.get(f"/api/projects/{pid}/models/7/download/pytorch"),
         client.get(f"/api/projects/{pid}/models/7/package"),
+        client.post(f"/api/projects/{pid}/models/7/export/onnx/cancel"),
     ):
         assert response.status_code == 404, response.text
     assert client.get(f"/api/projects/{pid}/models/7").json()["code"] == "model_not_found"
@@ -379,3 +381,45 @@ def test_checking_a_model_that_is_not_own_or_unknown_is_refused(
     assert (other.status_code, other.json()["code"]) == (400, "own_model_not_own")
     for url in (f"/api/projects/{pid}/models/9/check", f"/api/projects/{pid}/models/9/check/cancel"):
         assert client.post(url).status_code == 404
+
+
+class ToolState:
+    """A heat-map or batch-prediction job as its lifecycle reads it."""
+
+    def __init__(self, status: str, model: int) -> None:
+        self.entry = {"status": status, "model": model}
+
+    def state(self, runner: object) -> dict[str, Any]:
+        return self.entry
+
+
+@pytest.mark.parametrize("tool", ["gradcam", "batch_predict"])
+def test_a_model_with_heat_maps_or_a_batch_prediction_running_cannot_be_deleted(
+    own: tuple[TestClient, AppState, int], monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    """#1759: Delete refuses the model while heat maps or a batch prediction use it, not another model."""
+    client, _, pid = own
+    add_onnx(client, pid)
+    jobs = {"gradcam": ToolState("done", 1), "batch_predict": ToolState("done", 1)}
+    for name, job in jobs.items():
+        monkeypatch.setattr(getattr(models_api, name), "lifecycle", lambda project_dir, job=job: job)
+    jobs[tool].entry = {"status": "running", "model": 2}
+    url = f"/api/projects/{pid}/models/1"
+    assert models_api._in_use(own[1], pid, 1) is False
+    jobs[tool].entry = {"status": "queued", "model": 1}
+    refused = client.request("DELETE", url, json={"confirm": True})
+    assert (refused.status_code, refused.json()["code"]) == (409, "model_in_use")
+    jobs[tool].entry = {"status": "done", "model": 1}
+    assert client.request("DELETE", url, json={"confirm": True}).status_code == 200
+
+
+def test_a_queued_export_lists_its_place_and_can_be_cancelled(own: tuple[TestClient, AppState, int]) -> None:
+    """#1759: the list says where a queued export waits; cancelling it marks it cancelled."""
+    client, state, pid = own
+    add_onnx(client, pid)
+    ModelStore(state.store.dir(pid)).set_export(1, "onnx", status="queued", job="gone")
+    listed = client.get(f"/api/projects/{pid}/models").json()["models"][0]["exports"]["onnx"]
+    assert listed["status"] == "queued" and listed["position"] is None
+    cancelled = client.post(f"/api/projects/{pid}/models/1/export/onnx/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["exports"]["onnx"]["status"] == "cancelled"
