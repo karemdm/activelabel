@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, startBody, statusText } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_check.js');
+const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, modelLabel, startBody, statusText } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -21,16 +21,6 @@ setMessages({
 }, 'en');
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-test('a row is suspect when its label looks wrong or an object is missing or has no counterpart', () => {
-  assert.equal(isSuspect({ mistakenness: 0.5 }), true);
-  assert.equal(isSuspect({ mistakenness: 0.2, issue: true }), true);
-  assert.equal(isSuspect({ mistakenness: -1, spurious: 1 }), true);
-  assert.equal(isSuspect({ mistakenness: 0.1, missing: 0, spurious: 0 }), false);
-  assert.equal(isSuspect(null), false);
-  assert.equal(suspects({ a: { mistakenness: 0.9 }, b: { mistakenness: 0.1 } }), 1);
-  assert.equal(suspects(undefined), 0);
-});
 
 test('the model is named by its number and note and the status line follows the job', () => {
   assert.equal(modelLabel({ number: 2, note: 'big' }), 'm2 - big');
@@ -89,7 +79,7 @@ test('the block starts the check with the chosen model and offers out-of-fold on
 });
 
 test('without folds the out-of-fold box is off, a finished check is summarised and the training warning shows', async () => {
-  const done = { status: 'done', model: 1, checked: 3, seen_in_training: 2, scores: { a: { mistakenness: 0.9 }, b: { mistakenness: 0.1 }, c: { mistakenness: 0.2 } } };
+  const done = { status: 'done', model: 1, checked: 3, seen_in_training: 2, suspects: 1 };
   const routes = {
     [`GET ${BASE}/models`]: { models: [{ number: 1 }] },
     [`GET ${BASE}/curation/mistakenness`]: done,
@@ -130,13 +120,12 @@ test('without a saved model the check starts in the automatic mode with an empty
 });
 
 test('a finished estimate carries the initial-estimate mark and a model check does not', async () => {
-  const scores = { a: { mistakenness: 0.9 } };
   assert.equal(isEstimate({ source: 'estimate' }), true);
   assert.equal(isEstimate({ source: 'model' }), false);
   for (const [source, shown] of [['estimate', true], ['model', false]]) {
     const routes = {
       [`GET ${BASE}/models`]: { models: [] },
-      [`GET ${BASE}/curation/mistakenness`]: { status: 'done', source, checked: 1, scores },
+      [`GET ${BASE}/curation/mistakenness`]: { status: 'done', source, checked: 1, suspects: 1 },
     };
     await withServer(routes, async () => {
       const block = labelCheckBlock({ projectId: 4 });

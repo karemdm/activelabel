@@ -27,6 +27,11 @@ def finished(test_client):
     return lambda: (s := test_client.get(URL).json()).get("status") in FINISHED and s
 
 
+def scores(state):
+    """The rows of the last check of project 1, as saved (the state the interface polls leaves them out)."""
+    return json.loads(label_job.store(state.store.dir(1)).path.read_text())["scores"]
+
+
 def code(response, status):
     assert response.status_code == status, response.text
     return response.json()["code"]
@@ -41,11 +46,12 @@ def test_nothing_checked_yet(client):
 
 
 def test_the_check_runs_and_its_scores_are_shown(client):
-    test_client, _ = client
+    test_client, state = client
     queued = test_client.post(URL, json={"model": 1, "device": "cpu"}).json()
     assert queued["status"] == "queued" and queued["device"] == "cpu" and queued["model"] == 1
     done = wait_for(finished(test_client))
-    assert done["status"] == "done" and len(done["scores"]) == 8 and done["checked"] == 8
+    assert done["status"] == "done" and len(scores(state)) == 8 and done["checked"] == 8
+    assert "scores" not in done and done["suspects"] == test_client.get(f"{URL}/suspects").json()["all"]
 
 
 def test_without_a_model_in_the_body_the_trained_model_is_used(client):
@@ -66,12 +72,13 @@ def no_model(tmp_path, monkeypatch):
 
 
 def test_without_a_trained_model_the_check_is_an_estimate(no_model):
-    test_client, _, ids = no_model
+    test_client, state, ids = no_model
     queued = test_client.post(URL, json={"device": "cpu"}).json()
     assert queued["status"] == "queued" and queued["source"] == "estimate" and queued["model"] is None
     done = wait_for(finished(test_client))
-    assert done["status"] == "done" and done["source"] == "estimate" and len(done["scores"]) == 8
-    assert done["scores"][ids[0]]["issue"] is True and done["scores"][ids[0]]["suggested"] == "a"
+    rows = scores(state)
+    assert done["status"] == "done" and done["source"] == "estimate" and len(rows) == 8
+    assert rows[ids[0]]["issue"] is True and rows[ids[0]]["suggested"] == "a"
 
 
 def test_the_estimate_says_why_it_cannot_run(no_model):
@@ -173,8 +180,9 @@ def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):
     queued = test_client.post(URL, json={"group": 0, "scope_name": "Cluster 1"}).json()
     assert queued["scope"] == {"group": 0, "drawn": "", "name": "Cluster 1", "ids": ids[:3]}
     done = wait_for(finished(test_client))
-    assert done["status"] == "done" and sorted(done["scores"]) == sorted(ids[:3]) and done["checked"] == 3
-    assert done["scores"][ids[0]]["issue"] is True  # still compared with every labelled image
+    assert done["status"] == "done" and sorted(scores(state)) == sorted(ids[:3]) and done["checked"] == 3
+    assert scores(state)[ids[0]]["issue"] is True  # still compared with every labelled image
+    assert done["scope"] == {"group": 0, "drawn": "", "name": "Cluster 1"}  # the poll leaves the ids out
     assert code(test_client.post(URL, json={"drawn": "nope"}), 409) == "scope_empty"
     assert test_client.post(URL, json={}).json()["scope"] is None
 
@@ -185,7 +193,7 @@ def test_a_check_from_a_selection_of_the_map_checks_only_those_images(no_model):
     queued = test_client.post(URL, json={"ids": picked, "scope_name": "Seleção"}).json()
     assert queued["scope"] == {"group": None, "drawn": "", "name": "Seleção", "ids": [ids[1], ids[4]]}
     done = wait_for(finished(test_client))
-    assert done["status"] == "done" and sorted(done["scores"]) == sorted(picked) and done["checked"] == 2
+    assert done["status"] == "done" and sorted(scores(state)) == sorted(picked) and done["checked"] == 2
 
 
 def checked(state, rows, **extra):
