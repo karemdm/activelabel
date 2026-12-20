@@ -28,10 +28,12 @@ class FakeEvaluate:
         self.calls = []
         self.recorded = []
         self.truth = []
+        self.thresholds = []
 
-    def __call__(self, dataset, task, model, predictions, truth=None):
+    def __call__(self, dataset, task, model, predictions, truth=None, threshold=None):
         self.calls.append((dataset, task, model, predictions))
         self.truth.append(truth)
+        self.thresholds.append(threshold)
         return {
             "kind": "classification",
             "images": len(predictions),
@@ -536,3 +538,10 @@ def test_a_detector_is_evaluated_with_every_detection_like_its_training_run(tmp_
         assert evaluation_job.confidence_for(kind) == EVAL_SCORE_THRESH
     for kind in ("classification", "semantic", "regression"):
         assert evaluation_job.confidence_for(kind) == evaluation_job.CONFIDENCE
+
+
+def test_objects_are_counted_at_the_confidence_the_validation_suggested_else_the_default():
+    """#1761: P/R/F1 of objects use the default of the model's pre-annotation, never the test set."""
+    assert evaluation_job.object_threshold({"suggested_threshold": 0.42}) == (0.42, "validation")
+    assert evaluation_job.object_threshold({}) == (0.25, "default")
+    assert evaluation_job.object_threshold({"suggested_threshold": float("nan")}) == (0.25, "default")

@@ -86,19 +86,12 @@ def test_the_confusion_matrix_keeps_the_frequent_classes_and_sums_the_rest(monke
     assert got["matrix"][1] == [4, 5, 6, 7]
 
 
-def test_the_worst_images_of_objects_have_the_most_false_positives_and_misses():
-    view = SimpleNamespace(
-        values=lambda names: [["i0", "i1", "i2", "i3"], [0, 2, 1, None], [0, 1, 0, 0]],
-    )
-    assert ef.worst_images(view, "eval_m1", "eval_m1", True) == ["i1", "i2"]
-
-
 def test_the_worst_images_of_a_classification_are_the_wrong_ones_most_sure(monkeypatch):
     monkeypatch.setattr(ef, "WORST_IMAGES", 2)
     view = SimpleNamespace(
         values=lambda names: [["i0", "i1", "i2", "i3"], [True, False, False, False], [0.9, 0.6, 0.8, None]],
     )
-    assert ef.worst_images(view, "eval_m1", "eval_m1_pred", False) == ["i2", "i1"]
+    assert ef.worst_images(view, "eval_m1", "eval_m1_pred") == ["i2", "i1"]
 
 
 @pytest.fixture
@@ -209,6 +202,30 @@ def test_an_image_where_the_model_found_nothing_counts_its_misses(detection):
     result = ef.evaluate(detection, Task.DETECTION, 5, {"i0": [], "i1": [Label("car", bbox=BOX, score=0.9)]})
     assert result["images"] == 2 and result["metrics"]["fn"] == 2 and result["metrics"]["tp"] == 1
     assert result["worst"] == ["i0", "i1"]  # i0: two misses; i1: the bus
+
+
+@pytest.mark.integration
+def test_precision_recall_and_f1_count_only_the_predictions_at_the_threshold(detection):
+    """#1761: a prediction below the threshold no longer counts (its object is missed); the mAP keeps all."""
+    predictions = {
+        "i0": [Label("car", bbox=BOX, score=0.9), Label("car", bbox=FAR, score=0.1)],  # right; an extra
+        "i1": [Label("car", bbox=BOX, score=0.2)],  # right but doubtful: below 0.5 the car is missed
+        "i2": [Label("car", bbox=FAR, score=0.7)],  # nothing there
+        "i3": [Label("bus", bbox=BOX, score=0.6)],  # right
+    }
+    every = ef.evaluate(detection, Task.DETECTION, 6, predictions, threshold=0.0)["metrics"]
+    assert (every["tp"], every["fp"], every["fn"]) == (3, 2, 1)
+    result = ef.evaluate(detection, Task.DETECTION, 6, predictions, threshold=0.5)
+    metrics = result["metrics"]
+    assert (metrics["tp"], metrics["fp"], metrics["fn"]) == (2, 1, 2) and metrics["threshold"] == 0.5
+    assert (metrics["precision"], metrics["recall"], metrics["f1"]) == (0.666667, 0.5, 0.571429)
+    assert metrics["map"] == every["map"]
+    rows = {row["class"]: row for row in result["classes"]}
+    assert (rows["car"]["precision"], rows["car"]["recall"], rows["car"]["support"]) == (0.5, 0.5, 2)
+    assert (rows["bus"]["precision"], rows["bus"]["recall"]) == (1.0, 0.5)
+    assert result["confusion"]["classes"] == ["bus", "car"]  # as frequent: by name
+    assert result["confusion"]["matrix"] == [[1, 0, 1], [0, 1, 1], [0, 1, 0]]  # the last row: the car on i2
+    assert result["worst"] == ["i1", "i2"]
 
 
 @pytest.fixture

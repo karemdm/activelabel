@@ -301,6 +301,22 @@ test('#1107: the result says which confidence the predictions had to reach, none
   assert.equal(ev.confidenceText({}), '');
 });
 
+test('#1761: precision, recall and F1 of objects say the confidence they were counted at and where it comes from', () => {
+  setMessages({
+    'md.eval_conf_all': 'every prediction counts', 'md.eval_counts': '{tp} found, {fp} wrong, {fn} missed',
+    'md.eval_threshold': 'counted at {c} ({source}); mAP uses all', 'md.eval_threshold_validation': 'validation',
+    'md.eval_threshold_default': 'default',
+  }, 'en');
+  const r = { ...DETECTION, confidence: 0, metrics: { ...DETECTION.metrics, threshold: 0.42, threshold_source: 'validation' } };
+  assert.equal(ev.thresholdText(r), 'counted at 0.42 (validation); mAP uses all');
+  assert.equal(ev.thresholdText({ metrics: { threshold: 0.25, threshold_source: 'default' } }), 'counted at 0.25 (default); mAP uses all');
+  assert.equal(ev.confidenceText(r), ''); // not "every prediction counts": the cards count only the confident ones
+  assert.equal(ev.thresholdText(DETECTION), ''); // a result saved before
+  const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: r }, { worst() {}, openApp() {} });
+  assert.match(node.textContent, /missed counted at 0\.42 \(validation\)/);
+  assert.doesNotMatch(node.textContent, /every prediction counts/);
+});
+
 const REGRESSION = {
   kind: 'regression', version: 2, part: 'test', fold: null, images: 3, evaluated: '2026-11-27T10:00:00+00:00', unreadable: [], view: 'evaluation m3',
   confidence: 0.05, metrics: { mae_norm: 0.4, r2: 0.6 }, worst: ['c', 'a'], fields: [],

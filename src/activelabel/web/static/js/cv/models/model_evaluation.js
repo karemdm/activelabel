@@ -28,13 +28,28 @@ export function statusText(state) {
 /** The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ..."). */
 /**
  * What the predictions of an evaluation had to reach to count: every one of them (a detector, as in its training
- * run), or a minimum confidence. Empty for a result saved before the threshold was recorded.
- * @param {{confidence?: number, kind?: string}} r The result of an evaluation.
+ * run), or a minimum confidence. Empty for a result saved before the threshold was recorded, and for objects counted
+ * at a threshold (#1761), which `thresholdText` tells.
+ * @param {{confidence?: number, kind?: string, metrics?: {threshold?: number}}} r The result of an evaluation.
  * @returns {string} The text, or ''.
  */
 export function confidenceText(r) {
   if (typeof r.confidence !== 'number' || r.kind === 'regression') return ''; // a predicted value has no confidence
+  if (r.metrics && typeof r.metrics.threshold === 'number') return '';
   return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
+}
+
+/**
+ * The confidence the precision, recall, F1, counts, classes and matrix of objects were counted at, and where it comes
+ * from (#1761); the mAP uses every prediction. Empty for a result saved before.
+ * @param {{metrics?: {threshold?: number, threshold_source?: string}}} r The result of an evaluation.
+ * @returns {string} The text, or ''.
+ */
+export function thresholdText(r) {
+  const m = r.metrics || {};
+  if (typeof m.threshold !== 'number') return '';
+  const source = t(m.threshold_source === 'validation' ? 'md.eval_threshold_validation' : 'md.eval_threshold_default');
+  return t('md.eval_threshold', { c: nf3.format(m.threshold), source });
 }
 
 export function whereText(r) {
@@ -235,7 +250,7 @@ export function evaluationResult(m, state, ways) {
     el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', confidenceText(r), fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
-    r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,
+    r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) }), thresholdText(r) ? ` ${thresholdText(r)}` : '') : null,
     r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
     r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))

@@ -22,6 +22,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
 from activelabel.curation.evaluation import keypoints, regression
+from activelabel.curation.evaluation import objects as object_metrics
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
@@ -152,19 +153,6 @@ def forget(dataset: Any, model: int) -> None:
         dataset.delete_saved_view(view_name(model))
 
 
-def _rate(top: float, bottom: float) -> float:
-    """A share, 0 when there is nothing to divide.
-
-    Args:
-        top: The numerator.
-        bottom: The denominator.
-
-    Returns:
-        ``top / bottom`` rounded to 6 places, or 0.0.
-    """
-    return round(top / bottom, 6) if bottom else 0.0
-
-
 def per_class(report: dict[str, Any]) -> list[dict[str, Any]]:
     """The metrics of each class from FiftyOne's report, the most frequent first.
 
@@ -220,28 +208,19 @@ def confusion(
     }
 
 
-def worst_images(view: Any, key: str, field: str, objects: bool) -> list[str]:
-    """The images the model got worst: most false positives and misses, or wrong with the most confidence.
+def worst_images(view: Any, key: str, field: str) -> list[str]:
+    """The images of a classification the model got wrong, the most confident mistake first.
 
     Args:
         view: The evaluated samples.
         key: The evaluation key.
         field: The field of the predictions.
-        objects: Whether the evaluation is of objects.
 
     Returns:
         At most :data:`WORST_IMAGES` image ids, the worst first.
     """
-    scored: list[tuple[float, str]]
-    if objects:
-        ids, false_pos, false_neg = view.values(["image_id", f"{key}_fp", f"{key}_fn"])
-        counts = [
-            (int(fp or 0) + int(fn or 0), i) for i, fp, fn in zip(ids, false_pos, false_neg, strict=True)
-        ]
-        scored = [item for item in counts if item[0] > 0]
-    else:
-        ids, right, confidence = view.values(["image_id", key, f"{field}.confidence"])
-        scored = [(float(conf or 0), i) for i, ok, conf in zip(ids, right, confidence, strict=True) if not ok]
+    ids, right, confidence = view.values(["image_id", key, f"{field}.confidence"])
+    scored = [(float(conf or 0), i) for i, ok, conf in zip(ids, right, confidence, strict=True) if not ok]
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [str(image_id) for _, image_id in scored[:WORST_IMAGES]]
 
@@ -252,8 +231,13 @@ def evaluate(
     model: int,
     predictions: dict[str, list[Label]],
     truth: dict[str, list[Label]] | None = None,
+    threshold: float = object_metrics.DEFAULT_THRESHOLD,
 ) -> dict[str, Any]:
     """Write the predictions to the dataset, evaluate them in FiftyOne and read the results back.
+
+    For objects the mAP is the one of every prediction; precision, recall, F1, their counts, the metrics of
+    each class, the confusion matrix and the worst images count only the predictions at or above
+    ``threshold`` (:mod:`activelabel.curation.evaluation.objects`).
 
     Args:
         dataset: The project's FiftyOne dataset (refreshed with the ground truth).
@@ -264,10 +248,12 @@ def evaluate(
             there, and every prediction on it is a false positive).
         truth: Image id to the objects a person drew: the poses of a keypoints evaluation
             (:func:`_keypoints`); the other tasks read the ground truth from the dataset.
+        threshold: Lowest confidence of a prediction counted in the precision, recall and F1 of objects.
 
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``; ``metrics`` has
-        ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``),
+        ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``
+        and the ``threshold`` they were counted at),
         ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
         and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`).
 
@@ -297,25 +283,22 @@ def evaluate(
         results = view.evaluate_detections(
             field, gt_field=fields.GROUND_TRUTH, eval_key=key, compute_mAP=True, progress=False
         )
+        counts = object_metrics.image_counts(view, task, key, field, threshold)
+        metrics: dict[str, Any] = {
+            **object_metrics.totals(counts),
+            "map": round(float(results.mAP()), 6),
+            "threshold": threshold,
+        }
+        worst = object_metrics.worst(counts, WORST_IMAGES)
+        results = object_metrics.cut_results(results, threshold)
     else:
         results = view.evaluate_classifications(
             field, gt_field=fields.GROUND_TRUTH, eval_key=key, progress=False
         )
+        worst = worst_images(view, key, field)
     report = results.report()
     rows = per_class(report)
-    if objects:
-        tp, fp, fn = (int(view.sum(f"{key}_{name}") or 0) for name in ("tp", "fp", "fn"))
-        precision, recall = _rate(tp, tp + fp), _rate(tp, tp + fn)
-        metrics: dict[str, Any] = {
-            "precision": precision,
-            "recall": recall,
-            "f1": _rate(2 * precision * recall, precision + recall),
-            "map": round(float(results.mAP()), 6),
-            "tp": tp,
-            "fp": fp,
-            "fn": fn,
-        }
-    else:
+    if not objects:
         metrics = {
             "accuracy": round(float(results.metrics()["accuracy"]), 6),
             "macro_f1": round(float(report.get("macro avg", {}).get("f1-score", 0.0)), 6),
@@ -328,7 +311,7 @@ def evaluate(
         "metrics": metrics,
         "classes": rows,
         "confusion": confusion(results, rows, objects, unpredicted=any(v is None for v in values.values())),
-        "worst": worst_images(view, key, field, objects),
+        "worst": worst,
         "fields": list(
             dict.fromkeys([field, key, *([f"{key}_tp", f"{key}_fp", f"{key}_fn"] if objects else [])])
         ),

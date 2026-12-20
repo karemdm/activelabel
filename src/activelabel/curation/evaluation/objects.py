@@ -1,0 +1,114 @@
+"""Precision, recall and F1 of objects at a confidence threshold (#1761).
+
+FiftyOne's ``evaluate_detections`` matches every stored prediction (a detector keeps them all, with no minimum
+confidence, so that the mean average precision sees the whole precision x recall curve). Counted over all of
+them, precision would be the share of right objects among up to a hundred guesses per image. Here the matches
+are cut at one confidence: a prediction below it no longer counts, so its object (if it had one) becomes a
+miss. Matching is greedy from the most confident prediction down, so the matches above the threshold are the
+ones a run with only those predictions would make. The mAP stays the one of all predictions.
+
+The threshold is the one the saved model pre-annotates with by default: the confidence of the best F1 on the
+validation part of its training (``suggested_threshold``), else :data:`DEFAULT_THRESHOLD`; it is never chosen
+on the evaluated images.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy
+
+from activelabel.core.optional import BaseClassificationResults
+from activelabel.fiftyone_bridge.fields import GROUND_TRUTH
+from activelabel.labels.tasks import Task
+
+#: The threshold of a model whose validation suggested none (the default confidence of a pre-annotation).
+DEFAULT_THRESHOLD = 0.25
+#: The list of objects in a FiftyOne label of each task evaluated as objects.
+ITEMS = {Task.DETECTION: "detections", Task.SEGMENTATION: "polylines"}
+
+
+def cut_results(results: Any, threshold: float) -> Any:
+    """The FiftyOne results with the predictions below ``threshold`` left out (their objects become misses).
+
+    Args:
+        results: The results of ``evaluate_detections`` (``ytrue``, ``ypred``, ``confs``, ``classes``,
+            ``missing``).
+        threshold: Lowest confidence a prediction needs to count.
+
+    Returns:
+        A ``BaseClassificationResults`` with the same classes, whose ``report`` and ``confusion_matrix`` are
+        those of the predictions at or above the threshold.
+    """
+    ytrue, ypred = numpy.asarray(results.ytrue, dtype=object), numpy.asarray(results.ypred, dtype=object)
+    given = results.confs if results.confs is not None else [None] * len(ytrue)
+    confs = numpy.asarray([numpy.inf if c is None else float(c) for c in given], dtype=float)
+    low = (ypred != results.missing) & (confs < threshold)
+    ypred = numpy.where(low, results.missing, ypred)  # the object of a dropped prediction is missed
+    keep = (ytrue != results.missing) | (ypred != results.missing)  # a dropped false positive is gone
+    return BaseClassificationResults(
+        results.samples,
+        results.config,
+        results.key,
+        ytrue[keep].tolist(),
+        ypred[keep].tolist(),
+        confs=numpy.where(numpy.isinf(confs), numpy.nan, confs)[keep].tolist(),
+        classes=list(results.classes),
+        missing=results.missing,
+    )
+
+
+def image_counts(view: Any, task: Task, key: str, field: str, threshold: float) -> dict[str, list[int]]:
+    """The right, wrong and missed objects of each image at a confidence threshold.
+
+    Args:
+        view: The evaluated samples (FiftyOne wrote ``tp``/``fp`` on each prediction and ``tp``/``fn`` on
+            each object under ``key``).
+        task: Task of the project (detection or segmentation).
+        key: The evaluation key.
+        field: The field of the predictions.
+        threshold: Lowest confidence a prediction needs to count.
+
+    Returns:
+        Image id to ``[tp, fp, fn]``.
+    """
+    items = ITEMS[task]
+    ids, confs, marks, truth = view.values(
+        ["image_id", f"{field}.{items}.confidence", f"{field}.{items}.{key}", f"{GROUND_TRUTH}.{items}.{key}"]
+    )
+    out: dict[str, list[int]] = {}
+    for image_id, conf, mark, real in zip(ids, confs, marks, truth, strict=True):
+        kept = [m for c, m in zip(conf or [], mark or [], strict=True) if c is None or c >= threshold]
+        right = kept.count("tp")
+        out[str(image_id)] = [right, kept.count("fp"), len(real or []) - right]
+    return out
+
+
+def totals(counts: dict[str, list[int]]) -> dict[str, Any]:
+    """Precision, recall and F1 of all the images, with their counts.
+
+    Args:
+        counts: Image id to ``[tp, fp, fn]`` (:func:`image_counts`).
+
+    Returns:
+        ``{"precision", "recall", "f1", "tp", "fp", "fn"}``; a share with nothing to divide is 0.
+    """
+    tp, fp, fn = (sum(c[i] for c in counts.values()) for i in range(3))
+    precision = round(tp / (tp + fp), 6) if tp + fp else 0.0
+    recall = round(tp / (tp + fn), 6) if tp + fn else 0.0
+    f1 = round(2 * precision * recall / (precision + recall), 6) if precision + recall else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1, "tp": tp, "fp": fp, "fn": fn}
+
+
+def worst(counts: dict[str, list[int]], limit: int) -> list[str]:
+    """The images with the most false positives and misses at the threshold.
+
+    Args:
+        counts: Image id to ``[tp, fp, fn]`` (:func:`image_counts`).
+        limit: How many to list.
+
+    Returns:
+        At most ``limit`` image ids with a mistake, the worst first.
+    """
+    scored = sorted((-(fp + fn), i) for i, (_, fp, fn) in counts.items() if fp + fn)
+    return [image_id for _, image_id in scored[:limit]]

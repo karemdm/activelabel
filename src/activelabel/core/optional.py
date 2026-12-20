@@ -23,6 +23,7 @@ try:
     from fiftyone.core.odm.dataset import ActiveFields, SidebarGroupDocument
     from fiftyone.core.utils import to_slug
     from fiftyone.utils import cvat as fouc
+    from fiftyone.utils.eval.base import BaseClassificationResults
 except ImportError:  # the light install: FiftyOne is an extra
     fo = None
     fob = None
@@ -31,6 +32,7 @@ except ImportError:  # the light install: FiftyOne is an extra
     SidebarGroupDocument = None
     to_slug = None
     fouc = None
+    BaseClassificationResults = None
 
 #: Whether FiftyOne can be used.
 FIFTYONE = fo is not None
