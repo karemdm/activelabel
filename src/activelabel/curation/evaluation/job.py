@@ -29,6 +29,7 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
+from activelabel.curation.evaluation import objects as object_metrics
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -69,6 +70,22 @@ def confidence_for(kind: str) -> float:
         the others.
     """
     return EVAL_SCORE_THRESH if kind in DETECTION_KINDS else CONFIDENCE
+
+
+def object_threshold(card: dict[str, Any]) -> tuple[float, str]:
+    """The confidence the precision, recall and F1 of objects are counted at (#1761).
+
+    Args:
+        card: The saved model's card (``suggested_threshold``, absent on older and public models).
+
+    Returns:
+        ``(threshold, source)``: the confidence the model's validation suggested (``validation``, the default
+        of its pre-annotation), else :data:`objects.DEFAULT_THRESHOLD` (``default``).
+    """
+    suggested = preannotate_options.suggested_confidence(card)
+    if suggested is None:
+        return object_metrics.DEFAULT_THRESHOLD, "default"
+    return suggested, "validation"
 
 
 def store(project_dir: Path) -> StateStore:
@@ -464,7 +481,12 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         annotations = load_annotations(project_dir)
         dataset = push.sync_dataset(project, Manifest(project_dir), annotations)
         drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
-        result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions, drawn)
+        threshold, source = object_threshold(predictor.card)
+        result = evaluation_fiftyone.evaluate(
+            dataset, project.task, model, events.predictions, drawn, threshold
+        )
+        if result["kind"] == "detection":
+            result["metrics"]["threshold_source"] = source
         result.update(
             version=version,
             part=part,
