@@ -2,6 +2,7 @@
 
 from activelabel.training.catalog import registry
 from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment.packages import PINNED_VERSIONS
 
 
 def test_transformers_offers_segformer_detr_rtdetr_and_mask2former():
@@ -23,6 +24,13 @@ def test_transformers_offers_segformer_detr_rtdetr_and_mask2former():
         and "other" in get_model("hf_segformer_mit_b0").notes
     )
     assert get_model("hf_mask2former_mask2former_swin_tiny_coco_instance").types == ("segmentation",)
+
+
+def test_transformers_models_install_the_pinned_scipy_their_matcher_needs():
+    """#1778: the Hungarian matcher of the DETR, RT-DETR and Mask2Former losses imports scipy."""
+    for model in (m for m in registry.MODELS if m.family == "transformers"):
+        assert "scipy" in model.packages, model.id
+    assert "scipy" in PINNED_VERSIONS
 
 
 def test_the_two_segformer_families_say_which_they_are():

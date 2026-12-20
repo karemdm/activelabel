@@ -472,7 +472,7 @@ def test_blocker_mapping_then_licence() -> None:
     [
         ("onnx", ("torch", "torchvision", "onnxruntime")),
         ("ultralytics", ("torch", "torchvision", "ultralytics")),
-        ("hf", ("torch", "torchvision", "transformers")),
+        ("hf", ("torch", "torchvision", "transformers", "scipy")),
     ],
 )
 def test_packages_of_the_formats_that_name_theirs(fmt: str, expected: tuple[str, ...]) -> None:
