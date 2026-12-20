@@ -81,3 +81,14 @@ test('versionsTable: the menu has a new version from this one and Delete after a
   assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
   box.remove();
 });
+
+test('versionsTable: the split, the origin and the note are columns of their own, K-fold with its asked test share (#1771)', () => {
+  const { fm, env } = stepOf();
+  const kfold = version(3, { options: { kfold: 5, split: { train: 90, val: 0, test: 10 }, base_version: 1 }, note: 'more images' });
+  const box = versionsTable(fm, [kfold, version(1)], env);
+  const split = [...box.querySelectorAll('.ds-split-cell')].map((c) => c.textContent);
+  assert.deepEqual(split, ['5 folds + test 10%from v1', '50/25/25%']);
+  assert.equal(box.querySelector('.ds-note-cell').textContent, 'more images');
+  const secondary = [...box.querySelectorAll('thead th.dt-secondary')].map((h) => h.textContent);
+  assert.ok(!secondary.includes('Requested split') && !secondary.includes('Note'), 'shown on every width but a phone');
+});

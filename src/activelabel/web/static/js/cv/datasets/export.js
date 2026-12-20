@@ -19,6 +19,16 @@ export function exportFormats(task) {
   return task === 'classification' ? ['yolo'] : ['yolo', 'coco'];
 }
 
+/**
+ * The name of a format on its button: a classification "YOLO" export is a folder per class, so it says so (#1771).
+ * @param {string} format The format (`yolo`, `coco` or `csv`).
+ * @param {string} task The task of the version.
+ * @returns {string} The name shown.
+ */
+export function formatName(format, task) {
+  return format === 'yolo' && task === 'classification' ? t('ds.fmt_class_folders') : format.toUpperCase();
+}
+
 /** Where the zip of a finished export job is served. */
 export const exportUrl = (projectId, version, jobId) => `/api/projects/${projectId}/datasets/${version}/export/${jobId}`;
 
@@ -36,10 +46,10 @@ export function downloadFinished(projectId, jobs) {
 }
 
 /** Asks the server to export the version: it says why when it cannot, otherwise the job starts. */
-async function start(page, version, format) {
+async function start(page, version, format, name) {
   const job = await api('POST', `/projects/${page.projectId}/datasets/${version}/export`, { json: { format } });
   waiting.add(job.id);
-  toast(t('ds.exporting', { n: version, format: format.toUpperCase() }), 'info', 4000);
+  toast(t('ds.exporting', { n: version, format: name }), 'info', 4000);
   await page.jobStarted(job);
 }
 
@@ -51,7 +61,7 @@ export function exportRow(page, v) {
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     ...formats.map((format) => el('button', {
       type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete,
-      'aria-label': t('ds.export_aria', { n: v.version, format: format.toUpperCase() }),
-      onclick: once(async () => { try { await start(page, v.version, format); } catch (err) { toastError(err); } }),
-    }, icon('download', 14), format.toUpperCase())));
+      'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v.type) }),
+      onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v.type)); } catch (err) { toastError(err); } }),
+    }, icon('download', 14), formatName(format, v.type))));
 }

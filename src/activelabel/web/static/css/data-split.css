@@ -135,3 +135,9 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tg-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
 .tg-thumbs figure { margin: 0; }
 .tg-thumbs img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); }
+/* the page already scrolls: the versions table grows with its rows instead of scrolling inside (#1771) */
+.dt-wrap:has(.versions-table) { max-height: none; }
+.versions-table .ds-split-cell { display: block; }
+.versions-table .ds-split-cell .muted { display: block; font-size: var(--text-xs); }
+/* a narrow window: the train button keeps its icon, so the split and the note fit without scrolling sideways */
+@media (max-width: 1099px) { .versions-table .ds-train-with { font-size: 0; gap: 0; padding-inline: var(--space-2); } }

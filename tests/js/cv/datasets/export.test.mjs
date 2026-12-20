@@ -7,12 +7,19 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { downloadFinished, exportFormats, exportRow, exportUrl } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
+const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
 
 setMessages({
   'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}',
-  'error.export_images_missing': '{count} images are gone.',
+  'error.export_images_missing': '{count} images are gone.', 'ds.fmt_class_folders': 'Class folders',
 }, 'en');
+
+test('a classification export is named by its class folders, not YOLO (#1771)', () => {
+  assert.equal(formatName('yolo', 'classification'), 'Class folders');
+  assert.equal(formatName('yolo', 'detection'), 'YOLO');
+  const row = exportRow({ projectId: 1 }, { version: 2, type: 'classification' });
+  assert.deepEqual([...row.querySelectorAll('button')].map((b) => [b.dataset.format, b.textContent]), [['yolo', 'Class folders']]);
+});
 
 test('each task has the formats that can hold it', () => {
   assert.deepEqual(exportFormats('detection'), ['yolo', 'coco']);

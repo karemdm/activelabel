@@ -126,7 +126,7 @@ function assemblePanel(state) {
     el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
   add(state.node,
     el('div', { class: 'ds-head' },
-      el('div', null, el('h2', { id: 'h-models' }, t('step.models')), el('p', { class: 'muted' }, t('md.intro'))),
+      el('div', null, el('h2', { id: 'h-models', class: 'sr-only' }, t('step.models')), el('p', { class: 'muted' }, t('md.intro'))),
       state.mdActions),
     state.announcer,
     state.toolbar = modelsSearch((query) => { state.view = { query, page: 0 }; shown(state); }),
