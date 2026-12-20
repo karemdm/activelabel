@@ -20,6 +20,16 @@ def test_cancel_queued_run_and_unknown(tmp_path):
     assert client.post(f"{RUNS}/7/cancel").status_code == 404
 
 
+def test_cancelling_a_run_that_is_not_active_is_refused(tmp_path):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    for status in ("done", "failed", "cancelled"):
+        RunStore(state.store.dir(1)).update(1, status=status)
+        answer = client.post(f"{RUNS}/1/cancel")
+        assert (answer.status_code, answer.json()["code"]) == (409, "run_not_active")
+        assert client.get(f"{RUNS}/1").json()["status"] == status
+
+
 def test_log_tail_reads_only_the_end(tmp_path):
     rng = random.Random(7)
     for case in range(60):

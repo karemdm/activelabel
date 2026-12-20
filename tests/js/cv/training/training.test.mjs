@@ -671,3 +671,30 @@ test('#1110: in a grid the number fields say how to separate the values, and "tw
     panel.node.remove();
   }
 });
+
+test('#1772: a read while a row menu is open keeps the menu and updates only the progress; the header splits the queue', async () => {
+  setMessages({ 'rs.running': '{n} running', 'rs.queued': '{n} queued', 'tr.cancel': 'Cancel run' }, 'en');
+  const run = (epoch, best) => ({ number: 2, status: 'running', phase: 'training', model: 'frcnn', mode: 'single', epoch, epochs: 10, started: '2026-01-01T00:00:00Z', best, warnings: [] });
+  const queued = { number: 3, status: 'queued', model: 'frcnn', mode: 'single', warnings: [] };
+  ANSWERS['/api/projects/5/runs'] = { runs: [queued, run(1, null)] };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.match(panel.node.querySelector('[data-stat="runs"]').textContent, /1 running · 1 queued/);
+      openMenu(panel, 2);
+      ANSWERS['/api/projects/5/runs'] = { runs: [queued, run(3, { epoch: 3, value: 0.5 })] };
+      await panel.show();
+      assert.ok(menuItem(panel, 2, 'Cancel run'), 'the menu stays open');
+      assert.equal(panel.node.querySelector('tr[data-key="2"] progress').value, 30);
+      openMenu(panel, 2);   // closes it: the whole table is drawn a moment later, with the new best result
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      assert.match(panel.node.querySelector('tr[data-key="2"] td[data-col="best"]').textContent, /0\.5/);
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = { runs: [] };
+    panel.node.remove();
+  }
+});

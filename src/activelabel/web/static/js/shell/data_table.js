@@ -131,7 +131,7 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
       const shown = c.cell ? c.cell(row) : empty(value) ? '—' : String(value);
       const best = bests.get(c.key);
       const star = best != null && value === best ? el('span', { class: 'dt-best', title: t('dt.best'), 'aria-label': t('dt.best') }, '★') : null;
-      return el('td', { class: kind(c) }, shown, star);
+      return el('td', { class: kind(c), 'data-col': c.key }, shown, star);
     }));
   const body = sorted.flatMap((row) => {
     const detail = rowDetail ? rowDetail(row) : null;

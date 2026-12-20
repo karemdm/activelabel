@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.runs.spec import check_resume
-from activelabel.training.runs.store import QUEUED, RunBusy, RunNotFound
+from activelabel.training.runs.store import QUEUED, RUNNING, RunBusy, RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.web.core.training_runs import run_store, run_summary, start_run
@@ -239,7 +239,7 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
 
 @router.post("/projects/{project_id}/runs/{number}/cancel")
 def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running run (a finished run is left as it is).
+    """Cancel a queued or running run.
 
     Args:
         project_id: Id of the project.
@@ -248,9 +248,15 @@ def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
 
     Returns:
         The run.
+
+    Raises:
+        ApiError: 404 ``run_not_found`` for an unknown run; 409 ``run_not_active`` for a run that is neither
+            queued nor running (it is left as it is).
     """
     store = run_store(state, project_id)
     try:
+        if store.get(number)["status"] not in (QUEUED, RUNNING):
+            raise ApiError(409, "run_not_active", "Only a queued or running run can be cancelled.")
         state.runner.cancel(project_id, number)
         return run_summary(store, store.get(number))
     except RunNotFound:

@@ -8,6 +8,9 @@ import { el, icon } from '../../shell/dom.js';
 import { runName, t } from '../../shell/i18n.js';
 
 const STATUS_ORDER = { running: 0, queued: 1, done: 2, failed: 3, cancelled: 4, skipped: 5 };
+/** The columns of a training run that change on every read (its progress and the time it has taken): they are
+ *  drawn again in their cells instead of the whole table (#1772). */
+export const LIVE_COLUMNS = ['status', 'duration'];
 
 /**
  * The tags of the runs, each once, in alphabetical order.
@@ -40,6 +43,8 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
 /**
  * Draws the runs table.
  *
+ * Each cell carries the key of its column (`data-col`), so {@link updateRunCells} can draw the live ones again.
+ *
  * @param {object} o
  * @param {object[]} o.runs The runs to show (already filtered).
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
@@ -62,12 +67,44 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  * @returns {HTMLElement} The table.
  */
 export function runsTable(o) {
+  return dataTable({
+    columns: runColumns(o), rows: o.runs, sort: o.sort, onSort: o.onSort, caption: t('rt.caption'), className: 'rt-table',
+    rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
+  });
+}
+
+/**
+ * Draws again, in place, the live cells ({@link LIVE_COLUMNS}) of the runs of a table drawn by {@link runsTable}:
+ * the rest of the table, and a menu or dialog open on it, stays as it is (#1772).
+ *
+ * @param {HTMLElement} box What holds the table.
+ * @param {object} o What {@link runsTable} was given, with the runs as read now.
+ * @returns {void}
+ */
+export function updateRunCells(box, o) {
+  const live = runColumns(o).filter((c) => LIVE_COLUMNS.includes(c.key));
+  for (const r of o.runs) {
+    const row = box.querySelector(`tr[data-key="${r.number}"]`);
+    for (const c of row ? live : []) {
+      const td = row.querySelector(`td[data-col="${c.key}"]`);
+      const shown = td ? c.cell(r) : null;
+      if (td) td.replaceChildren(...(shown == null ? [] : [shown]));
+    }
+  }
+}
+
+/**
+ * The columns of the runs table.
+ *
+ * @param {object} o What {@link runsTable} is given.
+ * @returns {import('../../shell/data_table.js').Column[]} The columns, in their order.
+ */
+function runColumns(o) {
   const best = (r) => (r.best && typeof r.best.value === 'number' ? r.best.value : null);
   const tagChips = (r) => ((r.tags || []).length
     ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static' }, tag)))
     : null);
-  /** @type {import('../../shell/data_table.js').Column[]} */
-  const columns = [
+  return [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
       cell: (r) => (o.comparable(r) ? el('span', { class: 'rt-cmp' },
         compareCheck({ id: `run-${r.number}-tcmp`, label: runName(r.number), checked: o.chosen.has(r.number), onChange: (on) => o.onChoose(r.number, on) }),
@@ -92,30 +129,28 @@ export function runsTable(o) {
     { key: 'saved', label: t('rt.col_saved'), cell: o.saved },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')), cell: o.menu },
   ];
-  return dataTable({
-    columns, rows: o.runs, sort: o.sort, onSort: o.onSort, caption: t('rt.caption'), className: 'rt-table',
-    rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
-  });
 }
 
 /**
- * The figures of the stats strip above the runs: the best result (when every run has the same metric), how many
- * runs there are (running and failed among them) and how long they trained.
+ * The figures of the stats strip above the runs: the best result of the finished runs (when every run has the same
+ * metric), how many runs there are (running, queued and failed among them) and how long they trained.
  *
  * @param {object[]} runs The runs.
  * @param {(r: object) => (number|null)} durationMs How long a run took (or has taken).
  * @param {boolean} ranked Whether the best results of the runs compare (one metric for all).
- * @returns {{best: (object|null), total: number, running: number, failed: number, totalMs: number, timed: number}}
- *   `best` is the run with the highest result; `timed` counts the runs with a duration.
+ * @returns {{best: (object|null), total: number, running: number, queued: number, failed: number, totalMs: number, timed: number}}
+ *   `best` is the finished run with the highest result (#1772: not one still training or cancelled); `timed`
+ *   counts the runs with a duration.
  */
 export function runStats(runs, durationMs, ranked) {
-  const scored = ranked ? runs.filter((r) => r.best && Number.isFinite(r.best.value)) : [];
+  const scored = ranked ? runs.filter((r) => r.status === 'done' && r.best && Number.isFinite(r.best.value)) : [];
   const best = scored.reduce((a, r) => (!a || r.best.value > a.best.value ? r : a), null);
   const times = runs.map(durationMs).filter((ms) => Number.isFinite(ms) && ms > 0);
   return {
     best,
     total: runs.length,
-    running: runs.filter((r) => r.status === 'running' || r.status === 'queued').length,
+    running: runs.filter((r) => r.status === 'running').length,
+    queued: runs.filter((r) => r.status === 'queued').length,
     failed: runs.filter((r) => r.status === 'failed').length,
     totalMs: times.reduce((a, b) => a + b, 0),
     timed: times.length,

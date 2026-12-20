@@ -3,7 +3,7 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
-import { allTags, filterRuns, runStats, runsTable } from './runs_table.js';
+import { allTags, filterRuns, runStats, runsTable, updateRunCells } from './runs_table.js';
 import { compareCurves } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -20,7 +20,7 @@ import { LOCALE, decimalSign, listSeparator, runName, num, t, tn, tr } from '../
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
-import { cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeRun, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeRun, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -61,7 +61,7 @@ function assemblePanel(state) {
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   state.openDetail = (number, section = '') => openRunDetail({
-    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
+    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
   }, number, section);
   // ---------------------------------------------------------------- assemble
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));
@@ -253,6 +253,14 @@ function drawTagFilter(state) {
   if (focused) { const again = /** @type {HTMLElement[]} */ ([...state.tagBox.children]).find((b) => b.dataset.tag === focused); if (again) again.focus(); }
 }
 /**
+ * A metric's name inside a sentence ("Melhor acurácia"): a word starts in lower case, a name such as mAP50-95 or
+ * F1 stays as it is (#1772).
+ *
+ * @param {string} name The metric's name.
+ * @returns {string} The name as written inside a sentence.
+ */
+const inSentence = (name) => (/^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLocaleLowerCase(LOCALE) + name.slice(1) : name);
+/**
  * the best result (one metric for all runs), how many runs and how long they trained (#866)
  *
  * @param {TrainingState} state The panel's state.
@@ -260,30 +268,63 @@ function drawTagFilter(state) {
 function drawStats(state) {
   const metrics = state.metricsOf();
   const st = runStats(state.runs, state.durationMs, metrics.size === 1);
-  const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.failed, Math.round(st.totalMs / 60000), [...metrics], state.catalog ? 1 : 0]);
+  const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.queued, st.failed, Math.round(st.totalMs / 60000), [...metrics], state.catalog ? 1 : 0]);
   state.statsBox.hidden = !state.runs.length;
   if (sig === state.statsSig) return;
   state.statsSig = sig;
   const stat = (key, value, detail) => el('div', { class: 'rt-stat', 'data-stat': key },
-    el('span', { class: 'rt-stat-k' }, t(`rs.${key}`, { metric: metrics.size === 1 ? metricName([...metrics][0]) : '' })),
+    el('span', { class: 'rt-stat-k' }, t(`rs.${key}`, { metric: metrics.size === 1 ? inSentence(metricName([...metrics][0])) : '' })),
     el('strong', { class: 'rt-stat-v' }, value), detail ? el('span', { class: 'rt-stat-d muted' }, detail) : null);
   const b = st.best;
   fill(state.statsBox,
     b ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), state.modelText(b)].filter(Boolean).join(' · ')) : null,
-    stat('runs', String(st.total), [st.running ? t('rs.running', { n: st.running }) : '', st.failed ? t('rs.failed', { n: st.failed }) : ''].filter(Boolean).join(' · ')),
-    st.timed ? stat('time', fmtDuration(st.totalMs), t('rs.mean', { time: fmtDuration(st.totalMs / st.timed) })) : null);
+    stat('runs', String(st.total), [st.running ? t('rs.running', { n: st.running }) : '', st.queued ? t('rs.queued', { n: st.queued }) : '', st.failed ? t('rs.failed', { n: st.failed }) : ''].filter(Boolean).join(' · ')),
+    st.timed ? stat('time', fmtDuration(st.totalMs), st.timed > 1 ? t('rs.mean', { time: fmtDuration(st.totalMs / st.timed) }) : '') : null);
 }
+/** The fields of a run that change on every read while it trains, shown only by its live cells (#1772). */
+const LIVE_FIELDS = new Set(['step', 'steps', 'epoch', 'setup', 'has_checkpoint', 'checkpoint_epoch', 'has_weights']);
 /**
- * Draws the runs table (only when what it shows changed) and keeps the keyboard focus where it was.
+ * What a run's row shows besides its live cells.
+ *
+ * @param {object} r The run.
+ * @returns {object} The run, without the fields that change on every read while it trains.
+ */
+const rowShape = (r) => (isActiveJob(r) ? Object.fromEntries(Object.entries(r).filter(([k]) => !LIVE_FIELDS.has(k))) : r);
+/**
+ * Whether the person is using the table or a dialog over it (a menu of a row or a dialog is open): drawing the table
+ * again would close the menu or move the rows under the pointer (#1772).
  *
  * @param {TrainingState} state The panel's state.
+ * @returns {boolean} True while a menu of the table or a dialog is open.
+ */
+const tableInUse = (state) => !!state.tableBox.querySelector('[role="menu"]') || !!document.querySelector('dialog[open]');
+/**
+ * Draws the table again a moment later, once (it was in use).
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+function redrawLater(state) {
+  if (state.redrawTimer) return;
+  state.redrawTimer = setTimeout(() => { state.redrawTimer = null; if (state.node.isConnected) draw(state); }, 500);
+}
+/**
+ * Draws the runs table and keeps the keyboard focus where it was: whole when what it shows changed (later, while a
+ * menu or dialog is open), else only the live cells of the runs (#1772).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object[]} shown The runs the filter keeps.
  */
 function drawTable(state, shown) {
   const metrics = state.metricsOf(shown);
   const slots = state.slotsNow();
   const lead = leadRun(state.runs, state.ctx.weightless);
-  const sig = JSON.stringify([shown, state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead]);
-  if (sig === state.tableSig) return;
+  const sig = JSON.stringify([shown.map(rowShape), state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead]);
+  const parts = tableParts(state, shown, metrics, slots, lead);
+  if (sig === state.tableSig || (shown.length && state.tableBox.querySelector('table') && tableInUse(state))) {
+    updateRunCells(state.tableBox, parts);
+    if (sig !== state.tableSig) redrawLater(state);
+    return;
+  }
   state.tableSig = sig;
   const focused = document.activeElement && state.tableBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
   const key = focused ? (focused.closest('tr') || {}).dataset : null;
@@ -292,7 +333,26 @@ function drawTable(state, shown) {
     fill(state.tableBox, emptyState('search', { text: t('rt.none'), compact: true }));
     return;
   }
-  fill(state.tableBox, runsTable({
+  fill(state.tableBox, runsTable(parts));
+  if (again) {
+    const target = (again.id && document.getElementById(again.id))
+      || (again.sort && state.tableBox.querySelector(`[data-sort="${again.sort}"]`))
+      || (again.row && again.act && state.tableBox.querySelector(`tr[data-key="${again.row}"] [data-act="${again.act}"]`));
+    if (target) target.focus();
+  }
+}
+/**
+ * What the runs table is given: the runs, their sort and choice, and how to draw each cell.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object[]} shown The runs the filter keeps.
+ * @param {Set<string>} metrics The metrics of the runs shown.
+ * @param {Map<number, string>} slots The colour slots of the chosen runs.
+ * @param {number|null} lead The run whose "Save as model" is the primary action.
+ * @returns {object} The options of `runsTable`.
+ */
+function tableParts(state, shown, metrics, slots, lead) {
+  return {
     runs: shown, sort: state.runSort, onSort: (s) => { state.runSort = s; draw(state); },
     chosen: state.chosen, comparable: state.comparableRun, onChoose: (n, on) => choose(state, [n], on), onOpen: (n) => state.openDetail(n),
     status: (r) => {
@@ -304,13 +364,7 @@ function drawTable(state, shown) {
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(false, r.best.fold_epoch === 'last')}` : null),
     saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => runMenu(state, r), notes: (r) => runNotes(state, r),
-  }));
-  if (again) {
-    const target = (again.id && document.getElementById(again.id))
-      || (again.sort && state.tableBox.querySelector(`[data-sort="${again.sort}"]`))
-      || (again.row && again.act && state.tableBox.querySelector(`tr[data-key="${again.row}"] [data-act="${again.act}"]`));
-    if (target) target.focus();
-  }
+  };
 }
 /**
  * Draws the whole panel: the filter, the summary, the table and the comparison.
