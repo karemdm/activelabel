@@ -14,7 +14,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { ALL, activeGrouping, drawnScope } from './cluster_scope.js';
 import { taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn } from './map_groups.js';
+import { GROUP_LIMIT, changeGroup, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn } from './map_groups.js';
 import { drawTool } from './map_draw.js';
 import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
@@ -67,6 +67,7 @@ import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
  * @property {boolean} clusters Whether the outline of the cluster picked is drawn.
  * @property {Map<number, import('./map_rank.js').ClusterStat>} stats How much of each cluster is annotated.
  * @property {string} order How the list orders the clusters.
+ * @property {number} clusterPage The page of the list of clusters shown (#1740).
  * @property {ReturnType<typeof marksOf>|null} marks The annotated images and their classes.
  * @property {{points: *, mode: string, marks: *, colors: *, out: *, quiet: *}|null} painted The points with the colour of each dot, kept while nothing they depend on changes.
  * @property {HTMLElement} legend Where the colour legend is drawn.
@@ -156,6 +157,7 @@ export function similarityBlock(page) {
     clusters: readClusters(page.projectId),   // the outline of the cluster picked is drawn
     stats: new Map(), // how much of each cluster is annotated (#1404), read with the map
     order: readOrder(page.projectId), // how the list orders the clusters: by size, lowest coverage or most mixed
+    clusterPage: 0, // the page of the list of clusters shown
     marks: null, // the annotated images and their classes, read once the map is coloured by them
     painted: null, // the points with the colour of each dot, kept while nothing they depend on changes
     legend: el('div', { class: 'map-legend-host' }),
@@ -181,7 +183,7 @@ function mountBlock(block) {
   block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onView: (scope) => block.page.onView?.(scope), onViewIds: (ids) => block.page.onSelection?.(ids), onOpen: (image) => block.page.onOpen?.(image), actions: block.page.actions, onCheck: block.page.onCheck });
   block.picker = mapPicker({
     canvas: block.canvas, points: block.mapPointsFn, info: () => infoOf(block), scope: () => scopeOf(block),
-    onPick: (scope) => pick(block, scope), draw: () => showMap(block),
+    onPick: (scope) => { followRow(block, scope); pick(block, scope); }, draw: () => showMap(block),
   });
   block.drawTool = drawTool({
     points: block.mapPointsFn, groups: () => block.drawn, limit: () => block.limit, onDraft: () => showMap(block),
@@ -388,16 +390,26 @@ async function openApp(block) {
 function groupList(block) {
   const typical = new Map((block.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(block, scope);
-  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional ? null : clusterList({ projectId: block.projectId, info: infoOf(block), typical, stats: block.stats, order: block.order, onOrder: (order) => orderBy(block, order), onPick }),
+  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional ? null : clusterList({ ...listOf(block), typical, onOrder: (order) => orderBy(block, order), onPick, page: block.clusterPage, onPage: (p) => { block.clusterPage = p; draw(block); } }),
     drawnList({
       info: infoOf(block), onPick, projectId: block.projectId,
       onChanged: (id) => groupsChanged(block, drawnScope(id)), onDeleted: (g) => groupDeleted(block, g), onEdit: (g) => block.drawTool.edit(g),
     }));
   return block.list;
 }
+/** What the list of clusters orders by. @param {SimilarityBlock} block The block. */
+const listOf = (block) => ({ projectId: block.projectId, info: infoOf(block), typical: new Map(), stats: block.stats, order: block.order, onOrder: () => {}, onPick: () => {} });
+/** Turns the list of clusters to the page of a cluster picked on the map (#1740). @param {SimilarityBlock} block The block. */
+function followRow(block, scope) {
+  const page = clusterPageOf(listOf(block), scope);
+  if (page == null || page === block.clusterPage) return;
+  block.clusterPage = page;
+  draw(block);
+}
 /** Orders the clusters in another way (#1404): kept for the project; the select keeps the focus. @param {SimilarityBlock} block The block. */
 function orderBy(block, order) {
   block.order = order;
+  block.clusterPage = 0;
   rememberOrder(block.projectId, order);
   draw(block);
   /** @type {HTMLElement|null} */ (block.list && block.list.querySelector('#sim-order'))?.focus();

@@ -150,16 +150,11 @@ def test_stats_give_the_coverage_of_each_cluster_and_of_the_images_without_one()
     found = summary.cluster_stats(
         DATA, ACTIVE - {"i6"}, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
     )
+    cat, dog = {"name": "cat", "share": 1.0}, {"name": "dog", "share": 1.0}
     assert found == [
-        {"group": 0, "size": 5, "labelled": 2, "annotated": 2 / 5, "bits": 0.0},
-        {
-            "group": 1,
-            "size": 1,
-            "labelled": 1,
-            "annotated": 1.0,
-            "bits": 0.0,
-        },  # the excluded image is left out
-        {"group": -1, "size": 1, "labelled": 1, "annotated": 1.0, "bits": 0.0},
+        {"group": 0, "size": 5, "labelled": 2, "annotated": 2 / 5, "bits": 0.0, "top": cat},
+        {"group": 1, "size": 1, "labelled": 1, "annotated": 1.0, "bits": 0.0, "top": dog},  # i6 is excluded
+        {"group": -1, "size": 1, "labelled": 1, "annotated": 1.0, "bits": 0.0, "top": cat},
     ]
 
 
@@ -194,10 +189,17 @@ def test_bits_tell_a_half_and_half_cluster_from_a_pure_one_and_count_objects_in_
     assert summary.mix_bits(four) == pytest.approx(2.0) and summary.mix_bits(Counter()) is None
 
 
+def test_the_dominant_class_has_its_share_of_the_classes_counted_and_a_tie_goes_by_name():
+    """#1740: the list of clusters shows the dominant class and its share."""
+    assert summary.top_class(Counter({"dog": 1, "cat": 3})) == {"name": "cat", "share": 0.75}
+    assert summary.top_class(Counter({"dog": 2, "cat": 2})) == {"name": "cat", "share": 0.5}
+    assert summary.top_class(Counter()) is None
+
+
 def test_a_regression_project_has_no_bits_and_the_summary_of_a_cluster_carries_them():
     values = {"i0": [Label("w", value=1.0)]}
     stats = summary.cluster_stats(DATA, ACTIVE, annotations(Task.REGRESSION, values, ("w",)), Task.REGRESSION)
-    assert all(c["bits"] is None for c in stats)
+    assert all(c["bits"] is None and c["top"] is None for c in stats)
     images = {"i0": [Label("cat")], "i1": [Label("dog")]}
     mix = summary.cluster_summary(
         DATA, 0, ACTIVE, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION

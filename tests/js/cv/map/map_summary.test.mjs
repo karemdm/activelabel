@@ -12,7 +12,7 @@ const { classMix, clusterSummary, drawnSummary, pickedSummary, summaryPanel, who
 setMessages({
   'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.sum.images': 'Images', 'sim.sum.share': 'Of the dataset', 'sim.sum.annotated': 'Annotated',
-  'sim.sum.mix': 'Class mix', 'sim.mix_bits_one': 'Mixed classes: {bits} bit', 'sim.mix_bits_other': 'Mixed classes: {bits} bits', 'scopeact.check': 'Check labels', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
+  'sim.sum.mix': 'Class mix', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'scopeact.check': 'Check labels', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
   'sim.sum.typical': 'Typical image', 'sim.sum.typical_help': 'The closest to the centre of the cluster.',
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
@@ -153,7 +153,7 @@ test('#1412: a mixed cluster says so under the class mix and checks its labels; 
   const checked = [];
   const mixed = { ...SUMMARY, mix: { ...SUMMARY.mix, bits: 1 } };
   const node = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {}, onCheck: (scope, name) => checked.push([scope, name]) }, 'cluster:1', mixed);
-  assert.match(node.querySelector('.sim-mix-note').textContent, /Mixed classes: 1 bit(?!s)/);
+  assert.match(node.querySelector('.sim-mix-note').textContent, /Mixed classes\./);
   node.querySelector('.sim-mix-note button').click();
   assert.deepEqual(checked, [['cluster:1', 'Cluster 2']]);
   const pure = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {}, onCheck: () => {} }, 'cluster:1', { ...SUMMARY, mix: { ...SUMMARY.mix, bits: 0 } });

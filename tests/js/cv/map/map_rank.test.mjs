@@ -7,11 +7,11 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MIXED_FROM, ORDERS, coverageCells, mixCell, mixNote, orderControl, ordersOf, rankChoices, readOrder, rememberOrder } = await import('../../../../src/activelabel/web/static/js/cv/map/map_rank.js');
+const { MIXED_FROM, ORDERS, coverageCells, coverageVaries, mixNote, orderControl, ordersOf, rankChoices, readOrder, rememberOrder, topCell } = await import('../../../../src/activelabel/web/static/js/cv/map/map_rank.js');
 
 setMessages({
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage',
-  'sim.order.mixed': 'Most mixed', 'sim.mix_bits_one': 'Mixed classes: {bits} bit', 'sim.mix_bits_other': 'Mixed classes: {bits} bits', 'scopeact.check': 'Check labels',
+  'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'scopeact.check': 'Check labels',
   'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
 }, 'en');
 
@@ -83,20 +83,28 @@ test('"Most mixed" is offered only when some cluster has classes, and puts the 5
   assert.deepEqual(rankChoices(CHOICES.slice(0, 3), labelled, 'mixed').map((c) => c.value), ['cluster:2', 'cluster:0', 'cluster:1']);
 });
 
-test('the mix icon shows from the threshold with the entropy in its tooltip; the note has the way to check the labels', () => {
-  assert.equal(mixCell(undefined), null);
-  assert.equal(mixCell(stat(0, 10, 10, null)[1]), null);
-  assert.equal(mixCell(stat(0, 10, 10, MIXED_FROM - 0.01)[1]), null);   // almost pure
-  const icon = mixCell(stat(0, 10, 10, 1)[1]);
-  assert.equal(icon.title, 'Mixed classes: 1 bit');
-  assert.equal(mixCell(stat(0, 10, 10, 1.5)[1]).title, 'Mixed classes: 1.5 bits');
-  assert.ok(icon.querySelector('svg'));
+test('#1740: a row shows its dominant class and share, marked when mixed; the note says the classes are mixed', () => {
+  assert.equal(topCell(undefined), null);
+  assert.equal(topCell({ ...stat(0, 10, 0)[1], top: null }), null);   // no class yet
+  const pure = topCell({ ...stat(0, 10, 10, 0)[1], top: { name: 'carnation', share: 1 } });
+  assert.equal(pure.textContent, 'carnation100%');
+  assert.equal(pure.title, 'Dominant class: carnation (100% of the classes annotated).');
+  assert.ok(!pure.classList.contains('is-mixed'));
+  assert.ok(topCell({ ...stat(0, 10, 10, 1)[1], top: { name: 'cat', share: 0.5 } }).classList.contains('is-mixed'));
+  assert.equal(topCell({ ...stat(0, 10, 10, MIXED_FROM - 0.01)[1], top: { name: 'cat', share: 0.9 } }).classList.contains('is-mixed'), false);
   assert.equal(mixNote(0.1, () => {}), null);
   assert.equal(mixNote(null, () => {}), null);
   let checked = 0;
   const note = mixNote(2.1, () => { checked += 1; });
-  assert.match(note.textContent, /Mixed classes: 2.1 bits/);
+  assert.match(note.textContent, /Mixed classes\./);
+  assert.doesNotMatch(note.textContent, /bit/);
   note.querySelector('button').click();
   assert.equal(checked, 1);
   assert.equal(mixNote(1, null).querySelector('button'), null);   // nothing to check with
+});
+
+test('#1740: the coverage shows only while the clusters differ in it', () => {
+  assert.equal(coverageVaries(STATS), true);
+  assert.equal(coverageVaries(new Map([stat(0, 10, 10), stat(1, 5, 5), stat(2, 0, 0)])), false);   // all 100%; an empty one says nothing
+  assert.equal(coverageVaries(new Map()), false);
 });

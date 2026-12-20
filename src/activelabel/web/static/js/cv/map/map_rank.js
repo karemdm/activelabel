@@ -1,11 +1,12 @@
 // @ts-check
 /* The order of the list of clusters beside the similarity map, how much of each is annotated (#1404) and how mixed its
  * classes are (#1412): "Order by" size, lowest coverage (the clusters where labels are missing first) or most mixed
- * (the ones whose labels disagree most), the bar and percentage on each row, the "No annotation" badge of a cluster
- * without a reviewed label and the mix icon of a cluster with mixed classes. The order is kept for each project. */
+ * (the ones whose labels disagree most), the dominant class and its share on each row (#1740), and the bar and
+ * percentage of coverage with the "No annotation" badge only while the clusters differ in it (the same value on every
+ * row says nothing). The order is kept for each project. */
 import { api } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
-import { nf1, num, t, tn } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { taskParam } from './map_task.js';
 
@@ -17,9 +18,10 @@ export const MIXED_FROM = 0.5;
 const ORDER_KEY = 'al-map-order:';
 
 /**
- * @typedef {{group: number, size: number, labelled: number, annotated: number, bits: number|null}} ClusterStat
- *   A cluster of the map: its images, how many have a reviewed label, that over its images (0 to 1) and the entropy of
- *   its classes in bits (null without a class).
+ * @typedef {{group: number, size: number, labelled: number, annotated: number, bits: number|null,
+ *   top?: {name: string, share: number}|null}} ClusterStat A cluster of the map: its images, how many have a reviewed
+ *   label, that over its images (0 to 1), the entropy of its classes in bits (null without a class) and its dominant
+ *   class with its share of the classes counted (null without a class, #1740).
  */
 
 /**
@@ -103,6 +105,30 @@ export function orderControl(o) {
 }
 
 /**
+ * Whether the rows show their coverage: only while the clusters differ in it (#1740).
+ * @param {Map<number, ClusterStat>} stats How much of each cluster is annotated.
+ * @returns {boolean} Whether two clusters with images have a different share annotated.
+ */
+export function coverageVaries(stats) {
+  const shares = new Set([...stats.values()].filter((c) => c.size).map((c) => Math.round(c.annotated * 100)));
+  return shares.size > 1;
+}
+
+/**
+ * What a row shows of its classes: the dominant one and its share (#1740), as "carnation 92%".
+ * @param {ClusterStat|undefined} stat The cluster (none, or a cluster without a class: nothing is shown).
+ * @returns {HTMLElement|null} The cell.
+ */
+export function topCell(stat) {
+  const top = stat && stat.top;
+  if (!top) return null;
+  const share = `${num(Math.round(top.share * 100))}%`;
+  const mixed = stat.bits != null && stat.bits >= MIXED_FROM;
+  return el('span', { class: `sim-row-top${mixed ? ' is-mixed' : ''}`, title: t('sim.top_of', { name: top.name, share }) },
+    el('span', { class: 'sim-row-top-name' }, top.name), el('span', { class: 'sim-row-top-pct' }, share));
+}
+
+/**
  * What a row shows of its coverage: the badge of a cluster without annotation, a bar and the percentage.
  * @param {ClusterStat|undefined} stat The cluster (none: nothing is shown).
  * @returns {(HTMLElement|null)[]} The badge and the meter.
@@ -119,27 +145,6 @@ export function coverageCells(stat) {
 }
 
 /**
- * The entropy of the classes in words, "1 bit" in the singular.
- * @param {number} bits The entropy.
- * @returns {string} The text.
- */
-function mixText(bits) {
-  const shown = nf1.format(bits);
-  return tn('sim.mix_bits', Number(shown.replace(',', '.')), { bits: shown });
-}
-
-/**
- * The icon of a cluster whose classes are mixed, with the entropy in its tooltip.
- * @param {ClusterStat|undefined} stat The cluster (none: nothing is shown).
- * @returns {HTMLElement|null} The icon, or null for a cluster that is not mixed.
- */
-export function mixCell(stat) {
-  if (!stat || stat.bits == null || stat.bits < MIXED_FROM) return null;
-  const text = mixText(stat.bits);
-  return el('span', { class: 'sim-mix', title: text }, icon('mix', 14), el('span', { class: 'sr-only' }, text));
-}
-
-/**
  * The note of a mixed cluster with the way to check its labels.
  * @param {number|null|undefined} bits The entropy of its classes (the summary of the server).
  * @param {(() => void)|null} onCheck What "Check labels" does for the scope (none: no button).
@@ -147,6 +152,6 @@ export function mixCell(stat) {
  */
 export function mixNote(bits, onCheck) {
   if (bits == null || bits < MIXED_FROM) return null;
-  return el('p', { class: 'sim-mix-note' }, icon('mix', 14), el('span', null, mixText(bits)),
+  return el('p', { class: 'sim-mix-note' }, icon('mix', 14), el('span', null, t('sim.mixed')),
     onCheck ? el('button', { type: 'button', class: 'btn small', onclick: onCheck }, t('scopeact.check')) : null);
 }
