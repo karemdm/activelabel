@@ -32,6 +32,7 @@ PINNED_VERSIONS: dict[str, str] = {
     "onnxruntime": "1.32.0",
     "segmentation-models-pytorch": "0.5.0",
     "transformers": "5.23.0",
+    "scipy": "1.18.1",  # the Hungarian matcher of DETR, RT-DETR and Mask2Former (#1778)
     "ultralytics": "8.4.218",
 }
 

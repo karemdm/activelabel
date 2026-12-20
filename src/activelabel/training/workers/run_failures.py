@@ -1,7 +1,11 @@
-"""Failures of a training run that carry a code the interface translates (device, memory, network, path)."""
+"""Failures of a training run that carry a code the interface translates.
+
+Device, memory, network, path and a package missing from the training environment.
+"""
 
 from __future__ import annotations
 
+import re
 import socket
 import urllib.error
 from typing import Any
@@ -115,6 +119,37 @@ def long_path_failure(exc: BaseException) -> bool:
     return False
 
 
+#: Code of a failure on a package missing from the training environment (#1778).
+PACKAGE_MISSING = "train_package_missing"
+#: How transformers says that a class needs a package it cannot import ("... requires the scipy library but it
+#: was not found in your environment ...").
+REQUIRES_LIBRARY = re.compile(r"requires the ([A-Za-z0-9_.-]+) library but it was not found")
+
+
+def missing_package(exc: BaseException) -> str:
+    """The package a failure says is missing from the environment, in the error or its causes.
+
+    Args:
+        exc: the error that stopped the process.
+
+    Returns:
+        The top-level module of a ``ModuleNotFoundError``, or the library a transformers ``ImportError``
+        names; an empty string for any other failure.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ModuleNotFoundError) and current.name:
+            return current.name.split(".")[0]
+        if isinstance(current, ImportError):
+            match = REQUIRES_LIBRARY.search(str(current))
+            if match:
+                return match.group(1)
+        current = current.__cause__ or current.__context__
+    return ""
+
+
 def coded(exc: BaseException) -> dict[str, Any]:
     """The ``code`` and ``params`` fields of an ``error`` event for a failure.
 
@@ -125,7 +160,8 @@ def coded(exc: BaseException) -> dict[str, Any]:
         ``{"code", "params"}`` for a :class:`CodedFailure`, ``single_image_batch`` for batch norm given a
         batch of one image (#998), ``path_too_long`` for a path Windows refuses as too long
         (:func:`long_path_failure`), ``{"code": "weights_download_failed"}`` for a network failure
-        (:func:`network_failure`), else an empty dict (the message alone).
+        (:func:`network_failure`), ``train_package_missing`` with the ``package`` for a package missing from
+        the environment (:func:`missing_package`), else an empty dict (the message alone).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
@@ -135,6 +171,9 @@ def coded(exc: BaseException) -> dict[str, Any]:
         return {"code": PATH_TOO_LONG, "params": {}}
     if network_failure(exc):
         return {"code": DOWNLOAD_FAILED, "params": {}}
+    package = missing_package(exc)
+    if package:
+        return {"code": PACKAGE_MISSING, "params": {"package": package}}
     return {}
 
 

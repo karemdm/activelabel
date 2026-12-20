@@ -3036,6 +3036,7 @@
   "error.single_image_batch": "O último batch de treino ficou com uma única imagem, e a batch norm precisa de pelo menos duas: inclua imagens na parte de treino ou mude o batch size.",
   "error.path_too_long": "O caminho de uma pasta é longo demais para o Windows. Mova o workspace para um caminho mais curto (por exemplo C:\\activelabel) ou ative os caminhos longos no Windows e tente de novo. Ajuda: docs/TROUBLESHOOTING.md",
   "error.train_env_no_space": "Não há espaço livre em disco para instalar os pacotes de treino: são necessários cerca de {need} MB e há {free} MB livres. Libere espaço ou mova o workspace para outro disco. Ajuda: docs/TROUBLESHOOTING.md",
+  "error.train_package_missing": "Falta um pacote no ambiente de treino: {package}. Treine de novo: os pacotes que faltam são instalados antes do treino começar. Se o erro voltar, remova o ambiente em Configurações > Componentes e treine de novo.",
   "tr.build_mismatch": "Foi encontrada uma GPU NVIDIA, mas o PyTorch está instalado para CPU: o próximo treino o troca pela versão com GPU (um download de vários GB).",
   "error.weights_download_failed": "Não foi possível baixar os pesos pré-treinados (sem conexão com a internet, ou o servidor recusou): verifique a conexão e tente de novo, ou comece do zero. Ajuda: docs/TROUBLESHOOTING.md",
   "error.run_not_resumable": "Só um treino que falhou ou foi cancelado pode ser retomado.",

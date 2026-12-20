@@ -553,7 +553,8 @@ TV = ("torch", "torchvision")
 TIMM = ("torch", "torchvision", "timm")
 ULTRA = ("ultralytics",)
 SMP = ("torch", "torchvision", "segmentation-models-pytorch")
-HF = ("torch", "torchvision", "transformers")
+#: scipy: the Hungarian matcher of the DETR, RT-DETR and Mask2Former losses (#1778).
+HF = ("torch", "torchvision", "transformers", "scipy")
 TRANSFORMER = {"lr": 0.0001}
 #: Detectors keep the proportions of the photo by default (torchvision's own resize did too).
 TV_DET = {

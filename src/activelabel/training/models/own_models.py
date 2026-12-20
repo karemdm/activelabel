@@ -49,7 +49,7 @@ CHECKPOINT_FAMILIES = ("torchvision", "timm", "smp")
 PACKAGES: dict[str, tuple[str, ...]] = {
     "ultralytics": ("torch", "torchvision", "ultralytics"),
     "onnx": ("torch", "torchvision", "onnxruntime"),
-    "hf": ("torch", "torchvision", "transformers"),
+    "hf": ("torch", "torchvision", "transformers", "scipy"),  # scipy: the matcher of a detector loss
 }
 #: The Hugging Face model class suffixes ActiveLabel can run, and the kind of task of each.
 HF_KINDS = {

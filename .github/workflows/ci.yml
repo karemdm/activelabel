@@ -181,7 +181,7 @@ jobs:
           python -m pip install -e ".[dev]"
           pinned() { python -c "import sys; from activelabel.training.environment.packages import pin; print(' '.join(pin(p) for p in sys.argv[1:]))" "$@"; }
           python -m pip install $(pinned torch torchvision) --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install $(pinned timm ultralytics transformers onnx segmentation-models-pytorch) onnxruntime==1.32.0 scikit-learn
+          python -m pip install $(pinned timm ultralytics transformers scipy onnx segmentation-models-pytorch) onnxruntime==1.32.0 scikit-learn
           python -c "import torch, torchvision, timm, sklearn, ultralytics, transformers, onnx, onnxruntime, segmentation_models_pytorch as smp; print(torch.__version__, torchvision.__version__, timm.__version__, sklearn.__version__, ultralytics.__version__, transformers.__version__, onnx.__version__, onnxruntime.__version__, smp.__version__)"
       - name: Worker and metric tests (none may be skipped for a missing package)
         # only the files that need torch, torchvision, timm, scikit-learn, Ultralytics, transformers, onnx,

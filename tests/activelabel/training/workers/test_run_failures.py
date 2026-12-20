@@ -150,3 +150,22 @@ def test_a_path_windows_refuses_as_too_long_fails_with_a_code():
             raise RuntimeError("download failed") from inner
     except RuntimeError as outer:
         assert run_failures.coded(outer)["code"] == "path_too_long"
+
+
+def test_a_package_missing_from_the_environment_fails_with_its_name():
+    matcher = ImportError(
+        "HungarianMatcher requires the scipy library but it was not found in your environment. You can"
+        " install it with pip: `pip install scipy`."
+    )
+    missing = {"code": "train_package_missing", "params": {"package": "scipy"}}
+    assert run_failures.coded(matcher) == missing
+    not_found = ModuleNotFoundError("No module named 'scipy.optimize'", name="scipy.optimize")
+    assert run_failures.coded(not_found) == missing
+    try:
+        try:
+            raise matcher
+        except ImportError as inner:
+            raise RuntimeError("the loss failed") from inner
+    except RuntimeError as outer:
+        assert run_failures.coded(outer) == missing
+    assert run_failures.coded(ImportError("cannot import name 'x' from 'y'")) == {}
