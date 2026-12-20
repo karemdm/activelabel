@@ -252,6 +252,7 @@ export function scopeChip(scope, onRemove, info = null) {
  * @property {ScopeInfo} info The sizes on the map.
  * @property {string} scope The scope in use.
  * @property {number|null} n The images the grid shows now.
+ * @property {boolean} picker Whether the line shows its select (the Map tab has the one of its bar, #1741).
  * @property {HTMLElement} status The line that says how many images the grid shows.
  * @property {HTMLElement} node The scope line.
  */
@@ -262,13 +263,14 @@ export function scopeChip(scope, onRemove, info = null) {
  * @param {ScopeRowOptions} o The id of the select, what runs when the
  *   scope changes (the step keeps the scope and draws the line again), whether it is the bar of the map and the
  *   "Group actions" menu of the scope in use (#1291).
- * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void}} The
- *   line: `draw` with the sizes on the map and the scope in use, `shown` with the images the grid has now.
+ * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void,
+ *   picker: (on: boolean) => void}} The line: `draw` with the sizes on the map and the scope in use, `shown` with the
+ *   images the grid has now, `picker` shows or hides its select (without it, the line shows only a scope in use).
  */
 export function scopeRow(o) {
   /** @type {ScopeRowState} */
   const state = {
-    o, info: { total: 0, clusters: [], noise: 0 }, scope: ALL, n: null,
+    o, info: { total: 0, clusters: [], noise: 0 }, scope: ALL, n: null, picker: true,
     status: el('span', { class: 'scope-total', role: 'status' }),
     node: el('div', { class: o.bar ? 'sim-tools' : 'cur-scope', hidden: true }),
   };
@@ -276,16 +278,17 @@ export function scopeRow(o) {
     node: state.node,
     draw: (info, scope) => { state.info = info; state.scope = scope; drawRow(state); },
     shown: (n) => { state.n = n; drawTotal(state); },
+    picker: (on) => { if (state.picker !== on) { state.picker = on; drawRow(state); } },
   };
 }
 
 /** @param {ScopeRowState} state */
 function drawRow(state) {
   const had = document.activeElement && state.node.contains(document.activeElement);
-  state.node.hidden = state.info.total === 0;
-  const select = scopeSelect({ id: state.o.id, info: state.info, scope: state.scope, onChange: state.o.onChange });
+  state.node.hidden = state.info.total === 0 || (!state.picker && state.scope === ALL);
+  const select = state.picker ? scopeSelect({ id: state.o.id, info: state.info, scope: state.scope, onChange: state.o.onChange }) : null;
   fill(state.node,
-    el('label', { class: 'sim-scope', for: state.o.id }, t('scope.label'), select),
+    select ? el('label', { class: 'sim-scope', for: state.o.id }, t('scope.label'), select) : null,
     state.scope === ALL || state.o.bar ? null : scopeChip(state.scope, () => { state.o.onChange(ALL); focusSelect(state); }, state.info),
     state.o.bar ? null : state.status,
     state.scope === ALL || state.o.bar || !state.o.actions ? null

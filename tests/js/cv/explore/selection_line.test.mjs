@@ -58,6 +58,15 @@ test('#1739: the images picked on the map with the Box or the Lasso are named on
   assert.equal(line.node.textContent, 'Scope: every image. Nothing selected.');
 });
 
+test('#1741: the line follows what the grid shows when it is read again', () => {
+  let scope = 'every image';
+  const line = selectionLine({ scope: () => scope });
+  line.selected(0);
+  scope = 'Best images for “a dog”';
+  line.draw();
+  assert.equal(line.node.textContent, 'Scope: Best images for “a dog”. Nothing selected.');
+});
+
 test('selecting every image of the filter or the suggested ones names the source', async () => {
   const line = selectionLine({ scope: () => 'every image' });
   const grid = { allIds: async () => ['a', 'b'], setSelected: (ids) => line.selected(ids.length) };

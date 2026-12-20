@@ -36,6 +36,31 @@ export function unavailableText(available) {
   return t('ts.needs_map');
 }
 
+/**
+ * What the grid shows with a filter of the block, for the line above it and the scope line (#1741).
+ * @param {Record<string, any>|null} filter A finished search ({textQuery}), a suggested class ({zeroShot}) or the
+ *   images whose suggestion differs from their labels ({zeroShotDiverges}).
+ * @returns {string} The text ('' without a filter).
+ */
+export function filterText(filter) {
+  if (!filter) return '';
+  if (filter.zeroShot) return t('ts.filter_class', { name: filter.zeroShot });
+  if (filter.zeroShotDiverges) return t('ts.filter_diverging');
+  return t('ts.filter_query', { query: filter.textQuery });
+}
+
+/**
+ * The line of a finished search: how many images it ranked and, while the grid shows it, how many of them are there.
+ * @param {Record<string, any>} search The state of the search ({query, images}).
+ * @param {number|null} shown The images the grid shows of it (null: the grid shows something else).
+ * @returns {string} The text.
+ */
+export function searchDoneText(search, shown) {
+  const total = search.images || 0;
+  if (shown == null) return tn('ts.search_done', total, { query: search.query });
+  return tn('ts.search_grid', shown, { query: search.query, total: num(total) });
+}
+
 /** The grid filter of a finished search or of one class of the classification (null: no filter). */
 export function gridQuery(filter) {
   if (!filter) return null;
@@ -72,6 +97,7 @@ export function gridQuery(filter) {
  * @property {string} query The description being typed.
  * @property {string|null} template The prompt of the classes being typed (null: the server's default).
  * @property {number} count The images a search keeps in the grid.
+ * @property {number|null} shown The images the grid shows now with the block's filter (null: not known yet).
  * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
  * @property {() => Promise<boolean>} readFn Reads the state.
  * @property {(e: Event) => Promise<void>} startSearchFn Starts a text search.
@@ -81,7 +107,7 @@ export function gridQuery(filter) {
 
 /** The text and zero-shot block. `page` gives {projectId, ctx, jobStarted, onFilter}; `onFilter(filter)` asks the grid
  *  to show a search ({textQuery, textCount}), the images of one suggested class ({zeroShot}) or everything (null).
- *  Returns {node, filterLine, load, clear, filter}. */
+ *  Returns {node, filterLine, load, clear, filter, shown}. */
 export function textSearchBlock(page) {
   const block = /** @type {TextSearchBlock} */ ({
     page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onFilter: page.onFilter,
@@ -90,6 +116,7 @@ export function textSearchBlock(page) {
     query: '', // the description being typed
     template: null, // the prompt of the classes being typed (null: the server's default)
     count: 48,
+    shown: null,
     readFn: () => read(block), startSearchFn: (e) => startSearch(block, e), startZeroShotFn: (e) => startZeroShot(block, e), loadFn: () => load(block),
   });
   mountBlock(block);
@@ -98,8 +125,10 @@ export function textSearchBlock(page) {
     filterLine: block.filterLine,
     load: block.loadFn,
     /** Drop the filter without asking the grid again (the step changed its own filter). */
-    clear: () => { block.filter = null; drawFilter(block); draw(block); },
+    clear: () => { block.filter = null; block.shown = null; drawFilter(block); draw(block); },
     filter: () => gridQuery(block.filter),
+    /** The grid was read again with `n` images: the line of the search counts them (#1741). */
+    shown: (n) => { const was = block.shown; block.shown = block.filter ? n : null; if (block.shown !== was) draw(block); },
   };
 }
 
@@ -118,6 +147,7 @@ function mountBlock(block) {
 /** @param {TextSearchBlock} block The block. */
 function setFilter(block, next) {
   block.filter = next;
+  block.shown = null;   // the grid reads the new filter and says how many images it shows
   drawFilter(block);
   draw(block);   // the buttons that depend on the filter ("Show in the grid", the pressed class)
   if (block.onFilter) block.onFilter(gridQuery(block.filter));
@@ -206,9 +236,7 @@ async function openApp(block, view) {
 function drawFilter(block) {
   block.filterLine.hidden = !block.filter;
   if (!block.filter) { fill(block.filterLine); return; }
-  const f = block.filter;
-  const text = f.zeroShot ? t('ts.filter_class', { name: f.zeroShot }) : f.zeroShotDiverges ? t('ts.filter_diverging') : t('ts.filter_query', { query: f.textQuery });
-  fill(block.filterLine, el('span', null, text),
+  fill(block.filterLine, el('span', null, filterText(block.filter)),
     el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-clear', onclick: () => setFilter(block, null) }, t('ts.filter_clear')));
 }
 /** @param {TextSearchBlock} block The block. */
@@ -222,6 +250,7 @@ function searchPart(block) {
   } }, ...COUNTS.map((n) => el('option', { value: String(n), selected: n === block.count }, num(n))));
   const status = statusText(search, 'search');
   const done = !!(search.query && search.images);   // the last result stays shown while a new search runs
+  const inGrid = !!(block.filter && block.filter.textQuery === search.query);
   return el('div', { class: 'ts-part' },
     el('h4', null, t('ts.search_title')),
     el('form', { class: 'cur-actions ts-form', onsubmit: block.startSearchFn },
@@ -232,8 +261,8 @@ function searchPart(block) {
     el('p', { class: 'hint' }, t('ts.query_hint')),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     done ? el('div', { class: 'cur-actions' },
-      el('span', null, tn('ts.search_done', search.images || 0, { query: search.query })),
-      !(block.filter && block.filter.textQuery === search.query)
+      el('span', null, searchDoneText(search, inGrid ? block.shown : null)),
+      !inGrid
         ? el('button', { type: 'button', class: 'btn', 'data-act': 'ts-show', onclick: () => setFilter(block, { textQuery: search.query, textCount: block.count }) }, t('ts.show'))
         : null,
       fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, SEARCH_VIEW) }, t('ts.open_fo')))) : null,
@@ -321,10 +350,9 @@ function draw(block) {
   const caret = focused && focused.id && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
   fill(block.node,
     el('h3', { id: 'h-ts' }, t('ts.title')),
-    el('p', { class: 'muted' }, t('ts.intro')),
+    el('p', { class: 'muted' }, t('ts.intro'), available.ready && available.label ? ` ${t('ts.model_used', { model: available.label })}` : ''),   // the model in the text of the block (#1741)
     why ? unavailableNote(block, why) : null,
     available.ready ? el('div', { class: 'ts-parts' }, searchPart(block), zeroShotPart(block)) : null,
-    available.ready && available.label ? el('p', { class: 'muted' }, t('ts.model_used', { model: available.label })) : null,
     block.live);
   const again = focused && focused.id ? /** @type {HTMLInputElement|null} */ (block.node.querySelector(`#${focused.id}`)) : null;
   if (again) { again.focus(); if (caret) again.setSelectionRange(caret[0], caret[1]); }

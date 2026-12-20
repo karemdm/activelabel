@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { COUNTS, gridQuery, percent, statusText, textSearchBlock, unavailableText } = await import('../../../../src/activelabel/web/static/js/cv/explore/text_search.js');
+const { COUNTS, filterText, gridQuery, percent, statusText, textSearchBlock, unavailableText } = await import('../../../../src/activelabel/web/static/js/cv/explore/text_search.js');
 
 setMessages({
   'ts.title': 'Text search',
@@ -25,6 +25,7 @@ setMessages({
   'ts.query_empty': 'Type what the images should show.',
   'ts.started': 'Search queued.',
   'ts.search_done_one': '“{query}”: {n} image ranked.', 'ts.search_done_other': '“{query}”: {n} images ranked.',
+  'ts.search_grid_one': '“{query}”: {n} of {total} images in the grid.', 'ts.search_grid_other': '“{query}”: {n} of {total} images in the grid.',
   'ts.show': 'Show in the grid',
   'ts.open_fo': 'Open in FiftyOne',
   'ts.filter_query': 'Best images for “{query}”',
@@ -115,6 +116,8 @@ test('a search is posted, followed, and its result filters the grid', async () =
     await block.load();
     const input = block.node.querySelector('#ts-query');
     assert.equal(input.getAttribute('placeholder'), 'a dog at night');
+    assert.equal(block.node.querySelectorAll('p.muted').length, 1);   // the model is named in the text of the block (#1741)
+    assert.match(block.node.querySelector('p.muted').textContent, /^Find images by text\. Model of the map: OpenCLIP/);
     assert.equal(button(block.node, 'Search').classList.contains('primary'), false);   // an optional tool: secondary
     input.value = 'a dog';
     input.dispatchEvent(new window.Event('input'));
@@ -128,6 +131,8 @@ test('a search is posted, followed, and its result filters the grid', async () =
   assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/text-search', { query: 'a dog' }]);
   assert.deepEqual(filters.at(-1), { status: 'active', textQuery: 'a dog', textCount: 48 });
   assert.match(block.node.textContent, /“a dog”: 9 images ranked\./);
+  block.shown(5);   // the grid read the search, within the scope of the map (#1741)
+  assert.match(block.node.textContent, /“a dog”: 5 of 9 images in the grid\./);
   assert.equal(block.filterLine.hidden, false);
   assert.match(block.filterLine.textContent, /Best images for “a dog”/);
   button(block.filterLine, 'Show all').click();
@@ -250,4 +255,11 @@ test('the suggestions that differ from the labels filter the grid, the unlabelle
   assert.equal(changed, 1);
   assert.equal(gridQuery({ zeroShotDiverges: true }).zeroShotDiverges, true);
   block.node.remove(); block.filterLine.remove();
+});
+
+test('the text of a filter names what the grid shows (#1741)', () => {
+  assert.equal(filterText(null), '');
+  assert.equal(filterText({ textQuery: 'a dog', textCount: 48 }), 'Best images for “a dog”');
+  assert.equal(filterText({ zeroShot: 'cat' }), 'Images suggested as cat');
+  assert.equal(filterText({ zeroShotDiverges: true }), 'Suggestion differs from the label');
 });

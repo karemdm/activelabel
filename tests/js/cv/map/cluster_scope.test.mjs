@@ -115,6 +115,20 @@ test('#1288: as the bar of the map, the line has the select only', () => {
   assert.equal(bar.node.querySelector('[role="status"]'), null);
 });
 
+test('#1741: without its select (the Map tab has the one of its bar) the line shows only a scope in use', () => {
+  const row = scopeRow({ id: 'cur-scope-p', onChange: () => {} });
+  row.draw(INFO, ALL);
+  row.picker(false);
+  assert.equal(row.node.hidden, true);
+  assert.equal(row.node.querySelector('select'), null);
+  row.draw(INFO, 'cluster:0');
+  assert.equal(row.node.hidden, false);
+  assert.equal(row.node.querySelector('select'), null);
+  assert.ok(row.node.querySelector('.filter-chip'));
+  row.picker(true);
+  assert.ok(row.node.querySelector('#cur-scope-p'));
+});
+
 const DRAWN = { total: 10, clusters: [{ group: 0, size: 6 }], noise: 4, drawn: [{ id: 'g1', name: 'Night', color_index: 2, size: 3, status: 'ok' }] };
 
 test('#1290: a drawn group is a scope of its own, filtered with drawn=', () => {
