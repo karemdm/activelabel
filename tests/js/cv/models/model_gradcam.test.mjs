@@ -26,17 +26,16 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const DONE = {
   status: 'done', model: 2, finished: 't1',
   images: [
-    { id: 7, predicted: 'a', score: 0.9, truth: 'a', files: { predicted: '7_predicted.jpg' } },
+    { id: 7, name: 'cat_7.jpg', predicted: 'a', score: 0.9, truth: 'a', files: { predicted: '7_predicted.jpg' } },
     { id: 8, predicted: 'a', score: 0.6, truth: 'b', files: { predicted: '8_predicted.jpg', truth: '8_truth.jpg' } },
     { id: 9, predicted: 'b', score: 0.5, truth: null, files: { predicted: '9_predicted.jpg' } },
   ],
 };
 
-test('offersMaps only for classifiers trained here; isActive knows the running states', () => {
-  assert.equal(mod.offersMaps({ task_kind: 'classification', source: 'trained' }), true);
-  assert.equal(mod.offersMaps({ task_kind: 'classification', source: 'public' }), false);
-  assert.equal(mod.offersMaps({ task_kind: 'classification', source: 'own' }), false);
-  assert.equal(mod.offersMaps({ task_kind: 'detection', source: 'trained' }), false);
+test('offersMaps only when the server says the model can be explained (not YOLO, #1763); isActive', () => {
+  assert.equal(mod.offersMaps({ task_kind: 'classification', can_explain: true }), true);
+  assert.equal(mod.offersMaps({ task_kind: 'classification', model: 'yolo26n-cls', can_explain: false }), false);
+  assert.equal(mod.offersMaps({ task_kind: 'classification', source: 'trained' }), false);
   assert.equal(mod.isActive({ status: 'queued' }), true);
   assert.equal(mod.isActive({ status: 'done' }), false);
   assert.equal(mod.isActive(null), false);
@@ -51,6 +50,16 @@ test('statusText: queued, running, installing, failed, interrupted, cancelled', 
   assert.equal(mod.statusText({ status: 'failed', error: 'interrupted' }), en['gc.interrupted']);
   assert.equal(mod.statusText({ status: 'cancelled' }), en['gc.cancelled']);
   assert.equal(mod.statusText({ status: 'done' }), '');
+  assert.equal(mod.statusText({ status: 'done', pick: 'wrong', images: [] }), en['gc.none_wrong']);
+  assert.equal(mod.statusText({ status: 'done', images: [{}], missing: ['x.jpg', 'y.jpg'] }), 'Not in this part: x.jpg, y.jpg');
+});
+
+test('countOf keeps 1..24 whole numbers; namesOf splits lines and commas', () => {
+  assert.equal(mod.countOf('24'), 24);
+  assert.equal(mod.countOf('30'), null);
+  assert.equal(mod.countOf('0'), null);
+  assert.equal(mod.countOf('2.5'), null);
+  assert.deepEqual(mod.namesOf(' a.jpg\nb.png, c.jpg\n\n'), ['a.jpg', 'b.png', 'c.jpg']);
 });
 
 test('pictureUrl escapes the name and carries the stamp', () => {
@@ -60,14 +69,17 @@ test('pictureUrl escapes the name and carries the stamp', () => {
 test('figure: one map when right, two when wrong, a note without truth', () => {
   const right = mod.figure(1, DONE.images[0], 't1');
   assert.equal(right.querySelectorAll('img').length, 1);
-  assert.equal(right.querySelector('figcaption').textContent, en['gc.right']);
+  assert.equal(right.querySelector('figcaption').textContent, `cat_7.jpg · ${en['gc.right']}`);
   assert.match(right.textContent, /Predicted a \(90%\)/);
   const wrong = mod.figure(1, DONE.images[1], 't1');
   assert.equal(wrong.querySelectorAll('img').length, 2);
   assert.ok(wrong.classList.contains('wrong'));
   assert.match(wrong.querySelectorAll('img')[1].getAttribute('src'), /8_truth\.jpg\?v=t1$/);
-  assert.equal(wrong.querySelector('figcaption').textContent, en['gc.missed']);
-  assert.equal(mod.figure(1, DONE.images[2], 't1').querySelector('figcaption').textContent, en['gc.no_truth']);
+  assert.equal(wrong.querySelector('figcaption').textContent, `8 · ${en['gc.missed']}`);
+  assert.equal(mod.figure(1, DONE.images[2], 't1').querySelector('figcaption').textContent, `9 · ${en['gc.no_truth']}`);
+  const shown = [];
+  mod.figure(1, DONE.images[0], 't1', (ids) => shown.push(ids)).querySelector('[data-act="gc-image"]').click();
+  assert.deepEqual(shown, [[7]]);
 });
 
 test('the dialog draws the finished maps of this model and closes', async () => {
@@ -77,7 +89,7 @@ test('the dialog draws the finished maps of this model and closes', async () => 
   document.body.appendChild(trigger);
   const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, trigger });
   await settle();
-  assert.match(gx.dlg.querySelector('h2').textContent, /model 2/);
+  assert.equal(gx.dlg.querySelector('h2').textContent, 'Heat maps of model m2');
   assert.equal(gx.grid.querySelectorAll('figure').length, 3);
   assert.ok(gx.actions.querySelector('[data-act="start"]'));
   assert.equal(gx.actions.querySelector('[data-act="cancel"]'), null);
@@ -94,24 +106,34 @@ test('maps of another model are not shown; a running job of another model is nam
   assert.equal(gx.grid.children.length, 0);
   gx.state = { status: 'running', model: 5, done: 1, total: 4 };
   mod.draw(gx);
-  assert.match(gx.status.textContent, /from model 5/);
+  assert.match(gx.status.textContent, /from model m5/);
   assert.ok(gx.actions.querySelector('[data-act="cancel"]'));
   assert.equal(gx.actions.querySelector('[data-act="start"]'), null);
   gx.dlg.close();
 });
 
-test('start posts the part and the clamped count; a refusal is shown', async () => {
+test('start posts the part, the choice and the count; a count over the limit is refused here', async () => {
   const calls = [];
   fakeFetch([[200, {}], [200, { status: 'queued', model: 2 }], [200, { status: 'queued', model: 2 }]], calls);
   const gx = mod.openGradcam({ projectId: 1, model: { number: 2 } });
   await settle();
+  assert.equal(gx.dlg.querySelector('label[for="gc-count"]').textContent, 'Images (up to 24)');
   gx.part.value = 'test';
-  gx.count.value = '99';
+  gx.count.value = '30';
+  gx.actions.querySelector('[data-act="start"]').click();
+  await settle();
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 0, 'nothing is sent with 30 images');
+  assert.equal(gx.status.textContent, 'Choose 1 to 24 images.');
+  gx.pick.value = 'names';
+  gx.pick.dispatchEvent(new window.Event('change'));
+  assert.equal(gx.namesField.hidden, false);
+  gx.count.value = '5';
+  gx.names.value = 'a.jpg\nb.jpg';
   gx.actions.querySelector('[data-act="start"]').click();
   await settle();
   const post = calls.find((c) => c.method === 'POST');
   assert.equal(post.url, '/api/projects/1/gradcam');
-  assert.deepEqual(JSON.parse(post.body), { model: 2, part: 'test', count: 24 });
+  assert.deepEqual(JSON.parse(post.body), { model: 2, part: 'test', pick: 'names', count: 5, names: ['a.jpg', 'b.jpg'] });
   assert.equal(gx.status.textContent, en['gc.queued']);
   gx.dlg.close();
   fakeFetch([[200, {}], [409, { detail: 'x', code: 'gradcam_running', params: {} }]], calls);
@@ -121,6 +143,22 @@ test('start posts the part and the clamped count; a refusal is shown', async () 
   assert.ok(refused.status.textContent.length > 0);
   assert.ok(refused.status.classList.contains('warn'));
   refused.dlg.close();
+});
+
+test('the maps open in the grid, one image or all of them; a failed read is shown', async () => {
+  const calls = [];
+  fakeFetch([[200, DONE]], calls);
+  const shown = [];
+  const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, showImages: (ids) => shown.push(ids) });
+  await settle();
+  gx.actions.querySelector('[data-act="gc-grid"]').click();
+  assert.deepEqual(shown, [[7, 8, 9]]);
+  assert.equal(document.querySelector('[data-testid="gc-dialog"]'), null, 'the dialog closes');
+  fakeFetch([[500, { detail: 'down', code: 'x', params: {} }]], calls);
+  const failed = mod.openGradcam({ projectId: 1, model: { number: 2 } });
+  await settle();
+  assert.ok(failed.status.classList.contains('warn'));
+  failed.dlg.close();
 });
 
 test('cancel posts to the cancel route', async () => {

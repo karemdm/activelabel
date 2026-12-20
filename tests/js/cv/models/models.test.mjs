@@ -155,6 +155,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     'md.eval_started': 'Started', 'md.eval_queued': 'Queued', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
     'md.eval_classes': 'Classes', 'md.eval_class': 'Class', 'md.eval_support_images': 'Images', 'md.eval_open_fo': 'Open', 'md.eval_fo_hint': '{key}',
     'tr.metric.precision': 'P', 'tr.metric.recall': 'R', 'tr.metric.f1': 'F1', 'tr.confusion': 'Confusion', 'tr.confusion_help': 'Rows', 'tr.actual_vs_pred': 'R/P',
+    'md.gradcam_aria': 'Heat maps of model m{n}',
   }, 'en');
   const shown = [];
   const tabs = [];
@@ -174,7 +175,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     let body = { models: [] };
     if (m && init && init.method === 'POST') body = { status: 'queued', job: 'j', active: Number(m[1]) };
     else if (m) body = evaluations[m[1]];
-    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10, evaluation: { status: 'done', evaluated: true } }, { number: 2, model: 'resnet18', task_kind: 'classification', source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
+    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10, evaluation: { status: 'done', evaluated: true } }, { number: 2, model: 'resnet18', task_kind: 'classification', can_explain: true, source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
     else if (String(url).includes('public-catalog')) body = { models: [] };
     else if (String(url).includes('/training/catalog')) body = { models: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -193,7 +194,8 @@ test('a model card offers Evaluate and shows the result across the row, with the
     assert.match(first.textContent, /Evaluation of m1/);
     assert.equal(second.querySelector('[data-act="evaluate"]').textContent, 'Evaluate');
     assert.ok(second.querySelector('[data-act="gradcam"]'), 'a classifier trained here offers heat maps (#959)');
-    assert.equal(first.querySelector('[data-act="gradcam"]'), null, 'no task kind: no heat maps');
+    assert.equal(second.querySelector('[data-act="gradcam"]').getAttribute('aria-label'), 'Heat maps of model m2', 'each button names its model (#1763)');
+    assert.equal(first.querySelector('[data-act="gradcam"]'), null, 'the server does not offer them: no heat maps');
     first.querySelector('[data-act="eval-worst"]').click();
     assert.deepEqual(shown, [[['x', 'y'], 1]]);
     assert.deepEqual(tabs, ['images']);

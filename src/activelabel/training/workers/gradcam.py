@@ -4,8 +4,10 @@ Usage: ``python gradcam.py spec.json``. The spec has ``checkpoint`` (``best.pt``
 (``classification``) and ``build`` (as for the export: the network is rebuilt without pretrained weights and
 the saved weights are loaded into it), ``classes``, ``layer`` (the target layer: a dotted attribute path of
 the network, or ``forward_features`` for a timm network, whose features are the output of that method),
-``items`` (``[{"id", "path", "truth"}]``: ``truth`` is the class the image is labelled with, or None),
-``output_dir`` and ``max_side``. It runs on the CPU: a few images are explained at a time.
+``items`` (``[{"id", "name", "path", "truth"}]``: ``truth`` is the class the image is labelled with, or
+None), ``output_dir``, ``max_side``, ``count`` (how many images get maps at most, all when absent) and
+``only_wrong`` (only the images the model gets wrong get maps: the others are read and passed over). It
+runs on the CPU: a few images are explained at a time.
 
 Each photo becomes the input by the resize policy the model was trained with; the gradient of a class's
 logit weighs the channels of the target layer's output (their mean over the map), whose weighted sum, kept
@@ -204,7 +206,7 @@ def explain(spec: dict[str, Any]) -> dict[str, Any]:
         spec: The job spec (see the module docstring).
 
     Returns:
-        ``{"images": [{"id", "predicted", "score", "truth", "files"}], "unreadable"}`` (``files`` by
+        ``{"images": [{"id", "name", "predicted", "score", "truth", "files"}], "unreadable"}`` (``files`` by
         ``predicted`` and ``truth``).
     """
     # never weights_only=False: best.pt may come from an imported package (#1658)
@@ -221,8 +223,13 @@ def explain(spec: dict[str, Any]) -> dict[str, Any]:
     out = Path(spec["output_dir"])
     out.mkdir(parents=True, exist_ok=True)
     max_side = int(spec.get("max_side") or MAX_SIDE)
-    images, unreadable = [], 0
+    images: list[dict[str, Any]] = []
+    unreadable = 0
+    only_wrong = bool(spec.get("only_wrong"))
+    limit = int(spec.get("count") or len(spec["items"]))
     for step, item in enumerate(spec["items"], start=1):
+        if len(images) >= limit:
+            break
         try:
             with Image.open(item["path"]) as img:
                 photo = ImageOps.exif_transpose(img).convert("RGB")
@@ -231,9 +238,30 @@ def explain(spec: dict[str, Any]) -> dict[str, Any]:
             emit("skipped", id=item["id"], message="unreadable")
             continue
         batch = transform(photo).unsqueeze(0)
+        if only_wrong and not mistaken(model, batch, item.get("truth"), classes):
+            emit("progress", step=step, steps=len(spec["items"]))
+            continue
         images.append(item_maps(model, layer, batch, photo, item, classes, out, (size, policy, max_side)))
         emit("progress", step=step, steps=len(spec["items"]))
     return {"images": images, "unreadable": unreadable}
+
+
+def mistaken(model: Any, batch: Any, truth: Any, classes: list[str]) -> bool:
+    """Whether the model predicts another class than the one an image is labelled with.
+
+    Args:
+        model: The network.
+        batch: The input of the photo.
+        truth: The labelled class, or None.
+        classes: The model's classes.
+
+    Returns:
+        True when the image is labelled with one of the classes and the model predicts another one.
+    """
+    if truth not in classes:
+        return False
+    with torch.no_grad():
+        return int(model(batch)[0].argmax()) != classes.index(truth)
 
 
 def item_maps(
@@ -253,13 +281,14 @@ def item_maps(
         layer: The target layer.
         batch: The input of the photo.
         photo: The photo.
-        item: ``{"id", "path", "truth"}``.
+        item: ``{"id", "name", "path", "truth"}``.
         classes: The model's classes.
         out: Folder of the pictures.
         fit: ``(input side, resize policy, longest side of a picture)``.
 
     Returns:
-        ``{"id", "predicted", "score", "truth", "files"}`` (``files`` by ``predicted`` and ``truth``).
+        ``{"id", "name", "predicted", "score", "truth", "files"}`` (``files`` by ``predicted`` and
+        ``truth``).
     """
     logits = model(batch).detach()[0]
     best = int(logits.argmax())
@@ -279,6 +308,7 @@ def item_maps(
         files["truth"] = files["predicted"]
     return {
         "id": item["id"],
+        "name": item.get("name") or item["id"],
         "predicted": classes[best],
         "score": round(score, 4),
         "truth": truth,

@@ -127,8 +127,9 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
 
     Returns:
         ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
-        which only the evaluation shows) and ``evaluation`` (``{status, evaluated}`` of its last evaluation,
-        ``{}`` when it has none); ``evaluating`` is the model being evaluated now, or None.
+        which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
+        ``{}`` when it has none) and ``can_explain`` (its heat maps can be drawn); ``evaluating`` is the model
+        being evaluated now, or None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
@@ -141,6 +142,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "exports": _exports_view(state, card),
             "results": _list_results(store.results(card["number"])),
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
+            "can_explain": gradcam.explains(card),
             **_own_view(state, project_id, card, classes),
         }
         for card in store.list()
@@ -573,7 +575,8 @@ def delete_model(
         state: The shared state of the application.
 
     Returns:
-        ``{deleted: true}``. Its evaluation goes too: the entry, and in FiftyOne its fields, run and view.
+        ``{deleted: true}``. Its evaluation goes too: the entry, and in FiftyOne its fields, run and view;
+        and its heat maps, when the project's last maps are its own.
     """
     store = _store(state, project_id)
     if not (body and body.confirm):
@@ -597,6 +600,7 @@ def delete_model(
         ) from None
     project_dir = state.store.dir(project_id)
     evaluation_job.forget(project_dir, project_id, number)  # its entry, fields, run and view (#611)
+    gradcam.forget(project_dir, number)  # its heat maps, when the last ones are its own
     return {"deleted": True}
 
 

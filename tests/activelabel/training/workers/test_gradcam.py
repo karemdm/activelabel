@@ -178,3 +178,37 @@ def test_a_spec_without_its_fields_is_refused(tmp_path):
     with pytest.raises(SpecError, match="lacks"):
         gradcam.load_spec(str(tmp_path / "spec.json"))
     assert gradcam.main(["gradcam.py", str(tmp_path / "spec.json")]) == 1
+
+
+def test_only_the_images_the_model_gets_wrong_get_maps_up_to_the_count(tmp_path):
+    model = build("resnet18")
+    checkpoint = {"state_dict": model.state_dict(), "image_size": SIZE, "resize": "stretch"}
+    torch.save(checkpoint, tmp_path / "best.pt")
+    items = []
+    for k, colour in enumerate([(200, 30, 30), (30, 200, 30), (30, 30, 200)]):
+        path = tmp_path / f"{k}.png"
+        Image.new("RGB", (40, 40), colour).save(path)
+        data = classification.eval_transform(SIZE, "stretch")(Image.open(path).convert("RGB")).unsqueeze(0)
+        best = CLASSES[int(model(data).argmax())]
+        truth = best if k == 0 else next(c for c in CLASSES if c != best)
+        items.append({"id": f"i{k}", "name": f"{k}.png", "path": str(path), "truth": truth})
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "worker": classification.__name__,
+        "build": {
+            "model": "resnet18",
+            "family": "torchvision",
+            "classes": CLASSES,
+            "params": {"image_size": SIZE},
+            "start": "scratch",
+        },
+        "classes": CLASSES,
+        "layer": "layer4",
+        "items": items,
+        "output_dir": str(tmp_path / "out"),
+        "count": 1,
+        "only_wrong": True,
+    }
+    result = gradcam.explain(spec)
+    assert [image["id"] for image in result["images"]] == ["i1"]
+    assert result["images"][0]["name"] == "1.png"

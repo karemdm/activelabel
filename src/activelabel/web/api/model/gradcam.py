@@ -25,12 +25,16 @@ class StartBody(BaseModel):
     Attributes:
         model: Number of the saved model.
         part: ``val`` or ``test`` of the model's dataset version.
-        count: How many of its images are explained.
+        count: How many of its images are explained (checked by the job, which says the limit).
+        pick: ``first``, ``wrong`` (only the images the model gets wrong) or ``names``.
+        names: The file names of the images, for ``names``.
     """
 
     model: int = Field(ge=1)
     part: str = "val"
-    count: int = Field(8, ge=1, le=gradcam.MAX_COUNT)
+    count: int = 8
+    pick: str = "first"
+    names: list[str] = Field(default_factory=list, max_length=gradcam.MAX_NAMES)
 
 
 @router.get(URL)
@@ -53,20 +57,28 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
 
     Args:
         project_id: Id of the project.
-        body: The model, the part and how many images.
+        body: The model, the part, which images and how many.
         state: The shared state of the application.
 
     Returns:
         The state, queued.
 
     Raises:
-        HTTPException: 400 for a model that cannot be explained, a wrong part or no image; 404 for an
+        HTTPException: 400 for a model that cannot be explained, a wrong part, count or choice, or no image;
+            404 for an
             unknown model; 409 while maps are being drawn.
     """
     project = state.project(project_id)
     try:
         return gradcam.start(
-            state.runner, project, state.store.dir(project.id), body.model, body.part, body.count
+            state.runner,
+            project,
+            state.store.dir(project.id),
+            body.model,
+            body.part,
+            body.count,
+            body.pick,
+            body.names,
         )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
