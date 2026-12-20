@@ -3,7 +3,7 @@
  * with its number, date, type, split, parts, images, checks, the button that trains with it and a menu; the details
  * (balance, warnings, leaks, export) unfold under the row. */
 import { taskBadge } from '../common/names.js';
-import { barLabel, normSizes, partItems, partsBar, shownWarnings, splitText, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
+import { barLabel, normSizes, partItems, partsBar, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
@@ -24,6 +24,16 @@ function partsCell(v) {
   const items = partItems(normSizes(v), v.options);
   return el('span', { class: 'ds-parts' }, partsBar(items, barLabel(items)),
     el('span', { class: 'ds-parts-n' }, items.slice(0, 4).map((x) => num(x.n)).join(' / '), items.length > 4 ? ' …' : ''));
+}
+
+/** The split asked for, short ("70/20/10%", "5 folds + test 10%"), and "from v1" for a version made from another one (#1771). */
+function splitCell(v) {
+  const o = v.options || {};
+  const s = o.split || {};
+  const asked = o.kfold
+    ? (Number(s.test) > 0 ? t('ds.kfold_test', { k: o.kfold, test: s.test }) : t('ds.kfold_only', { k: o.kfold }))
+    : `${[s.train, s.val, s.test].filter((x) => x != null).join('/')}%`;
+  return el('span', { class: 'ds-split-cell' }, asked, o.base_version ? el('span', { class: 'muted' }, t('ds.from_base', { n: num(o.base_version) })) : '');
 }
 
 /** What the checks found: an incomplete version, the number of warnings (the groups as the tooltip) or a dash. */
@@ -72,11 +82,11 @@ export function versionsTable(step, versions, env) {
     { key: 'version', label: t('ds.col_version'), value: (v) => v.version, cell: (v) => versionCell(v, env) },
     { key: 'created', label: t('ds.col_created'), value: (v) => String(v.created || ''), cell: (v) => dateCell(v.created) },
     { key: 'type', label: t('ds.col_type'), secondary: true, cell: (v) => (v.type ? taskBadge(v.type) : '—') },
-    { key: 'split', label: t('ds.col_split'), secondary: true, cell: splitText },
+    { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
     { key: 'parts', label: t('ds.col_parts'), secondary: true, cell: partsCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
     { key: 'checks', label: t('ds.col_checks'), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v).length), cell: checksCell },
-    { key: 'note', label: t('ds.col_note'), secondary: true, cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note }, v.note) : '—') },
+    { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note }, v.note) : '—') },
     { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },
   ];

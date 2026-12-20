@@ -312,7 +312,8 @@ export function warnText(w, items, short = false) {
 // ---------------------------------------------------------------- list
 export function splitText(v) {
   const o = v.options || {};
-  if (o.kfold) return t(o.split && Number(o.split.test) > 0 ? 'ds.kfold_short' : 'ds.kfold_only', { k: o.kfold });
+  const test = o.split ? Number(o.split.test) : 0;
+  if (o.kfold) return test > 0 ? t('ds.split_asked', { split: t('ds.kfold_test', { k: o.kfold, test }) }) : t('ds.kfold_only', { k: o.kfold });
   const s = o.split || {};
   /* what was asked for; the real sizes are in the bar and the legend below (groups can make them differ) */
   return t('ds.split_asked', { split: [s.train, s.val, s.test].filter((x) => x != null).map((x) => `${x}%`).join(' / ') });
@@ -338,7 +339,7 @@ export function warnSummary(list) {
  */
 export function trainButton(step, v, lead = false) {
   const noTrain = trainBlockReason(normSizes(v));
-  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
+  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || t('ds.train_with'),
     onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
 }
 
