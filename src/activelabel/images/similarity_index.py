@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -256,7 +257,8 @@ def find_groups(vectors: np.ndarray) -> np.ndarray:
         else vectors
     )
     best_labels, best_score = np.zeros(count, dtype=int), -1.0
-    for k in range(2, min(MAX_GROUPS, count - 1) + 1):
+    distinct = len(np.unique(reduced, axis=0))  # copies of an image: never more groups than different rows
+    for k in range(2, min(MAX_GROUPS, count - 1, distinct) + 1):
         labels = KMeans(n_clusters=k, n_init="auto", random_state=SEED).fit_predict(reduced)
         if len(set(labels.tolist())) < 2:
             continue
@@ -369,7 +371,9 @@ def mark_outliers(vectors: np.ndarray, labels: np.ndarray) -> np.ndarray:
     The density of an image is the inverse of its mean distance to its nearest neighbours. An image is
     atypical when that distance is past Tukey's far-out fence of all of them (Q3 + :data:`OUTLIER_FENCE`
     IQRs): clean data may have none, and never more than :data:`OUTLIER_MAX_SHARE` of the images (the
-    farthest first). HDBSCAN finds its own noise, so only ``auto`` and ``kmeans`` use this.
+    farthest first). HDBSCAN finds its own noise, so only ``auto`` and ``kmeans`` use this. Identical
+    embeddings (copies of an image) count once: many copies would make the spread of most images 0 and every
+    other image atypical (#1744).
 
     Args:
         vectors: Embeddings, one row per image.
@@ -377,14 +381,15 @@ def mark_outliers(vectors: np.ndarray, labels: np.ndarray) -> np.ndarray:
 
     Returns:
         The groups again, renumbered from the largest, with :data:`NOISE` on the atypical images; unchanged
-        under :data:`OUTLIER_MIN_IMAGES` images or when no image is atypical.
+        under :data:`OUTLIER_MIN_IMAGES` distinct embeddings or when no image is atypical.
     """
     count = len(vectors)
-    if count < OUTLIER_MIN_IMAGES:
+    distinct, row_of = np.unique(_reduced(vectors), axis=0, return_inverse=True)
+    if len(distinct) < OUTLIER_MIN_IMAGES:
         return labels
-    neighbours = min(OUTLIER_NEIGHBOURS, count - 1)
-    distances, _ = NearestNeighbors(n_neighbors=neighbours + 1).fit(_reduced(vectors)).kneighbors()
-    spread = distances[:, :neighbours].mean(axis=1)
+    neighbours = min(OUTLIER_NEIGHBOURS, len(distinct) - 1)
+    distances, _ = NearestNeighbors(n_neighbors=neighbours + 1).fit(distinct).kneighbors()
+    spread = distances[:, :neighbours].mean(axis=1)[row_of.ravel()]
     low, high = np.percentile(spread, [25, 75])
     far = np.flatnonzero(spread > high + OUTLIER_FENCE * (high - low))
     if not len(far):
@@ -500,7 +505,11 @@ def similar_to(ids: list[str], vectors: np.ndarray, image_id: str, limit: int) -
     unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
     distances = np.clip(1.0 - unit @ unit[row], 0.0, 2.0)
     distances[row] = np.inf
-    order = np.argsort(distances, kind="stable")[: max(0, min(limit, len(ids) - 1))]
+    count = max(0, min(limit, len(ids) - 1))
+    if not count:
+        return []
+    nearest = np.argpartition(distances, count - 1)[:count]  # only the nearest are sorted (#1744)
+    order = nearest[np.lexsort((nearest, distances[nearest]))]
     return [(ids[int(i)], round(float(distances[int(i)]), 4)) for i in order]
 
 
@@ -573,15 +582,19 @@ class SimilarityStore:
             vectors: Embeddings, one row per image.
             backbone: The network that made them.
 
-        The file is written beside and then moved into place, so a reader (the instant map read while the map
-        is computed) never opens a half-written one.
+        The file is written beside (under a name of its own) and then moved into place, so a reader (the
+        instant map read while the map is computed) never opens a half-written one.
         """
-        partial = self.vectors_path.with_name(self.vectors_path.name + ".tmp")
-        with partial.open("wb") as handle:
-            np.savez_compressed(
-                handle, ids=np.array(ids), vectors=vectors.astype(np.float32), backbone=backbone
-            )
-        os.replace(partial, self.vectors_path)
+        handle, name = tempfile.mkstemp(prefix=self.vectors_path.name, suffix=".tmp", dir=self.project_dir)
+        partial = Path(name)  # a name of its own: two writers never write into the same file (#1744)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                np.savez_compressed(
+                    out, ids=np.array(ids), vectors=vectors.astype(np.float32), backbone=backbone
+                )
+            os.replace(partial, self.vectors_path)
+        finally:
+            partial.unlink(missing_ok=True)
 
     def load_vectors(self) -> tuple[list[str], np.ndarray, str] | None:
         """The saved embeddings.
@@ -614,19 +627,20 @@ class SimilarityStore:
     def drop_images(self, ids: list[str]) -> None:
         """Take the embeddings of deleted images out of the saved file.
 
+        The file is read, filtered and written under the lock: two deletions at once both leave it (#1744).
+
         Args:
             ids: The images that no longer exist.
         """
-        saved = self.load_vectors()
-        if saved is None:
-            return
-        saved_ids, vectors, backbone = saved
         gone = set(ids)
-        keep = [n for n, image_id in enumerate(saved_ids) if image_id not in gone]
-        if len(keep) == len(saved_ids):
-            return
         with self.lock:
-            self.save_vectors([saved_ids[n] for n in keep], vectors[keep], backbone)
+            saved = self.load_vectors()
+            if saved is None:
+                return
+            saved_ids, vectors, backbone = saved
+            keep = [n for n, image_id in enumerate(saved_ids) if image_id not in gone]
+            if len(keep) < len(saved_ids):
+                self.save_vectors([saved_ids[n] for n in keep], vectors[keep], backbone)
 
     def clear(self) -> None:
         """Delete the map and the embeddings."""

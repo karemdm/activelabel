@@ -248,6 +248,31 @@ def test_a_new_similarity_map_resets_the_regrouping(setup):
     assert clustering_job.state(runner, state.store.dir(1)) == {}
 
 
+def test_a_regrouping_that_ends_after_a_new_map_leaves_the_new_map(setup, monkeypatch):
+    client, state, runner, published = setup
+    ids = save_map(state)
+    store = similarity.SimilarityStore(state.store.dir(1))
+    real = similarity.cluster
+    new_map = {
+        "groups": [{"group": 0, "size": COUNT, "typical": ids[0]}],
+        "points": {"ids": ids, "xy": [[0.5, 0.5]] * COUNT, "group": [0] * COUNT},
+        "points_version": "new-map",
+        "clustering": {},
+    }
+
+    def a_new_map_meanwhile(vectors, method, groups, min_size):
+        labels = real(vectors, method, groups, min_size)
+        store.update(**new_map)  # the map of another model is saved while the regrouping works
+        return labels
+
+    monkeypatch.setattr(clustering_job.similarity, "cluster", a_new_map_meanwhile)
+    clustering_job.start(runner, state.project(1), state.store.dir(1), "hdbscan", min_size=4)
+    wait_for(lambda: (jobs := runner.jobs()) and all(j.status in FINISHED for j in jobs))
+    data = store.read()
+    assert data["points"] == new_map["points"] and data["groups"] == new_map["groups"]
+    assert data["clustering"] == {} and published == []  # the new map keeps its own groups
+
+
 @pytest.mark.integration
 def test_the_noise_has_no_group_in_the_fiftyone_field(setup, monkeypatch):
     client, state, runner, published = setup

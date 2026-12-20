@@ -51,6 +51,24 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     assert events == ["progress", "skipped", "progress"]
 
 
+def test_any_error_of_one_image_skips_only_that_image(module, tmp_path, monkeypatch, capsys):
+    pytest.importorskip("torch")
+    real = module.read_image
+
+    def bomb(path):
+        if path.endswith("bomb.png"):
+            raise Image.DecompressionBombError("too many pixels")  # not an OSError nor a ValueError
+        return real(path)
+
+    monkeypatch.setattr(module, "read_image", bomb)
+    good = tmp_path / "a.png"
+    Image.new("RGB", (8, 8)).save(good)
+    assert module.prepared(module.to_tensor, {"id": "a", "path": str(good)}) is not None
+    assert module.prepared(module.to_tensor, {"id": "b", "path": str(tmp_path / "bomb.png")}) is None
+    skipped = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert skipped == [{"event": "skipped", "id": "b", "message": "too many pixels"}]
+
+
 def test_the_worker_offers_the_models_of_the_application(module):
     hub = {**module.HF_BACKBONES, **module.image_text.CHECKPOINTS}
     assert {m.key for m in embedding_models.MODELS} <= {*module.BACKBONES, *hub}

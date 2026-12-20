@@ -40,8 +40,9 @@ class KeepBody(BaseModel):
 class StartBody(Scope):
     """Body of POST /projects/{id}/curation/mistakenness (``model`` None: the automatic mode).
 
-    Without ``group`` and ``drawn`` the whole project is checked; with one, only the images of that cluster or
-    drawn group of the map, and ``scope_name`` is how the interface names it in the result.
+    Without ``group``, ``drawn`` and ``ids`` the whole project is checked; with one, only the images of that
+    cluster, drawn group or selection of the map, and ``scope_name`` is how the interface names it in the
+    result.
     """
 
     model: int | None = None
@@ -59,9 +60,9 @@ def _scope(state: AppState, project_id: int, body: StartBody) -> dict[str, Any] 
         body: The body of the request.
 
     Returns:
-        ``{group, drawn, name, ids}``, or None to check the whole project.
+        ``{group, drawn, name, ids}``, or None to check the whole project (no cluster, group or selection).
     """
-    if body.group is None and not body.drawn:
+    if body.group is None and not body.drawn and body.ids is None:
         return None
     ids = scope_image_ids(state, project_id, body)
     return {"group": body.group, "drawn": body.drawn, "name": body.scope_name, "ids": ids}

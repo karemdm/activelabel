@@ -26,8 +26,9 @@ SAMPLE = 6  # images of the strip of the summary
 CACHE_SIZE = 64  # summaries kept (a few clusters of a few projects)
 
 #: Summaries already worked out: (project, points_version, cluster, active images) to the annotations they
-#: read and the summary. A new map, a regrouping, a change of the images or of the annotations misses it.
-_cache: dict[tuple[str, str, int, int], tuple[AnnotationSet | None, frozenset[str], dict[str, Any]]] = {}
+#: read, a hash of the active ids and the summary. A new map, a regrouping, a change of the images or of the
+#: annotations misses it. The ids themselves are not kept: 64 copies of 100,000 ids would stay in memory.
+_cache: dict[tuple[str, str, int, int], tuple[AnnotationSet | None, int, dict[str, Any]]] = {}
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,11 @@ def top_class(counts: Counter[str]) -> dict[str, Any] | None:
 def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dict[str, Any]:
     """The share of each class in a cluster, the most frequent first.
 
+    Every share is a fraction (0 to 1) of a count of one unit. A classification counts images: the classes
+    and the images without a label share one base, the images. The other types count objects: the classes
+    are fractions of the objects, and ``unlabelled`` a fraction of the images (an image without an object is
+    not an object, #1744).
+
     Args:
         task: The task of the project (classification counts images, the other types count objects).
         labels: The reviewed labels of each image of the cluster.
@@ -185,23 +191,22 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
 
     Returns:
         ``{"unit", "classes": [{"name", "share"}], "others": {"count", "share"}, "unlabelled", "bits"}``:
-        up to ``MIX_ROWS`` classes, the rest added up in ``others``, and the images without a label. The
-        shares have one base (the classes counted plus the images without a label) and add up to 1. ``bits``
+        up to ``MIX_ROWS`` classes, the rest added up in ``others``, and the images without a label. ``bits``
         says how mixed the classes are (see :func:`mix_bits`; None without a label).
     """
     unit = "images" if task is Task.CLASSIFICATION else "objects"
     counts = class_counts(task, labels, ids)
     unlabelled = sum(1 for i in ids if not labels.get(i))
-    total = (
-        sum(counts.values()) + unlabelled
-    ) or 1  # one base: what was counted plus the images without a label
+    counted = sum(counts.values())
+    total = (counted + unlabelled if unit == "images" else counted) or 1
+    images = (len(ids) if unit == "objects" else total) or 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     rest = ranked[MIX_ROWS:]
     return {
         "unit": unit,
         "classes": [{"name": name, "share": n / total} for name, n in ranked[:MIX_ROWS]],
         "others": {"count": len(rest), "share": sum(n for _, n in rest) / total},
-        "unlabelled": unlabelled / total,
+        "unlabelled": unlabelled / images,
         "bits": mix_bits(counts),
     }
 
@@ -412,11 +417,12 @@ def cached_summary(
         The summary (shared: not to be modified).
     """
     slot = (key, str(data.get("points_version") or ""), group, len(active))
+    digest = hash(frozenset(active))  # the same images, whatever the order
     hit = _cache.get(slot)
-    if hit and hit[0] is annotations and hit[1] == active:
+    if hit and hit[0] is annotations and hit[1] == digest:
         return hit[2]
     out = cluster_summary(data, group, active, annotations, task)
     if len(_cache) >= CACHE_SIZE:
         _cache.pop(next(iter(_cache)))
-    _cache[slot] = (annotations, frozenset(active), out)
+    _cache[slot] = (annotations, digest, out)
     return out

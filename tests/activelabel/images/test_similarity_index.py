@@ -1,3 +1,5 @@
+import threading
+
 import numpy as np
 import pytest
 
@@ -336,3 +338,50 @@ def test_the_map_keeps_the_atypical_images_out_of_the_groups():
     result = similarity.build_map([str(i) for i in range(len(vectors))], vectors)
     assert result["points"]["group"][-3:] == [similarity.NOISE] * 3
     assert sum(g["size"] for g in result["groups"]) == len(vectors) - 3
+
+
+def test_two_deletions_at_once_both_leave_the_saved_embeddings(tmp_path, monkeypatch):
+    store = similarity.SimilarityStore(tmp_path)
+    store.save_vectors(["a", "b", "c"], np.eye(3), "net")
+    both_read = threading.Barrier(2, timeout=1)
+    real = similarity.SimilarityStore.load_vectors
+
+    def slow_load(self):
+        found = real(self)
+        try:
+            both_read.wait()  # the old code read outside the lock: both deletions read the same file
+        except threading.BrokenBarrierError:
+            pass  # the second deletion waits for the lock: it reads after the first one wrote
+        return found
+
+    monkeypatch.setattr(similarity.SimilarityStore, "load_vectors", slow_load)
+    threads = [
+        threading.Thread(target=similarity.SimilarityStore(tmp_path).drop_images, args=([i],)) for i in "ab"
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    monkeypatch.undo()
+    assert store.load_vectors()[0] == ["c"]
+    assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
+def test_identical_embeddings_make_no_other_image_atypical():
+    rng = np.random.default_rng(0)
+    copies = np.tile(rng.normal(size=16), (30, 1))  # one image copied many times: their spread is 0
+    vectors = np.vstack([copies, rng.normal(size=(10, 16))])
+    for method, groups in (("auto", 0), ("kmeans", 3)):
+        assert similarity.NOISE not in similarity.cluster(vectors, method, groups).tolist()
+
+
+def test_similar_to_keeps_only_the_nearest_without_sorting_everything():
+    rng = np.random.default_rng(1)
+    vectors = rng.normal(size=(500, 8))
+    ids = [f"i{n}" for n in range(500)]
+    near = similarity.similar_to(ids, vectors, "i0", 10)
+    unit = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    expected = [ids[n] for n in np.argsort(1 - unit[1:] @ unit[0]) + 1][:10]
+    assert [i for i, _ in near] == expected
+    assert [d for _, d in near] == sorted(d for _, d in near)
+    assert similarity.similar_to(ids, vectors, "i0", 0) == []

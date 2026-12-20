@@ -175,6 +175,26 @@ def read_image(path: str) -> Any:
         return (ImageOps.exif_transpose(opened) or opened).convert("RGB")
 
 
+def prepared(prepare: Any, item: dict[str, Any]) -> Any:
+    """The network input of one item, or None when its file cannot be used (a ``skipped`` event says why).
+
+    Any error of one image (a missing or corrupt file, a decompression bomb, a format the processor refuses)
+    skips that image only: the others go on (#1744).
+
+    Args:
+        prepare: How an image becomes the input of the backbone (see :func:`input_of`).
+        item: ``{"id", "path"}``.
+
+    Returns:
+        The input tensor, or None.
+    """
+    try:
+        return prepare(read_image(item["path"]))
+    except Exception as exc:  # noqa: BLE001 - one bad image never stops the map
+        emit("skipped", id=item["id"], message=str(exc) or type(exc).__name__)
+        return None
+
+
 def embed(spec: dict[str, Any]) -> dict[str, Any]:
     """Embed every readable item and write ``vectors.npy`` and ``ids.json`` into ``spec["output"]``.
 
@@ -201,12 +221,12 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
     unreadable = 0
     with torch.no_grad():
         for step, item in enumerate(items, start=1):
-            try:
-                batch.append(prepare(read_image(item["path"])))
-                batch_ids.append(str(item["id"]))
-            except (OSError, ValueError) as exc:  # a corrupt or missing file: the others go on
+            tensor = prepared(prepare, item)
+            if tensor is None:
                 unreadable += 1
-                emit("skipped", id=item["id"], message=str(exc) or type(exc).__name__)
+            else:
+                batch.append(tensor)
+                batch_ids.append(str(item["id"]))
             if batch and (len(batch) == batch_size or step == len(items)):
                 features = model(torch.stack(batch).to(device))
                 rows.append(features.flatten(1).cpu().numpy().astype(np.float32))
