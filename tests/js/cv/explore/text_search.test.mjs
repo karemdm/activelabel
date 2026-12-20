@@ -51,6 +51,13 @@ setMessages({
   'ts.outdated': 'Made with another model.',
   'ts.fo_failed': 'FiftyOne: {error}',
   'error.text_environment_needed': 'The training environment lacks {missing}.',
+  'ts.recompute': 'Recompute the map with OpenCLIP',
+  'ts.zs_diverging': 'Differs from the label ({n})',
+  'ts.zs_diverging_help': 'The first to review.',
+  'ts.filter_diverging': 'Suggestion differs from the label',
+  'ts.zs_preannotate_one': 'Pre-annotate {n} image', 'ts.zs_preannotate_other': 'Pre-annotate {n} images',
+  'ts.zs_preannotate_help': 'Labelled images do not change.',
+  'ts.zs_preannotated_one': '{n} image pre-annotated.', 'ts.zs_preannotated_other': '{n} images pre-annotated.',
 }, 'en');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -189,4 +196,58 @@ test('a project without two classes cannot be classified, a refusal is said in p
     await tick(); await tick();
   }, { status: 409, body: { code: 'text_environment_needed', params: { missing: ['transformers'] } } });
   assert.match(document.getElementById('toasts').textContent, /lacks transformers/);
+});
+
+test('a map that cannot read text offers to compute it again with an image-text model (#1741)', async () => {
+  const asked = [];
+  const block = textSearchBlock({ projectId: 3, recompute: (b) => { asked.push(b.dataset.act); } });
+  await withApi(() => ({ available: { ready: false, reason: 'text_model_needed', label: 'DINOv2 small', classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  button(block.node, 'Recompute the map with OpenCLIP').click();
+  await tick();
+  assert.deepEqual(asked, ['ts-recompute']);
+});
+
+test('a poll that brings nothing new keeps the field being typed in (#1741)', async () => {
+  const block = textSearchBlock({ projectId: 3 });
+  document.body.append(block.node);
+  const answer = () => ({ available: READY, search: {}, zero_shot: {} });
+  await withApi(answer, () => block.load());
+  const input = /** @type {HTMLInputElement} */ (block.node.querySelector('#ts-query'));
+  input.focus();
+  input.value = 'a red flower';
+  input.dispatchEvent(new window.Event('input'));
+  input.setSelectionRange(2, 5);
+  await withApi(answer, () => block.load());
+  assert.equal(block.node.querySelector('#ts-query'), input);   // not drawn again
+  await withApi(() => ({ available: READY, search: { status: 'queued' }, zero_shot: {} }), () => block.load());
+  const again = /** @type {HTMLInputElement} */ (block.node.querySelector('#ts-query'));
+  assert.notEqual(again, input);
+  assert.equal(document.activeElement, again);
+  assert.deepEqual([again.value, again.selectionStart, again.selectionEnd], ['a red flower', 2, 5]);
+  block.node.remove();
+});
+
+test('the suggestions that differ from the labels filter the grid, the unlabelled ones become pre-annotations (#1741)', async () => {
+  const filters = [];
+  let changed = 0;
+  const block = textSearchBlock({ projectId: 3, onFilter: (q) => filters.push(q), changed: () => { changed += 1; } });
+  document.body.append(block.node, block.filterLine);
+  const zs = { status: 'done', images: 5, summary: [{ name: 'cat', images: 5, confidence: 0.9 }], diverging: 2, unlabeled: 3 };
+  const asked = await withApi((method) => (method === 'POST' ? { images: 3 } : { available: READY, search: {}, zero_shot: zs }), async () => {
+    await block.load();
+    const chip = block.node.querySelector('[data-act="ts-diverging"]');
+    assert.equal(chip.textContent, 'Differs from the label (2)');
+    chip.click();
+    assert.deepEqual(filters.at(-1), { status: 'active', zeroShotDiverges: true });
+    assert.equal(block.filterLine.textContent.startsWith('Suggestion differs from the label'), true);
+    assert.equal(block.node.querySelector('[data-act="ts-diverging"]').getAttribute('aria-pressed'), 'true');
+    block.clear();
+    assert.equal(block.node.querySelector('[data-act="ts-diverging"]').getAttribute('aria-pressed'), 'false');
+    button(block.node, 'Pre-annotate 3 images').click();
+    await tick(); await tick();
+  });
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/zero-shot/preannotate'));
+  assert.equal(changed, 1);
+  assert.equal(gridQuery({ zeroShotDiverges: true }).zeroShotDiverges, true);
+  block.node.remove(); block.filterLine.remove();
 });

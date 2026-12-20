@@ -180,3 +180,41 @@ def test_the_default_template_is_used_without_a_body(client):
     save_map(state)
     assert test_client.post(ZS).json()["asked"] == text_search.DEFAULT_TEMPLATE
     wait_for(finished(test_client, "zero_shot"))
+
+
+def label(test_client, image_id, name):
+    """Gives one image a class, as the annotator saves it."""
+    url = f"/api/projects/1/images/{image_id}/labels"
+    revision = test_client.get(url).json()["revision"]
+    saved = test_client.put(url, json={"labels": [{"label": name}], "revision": revision})
+    assert saved.status_code == 200
+
+
+def test_the_suggestions_that_differ_from_the_labels_are_counted_and_filtered(client):
+    test_client, state = client
+    ids = save_map(state)
+    label(test_client, ids[1], "c0")  # suggested c1: differs
+    label(test_client, ids[2], "c2")  # suggested c2: agrees
+    test_client.post(ZS, json={"template": "class {}"})
+    done = wait_for(finished(test_client, "zero_shot"))
+    assert done["diverging"] == 1 and done["unlabeled"] == 4
+    page = test_client.get(IMAGES, params={"zero_shot_diverges": "true"}).json()
+    assert [i["id"] for i in page["items"]] == [ids[1]]
+    both = test_client.get(IMAGES, params={"zero_shot_diverges": "true", "zero_shot": "c0"}).json()
+    assert both["items"] == []
+
+
+def test_the_suggestions_become_pre_annotations_of_the_unlabelled_images_only(client):
+    test_client, state = client
+    ids = save_map(state)
+    assert test_client.post(f"{ZS}/preannotate").json()["code"] == "zero_shot_needed"
+    label(test_client, ids[1], "c0")
+    test_client.post(ZS, json={"template": "class {}"})
+    wait_for(finished(test_client, "zero_shot"))
+    written = test_client.post(f"{ZS}/preannotate")
+    assert written.status_code == 200 and written.json()["images"] == 5
+    kept = test_client.get(f"/api/projects/1/images/{ids[1]}/labels").json()["labels"]
+    assert [lb["label"] for lb in kept] == ["c0"] and kept[0].get("score") is None
+    pre = test_client.get(f"/api/projects/1/images/{ids[5]}/labels").json()["labels"]
+    assert [lb["label"] for lb in pre] == ["c1"] and pre[0]["score"] > 0.99
+    assert test_client.get(URL).json()["zero_shot"]["unlabeled"] == 0

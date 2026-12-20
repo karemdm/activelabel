@@ -24,6 +24,9 @@ import { el, fill, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
+/** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
+export const TEXT_MODEL = 'clip_vit_b32';
+
 /**
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.
@@ -146,7 +149,7 @@ function buildBlocks(state) {
     openImages: (ids, text) => { state.ctx.panels.images.showIds(ids, null, text); state.page.showTab('images', true); },
   });
   state.txt = textSearchBlock({
-    ...state.page,
+    ...state.page, recompute: (button) => state.sim.compute(button, TEXT_MODEL), changed: () => after(state),
     onFilter: (q) => {
       state.textFilter = q;
       if (q) { state.similar = null; drawSimilar(state); }
@@ -189,12 +192,12 @@ function buildPanel(state) {
     { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node] },
     { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node] },
     { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node] },
-    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.videoClips.node] },
+    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node] },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');
   fill(state.node,
     el('h2', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
-    el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.uniq.controls, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
+    el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
   state.panel = {
     node: state.node,
     mounted: false,

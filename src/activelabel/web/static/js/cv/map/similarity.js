@@ -136,7 +136,7 @@ export function noiseCount(points) {
  *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
- *  (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969). */
+ *  (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741). */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
   const block = /** @type {SimilarityBlock} */ ({
@@ -169,7 +169,7 @@ export function similarityBlock(page) {
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
   mountBlock(block);
-  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button) => start(block, button), refresh: () => showMap(block), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
+  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => { if (wanted) block.picked = wanted; return start(block, button); }, refresh: () => showMap(block), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
 }
 
 /**

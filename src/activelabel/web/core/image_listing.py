@@ -6,6 +6,7 @@ Shared by the image list endpoint and by the endpoints that act on "every image 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Any
 
 from fastapi import Query
@@ -20,7 +21,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels.model import load_annotations_readonly
+from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.web.core.errors import ApiError, bad_request, query_error
 from activelabel.web.core.state import AppState
 from activelabel.workspace import task_images
@@ -62,6 +63,8 @@ class ImageQuery:
         text_count: With ``text_query``: how many images.
         zero_shot: Keep the images the last zero-shot classification suggested this class for, the most
             confident first.
+        zero_shot_diverges: Keep the images whose zero-shot class is not one of their labels' classes
+            (#1741), the most confident first; with ``zero_shot``, only those suggested that class.
         name: Keep the images whose file name contains this text (case does not matter).
         annotated: ``yes`` (at least one label) or ``no`` (#901, :mod:`activelabel.images.filters`).
         classes: Comma-separated class names: keep the images with a label of any of them.
@@ -95,6 +98,7 @@ class ImageQuery:
     text_query: str = ""
     text_count: int = Query(TEXT_COUNT, ge=1, le=MAX_PAGE)
     zero_shot: str = ""
+    zero_shot_diverges: bool = False
     name: str = ""
     annotated: str = ""
     classes: str = ""
@@ -131,14 +135,49 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
         if query.unique_below is not None:
             records = [r for r in records if r.id in scores and scores[r.id] < query.unique_below]
         suggested = text_search.suggestions(project_dir)
-        if query.zero_shot:  # the most confident first (a query.sort or a ranking below still wins)
+        if query.zero_shot or query.zero_shot_diverges:  # the most confident first (a sort below still wins)
+            keep = _zero_shot_kept(project_dir, suggested, query)
             records = sorted(
-                (r for r in records if r.id in suggested and suggested[r.id]["label"] == query.zero_shot),
-                key=lambda r: -float(suggested[r.id]["confidence"]),
+                (r for r in records if r.id in keep), key=lambda r: -float(suggested[r.id]["confidence"])
             )
         return _ranked(state, project_id, query, wanted, records, images_query.Ranks(scores, suggested))
     except CodedError as error:
         raise query_error(error) from None
+
+
+def _zero_shot_kept(project_dir: Path, suggested: dict[str, dict[str, Any]], query: ImageQuery) -> set[str]:
+    """The images a zero-shot filter keeps: of one class, whose suggestion differs from their labels, or both.
+
+    Args:
+        project_dir: Folder of the project.
+        suggested: The suggestion per image (:func:`activelabel.curation.text_search.search.suggestions`).
+        query: The query (``zero_shot`` and ``zero_shot_diverges``).
+
+    Returns:
+        The ids kept.
+    """
+    keep = {i for i, s in suggested.items() if not query.zero_shot or s["label"] == query.zero_shot}
+    if query.zero_shot_diverges:
+        keep &= text_search.diverging(suggested, reviewed_classes(project_dir))
+    return keep
+
+
+def reviewed_classes(project_dir: Path) -> dict[str, set[str]]:
+    """The classes of the labels a person gave (or reviewed) each image, pre-annotations left out.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        ``{image id: {class, ...}}`` for the images with such a label; empty without annotations.
+    """
+    annotations = load_annotations_readonly(project_dir)
+    if annotations is None:
+        return {}
+    found = {
+        i: {lb.label for lb in labels if not is_preannotation(lb)} for i, labels in annotations.images.items()
+    }
+    return {i: names for i, names in found.items() if names}
 
 
 def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[ImageRecord]:

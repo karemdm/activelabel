@@ -380,6 +380,7 @@ test('#624: a text search and a zero-shot class go to the server, and the sugges
     return grid.node;
   };
   assert.match((await suggested(() => ({ zeroShot: 'cat' }))).querySelector('.thumb-uniq').textContent, /Suggested: cat 87%/);
+  assert.match((await suggested(() => ({ zeroShotDiverges: true }))).querySelector('.thumb-uniq').textContent, /Suggested: cat 87%/);   // #1741
   assert.equal((await suggested(() => ({}))).querySelector('.thumb-uniq'), null);   // only while the grid shows a class
   openLightbox(1, [{ id: 'a', name: 'a.png', issues: [], zero_shot: { label: 'cat', confidence: 0.874 } }], 0);
   const box = document.querySelector('dialog.lightbox');
@@ -494,14 +495,14 @@ test('#853: every filter of the page goes to the server in its own parameter', a
   const asked = await withImages(1, async () => {
     const grid = imageGrid({ projectId: 3, query: () => ({
       dataset: { n: 2, part: 'val' }, annotated: 'yes', classes: ['cat', 'dog'], size: ['small', 'large'], objectsMin: 1, objectsMax: 5,
-      textQuery: 'red car', textCount: 20, zeroShot: 'cat', group: 3, uniqueBelow: 0.3, sort: 'uniqueness_asc', similar: 'i4', job: 2, facets: true,
+      textQuery: 'red car', textCount: 20, zeroShot: 'cat', zeroShotDiverges: true, group: 3, uniqueBelow: 0.3, sort: 'uniqueness_asc', similar: 'i4', job: 2, facets: true,
     }) });
     await grid.reload();
   });
   const q = Object.fromEntries(new URL(asked[0], 'http://localhost').searchParams);
   assert.deepEqual(q, {
     status: 'active', offset: '0', limit: '60', dataset: '2', part: 'val', annotated: 'yes', classes: 'cat,dog', size: 'small,large', objects_min: '1', objects_max: '5',
-    text_query: 'red car', text_count: '20', zero_shot: 'cat', group: '3', unique_below: '0.3', sort: 'uniqueness_asc', similar_to: 'i4', job: '2', facets: 'true',
+    text_query: 'red car', text_count: '20', zero_shot: 'cat', zero_shot_diverges: 'true', group: '3', unique_below: '0.3', sort: 'uniqueness_asc', similar_to: 'i4', job: '2', facets: 'true',
   });
   const fold = await withImages(1, async () => { await imageGrid({ projectId: 3, query: () => ({ dataset: { n: 2, fold: 1, part: 'train' } }) }).reload(); });
   const f = new URL(fold[0], 'http://localhost').searchParams;

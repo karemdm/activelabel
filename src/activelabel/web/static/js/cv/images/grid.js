@@ -24,6 +24,7 @@ function filterParams(q, offset, limit) {
   if (q.textQuery) params.set('text_query', q.textQuery);  // #624: the images of the last text search, best first
   if (q.textQuery && q.textCount) params.set('text_count', String(q.textCount));
   if (q.zeroShot) params.set('zero_shot', q.zeroShot);      // the images suggested this class, most confident first
+  if (q.zeroShotDiverges) params.set('zero_shot_diverges', 'true');   // the images whose suggestion differs from their label (#1741)
   if (q.task != null) params.set('task', String(q.task));
   if (q.job != null) params.set('job', String(q.job));
   if (q.dataset) {
@@ -305,7 +306,7 @@ function showUniqueness(grid) {
 } // the value on the card only when it is what the grid is about
 /** @param {ImageGrid} grid */
 function showSuggestion(grid) {
-  return !!grid.query().zeroShot;
+  return !!(grid.query().zeroShot || grid.query().zeroShotDiverges);
 } // the zero-shot class on the card while the grid shows one class (#624)
 /** @param {ImageGrid} grid */
 function fire(grid) {

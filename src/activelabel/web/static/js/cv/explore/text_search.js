@@ -40,6 +40,7 @@ export function unavailableText(available) {
 export function gridQuery(filter) {
   if (!filter) return null;
   if (filter.zeroShot) return { status: 'active', zeroShot: filter.zeroShot };
+  if (filter.zeroShotDiverges) return { status: 'active', zeroShotDiverges: true };
   return { status: 'active', textQuery: filter.textQuery, textCount: filter.textCount };
 }
 
@@ -50,6 +51,8 @@ export function gridQuery(filter) {
  * @property {Record<string, any>} [ctx] The context the steps share.
  * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
  * @property {(filter: Record<string, any>|null) => void} [onFilter] Asks the grid to show a search or a class.
+ * @property {(button: HTMLButtonElement) => Promise<void>|void} [recompute] Computes the map again with an image-text model.
+ * @property {() => void} [changed] Tells the step the labels changed (pre-annotations written).
  */
 
 /**
@@ -64,6 +67,7 @@ export function gridQuery(filter) {
  * @property {HTMLElement} filterLine The line that says what the grid shows.
  * @property {HTMLElement} live The line read aloud.
  * @property {{available: Record<string, any>, search: Record<string, any>, zero_shot: Record<string, any>}} data The last answer of the endpoint.
+ * @property {string} drawn The answer the block was last drawn from (a poll that brings nothing new draws nothing).
  * @property {Record<string, any>|null} filter What the grid shows now.
  * @property {string} query The description being typed.
  * @property {string|null} template The prompt of the classes being typed (null: the server's default).
@@ -81,7 +85,7 @@ export function gridQuery(filter) {
 export function textSearchBlock(page) {
   const block = /** @type {TextSearchBlock} */ ({
     page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onFilter: page.onFilter,
-    data: { available: {}, search: {}, zero_shot: {} },
+    data: { available: {}, search: {}, zero_shot: {} }, drawn: '',
     filter: null, // what the grid shows now
     query: '', // the description being typed
     template: null, // the prompt of the classes being typed (null: the server's default)
@@ -94,7 +98,7 @@ export function textSearchBlock(page) {
     filterLine: block.filterLine,
     load: block.loadFn,
     /** Drop the filter without asking the grid again (the step changed its own filter). */
-    clear: () => { block.filter = null; drawFilter(block); },
+    clear: () => { block.filter = null; drawFilter(block); draw(block); },
     filter: () => gridQuery(block.filter),
   };
 }
@@ -133,7 +137,7 @@ async function read(block) {
   const search = block.data.search || {};
   if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(block, { textQuery: search.query, textCount: block.count });  // a new result: show it
   else if (block.filter && !block.data.available.ready) setFilter(block, null);   // the map changed: nothing left to show
-  draw(block);
+  if (JSON.stringify(block.data) !== block.drawn) draw(block);   // nothing new: what is typed and the focus stay as they are
   return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot);
 }
 /** @param {TextSearchBlock} block The block. */
@@ -168,6 +172,19 @@ async function startZeroShot(block, e) {
   }
 }
 /** @param {TextSearchBlock} block The block. */
+async function preannotate(block) {
+  try {
+    const got = (await api('POST', `/projects/${block.projectId}/curation/zero-shot/preannotate`)) || {};
+    toast(tn('ts.zs_preannotated', got.images || 0), 'success', 4000);
+    if (block.page.changed) block.page.changed();
+    load(block);
+  } catch (err) { toastError(err); }
+}
+/** @param {TextSearchBlock} block The block. */
+async function recompute(block, button) {
+  if (block.page.recompute) await block.page.recompute(button);   // the dialog of the map, the image-text model chosen
+}
+/** @param {TextSearchBlock} block The block. */
 async function cancel(block, kind) {
   try {
     await api('POST', `/projects/${block.projectId}/curation/${kind}/cancel`);
@@ -189,7 +206,8 @@ async function openApp(block, view) {
 function drawFilter(block) {
   block.filterLine.hidden = !block.filter;
   if (!block.filter) { fill(block.filterLine); return; }
-  const text = block.filter.zeroShot ? t('ts.filter_class', { name: block.filter.zeroShot }) : t('ts.filter_query', { query: block.filter.textQuery });
+  const f = block.filter;
+  const text = f.zeroShot ? t('ts.filter_class', { name: f.zeroShot }) : f.zeroShotDiverges ? t('ts.filter_diverging') : t('ts.filter_query', { query: f.textQuery });
   fill(block.filterLine, el('span', null, text),
     el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-clear', onclick: () => setFilter(block, null) }, t('ts.filter_clear')));
 }
@@ -252,23 +270,62 @@ function zeroShotPart(block) {
             if (again) again.focus();   // drawn again: the focus stays on the class
           },
         }, el('span', null, row.name), el('span', { class: 'count' }, num(row.images)));
-      })) : null,
+      }), divergingChip(block, zs)) : null,
     summary.length ? el('div', { class: 'cur-actions' },
       el('span', { class: 'muted' }, t('ts.zs_apart')),
+      zs.unlabeled ? el('button', { type: 'button', class: 'btn', 'data-act': 'ts-preannotate', title: t('ts.zs_preannotate_help'), disabled: active, onclick: () => preannotate(block) },
+        tn('ts.zs_preannotate', zs.unlabeled)) : null,
       fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, ZERO_SHOT_VIEW) }, t('ts.open_fo')))) : null,
     zs.outdated ? el('p', { class: 'sim-note' }, icon('info'), t('ts.outdated')) : null,
     zs.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), t('ts.fo_failed', { error: zs.fiftyone_error })) : null);
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * The chip of the images whose suggestion is not one of their labels' classes (#1741), the first to review.
+ * @param {TextSearchBlock} block The block.
+ * @param {Record<string, any>} zs The state of the classification.
+ * @returns {HTMLElement|null} The chip (null when no image differs).
+ */
+function divergingChip(block, zs) {
+  if (!zs.diverging) return null;
+  const on = !!(block.filter && block.filter.zeroShotDiverges);
+  return el('button', {
+    type: 'button', class: `chip-btn${on ? ' active' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-act': 'ts-diverging',
+    title: t('ts.zs_diverging_help'),
+    onclick: () => {
+      setFilter(block, on ? null : { zeroShotDiverges: true });
+      const again = /** @type {HTMLElement|null} */ (block.node.querySelector('[data-act="ts-diverging"]'));
+      if (again) again.focus();
+    },
+  }, t('ts.zs_diverging', { n: num(zs.diverging) }));
+}
+/**
+ * Why the block cannot be used, with the button that computes the map with an image-text model (#1741).
+ * @param {TextSearchBlock} block The block.
+ * @param {string} why The reason.
+ * @returns {HTMLElement} The note.
+ */
+function unavailableNote(block, why) {
+  return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable' }, icon('info'), el('span', null, why),
+    block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, t('ts.recompute')) : null);
+}
+/**
+ * Draws the block again, keeping the focus and the caret of a field being typed in.
+ * @param {TextSearchBlock} block The block.
+ */
 function draw(block) {
   const available = block.data.available || {};
+  block.drawn = JSON.stringify(block.data);
   block.live.textContent = statusText(block.data.search, 'search') || statusText(block.data.zero_shot, 'zs');
   const why = unavailableText(available);
+  const focused = /** @type {HTMLInputElement|null} */ (document.activeElement && block.node.contains(document.activeElement) ? document.activeElement : null);
+  const caret = focused && focused.id && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
   fill(block.node,
     el('h3', { id: 'h-ts' }, t('ts.title')),
     el('p', { class: 'muted' }, t('ts.intro')),
-    why ? el('p', { class: 'hint', 'data-act': 'ts-unavailable' }, icon('info'), why) : null,
+    why ? unavailableNote(block, why) : null,
     available.ready ? el('div', { class: 'ts-parts' }, searchPart(block), zeroShotPart(block)) : null,
     available.ready && available.label ? el('p', { class: 'muted' }, t('ts.model_used', { model: available.label })) : null,
     block.live);
+  const again = focused && focused.id ? /** @type {HTMLInputElement|null} */ (block.node.querySelector(`#${focused.id}`)) : null;
+  if (again) { again.focus(); if (caret) again.setSelectionRange(caret[0], caret[1]); }
 }

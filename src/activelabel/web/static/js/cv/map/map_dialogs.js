@@ -7,9 +7,17 @@ import { num, t } from '../../shell/i18n.js';
 import { groupingForm } from './grouping_form.js';
 import { deviceName } from '../common/names.js';
 
-/** The weights of a model as the list of the dialog says it: their licence and download size, on one line. */
+/** The weights of a model as the list of the dialog says it: their licence and download size, on one line, and
+ *  whether the model reads text too (text search and zero-shot, #1741). */
 export function modelFacts(model) {
-  return t('sim.model_facts', { licence: model.licence, size: num(model.size_mb) });
+  const facts = t('sim.model_facts', { licence: model.licence, size: num(model.size_mb) });
+  return model.text ? `${facts} · ${t('sim.model_text')}` : facts;
+}
+
+/** What the note under the list says of a model: where its weights come from and what it is best for (#1741). */
+export function modelNote(model) {
+  const key = `sim.model_source.${model.source}${model.text ? '_text' : ''}`;
+  return t(key, { size: num(model.size_mb), checkpoint: model.checkpoint });
 }
 
 /** The model of a map as the person reads it (its name, or the key of a model this version no longer offers). */
@@ -63,7 +71,7 @@ export function regroupDialog({ images, current = {}, clusters = 0 }) {
 /**
  * What the model list keeps: the models offered, the one chosen and what to tell when it changes.
  * @typedef {object} ModelPick
- * @property {{key: string, label: string, source: string, size_mb: number, checkpoint: string, licence?: string}[]} models The offered networks.
+ * @property {{key: string, label: string, source: string, size_mb: number, checkpoint: string, licence?: string, text?: string}[]} models The offered networks (`text`: it reads text too).
  * @property {string|undefined} model The one chosen.
  * @property {string|undefined} mapModel The model of the map now.
  * @property {(key: string) => void} onModel Told when another model is picked.
@@ -79,7 +87,7 @@ function modelList(pick) {
   const show = () => {
     const chosen = pick.models.find((m) => m.key === pick.model);
     const replaces = chosen && pick.mapModel && chosen.key !== pick.mapModel;
-    note.textContent = chosen ? `${t(`sim.model_source.${chosen.source}`, { size: num(chosen.size_mb), checkpoint: chosen.checkpoint })}${replaces ? ` ${t('sim.model_replaces', { old: modelLabel(pick.models, pick.mapModel), new: chosen.label })}` : ''}` : '';
+    note.textContent = chosen ? `${modelNote(chosen)}${replaces ? ` ${t('sim.model_replaces', { old: modelLabel(pick.models, pick.mapModel), new: chosen.label })}` : ''}` : '';
   };
   const rows = pick.models.map((m) => el('label', { class: 'radio-row sim-model-row' },
     el('input', { type: 'radio', name: 'sim-model', value: m.key, checked: m.key === pick.model, onchange: () => { pick.model = m.key; show(); pick.onModel(m.key); } }),
