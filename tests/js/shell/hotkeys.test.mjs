@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body><input id="field"><butt
 for (const [name, value] of Object.entries({ window, document: window.document, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { createHotkeys, digitBindings, isTypingTarget, keyName, labelOf, matches, STORAGE_KEY } = await import('../../../src/activelabel/web/static/js/shell/hotkeys.js');
+const { createHotkeys, digitBindings, pressesControl, isTypingTarget, keyName, labelOf, matches, STORAGE_KEY } = await import('../../../src/activelabel/web/static/js/shell/hotkeys.js');
 
 /** Presses a key on `target` (the body by default); returns the event. */
 function press(init, target = document.body) {
@@ -154,4 +154,24 @@ test('key names and labels are made for people', () => {
   assert.equal(keyName('ArrowLeft'), '←');
   assert.equal(labelOf({ codes: ['KeyZ'], mod: true, shift: true, description: () => '', handler: () => {} }), 'Ctrl / ⌘ + Shift + Z');
   assert.equal(labelOf({ codes: ['Escape'], label: 'Esc', description: () => '', handler: () => {} }), 'Esc');
+});
+
+test('#1807: Enter and Space on a focused button or link press it and fire no shortcut; other keys and other places still do', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('annotator', [bind(['Enter'], calls), bind(['KeyD'], calls)]);
+  keys.activate('annotator');
+  const button = document.getElementById('btn');
+  const link = document.createElement('a');
+  link.href = '#x';
+  document.body.append(link);
+  assert.equal(press({ code: 'Enter', key: 'Enter' }, button).defaultPrevented, false, 'the button keeps its own Enter');
+  assert.equal(press({ code: 'Enter', key: 'Enter' }, link).defaultPrevented, false);
+  assert.deepEqual(calls, []);
+  press({ code: 'KeyD', key: 'd' }, button);
+  press({ code: 'Enter', key: 'Enter' });
+  assert.deepEqual(calls, ['KeyD', 'Enter']);
+  assert.equal(pressesControl(new window.KeyboardEvent('keydown', { code: 'Space' })), false, 'no target, no control');
+  link.remove();
+  keys.destroy();
 });

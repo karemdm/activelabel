@@ -127,10 +127,10 @@ def list_tasks(
     """
     store = _store(state, project_id)
     loaded = [t for t in store.load() if not is_cut_off_empty(t, STALE_UPLOAD_SECONDS)]
-    active, annotated = task_sets(state, project_id)
+    active, annotated, waiting = task_sets(state, project_id)
     # an upload cut off shows closed and incomplete (left out when it added nothing, #1828); a GET saves
     # nothing (#903), the next change does
-    views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in loaded]
+    views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated, waiting) for t in loaded]
     _add_sessions(state.store.dir(project_id), views)
     try:
         if ids:

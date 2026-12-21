@@ -2,7 +2,8 @@
 /* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. The primary
  * button opens it on every image; the table lists the tasks with their jobs, the progress of each (images with a
  * confirmed label; a model's guess waits for review and does not count) and "Annotate here", which opens the queue of
- * that task or job. Above the table, a link opens the review of the pre-annotations when there are some. In a project linked to
+ * that task or job, and "Review" opens the review of the pre-annotations of that task or job when some wait there. Above the
+ * table, a link opens the review of the whole project when there are pre-annotations. In a project linked to
  * CVAT a notice counts the images changed here and not sent (read locally; nothing is sent), with a link to compare, and
  * opening a task or job first offers that comparison (#1485). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
@@ -28,6 +29,20 @@ export function annotateHere(projectId, task, job = null, from = 'annotations/an
 }
 
 /**
+ * The link that opens the review of the pre-annotations of a task or a job (#1807), only when some wait there.
+ * @param {number|string} projectId The project.
+ * @param {{id: number, name: string}} task The task.
+ * @param {number} waiting The images of it with a pre-annotation to review.
+ * @param {number|null} job The job (1-based), or null for the whole task.
+ * @returns {HTMLAnchorElement|null} A small link, or null when nothing waits.
+ */
+export function reviewHere(projectId, task, waiting, job = null) {
+  if (!waiting) return null;
+  const label = job ? tn('annot_tab.review_here_job', waiting, { job, name: task.name }) : tn('annot_tab.review_here_task', waiting, { name: task.name });
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small review-here', href: annotatorPath(projectId, { task: task.id, job }, true, 'annotations/annotate'), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, tn('annot_tab.review_here', waiting)));
+}
+
+/**
  * The progress of a task or job: a thin bar and "annotated/active".
  * @param {{annotated: number, active: number}} x The task or job.
  * @returns {HTMLElement} The cell.
@@ -42,7 +57,7 @@ function progressCell(x) {
 /**
  * The jobs of a task under its row, each with its progress and "Annotate here".
  * @param {number|string} projectId The project.
- * @param {{id: number, name: string, jobs: {n: number, first: number, last: number, active: number, annotated: number}[]}} task The task.
+ * @param {{id: number, name: string, jobs: {n: number, first: number, last: number, active: number, annotated: number, waiting?: number}[]}} task The task.
  * @returns {HTMLElement|null} The list, or null for a task with one job (its row already says it all).
  */
 function jobsList(projectId, task) {
@@ -51,7 +66,7 @@ function jobsList(projectId, task) {
     el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
     el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
     progressCell(j),
-    annotateHere(projectId, task, j.n))));
+    el('span', { class: 'annot-job-actions' }, reviewHere(projectId, task, j.waiting || 0, j.n), annotateHere(projectId, task, j.n)))));
 }
 
 /**
@@ -67,7 +82,7 @@ export function annotateTable(projectId, tasks) {
       { key: 'name', label: t('tasks.col_name'), cell: (x) => el('span', { class: 'task-name' }, x.name) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
       { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
-      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? annotateHere(projectId, x) : null) },
+      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(projectId, x, x.waiting || 0), annotateHere(projectId, x)) : null) },
     ],
     rowDetail: (x) => jobsList(projectId, x),
   });

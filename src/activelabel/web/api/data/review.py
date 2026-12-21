@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
+from activelabel.preannotate import options as preannotate_options
+from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.image_listing import filtered_ids
@@ -30,6 +32,7 @@ class AcceptBody(BaseModel):
         round: only the images of this round of active learning.
         model: only the pre-annotations of this model.
         label: only this class.
+        dry_run: only count what would be accepted, change nothing.
     """
 
     min_score: float = Field(ge=0, le=1)
@@ -38,6 +41,29 @@ class AcceptBody(BaseModel):
     round: int | None = None
     model: str | None = None
     label: str | None = None
+    dry_run: bool = False
+
+
+class RejectBody(BaseModel):
+    """Body of POST ``/projects/{id}/review/reject``.
+
+    Attributes:
+        max_score: the pre-annotations with a score under this one are removed (0 to 1).
+        task: only the images of this task.
+        job: with ``task``: only this job.
+        round: only the images of this round of active learning.
+        model: only the pre-annotations of this model.
+        label: only this class.
+        dry_run: only count what would be removed, change nothing.
+    """
+
+    max_score: float = Field(ge=0, le=1)
+    task: int | None = None
+    job: int | None = None
+    round: int | None = None
+    model: str | None = None
+    label: str | None = None
+    dry_run: bool = False
 
 
 def _scope(task: int | None, job: int | None, round: int | None = None) -> dict[str, Any]:
@@ -52,6 +78,26 @@ def _scope(task: int | None, job: int | None, round: int | None = None) -> dict[
         The filter for :func:`filtered_ids`.
     """
     return {k: v for k, v in (("task", task), ("job", job), ("round", round)) if v is not None}
+
+
+def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str, float]:
+    """The confidence the validation of each saved model suggested.
+
+    Args:
+        state: the shared state of the application.
+        project_id: id of the project.
+        models: the names of the models of the queue (``m3``).
+
+    Returns:
+        ``{model: confidence}`` for the models of the queue whose card has a suggestion.
+    """
+    out: dict[str, float] = {}
+    for card in ModelStore(state.store.dir(project_id)).list():
+        name = f"m{card['number']}"
+        value = preannotate_options.suggested_confidence(card)
+        if name in models and value is not None:
+            out[name] = value
+    return out
 
 
 @router.get("/projects/{project_id}/review")
@@ -79,11 +125,13 @@ def get_review(
         state: The shared state of the application.
 
     Returns:
-        ``{items, total, offset, models, scores, classes, task}``: ``items`` are ``{id, name, width, height,
-        pending}`` in the order of the scope (``pending``: the predictions that wait), ``total`` the images of
-        the whole queue, ``models`` the models that made their predictions and ``scores`` the
-        :func:`activelabel.annotations.review.score_summary` of the whole queue (both empty after the first
-        page), ``classes`` those of the project, ``task`` the project type.
+        ``{items, total, offset, models, suggested, scores, classes, task}``: ``items`` are ``{id,
+        name, width, height, pending}`` in the order of the scope (``pending``: the predictions that
+        wait), ``total`` the images of the whole queue, ``models`` the models that made their
+        predictions and ``scores`` the :func:`activelabel.annotations.review.score_summary` of the
+        whole queue (both empty after the first page), ``suggested`` the confidence each of those
+        models got in its validation (#1807: where the threshold of the screen starts; a model
+        without one is left out), ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
     ids = filtered_ids(state, project_id, _scope(task, job, round))
@@ -107,6 +155,7 @@ def get_review(
         "total": len(queue),
         "offset": offset,
         "models": models,
+        "suggested": _suggested(state, project_id, models),
         "scores": scores,
         "classes": list(project.classes),
         "task": project.task.value,
@@ -131,11 +180,55 @@ def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> d
     """
     state.project(project_id)
     ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
-    state.busy(project_id)
+    if not body.dry_run:
+        state.busy(project_id)
     try:
-        result = review.accept_above(state.store, project_id, ids, body.min_score, body.model, body.label)
+        result = review.accept_above(
+            state.store, project_id, ids, body.min_score, body.model, body.label, body.dry_run
+        )
     except CodedError as exc:
         raise bad_request(exc) from None
+    return _answer(result)
+
+
+@router.post("/projects/{project_id}/review/reject")
+def post_reject(project_id: int, body: RejectBody, state: AppState = STATE) -> dict[str, Any]:
+    """Remove every pre-annotation of a scope with a score under ``max_score`` (#1807).
+
+    Args:
+        project_id: Id of the project.
+        body: The score and the scope (task, job, model, class).
+        state: The shared state of the application.
+
+    Returns:
+        ``{images, labels, skipped, backup}``: images written, pre-annotations removed, the images left
+        alone with their reason and the safety copy made.
+
+    Raises:
+        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.reject_below`.
+    """
+    state.project(project_id)
+    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
+    if not body.dry_run:
+        state.busy(project_id)
+    try:
+        result = review.reject_below(
+            state.store, project_id, ids, body.max_score, body.model, body.label, body.dry_run
+        )
+    except CodedError as exc:
+        raise bad_request(exc) from None
+    return _answer(result)
+
+
+def _answer(result: review.AcceptResult) -> dict[str, Any]:
+    """The body of the answer of a batch accept or reject.
+
+    Args:
+        result: what the batch did.
+
+    Returns:
+        ``{images, labels, skipped, backup}``.
+    """
     return {
         "images": result.images,
         "labels": result.labels,

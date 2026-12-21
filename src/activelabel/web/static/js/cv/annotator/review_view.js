@@ -22,12 +22,16 @@ function choice(label, allText, names, onchange) {
 
 /**
  * The review bar.
- * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, onModel: (model: string) => void,
- *   onClass: (name: string) => void, onThreshold: (value: number) => void, onAcceptAll: () => void}} o
- *   The models and classes to choose from, the threshold now and what each control does.
- * @returns {{element: HTMLElement, setCounts: (above: number) => void, setThreshold: (value: number) => void,
- *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates (`setCounts`: predictions above the
- *   threshold, for the text and the button; `setLoaded`: images of the queue read of all, said until they are all read).
+ * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, hideLow?: boolean,
+ *   onModel: (model: string) => void, onClass: (name: string) => void, onThreshold: (value: number) => void,
+ *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
+ *   The models and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
+ *   control does.
+ * @returns {{element: HTMLElement, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
+ *   setSuggested: (on: boolean) => void, setLoaded: (loaded: number, total: number) => void}} The bar and its updates
+ *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons; `setSuggested`: says
+ *   the threshold is the one the model's validation suggested; `setLoaded`: images of the queue read of all, said until
+ *   they are all read).
  */
 export function reviewBar(o) {
   const slider = el('input', { type: 'range', class: 'review-slider', min: '0', max: '1', step: '0.01', value: String(o.threshold), 'aria-label': t('review.threshold'),
@@ -35,22 +39,29 @@ export function reviewBar(o) {
   const value = el('output', { class: 'review-value', for: 'review-slider' });
   slider.id = 'review-slider';
   const above = el('span', { class: 'review-above muted', 'aria-live': 'polite' });
+  const suggested = el('span', { class: 'review-suggested muted', hidden: true }, t('review.threshold_suggested'));
   const all = el('button', { type: 'button', class: 'btn review-all', onclick: o.onAcceptAll });
+  const below = el('button', { type: 'button', class: 'btn danger-outline review-below', onclick: () => o.onRejectBelow?.() });
+  const hide = el('input', { type: 'checkbox', id: 'review-hide-low', checked: !!o.hideLow, onchange: () => o.onHideLow?.(hide.checked) });
   const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
   let now = o.threshold;
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     choice(t('review.model'), t('review.model_all'), o.models, o.onModel),
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
-    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above, loaded, all);
+    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above,
+    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), loaded, below, all);
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {
     element,
     setThreshold,
-    setCounts(count) {
+    setSuggested(on) { suggested.hidden = !on; },
+    setCounts(count, under = 0) {
       above.textContent = tn('review.above', count);
       all.textContent = t('review.accept_all', { score: scoreNum(now), n: num(count) });
       all.disabled = count === 0;
+      below.textContent = t('review.reject_below', { score: scoreNum(now), n: num(under) });
+      below.disabled = under === 0;
     },
     setLoaded(n, total) {
       loaded.hidden = n >= total;

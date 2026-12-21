@@ -13,19 +13,19 @@ test('#1422: the mode, and the address of the other mode', () => {
   assert.equal(q.withMode('http://x/projects/1/annotate?mode=review&task=2', false), '/projects/1/annotate?task=2');
 });
 
-test('#1807: the threshold is kept per project, and a value that is not a score gives the default', () => {
+test('#1807: the threshold is kept per project, and a value that is not a score is not a saved one', () => {
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null };
-  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.savedThreshold(1, storage), null);
   store.set(q.thresholdKey(1), '0.35');
-  assert.equal(q.readThreshold(1, storage), 0.35);
-  assert.equal(q.readThreshold(2, storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.savedThreshold(1, storage), 0.35);
+  assert.equal(q.savedThreshold(2, storage), null);
   store.set(q.THRESHOLD_KEY, '0.44');   // the old key, shared by every project, is not read any more
-  assert.equal(q.readThreshold(2, storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.savedThreshold(2, storage), null);
   store.set(q.thresholdKey(1), '7');
-  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.savedThreshold(1, storage), null);
   store.set(q.thresholdKey(1), '');
-  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.savedThreshold(1, storage), null);
 });
 
 test('#1807: Accept without a selection takes only the predictions at or above the threshold', () => {
@@ -85,4 +85,21 @@ test('#1422: the address of the queue carries the task and job', () => {
   assert.equal(q.reviewPath(5, { task: null, job: null }), `/projects/5/review?offset=0&limit=${q.REVIEW_PAGE}`);
   assert.equal(q.reviewPath(5, { task: 2, job: 3 }, { offset: 500, limit: 2 }), '/projects/5/review?offset=500&limit=2&task=2&job=3');
   assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&round=4');
+});
+
+test('#1807: the threshold starts from the confidence the models suggested, else the default', () => {
+  assert.equal(q.suggestedThreshold({ m1: 0.614 }, ''), 0.61);
+  assert.equal(q.suggestedThreshold({ m1: 0.5, m2: 0.7 }, ''), 0.7, 'with several models the highest: it accepts the fewest');
+  assert.equal(q.suggestedThreshold({ m1: 0.5, m2: 0.7 }, 'm1'), 0.5);
+  assert.equal(q.suggestedThreshold({ m1: 0.5 }, 'm9'), q.DEFAULT_THRESHOLD);
+  assert.equal(q.suggestedThreshold(undefined, ''), q.DEFAULT_THRESHOLD);
+  assert.equal(q.suggestedThreshold({ m1: 7 }, ''), q.DEFAULT_THRESHOLD, 'a value that is not a score is left out');
+});
+
+test('#1807: the predictions under the threshold are counted like the ones above, with the same model and class choices', () => {
+  const table = q.scoreTable([['m1', 'cat', 90, 2], ['m1', 'cat', 20, 3], ['m1', 'dog', 20, 1], ['m2', 'cat', 79, 4]]);
+  assert.equal(q.belowCount(table, { model: '', label: '' }, 0.8), 8);
+  assert.equal(q.belowCount(table, { model: 'm1', label: 'cat' }, 0.8), 3);
+  assert.equal(q.aboveCount(table, { model: '', label: '' }, 0.8) + q.belowCount(table, { model: '', label: '' }, 0.8), 10);
+  assert.equal(q.belowCount(table, { model: '', label: '' }, 0), 0);
 });

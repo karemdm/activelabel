@@ -202,3 +202,39 @@ def test_rejecting_one_target_keeps_the_other_predictions(tmp_path):
     )
     assert review.reject_preannotations(store, project.id, ids, ["cat"]).images == 1
     assert [(lb.label, lb.model) for lb in labels_of(store, project.id, ids[0])] == [("dog", "m1")]
+
+
+def test_reject_below_removes_only_the_predictions_under_the_score(tmp_path):
+    """#1807: what a person made or accepted stays; an image left with nothing leaves the annotations."""
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[0], [guess("cat", 0.9), guess("dog", 0.4), Label("dog", bbox=BOX)])
+    seed(store, project.id, ids[1], [guess("cat", 0.2)])
+    result = review.reject_below(store, project.id, ids, 0.5)
+    assert (result.images, result.labels, result.skipped) == (2, 2, []) and result.backup
+    assert [(lb.label, lb.score) for lb in labels_of(store, project.id, ids[0])] == [
+        ("cat", 0.9),
+        ("dog", None),
+    ]
+    assert labels_of(store, project.id, ids[1]) == []
+    # the model and the class narrow it, and a score equal to the limit is kept
+    seed(store, project.id, ids[1], [guess("cat", 0.5), guess("dog", 0.1), guess("cat", 0.1, "m2")])
+    review.reject_below(store, project.id, ids, 0.5, model="m1", name="DOG")
+    assert [(lb.label, lb.model) for lb in labels_of(store, project.id, ids[1])] == [
+        ("cat", "m1"),
+        ("cat", "m2"),
+    ]
+    with pytest.raises(CodedError):
+        review.reject_below(store, project.id, ids, 1.5)
+
+
+def test_a_dry_run_counts_and_writes_nothing(tmp_path):
+    """#1807: the confirmation says how many images and suggestions before anything is written."""
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[0], [guess("cat", 0.9), guess("dog", 0.95)])
+    seed(store, project.id, ids[1], [guess("cat", 0.3)])
+    count = review.accept_above(store, project.id, ids, 0.8, dry_run=True)
+    assert (count.images, count.labels, count.backup) == (1, 2, "")
+    below = review.reject_below(store, project.id, ids, 0.8, dry_run=True)
+    assert (below.images, below.labels, below.backup) == (1, 1, "")
+    assert [lb.score for lb in labels_of(store, project.id, ids[0])] == [0.9, 0.95]
+    assert list_backups(store.dir(project.id)) == []

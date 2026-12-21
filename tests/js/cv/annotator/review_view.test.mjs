@@ -99,3 +99,27 @@ test('#1807: the panel says "Loading" while the labels of an image are read, and
   panel.render([{ label: 'cat', score: 0.9, model: 'm1' }], ['cat'], 0.8, null);
   assert.equal(panel.element.querySelector('.review-loading').hidden, true);
 });
+
+test('#1807: the bar has "Reject under" with its count, the hide choice and the note that the threshold is the model\'s', () => {
+  setMessages({
+    'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.reject_below': 'Reject under {score} ({n})',
+    'review.hide_low': 'Hide', 'review.threshold_suggested': 'suggested by the model', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
+  }, 'en');
+  const seen = [];
+  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.6, hideLow: true, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {}, onRejectBelow: () => seen.push('reject'), onHideLow: (on) => seen.push(on) });
+  bar.setCounts(5, 7);
+  const below = bar.element.querySelector('.review-below');
+  assert.equal(below.textContent, 'Reject under 0.60 (7)');
+  below.click();
+  bar.setCounts(5, 0);
+  assert.equal(below.disabled, true, 'nothing under the threshold: nothing to reject');
+  const hide = bar.element.querySelector('#review-hide-low');
+  assert.equal(hide.checked, true);
+  hide.checked = false;
+  hide.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(seen, ['reject', false]);
+  const note = bar.element.querySelector('.review-suggested');
+  assert.equal(note.hidden, true);
+  bar.setSuggested(true);
+  assert.equal(note.hidden, false);
+});

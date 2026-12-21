@@ -6,7 +6,8 @@
  * annotator takes the digits). A shortcut is matched by the physical key (`event.code`), so it works on every
  * keyboard layout; a binding with `byKey` also matches the typed character (the help key `?`, which sits on a different
  * key per layout). Nothing fires while a text field has the focus or a dialog is open, and not with Ctrl, Alt or Meta
- * held, unless the binding asks for `mod` (Ctrl or Command, for Undo). The one-key shortcuts can all be turned off
+ * held, unless the binding asks for `mod` (Ctrl or Command, for Undo). Enter and Space on a focused button, link or checkbox
+ * press it and fire no shortcut. The one-key shortcuts can all be turned off
  * (WCAG 2.1.4); the choice is kept in the browser. */
 
 /** The key in localStorage that keeps the one-key shortcuts turned off ('off') or on. */
@@ -49,6 +50,18 @@ export function keyName(code) {
 export function isTypingTarget(target) {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target.closest('input, textarea, select, [contenteditable]') !== null;
+}
+
+/**
+ * Whether the key is one that presses a focused control (Enter and Space) and the focus is on such a control: a
+ * button, a link, a checkbox or a summary. Its own press wins over a shortcut of the same key (#1807: Enter on "Reject
+ * under" opened nothing and accepted the image instead).
+ * @param {KeyboardEvent} e The event.
+ * @returns {boolean} True when the key belongs to the focused control.
+ */
+export function pressesControl(e) {
+  if (!['Enter', 'NumpadEnter', 'Space'].includes(e.code) || !(e.target instanceof HTMLElement)) return false;
+  return e.target.closest('button, a[href], summary, [role="button"], input[type="checkbox"], input[type="radio"]') !== null;
 }
 
 /**
@@ -138,6 +151,7 @@ export function createHotkeys(o = {}) {
       if (e.repeat && !b.repeat) return false;
       if (!b.mod && !enabled) return false;
       if ((typing && !(b.inField && b.mod)) || (dialog && !b.inField)) return false;
+      if (!b.mod && pressesControl(e)) return false;
       return matches(b, e);
     });
     if (!hit) return;

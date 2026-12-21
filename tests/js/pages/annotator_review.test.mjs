@@ -16,7 +16,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
-  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
+  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide',
   'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
@@ -45,11 +45,15 @@ function serve(task = 'detection', start = null) {
     const method = options.method || 'GET';
     calls.push(`${method} ${url}`);
     let body = {};
-    if (url.startsWith('/api/projects/5/review/accept')) {
+    if (url.startsWith('/api/projects/5/review/accept') || url.startsWith('/api/projects/5/review/reject')) {
       const sent = JSON.parse(options.body);
       calls.push(`BODY ${JSON.stringify(sent)}`);
-      for (const d of Object.values(labels)) d.labels = d.labels.map((l) => (l.score >= sent.min_score ? { label: l.label, bbox: l.bbox } : l)), d.revision += '+';
-      body = { images: 1, labels: 1, skipped: [], backup: 'x' };
+      const reject = url.endsWith('/reject');
+      const hit = (l) => l.model && (reject ? l.score < sent.max_score : l.score >= sent.min_score);
+      const taken = Object.values(labels).filter((d) => d.labels.some(hit));
+      const count = taken.reduce((n, d) => n + d.labels.filter(hit).length, 0);
+      if (!sent.dry_run) for (const d of taken) d.labels = reject ? d.labels.filter((l) => !hit(l)) : d.labels.map((l) => (hit(l) ? { label: l.label, bbox: l.bbox } : l)), d.revision += '+';
+      body = { images: taken.length, labels: count, skipped: [], backup: sent.dry_run ? '' : 'x' };
     } else if (url.startsWith('/api/projects/5/review')) {
       const q = new URLSearchParams(url.split('?')[1] ?? '');
       const offset = Number(q.get('offset') ?? 0);
@@ -330,4 +334,89 @@ test('#1807: Ctrl+Z undoes an acceptance and Ctrl+Y (as Ctrl+Shift+Z) does it ag
   assert.equal(server.labels.a.labels[0].model, null, 'Ctrl+Shift+Z still redoes');
   assert.ok(screen.keys.list().some((k) => k.id === 'annotator.redo_y'));
   screen.keys.destroy();
+});
+
+test('#1807: "Reject under" counts the predictions under the threshold, asks with images and suggestions, and removes only them', async () => {
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.2)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const button = root.querySelector('.review-below');
+  assert.equal(button.textContent, 'Reject under 0.80 (2)');
+  button.click();
+  await settle();
+  assert.ok(server.calls.includes('BODY {"max_score":0.8,"task":null,"job":null,"round":null,"model":null,"label":null,"dry_run":true}'), 'counted first, nothing written');
+  const dialog = document.querySelector('dialog[open]');
+  assert.match(dialog.textContent, /Remove 2 under 0\.80 in 2 images/);
+  dialog.close('ok');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'the one above stays a prediction');
+  assert.equal(server.labels.b.labels.length, 0);
+  screen.keys.destroy();
+});
+
+test('#1807: the accept-all question says how many images, and a no leaves everything as it was', async () => {
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.95)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  root.querySelector('.review-all').click();
+  await settle();
+  const dialog = document.querySelector('dialog[open]');
+  assert.match(dialog.textContent, /2 at 0\.80 in 1 image/);
+  dialog.close('cancel');
+  await settle();
+  assert.equal(server.labels.a.labels[0].model, 'm1');
+  assert.ok(!server.calls.some((c) => c.startsWith('BODY') && !c.includes('dry_run')));
+  screen.keys.destroy();
+});
+
+test('#1807: the threshold starts from the confidence the model suggested until the person chooses one, then it is kept', async () => {
+  localStorage.clear();
+  serve();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const answer = await originalFetch(url, options);
+    if (!url.startsWith('/api/projects/5/review?')) return answer;
+    const body = JSON.parse(await answer.text());
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ...body, suggested: { m1: 0.61 } }) };
+  };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.equal(root.querySelector('.review-value').textContent, '0.61');
+  assert.equal(root.querySelector('.review-suggested').hidden, false, 'says where the number comes from');
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.7';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.equal(root.querySelector('.review-suggested').hidden, true);
+  assert.equal(localStorage.getItem('al-review-threshold:5'), '0.7');
+  screen.keys.destroy();
+  const again = mount();
+  const second = await initReview();
+  await settle();
+  assert.equal(again.querySelector('.review-value').textContent, '0.70', 'a chosen threshold wins over the suggestion');
+  second.keys.destroy();
+  localStorage.clear();
+});
+
+test('#1807: hiding the predictions under the threshold is a class of the screen, kept for the project', async () => {
+  localStorage.clear();
+  serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.equal(root.classList.contains('hide-low'), false);
+  const box = root.querySelector('#review-hide-low');
+  box.checked = true;
+  box.dispatchEvent(new window.Event('change'));
+  assert.equal(root.classList.contains('hide-low'), true);
+  assert.equal(localStorage.getItem('al-review-hide-low:5'), 'on');
+  screen.keys.destroy();
+  const again = mount();
+  const second = await initReview();
+  await settle();
+  assert.equal(again.classList.contains('hide-low'), true, 'back on the screen it stays hidden');
+  second.keys.destroy();
+  localStorage.clear();
 });
