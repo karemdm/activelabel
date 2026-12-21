@@ -318,7 +318,8 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         answer["double_compensation"] = double_compensations(children)
         answer["drawn"] = plan.drawn(checked)
         answer["estimate"] = plan.estimate(plan.History(state.store.dir(project_id)), children, version or {})
-        answer["review"] = review.review(checked, folds, version or {}, needed)
+        pending = [lc for lc in needed if not licence_store.is_accepted(lc.id)]
+        answer["review"] = review.review(checked, folds, version or {}, pending)
         try:
             licence_store.require(needed)
         except LicenceNotAccepted as error:

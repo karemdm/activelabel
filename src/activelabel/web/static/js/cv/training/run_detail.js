@@ -7,7 +7,8 @@ import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -32,7 +33,7 @@ function configBlock(d, r) {
   if (r.config_error) return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' }, el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')), d.configError(r));
   const c = r.config || {};
   const m = d.modelOf(c.model || r.model);
-  const params = Object.entries(c.params || {});
+  const params = appliedParams(c.params);
   const grid = Object.entries(c.grid || {}).map(([k, v]) => [k, `[${v.map(paramText).join(', ')}]`]);
   grid.push(...Object.entries((c.search || {}).space || {}).map(([k, v]) => [k, searchedText(v)]));   // a random search (#968)
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
@@ -105,7 +106,7 @@ function progressBlock(d, r) {
   if (!isActiveJob(r)) return el('div', null, r.status === 'failed' && d.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, d.runError(r))) : null, d.warningsBlock(r));
   const pct = percentOf(r);
   return el('div', { class: 'tr-live' },
-    el('p', { class: 'tr-live-line' }, el('strong', null, phaseText(r)), r.message ? el('span', { class: 'muted' }, ` · ${r.message}`) : null),
+    el('p', { class: 'tr-live-line' }, el('strong', null, phaseText(r)), r.message ? el('span', { class: 'muted' }, ` · ${jobMessage(r)}`) : null),
     pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
 }
 

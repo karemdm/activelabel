@@ -14,6 +14,7 @@ import { openRunDetail } from './run_detail.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './run_format.js';
+import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
@@ -206,7 +207,7 @@ const noWeights = (state, r) => r.status === 'done' && !r.model_number && (r.has
  */
 function runNotes(state, r) {
   const parts = [
-    r.status === 'running' && r.message ? el('p', { class: 'muted tr-msg' }, r.message) : null,
+    r.status === 'running' && r.message ? el('p', { class: 'muted tr-msg' }, jobMessage(r)) : null,
     state.configError(r),
     r.status === 'failed' && state.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, state.runError(r))) : null,
     warningsBlock(state, r),

@@ -14,6 +14,7 @@ setMessages({
   'tr.review_yaml': 'Download config.yaml', 'tr.review_licence': 'Licence {name}: {models}.',
   'tr.double_compensation_some': '{n} of {total} favour rare classes twice.', 'tr.alert.few_val_images': 'Few validation images ({n}).',
   'tr.p.lr': 'learning rate', 'ds.fold': 'fold {n}', 'tr.opt.adamw': 'AdamW',
+  'tr.review_intro': 'Each training.', 'tr.review_default_note': '"default" marks a model default.',
 }, 'en');
 
 const child = (id, extra = {}) => ({
@@ -34,6 +35,7 @@ test('#957: the review lists each training with its values and marks the model d
   assert.match(rows[1].children[1].textContent, /ViT-B\/16 · fold 2/);
   assert.equal(rows[1].children[3].textContent, '–', 'a setting the model does not have');
   assert.equal(box.querySelector('.hint.ok').textContent, 'Nothing to check.');
+  assert.equal(box.querySelector('p.muted').textContent, 'Each training. "default" marks a model default.');
 });
 
 test('#957: the warnings of the review, a custom augmentation and the config.yaml download', () => {
@@ -44,7 +46,10 @@ test('#957: the warnings of the review, a custom augmentation and the config.yam
   const box = document.createElement('div');
   const custom = child('c1', { params: { augmentation: 'custom' }, augmentations: ['hflip', 'blur'] });
   box.append(...reviewNodes({ children: [custom], warnings: [{ code: 'few_val_images', params: { n: 3 } }], config_yaml: 'model: resnet18\n' }));
-  assert.match(box.querySelector('tbody td:nth-child(7)').textContent, /: hflip, blur/);
+  assert.match(box.querySelector('tbody td:nth-child(6)').textContent, /: hflip, blur/);
+  assert.equal(box.querySelectorAll('thead th').length, 1 + REVIEW_PARAMS.length, 'one training: no column of ids');
+  assert.doesNotMatch(box.querySelector('tbody tr').textContent, /c1/);
+  assert.equal(box.querySelector('p.muted').textContent, 'Each training.', 'no "default" note when nothing is marked');
   assert.equal(box.querySelectorAll('[data-testid="tr-review-warnings"] li').length, 1);
   const made = [];
   globalThis.URL.createObjectURL = (blob) => { made.push(blob); return 'blob:x'; };

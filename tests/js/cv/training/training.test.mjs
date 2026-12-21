@@ -246,6 +246,24 @@ test('a failed run says why and warns in the interface language, and offers Resu
   panel.node.remove();
 });
 
+test('#1774: the step of a run that prepares its environment is said in the interface language, not as a code', async () => {
+  setMessages({ 'md.installing': 'Installing {pkg}…', 'jobmsg.train_env_create': 'Creating the training environment' }, 'en');
+  ANSWERS['/api/projects/5/runs'] = { runs: [
+    { number: 2, status: 'running', phase: 'preparing', message: 'train_env_install:torch,timm', model: 'frcnn', mode: 'single', fold: null, warnings: [] },
+    { number: 1, status: 'running', phase: 'preparing', message: 'train_env_create', model: 'frcnn', mode: 'single', fold: null, warnings: [] },
+  ] };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  assert.equal(panel.node.querySelector('tr[data-detail="2"] .tr-msg').textContent, 'Installing torch, timm…');
+  assert.equal(panel.node.querySelector('tr[data-detail="1"] .tr-msg').textContent, 'Creating the training environment');
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
+});
+
 test('a finished run with quality alerts shows a badge on the card and the list in the details (#148)', async () => {
   setMessages({
     'tr.alerts_badge_one': '{n} quality alert', 'tr.alerts_badge_other': '{n} quality alerts',

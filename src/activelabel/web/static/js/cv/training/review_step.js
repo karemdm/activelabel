@@ -26,11 +26,19 @@ function cell(child, name) {
   return el('td', null, child.defaults.includes(name) ? [text, ' ', el('span', { class: 'muted' }, t('tr.review_default'))] : text);
 }
 
-function childRow(child) {
+/**
+ * One row of the trainings table.
+ *
+ * @param {*} child One training of the review.
+ * @param {boolean} named Whether the table has the column of the training ids (a run of one training has none).
+ * @returns {HTMLElement} The row.
+ */
+function childRow(child, named) {
   const fold = child.fold == null ? '' : ` · ${t('ds.fold', { n: Number(child.fold) + 1 })}`;
+  const model = `${child.label}${fold}`;
   return el('tr', null,
-    el('th', { scope: 'row' }, child.id),
-    el('td', { class: 'tr-review-model' }, `${child.label}${fold}`),
+    named ? el('th', { scope: 'row' }, child.id) : null,
+    named ? el('td', { class: 'tr-review-model' }, model) : el('th', { scope: 'row', class: 'tr-review-model' }, model),
     ...REVIEW_PARAMS.map((name) => cell(child, name)));
 }
 
@@ -47,15 +55,18 @@ export function downloadYaml(text) {
 /** The nodes of the review: the trainings table, the warnings and the download button. */
 export function reviewNodes(review) {
   const warnings = review.warnings || [];
+  const children = review.children || [];
+  const named = children.length > 1;
+  const defaults = children.some((c) => REVIEW_PARAMS.some((name) => name in c.params && c.defaults.includes(name)));
   return [
     el('h3', { class: 'section-title', id: 'tr-review-title' }, t('tr.review_title')),
-    el('p', { class: 'muted' }, t('tr.review_intro')),
+    el('p', { class: 'muted' }, [t('tr.review_intro'), defaults ? t('tr.review_default_note') : ''].filter(Boolean).join(' ')),
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-review-table', 'aria-labelledby': 'tr-review-title' },
       el('thead', null, el('tr', null,
-        el('th', { scope: 'col' }, t('tr.review_training')),
+        named ? el('th', { scope: 'col' }, t('tr.review_training')) : null,
         el('th', { scope: 'col', class: 'tr-review-model' }, t('tr.model')),
         ...REVIEW_PARAMS.map((name) => el('th', { scope: 'col' }, paramName(name))))),
-      el('tbody', null, ...(review.children || []).map(childRow)))),
+      el('tbody', null, ...children.map((c) => childRow(c, named))))),
     warnings.length
       ? el('ul', { class: 'tr-warnings', 'data-testid': 'tr-review-warnings' }, ...warnings.map((w) => el('li', null, icon('warning', 14), el('span', null, reviewWarning(w)))))
       : el('p', { class: 'hint ok' }, t('tr.review_no_warnings')),

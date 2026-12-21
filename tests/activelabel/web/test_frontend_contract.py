@@ -785,7 +785,6 @@ def test_the_training_dialog_asks_for_the_family_before_the_model():
             "tr.family",
             "tr.family_help",
             "tr.family_licence",
-            "tr.family_unavailable",
         ):
             assert texts[key], key
 

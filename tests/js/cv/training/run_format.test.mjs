@@ -79,3 +79,11 @@ test('foldsNote: the mean over the folds is optimistic, and the test value went 
   assert.equal(foldsNote(true), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
   assert.equal(foldsNote(true, true), en['tr.folds_last']);   // each fold kept its last epoch: nothing was chosen
 });
+
+test('appliedParams: the value of a loss the run does not use is left out', () => {
+  assert.deepEqual(format.appliedParams({ loss: 'cross_entropy', focal_gamma: 2, lr: 0.01 }), [['loss', 'cross_entropy'], ['lr', 0.01]]);
+  assert.deepEqual(format.appliedParams({ loss: 'focal', focal_gamma: 2 }), [['loss', 'focal'], ['focal_gamma', 2]]);
+  assert.deepEqual(format.appliedParams({ loss: 'mse', huber_delta: 1 }), [['loss', 'mse']]);
+  assert.deepEqual(format.appliedParams({ loss: 'huber', huber_delta: 1 }), [['loss', 'huber'], ['huber_delta', 1]]);
+  assert.deepEqual(format.appliedParams(undefined), []);
+});

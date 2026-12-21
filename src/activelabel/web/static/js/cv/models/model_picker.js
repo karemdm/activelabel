@@ -190,7 +190,7 @@ function drawVariants(picker) {
         input.checked = v.id === m.id;
         return el('label', { class: 'tr-size', for: input.id, title: [v.label, sizeFacts(v)].filter(Boolean).join(' · ') }, input, v.variant);
       })),
-    ordered(list) ? el('p', { class: 'tr-size-scale', 'aria-hidden': 'true' }, el('span', null, t('tr.size_faster')), el('span', null, t('tr.size_accurate'))) : null);
+    ordered(list) ? el('p', { class: 'tr-size-scale' }, el('span', null, t('tr.size_faster')), el('span', null, t('tr.size_accurate'))) : null);
   } else if (list.length > 1) {
     const select = el('select', { id: 'tr-variant', class: 'tr-select', 'aria-describedby': 'tr-size-facts' }, ...list.map((v) => el('option', { value: v.id }, v.variant)));
     select.value = m.id;
@@ -200,10 +200,7 @@ function drawVariants(picker) {
     fill(picker.variantBox, el('p', { class: 'tr-variant-only' }, variantName(m)));   // the only one: said, not chosen
   }
   fill(picker.variantField, legend, picker.variantBox, picker.facts);
-  /* the scale drawn under the buttons is hidden from screen readers: they hear it here, after the facts */
-  const said = [sizeFacts(m), m.variant && m.variant === picker.st.suggested ? t('tr.size_suggested') : ''].filter(Boolean).join(' · ');
-  const range = `${t('tr.size_faster')} → ${t('tr.size_accurate')}`;
-  fill(picker.facts, said, ordered(list) && asRadios(list) ? el('span', { class: 'sr-only' }, said ? ` (${range})` : range) : null);
+  fill(picker.facts, [sizeFacts(m), m.variant && m.variant === picker.st.suggested ? t('tr.size_suggested') : ''].filter(Boolean).join(' · '));
 }
 /**
  * Shows the model chosen in the lists and the summary line.

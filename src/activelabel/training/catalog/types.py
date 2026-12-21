@@ -336,7 +336,7 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         1,
         64,
         help="Batches whose gradients add up before each optimizer step: the effective batch is the batch "
-        "size times this, with the memory of one batch (#319). Ultralytics: 1 keeps its own nominal batch "
+        "size times this, with the memory of one batch. Ultralytics: 1 keeps its own nominal batch "
         "of 64.",
     ),
     ParamSpec("lr", "float", 0.001, 1e-6, 1.0, help="Learning rate."),
@@ -349,14 +349,14 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         0.0,
         100.0,
         help="Largest norm of the gradients: above it they are scaled down before the step (0 = off); "
-        "steadies a training whose loss jumps (#330).",
+        "steadies a training whose loss jumps.",
     ),
     ParamSpec(
         "ema",
         "bool",
         False,
         help="Keep a moving average of the weights (EMA): evaluation and the saved model use it; steadier "
-        "with little data (#330).",
+        "with little data.",
     ),
     ParamSpec(
         "scheduler",
@@ -409,7 +409,7 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         "bool",
         False,
         help="Deterministic algorithms where PyTorch has them: the same configuration gives the same results "
-        "on the same computer (slower on a GPU; on the CPU training is already repeatable) (#327).",
+        "on the same computer (slower on a GPU; on the CPU training is already repeatable).",
     ),
     ParamSpec(
         "fold_epoch",
@@ -417,7 +417,7 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         "best",
         choices=("best", "last"),
         help="The epoch a training keeps: best (by its own validation) or last (no choice by the validation, "
-        "so the mean over the folds of a K-fold run is not optimistic) (#980).",
+        "so the mean over the folds of a K-fold run is not optimistic).",
     ),
     ParamSpec(
         "start",
@@ -453,7 +453,7 @@ SAMPLING = ParamSpec(
     choices=("uniform", "balanced", "repeat_factor"),
     help="How the training images are drawn: uniform (each once per epoch), balanced (every class about as "
     "often: images of rare classes come up more) or repeat_factor (images with a rare class are repeated, "
-    "LVIS style). The validation and test parts are not touched (#328).",
+    "LVIS style). The validation and test parts are not touched.",
     group="model",
 )
 CLS_LOSS = ParamSpec(
