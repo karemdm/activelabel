@@ -55,7 +55,9 @@ def test_a_box_entirely_outside_the_image_is_one_dropped_box_not_a_clipped_one_t
     res = parse(files, "yolo", images)
     assert len(res.labels[recs["a.png"].id]) == 1
     counts = {p.code: p.count for p in res.problems}
-    assert counts["box_degenerate"] == 1
+    assert (
+        counts["box_outside"] == 1 and "box_degenerate" not in counts
+    )  # outside the image, not "without area"
     assert "box_clipped" not in counts
 
 

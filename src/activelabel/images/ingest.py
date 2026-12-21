@@ -66,9 +66,10 @@ class IngestReport:
     Attributes:
         added: images stored.
         duplicates: names of images already in the project (or repeated in the upload).
+        duplicate_of: for each name of ``duplicates``, the name of the image it repeats (empty when unknown).
         rejected: ``{"name": ..., "reason": ...}`` for files that were not stored
-            (``empty``, ``corrupt``, ``too small``, ``too large``, ``unsupported``, ``video``,
-            ``nested archive``, ``unsafe path``, ...).
+            (``empty``, ``empty archive``, ``corrupt``, ``too small``, ``too large``, ``unsupported``,
+            ``video``, ``nested archive``, ``unsafe path``, ...).
         other_files: names of annotation files (json, txt, xml, yaml) sent with the images or inside archives.
         ids: ids of the images stored by this import, in order (not part of :meth:`as_dict`).
         per_file: for every file handled at the top level (not the entries of a zip), in order: the id of
@@ -78,6 +79,7 @@ class IngestReport:
 
     added: int = 0
     duplicates: list[str] = field(default_factory=list)
+    duplicate_of: list[str] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
     other_files: list[str] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
@@ -93,6 +95,7 @@ class IngestReport:
             "added": self.added,
             "duplicates": self.duplicates[:MAX_EXAMPLES],
             "duplicates_count": len(self.duplicates),
+            "duplicate_of": self.duplicate_of[:MAX_EXAMPLES],
             "rejected": self.rejected[:MAX_EXAMPLES],
             "rejected_count": len(self.rejected),
             "other_files": self.other_files[:MAX_EXAMPLES],
@@ -236,7 +239,9 @@ class _Ingester:
         self.manifest = manifest
         self.progress = progress
         self.report = IngestReport()
-        self.known: set[str] = set(manifest.load())
+        records = manifest.load()
+        self.known: set[str] = set(records)
+        self.names: dict[str, str] = {image_id: record.name for image_id, record in records.items()}
         self.pending: list[ImageRecord] = []
         self.aliases: dict[str, list[str]] = {}  # names of repeated files, by the id of the image they repeat
         self.last_id: str | None = None  # image of the file just stored (also when it was a duplicate)
@@ -363,6 +368,7 @@ class _Ingester:
             self.last_id = image_id
             if image_id in self.known:
                 self.report.duplicates.append(name)
+                self.report.duplicate_of.append(self.names.get(image_id, ""))
                 self.aliases.setdefault(image_id, []).append(name)
                 return size
             try:
@@ -374,6 +380,7 @@ class _Ingester:
             relative = f"images/{image_id}{ext}"
             os.replace(tmp, self.manifest.project_dir / relative)
             self.known.add(image_id)
+            self.names[image_id] = name
             self.pending.append(
                 ImageRecord(image_id, name, relative, width, height, size, now(), **(extra or {}))
             )
@@ -422,6 +429,9 @@ class _Ingester:
                 return
             if sum(i.file_size for i in infos) > MAX_ZIP_BYTES:
                 self.reject(archive_name, "archive is too large when expanded")
+                return
+            if all(i.is_dir() for i in infos):
+                self.reject(archive_name, "empty archive")
                 return
             self.total += len(infos)
             remaining = MAX_ZIP_BYTES

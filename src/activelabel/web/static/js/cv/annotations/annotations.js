@@ -233,7 +233,8 @@ function renderValidation(view, report) {
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
 
   let taskLine;
-  if (!found) taskLine = t('ann.task_none');
+  const saysNoLabels = (report.problems || []).some((p) => p.code === 'no_labels');   // the problem list already says it (#1685)
+  if (!found) taskLine = saysNoLabels ? '' : t('ann.task_none');
   else if (found === proj) taskLine = t('ann.task_same', { task: taskName(found) });
   else taskLine = t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
 

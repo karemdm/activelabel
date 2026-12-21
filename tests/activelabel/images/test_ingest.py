@@ -48,9 +48,10 @@ def test_images_are_stored_by_content(manifest, tmp_path):
 def test_duplicates_within_and_across_uploads(manifest, tmp_path):
     a = _bytes(tmp_path, "a.jpg", seed=1)
     report = ingest_files(manifest, [("a.jpg", io.BytesIO(a)), ("copy.jpg", io.BytesIO(a))])
-    assert report.added == 1 and report.duplicates == ["copy.jpg"]
+    assert report.added == 1 and report.duplicates == ["copy.jpg"] and report.duplicate_of == ["a.jpg"]
     again = ingest_files(manifest, [("other.jpg", io.BytesIO(a))])
-    assert again.added == 0 and again.duplicates == ["other.jpg"]
+    assert again.added == 0 and again.duplicates == ["other.jpg"] and again.duplicate_of == ["a.jpg"]
+    assert again.as_dict()["duplicate_of"] == ["a.jpg"]
     assert len(manifest.all()) == 1
 
 
@@ -152,6 +153,15 @@ def test_bad_zip_and_size_limit(manifest, monkeypatch, tmp_path):
     big = _zip({"a.jpg": _bytes(tmp_path, "a.jpg")})
     report = ingest_files(manifest, [("big.zip", big)])
     assert report.added == 0 and "too large" in report.rejected[0]["reason"]
+
+
+def test_an_empty_zip_is_rejected_as_empty(manifest):
+    report = ingest_files(manifest, [("none.zip", _zip({})), ("dirs.zip", _zip({"only/": b""}))])
+    assert report.added == 0
+    assert report.rejected == [
+        {"name": "none.zip", "reason": "empty archive"},
+        {"name": "dirs.zip", "reason": "empty archive"},
+    ]
 
 
 def test_folder_import(manifest, tmp_path):

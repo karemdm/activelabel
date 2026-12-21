@@ -44,7 +44,7 @@ export const dropEntries = (onEntries) => async (dt) => onEntries(await filesFro
  * A report with nothing in it, to merge the answers of the chunks into.
  * @returns {object} The empty report.
  */
-export const emptyReport = () => ({ added: 0, duplicates: [], duplicates_count: 0, rejected: [], rejected_count: 0, other_files: [], other_files_count: 0 });
+export const emptyReport = () => ({ added: 0, duplicates: [], duplicate_of: [], duplicates_count: 0, rejected: [], rejected_count: 0, other_files: [], other_files_count: 0 });
 
 /**
  * Adds the report of one chunk to the running one.
@@ -53,6 +53,7 @@ export const emptyReport = () => ({ added: 0, duplicates: [], duplicates_count: 
  */
 export const mergeReport = (acc, r) => {
   acc.added += Number(r.added) || 0;
+  acc.duplicate_of.push(...(r.duplicate_of || (r.duplicates || []).map(() => '')));   // aligned with `duplicates`
   for (const key of ['duplicates', 'rejected', 'other_files']) {
     const list = r[key] || [];
     acc[key].push(...list);
@@ -90,8 +91,9 @@ export function reportCard(r, incomplete, failure, onAnnotations) {
   if (failure) rows.push(el('p', { class: 'report-line bad', role: 'alert' }, icon('warning'), String(failure.message || failure)));
   if (r.duplicates_count) {
     rows.push(el('div', { class: 'report-line' }, icon('info'),
-      el('div', null, tn('images.duplicates', r.duplicates_count), ': ', el('span', { class: 'muted' }, t('images.duplicates_note')),
-        expandable(r.duplicates.map((d) => el('li', null, nameOf(d)))))));
+      el('div', null, tn('images.duplicates', r.duplicates_count), ': ', el('span', { class: 'muted' }, tn('images.duplicates_note', r.duplicates_count)),
+        expandable(r.duplicates.map((d, i) => el('li', null, el('span', null, nameOf(d)),
+          (r.duplicate_of || [])[i] ? el('span', { class: 'muted' }, ` — ${t('images.copy_of', { name: r.duplicate_of[i] })}`) : null))))));
   }
   if (r.rejected_count) {
     rows.push(el('div', { class: 'report-line bad' }, icon('warning'),

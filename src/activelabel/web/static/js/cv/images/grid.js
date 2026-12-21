@@ -220,7 +220,8 @@ function columnsOf(list) {
  * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
  * how many labels it has, and apart how many pre-annotations wait for review.
  * @param {*} img The image.
- * @param {{classes: string[], class_colors: Record<string, string>}} project The classes of the project and their colours.
+ * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean}} project The classes of the project and their
+ *   colours; `single`: one class per image (classification), where a count of labels says nothing (#1685).
  * @returns {HTMLElement|null} The line, or null for an image without labels.
  */
 function infoLine(img, project) {
@@ -232,7 +233,7 @@ function infoLine(img, project) {
       return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, 'aria-hidden': 'true' });
     }),
     names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
-    img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
+    img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
     img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)
 }
 
@@ -249,6 +250,7 @@ function infoLine(img, project) {
  * @property {((total: number, facets: *) => void)|undefined} onLoad Called after a page is drawn.
  * @property {((card: HTMLElement, img: *) => void)|undefined} decorate Called for each card in the grid.
  * @property {(() => string[])|null} classes The classes of the project.
+ * @property {(() => boolean)|null} single Whether each image has one class (classification): then a card shows no count of labels.
  * @property {(() => Record<string, string>)|null} colors The colour each class was given.
  * @property {Set<string>} selected The ids marked.
  * @property {any[]} items The images of the page.
@@ -276,13 +278,14 @@ function infoLine(img, project) {
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
  *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
- *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null}} options
+ *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null,
+ *   single?: (function(): boolean)|null}} options
  *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null }) {
   /** @type {ImageGrid} */
-  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors });
+  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single });
   buildGrid(grid);
   return { node: grid.node, reload: () => load(grid, true), selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
 }
@@ -399,7 +402,7 @@ function card(grid, img, index) {
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
-      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {} }) : null,
+      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false }) : null,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       !grid.classes && (img.issues || []).length
         ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))

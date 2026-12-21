@@ -349,7 +349,7 @@ def parse_mot(ctx: ParseContext, files: list[Path]) -> None:
             if names:
                 cls = _int(v[7]) if len(v) > 7 else None
                 if cls is None or cls - 1 not in names:
-                    ctx.problem("unknown_class_id", f"{where} (class {cls})")
+                    ctx.problem("unknown_class_id", where)
                     continue
                 name = names[cls - 1]
             else:

@@ -299,7 +299,7 @@ def parse_line(
     cls = int(vals[0])
     if names:
         if cls not in names:
-            ctx.problem("unknown_class_id", f"{where} (class {cls})")
+            ctx.problem("unknown_class_id", where)
             return None
         name = names[cls]
     else:

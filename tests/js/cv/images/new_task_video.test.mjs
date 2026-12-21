@@ -6,7 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { POLL_LOST, buildVideoForm, discardVideo, resetVideo } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { POLL_LOST, buildVideoForm, discardVideo, formProblems, resetVideo } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
 
 /** The part of the dialog the Video tab needs, with the redraws of the Create button counted. */
 function makeDialog() {
@@ -49,4 +50,22 @@ test('discardVideo without a video only clears the choice', async () => {
   assert.equal(dialog.vid.video, null);
   assert.equal(dialog.vSummary.textContent, '');
   assert.equal(dialog.vSel.hidden, true);
+});
+
+test('formProblems: each wrong field says what is wrong and the last frame of the video (#1685)', () => {
+  setMessages({
+    'video.invalid_start': 'Start up to {last}', 'video.invalid_end': 'End up to {last}', 'video.invalid_order': 'End before Start',
+    'video.invalid_step_frames': 'Whole frames', 'video.invalid_step_seconds': 'Seconds above 0',
+  }, 'en');
+  const dialog = makeDialog();
+  dialog.vid.video = { frames: 180, fps: 30 };   // 6 s: the last frame is the 179th, at 00:05.9
+  dialog.vStart.value = '0'; dialog.vStop.value = '00:06'; dialog.vEvery.value = '1';
+  let found = formProblems(dialog);
+  assert.deepEqual(found.bad, [dialog.vStop]);
+  assert.deepEqual(found.why, ['End up to 179 (00:05.9)']);
+  dialog.vStart.value = '100'; dialog.vStop.value = '50'; dialog.vEvery.value = '1.5';
+  found = formProblems(dialog);
+  assert.deepEqual(found.why, ['End before Start', 'Whole frames']);
+  dialog.vStop.value = '179'; dialog.vEvery.value = '2';
+  assert.deepEqual(formProblems(dialog).bad, []);
 });

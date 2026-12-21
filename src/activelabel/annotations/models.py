@@ -14,6 +14,11 @@ PROBLEMS: dict[str, tuple[str, str]] = {
     "invalid_file": ("error", "A file could not be read or is not valid."),
     "no_images_matched": ("error", "No annotation matches an image of this project."),
     "no_labels": ("error", "No usable annotations were found."),
+    "no_class_folders": (
+        "error",
+        "No class folders were found in the image names (at least 2 folders with images inside are needed); "
+        "class folders only apply to classification projects.",
+    ),
     "unmatched_entries": ("warning", "Some annotations refer to images that are not in the project."),
     "excluded_image_entries": (
         "warning",
@@ -35,6 +40,7 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "Some polygon points or keypoints went outside the image and were moved to its border.",
     ),
     "box_degenerate": ("warning", "Some boxes have no area and were skipped."),
+    "box_outside": ("warning", "Some boxes are entirely outside the image and were skipped."),
     "polygon_too_few_points": ("warning", "Some polygons have fewer than 3 points and were skipped."),
     "yolo_pose_ambiguous": (
         "warning",

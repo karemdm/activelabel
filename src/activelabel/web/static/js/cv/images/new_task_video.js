@@ -69,20 +69,43 @@ function setUnit(dialog, u) {
   }
   schedulePlan(dialog);
 }
+/** The last frame of the video as the person reads it: its number and its time (`119 (00:05.9)`).
+ *  @param {{frames: number, fps: number}} v The video. */
+function lastFrameText(v) {
+  const sec = (v.frames - 1) / v.fps;
+  return `${num(v.frames - 1)} (${fmtClock(Math.floor(sec))}.${Math.floor((sec % 1) * 10)})`;
+}
+/** What is wrong in the form: the fields and one sentence for each (which field and the limit, #1685).
+ *  @param {NewTaskDialog} dialog
+ *  @returns {{bad: HTMLInputElement[], why: string[]}} The fields to mark and the sentences, empty when the form is valid. */
+export function formProblems(dialog) {
+  const v = dialog.vid.video;
+  const start = parseFrame(dialog.vStart.value, v.fps);
+  const stop = parseFrame(dialog.vStop.value, v.fps);
+  const every = Number(dialog.vEvery.value);
+  const last = lastFrameText(v);
+  const bad = [];
+  const why = [];
+  if (start == null || start >= v.frames) { bad.push(dialog.vStart); why.push(t('video.invalid_start', { last })); }
+  if (stop == null || stop >= v.frames) { bad.push(dialog.vStop); why.push(t('video.invalid_end', { last })); }
+  else if (start != null && stop < start) { bad.push(dialog.vStop); why.push(t('video.invalid_order')); }
+  if (!(every > 0) || (dialog.vid.unit === 'frames' && !Number.isInteger(every))) {
+    bad.push(dialog.vEvery);
+    why.push(t(dialog.vid.unit === 'frames' ? 'video.invalid_step_frames' : 'video.invalid_step_seconds'));
+  }
+  return { bad, why };
+}
 /** Reads the form; returns the request body for the plan/create calls, or null when invalid.
  *  @param {NewTaskDialog} dialog */
 function selection(dialog, mark) {
   const v = dialog.vid.video;
   if (!v) return null;
+  const { bad } = formProblems(dialog);
+  if (mark) bad.forEach((i) => i.setAttribute('aria-invalid', 'true'));
+  if (bad.length) return null;
   const start = parseFrame(dialog.vStart.value, v.fps);
   const stop = parseFrame(dialog.vStop.value, v.fps);
   const every = Number(dialog.vEvery.value);
-  const bad = [];
-  if (start == null || start >= v.frames) bad.push(dialog.vStart);
-  if (stop == null || stop >= v.frames || (start != null && stop < start)) bad.push(dialog.vStop);
-  if (!(every > 0) || (dialog.vid.unit === 'frames' && !Number.isInteger(every))) bad.push(dialog.vEvery);
-  if (mark) bad.forEach((i) => i.setAttribute('aria-invalid', 'true'));
-  if (bad.length) return null;
   return dialog.vid.unit === 'seconds' ? { start, stop, every_seconds: every } : { start, stop, step: every };
 }
 /** @param {NewTaskDialog} dialog */
@@ -109,7 +132,7 @@ function schedulePlan(dialog) {
 async function runPlan(dialog) {
   const body = selection(dialog, true);
   const my = ++dialog.vid.seq;
-  if (!body) { dialog.vSummary.textContent = t('video.invalid'); fill(dialog.vStrip); return; }
+  if (!body) { dialog.vSummary.textContent = dialog.vid.video ? formProblems(dialog).why.join(' ') : t('video.invalid'); fill(dialog.vStrip); return; }
   try {
     const p = await api('POST', `/projects/${dialog.projectId}/videos/${dialog.vid.video.id}/plan`, { json: body });
     if (my !== dialog.vid.seq || !dialog.vid.video) return;
