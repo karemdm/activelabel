@@ -217,6 +217,7 @@ test('#1397: Explore is done once a map exists, with its clusters as the number'
 test('#1397: the old addresses of the tabs that moved to Explore open the new ones', () => {
   assert.deepEqual(routeOf('#curation/map'), ['explore', 'map']);
   assert.deepEqual(routeOf('#curation/search'), ['explore', 'search']);
+  assert.deepEqual(routeOf('#curation/label-check'), ['curation', 'labelcheck']);   // #1742
   assert.deepEqual(routeOf('#curation/similar'), ['explore', 'similar']);
   assert.deepEqual(routeOf('#curation/uniqueness'), ['explore', 'uniqueness']);
   assert.deepEqual(routeOf('#curation/problems'), ['curation', 'problems']);

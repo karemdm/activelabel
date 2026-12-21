@@ -73,6 +73,7 @@ test('the block starts the check with the chosen model and offers out-of-fold on
     const post = calls.find((c) => c.method === 'POST');
     assert.deepEqual(post.body, { model: 2, device: 'auto', out_of_fold: true });
     assert.match(block.node.textContent, /Queued/);
+    assert.equal(block.node.textContent.split('Queued').length - 1, 1);   // the status line is the live region too: said once (#1742)
     assert.ok(block.node.querySelector('#lc-start').disabled);
     block.node.remove();
   });

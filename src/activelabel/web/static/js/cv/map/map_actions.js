@@ -102,7 +102,7 @@ async function askExclude(env, o) {
   if (!(await askExclusion({ projectId: env.projectId, title: tn('scopeact.exclude_title', shown.n), kinds }))) return;
   await excludeWithUndo({
     projectId: env.projectId, done, text: 'cur.excluded_n',
-    send: () => api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env)) }),
+    send: () => api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: { ...scopeBody(o.scope, taskOf(env)), name: o.name } }),   // the name is the reason shown in the Excluded tab (#1742)
   });
 }
 

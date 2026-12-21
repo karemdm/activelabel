@@ -49,6 +49,7 @@ export function routeOf(hash) {
   const [step, tab = ''] = hash.replace('#', '').split('/');
   if ((SETTINGS_TABS[step] || []).includes(tab)) return ['settings', tab];
   if (step === 'annotations' && ANNOTATION_TABS[tab]) return [step, ANNOTATION_TABS[tab]];
+  if (step === 'curation' && tab === 'label-check') return [step, 'labelcheck'];   // the spelling people guess (#1742)
   return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
 }
 

@@ -167,7 +167,8 @@ function draw(lc) {
   }
   const status = statusText(lc.state);
   const waiting = needsEmbeddings(lc.models, mapReady, classification) && !active;
-  lc.live.textContent = status;
+  lc.live.textContent = status;   // the one line that says where the check is, also the live region (#1742: it was said twice)
+  lc.live.className = !status ? 'sr-only' : active ? 'muted' : 'sim-note';
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
@@ -175,10 +176,9 @@ function draw(lc) {
     lc.models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t('lc.needs_model') : t('lc.no_models')),
     waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
     el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
-    status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
+    lc.live,
     ...summary(lc),
-    lc.list.node,
-    lc.live);
+    lc.list.node);
 }
 
 /** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button), classification(), task()} (

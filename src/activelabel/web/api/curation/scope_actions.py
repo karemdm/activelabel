@@ -20,6 +20,7 @@ from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
 TAG_MAX = 50  # characters of a tag
+NAME_MAX = 120  # characters of the name of a cluster or drawn group
 
 
 class TagBody(Scope):
@@ -51,13 +52,19 @@ def tag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[s
     return {"total": len(ids), "changed": changed}
 
 
+class ExcludeBody(Scope):
+    """Body of POST /projects/{id}/curation/scope/exclude: the scope and its name (the reason kept)."""
+
+    name: str = Field("", max_length=NAME_MAX)
+
+
 @router.post("/projects/{project_id}/curation/scope/exclude")
-def exclude_scope(project_id: int, body: Scope, state: AppState = STATE) -> dict[str, Any]:
+def exclude_scope(project_id: int, body: ExcludeBody, state: AppState = STATE) -> dict[str, Any]:
     """Exclude every image of a cluster or drawn group from the dataset, as "Exclude" does on a selection.
 
     Args:
         project_id: Id of the project.
-        body: The scope.
+        body: The scope and its name (the reason shown with each excluded image: ``map:<name>``).
         state: The shared state of the application.
 
     Returns:
@@ -67,5 +74,5 @@ def exclude_scope(project_id: int, body: Scope, state: AppState = STATE) -> dict
     manifest = state.manifest(project_id)
     ids = scope_image_ids(state, project_id, body)
     now = active_among(manifest, ids)
-    changed = manifest.set_status(now, EXCLUDED, "manual")
+    changed = manifest.set_status(now, EXCLUDED, f"map:{body.name}" if body.name else "map")
     return {"total": len(ids), "changed": changed, "ids": now}
