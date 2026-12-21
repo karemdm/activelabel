@@ -132,6 +132,19 @@ def as_shown(task: ImageTask, max_age: float) -> ImageTask:
     return replace(task, open=False, incomplete=True, touched="") if is_stale(task, max_age) else task
 
 
+def is_cut_off_empty(task: ImageTask, max_age: float) -> bool:
+    """Whether a task is a cut-off upload that added no image (:meth:`TaskStore.close_stale` removes it).
+
+    Args:
+        task: the task as saved.
+        max_age: see :func:`is_stale`.
+
+    Returns:
+        True for such a task: the readers leave it out (#1828).
+    """
+    return not task.images and is_stale(task, max_age)
+
+
 def _task(item: dict[str, Any]) -> ImageTask:
     """A task from an item of ``tasks.json`` as parsed, with its own copies of the list and dict.
 
@@ -399,6 +412,8 @@ class TaskStore:
     ) -> ImageTask:
         """Create a task with the next free id (default name "Task <id>"); other open tasks are closed.
 
+        An open task that holds no image (an upload cut off before it added any) is removed instead.
+
         A name another task already has gets a number added (``Name (2)``): callers that must refuse
         a repeated name call :meth:`check_name_free` first (the API does, before storing images).
 
@@ -419,7 +434,9 @@ class TaskStore:
         job_size = check_job_size(job_size)
         with self._lock:
             next_id, tasks = self._read(images or ())
-            for other in tasks:  # an upload still open when another task starts was cut off
+            # an upload still open when another task starts was cut off; one that added nothing goes (#1828)
+            tasks = [t for t in tasks if t.images or not t.open]
+            for other in tasks:
                 other.incomplete = other.incomplete or other.open
                 other.open = False
                 other.touched = ""
@@ -525,7 +542,7 @@ class TaskStore:
                 open task.
 
         Returns:
-            The tasks that were closed.
+            The tasks that were closed (a cut-off upload that added no image is removed instead, #1828).
         """
         if not self._lock.acquire(blocking=False):
             return []
@@ -535,8 +552,8 @@ class TaskStore:
             for task in stale:
                 task.open, task.incomplete, task.touched = False, True, ""
             if stale:
-                self._write(next_id, tasks)
-            return stale
+                self._write(next_id, [t for t in tasks if t.images or t not in stale])
+            return [t for t in stale if t.images]
         finally:
             self._lock.release()
 

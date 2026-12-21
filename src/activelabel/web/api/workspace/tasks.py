@@ -32,6 +32,7 @@ from activelabel.workspace.tasks_store import (
     check_job_size,
     clean_name,
     default_name,
+    is_cut_off_empty,
 )
 
 router = APIRouter(prefix="/api")
@@ -125,9 +126,10 @@ def list_tasks(
         (``Task <n>``).
     """
     store = _store(state, project_id)
-    loaded = store.load()
+    loaded = [t for t in store.load() if not is_cut_off_empty(t, STALE_UPLOAD_SECONDS)]
     active, annotated = task_sets(state, project_id)
-    # an upload cut off shows closed and incomplete; a GET saves nothing (#903), the next change does
+    # an upload cut off shows closed and incomplete (left out when it added nothing, #1828); a GET saves
+    # nothing (#903), the next change does
     views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in loaded]
     _add_sessions(state.store.dir(project_id), views)
     try:
