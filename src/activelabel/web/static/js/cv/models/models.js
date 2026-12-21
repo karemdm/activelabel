@@ -18,7 +18,7 @@ import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog
 import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, openModal } from '../../shell/dialogs.js';
+import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
@@ -81,7 +81,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @returns {object} The panel: its `node` and the functions the page calls (`mount`, `show`, `refresh`, `count`).
  */
 export function modelsPanel(page) {
-  const node = el('section', { class: 'panel', id: 'panel-models', 'aria-labelledby': 'h-models' });
+  const node = el('section', { class: 'panel', id: 'panel-models', 'aria-label': t('step.models') });  // the page's h1 is the title (#1766)
   /** @type {ModelsState} */
   const state = {
     page, ctx: page.ctx, projectId: page.projectId, renderStepper: page.renderStepper, showTab: page.showTab, node, panel: { node, mounted: false },
@@ -127,7 +127,7 @@ function assemblePanel(state) {
     el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
   add(state.node,
     el('div', { class: 'ds-head' },
-      el('div', null, el('h2', { id: 'h-models', class: 'sr-only' }, t('step.models')), el('p', { class: 'muted' }, t('md.intro'))),
+      el('div', null, el('p', { class: 'muted' }, t('md.intro'))),
       state.mdActions),
     state.announcer,
     state.toolbar = modelsSearch((query) => { state.view = { query, page: 0 }; shown(state); }),
@@ -188,7 +188,8 @@ async function ensureLabels(state) {
   try {
     const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}&brief=true`);
     state.catalog = cat.models || [];
-    state.catalog.forEach((x) => { state.labels[x.id] = modelName(x); });
+    /* the family tells apart names alike: torchvision's MobileNet V3 Small and timm's MobileNetV3 Small 1.0 (#1766) */
+    state.catalog.forEach((x) => { state.labels[x.id] = x.family ? `${modelName(x)} (${tr(`tr.family.${x.family}`, x.family)})` : modelName(x); });
   } catch (err) { /* the catalogue ids are shown instead */ }
 }
 /**
@@ -209,8 +210,9 @@ async function change(state, m, body, message) {
  * Opens the dialog that edits the note of a model.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
+ * @param {HTMLElement} [trigger] The button that opened it: it gets the focus back (#1766).
  */
-function editNote(state, m) {
+function editNote(state, m, trigger) {
   const input = el('textarea', { id: 'md-edit-note', rows: '3', maxlength: '500' }, m.note || '');
   const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-note-t' },
@@ -223,7 +225,7 @@ function editNote(state, m) {
     dlg.close();
     await change(state, m, { note: input.value }, t('md.note_saved'));
   });
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
   document.body.appendChild(dlg);
   openModal(dlg);
   input.focus();
@@ -235,7 +237,7 @@ function editNote(state, m) {
  */
 async function removeModel(state, m) {
   const pending = m.pending_images ? tn('md.delete_text_pending', m.pending_images) : null;   // its suggestions stay to review (#1808)
-  const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
+  const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), t('md.delete_text_eval'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
   const ok = await confirmDialog({ title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete') });
   if (!ok) return;
   try {
@@ -300,19 +302,66 @@ function modelDetail(state, m) {
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
     el('p', { class: 'md-note' },
       m.note ? el('span', null, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
-      el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(state, m) }, icon('edit', 16))),
+      el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: (e) => editNote(state, m, e.currentTarget) }, icon('edit', 16))),
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
       canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')) : null,
       canAct(m) ? evaluateControl(m, state.evals) : null,
-      canAct(m) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
+      moreActions(state, m),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
-      isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(state, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
-      isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: `/api/projects/${state.projectId}/models/${m.number}/package`, download: '', 'data-act': 'package', title: t('md.download_package_help') }, icon('download', 14), t('md.download_package')),
       ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(state, m))),
     evaluated);
+}
+/**
+ * The secondary actions of a model in a ⋯ menu (#1766): predicting on a batch and the downloads. A lone action stays
+ * a button: a menu of one item hides it for nothing.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement|null} The menu, the one button, or nothing.
+ */
+function moreActions(state, m) {
+  const items = moreItems(state, m);
+  if (!items.length) return null;
+  if (items.length > 1) return menuButton('more', t('md.more_actions', { n: m.number }), () => items, 'md-more');
+  const [only] = items;
+  return el('button', { type: 'button', class: 'btn small', 'data-act': only.act, title: only.reason, onclick: only.onclick }, only.label);
+}
+/**
+ * The entries of a model's ⋯ menu.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {{act: string, label: string, reason: string, onclick: () => void}[]} The entries.
+ */
+function moreItems(state, m) {
+  const files = !isPublic(m) && !isOwn(m);
+  const items = [
+    canAct(m) ? { act: 'batch-predict', label: t('md.batch_predict'), reason: t('md.batch_predict_help'), onclick: () => openBatchPredict({ projectId: state.projectId, model: m, trigger: moreTrigger(state, m) }) } : null,
+    files ? { act: 'pt', label: t('md.download_pt'), reason: t('md.download_pt_help'), onclick: () => fetchFile(download(state, m, 'pytorch')) } : null,
+    files ? { act: 'package', label: t('md.download_package'), reason: t('md.download_package_help'), onclick: () => fetchFile(`/api/projects/${state.projectId}/models/${m.number}/package`) } : null,
+  ];
+  return items.filter(Boolean);
+}
+/**
+ * The button of a model's ⋯ menu: a dialog opened from the menu gives it the focus back.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement|undefined} The button.
+ */
+function moreTrigger(state, m) {
+  const box = document.getElementById(`model-${m.number}`) || state.box;
+  return /** @type {HTMLElement|undefined} */ (box.querySelector('.md-more') || box.querySelector('[data-act="batch-predict"]') || undefined);
+}
+/**
+ * Downloads a file of the server, as a link with `download` does.
+ * @param {string} href Its address.
+ */
+function fetchFile(href) {
+  const a = el('a', { href, download: '', hidden: '' });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 /**
  * Shows in the gallery the images of a model's heat maps (#1763).

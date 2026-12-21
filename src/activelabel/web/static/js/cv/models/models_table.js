@@ -31,6 +31,29 @@ export function kindChip(m) {
   return el('span', { class: `md-kind kind-${kind}`, 'data-kind': kind }, t(`md.${kind}_badge`));
 }
 
+/**
+ * The head of the Result column (#1766): it names the metric when every model shown has the same one.
+ * @param {object[]} models The models shown.
+ * @returns {string} The head.
+ */
+export function resultHead(models) {
+  const metrics = new Set(models.map((m) => m.metric).filter(Boolean));
+  return metrics.size === 1 ? t('md.col_result_metric', { metric: metricName([...metrics][0]) }) : t('md.col_result');
+}
+
+/**
+ * The Result cell: the value, followed by its metric when the models shown were chosen by different ones (#1766).
+ * @param {object} m The model.
+ * @param {boolean} mixed Whether the models shown have different metrics.
+ * @returns {Node|string} The cell.
+ */
+function resultCell(m, mixed) {
+  if (valueOf(m) == null) return '—';
+  const name = metricName(m.metric);
+  return el('span', { title: isImported(m) ? `${name} · ${t('md.measured_origin')}` : name }, fmtMetric(valueOf(m)),
+    mixed ? el('span', { class: 'muted md-metric-name' }, ` ${name}`) : null);
+}
+
 /** The name cell: the unfold button and "m3" (a star for the current model). */
 function nameCell(m, env) {
   const open = env.open.has(m.number);
@@ -59,17 +82,18 @@ function deleteButton(m, env) {
  * The columns of the table.
  * @param {Set<number>} chosen The models chosen for the comparison.
  * @param {object} env What the step gives the table (see `modelsTable`).
+ * @param {object[]} [models] The models shown (they name the metric of the Result column).
  * @returns {import('../../shell/data_table.js').Column[]} The columns.
  */
-function columnsOf(chosen, env) {
+function columnsOf(chosen, env, models = []) {
+  const mixed = new Set(models.map((m) => m.metric).filter(Boolean)).size > 1;
   return [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('cmp.bar')),
       cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
     { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
     { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
-    { key: 'metric', label: t('md.col_result'), numeric: true, value: valueOf,
-      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: isImported(m) ? `${metricName(m.metric)} · ${t('md.measured_origin')}` : metricName(m.metric) }, fmtMetric(valueOf(m)))) },
+    { key: 'metric', label: resultHead(models), numeric: true, value: valueOf, cell: (m) => resultCell(m, mixed) },
     { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : el('span', { title: isImported(m) ? t('md.measured_origin') : null }, fmtMetric(testOf(m)))) },
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
@@ -108,7 +132,7 @@ export function sortedModels(models, env) {
  * @returns {HTMLElement} The table in its scrolling box.
  */
 export function modelsTable(chosen, models, env) {
-  const columns = columnsOf(chosen, env);
+  const columns = columnsOf(chosen, env, models);
   return dataTable({
     columns, rows: models, sort: env.sort, onSort: env.onSort, rowKey: (m) => String(m.number), caption: t('md.caption'), className: 'models-table',
     rowClass: (m) => (m.current ? 'is-current' : ''),

@@ -310,7 +310,7 @@ export function evaluateControl(m, store) {
   const other = store.active() != null && store.active() !== m.number ? store.active() : null;
   const hasResult = !!s.result;
   return el('button', {
-    type: 'button', class: 'btn small', 'data-act': 'evaluate', disabled: other != null, title: other != null ? t('md.eval_other', { n: other }) : t('md.eval_help'),
+    type: 'button', class: 'btn small', 'data-act': 'evaluate', disabled: other != null, title: other != null ? t('md.eval_other', { n: other }) : t('md.eval_tooltip'),
     onclick: (e) => openEvaluate({ projectId: store.projectId, model: m, imported: isImported(m), trigger: e.currentTarget, onStart: (body) => store.start(m.number, body) }),
   }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate'));
 }

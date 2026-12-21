@@ -328,7 +328,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-toolbar[hidden] { display: none; }
 .md-toolbar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-height: var(--control-h); }
 .md-found { margin: var(--space-2) 0; }
-@media (max-width: 1279px) { .models-table .dt-secondary { display: none; } }
+/* a laptop keeps the kind and the test result (#1766); the size and the date wait for a wider screen */
+@media (max-width: 1279px) { .models-table [data-col="size"], .models-table [data-col="created"] { display: none; } }
+@media (max-width: 960px) { .models-table .dt-secondary { display: none; } }
 @media (max-width: 767px) {   /* a phone: name, result, Current or its button, and the menu */
   .models-table th, .models-table td { padding: 0 4px; }
   .models-table .md-current { font-size: 0; gap: 0; padding-inline: var(--space-1); }   /* the star alone; the word stays for screen readers */
