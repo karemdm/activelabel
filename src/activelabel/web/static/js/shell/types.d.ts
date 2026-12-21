@@ -85,6 +85,7 @@ export interface Ctx {
   /** Called after each redraw of the activity strip (project_jobs.js calls; panels add). */
   watchers: Array<() => void>;
   /** Answer of GET /annotate: sessions and edited images (edited.js writes; panels read). */
+  pendingAnnotations: object | null;
   fiftyoneEdited: object | null;
   /** Called with it each time it is read (edited.js). */
   editedWatchers: Array<(data: unknown) => void>;
