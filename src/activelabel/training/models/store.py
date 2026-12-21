@@ -227,13 +227,7 @@ class ModelStore:
         if run["status"] != DONE:
             raise ModelError("run_not_finished", "Only a finished training run can be saved as a model.")
         run_dir = runs.path(run_number)
-        for existing in self.list():
-            if existing.get("run") == run_number:
-                raise ModelError(
-                    "run_already_saved",
-                    f"This training run is already saved as model m{existing['number']}.",
-                    model=existing["number"],
-                )
+        self._check_unsaved(run_number)
         if not (run_dir / WEIGHTS).exists():
             raise ModelError("run_no_weights", "This training run has no weights to save.")
         run_config = runs.config(run_number)
@@ -243,29 +237,14 @@ class ModelStore:
         results = runs.results(run_number) or {}
         spec = get_model(config.model)
         metric = results.get("metric") or config.metric or (spec.default_metric() if spec else "")
-        classes = run.get("classes")  # recorded when the run started (older runs: read the version)
-        if not classes:
-            try:
-                classes = list(DatasetStore(self.project_dir).read(config.dataset)["classes"])
-            except (DatasetNotFound, KeyError):
-                raise ModelError(
-                    "run_dataset_deleted",
-                    "The data split version of this run was deleted and the run has no list of classes.",
-                ) from None
-        classes = list(classes)
+        classes = self._run_classes(run, config.dataset)
         points = self._keypoints_of(spec, config.dataset)
         sha256 = file_sha256(run_dir / WEIGHTS)  # of the weights as they are moved below
         # the resize policy the weights were trained with (a grid run: that of its best child)
         children = run.get("children") or []
         best: dict[str, Any] = next((c for c in children if c.get("id") == run.get("best_child")), {})
         with self._lock:
-            for existing in self.list():
-                if existing.get("run") == run_number:
-                    raise ModelError(
-                        "run_already_saved",
-                        f"This training run is already saved as model m{existing['number']}.",
-                        model=existing["number"],
-                    )
+            self._check_unsaved(run_number)
             number, folder = self._reserve()
             if config_file is None:
                 shutil.copy2(run_dir / "config.yaml", folder / "config.yaml")
@@ -309,6 +288,47 @@ class ModelStore:
                 self._first_is_current(number)
         (run_dir / "last.pt").unlink(missing_ok=True)
         return self.get(number)
+
+    def _check_unsaved(self, run_number: int) -> None:
+        """Refuse a run that is already saved as a model.
+
+        Args:
+            run_number: number of the run.
+
+        Raises:
+            ModelError: ``run_already_saved``, with the number of its model.
+        """
+        for existing in self.list():
+            if existing.get("run") == run_number:
+                raise ModelError(
+                    "run_already_saved",
+                    f"This training run is already saved as model m{existing['number']}.",
+                    model=existing["number"],
+                )
+
+    def _run_classes(self, run: dict[str, Any], dataset: int) -> builtins.list[str]:
+        """The classes a run was trained with: recorded when it started (older runs: read from its version).
+
+        Args:
+            run: the run's ``run.json``.
+            dataset: number of its dataset version.
+
+        Returns:
+            The classes, in the order of the model's outputs.
+
+        Raises:
+            ModelError: ``run_dataset_deleted`` when the run has no list and its version was deleted.
+        """
+        classes = run.get("classes")
+        if not classes:
+            try:
+                classes = DatasetStore(self.project_dir).read(dataset)["classes"]
+            except (DatasetNotFound, KeyError):
+                raise ModelError(
+                    "run_dataset_deleted",
+                    "The data split version of this run was deleted and the run has no list of classes.",
+                ) from None
+        return list(classes)
 
     def _keypoints_of(self, spec: Any, dataset: int) -> int | None:
         """Points per object a pose model was trained with (read from its dataset version's labels).

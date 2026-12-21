@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 from activelabel.core.config import Settings
 from activelabel.web.api.curation import active_learning as active_learning_api
 from activelabel.web.api.curation import curation as curation_api
-from activelabel.web.api.curation import evaluation as evaluation_api
 from activelabel.web.api.curation import fiftyone_runs as fiftyone_runs_api
 from activelabel.web.api.curation import label_check as label_check_api
 from activelabel.web.api.curation import map_groups as map_groups_api
@@ -32,6 +31,7 @@ from activelabel.web.api.data import video as video_api
 from activelabel.web.api.model import augment_preview as augment_preview_api
 from activelabel.web.api.model import batch_predict as batch_predict_api
 from activelabel.web.api.model import box_masks as box_masks_api
+from activelabel.web.api.model import evaluation as evaluation_api
 from activelabel.web.api.model import gradcam as gradcam_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api

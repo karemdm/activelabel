@@ -64,7 +64,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         The state, queued.
 
     Raises:
-        HTTPException: 400 for a model that cannot be explained, a wrong part, count or choice, or no image;
+        ApiError: 400 for a model that cannot be explained, a wrong part, count or choice, or no image;
             404 for an
             unknown model; 409 while maps are being drawn.
     """
@@ -115,7 +115,7 @@ def picture(project_id: int, name: str, state: AppState = STATE) -> FileResponse
         The JPEG picture.
 
     Raises:
-        HTTPException: 404 for a picture the maps do not have.
+        ApiError: 404 for a picture the maps do not have.
     """
     try:
         path = gradcam.picture(state.store.dir(state.project(project_id).id), name)

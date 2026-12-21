@@ -25,7 +25,6 @@ export function statusText(state) {
   return t('md.eval_environment');
 }
 
-/** The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ..."). */
 /**
  * What the predictions of an evaluation had to reach to count: every one of them (a detector, as in its training
  * run), or a minimum confidence. Empty for a result saved before the threshold was recorded, and for objects counted
@@ -52,6 +51,11 @@ export function thresholdText(r) {
   return t('md.eval_threshold', { c: nf3.format(m.threshold), source });
 }
 
+/**
+ * The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ...").
+ * @param {{part: string, version: number, fold?: number|null}} r The result of an evaluation.
+ * @returns {string} The text.
+ */
 export function whereText(r) {
   const part = r.fold != null && r.part !== 'test' ? t('ds.fold', { n: r.fold + 1 }) : partName(r.part);
   return t('md.eval_where', { part, version: r.version });
