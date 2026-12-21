@@ -1,0 +1,124 @@
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { writePng } = require('./png');
+const { test, expect, LANGS, tr, makeProject, addImages, labelImages } = require('./flow');
+
+// Step 1 of a project in the browser, in Portuguese and in English (#1838): images and annotations imported from the
+// screen, the gallery with its filters, pages and selection (kept when the person leaves the step and comes back),
+// the keyboard on the cards, and the language switched in the middle.
+
+const GALLERY = '#tab-images-gallery-pane';
+
+/** A COCO file with one box in each of `names` (images of 64 x 64 px). */
+function cocoFile(dir, names) {
+  const coco = {
+    images: names.map((name, k) => ({ id: k + 1, file_name: name, width: 64, height: 64 })),
+    categories: [{ id: 1, name: 'cat' }, { id: 2, name: 'dog' }],
+    annotations: names.map((_, k) => ({ id: k + 1, image_id: k + 1, category_id: 1 + (k % 2), bbox: [8, 8, 24, 24], area: 576, iscrowd: 0 })),
+  };
+  const file = path.join(dir, 'coco.json');
+  fs.writeFileSync(file, JSON.stringify(coco));
+  return file;
+}
+
+for (const { lang, locale, other } of LANGS) {
+  test.describe(`gallery flow (${lang})`, () => {
+    test.use({ locale });
+
+    test('import images and a COCO file from the screen, then filter the gallery by "annotated"', async ({ page, request }) => {
+      const { id, name } = await makeProject(request, `Import ${lang}`, 'detection', ['cat', 'dog']);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-import-'));
+      const names = [1, 2, 3].map((n) => `pic${n}.png`);
+      const images = names.map((file, n) => writePng(path.join(dir, file), n + 1));
+      await page.goto(`/projects/${id}#images`);
+      await page.locator('#file-input').setInputFiles(images);
+      await page.locator('#new-task-create').click();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+
+      // the annotations come in on the Annotate step, tab "Import and sync"
+      await page.locator('.step[data-step="annotations"]').click();
+      await page.locator('#tab-annotations-sync').click();
+      await expect(page).toHaveURL(/#annotations\/sync$/);
+      await page.locator('#ann-input').setInputFiles(cocoFile(dir, names));
+      await page.locator('button[data-action="import"]').click();
+      await expect(page.getByText(tr(lang, 'summary.labels_imported'), { exact: true })).toBeVisible();
+      await expect
+        .poll(async () => (await (await request.get(`/api/projects/${id}`)).json()).counts.annotated, { timeout: 30_000 })
+        .toBe(3);
+
+      // back to the gallery: every image is annotated, the filter finds them all and F5 keeps the step and tab
+      await page.locator('.step[data-step="images"]').click();
+      await page.locator('#gf-annotated-yes').check();
+      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+      await page.locator('#gf-annotated-no').check();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(0);
+      await page.reload();
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
+
+      // the language switch keeps the step and the images
+      await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', other);
+      await expect(page.locator('#crumbs')).toContainText(name);
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+    });
+
+    test('pages, class filter and selection stay when the person leaves the step and comes back; the keyboard moves between cards', async ({ page, request }) => {
+      const { id } = await makeProject(request, `Pages ${lang}`);
+      const ids = await addImages(request, id, 70, 'pg');
+      await labelImages(request, id, ids);
+      await page.goto(`/projects/${id}#images`);
+      const info = page.locator('.grid-info');
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 60, total: 70 }));
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(60);
+
+      // page 2 and one image marked
+      await page.getByRole('button', { name: tr(lang, 'grid.next') }).click();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 61, to: 70, total: 70 }));
+      await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).first().check();
+      await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
+
+      // to another step and back: the page and the mark are where they were
+      await page.locator('.step[data-step="explore"]').click();
+      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
+      await page.locator('.step[data-step="images"]').click();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 61, to: 70, total: 70 }));
+      await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
+
+      // a class filter starts again from page 1 and finds half of the images; "clear filters" brings all back
+      await page.locator('#gf-class-0').check();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 35, total: 35 }));
+      await page.locator('#gallery-filters-clear').click();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 60, total: 70 }));
+
+      // the arrow keys move the focus from card to card and Space marks the card in focus
+      await page.locator(`${GALLERY} .thumb-btn`).first().focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator(`${GALLERY} .thumb-btn`).nth(1)).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
+
+      // the language switch loads the page again in the other language, on the same step
+      await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', other);
+      await expect(info).toHaveText(tr(other, 'grid.range', { from: 1, to: 60, total: 70 }));
+    });
+
+    test('exclude the selected images from the gallery and undo it from the toast', async ({ page, request }) => {
+      const { id } = await makeProject(request, `Exclude ${lang}`);
+      const ids = await addImages(request, id, 6, 'ex');
+      await labelImages(request, id, ids);
+      await page.goto(`/projects/${id}#images`);
+      const info = page.locator('.grid-info');
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 6, total: 6 }));
+      for (const n of [1, 2]) await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).nth(n).check();
+      await page.locator('#gallery-exclude').click();
+      await page.locator('dialog[open] button[data-act="confirm-exclude"]').click();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 4, total: 4 }));
+      await page.locator('button[data-act="undo-exclude"]').click();
+      await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 6, total: 6 }));
+    });
+  });
+}
