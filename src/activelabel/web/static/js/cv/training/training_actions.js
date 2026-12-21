@@ -159,16 +159,20 @@ export function saveModel(state, r, onSaved = null) {
  * @param {TrainingState} state The panel's state.
  */
 export async function removeRun(state, r) {
-  const ok = await confirmDialog({ title: t('tr.delete_title', { n: r.number }), text: t('tr.delete_text'), confirmLabel: t('tr.delete') });
-  if (!ok) return;
+  let ok = false;   // true: deleted; false: cancelled; null: failed
+  try {
+    ok = await confirmDialog({
+      title: t('tr.delete_title', { n: r.number }), text: t('tr.delete_text'), confirmLabel: t('tr.delete'),
+      work: () => api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } }),
+    });
+  } catch (err) { toastError(err); ok = null; }   // the request failed: read the list again
+  if (ok === false) return;
   state.deleting.add(r.number);   // the row says it is being deleted, without its menu, until the list is read again (#1772)
   state.redraw();
-  try {
-    await api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } });
-    toast(t('tr.deleted', { n: r.number }), 'success', 3000);
-    state.lastText.delete(r.number);
-    state.announcer.textContent = t('tr.deleted', { n: r.number });
-  } catch (err) { toastError(err); }
   try { await state.load(true); } finally { state.deleting.delete(r.number); }
   state.redraw();
+  if (!ok) return;
+  toast(t('tr.deleted', { n: r.number }), 'success', 3000);   // the row is already gone from the list
+  state.lastText.delete(r.number);
+  state.announcer.textContent = t('tr.deleted', { n: r.number });
 }

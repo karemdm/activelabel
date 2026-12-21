@@ -239,10 +239,12 @@ function editNote(state, m, trigger) {
 async function removeModel(state, m) {
   const pending = m.pending_images ? tn('md.delete_text_pending', m.pending_images) : null;   // its suggestions stay to review (#1808)
   const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), t('md.delete_text_eval'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
-  const ok = await confirmDialog({ title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete') });
-  if (!ok) return;
   try {
-    await api('DELETE', `/projects/${state.projectId}/models/${m.number}`, { json: { confirm: true } });
+    const ok = await confirmDialog({
+      title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete'),
+      work: () => api('DELETE', `/projects/${state.projectId}/models/${m.number}`, { json: { confirm: true } }),
+    });
+    if (!ok) return;
     if (m.run != null) state.ctx.weightless.add(m.run);
     toast(t('md.deleted', { n: m.number }), 'success', 3000);
   } catch (err) { toastError(err); }

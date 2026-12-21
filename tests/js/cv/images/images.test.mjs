@@ -202,6 +202,9 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
   assert.match(texts[1], /In CVAT the task stays\./);
 });
 
+/** Confirms a confirmation dialog the way its button does: the request runs inside it. */
+const submitDialog = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+
 test('deleting a task used by data split versions names them and deletes only after a second confirmation (#875)', async () => {
   window.HTMLDialogElement.prototype.close = function close(value) {
     this.returnValue = value || '';
@@ -233,13 +236,13 @@ test('deleting a task used by data split versions names them and deletes only af
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
-    document.querySelector('dialog[aria-label="tasks.delete_title"]').close('ok');
+    submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
     await new Promise((resolve) => setTimeout(resolve, 30));
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
     assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Runs #3 stay. Models m4 stay.');
     assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
     assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
-    second.close('ok');
+    submitDialog(second);
     await new Promise((resolve) => setTimeout(resolve, 30));
   } finally {
     globalThis.fetch = real;

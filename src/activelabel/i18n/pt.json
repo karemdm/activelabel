@@ -19,6 +19,7 @@
   "search.none": "Nada encontrado com esse nome.",
   "search.step_of": "Passo de {project}",
   "common.loading": "Carregando…",
+  "common.working": "Processando…",
   "common.cancel": "Cancelar",
   "common.chars_used": "{n} de {max} caracteres",
   "common.chars_limit": "Limite de {max} caracteres atingido",

@@ -345,8 +345,7 @@ test('#1775: the first and only delete dialog names the finished runs that used 
     const dlg = document.querySelector('dialog[open]');
     assert.match(dlg.querySelector('p').textContent, /removed for good.*7 training runs used this version \(#2, #10, #11, #12, #13, …\)/);
     assert.equal(dlg.querySelector('button[type="submit"]').textContent, en['ds.delete_used_confirm']);
-    dlg.returnValue = 'ok';
-    dlg.close();
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // confirming sends the request inside the dialog
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(sent.find(([method]) => method === 'DELETE'), ['DELETE', '/api/projects/6/datasets/1', { confirm: true, confirm_runs: true }]);
     usage = { active: { runs: [3], count: 1 }, finished: { runs: [], count: 0 } };

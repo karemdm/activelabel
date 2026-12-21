@@ -153,25 +153,28 @@ async function run(check) {
 }
 /** @param {IntegrityCheck} check */
 async function removeMissing(check, count) {
-  const ok = await confirmDialog({ title: t('integrity.remove_title'), text: tn('integrity.remove_text', count), confirmLabel: t('integrity.remove') });
-  if (!ok) return;
   const send = (extra) => api('POST', `${check.base}/remove-missing`, { json: { confirm: true, ...extra } });
+  /** @type {any} */
+  let r = null;
   try {
-    let r;
-    try {
-      r = await send({});
-    } catch (err) {
+    const ok = await confirmDialog({
+      title: t('integrity.remove_title'), text: tn('integrity.remove_text', count), confirmLabel: t('integrity.remove'),
+      work: async () => { r = await send({}); },
+    }).catch(async (err) => {
       if (err.code !== 'missing_used_by_versions') throw err;
-      const again = await confirmDialog({ title: t('integrity.remove_versions_title'), text: versionsText(err.params), confirmLabel: t('integrity.remove_versions_confirm') });
-      if (!again) return;
-      r = await send({ delete_versions: true });
-    }
-    toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
+      return confirmDialog({
+        title: t('integrity.remove_versions_title'), text: versionsText(err.params), confirmLabel: t('integrity.remove_versions_confirm'),
+        work: async () => { r = await send({ delete_versions: true }); },
+      });
+    });
+    if (!ok) return;
     check.onRemoved(r);
+    await run(check);
+    toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
   } catch (err) {
     toastError(err);
+    await run(check);
   }
-  await run(check);
 }
 /** @param {IntegrityCheck} check */
 async function rebuildThumbnails(check) {

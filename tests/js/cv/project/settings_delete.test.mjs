@@ -61,7 +61,7 @@ test('the exact name sends one DELETE with the name', async () => {
     input.dispatchEvent(new window.Event('input'));
     const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Delete it');
     assert.equal(confirm.disabled, false);
-    dialog.close('ok');   // what the submit button of the form does
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // what the submit button of the form does: the request runs inside the dialog
     await wait();
     assert.deepEqual(sent, ['DELETE /api/projects/5 {"confirm_name":"Birds"}']);
   } finally { globalThis.fetch = real; dialogs().forEach((d) => d.remove()); }
