@@ -42,8 +42,8 @@ try:
     from activelabel.training.workers import augment, hf_models, imbalance, options
     from activelabel.training.workers.common import (
         SpecError,
+        batch_fields,
         emit,
-        report_batch,
         report_step,
         run,
         save_checkpoint,
@@ -54,7 +54,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import hf_models  # type: ignore[no-redef]
     import imbalance  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_batch, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import SpecError, batch_fields, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import loss_functions, resuming, sampling_weights, scheduling
@@ -562,7 +562,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         batch = _fit_batch(spec, model, probe, device, batch)
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], techniques, True), loader(parts["val"], None, False)
-    report_batch(p, batch)
+    emit("setup", **batch_fields(p, batch))
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)

@@ -91,3 +91,17 @@ def test_run_ends_with_done_or_a_coded_error(common, capsys):
     assert common.run(["w.py", "spec.json"], lambda path: {}, partial(raise_, failure)) == 1
     error = events(capsys)[0]
     assert error["event"] == "error" and error["code"] == "resume_no_checkpoint"
+
+
+def test_batch_fields_give_the_setup_of_the_batch(common):
+    """The setup fields: effective batch, EMA, clipping, and sampling only when asked."""
+    fields = common.batch_fields({"accumulate": 2, "ema": True, "grad_clip": 1.0}, 8)
+    assert fields == {
+        "batch_size": 8,
+        "accumulate": 2,
+        "effective_batch": 16,
+        "ema": True,
+        "grad_clip": 1.0,
+        "sampling": "uniform",
+    }
+    assert "sampling" not in common.batch_fields({}, 4, sampling=False)

@@ -38,8 +38,8 @@ try:
     from activelabel.training.workers.coco_metrics import oks_convention
     from activelabel.training.workers.common import (
         SpecError,
+        batch_fields,
         emit,
-        report_batch,
         report_step,
         run,
         save_checkpoint,
@@ -51,7 +51,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from coco_metrics import oks_convention  # type: ignore[no-redef]
-    from common import SpecError, emit, report_batch, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import SpecError, batch_fields, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import resuming, sampling_weights, scheduling
@@ -565,7 +565,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
-    report_batch(p, batch)
+    emit("setup", **batch_fields(p, batch))
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
     updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
