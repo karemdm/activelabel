@@ -72,6 +72,8 @@ const SETTLE_MS = 600;
  * @property {HTMLDetailsElement} limitsPanel The folded Limits panel.
  * @property {ReturnType<typeof mapCanvas>} sideCanvas The canvas of the map preview.
  * @property {HTMLElement} sideMap The preview of the map.
+ * @property {HTMLElement} split The grid and the column beside it (the Problems tab).
+ * @property {HTMLElement} side The column beside the grid: the map preview and the limits, which only apply to the active images.
  * @property {string} limitsSig What the limits form was drawn from.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding.
  * @property {HTMLElement} distBox Where the distribution is drawn.
@@ -189,9 +191,9 @@ function buildPanel(state) {
   state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   state.sections = state.tabsView('curation', t('cur.sections'), [
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, el('div', { class: 'cur-split' },
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, state.split = el('div', { class: 'cur-split' },
       el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node),
-      el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
+      state.side = el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
             el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(state) }, t('cur.side_map_open'))),
@@ -305,6 +307,8 @@ function draw(state) {
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
   state.chipsBox.hidden = !analyzed(state) || state.view !== 'active';
+  state.side.hidden = state.view !== 'active';   // the map preview and the limits are about the active images (#1742)
+  state.split.classList.toggle('cur-split-solo', state.view !== 'active');
   drawSide(state);
 }
 /** @param {CurationState} state The step. */

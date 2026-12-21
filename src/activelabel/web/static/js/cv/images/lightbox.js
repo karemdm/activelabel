@@ -5,6 +5,7 @@
 import { shown, score } from './grid.js';
 import { annotatorPath } from '../annotator/annotator_queue.js';
 import { breakableName, issueTag } from '../common/names.js';
+import { exclusionReason } from './exclusion_reason.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
 import { api } from '../../shell/api.js';
@@ -148,7 +149,7 @@ async function toggleExclusion(state, img) {
   try {
     await api('POST', `/projects/${state.projectId}/images/${out ? 'exclude' : 'restore'}`, { json: out ? { ids: [img.id], reason: 'manual' } : { ids: [img.id] } });
     img.status = out ? 'excluded' : 'active';
-    if (!out) img.excluded_reason = '';
+    img.excluded_reason = out ? 'manual' : '';
     draw(state, 'exclusion');
     state.changed();
   } catch (err) { toastError(err); }
@@ -250,7 +251,7 @@ function draw(state, focus = null) {
           : null,
         img.width ? el('p', { class: 'muted' }, `${img.width} × ${img.height} px · ${fmtBytes(img.size_bytes || 0)}`) : null,
         annots,
-        img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, t('grid.excluded')), img.excluded_reason ? ` ${img.excluded_reason}` : '') : null,
+        img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         (img.classes || []).length ? el('h3', null, t('lightbox.classes')) : null,
         (img.classes || []).length ? el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static' }, c))) : null,
         ...factsOf(img, metrics))));

@@ -28,10 +28,11 @@ def test_a_cluster_is_tagged_and_excluded_whole(tmp_path):
     tagged = test_client.post(f"{URL}/tag", json={"group": 1, "tag": "night"})
     assert tagged.json() == {"total": 2, "changed": 2}
     assert sorted(load_tags(state.store.dir(1))) == sorted(ids[2:])
-    done = test_client.post(f"{URL}/exclude", json={"group": 1}).json()
+    done = test_client.post(f"{URL}/exclude", json={"group": 1, "name": "Cluster 1"}).json()
     assert (done["total"], done["changed"], sorted(done["ids"])) == (2, 2, sorted(ids[2:]))
     excluded = test_client.get("/api/projects/1/images?status=excluded").json()["items"]
     assert sorted(i["id"] for i in excluded) == sorted(ids[2:])
+    assert {i["excluded_reason"] for i in excluded} == {"map:Cluster 1"}  # the Excluded tab says why
     again = test_client.post(f"{URL}/exclude", json={"group": 1}).json()
     assert again == {"total": 2, "changed": 0, "ids": []}  # the undo of #1735 restores only these
 

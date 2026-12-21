@@ -2,6 +2,7 @@
 /* The thumbnail grid of a project's images: paged, filterable and selectable, with the editable values of a
  * regression image on its card. */
 import { issueTag } from '../common/names.js';
+import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
@@ -402,6 +403,9 @@ function card(grid, img, index) {
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       !grid.classes && (img.issues || []).length
         ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
+        : null,
+      img.status === 'excluded' && img.excluded_reason
+        ? el('span', { class: 'thumb-uniq thumb-reason' }, exclusionReason(img.excluded_reason))   // why it left the dataset (#1742)
         : null,
       typeof img.uniqueness === 'number' && showUniqueness(grid)
         ? el('span', { class: 'thumb-uniq', title: t('uniq.value_help') }, t('uniq.value', { value: score(img.uniqueness) }))

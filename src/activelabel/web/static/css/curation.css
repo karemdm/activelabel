@@ -274,6 +274,7 @@
 /* #865: the problems with the compact similarity map and the folded thresholds beside them; under 1100 px the
    two sit above the problems, and on a phone only the thresholds stay (the Map tab has the map) */
 .cur-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+.cur-split-solo { grid-template-columns: minmax(0, 1fr); }
 .cur-side { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--topbar-h) + var(--space-3)); max-height: calc(100vh - var(--topbar-h) - var(--space-6)); overflow-y: auto; }
 .cur-side-map, .cur-limits { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-side-map { padding: var(--space-3) var(--space-4); }
