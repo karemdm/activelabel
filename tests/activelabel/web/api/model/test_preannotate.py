@@ -9,6 +9,7 @@ from api_client import make_client
 from fastapi.testclient import TestClient
 
 from activelabel.preannotate.run import PreannotationStore
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.models import own_models
 from activelabel.training.models.store import ModelStore
@@ -238,6 +239,21 @@ def test_the_texts_of_each_class_are_checked_recorded_and_saved_for_the_next_run
     assert models.get(1)["prompts"] == expected and listed(client, pid, 1)["prompts"] == expected
     again = _start(client, pid, device="cpu", scope="unreviewed", classes=["traffic light"]).json()
     assert again["prompts"] == {"traffic light": expected["traffic light"]}  # the saved texts
+
+
+def test_a_public_model_says_what_it_downloads_and_whether_its_weights_are_kept(
+    open_vocab: tuple[TestClient, int, ModelStore], tmp_path: Path
+) -> None:
+    """#1809: size and packages are known before the first run; the cache says when the weights are kept."""
+    client, pid, _ = open_vocab
+    model = listed(client, pid, 1)
+    assert model["download_mb"] > 0 and model["packages"] and model["cached"] is False
+    workspace = tmp_path / "ws"
+    cache = weights_cache.cache_dir(workspace) / "h" / "owl.safetensors"
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"w")
+    weights_cache.remember_model(workspace, weights_cache.public_key("owlvit_base_patch32"))
+    assert listed(client, pid, 1)["cached"] is True
 
 
 @pytest.mark.parametrize(

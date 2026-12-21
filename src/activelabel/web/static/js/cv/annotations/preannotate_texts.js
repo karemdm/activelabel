@@ -2,6 +2,8 @@
 /* The texts of the pre-annotation tab that change with the project type: a regression project (#712) has values
  * where the others have labels or classes. */
 
+import { num, t } from '../../shell/i18n.js';
+
 /** @typedef {import('./preannotate.js').PreannotateState} PreannotateState */
 
 /* the texts that say "values" instead of "labels" or "classes" in a regression project (#712) */
@@ -42,4 +44,24 @@ export function regression(block) {
  *  @returns {string} The key to use. */
 export function tk(block, key) {
   return textKey(key, regression(block));
+}
+
+/** The name of a requirement as the training environment lists it (``torch>=2``, ``Pillow``): lower case, one dash.
+ *  @param {string} requirement A requirement of a model.
+ *  @returns {string} */
+const requirementName = (requirement) => String(requirement).split(/[<>=!~;[ ]/)[0].toLowerCase().replace(/[-_.]+/g, '-');
+
+/** What a public model downloads and installs the first time, said before the run (#1809).
+ *  @param {{public?: boolean, download_mb?: number|null, cached?: boolean, packages?: string[]}} model A model of the tab.
+ *  @param {{exists: boolean, packages: Object<string, string>}|null} environment The training environment, null while unknown.
+ *  @returns {string[]} The sentences: the weights, then the packages still to install; empty for a model trained here. */
+export function weightsNotes(model, environment) {
+  if (!model || !model.public) return [];
+  const notes = [model.cached ? t('pre.weights_kept') : t('pre.weights_download', { size: num(model.download_mb || 0) })];
+  if (environment) {
+    const have = new Set(Object.keys(environment.packages || {}).map(requirementName));
+    const missing = (model.packages || []).filter((r) => !environment.exists || !have.has(requirementName(r)));
+    if (missing.length) notes.push(t('tr.packages_note', { list: missing.map(requirementName).join(', ') }));
+  }
+  return notes;
 }

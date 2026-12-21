@@ -2410,6 +2410,8 @@
   "pre.model_missing_hint": "Models marked unavailable were saved with an architecture this version no longer offers, so they cannot pre-annotate.",
   "pre.model_result": "Result of this model: {metric} {value}",
   "pre.model_open_vocab": "Open vocabulary: the model looks for each chosen class by a text, its name by default (English texts work best).",
+  "pre.weights_download": "The weights of this model (about {size} MB) are downloaded on the first run and kept for the next ones.",
+  "pre.weights_kept": "The weights of this model are already kept: nothing to download.",
   "pre.task": "Task",
   "pre.images": "Images",
   "pre.threshold": "Minimum confidence",

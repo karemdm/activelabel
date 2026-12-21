@@ -26,6 +26,7 @@ from activelabel.preannotate import signals
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.processes import (
     COMES_LATER,
     EXTRA_PACKAGES,
@@ -228,7 +229,9 @@ class Predictions(ProcessRunner):
             progress.check()
             runs.update(number, phase="predicting", message="", total=len(items), done=0)
             self.tmp_root.mkdir(parents=True, exist_ok=True)
-            tmp = Path(tempfile.mkdtemp(prefix=f"p{number}-", dir=self.tmp_root))
+            prefix = f"{weights_cache.PUBLIC_PREFIX}{number}-" if predictor.public else f"p{number}-"
+            # a public model keeps its weights between runs (#1809)
+            tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=self.tmp_root))
             # a run stored before the settings existed has only its threshold: the defaults for the rest
             stored = run.get("options")
             options = preannotate_options.resolve(
@@ -269,6 +272,9 @@ class Predictions(ProcessRunner):
             counts["removed_classes"] = removed  # classes of the model the project does not have
             signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
             runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
+            if predictor.public:
+                key = weights_cache.public_key(predictor.public.id)
+                weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
             runs.update(number, status=CANCELLED, finished=now(), phase="")
         except ModelNotFound:

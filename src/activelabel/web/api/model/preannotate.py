@@ -12,7 +12,7 @@ from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.environment import devices
+from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.web.core.errors import ApiError, bad_request
@@ -64,18 +64,22 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
     Returns:
         The models of the project that can pre-annotate, each with its details (an own model that is not
         ready yet, #728, is listed with ``supported`` false and its ``blocker``; an open-vocabulary model,
-        #625, has ``open_vocabulary``, the project's classes and the ``prompts`` saved by its last run).
+        #625, has ``open_vocabulary``, the project's classes and the ``prompts`` saved by its last run; a
+        public model has ``download_mb`` of weights, ``cached`` when they are kept already, and the
+        ``packages`` it needs, #1809).
     """
     project = state.project(project_id)
     project_task = project.task
+    workspace = state.settings.workspace
     out = []
     for saved in ModelStore(state.store.dir(project_id)).list():
         own = saved.get("source") == "own"
         card = effective(saved) if own else saved
         public = card.get("source") == "public"
         spec = None if public or own else get_model(card["model"])
+        entry = get_public(str(card.get("public") or "")) if public else None
         # a model this version no longer knows (catalogue changed): listed, but it cannot run
-        missing = get_public(str(card.get("public") or "")) is None if public else spec is None and not own
+        missing = entry is None if public else spec is None and not own
         reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
         suggested = preannotate_options.suggested_confidence(card)
@@ -85,6 +89,10 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "model": card["model"],
                 "label": card.get("label") or (spec.label if spec else card["model"]),
                 "public": public,
+                "download_mb": entry.size_mb if entry else None,
+                "packages": list(entry.packages) if entry else [],
+                "cached": entry is not None
+                and weights_cache.has_model(workspace, weights_cache.public_key(entry.id)),
                 "open_vocabulary": bool(card.get("open_vocabulary")),
                 "prompts": dict(card.get("prompts") or {}),
                 "own": own,

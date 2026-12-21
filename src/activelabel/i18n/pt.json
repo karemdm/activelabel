@@ -2410,6 +2410,8 @@
   "pre.model_missing_hint": "Modelos marcados como indisponíveis foram salvos com uma arquitetura que esta versão não oferece mais, então não podem pré-anotar.",
   "pre.model_result": "Resultado deste modelo: {metric} {value}",
   "pre.model_open_vocab": "Vocabulário aberto: o modelo procura cada classe escolhida por um texto, por padrão o nome dela (textos em inglês funcionam melhor).",
+  "pre.weights_download": "Os pesos deste modelo (cerca de {size} MB) são baixados na primeira execução e ficam guardados para as próximas.",
+  "pre.weights_kept": "Os pesos deste modelo já estão guardados: nada a baixar.",
   "pre.task": "Task",
   "pre.images": "Imagens",
   "pre.threshold": "Confiança mínima",
