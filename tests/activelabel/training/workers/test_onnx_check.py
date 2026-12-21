@@ -157,6 +157,7 @@ def test_verify_normalises_with_the_checkpoint(tmp_path, monkeypatch):
 
 
 def test_an_onnx_export_carries_the_check(tmp_path, monkeypatch):
+    pytest.importorskip("pi_heif")  # the worker needs it in the mixed environment
     classification = pytest.importorskip("activelabel.training.workers.classification")
     build = {
         "model": "resnet18",
