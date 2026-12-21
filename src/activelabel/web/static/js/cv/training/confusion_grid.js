@@ -19,8 +19,7 @@ export function confusionGrid(names, matrix, shown) {
     const share = rowSum[i] ? v / rowSum[i] : 0;
     return el('td', { class: `tr-cell${i === j ? ' diag' : ''}${v === 0 ? ' zero' : ''}`, style: v ? `--share:${Math.round(share * 55)}%` : null, title: `${names[i]} → ${names[j]}: ${v}` }, v ? num(v) : '·');
   };
-  return el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-confusion' },
-    el('caption', { class: 'sr-only' }, t('tr.confusion')),
+  return el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-confusion', 'aria-label': t('tr.confusion') },   // the heading above shows it once: no caption
     el('thead', null, el('tr', null, el('th', { scope: 'col', class: 'corner' }, t('tr.actual_vs_pred')), ...shown.map((j) => el('th', { scope: 'col', title: names[j] }, names[j])))),
     el('tbody', null, ...shown.map((i) => el('tr', null, el('th', { scope: 'row', title: names[i] }, names[i]), ...shown.map((j) => cell(i, j)))))));
 }

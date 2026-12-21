@@ -26,3 +26,9 @@ test('confusionGrid: the shares of a row count every cell of the row, also the c
   const grid = confusionGrid(['a', 'b'], [[5, 5], [0, 0]], [0]);
   assert.equal(grid.querySelector('td').style.getPropertyValue('--share'), '28%');   // 5 of 10, not 5 of 5
 });
+
+test('confusionGrid: the table is named by an aria-label, not by a caption that repeats the heading above it', () => {
+  const grid = confusionGrid(['a', 'b'], [[1, 0], [0, 1]], [0, 1]);
+  assert.equal(grid.querySelector('caption'), null);
+  assert.ok(grid.querySelector('table').getAttribute('aria-label'));
+});
