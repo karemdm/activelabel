@@ -14,6 +14,8 @@ from api_client import make_client, upload
 from fastapi.testclient import TestClient
 from sample_images import make_image
 
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.training.models.own_models import effective, run_digest
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model import models as models_api
@@ -459,3 +461,17 @@ def test_the_list_can_read_only_some_models(own: tuple[TestClient, AppState, int
     assert {m["number"] for m in client.get(url).json()["models"]} == {1, 2}
     assert [m["number"] for m in client.get(url, params={"numbers": "2,x"}).json()["models"]] == [2]
     assert all(m["evaluation"] == {} for m in client.get(url).json()["models"])
+
+
+def test_the_list_says_how_many_images_wait_for_review_of_each_model(
+    own: tuple[TestClient, AppState, int], tmp_path: Path
+) -> None:
+    """#1808: deleting a model warns about its suggestions still to review."""
+    client, state, pid = own
+    with_images(client, pid, tmp_path)
+    number = add_onnx(client, pid)["number"]
+    ids = [r.id for r in state.manifest(pid).active()]
+    images = {ids[0]: [Label("cat", score=0.9, model=f"m{number}")], ids[1]: [Label("cat")]}
+    save_annotations(state.store.dir(pid), AnnotationSet(Task.CLASSIFICATION, ["cat"], images, {}))
+    (model,) = client.get(f"/api/projects/{pid}/models").json()["models"]
+    assert model["pending_images"] == 1

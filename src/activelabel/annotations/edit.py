@@ -32,6 +32,7 @@ from activelabel.labels.model import (
     Label,
     annotations_lock,
     geometry_problem,
+    is_preannotation,
     load_annotations,
     save_annotations,
 )
@@ -293,7 +294,9 @@ def save_image_labels(
         store: the project store.
         project_id: id of the project.
         image_id: id of the image (the caller checks that it is in the project).
-        labels: the new labels of the image, in order (an empty list: the image has no labels).
+        labels: the new labels of the image, in order (an empty list: the image has no objects; but over an
+            image that had only pre-annotations it means they were all rejected, and the image goes back to
+            "not annotated", as :func:`activelabel.preannotate.run.reject` does).
         expected: the revision the person read (:func:`revision`).
         add_classes: add the classes the project does not have instead of refusing them.
 
@@ -347,7 +350,10 @@ def save_image_labels(
             Label(**{**lb.__dict__, "label": canon.get(lb.label.strip().lower(), lb.label.strip())})
             for lb in labels
         ]
-        annotations.images[image_id] = saved
+        if not saved and current and all(is_preannotation(lb) for lb in current):
+            annotations.images.pop(image_id, None)  # all suggestions rejected: not empty (#1808)
+        else:
+            annotations.images[image_id] = saved
         annotations.task = project.task
         annotations.classes = list(project.classes)
         save_annotations(project_dir, annotations)

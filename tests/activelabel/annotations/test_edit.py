@@ -106,6 +106,19 @@ def test_save_empty_list_keeps_the_image_listed(tmp_path):
     assert load_annotations(store.dir(project.id)).images[ids[0]] == []
 
 
+def test_rejecting_every_suggestion_takes_the_image_back_to_not_annotated(tmp_path):
+    """#1808: an empty save over pre-annotations only is not "reviewed, no objects"."""
+    store, project, ids = make(tmp_path)
+    suggested = Label("cat", bbox=BOX, score=0.8, model="m1")
+    before = {ids[0]: [suggested], ids[1]: [suggested, Label("dog", bbox=BOX)]}
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, ["cat", "dog"], before, {}))
+    put(store, project.id, ids, 0, [])
+    put(store, project.id, ids, 1, [])
+    images = load_annotations(store.dir(project.id)).images
+    assert ids[0] not in images  # back to "not annotated"
+    assert images[ids[1]] == []  # a person's label was there: the image has no objects
+
+
 def test_save_segmentation(tmp_path):
     store, project, ids = make(tmp_path, "segmentation")
     assert put(store, project.id, ids, 0, [Label("cat", polygons=RING)]).labels[0].polygons == RING

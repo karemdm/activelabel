@@ -302,3 +302,26 @@ test('#1637: "queued" is said while the run waits and is gone once it is not run
     pre.node.remove();
   }
 });
+
+test('#1808: any type can reject its suggestions, and what waits for review stays without a model that pre-annotates', async () => {
+  setMessages({
+    'pre.reject': 'Reject', 'pre.accept': 'Accept', 'pre.review_title': 'To review', 'pre.history': 'History',
+    'pre.pending_one': '{n} image by {models}', 'pre.pending_other': '{n} images by {models}', 'pre.go_models': 'Go to Models',
+    'pre.result': 'Images: {images}, objects: {objects}', 'pre.result_replaced_one': '{n} earlier suggestion removed', 'pre.result_replaced_other': '{n} earlier suggestions removed',
+    'pre.none_supported': 'No model can pre-annotate this project yet',
+  }, 'en');
+  const task = { id: 1, name: 'T1', images: 3, unlabeled: 1, unreviewed: 2, models: ['m3'] };
+  const run = { number: 1, model: 3, model_label: 'SSD', task: 1, task_name: 'T1', scope: 'unreviewed', status: 'done', threshold: 0.3, options: {}, counts: { images: 2, objects: 5, replaced: 4 } };
+  const model = { number: 3, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'car', in_project: true }] };
+  for (const [models, reviewable] of [[[model], true], [[{ ...model, supported: false }], false]]) {
+    const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+    document.body.appendChild(pre.node);
+    await withApi({ models, tasks: [task], runs: [run] }, () => pre.load());
+    const text = pre.node.textContent;
+    assert.match(text, /2 images by m3/, `review shown (${reviewable})`);
+    assert.ok([...pre.node.querySelectorAll('button')].some((x) => x.textContent === 'Reject'));
+    assert.match(text, /4 earlier suggestions removed/);
+    if (!reviewable) assert.equal(pre.node.querySelector('a[href="#models"]').textContent, 'Go to Models');
+    pre.node.remove();
+  }
+});

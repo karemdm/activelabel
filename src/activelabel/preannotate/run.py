@@ -359,6 +359,23 @@ def covered(task: Task, label: Label, reviewed: list[Label]) -> bool:
     return any((other := label_box(lb)) is not None and box_iou(box, other) >= SAME_OBJECT_IOU for lb in same)
 
 
+def pending_by_model(images: dict[str, list[Label]], ids: Iterable[str]) -> dict[str, int]:
+    """How many images wait for review of the pre-annotations of each model.
+
+    Args:
+        images: image id -> its labels (the annotations of the project).
+        ids: the images to count (the active ones).
+
+    Returns:
+        ``{model tag ("m3"): images with at least one of its pre-annotations}``.
+    """
+    out: dict[str, int] = {}
+    for image_id in ids:
+        for tag in {lb.model for lb in images.get(image_id, []) if is_preannotation(lb) and lb.model}:
+            out[tag] = out.get(tag, 0) + 1
+    return out
+
+
 def apply_predictions(
     project_dir: Path,
     project: Project,
@@ -387,7 +404,8 @@ def apply_predictions(
         "empty": images the model found nothing in, "dropped_class": labels of a class the project does
         not have, "dropped_unchosen": labels of a class not chosen for the run, "dropped_geometry": labels
         without the shape of the task, "kept_reviewed": labels not written because a reviewed label already
-        covers them}``.
+        covers them, "replaced": old pre-annotations removed (an ``unreviewed`` run replaces them, also when
+        the new model finds nothing)}``.
     """
     manifest = Manifest(project_dir).load()
     with annotations_lock(project_dir):
@@ -405,6 +423,7 @@ def apply_predictions(
             "dropped_unchosen": 0,
             "dropped_geometry": 0,
             "kept_reviewed": 0,
+            "replaced": 0,
         }
         wanted = "none" if scope == "unlabeled" else "pre"
         order = {name: i for i, name in enumerate(project.classes)}
@@ -414,7 +433,9 @@ def apply_predictions(
                 counts["skipped"] += 1
                 continue
             # an image waiting for review can hold labels a person already accepted: they stay
-            reviewed = [lb for lb in annotations.images.get(image_id, []) if not is_preannotation(lb)]
+            before = annotations.images.get(image_id, [])
+            reviewed = [lb for lb in before if not is_preannotation(lb)]
+            counts["replaced"] += len(before) - len(reviewed)  # the old suggestions always go (#1808)
             kept = []
             for lb in labels:
                 if not is_preannotation(lb):
