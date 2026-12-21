@@ -426,8 +426,18 @@ def fake_export_weights(checkpoint, fmt, size, opset, output):
     }
 
 
+def fake_check_onnx(checkpoint, path, task, image, size):
+    fake_check_onnx.calls.append((checkpoint, path, task, image, size, path.read_bytes()))
+    return {
+        "onnx_check": {"passed": True, "max_diff": 0.001, "tolerance": 0.01, "output": "scores"},
+        "onnx_ms": 4.2,
+    }
+
+
 def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, monkeypatch):
-    monkeypatch.setitem(sys.modules, "fake_yolo_worker", SimpleNamespace(export_weights=fake_export_weights))
+    worker = SimpleNamespace(export_weights=fake_export_weights, check_onnx=fake_check_onnx)
+    monkeypatch.setitem(sys.modules, "fake_yolo_worker", worker)
+    fake_check_onnx.calls = []
     cleaned = []
     monkeypatch.setattr(module, "clean_ultralytics_onnx", lambda *args: cleaned.append(args))
     params = {"image_size": 320, "resize": "letterbox"}
@@ -446,3 +456,16 @@ def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, mo
     assert (tmp_path / "model.onnx").read_bytes() == b"yolo" and not (tmp_path / "model.part").exists()
     assert info["size"] == 4 and info["image_size"] == 320 and info["resize"] == "letterbox"
     assert info["outputs"] == ["ultralytics"] and info["opset"] == module.OPSET
+    # the ONNX file is checked against PyTorch where it ends: Ultralytics reads it by its suffix (#1764)
+    ((checkpoint, path, task, image, size, data),) = fake_check_onnx.calls
+    assert (checkpoint, path, task, image, size, data) == (
+        tmp_path / "best.pt",
+        tmp_path / "model.onnx",
+        "detection",
+        None,
+        320,
+        b"yolo",
+    )
+    assert info["onnx_check"]["passed"] is True and info["onnx_ms"] == 4.2
+    module.export({**spec, "format": "torchscript", "output": str(tmp_path / "model.torchscript")})
+    assert len(fake_check_onnx.calls) == 1, "a TorchScript file has no ONNX check"
