@@ -26,7 +26,7 @@ module.exports = defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } }],
   webServer: {
     // isolated_server.py gives the server its own mongod and FiftyOne folders (never ~/.fiftyone or a shared service).
-    command: `${PYTHON} tests/helpers/isolated_server.py --port ${PORT} --workspace "${WORKSPACE}" --lang pt`,
+    command: `${PYTHON} tests/helpers/isolated_server.py --port ${PORT} --workspace "${WORKSPACE}" --lang pt --fake-workers`,
     url: `http://127.0.0.1:${PORT}/`,
     reuseExistingServer: false,
     timeout: 60_000,

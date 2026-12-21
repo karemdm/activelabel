@@ -1,0 +1,81 @@
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const base = require('@playwright/test');
+const { writePng } = require('./png');
+
+// Shared pieces of the flow specs (#1838): a test that fails on any console error, the two languages with the texts
+// read from the app's own translation files (so a renamed text never breaks a spec), and helpers that make data
+// through the API (fast and stable) so a spec can spend its time on the flow it checks in the browser.
+
+const I18N = path.join(__dirname, '..', '..', 'src', 'activelabel', 'i18n');
+const TEXTS = { pt: require(path.join(I18N, 'pt.json')), en: require(path.join(I18N, 'en.json')) };
+
+/** The two languages the flows run in; `locale` is what the browser sends, so the first page opens in it. */
+const LANGS = [
+  { lang: 'pt', locale: 'pt-BR', other: 'en' },
+  { lang: 'en', locale: 'en-US', other: 'pt' },
+];
+
+/**
+ * A text of the app in a language.
+ * @param {string} lang 'pt' or 'en'.
+ * @param {string} key Translation key, for example 'projects.title'.
+ * @param {Record<string, string|number>} [params] Values of the {placeholders}.
+ * @returns {string} The text.
+ */
+function tr(lang, key, params = {}) {
+  const text = TEXTS[lang][key];
+  if (text === undefined) throw new Error(`no text ${key} in ${lang}`);
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
+}
+
+/** Every test fails when the page throws or logs a console error (a missing import shows up only like this). */
+const test = base.test.extend({
+  consoleGuard: [
+    async ({ page }, use) => {
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(`page error: ${err.message}`));
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') errors.push(`console error: ${msg.text()}`);
+      });
+      await use(errors);
+      base.expect(errors, 'the page must run without console errors').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+const { expect } = base;
+
+/** A project through the API; returns its id. */
+async function makeProject(request, label, task = 'classification', classes = ['a', 'b']) {
+  const name = `${label} ${Date.now()}`;
+  const made = await request.post('/api/projects', { data: { name, task, classes } });
+  expect(made.ok()).toBeTruthy();
+  return { id: (await made.json()).id, name };
+}
+
+/** Uploads `count` generated images (names `<prefix>1.png`...) and returns their ids in name order. */
+async function addImages(request, id, count, prefix = 'img') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-flow-'));
+  const form = new FormData();
+  for (let n = 1; n <= count; n += 1) {
+    const file = writePng(path.join(dir, `${prefix}${n}.png`), n);
+    form.append('files', new Blob([fs.readFileSync(file)], { type: 'image/png' }), `${prefix}${n}.png`);
+  }
+  expect((await request.post(`/api/projects/${id}/images`, { multipart: form })).ok()).toBeTruthy();
+  const listed = await (await request.get(`/api/projects/${id}/images?status=active&limit=500`)).json();
+  return listed.items.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((img) => img.id);
+}
+
+/** Gives each image the class `classes[k % classes.length]` (a classification project). */
+async function labelImages(request, id, ids, classes = ['a', 'b']) {
+  for (const [k, image] of ids.entries()) {
+    const read = await (await request.get(`/api/projects/${id}/images/${image}/labels`)).json();
+    const body = { labels: [{ label: classes[k % classes.length] }], revision: read.revision };
+    expect((await request.put(`/api/projects/${id}/images/${image}/labels`, { data: body })).ok()).toBeTruthy();
+  }
+}
+
+module.exports = { test, expect, LANGS, tr, makeProject, addImages, labelImages };
