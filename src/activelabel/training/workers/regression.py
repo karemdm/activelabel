@@ -32,12 +32,12 @@ from torch.utils.data import DataLoader
 
 try:
     from activelabel.training.workers import augment, classification, options
-    from activelabel.training.workers.common import SpecError, emit, report_batch, report_step, run
+    from activelabel.training.workers.common import SpecError, batch_fields, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import classification  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_batch, report_step, run  # type: ignore[no-redef]
+    from common import SpecError, batch_fields, emit, report_step, run  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
@@ -592,7 +592,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             loader(parts["train"], train_tf, True),
             loader(parts["val"], eval_tf, False),
         )
-    report_batch(p, batch, sampling=False)
+    emit("setup", **batch_fields(p, batch, sampling=False))
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
     epochs, patience = int(p["epochs"]), int(p["patience"])
     updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates

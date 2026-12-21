@@ -99,25 +99,29 @@ def report_step(epoch: int, epochs: int, step: int, steps: int) -> None:
         emit("progress", phase="training", epoch=epoch, epochs=epochs, step=step, steps=steps)
 
 
-def report_batch(p: dict[str, Any], batch: int, sampling: bool = True) -> None:
-    """Report the batch, accumulation, EMA, clipping and (optionally) sampling of a training (``setup``).
+def batch_fields(p: dict[str, Any], batch: int, sampling: bool = True) -> dict[str, Any]:
+    """The batch, accumulation, EMA, clipping and (optionally) sampling of a training (``setup`` event).
+
+    Each worker emits them with its own ``emit``, so a test that replaces the worker's ``emit`` sees them.
 
     Args:
         p: the training parameters of the spec.
         batch: images per batch.
         sampling: also report the sampling of the images (regression has no sampling to report).
+
+    Returns:
+        The fields of the ``setup`` event.
     """
     accumulate = int(p.get("accumulate", 1))
     extra = {"sampling": str(p.get("sampling", "uniform"))} if sampling else {}
-    emit(
-        "setup",
-        batch_size=batch,
-        accumulate=accumulate,
-        effective_batch=batch * accumulate,
-        ema=bool(p.get("ema", False)),
-        grad_clip=float(p.get("grad_clip", 0.0)),
+    return {
+        "batch_size": batch,
+        "accumulate": accumulate,
+        "effective_batch": batch * accumulate,
+        "ema": bool(p.get("ema", False)),
+        "grad_clip": float(p.get("grad_clip", 0.0)),
         **extra,
-    )
+    }
 
 
 def save_checkpoint(path: Path, model: Any, meta: dict[str, Any], epoch: int) -> None:
