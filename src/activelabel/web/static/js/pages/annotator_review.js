@@ -14,14 +14,14 @@ import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
-import { t, tn } from '../shell/i18n.js';
-import { toastError } from '../shell/toast.js';
+import { num, t, tn } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
-import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -63,7 +63,7 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
-  const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(project.id), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -151,11 +151,11 @@ function edit(a, labels, id) {
   if (id) a.session.save(id, labels);
 }
 
-/** Sets the threshold, keeps it in the browser and redraws. */
+/** Sets the threshold, keeps it in the browser for this project and redraws. */
 function setThreshold(a, value) {
   a.threshold = value;
   a.bar.setThreshold(value);
-  localStorage.setItem(THRESHOLD_KEY, String(value));
+  localStorage.setItem(thresholdKey(a.project.id), String(value));
   refresh(a);
 }
 
@@ -201,8 +201,9 @@ function goBy(a, where) {
 }
 
 /**
- * Accepts or rejects predictions of the image now: the selected one, the ones given, or every one that waits. The
- * image is saved at once; when nothing waits in it any more the screen goes on to the next image that waits.
+ * Accepts or rejects predictions of the image now: the ones given, else the selected one, else every one that waits
+ * (an accept without a class takes only those at or above the threshold, #1807). The image is saved at once; when
+ * nothing waits in it any more the screen goes on to the next image that waits.
  * @param {object} a The state.
  * @param {'accept'|'reject'} kind What to do.
  * @param {{places?: number[], label?: string|null}} [how] The places of the labels (default: the selected one, else all
@@ -213,8 +214,9 @@ async function decide(a, kind, { places, label = null } = {}) {
   const item = a.items[a.at];
   if (!item || !a.labels.length) return;
   const waiting = pendingIndexes(a.labels);
-  const chosen = places ?? (a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting);
-  if (!chosen.length) return;
+  const all = a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting;
+  const chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
+  if (!chosen.length) { if (waiting.length) toast(t('review.none_above', { score: num(a.threshold) })); return; }
   const single = a.project.task === 'classification';
   const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
   if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }
@@ -247,7 +249,7 @@ async function acceptAll(a) {
   a.shapes.flush();
   const count = aboveCount(a.items, choiceOf(a), a.threshold);
   if (!count) return;
-  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: count, score: a.threshold }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
+  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: num(count), score: num(a.threshold) }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
   if (!ok) return;
   try {
     const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
@@ -355,7 +357,7 @@ function openHelp(a) {
 export function reviewKeys(a) {
   const keys = createHotkeys();
   keys.register('annotator', [
-    { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept'), handler: () => decide(a, 'accept') },
+    { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
     { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => decide(a, 'reject') },
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },

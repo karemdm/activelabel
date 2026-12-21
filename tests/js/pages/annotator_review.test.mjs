@@ -17,7 +17,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
-  'review.confirm': 'Accept', 'common.cancel': 'Cancel',
+  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -27,10 +27,10 @@ const BOX = [0.1, 0.1, 0.3, 0.3];
 const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
 
 /** A stand-in server: the project, the review queue, the labels of each image (PUT checks the revision) and the batch accept. */
-function serve(task = 'detection') {
+function serve(task = 'detection', start = null) {
   const calls = [];
   const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
-  const labels = { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
+  const labels = start ?? { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
   const queue = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model)).map(([id, d]) => ({
     id, name: `${id}.png`, width: 40, height: 30, classes: [],
     predictions: d.labels.flatMap((l, index) => (l.model ? [{ index, label: l.label, score: l.score, model: l.model }] : [])),
@@ -221,5 +221,35 @@ test('#1540: while the next image reads its labels the panel shows none of the i
   release();
   await settle();
   assert.equal(root.querySelectorAll('.review-panel .review-row').length, 1);
+  screen.keys.destroy();
+});
+
+test('#1807: Enter with nothing selected accepts only the predictions above the threshold, then says when none is left', async () => {
+  localStorage.setItem('al-review-threshold:5', '0.8');
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.3), guess('dog', 0.85)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('Enter');
+  await settle();
+  assert.deepEqual(server.labels.a.labels.map((l) => [l.label, l.model ?? null]), [['cat', null], ['dog', 'm1'], ['dog', null]]);
+  const puts = server.calls.filter((c) => c.startsWith('PUT ')).length;
+  press('Enter');
+  await settle();
+  assert.equal(server.calls.filter((c) => c.startsWith('PUT ')).length, puts, 'nothing under the threshold is accepted');
+  assert.match(document.getElementById('toasts').textContent, /None at 0\.8 or more/);
+  assert.equal(root.querySelector('.review-end').hidden, true);
+  screen.keys.destroy();
+});
+
+test('#1807: the threshold of one project is not the threshold of another', async () => {
+  localStorage.setItem('al-review-threshold', '0.3');   // the key every project shared before
+  localStorage.setItem('al-review-threshold:4', '0.3');
+  localStorage.setItem('al-review-threshold:5', '0.8');
+  serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /above 0\.8 \(1\)/);
   screen.keys.destroy();
 });

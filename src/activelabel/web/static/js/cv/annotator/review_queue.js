@@ -5,7 +5,7 @@
  * `score`: the label becomes ground truth and only a person's action does it. Nothing here calls the server. */
 import { isPrediction } from './annotator_queue.js';
 
-/** Where the threshold of the screen is kept in the browser. */
+/** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';
 /** The threshold when none is kept (a score from 0 to 1). */
 export const DEFAULT_THRESHOLD = 0.8;
@@ -51,13 +51,22 @@ export function withMode(href, review) {
 export const pendingIndexes = (labels) => labels.flatMap((lb, i) => (isPrediction(lb) ? [i] : []));
 
 /**
- * The saved threshold, or the default when the saved text is not a score.
+ * The key the threshold of one project is kept under (#1807: one project's choice does not move another's).
+ * @param {number|string} projectId The project.
+ * @returns {string} The key in the browser storage.
+ */
+export const thresholdKey = (projectId) => `${THRESHOLD_KEY}:${projectId}`;
+
+/**
+ * The threshold saved for a project, or the default when none is saved or the saved text is not a score.
+ * @param {number|string} projectId The project.
  * @param {Storage} [storage] Where it is kept.
  * @returns {number} A score from 0 to 1.
  */
-export function readThreshold(storage = localStorage) {
-  const saved = Number(storage.getItem(THRESHOLD_KEY));
-  return storage.getItem(THRESHOLD_KEY) !== null && saved >= 0 && saved <= 1 ? saved : DEFAULT_THRESHOLD;
+export function readThreshold(projectId, storage = localStorage) {
+  const text = storage.getItem(thresholdKey(projectId));
+  const saved = Number(text);
+  return text !== null && text !== '' && saved >= 0 && saved <= 1 ? saved : DEFAULT_THRESHOLD;
 }
 
 /**
@@ -67,6 +76,20 @@ export function readThreshold(storage = localStorage) {
  * @returns {boolean} True when its score is at least the threshold.
  */
 export const isAbove = (prediction, threshold) => prediction.score !== null && prediction.score >= threshold;
+
+/**
+ * The predictions "Accept" (Enter) takes: the selected one when it waits, otherwise only the ones that wait with a
+ * score at or above the threshold (#1807: never the ones the threshold leaves out).
+ * @param {ReviewLabel[]} labels The labels of the image.
+ * @param {number|null} selected The place selected, or null.
+ * @param {number} threshold The lowest score taken without a selection.
+ * @returns {number[]} The places, in order.
+ */
+export function acceptPlaces(labels, selected, threshold) {
+  const waiting = pendingIndexes(labels);
+  if (selected !== null && waiting.includes(selected)) return [selected];
+  return waiting.filter((i) => isAbove({ score: labels[i].score ?? null }, threshold));
+}
 
 /**
  * The predictions of an image that the model and class choices keep.

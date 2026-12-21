@@ -13,14 +13,27 @@ test('#1422: the mode, and the address of the other mode', () => {
   assert.equal(q.withMode('http://x/projects/1/annotate?mode=review&task=2', false), '/projects/1/annotate?task=2');
 });
 
-test('#1422: the threshold is kept, and a value that is not a score gives the default', () => {
+test('#1807: the threshold is kept per project, and a value that is not a score gives the default', () => {
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null };
-  assert.equal(q.readThreshold(storage), q.DEFAULT_THRESHOLD);
-  store.set(q.THRESHOLD_KEY, '0.35');
-  assert.equal(q.readThreshold(storage), 0.35);
-  store.set(q.THRESHOLD_KEY, '7');
-  assert.equal(q.readThreshold(storage), q.DEFAULT_THRESHOLD);
+  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+  store.set(q.thresholdKey(1), '0.35');
+  assert.equal(q.readThreshold(1, storage), 0.35);
+  assert.equal(q.readThreshold(2, storage), q.DEFAULT_THRESHOLD);
+  store.set(q.THRESHOLD_KEY, '0.44');   // the old key, shared by every project, is not read any more
+  assert.equal(q.readThreshold(2, storage), q.DEFAULT_THRESHOLD);
+  store.set(q.thresholdKey(1), '7');
+  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+  store.set(q.thresholdKey(1), '');
+  assert.equal(q.readThreshold(1, storage), q.DEFAULT_THRESHOLD);
+});
+
+test('#1807: Accept without a selection takes only the predictions at or above the threshold', () => {
+  const labels = [{ label: 'cat' }, { label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog', score: 0.5, model: 'm1' }, { label: 'dog', score: 0.8, model: 'm1' }, { label: 'x', score: null, model: 'm1' }];
+  assert.deepEqual(q.acceptPlaces(labels, null, 0.8), [1, 3]);
+  assert.deepEqual(q.acceptPlaces(labels, 2, 0.8), [2]);   // the selected one, even below
+  assert.deepEqual(q.acceptPlaces(labels, 0, 0.8), [1, 3]);   // a confirmed label selected: not a prediction
+  assert.deepEqual(q.acceptPlaces(labels, null, 0.95), []);
 });
 
 test('#1422: the count above the threshold follows the model and class choices; a score of null is never above', () => {
