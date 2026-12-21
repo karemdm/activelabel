@@ -50,3 +50,4 @@ def test_what_a_job_put_in_the_weights_cache_counts_as_downloaded(tmp_path: Path
     cached = [{"name": "cache/t/hub/r18.pth", "bytes": 5}]
     report = clean(tmp, remove_tree, cached)
     assert [f["name"] for f in report["files"]] == ["cache/t/hub/r18.pth", "w.pt"] and report["bytes"] == 12
+    assert [f.get("kept", False) for f in report["files"]] == [True, False]  # the cached one was not deleted

@@ -70,8 +70,10 @@ def clean(tmp: Path, remove: Callable[[Path], None], cached: Sequence[dict[str, 
             everything it needed in the cache).
 
     Returns:
-        ``{files, bytes, deleted}``: the weight files found, their total size and whether the folder is gone.
+        ``{files, bytes, deleted}``: the weight files found, their total size and whether the temporary
+        folder is gone (a file of the weights cache is marked ``kept``: it was not deleted, #1828).
     """
-    files = sorted([*downloaded(tmp), *cached], key=lambda f: str(f["name"]))
+    kept = [{**f, "kept": True} for f in cached]
+    files = sorted([*downloaded(tmp), *kept], key=lambda f: str(f["name"]))
     remove(tmp)
     return {"files": files, "bytes": sum(int(f["bytes"]) for f in files), "deleted": not tmp.exists()}
