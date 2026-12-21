@@ -91,7 +91,7 @@ def test_the_default_target_is_the_test_part_of_the_version_of_the_model(setup):
     client, state, runner, _ = setup
     project_dir = state.store.dir(1)
     test = DatasetStore(project_dir).image_ids(1, "test")
-    assert evaluation_job.target(project_dir, {"dataset": 1}, None, None, None) == (1, "test", None, test)
+    assert evaluation_job.target(project_dir, {"dataset": 1}, None, None, None) == (1, "test", None, test, 0)
 
 
 def test_without_a_test_part_it_is_the_validation_part(setup):
@@ -100,16 +100,45 @@ def test_without_a_test_part_it_is_the_validation_part(setup):
     split = {"train": 80, "val": 20, "test": 0}
     assert client.post("/api/projects/1/datasets", json={"split": split}).status_code == 200
     val = DatasetStore(project_dir).image_ids(2, "val")
-    assert evaluation_job.target(project_dir, {"dataset": 2}, None, None, None) == (2, "val", None, val)
+    assert evaluation_job.target(project_dir, {"dataset": 2}, None, None, None) == (2, "val", None, val, 0)
 
 
-def test_a_version_that_was_deleted_gives_way_to_the_newest_one(setup):
+def test_a_deleted_version_of_the_model_is_still_its_target(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    datasets = DatasetStore(project_dir)
+    test = datasets.image_ids(1, "test")
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    datasets.delete(1)
+    assert evaluation_job.target(project_dir, {"dataset": 1}, None, None, None) == (1, "test", None, test, 0)
+    assert evaluation_job.target(project_dir, {}, None, "val", None)[:2] == (
+        2,
+        "val",
+    )  # a model of no version
+
+
+def test_a_model_whose_version_was_deleted_before_its_parts_were_kept_is_refused(setup):
     client, state, runner, _ = setup
     project_dir = state.store.dir(1)
     assert client.post("/api/projects/1/datasets", json={}).status_code == 200
-    assert evaluation_job.target(project_dir, {"dataset": 7}, None, None, None)[0] == 2
-    assert evaluation_job.target(project_dir, {}, None, "val", None)[:2] == (2, "val")
-    assert evaluation_job.target(project_dir, {"dataset": 2}, 1, "train", None)[:2] == (1, "train")
+    for version in (None, 2):  # the newest version may hold the images it learned from
+        with pytest.raises(CodedError) as caught:
+            evaluation_job.target(project_dir, {"dataset": 7}, version, None, None)
+        assert (caught.value.code, caught.value.params) == ("evaluation_version_deleted", {"version": 7})
+
+
+def test_on_another_version_the_images_the_model_learned_from_are_left_out(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    datasets = DatasetStore(project_dir)
+    split = {"train": 50, "val": 0, "test": 50}
+    assert client.post("/api/projects/1/datasets", json={"split": split}).status_code == 200
+    datasets.delete(1)  # the model's own version: its parts are kept
+    learned = set(datasets.kept_image_ids(1)) - set(datasets.kept_image_ids(1, "test"))
+    test = datasets.image_ids(2, "test")
+    version, part, _, ids, left_out = evaluation_job.target(project_dir, {"dataset": 1}, 2, None, None)
+    assert (version, part) == (2, "test") and ids == [i for i in test if i not in learned]
+    assert left_out == len(test) - len(ids) and not learned & set(ids)
 
 
 def test_a_kfold_version_is_evaluated_on_its_fold_zero_without_a_test_part(setup):
@@ -120,7 +149,7 @@ def test_a_kfold_version_is_evaluated_on_its_fold_zero_without_a_test_part(setup
     )
     assert made.status_code == 200, made.text
     folds = DatasetStore(project_dir).read(2)["folds"]
-    assert evaluation_job.target(project_dir, {}, 2, None, None) == (2, "val", 0, folds[0])
+    assert evaluation_job.target(project_dir, {}, 2, None, None) == (2, "val", 0, folds[0], 0)
     assert evaluation_job.target(project_dir, {}, 2, "val", 1)[3] == folds[1]
 
 
@@ -131,8 +160,24 @@ def test_without_a_version_there_is_nothing_to_evaluate_on(setup):
         evaluation_job.target(project_dir, {}, 5, None, None)
     DatasetStore(project_dir).delete(1)
     with pytest.raises(CodedError) as caught:
-        evaluation_job.target(project_dir, {"dataset": 1}, None, None, None)
+        evaluation_job.target(project_dir, {}, None, None, None)
     assert caught.value.code == "no_dataset_version"
+
+
+def test_an_evaluation_queued_when_its_version_is_deleted_keeps_its_images_and_is_marked(setup):
+    client, state, runner, evaluate = setup
+    project_dir = state.store.dir(1)
+    test = DatasetStore(project_dir).image_ids(1, "test")
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    gate, _ = block(runner)
+    start(state, runner)
+    DatasetStore(project_dir).delete(1)
+    gate.append(True)
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert (done["result"]["version"], done["result"]["left_out"]) == (1, 0)
+    assert set(evaluate.calls[0][3]) == set(test)  # the same images, not the test part of version 2
+    assert evaluation_job.state_of(runner, project_dir, 1)["result"]["version_deleted"] is True
 
 
 def test_the_images_to_evaluate_were_reviewed_and_are_active(setup):
@@ -461,7 +506,7 @@ def test_a_fold_model_is_evaluated_only_on_its_own_fold(setup):
     project_dir = state.store.dir(1)
     folds = kfold_version(client, project_dir)
     card = {"dataset": 2, "fold": 1}
-    assert evaluation_job.target(project_dir, card, None, None, None) == (2, "val", 1, folds[1])
+    assert evaluation_job.target(project_dir, card, None, None, None) == (2, "val", 1, folds[1], 0)
     for part, fold in (("val", 0), ("train", None), ("test", None)):
         with pytest.raises(CodedError) as caught:
             evaluation_job.target(project_dir, card, None, part, fold)
@@ -485,6 +530,7 @@ def test_a_model_of_every_fold_needs_a_test_part(setup):
         "test",
         None,
         test,
+        0,
     )
 
 

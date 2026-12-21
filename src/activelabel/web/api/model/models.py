@@ -16,6 +16,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
+from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import QUEUED, RUNNING
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import PreannotationStore, pending_by_model
@@ -130,8 +131,8 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
         ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
         which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
         ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
-        with its pre-annotations still to review, #1808); ``evaluating`` is the model being evaluated now, or
-        None.
+        with its pre-annotations still to review, #1808), ``dataset_deleted`` (its data split version was
+        deleted, #1827); ``evaluating`` is the model being evaluated now, or None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
@@ -141,6 +142,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     annotations = load_annotations_readonly(project_dir)
     active = (r.id for r in state.manifest(project_id).active())
     pending = pending_by_model(annotations.images if annotations else {}, active)
+    versions = DatasetStore(project_dir)
     models = [
         {
             **card,
@@ -149,6 +151,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             "can_explain": gradcam.explains(card),
             "pending_images": pending.get(f"m{card['number']}", 0),
+            "dataset_deleted": isinstance(card.get("dataset"), int) and not versions.exists(card["dataset"]),
             **_own_view(state, project_id, card, classes),
         }
         for card in store.list()

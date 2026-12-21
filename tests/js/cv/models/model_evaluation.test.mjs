@@ -31,6 +31,7 @@ setMessages({
   'md.eval_title': 'Evaluation of m{n}',
   'md.eval_conf_all': 'every prediction counts', 'md.eval_conf_from': 'minimum confidence {c}',
   'md.eval_where': '{part} of version {version}',
+  'md.eval_where_deleted': '{part} of version {version} (deleted)',
   'md.eval_images_n_one': '{n} image',
   'md.eval_images_n_other': '{n} images',
   'md.eval_unreadable_n_one': '{n} unreadable',
@@ -93,6 +94,7 @@ test('the part is named with its version, a fold with its number', () => {
   assert.equal(ev.whereText(DETECTION), 'Test of version 3');
   assert.equal(ev.whereText(CLASSIFICATION), 'Fold 2 of version 1');
   assert.equal(ev.whereText({ part: 'test', fold: 0, version: 2 }), 'Test of version 2');
+  assert.equal(ev.whereText({ part: 'test', version: 2, version_deleted: true }), 'Test of version 2 (deleted)'); // #1827
 });
 
 test('the main metrics are those of the kind of evaluation', () => {

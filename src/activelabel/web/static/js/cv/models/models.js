@@ -280,7 +280,7 @@ function modelDetail(state, m) {
   return el('div', { class: `md-detail${evaluated ? ' has-eval' : ''}`, id },
     isOwn(m) ? ownMeta(m) : isPublic(m)
       ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
-      : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start), fmtDateTime(m.created)] : [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)]).join(' · ')),
+      : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start), fmtDateTime(m.created)] : [t(m.dataset_deleted ? 'md.dataset_deleted' : 'tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)]).join(' · ')),
     isOwn(m) ? checkLine(m) : null,
     isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
     m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('md.cannot_predict')}`) : null,

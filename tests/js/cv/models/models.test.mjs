@@ -560,3 +560,28 @@ test('#1766: one title, the family beside the architecture, the note gives the f
     panel.node.remove();
   }
 });
+
+test('#1827: a model whose data split version was deleted says so on its card', async () => {
+  setMessages({ 'tr.dataset_short': 'Split v{n}', 'md.dataset_deleted': 'Split v{n} (deleted)', 'md.from_run': 'from run #{n}' }, 'en');
+  const ctx = { project: { id: 8, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 8, renderStepper: () => {}, showTab: () => {} });
+  const base = { model: 'resnet18', source: 'run', start: 'transfer', metric: 'accuracy', size: 10, classes: ['a'], results: {} };
+  const models = [{ ...base, number: 1, run: 1, dataset: 2, dataset_deleted: true }, { ...base, number: 2, run: 2, dataset: 3, dataset_deleted: false }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models, current: 2 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(panel.node.querySelector('#model-1 .tr-meta').textContent, /^Split v2 \(deleted\) · /);
+    assert.match(panel.node.querySelector('#model-2 .tr-meta').textContent, /^Split v3 · /);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

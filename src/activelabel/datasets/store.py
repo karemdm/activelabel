@@ -17,6 +17,11 @@ from activelabel.labels.model import Label, annotations_path, is_preannotation, 
 from activelabel.labels.tasks import Task
 
 MAX_NOTE = 1000
+#: Folder of ``datasets/`` that keeps the parts of deleted versions: a model trained on one is still evaluated
+#: on its own test part and never on the images it learned from (#1827).
+KEPT_DIR = "deleted"
+#: Fields of a deleted version that are kept.
+KEPT_FIELDS = ("version", "created", "type", "parts", "folds")
 _STALE_CACHE: dict[tuple[Path, int], tuple[tuple[int, ...], dict[str, int]]] = {}
 FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
 _lock_for = folder_lock_registry()
@@ -134,6 +139,42 @@ def _checked_note(note: str) -> str:
     if len(note) > MAX_NOTE:
         raise CodedError("note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE)
     return note
+
+
+def _ids_of(data: dict[str, Any], part: str | None, fold: int | None) -> list[str]:
+    """Image ids of the parts of a version, of one part or fold (see :meth:`DatasetStore.image_ids`).
+
+    Args:
+        data: the stored version (``parts`` and ``folds``).
+        part: ``train``, ``val`` or ``test`` (None = every part).
+        fold: fold index of a K-fold version (None = not by fold).
+
+    Returns:
+        The image ids.
+
+    Raises:
+        CodedError: a part or fold that does not fit the version.
+    """
+    parts, folds = data["parts"], data.get("folds")
+    if part is not None and part not in PARTS:
+        raise CodedError("part_unknown", "The part must be train, val or test.")
+    if folds is None:
+        if fold is not None:
+            raise CodedError("version_has_no_folds", "This version has no folds.")
+        if part is None:
+            return [i for p in PARTS for i in parts.get(p, [])]
+        return list(parts.get(part, []))
+    if part == "test":
+        return list(parts.get("test", []))
+    if part is None and fold is None:
+        return [i for f in folds for i in f] + list(parts.get("test", []))
+    if fold is None:
+        raise CodedError("fold_required", "Give the fold (this version uses K-fold).")
+    if not 0 <= fold < len(folds):
+        raise CodedError("fold_not_found", "This fold does not exist.")
+    if part == "train":
+        return [i for n, f in enumerate(folds) if n != fold for i in f]
+    return list(folds[fold])
 
 
 class DatasetStore:
@@ -324,7 +365,9 @@ class DatasetStore:
         return {**data, **_summary(data, self._manifest_ids(), stale)}
 
     def delete(self, number: int) -> None:
-        """Remove a version (its number is not reused).
+        """Remove a version (its number is not reused); its parts stay in ``datasets/deleted/``.
+
+        The models trained on it keep knowing which images they learned from (see :meth:`read_kept`).
 
         Args:
             number: the version number.
@@ -333,10 +376,60 @@ class DatasetStore:
             DatasetNotFound: unknown number.
         """
         with self._lock:
-            if not self._file(number).exists():
+            data = read_json(self._file(number))
+            if not data:
                 raise DatasetNotFound(number)
+            kept = {key: data[key] for key in KEPT_FIELDS if key in data}
+            write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
             self._file(number).unlink()
             _STALE_CACHE.pop((self.project_dir, number), None)
+
+    def exists(self, number: int) -> bool:
+        """Whether a version exists (a deleted one does not, even with its parts kept).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            True when its file is there.
+        """
+        return self._file(number).exists()
+
+    def read_kept(self, number: int) -> dict[str, Any]:
+        """The parts of a version, also of a deleted one (``deleted`` then holds when it was deleted).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            The stored data (a deleted version has only ``version``, ``created``, ``type``, ``parts``,
+            ``folds`` and ``deleted``).
+
+        Raises:
+            DatasetNotFound: no version with this number, now or before (or one deleted before its parts
+                were kept).
+        """
+        data = read_json(self._file(number)) or read_json(self.dir / KEPT_DIR / f"v{number}.json")
+        if not data:
+            raise DatasetNotFound(number)
+        return dict(data)
+
+    def kept_image_ids(self, number: int, part: str | None = None, fold: int | None = None) -> list[str]:
+        """Image ids of a version, also of a deleted one (see :meth:`image_ids` and :meth:`read_kept`).
+
+        Args:
+            number: the version number.
+            part: ``train``, ``val`` or ``test`` (None = every part).
+            fold: fold index of a K-fold version (None = not by fold).
+
+        Returns:
+            The image ids.
+
+        Raises:
+            DatasetNotFound: no version with this number, now or before.
+            CodedError: a part or fold that does not fit the version.
+        """
+        return _ids_of(self.read_kept(number), part, fold)
 
     def image_ids(self, number: int, part: str | None = None, fold: int | None = None) -> list[str]:
         """Image ids of a version, of one part or fold (all of them without ``part``/``fold``).
@@ -356,24 +449,4 @@ class DatasetStore:
             DatasetNotFound: unknown number.
             CodedError: a part or fold that does not fit the version.
         """
-        data = self.read(number)
-        parts, folds = data["parts"], data.get("folds")
-        if part is not None and part not in PARTS:
-            raise CodedError("part_unknown", "The part must be train, val or test.")
-        if folds is None:
-            if fold is not None:
-                raise CodedError("version_has_no_folds", "This version has no folds.")
-            if part is None:
-                return [i for p in PARTS for i in parts.get(p, [])]
-            return list(parts.get(part, []))
-        if part == "test":
-            return list(parts.get("test", []))
-        if part is None and fold is None:
-            return [i for f in folds for i in f] + list(parts.get("test", []))
-        if fold is None:
-            raise CodedError("fold_required", "Give the fold (this version uses K-fold).")
-        if not 0 <= fold < len(folds):
-            raise CodedError("fold_not_found", "This fold does not exist.")
-        if part == "train":
-            return [i for n, f in enumerate(folds) if n != fold for i in f]
-        return list(folds[fold])
+        return _ids_of(self.read(number), part, fold)

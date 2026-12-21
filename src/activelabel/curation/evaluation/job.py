@@ -30,7 +30,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
-from activelabel.curation.evaluation import semantic
+from activelabel.curation.evaluation import parts, semantic
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -193,13 +193,15 @@ def trained_fold(project_dir: Path, card: dict[str, Any]) -> int | str | None:
 
 def target(
     project_dir: Path, card: dict[str, Any], version: int | None, part: str | None, fold: int | None
-) -> tuple[int, str, int | None, list[str]]:
+) -> tuple[int, str, int | None, list[str], int]:
     """What to evaluate on: the dataset version, its part (and fold) and the image ids.
 
-    Without a version it is the one the model was trained on (the newest one when that was deleted, or for
-    a public model); without a part it is ``test`` when that has images, else ``val`` (of fold 0 in a K-fold
-    version). On the K-fold version it was trained on, a fold model is evaluated only on the validation part
-    of its own fold (it never saw those images), and a model trained on every fold only on the test part.
+    Without a version it is the one the model was trained on, also when that was deleted (its parts are
+    kept, #1827), or the newest one for a model with no version in the project (public or imported); without
+    a part it is ``test`` when that has images, else ``val`` (of fold 0 in a K-fold version). On the K-fold
+    version it was trained on, a fold model is evaluated only on the validation part of its own fold (it never
+    saw those images), and a model trained on every fold only on the test part. On another version the images
+    the model learned from are left out (see :mod:`activelabel.curation.evaluation.parts`).
 
     Args:
         project_dir: Folder of the project.
@@ -209,27 +211,29 @@ def target(
         fold: The fold of a K-fold version, or None.
 
     Returns:
-        ``(version, part, fold, image ids)``.
+        ``(version, part, fold, image ids, images left out because the model learned from them)``.
 
     Raises:
         DatasetNotFound: the version asked for does not exist.
-        CodedError: ``no_dataset_version`` when the project has none; ``evaluation_fold_only_own`` (a fold
-            model asked for another part or fold), ``evaluation_needs_test_part`` (a model trained on every
-            fold, and the version has no test part); a part or fold that does not fit.
+        CodedError: ``no_dataset_version`` when the project has none; ``evaluation_version_deleted`` (the
+            model's version was deleted before its parts were kept); ``evaluation_all_learned``;
+            ``evaluation_fold_only_own`` (a fold model asked for another part or fold),
+            ``evaluation_needs_test_part`` (a model trained on every fold, and the version has no test
+            part); a part or fold that does not fit the version.
     """
     datasets = DatasetStore(project_dir)
-    if version is None:
-        trained = card.get("dataset")
+    own = parts.own_version(datasets, card)
+    number = own if version is None else version
+    if number is None:
         versions: list[int] = [v["version"] for v in datasets.versions()]
         if not versions:
             raise CodedError(
                 "no_dataset_version", "Create a data split first (step 4): it holds the test part."
             )
-        number = trained if trained in versions else versions[0]
-    else:
-        number = version
-    folds = datasets.read(number).get("folds")
-    trained = trained_fold(project_dir, card) if folds is not None and number == card.get("dataset") else None
+        number = versions[0]
+    ids_of = datasets.kept_image_ids if number == own else datasets.image_ids  # its own may be deleted
+    folds = (datasets.read_kept(number) if number == own else datasets.read(number)).get("folds")
+    trained = trained_fold(project_dir, card) if folds is not None and number == own else None
     if isinstance(trained, int):  # it learned from every image but those of its own fold's validation part
         if part not in (None, "val") or fold not in (None, trained):
             raise CodedError(
@@ -239,7 +243,7 @@ def target(
             )
         part, fold = "val", trained
     elif trained == "all":  # it learned from every fold: only the test part is new to it
-        if not datasets.image_ids(number, "test") or part not in (None, "test"):
+        if not ids_of(number, "test") or part not in (None, "test"):
             raise CodedError(
                 "evaluation_needs_test_part",
                 "This model learned from every fold: it can be evaluated only on a test part, "
@@ -247,10 +251,11 @@ def target(
             )
         part = "test"
     if part is None:
-        part = "test" if datasets.image_ids(number, "test") else "val"
+        part = "test" if ids_of(number, "test") else "val"
     if folds is not None and part != "test" and fold is None:
         fold = 0
-    return number, part, fold, datasets.image_ids(number, part, fold)
+    ids, left_out = parts.part_ids(datasets, card, number, part, fold)
+    return number, part, fold, ids, left_out
 
 
 def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, str]]:
@@ -373,7 +378,7 @@ def start(
     card = ModelStore(project_dir).get(model)
     predictor = runner.predictor(project.id, model)  # refused now rather than in the queue
     evaluation_fiftyone.refuse(project.task, predictor.kind == "semantic")
-    version, part, fold, ids = target(project_dir, card, version, part, fold)
+    version, part, fold, ids, left_out = target(project_dir, card, version, part, fold)
     images = len(evaluable(project_dir, project.task, ids))
     if not images:
         raise CodedError(
@@ -405,6 +410,7 @@ def start(
             fold=fold,
             tta=tta,
             images=images,
+            left_out=left_out,
             created=now(),
             started="",
             finished="",
@@ -426,11 +432,16 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
 
     Returns:
         The saved entry (``{}`` before the first evaluation) with ``active``: the model being evaluated
-        now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane).
+        now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane); its
+        ``result`` has ``version_deleted`` when it names a version (#1827).
     """
     entry = lifecycle(project_dir, model).state(runner)
     if entry.get("status") == QUEUED and entry.get("job"):
         entry = {**entry, "queue_position": runner.scheduler.position(str(entry["job"]))}
+    result = entry.get("result")
+    if isinstance(result, dict) and isinstance(result.get("version"), int):
+        gone = not DatasetStore(project_dir).exists(result["version"])
+        entry = {**entry, "result": {**result, "version_deleted": gone}}
     return {**entry, "active": active_model(project_dir)}
 
 
@@ -468,7 +479,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
     try:
         predictor = runner.predictor(project.id, model)
         version, part, fold = int(entry["version"]), str(entry["part"]), entry.get("fold")
-        ids = DatasetStore(project_dir).image_ids(version, part, fold)
+        ids, left_out = parts.part_ids(DatasetStore(project_dir), predictor.card, version, part, fold)
         items = evaluable(project_dir, project.task, ids)
         if not items:
             raise CodedError("no_images_in_part", "No image of this part has labels a person reviewed.")
@@ -513,6 +524,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
             tiles=int(options.get("tile_size") or 0),
             evaluated=now(),
             unreadable=events.unreadable,
+            left_out=left_out,
         )
         _record(dataset, model, entry, result)
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)

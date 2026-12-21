@@ -4,6 +4,7 @@ import pytest
 from training_fakes import FAKE_GRADCAM, saved_model_project, wait_for
 
 from activelabel.core.errors import CodedError
+from activelabel.datasets.store import DatasetStore
 from activelabel.training.inference import gradcam
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
@@ -26,6 +27,13 @@ def project(tmp_path):
 
 def finished(project_dir):
     return lambda: gradcam.store(project_dir).read().get("status") in FINISHED
+
+
+def block(runner):
+    """Occupy the lane until the returned gate gets an item."""
+    gate: list[bool] = []
+    runner.enqueue_tool(1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30))
+    return gate
 
 
 def test_maps_are_drawn_for_the_first_images_of_a_part(project):
@@ -150,3 +158,30 @@ def test_only_classifiers_with_a_target_layer_are_explained(project):
 def test_a_name_matches_with_or_without_its_folder():
     assert gradcam.keys_of("Petunia/Train_1.JPG") == {"petunia/train_1.jpg", "train_1.jpg"}
     assert gradcam.keys_of("a.png") == {"a.png"}
+
+
+def test_maps_queued_when_the_version_is_deleted_use_its_kept_parts(project):
+    client, state, runner, project_dir = project
+    gate = block(runner)
+    gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
+    DatasetStore(project_dir).delete(config_of(project_dir).dataset)
+    gate.append(True)
+    wait_for(finished(project_dir))
+    data = gradcam.state_of(runner, project_dir)
+    assert data["status"] == "done" and data["images"], data
+
+
+def test_maps_whose_images_are_gone_fail_with_a_reason_instead_of_an_empty_done(project):
+    client, state, runner, project_dir = project
+    gate = block(runner)
+    gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
+    version = config_of(project_dir).dataset
+    (project_dir / "datasets" / f"v{version}.json").unlink()  # deleted before the parts were kept
+    gate.append(True)
+    wait_for(finished(project_dir))
+    data = gradcam.state_of(runner, project_dir)
+    assert data["status"] == "failed" and data["error_code"] == "gradcam_version_deleted", data
+    assert data["error_params"] == {"version": version} and data["images"] == []
+    with pytest.raises(CodedError) as gone:
+        gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
+    assert gone.value.code == "gradcam_version_deleted"

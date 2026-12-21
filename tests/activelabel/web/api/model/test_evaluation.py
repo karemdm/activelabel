@@ -4,6 +4,7 @@ from training_fakes import saved_model_project, wait_for
 from activelabel.core import optional
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import job as evaluation_job
+from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -76,6 +77,24 @@ def test_a_part_or_version_that_does_not_fit_is_refused(client):
     assert code(test_client.post(URL, json={"fold": 1}), 400) == "version_has_no_folds"
     assert code(test_client.post(URL, json={"version": 7}), 404) == "dataset_not_found"
     assert test_client.get(URL).json() == {"active": None}
+
+
+def test_a_model_whose_version_is_gone_is_marked_and_never_moves_to_another_version(client):
+    test_client, state = client
+    project_dir = state.store.dir(1)
+    assert test_client.post("/api/projects/1/datasets", json={}).status_code == 200
+    deleted = test_client.request(
+        "DELETE", "/api/projects/1/datasets/1", json={"confirm": True, "confirm_runs": True}
+    )
+    assert deleted.json() == {"deleted": True} and not DatasetStore(project_dir).exists(1)
+    (card,) = [m for m in test_client.get("/api/projects/1/models").json()["models"] if m["number"] == 1]
+    assert card["dataset"] == 1 and card["dataset_deleted"] is True
+    assert test_client.post(URL).json()["version"] == 1  # its own kept parts, not the newest version
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["result"]["version_deleted"] is True
+    (project_dir / "datasets" / "deleted" / "v1.json").unlink()  # deleted before the parts were kept
+    answer = test_client.post(URL)
+    assert code(answer, 409) == "evaluation_version_deleted" and answer.json()["params"] == {"version": 1}
 
 
 def test_a_device_this_computer_does_not_have_is_refused(client):
