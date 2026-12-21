@@ -233,7 +233,8 @@ function editNote(state, m) {
  * @param {any} m The model.
  */
 async function removeModel(state, m) {
-  const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null].filter(Boolean).join(' ');
+  const pending = m.pending_images ? tn('md.delete_text_pending', m.pending_images) : null;   // its suggestions stay to review (#1808)
+  const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
   const ok = await confirmDialog({ title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete') });
   if (!ok) return;
   try {

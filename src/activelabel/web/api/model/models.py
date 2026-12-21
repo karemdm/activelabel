@@ -17,7 +17,8 @@ from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.jobs.jobs import QUEUED, RUNNING
-from activelabel.preannotate.run import PreannotationStore
+from activelabel.labels.model import load_annotations_readonly
+from activelabel.preannotate.run import PreannotationStore, pending_by_model
 from activelabel.training.catalog.public_models import (
     get_public,
     public_for,
@@ -128,14 +129,18 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     Returns:
         ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
         which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
-        ``{}`` when it has none) and ``can_explain`` (its heat maps can be drawn); ``evaluating`` is the model
-        being evaluated now, or None.
+        ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
+        with its pre-annotations still to review, #1808); ``evaluating`` is the model being evaluated now, or
+        None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
     wanted = {int(n) for n in numbers.split(",") if n.strip().isdigit()} if numbers is not None else None
     project_dir = state.store.dir(project_id)
     evaluations = evaluation_job.store(project_dir).read().get("models", {})
+    annotations = load_annotations_readonly(project_dir)
+    active = (r.id for r in state.manifest(project_id).active())
+    pending = pending_by_model(annotations.images if annotations else {}, active)
     models = [
         {
             **card,
@@ -143,6 +148,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "results": _list_results(store.results(card["number"])),
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             "can_explain": gradcam.explains(card),
+            "pending_images": pending.get(f"m{card['number']}", 0),
             **_own_view(state, project_id, card, classes),
         }
         for card in store.list()

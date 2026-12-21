@@ -168,6 +168,7 @@ def test_apply_predictions_unlabeled_never_touches_people_work(project_dir):
         "dropped_unchosen": 0,
         "dropped_geometry": 0,
         "kept_reviewed": 0,
+        "replaced": 0,
     }
     images = load_annotations(project_dir).images
     assert [lb.label for lb in images["p3"]] == ["a"] and "p4" not in images
@@ -189,6 +190,24 @@ def test_apply_predictions_unreviewed_replaces_old_pre_annotations(project_dir):
     assert counts["images"] == 1
     (label,) = load_annotations(project_dir).images["p1"]
     assert label.label == "b" and label.model == "m2"
+
+
+def test_apply_predictions_counts_the_suggestions_it_replaces(project_dir):
+    """#1808: the run says how many earlier suggestions it took away."""
+    counts = preannotate.apply_predictions(
+        project_dir, project(), {"p1": [Label("b", score=0.6, model="m2")]}, "unreviewed"
+    )
+    assert counts["replaced"] == 1
+
+
+def test_pending_by_model_counts_the_images_waiting_for_review():
+    images = {
+        "a": [Label("x", score=0.9, model="m1"), Label("y", score=0.8, model="m1")],
+        "b": [Label("x", score=0.9, model="m2"), Label("x")],
+        "c": [Label("x")],
+    }
+    assert preannotate.pending_by_model(images, ["a", "b", "c"]) == {"m1": 1, "m2": 1}
+    assert preannotate.pending_by_model(images, ["a"]) == {"m1": 1}
 
 
 def test_accept_marks_reviewed(project_dir):

@@ -123,6 +123,11 @@ function pickDefaults(block) {
 }
 /** @param {PreannotateState} block */
 async function start(block, button) {
+  const task = (block.data.tasks || []).find((x) => x.id === block.form.task);
+  if (block.form.scope === 'unreviewed' && task && task.unreviewed > 0) {   // the suggestions there are replaced (#1808)
+    const ok = await confirmDialog({ title: t('pre.replace_title'), text: tn(tk(block, 'pre.replace_text'), task.unreviewed), confirmLabel: t('pre.replace_confirm'), danger: true });
+    if (!ok) return;
+  }
   button.disabled = true;
   try {
     const model = (block.data.models || []).find((m) => m.number === block.form.model);
@@ -151,10 +156,10 @@ async function acceptTask(block, task) {
   block.hooks.changed();
   await load(block);
 }
-/** regression (#712): the suggested values of a task go; the values people gave stay
+/** the pre-annotations of a task go, of any type (#712, #1808); the labels people made or accepted stay
  *  @param {PreannotateState} block */
 async function rejectTask(block, task) {
-  const ok = await confirmDialog({ title: t('pre.reject_title', { task: task.name }), text: tn('pre.reject_text', task.unreviewed), confirmLabel: t('pre.reject'), danger: true });
+  const ok = await confirmDialog({ title: t(tk(block, 'pre.reject_title'), { task: task.name }), text: tn(tk(block, 'pre.reject_text'), task.unreviewed), confirmLabel: t('pre.reject'), danger: true });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/reject`, { json: { task: task.id } });
@@ -266,6 +271,7 @@ function reviewActions(block, x) {
     el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat')),
     el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
     el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept')),
+    el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => rejectTask(block, x) }, icon('close', 14), t('pre.reject')),
   ];
 }
 /** @param {PreannotateState} block */
@@ -291,7 +297,8 @@ function historyBlock(block) {
     if (r.status === 'done') {
       const c = r.counts || {};
       if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure
-      return t(tk(block, 'pre.result'), { images: num(c.images || 0), objects: num(c.objects || 0) });
+      const done = t(tk(block, 'pre.result'), { images: num(c.images || 0), objects: num(c.objects || 0) });
+      return c.replaced ? `${done} · ${tn('pre.result_replaced', c.replaced)}` : done;   // the suggestions it took away (#1808)
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : r.error}`;
     return t('tr.st_cancelled');
@@ -314,6 +321,13 @@ function historyBlock(block) {
       ],
     }));
 }
+/** The blocks shown without a model that can pre-annotate: the images still to review and the history (#1808).
+ *  @param {PreannotateState} block
+ *  @returns {Array<HTMLElement|null>} The blocks, only when there is something in them. */
+function leftover(block) {
+  const waiting = (block.data.tasks || []).some((x) => x.unreviewed > 0);
+  return [waiting ? reviewBlock(block) : null, historyBlock(block)];
+}
 /** @param {PreannotateState} block */
 function draw(block, force = false) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
@@ -327,14 +341,15 @@ function draw(block, force = false) {
     return;
   }
   block.sig = s2;
-  if (!(block.data.models || []).length) {
+  if (!(block.data.models || []).length) {   // what waits for review and the history stay reachable (#1808)
     loadPublic(block);
     fill(block.node, blockedState({ title: t('pre.tab'), level: 3, icon: 'star', text: t(block.publicAvailable ? 'pre.no_models' : 'pre.no_models_train') },
-      block.publicAvailable ? el('a', { class: 'btn primary', href: '#models' }, t('pre.go_models')) : el('a', { class: 'btn primary', href: '#training' }, t('md.go_training'))));
+      block.publicAvailable ? el('a', { class: 'btn primary', href: '#models' }, t('pre.go_models')) : el('a', { class: 'btn primary', href: '#training' }, t('md.go_training'))),
+    ...leftover(block));
     return;
   }
   if (!(block.data.models || []).some((m) => m.supported)) {
-    fill(block.node, el('p', { class: 'report-line' }, icon('info'), t('pre.none_supported')));
+    fill(block.node, el('p', { class: 'report-line' }, icon('info'), t('pre.none_supported'), ' ', el('a', { href: '#models' }, t('pre.go_models'))), ...leftover(block));
     return;
   }
   pickDefaults(block);
