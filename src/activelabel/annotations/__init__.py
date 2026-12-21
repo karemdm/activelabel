@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from activelabel.annotations.convert import conversion_possible, convert_annotations
 from activelabel.annotations.folders import folder_classes, split_folders
-from activelabel.annotations.importer import addition_preview, apply, completion_preview, replacement_preview
+from activelabel.annotations.importer import (
+    addition_preview,
+    apply,
+    completion_preview,
+    mapped_previews,
+    mode_previews,
+    preview_labels,
+    replacement_preview,
+)
 from activelabel.annotations.models import ParseResult, Problem, ValidationReport
 from activelabel.annotations.parsing import (
     FORMATS,
@@ -48,8 +56,11 @@ __all__ = [
     "folder_classes",
     "formats_found",
     "load_staged",
+    "mapped_previews",
+    "mode_previews",
     "pending_report",
     "parse",
+    "preview_labels",
     "replacement_preview",
     "set_report",
     "set_target",

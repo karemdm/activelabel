@@ -125,9 +125,7 @@ def check_staged(
         **report.as_dict(),
         "token": token,
         "has_annotations": existing is not None,
-        "completion": ann.completion_preview(existing, result.labels),
-        "addition": ann.addition_preview(existing, result.labels),
-        "replacement": ann.replacement_preview(existing, result.labels),
+        **ann.mode_previews(existing, ann.preview_labels(project, result, report)),  # no column mapped yet
         "task": target.task if target else None,
     }
     if report.can_import:  # the files are kept aside: the report stays until they are applied or discarded

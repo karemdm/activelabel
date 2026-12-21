@@ -8,6 +8,7 @@ import { classBars } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
+import { modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classColour } from '../common/class_colors.js';
 import { annotateBlock } from '../../integrations/external.js';
@@ -257,7 +258,19 @@ function renderValidation(view, report) {
   /* the text next to Import follows the mode chosen, with what it would do to the project (#1684) */
   const importHelp = el('span', { class: 'muted', 'data-role': 'import-help' }, optionMeta.import.help);
   /* regression: the columns that are not targets of the project, each mapped to one of them or added (#1771) */
-  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : []);
+  let asked = 0;  // the newest preview wins when two answers cross
+  const remap = async (/** @type {Record<string, string>} */ chosen) => {
+    if (!hasExisting) return;  // the counts of the modes are only shown over existing annotations
+    const mine = ++asked;
+    try {
+      const previews = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/previews`, { json: { targets: chosen } });
+      if (mine !== asked) return;
+      Object.assign(report, previews);  // the counts of the modes and the line beside Import follow the mapping
+      modes.update();
+      importHelp.textContent = modeSummary(report, modes.mode());
+    } catch (err) { if (mine === asked) toastError(err); }
+  };
+  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : [], remap);
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
   if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
 
@@ -298,59 +311,6 @@ function renderValidation(view, report) {
       el('h4', null, t('ann.what_now')),
       options.some(needsMode) ? modes.node : null,
       optionList));
-}
-/** How the checked files join the annotations already there (merge, add, replace), with what each choice leaves out.
- *  @param {*} report The report of the check.
- *  @param {(mode: string) => void} [onChange] Called with the mode each time the person picks another.
- *  @returns {{node: HTMLElement, mode: () => string}} The choice and a reader of the chosen mode. */
-function modeChooser(report, onChange = () => {}) {
-  let mode = 'merge';
-  /* "Complete" leaves the annotated images as they are: say how many, and how many annotations stay out */
-  const skip = report.completion || {};
-  const skipNote = el('div', { class: 'hint', 'data-role': 'completion-skipped' },
-    el('p', null, tn('ann.completion_images', skip.images_skipped || 0)),
-    el('p', null, tn('ann.completion_labels', skip.labels_skipped || 0)));
-  skipNote.hidden = !(skip.images_skipped > 0);
-  /* "Add objects": how many objects of the file enter and how many are left out as already there */
-  const add = report.addition || {};
-  const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' },
-    el('p', null, tn('ann.addition_objects', add.objects_added || 0)),
-    el('p', null, tn('ann.addition_skipped', add.objects_skipped || 0)));
-  /* "Replace": how many current annotations in how many images go before the import (#1684) */
-  const replaceNote = el('div', { class: 'hint', 'data-role': 'replacement-impact' },
-    el('p', null, replaceImpact(report)),
-    el('p', null, t('ann.replace_backup')));
-  const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; replaceNote.hidden = m !== 'replace'; };
-  addNote.hidden = true;
-  replaceNote.hidden = true;
-  const modeBox = el('fieldset', { class: 'mode-box' },
-    el('legend', null, t('ann.mode_title')),
-    ...['merge', 'add', 'replace'].map((m) =>
-      el('label', { class: 'radio-row' },
-        el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); onChange(m); } }),
-        el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
-    skipNote, addNote, replaceNote);
-  return { node: modeBox, mode: () => mode };
-}
-/** "N current annotations in M images will be removed", what Replace does before it imports.
- *  @param {*} report The report of the check.
- *  @returns {string} The sentence. */
-function replaceImpact(report) {
-  const r = report.replacement || {};
-  return tn('ann.replace_impact', r.labels_removed || 0, { images: tn('ann.impact_images', r.images_removed || 0) });
-}
-/** What Import would do to the project in a mode, for the line beside its button (#1684).
- *  @param {*} report The report of the check.
- *  @param {string} mode `merge`, `add` or `replace`.
- *  @returns {string} The sentence. */
-function modeSummary(report, mode) {
-  if (mode === 'replace') {
-    const r = report.replacement || {};
-    return tn('ann.summary_replace', r.labels_removed || 0, { entering: r.labels_entering || 0 });
-  }
-  if (mode === 'add') return tn('ann.summary_add', (report.addition || {}).objects_added || 0);
-  const left = ((report.counts || {}).labels_total || 0) - ((report.completion || {}).labels_skipped || 0);
-  return tn('ann.summary_merge', Math.max(left, 0));
 }
 /** Replace removes the current annotations: say how many and ask first (a safety copy is made).
  *  @param {*} report The report of the check.

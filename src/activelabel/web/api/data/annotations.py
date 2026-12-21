@@ -156,6 +156,43 @@ def apply_annotations(
         raise bad_request(exc) from exc
 
 
+class PreviewAnnotations(BaseModel):
+    """Body of POST /projects/{id}/annotations/{token}/previews."""
+
+    targets: dict[str, str] = {}  # regression: {target of the file: target of the project}
+
+
+@router.post("/projects/{project_id}/annotations/{token}/previews")
+def preview_annotations(
+    project_id: int, token: str, body: PreviewAnnotations, state: AppState = STATE
+) -> dict[str, Any]:
+    """What the three modes would do with staged files once their columns are mapped to targets.
+
+    The report of the check counts the columns under the names of the file; with a regression target
+    mapped to another one, "Add objects", "Complete" and "Replace" count differently. Nothing is written.
+
+    Args:
+        project_id: Id of the project.
+        token: Token of the staged files.
+        body: The targets the person mapped (see :class:`ApplyAnnotations`).
+        state: The shared state of the application.
+
+    Returns:
+        ``{completion, addition, replacement}``, as the report of the check has them.
+
+    Raises:
+        ApiError: 404 ``staging_not_found`` for unknown, discarded or expired files; 400 for a target the
+            project does not have.
+    """
+    manifest = state.manifest(project_id)
+    try:
+        return ann.mapped_previews(state.store, project_id, manifest, token, body.targets)
+    except FileNotFoundError as exc:
+        raise ApiError(404, "staging_not_found", str(exc)) from exc
+    except ValueError as exc:
+        raise bad_request(exc) from exc
+
+
 @router.delete("/projects/{project_id}/annotations/{token}")
 def discard_annotations(project_id: int, token: str, state: AppState = STATE) -> dict[str, bool]:
     """Throw away staged annotation files.

@@ -37,3 +37,16 @@ test('nothing to map: no block, and no targets sent', () => {
     assert.deepEqual(block.value(), {});
   }
 });
+
+test('each change of a choice reports the chosen targets', () => {
+  const seen = [];
+  const block = targetMapBlock({ value: 2, extra: 1 }, ['brilho', 'verde'], (chosen) => seen.push(chosen));
+  const [first, second] = [...block.node.querySelectorAll('select')];
+  first.value = 'brilho';
+  first.dispatchEvent(new window.Event('change'));
+  second.value = 'verde';
+  second.dispatchEvent(new window.Event('change'));
+  first.value = '';
+  first.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(seen, [{ value: 'brilho' }, { value: 'brilho', extra: 'verde' }, { extra: 'verde' }]);
+});
