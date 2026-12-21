@@ -31,6 +31,19 @@ SCRIPTS = {
 }
 
 
+class E2eEnv(FakeEnv):
+    """A training environment that already has every package the screens ask for (no install prompt)."""
+
+    def installed(self) -> dict[str, str]:
+        """The packages the fake environment claims to have.
+
+        Returns:
+            Name (lowercase, as the requirements are) to version.
+        """
+        names = ("torch", "torchvision", "pillow", "numpy", "timm", "transformers", "scikit-learn")
+        return dict.fromkeys(names, "2.0.0")
+
+
 def install_fake_runner(workspace: Path) -> None:
     """Make the app build its training runner with the fake workers and a fake training environment.
 
@@ -42,7 +55,7 @@ def install_fake_runner(workspace: Path) -> None:
     for name, text in SCRIPTS.items():
         (folder / name).write_text(text, encoding="utf-8")
     state_module.TrainingRunner = partial(  # type: ignore[misc]
-        TrainingRunner, environment=FakeEnv(workspace), scripts=lambda kind: folder / "train.py", poll=0.05
+        TrainingRunner, environment=E2eEnv(workspace), scripts=lambda kind: folder / "train.py", poll=0.05
     )
 
 

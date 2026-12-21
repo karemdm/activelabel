@@ -12,6 +12,7 @@ module.exports = defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
   workers: 1,
+  maxFailures: process.env.CI ? 6 : 0,   // a broken run ends early and prints what failed
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },   // a wait on the screen that takes longer fails fast instead of using up the test's minute
