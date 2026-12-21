@@ -10,7 +10,7 @@ import { t, tn, tr } from '../../shell/i18n.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /** Families whose library augments with its own code (the preview could not show what they do). */
-export const OWN_ENGINES = ['ultralytics'];
+const OWN_ENGINES = ['ultralytics'];
 
 /**
  * The state of the preview of a dialog, made on first use.
@@ -27,7 +27,7 @@ export function previewState(state) {
  * @param {NewRunState} state The state of the dialog.
  * @returns {string} The text the strip shows instead of the button.
  */
-export function blockedText(state) {
+function blockedText(state) {
   const model = state.modelNow();
   if (!model || !state.st.dataset) return t('tr.augp_pick');
   if (OWN_ENGINES.includes(model.family)) return t('tr.augp_own_engine');
@@ -39,7 +39,7 @@ export function blockedText(state) {
  * @param {NewRunState} state The state of the dialog.
  * @returns {boolean} True when the environment answered that it does not exist.
  */
-export function envMissing(state) {
+function envMissing(state) {
   return !!(state.st.env && state.st.env.exists === false);
 }
 

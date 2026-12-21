@@ -9,10 +9,16 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, foldsNote, datasetText, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, foldsNote, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
+
+test('durationMs: null before the start and while the environment is prepared; else the milliseconds from start to finish', () => {
+  assert.equal(durationMs({}), null);
+  assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', phase: 'environment' }), null);
+  assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', finished: '2026-01-01T00:01:30Z' }), 90000);
+});
 
 test('durationOf: empty before the start and while the environment is prepared; else from start to finish', () => {
   assert.equal(durationOf({}), '');

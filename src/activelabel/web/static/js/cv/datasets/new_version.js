@@ -4,7 +4,8 @@
 import { baseFields, baseMode, baseVersion, syncBase } from './inherit_ui.js';
 import { blockedParts, drawReport } from './new_version_preview.js';
 import { drawMode, drawRatios, field, int, kOff, limitK, linkShares, numInput, options } from './new_version_options.js';
-import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, realSumText } from './split_math.js';
+import { GROUP_MODES, MAX_GROUP_CSV, MAX_K, wholeNumber, realSumText } from './split_math.js';
+import { MAX_SEED, MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { openModal, returnFocus } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -118,7 +119,7 @@ function buildFields(state) {
   state.allowBox = el('input', { type: 'checkbox', id: 'ds-allow-empty', onchange: () => syncCreate(state) });
   state.ktestInput = numInput('ds-ktest', 10, 0, 90);
   state.seed = el('input', { type: 'number', id: 'ds-seed', inputmode: 'numeric', min: '0', max: String(MAX_SEED), step: '1', value: '42' });
-  state.note = el('input', { type: 'text', id: 'ds-note', maxlength: String(MAX_NOTE), autocomplete: 'off' });
+  state.note = el('input', { type: 'text', id: 'ds-note', maxlength: String(MAX_VERSION_NOTE), autocomplete: 'off' });
   state.bgBox = el('input', { type: 'checkbox', id: 'ds-bg', role: 'switch' });
   state.videosSel = el('select', { id: 'ds-videos' }, el('option', { value: 'auto' }, t('ds.videos_auto')), el('option', { value: 'whole' }, t('ds.videos_whole')));
   /* what keeps images together (#609); the map options wait for a preview that says a similarity map exists */
@@ -212,30 +213,30 @@ function buildTasksAndShares(state) {
     el('div', { class: 'field ds-switch' }, el('label', { for: 'ds-gap-on', class: 'ds-check' }, state.gapBox, el('span', null, t('ds.gap_switch')))),
     state.gapField, state.gapOff);
   state.train.addEventListener('input', () => {
-    const a = int(state, state.train);
+    const a = int(state.train);
     if (Number.isNaN(a)) return;
     linkShares(state, () => {
-      const v = Math.min(int(state, state.val) || 0, 100 - a);
+      const v = Math.min(int(state.val) || 0, 100 - a);
       state.val.value = String(v);
       state.test.value = String(100 - a - v);
     });
   });
   state.val.addEventListener('input', () => {
-    const v = int(state, state.val);
+    const v = int(state.val);
     if (Number.isNaN(v)) return;
     linkShares(state, () => {
-      const m = Math.min(v, 100 - (int(state, state.train) || 0));
+      const m = Math.min(v, 100 - (int(state.train) || 0));
       if (m !== v) state.val.value = String(m);
-      state.test.value = String(100 - (int(state, state.train) || 0) - m);
+      state.test.value = String(100 - (int(state.train) || 0) - m);
     });
   });
   state.test.addEventListener('input', () => {
-    const x = int(state, state.test);
+    const x = int(state.test);
     if (Number.isNaN(x)) return;
     linkShares(state, () => {
-      const m = Math.min(x, 100 - (int(state, state.train) || 0));
+      const m = Math.min(x, 100 - (int(state.train) || 0));
       if (m !== x) state.test.value = String(m);
-      state.val.value = String(100 - (int(state, state.train) || 0) - m);
+      state.val.value = String(100 - (int(state.train) || 0) - m);
     });
   });
 }
@@ -287,7 +288,7 @@ function buildDialog(state) {
     changed(state);
   });
   /* the most folds depends on the test share: an older preview's limit must not clamp the new K (#636) */
-  state.ktestInput.addEventListener('input', () => { state.st.maxK = null; state.kInput.max = '10'; });
+  state.ktestInput.addEventListener('input', () => { state.st.maxK = null; state.kInput.max = String(MAX_K); });
   state.kInput.addEventListener('change', () => {
     const k = wholeNumber(state.kInput.value);
     if (state.st.maxK >= 2 && k > state.st.maxK) { state.kInput.value = String(state.st.maxK); changed(state); }
@@ -365,10 +366,18 @@ async function readGroupCsv(state) {
 }
 /** @param {NewVersionState} state The dialog. */
 function syncGap(state) { state.gapField.hidden = !state.gapBox.checked; state.gapOff.hidden = state.gapBox.checked; }
-/* a version whose training or validation part is empty is created only on an explicit "create anyway" */
-/** @param {NewVersionState} state The dialog. */
+/**
+ * A version whose training or validation part is empty is created only on an explicit "create anyway".
+ * @param {NewVersionState} state The dialog.
+ */
 function syncCreate(state) { state.create.disabled = state.st.blocked && !state.allowBox.checked; }
-/** @param {NewVersionState} state The dialog. */
+/**
+ * Shows one line in the preview area (the "previewing" note or an error).
+ * @param {NewVersionState} state The dialog.
+ * @param {string} text The text.
+ * @param {string} [cl] The CSS class of the line (`ds-error` also makes it an alert).
+ * @returns {HTMLElement} The preview area.
+ */
 function showMsg(state, text, cl = 'muted') {
   return fill(state.previewBox, el('p', { class: cl, role: cl === 'ds-error' ? 'alert' : null }, text));
 }
@@ -381,7 +390,7 @@ function renderPreview(state, d) {
   const sizes = normSizes(d);
   const items = partItems(sizes, d.options);
   if (limitK(state, d.max_kfold) && state.st.mode === 'kfold') { changed(state); return; } // the preview again, with the K allowed
-  const asked = state.st.mode === 'split' ? [int(state, state.train), int(state, state.val), int(state, state.test)] : [int(state, state.ktestInput)];
+  const asked = state.st.mode === 'split' ? [int(state.train), int(state.val), int(state.test)] : [int(state.ktestInput)];
   syncModes(state);   // the preview may have changed the most folds
   const realSum = realSumText(sizes, asked);
   if (realSum) { state.sumText.className = 'ds-sum warn'; state.sumText.textContent = realSum; } // the real shares, not the asked ones, under the fields

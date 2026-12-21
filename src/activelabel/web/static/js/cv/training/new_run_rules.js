@@ -46,7 +46,7 @@ export function scheduleClash(reads) {
 }
 
 /** Learning rate from which Adam and AdamW often make a network without batch normalisation predict one class (#981). */
-export const SINGLE_CLASS_LR = 1e-3;
+const SINGLE_CLASS_LR = 1e-3;
 
 /** The models of a request (the body sent to the server) that train without batch normalisation (VGG without BN,
  *  AlexNet: `no_batch_norm` in the catalogue) with Adam or AdamW at SINGLE_CLASS_LR or more, in some training of it.

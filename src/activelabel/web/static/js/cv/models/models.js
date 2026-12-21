@@ -17,6 +17,7 @@ import { importPackageDialog, isImported, originText } from './model_package.js'
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
+import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -213,7 +214,7 @@ async function change(state, m, body, message) {
  * @param {HTMLElement} [trigger] The button that opened it: it gets the focus back (#1766).
  */
 function editNote(state, m, trigger) {
-  const input = el('textarea', { id: 'md-edit-note', rows: '3', maxlength: '500' }, m.note || '');
+  const input = el('textarea', { id: 'md-edit-note', rows: '3', maxlength: String(MAX_MODEL_NOTE) }, m.note || '');
   const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-note-t' },
     el('form', { class: 'dialog-body form', method: 'dialog' },

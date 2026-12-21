@@ -3,10 +3,8 @@
    and answers with a code (run_name_too_long, run_tags_too_many…) whose text is shown under the form. */
 import { el, fill, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { MAX_RUN_NAME, MAX_RUN_NOTE } from '../common/limits.js';
 
-/** The longest name and note the server takes (`MAX_NAME` and `MAX_NOTE` in `training/runs.py`). */
-export const MAX_NAME = 80;
-export const MAX_NOTE = 500;
 
 /**
  * The tags typed in one field, split by commas (or semicolons), trimmed, without empty ones.
@@ -81,9 +79,9 @@ function view(labels) {
 function edit(labels) {
   labels.editing = true;
   const r = labels.current;
-  const name = el('input', { type: 'text', id: 'rl-name', maxlength: String(MAX_NAME), value: r.name || '', autocomplete: 'off' });
+  const name = el('input', { type: 'text', id: 'rl-name', maxlength: String(MAX_RUN_NAME), value: r.name || '', autocomplete: 'off' });
   const tags = el('input', { type: 'text', id: 'rl-tags', value: (r.tags || []).join(', '), autocomplete: 'off', 'aria-describedby': 'rl-tags-help' });
-  const note = el('textarea', { id: 'rl-note', rows: '3', maxlength: String(MAX_NOTE) });
+  const note = el('textarea', { id: 'rl-note', rows: '3', maxlength: String(MAX_RUN_NOTE) });
   note.value = r.note || '';
   const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const saveBtn = el('button', { type: 'submit', class: 'btn primary small', 'data-act': 'save-labels' }, t('common.save'));
