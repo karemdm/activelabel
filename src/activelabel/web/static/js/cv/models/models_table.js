@@ -38,7 +38,8 @@ export function kindChip(m) {
  */
 export function resultHead(models) {
   const metrics = new Set(models.map((m) => m.metric).filter(Boolean));
-  return metrics.size === 1 ? t('md.col_result_metric', { metric: metricName([...metrics][0]) }) : t('md.col_result');
+  /* a non-breaking hyphen: a narrow head wraps before "(mAP50-95)", never inside it */
+  return metrics.size === 1 ? t('md.col_result_metric', { metric: metricName([...metrics][0]).replace(/-/g, '\u2011') }) : t('md.col_result');
 }
 
 /**
