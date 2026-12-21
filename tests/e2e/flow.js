@@ -78,4 +78,20 @@ async function labelImages(request, id, ids, classes = ['a', 'b']) {
   }
 }
 
-module.exports = { test, expect, LANGS, tr, makeProject, addImages, labelImages };
+/** A task of `count` generated images, `jobSize` per job, closed; returns the task's id. */
+async function addTask(request, id, name, count, jobSize) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-task-'));
+  const form = new FormData();
+  for (let n = 1; n <= count; n += 1) {
+    const file = writePng(path.join(dir, `${name.replace(/\W+/g, '')}${n}.png`), n);
+    form.append('files', new Blob([fs.readFileSync(file)], { type: 'image/png' }), path.basename(file));
+  }
+  form.append('name', name);
+  form.append('job_size', String(jobSize));
+  form.append('open', 'false');
+  const made = await request.post(`/api/projects/${id}/tasks`, { multipart: form });
+  expect(made.ok()).toBeTruthy();
+  return (await made.json()).task.id;
+}
+
+module.exports = { test, expect, LANGS, tr, makeProject, addImages, labelImages, addTask };
