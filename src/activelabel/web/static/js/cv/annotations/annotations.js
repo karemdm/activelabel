@@ -8,6 +8,7 @@ import { classBars } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
+import { targetMapBlock } from './target_map.js';
 import { classColour } from '../common/class_colors.js';
 import { annotateBlock } from '../../integrations/external.js';
 import { toolName } from '../../integrations/tools.js';
@@ -255,6 +256,8 @@ function renderValidation(view, report) {
 
   /* the text next to Import follows the mode chosen, with what it would do to the project (#1684) */
   const importHelp = el('span', { class: 'muted', 'data-role': 'import-help' }, optionMeta.import.help);
+  /* regression: the columns that are not targets of the project, each mapped to one of them or added (#1771) */
+  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : []);
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
   if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
 
@@ -263,7 +266,7 @@ function renderValidation(view, report) {
     ...options.map((o) => {
       const meta = optionMeta[o];
       return el('li', null,
-        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget) }, meta.label),
+        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget, targetMap.value()) }, meta.label),
         o === 'import' ? importHelp : el('span', { class: 'muted' }, meta.help));
     }));
 
@@ -291,6 +294,7 @@ function renderValidation(view, report) {
       (report.problems || []).length
         ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
         : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
+      targetMap.node,
       el('h4', null, t('ann.what_now')),
       options.some(needsMode) ? modes.node : null,
       optionList));
@@ -354,8 +358,14 @@ function modeSummary(report, mode) {
 function confirmReplace(report) {
   return confirmDialog({ title: t('ann.replace_title'), text: `${replaceImpact(report)} ${t('ann.replace_backup')}`, confirmLabel: t('ann.mode_replace') });
 }
-/** @param {AnnotationsView} view */
-async function apply(view, report, action, mode, button) {
+/** Import (or discard) the checked files as the person chose.
+ *  @param {AnnotationsView} view
+ *  @param {*} report The report of the check.
+ *  @param {string} action The option chosen.
+ *  @param {string} mode `merge`, `add` or `replace`.
+ *  @param {HTMLButtonElement} [button] The button that was used.
+ *  @param {Record<string, string>} [targets] Regression: `{target of the file: target of the project}`. */
+async function apply(view, report, action, mode, button, targets = {}) {
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
   if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report))) { if (button) button.blur(); return; }
   const all = view.reportBox.querySelectorAll('button');
@@ -368,7 +378,7 @@ async function apply(view, report, action, mode, button) {
       view.drop.hidden = false;
       return;
     }
-    const summary = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/apply`, { json: { action, mode } });
+    const summary = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/apply`, { json: Object.keys(targets).length ? { action, mode, targets } : { action, mode } });
     renderSummary(view, summary || {}, report);
     view.drop.hidden = false;
     await view.refreshProject();

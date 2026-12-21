@@ -121,7 +121,7 @@ def test_regression_unknown_target_is_a_coded_problem_and_not_a_found_class(tmp_
     found = next(p for p in report.problems if p.code == "target_unknown")
     assert found.level == "warning" and found.count == 1 and found.examples == ["height"]
     assert report.classes_found == ["age"] and report.classes_new == []
-    assert report.can_import
+    assert report.can_import and report.targets_unknown == {"height": 1}
 
 
 def test_regression_targets_are_free_while_the_project_has_none(tmp_path):

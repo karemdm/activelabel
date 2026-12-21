@@ -67,7 +67,10 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "warning",
         "Some objects have another number of keypoints than the project's points and were skipped.",
     ),
-    "target_unknown": ("warning", "Some targets are not in the project; importing adds them as new targets."),
+    "target_unknown": (
+        "warning",
+        "Some targets are not in the project; importing adds them as new targets unless mapped to one.",
+    ),
     "shapes_ignored": (
         "warning",
         "The file mixes shape types; the ones that do not fit the project were skipped.",
@@ -198,6 +201,9 @@ class ValidationReport:
         can_import: no blocking error and at least one label.
         options: actions the user can take: import, change_task_and_import, convert_and_import, discard.
         unmatched: count and examples of annotation entries without an image.
+        targets_unknown: regression targets of the files that the project does not have, with how many
+            labels use each; the import adds them as new targets unless they are mapped to one of the
+            project's (see :func:`activelabel.annotations.importer.apply`).
     """
 
     format: str
@@ -212,6 +218,7 @@ class ValidationReport:
     can_import: bool
     options: list[str]
     unmatched: dict[str, Any]
+    targets_unknown: dict[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
