@@ -24,23 +24,23 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#crumbs')).toContainText(name);
 
       // a step and a tab of it are in the address
-      await page.locator('.step[data-step="explore"]').click();
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
-      await page.locator('#tab-explore-search').click();
-      await expect(page).toHaveURL(/#explore\/search$/);
+      await page.locator('.step[data-step="images"]').click();
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
+      await page.locator('#tab-images-tasks').click();
+      await expect(page).toHaveURL(/#images\/tasks$/);
 
       // F5 comes back to the same step and tab
       await page.reload();
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
-      await expect(page.locator('#tab-explore-search')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
+      await expect(page.locator('#tab-images-tasks')).toHaveAttribute('aria-selected', 'true');
 
       // the language switch in the middle of the flow keeps the project, the step and the tab
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
-      await expect(page).toHaveURL(new RegExp(`${projectPath}.*#explore/search$`));
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
+      await expect(page).toHaveURL(new RegExp(`${projectPath}.*#images/tasks$`));
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
       await expect(page.locator('#crumbs')).toContainText(name);
-      await expect(page.locator('#h-explore')).toHaveText(tr(other, 'step.explore'));
+      await expect(page.locator('#h-images')).toHaveText(tr(other, 'step.images'));
 
       // to the list and open it again from there
       await page.getByRole('link', { name: tr(other, 'projects.title'), exact: true }).first().click();
@@ -57,8 +57,8 @@ for (const { lang, locale, other } of LANGS) {
       await page.waitForURL((url) => url.pathname === '/');
       await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
       await page.goBack();
-      await expect(page).toHaveURL(/#explore\/search$/);
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
+      await expect(page).toHaveURL(/#images\/tasks$/);
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
       await page.goForward();
       await page.waitForURL((url) => url.pathname === '/');
       await page.reload();
