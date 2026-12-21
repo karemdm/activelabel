@@ -34,7 +34,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#sim-sel-view')).toBeVisible();
 
       // the keys of the map: B and V switch the tool, Esc clears the pick
-      await clusters.first().focus();
+      await page.locator('canvas.sim-canvas').click({ position: { x: 3, y: 3 } });   // the keys work with the map in focus
       await page.keyboard.press('b');
       await expect(page.locator('#sim-tool-box')).toHaveClass(/active/);
       await page.keyboard.press('v');

@@ -36,7 +36,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('#file-input').setInputFiles(images);
       await page.locator('#new-task-create').click();
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
-      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
 
       // the annotations come in on the Annotate step, tab "Import and sync"
       await page.locator('.step[data-step="annotations"]').click();
@@ -52,7 +52,7 @@ for (const { lang, locale, other } of LANGS) {
       // back to the gallery: every image is annotated, the filter finds them all and F5 keeps the step and tab
       await page.locator('.step[data-step="images"]').click();
       await page.locator('#gf-annotated-yes').check();
-      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
       await page.locator('#gf-annotated-no').check();
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(0);
       await page.reload();
@@ -70,7 +70,7 @@ for (const { lang, locale, other } of LANGS) {
       const ids = await addImages(request, id, 70, 'pg');
       await labelImages(request, id, ids);
       await page.goto(`/projects/${id}#images`);
-      const info = page.locator('.grid-info');
+      const info = page.locator(`${GALLERY} .grid-info`);
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 60, total: 70 }));
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(60);
 
@@ -111,7 +111,7 @@ for (const { lang, locale, other } of LANGS) {
       const ids = await addImages(request, id, 6, 'ex');
       await labelImages(request, id, ids);
       await page.goto(`/projects/${id}#images`);
-      const info = page.locator('.grid-info');
+      const info = page.locator(`${GALLERY} .grid-info`);
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 6, total: 6 }));
       for (const n of [1, 2]) await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).nth(n).check();
       await page.locator('#gallery-exclude').click();
