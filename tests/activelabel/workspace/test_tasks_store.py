@@ -12,6 +12,7 @@ from activelabel.workspace.tasks_store import (
     TaskStore,
     as_shown,
     check_job_size,
+    is_cut_off_empty,
     is_stale,
     jobs,
 )
@@ -145,6 +146,19 @@ def test_an_upload_left_open_is_closed_and_marked_incomplete(tmp_path):
     assert [t.id for t in store.close_stale(3600)] == [2]
     assert [(t.open, t.incomplete) for t in store.load()] == [(False, True), (False, True)]
     assert store.close_stale(0) == []  # nothing is open any more
+
+
+def test_a_cut_off_upload_that_added_nothing_leaves_no_empty_task(tmp_path):
+    """#1828: an upload of duplicates only that never closed its task leaves no task behind."""
+    store = TaskStore(tmp_path)
+    store.create("Zip", images=[], open=True)
+    store.create("Video", images=["v"])  # starting another task cuts the empty upload off
+    assert [t.name for t in store.load()] == ["Video"]
+    store.create("Late", images=[], open=True)
+    _age(tmp_path, 3, 7200)
+    assert is_cut_off_empty(store.load()[-1], 3600)
+    assert store.close_stale(3600) == []
+    assert [t.name for t in store.load()] == ["Video"]
 
 
 def test_a_cut_off_upload_is_shown_closed_before_it_is_saved_so(tmp_path):
