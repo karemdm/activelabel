@@ -40,6 +40,60 @@ def zip_path(workspace: Path, job: dict[str, Any]) -> Path | None:
     return path if path.is_file() else None
 
 
+def project_zips(state: AppState, project_id: int) -> list[Path]:
+    """The zips of the finished exports of a project that are still in the exports folder.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        Their paths (project and dataset version exports alike), each once.
+    """
+    workspace = state.settings.workspace
+    found = (
+        zip_path(workspace, job)
+        for job in state.job_records()
+        if job.get("kind") in (PROJECT_EXPORT, DATASET_EXPORT) and job.get("project_id") == project_id
+    )
+    return list(dict.fromkeys(path for path in found if path is not None))
+
+
+def zips_size(state: AppState, project_id: int) -> int:
+    """Bytes of the zips of a project's exports that can still be downloaded (the Storage card counts them).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        Their total size (a zip removed meanwhile counts 0).
+    """
+    total = 0
+    for path in project_zips(state, project_id):
+        try:
+            total += path.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def drop_project_zips(state: AppState, project_id: int) -> None:
+    """Remove the zips of the exports of a deleted project (#1828).
+
+    A zip being downloaded (Windows keeps it open) stays until the next export or start-up removes it.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the deleted project.
+    """
+    for path in project_zips(state, project_id):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def download_url(workspace: Path, job: dict[str, Any]) -> str:
     """Where the zip of an export job can be downloaded again.
 
