@@ -180,25 +180,42 @@ def _language(request: Request, lang: str | None) -> str:
 
 
 @router.get("/projects/{project_id}/runs.csv")
-def export_runs(
-    project_id: int, request: Request, lang: str | None = None, state: AppState = STATE
+def export_runs(  # noqa: PLR0913 - the filters of the list are query parameters
+    project_id: int,
+    request: Request,
+    lang: str | None = None,
+    q: str = "",
+    status: Literal["", "active", "queued", "running", "done", "failed", "cancelled"] = "",
+    tag: Annotated[list[str] | None, Query()] = None,
+    sort: Literal[
+        "number", "name", "status", "model", "best", "duration", "note", "version", "created"
+    ] = "number",
+    desc: bool = True,
+    state: AppState = STATE,
 ) -> Response:
-    """The table of runs as CSV.
+    """The runs the table keeps, as CSV: the filter and the order of ``GET /runs``, every page.
 
     Columns: name, tags, note, status, times, duration, main configuration, data version, final metric of
-    the validation and test parts, and device.
+    the validation and test parts, and device. Only the runs kept have their ``results.json`` read.
 
     Args:
         project_id: Id of the project.
         request: The request (its cookie and headers choose the language when ``lang`` is absent).
         lang: ``pt`` (``;`` and decimal comma) or ``en`` (``,`` and decimal point).
+        q: Words that must all be in the number, name, note or tags of a run.
+        status: The status filter of ``GET /runs``; empty for all.
+        tag: Tags a run must all have.
+        sort: The column to sort by, as in ``GET /runs``.
+        desc: Largest first.
         state: The shared state of the application.
 
     Returns:
-        The CSV file (UTF-8 with a byte order mark), newest run first.
+        The CSV file (UTF-8 with a byte order mark), in the order of the table.
     """
     store = run_store(state, project_id)
-    rows = [run_row(run_summary(store, r), store.results(r["number"])) for r in store.list()]
+    query = RunQuery(text=q, status=status, tags=tuple(tag or ()), sort=sort, descending=desc)
+    kept, _ = page_of(_listed(state, project_id), query, datetime.now(UTC))
+    rows = [run_row(r, store.results(r["number"])) for r in kept]
     return _csv_response(runs_csv(rows, _language(request, lang)), f"runs-{project_id}.csv")
 
 

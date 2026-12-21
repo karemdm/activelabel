@@ -44,12 +44,26 @@ export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, active:
  * @returns {string} The query, without the "?".
  */
 export function listQuery(filter, sort, page) {
-  const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), sort: sort.key, desc: String(sort.dir === 'descending') });
+  const params = filterParams(filter, sort);
+  params.set('limit', String(PAGE_SIZE));
+  params.set('offset', String(page * PAGE_SIZE));
+  return params.toString();
+}
+
+/**
+ * The filter and the order of the table as query parameters (the list and its CSV take the same).
+ *
+ * @param {{text?: string, tags?: Iterable<string>, status?: string}} filter The words, tags and status asked for.
+ * @param {{key: string, dir: 'ascending'|'descending'}} sort The sorted column.
+ * @returns {URLSearchParams} The parameters.
+ */
+export function filterParams(filter, sort) {
+  const params = new URLSearchParams({ sort: sort.key, desc: String(sort.dir === 'descending') });
   const text = String(filter.text || '').trim();
   if (text) params.set('q', text);
   if (filter.status) params.set('status', filter.status);
   for (const tag of filter.tags || []) params.append('tag', tag);
-  return params.toString();
+  return params;
 }
 
 /**

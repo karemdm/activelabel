@@ -3144,7 +3144,6 @@
   "ds.k_max": "These data allow at most {max} folds: each fold needs at least one group of images.",
   "ds.k_none": "These data do not allow K-fold: there are too few groups of images for 2 folds.",
   "ds.err_k_max": "With these data, K can be at most {max}.",
-  "ds.delete_used_title": "Delete version v{n} anyway?",
   "ds.delete_used_text_one": "Training run {runs} used this version and could not be repeated after it is deleted. Saved models keep working.",
   "ds.delete_used_text_other": "{n} training runs used this version ({runs}) and could not be repeated after it is deleted. Saved models keep working.",
   "ds.delete_used_confirm": "Delete anyway",

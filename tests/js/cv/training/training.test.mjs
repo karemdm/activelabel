@@ -532,6 +532,7 @@ test('#866: the runs show as a table, filtered by tag, with the CSV of the runs'
       await new Promise((resolve) => setTimeout(resolve, 50));   // the server filters (#1775)
       assert.deepEqual(rows(), ['1']);
       assert.equal(panel.node.querySelector('.rt-count').textContent, '1 of 2 runs');
+      assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /&sort=number&desc=true&tag=a$/, 'the CSV keeps the runs of the table');
       assert.equal(panel.node.querySelector('[data-view]'), null);   // the cards are gone: one view
       panel.node.remove();
     });

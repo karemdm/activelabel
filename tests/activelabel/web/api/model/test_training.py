@@ -408,6 +408,25 @@ def test_export_runs_csv_in_both_languages(tmp_path):
     assert client.get("/api/projects/9/runs.csv").status_code == 404
 
 
+def _csv_numbers(client, **params):
+    """The run numbers of the runs CSV, in its order."""
+    text = client.get("/api/projects/1/runs.csv", params={"lang": "en", **params}).content.decode("utf-8-sig")
+    return [line.split(",")[0] for line in text.split("\r\n")[1:] if line]
+
+
+def test_export_runs_csv_keeps_the_runs_and_the_order_of_the_table(tmp_path):
+    client, state = training_project(tmp_path)
+    for _ in range(3):
+        client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    client.patch(f"{RUNS}/2", json={"tags": ["keep"]})
+    client.patch(f"{RUNS}/3", json={"tags": ["keep"]})
+    RunStore(state.store.dir(1)).update(3, status="failed")
+    assert _csv_numbers(client) == ["3", "2", "1"]
+    assert _csv_numbers(client, tag="keep", desc="false") == ["2", "3"]
+    assert _csv_numbers(client, tag="keep", status="failed") == ["3"]
+    assert _csv_numbers(client, q="#1") == ["1"]
+
+
 def test_export_metrics_csv(tmp_path):
     client, state = training_project(tmp_path)
     client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})

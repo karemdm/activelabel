@@ -138,27 +138,24 @@ async function load(state) {
 }
 
 /**
+ * Deletes a version after one dialog, which already says which finished runs used it (they cannot be repeated
+ * afterwards); a version that queued or running runs use is not offered for deletion.
+ *
  * @param {DatasetsState} state The step.
  * @param {{version: number}} v The version to delete.
  */
 async function remove(state, v) {
-  const ok = await confirmDialog({ title: t('ds.delete_title', { n: v.version }), text: t('ds.delete_text'), confirmLabel: t('ds.delete') });
-  if (!ok) return;
-  const send = (extra) => api('DELETE', `/projects/${state.projectId}/datasets/${v.version}`, { json: { confirm: true, ...extra } });
+  const base = `/projects/${state.projectId}/datasets/${v.version}`;
   try {
-    try {
-      await send({});
-    } catch (err) {
-      /* finished runs used this version: say which, and delete only when the person accepts they cannot be repeated */
-      if (err.code !== 'dataset_used_by_runs') throw err;
-      const again = await confirmDialog({
-        title: t('ds.delete_used_title', { n: v.version }),
-        text: tn('ds.delete_used_text', (err.params || {}).count ?? 1, { runs: errorParams(err.params).runs }),
-        confirmLabel: t('ds.delete_used_confirm'),
-      });
-      if (!again) return;
-      await send({ confirm_runs: true });
-    }
+    const { active, finished } = await api('GET', `${base}/runs`);
+    if (active.count) { toast(t('error.dataset_in_use', errorParams(active)), 'error', 10000); return; }
+    const ok = await confirmDialog({
+      title: t('ds.delete_title', { n: v.version }),
+      text: [t('ds.delete_text'), finished.count ? tn('ds.delete_used_text', finished.count, { runs: errorParams(finished).runs }) : ''].filter(Boolean).join(' '),
+      confirmLabel: t(finished.count ? 'ds.delete_used_confirm' : 'ds.delete'),
+    });
+    if (!ok) return;
+    await api('DELETE', base, { json: { confirm: true, confirm_runs: finished.count > 0 } });
     toast(t('ds.deleted', { n: v.version }), 'success', 3000);
     state.ctx.panels.images.forgetDataset(v.version);
   } catch (err) {

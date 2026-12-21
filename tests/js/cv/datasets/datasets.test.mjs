@@ -308,3 +308,44 @@ test('#1094: the list says it is loading, then shows the empty state with "New v
   } finally { globalThis.fetch = real; }
   assert.match(failing.node.querySelector('.ds-list').textContent, /Try again/);
 });
+
+test('#1775: the first and only delete dialog names the finished runs that used the version; a version in use is not offered', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: { images: { forgetDataset: () => {} } }, watchers: [], runCount: 1 };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  document.body.replaceChildren(panel.node);
+  const version = { version: 1, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] };
+  let usage = { active: { runs: [], count: 0 }, finished: { runs: [2, 10, 11, 12, 13], count: 7 } };
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    sent.push([init.method || 'GET', url, init.body ? JSON.parse(init.body) : null]);
+    const body = url.endsWith('/runs') ? usage : url.endsWith('/datasets/1') ? { deleted: true } : { versions: [version] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pickDelete = async () => {
+    panel.node.querySelector('.ds-menu').click();
+    [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === en['ds.delete']).click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  try {
+    await panel.mount();
+    await pickDelete();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.querySelector('p').textContent, /removed for good.*7 training runs used this version \(#2, #10, #11, #12, #13, …\)/);
+    assert.equal(dlg.querySelector('button[type="submit"]').textContent, en['ds.delete_used_confirm']);
+    dlg.returnValue = 'ok';
+    dlg.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(sent.find(([method]) => method === 'DELETE'), ['DELETE', '/api/projects/6/datasets/1', { confirm: true, confirm_runs: true }]);
+    usage = { active: { runs: [3], count: 1 }, finished: { runs: [], count: 0 } };
+    sent.length = 0;
+    await pickDelete();
+    assert.equal(document.querySelector('dialog[open]'), null, 'no dialog while a run uses it');
+    assert.equal(sent.some(([method]) => method === 'DELETE'), false);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

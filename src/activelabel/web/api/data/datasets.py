@@ -240,6 +240,30 @@ def dataset_sizes(project_id: int, number: int, state: AppState = STATE) -> dict
     return size_stats({i: (r.width, r.height) for i, r in records.items()}, labels)
 
 
+@router.get("/projects/{project_id}/datasets/{number}/runs")
+def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """The training runs that use a version, asked before it is deleted (the first dialog names them).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        state: The shared state of the application.
+
+    Returns:
+        ``{active, finished}``: each ``{runs, count}``, the first :data:`SHOWN_RUNS` run numbers and how many
+        there are; ``active`` are the queued or running runs (they block the deletion).
+    """
+    try:
+        _store(state, project_id).read(number)
+    except DatasetNotFound:
+        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    active, finished = runs_using(state, project_id, number)
+    return {
+        "active": {"runs": active[:SHOWN_RUNS], "count": len(active)},
+        "finished": {"runs": finished[:SHOWN_RUNS], "count": len(finished)},
+    }
+
+
 @router.delete("/projects/{project_id}/datasets/{number}")
 def delete_dataset(
     project_id: int, number: int, body: DeleteDataset | None = None, state: AppState = STATE

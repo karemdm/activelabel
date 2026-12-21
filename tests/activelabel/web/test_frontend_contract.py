@@ -312,11 +312,12 @@ def test_the_split_screen_uses_the_protections_the_api_offers():
         "max_kfold",
         "allow_empty",
         "confirm_runs",
-        "dataset_used_by_runs",
         "kfold_too_few_groups",
     ):
         assert name in api, name
         assert name in JS, name
+    # the runs are named in the first dialog
+    assert "/datasets/{number}/runs" in api and "`${base}/runs`" in JS
     start = JS.index("function trainButton")
     card = JS[start : JS.index("\nfunction ", start + 20)]
     assert "trainBlockReason" in card
@@ -907,12 +908,11 @@ def test_numbers_dates_and_run_names_use_the_shared_helpers():
 
 
 def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
-    """#548, #1637: "Excluir v1?" is followed by "Excluir ... mesmo assim", not by a second verb."""
+    """#548, #1637: "Excluir v1?" is confirmed by "Excluir ... mesmo assim", not by a second verb."""
     pt = json.loads((Path(i18n.__file__).parent / "pt.json").read_text(encoding="utf-8"))
-    assert pt["ds.delete_title"].startswith("Excluir") and pt["ds.delete_used_title"].startswith("Excluir")
-    assert pt["ds.delete_used_confirm"].startswith("Excluir")
+    assert pt["ds.delete_title"].startswith("Excluir") and pt["ds.delete_used_confirm"].startswith("Excluir")
     used = pt["ds.delete_used_text_one"] + pt["ds.delete_used_text_other"]
-    assert "Apagar" not in pt["ds.delete_used_title"] + used
+    assert "Apagar" not in used
 
 
 def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():
