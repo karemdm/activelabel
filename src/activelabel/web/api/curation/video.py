@@ -22,6 +22,7 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import load_annotations
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, need_fiftyone
+from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
 
@@ -178,6 +179,8 @@ def restore_video(project_id: int, video_id: str, body: Restore, state: AppState
         raise ApiError(404, "video_clip_not_found", "This clip does not exist.", clip=body.clip)
     back = video_clips.thinned(frames, clips, body.clip)
     changed = state.manifest(project_id).set_status(back, ACTIVE) if body.apply else 0
+    if changed:
+        follow_images(state, project_id)  # an open FiftyOne shows them active again at once (#1828)
     return {"count": len(back), "changed": changed}
 
 
