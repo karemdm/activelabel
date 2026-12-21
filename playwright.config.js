@@ -16,7 +16,7 @@ module.exports = defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },   // a wait on the screen that takes longer fails fast instead of using up the test's minute
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
+  reporter: process.env.CI ? [['line'], ['html', { open: 'never' }]] : [['list']],
   use: {
     // the app picks the language from the browser's Accept-Language before ACTIVELABEL_LANG, so ask for Portuguese
     locale: 'pt-BR',

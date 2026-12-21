@@ -18,6 +18,8 @@ for (const { lang, locale, other } of LANGS) {
       await page.goto(`/projects/${id}#explore/map`);
       await page.locator('#sim-compute').click();
       await page.locator('dialog[open] button[type="submit"]').click();
+      // the first map asks to install the packages of the training environment (the stand-in one only pretends)
+      await page.getByRole('button', { name: tr(lang, 'sim.install_confirm') }).click();
       await expect(page.locator('canvas.sim-canvas')).toBeVisible({ timeout: 60_000 });
       const clusters = page.locator(`${MAP} .sim-row-main`);
       await expect(clusters).toHaveCount(3);
