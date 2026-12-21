@@ -6,6 +6,15 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;   // jsdom may lack the modal methods of <dialog>: the smallest stand-ins
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate.js');
 
@@ -437,4 +446,44 @@ test('#1811: the keypoint sentence is only in the test-time augmentation hint of
   await withApi({ models: [model('detection')], tasks: [{ id: 1, name: 'T1', unlabeled: 1, unreviewed: 0 }], runs: [], devices: ['auto', 'cpu', 'cuda:0'] }, async () => { await gpu.load(); await settle(); });   // the environment answer lists a GPU
   assert.equal(gpu.node.querySelector('#pre-device-hint').textContent, 'Automatic takes the GPU.');
   gpu.node.remove();
+});
+
+test('#1807: "Accept as they are" asks, gives the keyboard to the confirming button, and posts the accept even when the tab is drawn again meanwhile', async () => {
+  setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept the pre-annotations of {task}?', 'pre.accept_text_one': '{n} image', 'pre.accept_text_other': '{n} images', 'pre.accepted_other': '{n} accepted', 'pre.reject': 'Reject', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const task = { id: 7, name: 'T7', images: 3, unlabeled: 0, unreviewed: 3, models: ['m1'] };
+  const answer = { models: [model], tasks: [task], runs: [], accepted: 3 };
+  const posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'POST') posts.push([url, options.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    for (const how of ['keyboard', 'mouse']) {
+      posts.length = 0;
+      const open = [...pre.node.querySelectorAll('button')].find((b) => b.textContent.includes('Accept as they are'));
+      if (how === 'mouse') open.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+      open.focus();
+      open.click();   // Enter on a button is a click
+      if (how === 'mouse') window.dispatchEvent(new window.Event('pointerup'));
+      const dlg = document.querySelector('dialog[open]');
+      assert.ok(dlg, `${how}: the question is open`);
+      assert.equal(document.activeElement, dlg.querySelector('button[type="submit"]'), `${how}: the confirming button has the focus, so Enter answers it`);
+      await pre.load();   // the tab is asked again (every two seconds) while the question is open
+      await settle();
+      assert.equal(document.querySelector('dialog[open]'), dlg, `${how}: still open`);
+      dlg.close('ok');   // Enter on the confirming button of a form dialog
+      await settle();
+      assert.equal(posts.length, 1, `${how}: one accept posted`);
+      assert.match(posts[0][0], /\/api\/projects\/5\/preannotations\/accept$/);
+      assert.deepEqual(JSON.parse(posts[0][1]), { task: 7 });
+    }
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
 });
