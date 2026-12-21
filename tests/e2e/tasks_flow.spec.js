@@ -9,6 +9,7 @@ const { test, expect, LANGS, tr, makeProject, addTask } = require('./flow');
 // a job size, its jobs unfolded, a job opened in the gallery, search, F5, the back button and the language switch.
 
 const TASKS = '#tab-images-tasks-pane';
+const GALLERY = '#tab-images-gallery-pane';
 
 for (const { lang, locale, other } of LANGS) {
   test.describe(`tasks and jobs flow (${lang})`, () => {
@@ -37,18 +38,18 @@ for (const { lang, locale, other } of LANGS) {
       await seeJob2.click();
       await expect(page.locator('#tab-images-gallery')).toHaveAttribute('aria-selected', 'true');
       await expect(page).toHaveURL(/task=\d+&job=2/);
-      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 2, total: 2 }));
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 2, total: 2 }));
 
       // F5 opens the same job
       await page.reload();
-      await expect(page.locator('.grid-info')).toHaveText(tr(lang, 'grid.range', { from: 1, to: 2, total: 2 }));
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 2, total: 2 }));
       await expect(page).toHaveURL(/task=\d+&job=2/);
 
       // the language switch keeps the job
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
       await expect(page).toHaveURL(/task=\d+&job=2/);
-      await expect(page.locator('.grid-info')).toHaveText(tr(other, 'grid.range', { from: 1, to: 2, total: 2 }));
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(other, 'grid.range', { from: 1, to: 2, total: 2 }));
     });
 
     test('the task list is searched and the tab stays when the person goes to another step and back', async ({ page, request }) => {
