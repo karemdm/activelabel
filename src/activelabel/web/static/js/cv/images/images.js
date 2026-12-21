@@ -444,8 +444,8 @@ function markBusy(step, id, on) {
 function versionsQuestion(p) {
   return [
     tn('tasks.delete_versions_text', p.images, errorParams({ versions: p.versions })),
-    p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
-    p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
+    p.runs && p.runs.length ? tn('tasks.delete_versions_runs', p.runs.length, errorParams({ runs: p.runs })) : null,
+    p.models && p.models.length ? tn('tasks.delete_versions_models', p.models.length, errorParams({ models: p.models })) : null,
   ].filter(Boolean).join(' ');
 }
 /** @param {ImagesStep} step */

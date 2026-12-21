@@ -71,8 +71,8 @@ export function versionsText(params) {
   const p = params || {};
   return [
     tn('integrity.remove_versions_text', p.images || 0, errorParams({ versions: p.versions || [] })),
-    p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
-    p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
+    p.runs && p.runs.length ? tn('tasks.delete_versions_runs', p.runs.length, errorParams({ runs: p.runs })) : null,
+    p.models && p.models.length ? tn('tasks.delete_versions_models', p.models.length, errorParams({ models: p.models })) : null,
   ].filter(Boolean).join(' ');
 }
 

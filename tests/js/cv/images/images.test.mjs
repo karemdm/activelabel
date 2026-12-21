@@ -214,8 +214,8 @@ test('deleting a task used by data split versions names them and deletes only af
   setMessages({
     'tasks.delete_text_other': 'The task and its {n} images go.',
     'tasks.delete_versions_text_other': 'Versions {versions} use {n} images.',
-    'tasks.delete_versions_runs': 'Runs {runs} stay.',
-    'tasks.delete_versions_models': 'Models {models} stay.',
+    'tasks.delete_versions_runs_one': 'Run {runs} stays.',
+    'tasks.delete_versions_models_one': 'Model {models} stays.',
     'tasks.delete_versions_confirm': 'Delete both',
   }, 'en');
   const panel = await panelWithTask({ ...TASK, cvat: 'not_linked' }, [CVAT_LINK], []);
@@ -239,7 +239,7 @@ test('deleting a task used by data split versions names them and deletes only af
     submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
     await new Promise((resolve) => setTimeout(resolve, 30));
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
-    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Runs #3 stay. Models m4 stay.');
+    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Run #3 stays. Model m4 stays.');
     assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
     assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
     submitDialog(second);
