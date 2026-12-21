@@ -1380,6 +1380,7 @@
   "leaks.groups_one": "{n} group is in more than one part:",
   "leaks.groups_other": "{n} groups are in more than one part:",
   "error.folder_level_range": "The folder level goes from 1 to {max}.",
+  "error.group_csv_expired": "The server no longer has the CSV file: choose it again.",
   "error.group_csv_required": "Choose the CSV file with the groups.",
   "error.group_csv_empty": "The CSV has no row with an image and a group.",
   "error.group_csv_too_big": "The CSV can have at most {max} rows.",

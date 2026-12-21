@@ -115,7 +115,7 @@ test('#862: once in view a card gets its cover, its model and the last three ste
   const card = projectCard(p);
   const answers = {
     '/api/projects/5/images': { total: 2, items: [{ id: 'a1' }, { id: 'a2' }] },
-    '/api/projects/5/datasets': { versions: [{ version: 1 }] },
+    '/api/projects/5/datasets': { versions: [], total: 1 },
     '/api/projects/5/models': { models: [{ number: 1, metric: 'map50', results: { val: { map50: 0.5 } } }], current: 1 },
   };
   const real = globalThis.fetch;

@@ -281,10 +281,12 @@ blocks training. A version that was just created has all zeros.
 
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
-| GET | `/api/projects/{id}/datasets` | | `{versions: [summary]}` (newest first) |
+| GET | `/api/projects/{id}/datasets?limit=&offset=` | | `{versions: [summary], total}` (newest first; without `limit` every version, `limit=0` only the count) |
+| POST | `/api/projects/{id}/datasets/group-csv` | `{text}` | `{token, images}`: the CSV of groups read once; the options then send `group_csv_upload: token` (400 `group_csv_expired` once the server no longer has it), or `group_csv_version: n` to keep the groups of version n |
 | POST | `/api/projects/{id}/datasets/preview` | options | `{type, options, sizes, stats, warnings, duplicates_analysed, videos, empty_parts, groups, max_kfold, leaks, map_groups}` (nothing saved); `empty_parts`: parts asked to have images that have none (`train`, `val`, `test`, or `fold`); `max_kfold`: the largest K the images allow (at most 10; below 2 K-fold is not possible) |
 | POST | `/api/projects/{id}/datasets` | options + `note` + `allow_empty` (default false) | the new version (summary); 409 `dataset_part_empty` when the training or validation part would be empty |
 | GET | `/api/projects/{id}/datasets/{n}` | | the version without the label copy |
+| GET | `/api/projects/{id}/datasets/{n}/runs` | | `{active: {runs, count}, finished: {runs, count}}`: the training runs that use the version (the first five numbers and the count) |
 | DELETE | `/api/projects/{id}/datasets/{n}` | `{confirm: true, confirm_runs?}` | `{deleted: true}`; 400 `confirm_required` without `confirm`; 409 `dataset_in_use` while a queued or running training run uses the version (cancel it first); 409 `dataset_used_by_runs` (with `params.runs`) when finished runs used it, because they could not be repeated afterwards (saved models keep working): send `confirm_runs: true` to delete anyway |
 | POST | `/api/projects/{id}/datasets/{n}/export` | `{format, images}`: `format` (`yolo` or `coco`), `images` (default `true`) | the job (kind `dataset_export`) that writes the zip (see *Export*); 400 with the codes of *Errors* before any job starts |
 | GET | `/api/projects/{id}/datasets/{n}/export/{job}` | - | the zip of a finished export job; 409 `export_not_ready` before, 404 `export_gone` once removed, 404 `export_not_found` for another job |
@@ -292,7 +294,8 @@ blocks training. A version that was just created has all zeros.
 | GET | `/api/projects/{id}/images?dataset=n&part=train` | | images of a part (also `fold=i`) |
 
 Summary: `{version, created, note, type, classes, options, sizes: {train, val, test} or {test, folds: [...]},
-stats, warnings, videos, leaks, incomplete, stale}`. Options accepted:
+stats, warnings, videos, leaks, incomplete, stale}`; its `options` count the images of a CSV of groups
+(`group_csv_images`) instead of listing them. Options accepted:
 `tasks, split, kfold, background, seed, videos, gap_seconds, group_by, balance_map` (plus `note` on create). Segments of a
 folded version carry `{"part": "fold", "fold": n}`.
 

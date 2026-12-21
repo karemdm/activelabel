@@ -1380,6 +1380,7 @@
   "leaks.groups_one": "{n} grupo está em mais de uma parte:",
   "leaks.groups_other": "{n} grupos estão em mais de uma parte:",
   "error.folder_level_range": "O nível da pasta vai de 1 a {max}.",
+  "error.group_csv_expired": "O servidor não tem mais o arquivo CSV: escolha-o de novo.",
   "error.group_csv_required": "Escolha o arquivo CSV com os grupos.",
   "error.group_csv_empty": "O CSV não tem nenhuma linha com uma imagem e um grupo.",
   "error.group_csv_too_big": "O CSV pode ter no máximo {max} linhas.",

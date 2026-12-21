@@ -311,13 +311,13 @@ function nextLink(href, steps) {
 export async function readDetails(p) {
   const base = `/projects/${p.id}`;
   const [datasets, runs, models] = await Promise.all([
-    api('GET', `${base}/datasets`).catch(() => null),
+    api('GET', `${base}/datasets?limit=0`).catch(() => null),   // only the count
     api('GET', `${base}/runs?limit=1`).catch(() => null),   // the counts come with the summary of every run (#1775)
     api('GET', `${base}/models`).catch(() => null),
   ]);
 
   const details = {
-    ...(datasets ? { datasetCount: (datasets.versions || []).length } : {}),
+    ...(datasets ? { datasetCount: datasets.total } : {}),
     ...(runs ? { runCount: runs.total ?? (runs.runs || []).length, runActive: (runs.active || []).length } : {}),
     ...(models ? { modelCount: (models.models || []).length } : {}),
   };

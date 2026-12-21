@@ -131,3 +131,10 @@ def test_base_version_options_are_checked():
         with pytest.raises(CodedError) as wrong:
             parse_options({"split": {"train": 60, "val": 20, "test": 20}, **bad}, [1])
         assert wrong.value.code == code
+
+
+def test_the_pairs_of_a_saved_csv_have_the_same_row_limit(monkeypatch):
+    monkeypatch.setattr("activelabel.datasets.group_csv.MAX_CSV_ROWS", 2)
+    with pytest.raises(CodedError) as caught:
+        parse_options({"group_by": "csv", "group_csv": {"a": "1", "b": "2", "c": "3"}}, [])
+    assert caught.value.code == "group_csv_too_big"
