@@ -9,8 +9,10 @@ import { num, t } from '../../shell/i18n.js';
 /* the texts that say "values" instead of "labels" or "classes" in a regression project (#712) */
 const VALUE_TEXTS = {
   'pre.accept_text': 'pre.accept_text_values',
+  'pre.classes_all': 'pre.classes_all_values',
   'pre.classes_count': 'pre.classes_count_values',
   'pre.classes_none': 'pre.classes_none_values',
+  'pre.classes_none_btn': 'pre.classes_none_btn_values',
   'pre.classes_title': 'pre.classes_title_values',
   'pre.form_intro': 'pre.form_intro_values',
   'pre.pending': 'pre.pending_values',

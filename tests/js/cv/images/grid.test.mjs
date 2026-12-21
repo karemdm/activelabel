@@ -281,7 +281,7 @@ test('a regression card shows one value per target; click, type and Enter saves 
 });
 
 test('#712: a suggested value shows its model and is accepted, rejected or edited from its cell', async () => {
-  setMessages({ 'grid.value_suggested': '{target} suggested by {model}', 'grid.value_accept': 'Accept {target}', 'grid.value_reject': 'Reject {target}' }, 'en');
+  setMessages({ 'grid.value_suggested': '{target} suggested by {model}', 'grid.value_accept': 'Accept {target}', 'grid.value_reject': 'Reject {target}', 'gal.labels_n_one': '{n} label', 'gal.labels_n_other': '{n} labels', 'gal.suggestions_n_one': '{n} suggestion', 'gal.suggestions_n_other': '{n} suggestions' }, 'en');
   const calls = [];
   let saved = 0;
   const real = globalThis.fetch;
@@ -292,11 +292,11 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
       return { ok: true, status: 200, text: async () => JSON.stringify(reply) };
     }
     const suggested = { age: { value: 41.5, model: 'm3' }, height: { value: 1.8, model: 'm3' }, weight: { value: 70, model: 'm3' } };
-    const item = { id: 'i0', name: 'a.png', issues: [], values: {}, suggested };
+    const item = { id: 'i0', name: 'a.png', issues: [], values: {}, suggested, suggestions: 3 };
     return { ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items: [item] }) };
   };
   try {
-    const grid = imageGrid({ projectId: 5, query: () => ({}), targets: () => ['age', 'height', 'weight'], onValue: () => { saved += 1; } });
+    const grid = imageGrid({ projectId: 5, query: () => ({}), classes: () => [], targets: () => ['age', 'height', 'weight'], onValue: () => { saved += 1; } });
     await grid.reload();
     const cells = [...grid.node.querySelectorAll('.value-cell')];
     assert.ok(cells.every((c) => c.classList.contains('is-suggested')));
@@ -306,9 +306,12 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
     await tick(); await tick();
     assert.equal(cells[0].classList.contains('is-suggested'), false);
     assert.equal(cells[0].textContent.trim(), 'age 41.5');
+    const info = () => grid.node.querySelector('.thumb-info').textContent;
+    assert.equal(info(), '1 label2 suggestions', 'the card counts what was accepted and what still waits (#1811)');
     cells[2].querySelector('[data-act="reject"]').click();
     await tick(); await tick();
     assert.equal(cells[2].textContent.trim(), 'weight —');
+    assert.equal(info(), '1 label1 suggestion');
     cells[1].querySelector('.value-btn').click();
     cells[1].querySelector('input').dispatchEvent(new window.FocusEvent('blur'));
     await tick();
