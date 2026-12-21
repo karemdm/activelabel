@@ -92,6 +92,23 @@ test('only an instance segmentation project shows the block and asks the server 
   assert.deepEqual(asked, []);
 });
 
+test('opened by its address, the block waits for the project instead of hiding for good (#1809)', async () => {
+  const overview = { models: MODELS, default_model: 'sam2.1-small', install_needed: false, missing: [], tasks: [{ id: 1, name: 'T1', images: 2, boxes: 3 }], job: {} };
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });   // the loop waits while the tab is hidden
+  const asked = await withApi(() => overview, async () => {
+    const page = { projectId: 3, ctx: { project: null } };
+    const block = boxMasksBlock(page, { changed: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    assert.equal(block.node.hidden, true);   // nothing is asked while the project is unknown
+    page.ctx.project = { task: 'segmentation' };
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    assert.equal(block.node.hidden, false);
+    block.node.remove();
+  });
+  assert.equal(asked.length, 1);
+});
+
 test('the button is outlined, confirms the download and queues the chosen task and model', async () => {
   const overview = { models: MODELS, default_model: 'sam2.1-small', install_needed: true, missing: ['transformers'],
     tasks: [{ id: 1, name: 'T1', images: 0, boxes: 0 }, { id: 2, name: 'T2', images: 2, boxes: 3 }], job: {} };

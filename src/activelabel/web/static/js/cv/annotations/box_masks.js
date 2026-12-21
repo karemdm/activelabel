@@ -45,6 +45,7 @@ export const modelOptionText = (m) => t('bm.model_option', { label: m.label, lic
  * @property {{task: number|null, model: string|null, first: number, frames: number|null}} form The choices of the form.
  * @property {*} data The last answer of the server (tasks, models, job, ...); null before the first read.
  * @property {boolean} wasActive Whether the job was going at the previous read.
+ * @property {boolean} waiting Whether the project was not read yet at the last read (it is asked again soon).
  * @property {ReturnType<typeof poll>|null} poller Reads the state while a job goes.
  */
 
@@ -59,9 +60,10 @@ export function boxMasksBlock(page, hooks) {
     form: { task: null, model: null, first: 1, frames: null },
     data: null,
     wasActive: false,
+    waiting: false,
     poller: null,
   };
-  block.poller = poll(() => read(block), { every: 2000, node });
+  block.poller = poll(() => read(block), { every: () => (block.waiting ? 300 : 2000), node });
   return { node, load: () => load(block) };
 }
 
@@ -71,6 +73,8 @@ function segmentation(block) {
 }
 /** @param {BoxMasksState} block */
 async function read(block) {
+  block.waiting = !block.page.ctx || !block.page.ctx.project;   // opened by its address: the project is still being read, ask again soon
+  if (block.waiting) return true;
   block.node.hidden = !segmentation(block);
   if (block.node.hidden) return false;
   try {

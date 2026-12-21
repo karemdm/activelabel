@@ -91,18 +91,18 @@ function createParts(view) {
   /* the classes with their counts: the biggest few, a search and "see all" when there are many; `colourOf` gives a
    * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
   view.pre = preannotateBlock(view.page, {
-    reviewCvat: (taskId) => { view.annTabs.select('sync'); view.annotate.focusCvatTask(taskId); },
-    reviewFiftyone: () => { view.annTabs.select('sync'); view.annotate.focusScope('preannotated'); },
+    reviewCvat: (taskId) => { view.annTabs.select('sync', false, true); view.annotate.focusCvatTask(taskId); },
+    reviewFiftyone: () => { view.annTabs.select('sync', false, true); view.annotate.focusScope('preannotated'); },
     reviewImages: (taskId) => { view.ctx.panels.images.showTask(taskId); view.page.showTab('images', true); },   // suggested values (#712)
     changed: () => { loadGt(view); view.refreshProject(); },
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   view.masks = boxMasksBlock(view.page, { changed: () => { loadGt(view); view.refreshProject(); view.pre.load(); } });
-  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true) });
+  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true) });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
     showOnMap: (ids) => view.ctx.panels.explore.showPicks(ids),
-    preannotate: () => view.annTabs.select('preannotate', true),
+    preannotate: () => view.annTabs.select('preannotate', true, true),
     computeMap: (button) => computeMap(view, button),
   });
 }
@@ -422,13 +422,13 @@ async function loadGt(view) {
   const emptyImages = data.images_empty || 0;   // reviewed with no objects
   const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
   /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
-  const review = () => view.annTabs.select('preannotate', true);
+  const review = () => view.annTabs.select('preannotate', true, true);
   const waitingNote = waitingReview ? el('div', { class: 'review-line' },
     el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
     el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
   if (!images && !labels && !emptyImages) {
     /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
-    const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true) }, t(`ann.way_${key}`));
+    const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true, true) }, t(`ann.way_${key}`));
     fill(view.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
       way('files', 'files', !waitingNote), isRegression(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
     return;

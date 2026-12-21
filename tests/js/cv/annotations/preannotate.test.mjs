@@ -11,6 +11,9 @@ const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey 
 
 setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
 
+/** Lets the tab draw again after a change (it draws once the event is over, #1809). */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
 /** Runs fn with the API answering `body`; returns the URLs asked. */
 async function withApi(body, fn) {
   const asked = [];
@@ -82,6 +85,7 @@ test('the confidence field counts its steps from a multiple of the step, and "no
   assert.equal(confidence.getAttribute('min'), '0');   // 0.25 and 0.7 are whole steps from 0, not from 0.001
   const none = [...pre.node.querySelectorAll('button')].find((b) => b.textContent === 'None');
   none.click();
+  await settle();
   const said = [...pre.node.querySelectorAll('.pre-note')].filter((p) => p.textContent.includes('Choose at least one class'));
   assert.equal(said.length, 1);
   assert.equal(said[0].id, 'pre-set-problem');   // the disabled Start button points to it
@@ -152,6 +156,7 @@ test('#325: test-time augmentation is a checkbox of the settings, off by default
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(sent[0].options, {});   // the default is the server's: nothing sent
     pre.node.querySelector('#pre-opt-tta').click();
+    await settle();
     assert.equal(pre.node.querySelector('#pre-opt-tta').checked, true);
     pre.node.querySelector('#pre-start').click();
     await new Promise((r) => setTimeout(r, 0));
@@ -201,12 +206,14 @@ test('#331: the tiles of a detector are settings of the form, their default the 
     const field = pre.node.querySelector('#pre-opt-tile_size');
     field.value = '0';
     field.dispatchEvent(new window.Event('change'));
+    await settle();
     pre.node.querySelector('#pre-start').click();
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(sent[1].options, { tile_size: 0 });   // turned off for this run
     const off = pre.node.querySelector('#pre-opt-tile_size');
     off.value = '100.5';
     off.dispatchEvent(new window.Event('change'));
+    await settle();
     assert.equal(pre.node.querySelector('#pre-opt-tile_size').getAttribute('aria-invalid'), 'true');
   } finally {
     globalThis.fetch = real;
@@ -258,17 +265,20 @@ test('#625: an open-vocabulary model has a search text per chosen class, sent wi
     assert.match(pre.node.querySelector('.pre-settings summary').textContent, /1 class with its own search text/);
     light.value = 'a traffic light on a pole';
     light.dispatchEvent(new window.Event('change'));
+    await settle();
     pre.node.querySelector('#pre-start').click();
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(sent[0].prompts, { cat: 'a cat, kitten', 'traffic light': 'a traffic light on a pole' });
     const empty = pre.node.querySelectorAll('.pre-prompts textarea')[1];
     empty.value = ' , ';
     empty.dispatchEvent(new window.Event('change'));
+    await settle();
     const field = pre.node.querySelectorAll('.pre-prompts textarea')[1];
     assert.equal(field.getAttribute('aria-invalid'), 'true');
     assert.equal(pre.node.querySelector(`#${field.getAttribute('aria-describedby')}`).textContent, 'Write at least one text');
     assert.equal(pre.node.querySelector('#pre-start').disabled, true);
     [...pre.node.querySelectorAll('.pre-prompts .pre-reset')].find((b) => b.closest('.field').contains(field)).click();
+    await settle();
     assert.equal(pre.node.querySelectorAll('.pre-prompts textarea')[1].value, 'traffic light');
     assert.equal(pre.node.querySelector('#pre-start').disabled, false);
   } finally {
@@ -347,5 +357,60 @@ test('#1810: while a run goes the tab asks only for the runs, and everything aga
     assert.match(pre.node.textContent, /T1/);   // the tasks read at the start are kept while only the runs are asked
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+test('#1809: a run that advances changes its line only, and the scope is not changed by itself when a run empties it', async () => {
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'pre.start_none': 'No images in this scope', 'pre.scope_unreviewed_short': 'Unreviewed' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  let task = { id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 };
+  let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 1, total: 3 }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = url.includes('runs_only=true') ? { runs } : { models: [model], tasks: [task], runs };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const stop = [...pre.node.querySelectorAll('button')].find((b) => b.textContent === 'Stop');
+    assert.match(pre.node.querySelector('.pre-live').textContent, /Pre-annotating 1 of 3/);
+    runs = [{ ...runs[0], done: 2 }];
+    await pre.load();
+    assert.match(pre.node.querySelector('.pre-live').textContent, /Pre-annotating 2 of 3/);
+    assert.ok(stop.isConnected, 'the Stop button is the same one, so the keyboard focus stays on it');
+    assert.equal(pre.node.querySelector('progress').value, 67);
+    runs = [{ ...runs[0], status: 'done', counts: { images: 3, objects: 3 } }];
+    task = { ...task, unlabeled: 0, unreviewed: 3 };
+    await pre.load();
+    assert.equal(pre.node.querySelector('#pre-scope-unlabeled').checked, true, 'the scope stays where the person left it');
+    assert.equal(pre.node.querySelector('#pre-start').disabled, true);
+    assert.match(pre.node.textContent, /No images in this scope/);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
+
+test('#1809: the form is not drawn again while a button is pressed, only once it is let go', async () => {
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [{ name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' }], classes: [{ name: 'cat', in_project: true }] };
+  const pre = preannotateBlock({ projectId: 8 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await withApi({ models: [model], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs: [] }, () => pre.load());
+    const start = pre.node.querySelector('#pre-start');
+    start.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    const field = pre.node.querySelector('#pre-opt-confidence');
+    field.value = '0.4';
+    field.dispatchEvent(new window.Event('change'));
+    await settle();
+    assert.equal(pre.node.querySelector('#pre-start'), start, 'the button under the pointer is still there');
+    window.dispatchEvent(new window.Event('pointerup'));
+    await settle();
+    assert.notEqual(pre.node.querySelector('#pre-start'), start);
+    assert.equal(pre.node.querySelector('#pre-opt-confidence').value, '0.4');
+  } finally {
+    pre.node.remove();
   }
 });
