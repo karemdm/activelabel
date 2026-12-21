@@ -324,9 +324,11 @@ def test_the_plan_counts_and_breaks_down_the_trainings_without_creating_anything
     assert plan["licences"] == [{"id": "ultralytics", "name": "AGPL-3.0", "accepted": False}]
     assert plan["error"]["code"] == "licence_not_accepted" and not plan["valid"]
     assert plan["epochs"] == 36 and plan["download_mb"] > 0 and plan["estimate"] is None
+    assert "licence" in [w["code"] for w in plan["review"]["warnings"]]
     client.post("/api/training/licences/ultralytics/accept", json={"accept": True})
     plan = client.post(PLAN, json=body).json()
     assert plan["valid"] and plan["error"] is None and plan["licences"][0]["accepted"]
+    assert "licence" not in [w["code"] for w in plan["review"]["warnings"]]  # accepted: nothing left to warn
     assert client.get(RUNS).json()["runs"] == []
 
 

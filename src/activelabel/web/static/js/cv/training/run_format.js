@@ -12,6 +12,16 @@ export const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : Str
 /* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
 export const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
 export const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
+/** The setting each loss-only value belongs to: it means nothing with another loss. */
+const LOSS_OF = { focal_gamma: 'focal', huber_delta: 'huber' };
+/**
+ * The hyperparameters of a run that apply: without the value of a loss the run does not use (the focal gamma
+ * of a cross-entropy run).
+ *
+ * @param {Record<string, *>} params The hyperparameters of the run's config.
+ * @returns {Array<[string, *]>} The name and value of each one that applies.
+ */
+export const appliedParams = (params) => Object.entries(params || {}).filter(([k]) => !(k in LOSS_OF) || params.loss === LOSS_OF[k]);
 export const foldCount = (v) => (!v ? 0 : Number((v.options || {}).kfold) || (Array.isArray(v.folds) ? v.folds.length : 0) || (v.sizes && Array.isArray(v.sizes.folds) ? v.sizes.folds.length : 0));
 const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
 /** Why the mean over the folds of a K-fold run is optimistic (#980): each fold kept the epoch its own validation

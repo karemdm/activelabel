@@ -164,8 +164,8 @@ function readCount(state, problems) {
  * @returns {boolean} Whether "Start" must be off because of the count.
  */
 function drawSummary(state, count, bad) {
-  const { grid, random, folds, factors, unsearched, total } = count;
-  state.summary.hidden = !grid && folds < 2;
+  const { grid, random, factors, unsearched, total } = count;
+  state.summary.hidden = !grid;
   state.summary.classList.remove('bad', 'ok', 'warn');
   let blocked = bad > 0;
   const countLine = () => countText(factors, (n) => lower(paramName(n)));
@@ -185,8 +185,7 @@ function drawSummary(state, count, bad) {
     else if (level === 'over') { state.summary.textContent = `${countLine()} · ${tn('tr.trainings_max', state.limits.max)}`; state.summary.classList.add('bad'); blocked = true; }
     else if (level === 'warn') { state.summary.textContent = `${countLine()} · ${tn('tr.near_limit', state.limits.max)}`; state.summary.classList.add('warn'); }
     else { state.summary.textContent = countLine(); state.summary.classList.add('ok'); }
-  } else if (grid) state.summary.textContent = '';
-  else if (folds > 1) { state.summary.textContent = t('tr.folds_runs', { k: folds }); state.summary.classList.add('ok'); }
+  } else state.summary.textContent = '';
   return blocked;
 }
 
@@ -208,7 +207,7 @@ function changed(state) {
   drawSizeNote(state);
   state.planBlocked = false;
   if (count.grid && !problems.bad && !blocked) askPlan(state); else dropPlan(state);
-  if (!count.grid) state.modeHelp.textContent = count.folds > 1 ? t('tr.mode_single_folds_help') : t('tr.mode_single_help');   // one run per fold, not one run
+  if (!count.grid) state.modeHelp.textContent = count.folds > 1 ? t('tr.mode_single_folds_help', { k: count.folds }) : t('tr.mode_single_help');   // one run per fold, not one run
   drawFooter(state, problems, blocked);
 }
 

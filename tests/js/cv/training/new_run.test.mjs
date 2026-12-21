@@ -58,6 +58,9 @@ test('openNewRun: the family of a licence not yet accepted is listed but cannot 
   const options = Object.fromEntries([...document.getElementById('tr-family').options].map((o) => [o.value, o]));
   assert.equal(options.torchvision.disabled, false);
   assert.equal(options.ultralytics.disabled, true);
+  const note = document.querySelector('[data-act="licence-ultralytics"]').parentElement;
+  assert.equal(note.querySelectorAll('p').length, 1);
+  assert.doesNotMatch(note.querySelector('p').textContent, /AGPL/, 'the button offers the licence: the hint does not repeat it');
   document.querySelector('dialog[open]').close();
 });
 

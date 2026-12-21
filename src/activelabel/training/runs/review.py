@@ -83,7 +83,7 @@ def warnings(
     Args:
         trainings: the single-mode configurations the run trains (:meth:`RunConfig.children`).
         version: the stored dataset version.
-        licences: the licences the models of the run need.
+        licences: the licences the models of the run need that are not accepted yet.
 
     Returns:
         ``{code, params}`` per warning: ``double_compensation`` (``n``, ``total``: trainings that favour rare
@@ -112,7 +112,7 @@ def review(config: RunConfig, folds: int, version: dict[str, Any], licences: lis
         config: the validated configuration (what creating the run stores).
         folds: number of folds of the dataset version (0 when it has none).
         version: the stored dataset version.
-        licences: the licences the models of the run need.
+        licences: the licences the models of the run need that are not accepted yet.
 
     Returns:
         ``{children, warnings, config_yaml}``: see :func:`children` and :func:`warnings`; ``config_yaml`` is

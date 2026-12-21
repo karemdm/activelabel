@@ -13,7 +13,7 @@ import { carryValues, drawParams, fieldText } from './new_run_params.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Lists the families and their hint (drawn again when a licence is accepted). The reasons stay in view, not only inside the closed list, and a family that waits for its licence offers to read and accept it.
+ * Lists the families and their hint (drawn again when a licence is accepted). A family that waits for its licence says so in the list and offers to read and accept it under it.
  *
  * @param {NewRunState} state The dialog's state.
  */
@@ -23,10 +23,9 @@ export function drawFamilies(state) {
     return el('option', { value: f, disabled: !!reason }, reason ? `${tr(`tr.family.${f}`, f)} (${reason})` : tr(`tr.family.${f}`, f));
   }));
   state.familySel.value = state.st.family;
-  const unavailable = state.FAMILIES.filter(state.familyReason).map((f) => `${tr(`tr.family.${f}`, f)} (${state.familyReason(f)})`);
   const waiting = state.FAMILIES.filter(state.blocked);
   fill(state.familyNote,
-    el('p', null, [t('tr.family_help'), unavailable.length ? t('tr.family_unavailable', { list: unavailable.join(' · ') }) : null].filter(Boolean).join(' ')),
+    el('p', null, t('tr.family_help')),
     ...waiting.map((f) => el('button', { type: 'button', class: 'btn small', 'data-act': `licence-${f}`, onclick: () => openLicence(state.licenceOf(f), (accepted) => {
       Object.assign(state.licenceOf(f), accepted);
       state.st.family = f;
