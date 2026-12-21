@@ -184,14 +184,22 @@ export function attributeList(shapes) {
         title: v.isDefault ? t('lightbox.attr_default') : null }, `${v.name}: ${valueText(v.value)}`)))))));
 }
 
-/** Whether the person wants the annotations shown (remembered; on by default). */
-export function showAnnotations() {
-  return readItem(PREF_KEY) !== 'off';
+/**
+ * Whether the person wants the annotations shown in a project (remembered per project; on by default, #1686).
+ * @param {number|string} projectId The project.
+ * @returns {boolean} False once they were hidden there.
+ */
+export function showAnnotations(projectId) {
+  return readItem(`${PREF_KEY}.${projectId}`) !== 'off';
 }
 
-/** Remembers whether the annotations are shown. */
-export function rememberShow(on) {
-  writeItem(PREF_KEY, on ? 'on' : 'off');
+/**
+ * Remembers whether the annotations are shown in a project.
+ * @param {number|string} projectId The project.
+ * @param {boolean} on Whether they are shown.
+ */
+export function rememberShow(projectId, on) {
+  writeItem(`${PREF_KEY}.${projectId}`, on ? 'on' : 'off');
 }
 
 /** Puts the layer exactly over the drawn image: `object-fit: contain` leaves bars when the box and the image have
@@ -209,12 +217,12 @@ export function followImage(photo, host, size) {
   place();
 }
 
-const toggleButton = (host) => {
-  let on = showAnnotations();
+const toggleButton = (host, projectId) => {
+  let on = showAnnotations(projectId);
   /* the name says what a click does (a toggle with a fixed name does not tell its state); the choice is kept for every
-     image and project in this browser, and the tooltip says so */
+     image of the project in this browser, and the tooltip says so */
   const apply = () => { host.classList.toggle('is-off', !on); button.textContent = t(on ? 'lightbox.annot_hide' : 'lightbox.annot_show'); };
-  const button = el('button', { type: 'button', class: 'chip-btn', 'data-action': 'toggle-annotations', title: t('lightbox.annot_pref'), onclick: () => { on = !on; rememberShow(on); apply(); } });
+  const button = el('button', { type: 'button', class: 'chip-btn', 'data-action': 'toggle-annotations', title: t('lightbox.annot_pref'), onclick: () => { on = !on; rememberShow(projectId, on); apply(); } });
   apply();
   return button;
 };
@@ -232,7 +240,7 @@ export function mountAnnotations(projectId, imageId, host, panel) {
     }
     fill(host, annotationLayer(shapes));
     fill(panel,
-      el('div', { class: 'lb-annots-head' }, el('h3', null, t('lightbox.annots')), toggleButton(host)),
+      el('div', { class: 'lb-annots-head' }, el('h3', null, t('lightbox.annots')), toggleButton(host, projectId)),
       legendList(shapes, host),
       attributeList(shapes),
       shapes.some((s) => s.pre) ? el('p', { class: 'muted small lb-pre-key' }, t('lightbox.annot_pre_key')) : null);

@@ -149,6 +149,7 @@ function newContext(projectId) {
     syncDismissed: new Set(),
     cvatReady: null,
     jobsSeen: false,
+    openNewTask: false,  // the Overview's "Add images" asks the Images step to open the dialog once it shows (#1686)
     watchers: [],  // called after every redraw of the activity strip (the buttons that depend on running jobs)
     fiftyoneEdited: null,  // answer of GET /annotate: the sessions and how many images were edited in the App (#700)
     editedWatchers: [],  // called with it each time it is read

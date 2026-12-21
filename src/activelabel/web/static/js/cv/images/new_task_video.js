@@ -184,6 +184,7 @@ function pickVideo(dialog, file) {
   if (!VIDEO_EXT.test(file.name)) { toast(t('video.bad_type'), 'error'); return; }
   dialog.vid.busy = true;
   dialog.vDrop.hidden = true;
+  dialog.closeBtn.hidden = true;   // the upload has its own Cancel: not two of them (#1686)
   dialog.syncCreate();
   const form = new FormData();
   form.append('file', file, file.name);
@@ -198,7 +199,7 @@ function pickVideo(dialog, file) {
       progressBar(done, total, t('images.upload_progress')));
   };
   draw(0, 1);
-  const back = () => { dialog.vid.busy = false; dialog.vid.xhr = null; dialog.vUp.hidden = true; dialog.vDrop.hidden = !!dialog.vid.video; dialog.syncCreate(); };
+  const back = () => { dialog.closeBtn.hidden = false; dialog.vid.busy = false; dialog.vid.xhr = null; dialog.vUp.hidden = true; dialog.vDrop.hidden = !!dialog.vid.video; dialog.syncCreate(); };
   xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) draw(e.loaded, e.total); });
   xhr.addEventListener('abort', back);
   xhr.addEventListener('error', () => { back(); toast(t('common.network_error'), 'error', 10000); });

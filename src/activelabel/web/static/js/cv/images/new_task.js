@@ -48,6 +48,7 @@ import { dropZone, progressBar } from '../../shell/widgets.js';
  * @property {HTMLElement} fieldsBox The name and job size fields.
  * @property {HTMLElement} formBox The form.
  * @property {HTMLButtonElement} closeBtn Cancel, or Close once something was done.
+ * @property {HTMLElement} heading The title of the dialog (the name of the button that opened it).
  * @property {HTMLButtonElement} closeX The X of the dialog.
  * @property {HTMLDialogElement} newDlg The dialog.
  * @property {*} poller Follows the job of the video.
@@ -93,7 +94,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
   guardClose(dialog);
   return {
     nodes: [dialog.newDlg, dialog.fileInput, dialog.folderInput],
-    open: (entries) => openNewTask(dialog, entries),
+    open: (entries, title = 'tasks.new_title') => openNewTask(dialog, entries, title),
     setNamePlaceholder: (text) => { dialog.nameInput.placeholder = text; },
   };
 }
@@ -161,7 +162,7 @@ function buildDialog(dialog) {
   dialog.closeX = el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dialog.newDlg) }, icon('close', 18));
   dialog.newDlg = el('dialog', { class: 'dialog wide new-task-dialog', 'aria-label': t('tasks.new_title') },
     el('div', { class: 'dialog-body' },
-      el('div', { class: 'dlg-head' }, el('h2', null, t('tasks.new_title')), dialog.closeX),
+      el('div', { class: 'dlg-head' }, dialog.heading = el('h2', null, t('tasks.new_title')), dialog.closeX),
       dialog.formBox, dialog.progressBox, dialog.reportBox, dialog.classBox,
       el('div', { class: 'form-actions' }, dialog.closeBtn, dialog.createBtn)));
 }
@@ -374,7 +375,9 @@ function drawStaged(dialog) {
       el('button', { type: 'button', class: 'btn', onclick: () => { dialog.staged = null; drawStaged(dialog); } }, t('images.change_files'))));
 }
 /** @param {NewTaskDialog} dialog */
-function openNewTask(dialog, entries) {
+function openNewTask(dialog, entries, title) {
+  dialog.heading.textContent = t(title);   // named as the button that opened it: "Add images" or "New task" (#1686)
+  dialog.newDlg.setAttribute('aria-label', t(title));
   if (!dialog.uploading && !(dialog.vid.jobId && dialog.poller.running)) {
     resetVideo(dialog);
     if (entries && entries.length) setMode(dialog, 'images');
