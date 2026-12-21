@@ -227,6 +227,7 @@ function factTile(label, value) {
 /** @param {AnnotationsView} view */
 function renderValidation(view, report) {
   view.drop.hidden = true;  // the report takes its place; "choose other files" is in the report
+  view.ctx.pendingAnnotations = report.token ? report : null;  // the other steps warn about it until it is decided (#1686)
   const found = report.inferred_task;
   const proj = view.ctx.project.task;
   const counts = report.counts || {};
@@ -335,6 +336,7 @@ async function apply(view, report, action, mode, button, targets = {}) {
     if (action === 'discard') {
       await api('DELETE', `/projects/${view.projectId}/annotations/${report.token}`);
       keepLast(view, null);
+      view.ctx.pendingAnnotations = null;
       fill(view.reportBox, el('p', { class: 'report-line ok' }, icon('check'), t('ann.discarded')));
       view.drop.hidden = false;
       return;

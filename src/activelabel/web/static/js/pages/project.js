@@ -3,6 +3,7 @@
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './project_jobs.js';
 import { annotationsPanel } from '../cv/annotations/annotations.js';
+import { pendingNotice, readPending } from '../cv/annotations/pending_notice.js';
 import { curationPanel } from '../cv/curation/curation.js';
 import { datasetsPanel } from '../cv/datasets/datasets.js';
 import { explorePanel } from '../cv/explore/explore.js';
@@ -151,6 +152,7 @@ function newContext(projectId) {
     jobsSeen: false,
     openNewTask: false,  // the Overview's "Add images" asks the Images step to open the dialog once it shows (#1686)
     watchers: [],  // called after every redraw of the activity strip (the buttons that depend on running jobs)
+    pendingAnnotations: null,  // report of annotation files that wait for a decision (an upload brought them), or null (#1686)
     fiftyoneEdited: null,  // answer of GET /annotate: the sessions and how many images were edited in the App (#700)
     editedWatchers: [],  // called with it each time it is read
     gone: false,
@@ -286,6 +288,7 @@ async function refreshProject(view) {
   document.title = `${view.ctx.project.name} · ${t('app.name')}`;
   rememberProject(view.ctx.project.id);
   await links;
+  view.ctx.pendingAnnotations = await readPending(view.projectId);
   renderHeader(view);
   view.showTab(view.ctx.tab);  // also opens a gated step once images arrive
   return true;
@@ -296,6 +299,7 @@ async function refreshCounts(view) {
   try {
     view.ctx.project = await api('GET', `/projects/${view.projectId}`);
   } catch (err) { return; }
+  view.ctx.pendingAnnotations = await readPending(view.projectId);
   view.renderStepper();
   renderHeader(view);  // its Open in FiftyOne button depends on the image count
 }
@@ -322,7 +326,9 @@ function renderHeader(view) {
       view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
       el('div', { class: 'step-primary' })),
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
-    editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }));
+    editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }),
+    /* annotation files that came with the images or were checked and not imported: the step that decides shows them itself */
+    view.ctx.tab === 'annotations' ? null : pendingNotice(view.ctx.pendingAnnotations, () => { view.showTab('annotations', true); view.ctx.panels.annotations.openFiles(); history.replaceState(null, '', '#annotations/sync'); }));
 }
 // ---- what the steps share
 /* whether a comparison found nothing to review: nothing to bring, send, rename or decide */
