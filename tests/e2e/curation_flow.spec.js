@@ -20,7 +20,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('dialog[open] button[type="submit"]').click();
       // the first map asks to install the packages of the training environment (the stand-in one only pretends)
       await page.getByRole('button', { name: tr(lang, 'sim.install_confirm') }).click();
-      await expect(page.locator('canvas.sim-canvas')).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible({ timeout: 60_000 });
       const clusters = page.locator(`${MAP} .sim-row-main`);
       await expect(clusters).toHaveCount(3);
 
@@ -34,7 +34,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#sim-sel-view')).toBeVisible();
 
       // the keys of the map: B and V switch the tool, Esc clears the pick
-      await page.locator('canvas.sim-canvas').click({ position: { x: 3, y: 3 } });   // the keys work with the map in focus
+      await page.locator(`${MAP} canvas.sim-canvas`).click({ position: { x: 3, y: 3 } });   // the keys work with the map in focus
       await page.keyboard.press('b');
       await expect(page.locator('#sim-tool-box')).toHaveClass(/active/);
       await page.keyboard.press('v');
@@ -53,14 +53,14 @@ for (const { lang, locale, other } of LANGS) {
 
       // F5 draws the map again on the same tab
       await page.reload();
-      await expect(page.locator('canvas.sim-canvas')).toBeVisible();
+      await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible();
       await expect(page.locator('#tab-explore-map')).toHaveAttribute('aria-selected', 'true');
 
       // the language switch keeps the step, the tab and the map
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
       await expect(page).toHaveURL(/#explore\/map$/);
-      await expect(page.locator('canvas.sim-canvas')).toBeVisible();
+      await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible();
       await expect(clusters).toHaveCount(3);
     });
   });

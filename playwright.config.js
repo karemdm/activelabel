@@ -20,6 +20,8 @@ module.exports = defineConfig({
     // the app picks the language from the browser's Accept-Language before ACTIVELABEL_LANG, so ask for Portuguese
     locale: 'pt-BR',
     baseURL: `http://127.0.0.1:${PORT}`,
+    actionTimeout: 10_000,   // a click that cannot happen fails in 10 s with what is in the way, not after the whole minute
+    navigationTimeout: 20_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

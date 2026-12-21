@@ -38,6 +38,10 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
       await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
 
+      // F5 clears the report of the upload that covers the step buttons; the images are there
+      await page.reload();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+
       // the annotations come in on the Annotate step, tab "Import and sync"
       await page.locator('.step[data-step="annotations"]').click();
       await page.locator('#tab-annotations-sync').click();
@@ -87,10 +91,10 @@ for (const { lang, locale, other } of LANGS) {
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 61, to: 70, total: 70 }));
       await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
 
-      // a class filter starts again from page 1 and finds half of the images; "clear filters" brings all back
+      // a class filter starts again from page 1 and finds half of the images; unchecking it brings all back
       await page.locator('#gf-class-0').check();
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 35, total: 35 }));
-      await page.locator('#gallery-filters-clear').click();
+      await page.locator('#gf-class-0').uncheck();
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 60, total: 70 }));
 
       // the arrow keys move the focus from card to card and Space marks the card in focus
