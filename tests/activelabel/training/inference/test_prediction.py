@@ -98,6 +98,7 @@ def test_rules_never_overwrite_people(pre):
         "dropped_unchosen": 0,
         "dropped_geometry": 0,
         "kept_reviewed": 0,
+        "replaced": 0,
     }
     images = load_annotations(project_dir).images
     assert images[labelled][0].score is None and empty[4] not in images and empty[5] not in images
@@ -153,6 +154,7 @@ def test_preannotate_end_to_end(pre):
             "dropped_unchosen": 0,
             "dropped_geometry": 0,
             "kept_reviewed": 0,
+            "replaced": 0,
             "unreadable": 0,
             "removed_classes": [],
         }
