@@ -86,6 +86,21 @@ def stale_counts(
     return counts
 
 
+def sizes_of(data: dict[str, Any]) -> dict[str, Any]:
+    """How many images each part of a version has.
+
+    Args:
+        data: the stored version (``parts`` and ``folds``), also a deleted one's kept parts.
+
+    Returns:
+        ``{train, val, test}``, or ``{test, folds: [...]}`` for a K-fold version.
+    """
+    folds = data.get("folds")
+    if folds is not None:
+        return {"test": len(data["parts"].get("test", [])), "folds": [len(f) for f in folds]}
+    return {p: len(data["parts"].get(p, [])) for p in PARTS}
+
+
 def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]) -> dict[str, Any]:
     """Summary of a stored version (without parts and labels).
 
@@ -100,10 +115,7 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         ``inherit`` says what came from the version it started from (None without one, #975).
     """
     folds = data.get("folds")
-    if folds is not None:
-        sizes: dict[str, Any] = {"test": len(data["parts"].get("test", [])), "folds": [len(f) for f in folds]}
-    else:
-        sizes = {p: len(data["parts"].get(p, [])) for p in PARTS}
+    sizes = sizes_of(data)
     ids = {i for v in data["parts"].values() for i in v} | {i for f in folds or [] for i in f}
     return {
         "version": data["version"],

@@ -14,6 +14,7 @@ const dx = await import('../../../../src/activelabel/web/static/js/cv/models/mod
 setMessages({
   'md.eval_dialog_title': 'Evaluate m{n}', 'md.eval_help': 'Help', 'md.eval_version': 'Data version', 'md.eval_part': 'Part',
   'md.eval_version_trained': 'Split v{n} (the training one)', 'tr.dataset_short': 'Split v{n}',
+  'md.eval_version_trained_deleted': 'Split v{n} (the training one, deleted)', 'error.evaluation_version_deleted': 'v{version} was deleted',
   'md.eval_part_images_one': '{part} · {n} image', 'md.eval_part_images_other': '{part} · {n} images',
   'md.eval_no_part': 'No part', 'md.eval_no_version': 'No version', 'md.eval_tta': 'Mirror (TTA)', 'md.eval_tta_help': 'Twice as long',
   'md.eval_other_version': 'Trained on v{n}', 'md.eval_imported_note': 'Imported', 'md.evaluate': 'Evaluate', 'common.cancel': 'Cancel',
@@ -90,5 +91,28 @@ test('without a version the dialog says so and cannot start', async () => {
   const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
   assert.match(dlg.textContent, /No version/);
   assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
+  dlg.close();
+});
+
+test('#1827: a model whose version was deleted is offered its kept parts first, never another version in silence', async () => {
+  const model = { number: 1, dataset: 7, dataset_deleted: true, dataset_kept: { version: 7, sizes: { train: 9, val: 3, test: 2 } } };
+  const started = [];
+  await withVersions([SPLIT], () => dx.openEvaluate({ projectId: 5, model, imported: false, trigger: null, onStart: (b) => started.push(b) }));
+  const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  assert.deepEqual([...dlg.querySelectorAll('#md-eval-version option')].map((o) => o.textContent), ['Split v7 (the training one, deleted)', 'Split v2']);
+  assert.equal(dlg.querySelector('#md-eval-version').value, '7');
+  assert.deepEqual([...dlg.querySelectorAll('.md-eval-parts label')].map((l) => l.textContent), ['Test · 2 images', 'Val · 3 images']);
+  dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.deepEqual(started, [{ device: 'auto', version: 7, part: 'test' }]);
+});
+
+test('#1827: a model whose version was deleted before its parts were kept cannot start, and says why', async () => {
+  const model = { number: 1, dataset: 7, dataset_deleted: true, dataset_kept: null };
+  await withVersions([SPLIT], () => dx.openEvaluate({ projectId: 5, model, imported: false, trigger: null, onStart: () => assert.fail('no start') }));
+  const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  assert.equal(dlg.querySelector('[data-testid="md-eval-note"]').textContent, 'v7 was deleted');
+  assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
+  assert.equal(dx.legacy(model), true);
+  assert.equal(dx.legacy({ dataset: 7, dataset_deleted: false }), false);
   dlg.close();
 });

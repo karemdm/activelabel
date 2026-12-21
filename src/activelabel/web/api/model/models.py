@@ -16,7 +16,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore, sizes_of
 from activelabel.jobs.jobs import QUEUED, RUNNING
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import PreannotationStore, pending_by_model
@@ -117,6 +117,27 @@ def _missing() -> ApiError:
     return ApiError(404, "model_not_found", "This model does not exist.")
 
 
+def _dataset_view(versions: DatasetStore, card: dict[str, Any]) -> dict[str, Any]:
+    """Whether the data split version of a model was deleted, and the sizes of its parts that were kept.
+
+    Args:
+        versions: The versions of the project.
+        card: The card of the model.
+
+    Returns:
+        ``{dataset_deleted, dataset_kept}``: ``dataset_kept`` is ``{version, sizes}`` for a deleted
+        version whose parts were kept (the model is still evaluated on them), None otherwise.
+    """
+    number = card.get("dataset")
+    if not isinstance(number, int) or versions.exists(number):
+        return {"dataset_deleted": False, "dataset_kept": None}
+    try:
+        kept = {"version": number, "sizes": sizes_of(versions.read_kept(number))}
+    except DatasetNotFound:
+        kept = None
+    return {"dataset_deleted": True, "dataset_kept": kept}
+
+
 @router.get("/projects/{project_id}/models")
 def list_models(project_id: int, numbers: str | None = None, state: AppState = STATE) -> dict[str, Any]:
     """The saved models of the project (newest first) with their results and evaluation, and the current one.
@@ -131,8 +152,8 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
         ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
         which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
         ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
-        with its pre-annotations still to review, #1808), ``dataset_deleted`` (its data split version was
-        deleted, #1827); ``evaluating`` is the model being evaluated now, or None.
+        with its pre-annotations still to review, #1808), ``dataset_deleted`` and ``dataset_kept`` (see
+        :func:`_dataset_view`, #1827); ``evaluating`` is the model being evaluated now, or None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
@@ -151,7 +172,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             "can_explain": gradcam.explains(card),
             "pending_images": pending.get(f"m{card['number']}", 0),
-            "dataset_deleted": isinstance(card.get("dataset"), int) and not versions.exists(card["dataset"]),
+            **_dataset_view(versions, card),
             **_own_view(state, project_id, card, classes),
         }
         for card in store.list()
