@@ -5,7 +5,8 @@ from activelabel.annotations import edit, review
 from activelabel.core.errors import CodedError
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state, unreviewed_images
 from activelabel.workspace.backups import list_backups
 from activelabel.workspace.projects import ProjectStore
@@ -35,6 +36,12 @@ def seed(store, project_id, image_id, labels):
     edit.save_image_labels(
         store, project_id, image_id, labels, edit.revision(labels_of(store, project_id, image_id))
     )
+
+
+def seed_values(store, project_id, image_id, labels):
+    """Predicted values of a regression image, written as a set (the label editor lacks that type)."""
+    annotations = AnnotationSet(Task.REGRESSION, ["cat", "dog"], {image_id: labels}, {})
+    save_annotations(store.dir(project_id), annotations)
 
 
 def guess(name, score, model="m1"):
@@ -142,3 +149,56 @@ def test_score_summary_counts_per_model_class_and_hundredth():
         "c": [guess("cat", 0.5)],
     }
     assert review.score_summary(images, ["a", "b"]) == [["m1", "cat", 91, 2], ["m2", "dog", 40, 1]]
+
+
+def test_accepting_the_preannotations_of_images_keeps_them_as_they_are_with_a_backup(tmp_path):
+    """#1812: the tab and the annotator accept the same way: a safety copy and a write for the batch."""
+    store, project, ids = make(tmp_path, "classification", 3)
+    seed(store, project.id, ids[0], [Label("cat", score=0.9, model="m1")])
+    seed(store, project.id, ids[1], [Label("dog")])  # a person's
+    result = review.accept_preannotations(store, project.id, ids)  # ids[2] has nothing
+    assert (result.images, result.labels, result.skipped) == (1, 1, [])
+    (label,) = labels_of(store, project.id, ids[0])
+    assert label.score is None and label.model is None
+    assert [b["reason"] for b in list_backups(store.dir(project.id))] == ["review"]
+    again = review.accept_preannotations(store, project.id, ids)
+    assert (again.images, again.backup) == (0, "")  # nothing waits: nothing written, no second copy
+
+
+def test_accepting_one_target_leaves_the_other_values_waiting(tmp_path):
+    store, project, ids = make(tmp_path, "regression", 1)
+    seed_values(
+        store, project.id, ids[0], [Label("cat", value=41.0, model="m1"), Label("dog", value=1.8, model="m1")]
+    )
+    assert review.accept_preannotations(store, project.id, ids, ["dog"]).images == 1
+    assert [(lb.label, lb.model) for lb in labels_of(store, project.id, ids[0])] == [
+        ("cat", "m1"),
+        ("dog", None),
+    ]
+    assert unreviewed_images(store.dir(project.id)) == [ids[0]]  # the first value still waits
+    assert review.accept_preannotations(store, project.id, ids, ["dog"]).images == 0
+
+
+def test_rejecting_removes_only_the_predictions_and_an_image_left_with_nothing_leaves_the_annotations(
+    tmp_path,
+):
+    store, project, ids = make(tmp_path, "classification", 3)
+    seed(store, project.id, ids[0], [Label("cat", score=0.9, model="m1")])
+    seed(store, project.id, ids[1], [Label("dog")])
+    result = review.reject_preannotations(store, project.id, ids)
+    assert (result.images, result.labels) == (1, 1)
+    assert (
+        labels_of(store, project.id, ids[0]) == []
+        and ids[0] not in load_annotations(store.dir(project.id)).images
+    )
+    assert [lb.label for lb in labels_of(store, project.id, ids[1])] == ["dog"]  # a person's label stays
+    assert [b["reason"] for b in list_backups(store.dir(project.id))] == ["review"]
+
+
+def test_rejecting_one_target_keeps_the_other_predictions(tmp_path):
+    store, project, ids = make(tmp_path, "regression", 1)
+    seed_values(
+        store, project.id, ids[0], [Label("cat", value=41.0, model="m1"), Label("dog", value=1.8, model="m1")]
+    )
+    assert review.reject_preannotations(store, project.id, ids, ["cat"]).images == 1
+    assert [(lb.label, lb.model) for lb in labels_of(store, project.id, ids[0])] == [("dog", "m1")]

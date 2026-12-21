@@ -9,6 +9,7 @@ from sample_images import make_image
 from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 from worker_loader import load_worker
 
+from activelabel.annotations import review
 from activelabel.datasets.options import DatasetOptions
 from activelabel.datasets.splitter import plan_split
 from activelabel.fiftyone_bridge.sessions import select_images
@@ -116,7 +117,7 @@ def test_rules_never_overwrite_people(pre):
     assert not used & set(empty[:4])
     # review scope for FiftyOne / CVAT, then accept
     assert sorted(select_images(state.manifest(1), "preannotated")) == sorted(empty[:4])
-    assert preannotate.accept(project_dir, empty[:2]) == 2
+    assert review.accept_preannotations(state.store, 1, empty[:2]).images == 2
     assert load_annotations(project_dir).images[empty[0]][0].as_dict() == {"label": "a"}
     assert sorted(preannotate.unreviewed_images(project_dir)) == sorted(empty[2:4])
     # redoing unreviewed images replaces only pre-annotations

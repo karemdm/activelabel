@@ -210,17 +210,6 @@ def test_pending_by_model_counts_the_images_waiting_for_review():
     assert preannotate.pending_by_model(images, ["a"]) == {"m1": 1}
 
 
-def test_accept_marks_reviewed(project_dir):
-    assert preannotate.accept(project_dir, ["p1", "p2", "p3"]) == 1  # p2 is a person's, p3 has nothing
-    (label,) = load_annotations(project_dir).images["p1"]
-    assert label.score is None and label.model is None
-    assert preannotate.accept(project_dir, ["p1"]) == 0
-
-
-def test_accept_without_annotations(tmp_path):
-    assert preannotate.accept(tmp_path, ["x"]) == 0
-
-
 def test_store_numbers_lists_and_updates(tmp_path):
     store = preannotate.PreannotationStore(tmp_path)
     assert store.list() == []
@@ -379,40 +368,6 @@ def test_values_of_targets_not_chosen_or_not_finite_are_not_written(values_dir):
     )
     assert (counts["dropped_geometry"], counts["dropped_unchosen"], counts["images"]) == (1, 1, 0)
     assert "v4" not in load_annotations(values_dir).images
-
-
-def test_accept_one_target_of_one_image(values_dir):
-    assert preannotate.accept(values_dir, ["v2"], ["h"]) == 1
-    images = load_annotations(values_dir).images
-    assert [lb.as_dict() for lb in images["v2"]] == [
-        {"label": "age", "model": "m1", "value": 41.0},
-        {"label": "h", "value": 1.8},
-    ]
-    assert preannotate.accept(values_dir, ["v3"], ["h"]) == 0  # nothing predicted there
-    assert preannotate.unreviewed_images(values_dir, 1) == ["v1", "v2"]  # v2's age still waits
-
-
-def test_accept_every_value_of_a_task(values_dir):
-    assert preannotate.accept(values_dir, preannotate.unreviewed_images(values_dir, 1)) == 2
-    assert preannotate.unreviewed_images(values_dir) == []
-    images = load_annotations(values_dir).images
-    assert preannotate.annotated_ids(images, images) == {"v1", "v2", "v3"}
-
-
-def test_reject_removes_only_predictions(values_dir):
-    assert preannotate.reject(values_dir, ["v1"], ["h"]) == 1
-    assert preannotate.reject(values_dir, ["v2", "v3"]) == 1  # v3 has no prediction
-    images = load_annotations(values_dir).images
-    assert [lb.as_dict() for lb in images["v1"]] == [{"label": "age", "value": 30.0}]
-    assert "v2" not in images  # nothing left: it can be pre-annotated again
-    assert preannotate.targets(values_dir, 1, "unlabeled") == ["v2", "v4"]
-    assert preannotate.reject(tmp_dir := values_dir / "none", ["x"]) == 0 and not tmp_dir.exists()
-
-
-def test_reject_keeps_the_labels_people_made(project_dir):
-    assert preannotate.reject(project_dir, ["p1", "p2"]) == 1
-    images = load_annotations(project_dir).images
-    assert "p1" not in images and [lb.label for lb in images["p2"]] == ["b"]
 
 
 def test_a_partly_reviewed_image_stays_to_review_and_keeps_its_accepted_boxes(project_dir):

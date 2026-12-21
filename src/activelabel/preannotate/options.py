@@ -48,7 +48,7 @@ MASK_KINDS = ("instance", "semantic")
 #: The settings of the tiles.
 TILE_OPTIONS = ("tile_size", "tile_overlap", "tile_full_image")
 #: Kinds with test-time augmentation (an oriented-box model is not mirrored).
-ALL_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
+TTA_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
 #: Kinds of model without inference parameters: a regression model predicts a value per target, no confidence.
 NO_OPTIONS = ("regression",)
 #: Default minimum confidence: a classifier's top class needs more than a detector's box.
@@ -91,7 +91,7 @@ OPTIONS: tuple[OptionSpec, ...] = (
         "confidence", "float", CONFIDENCE_DEFAULT, CONFIDENCE_MIN, CONFIDENCE_MAX, 0.01, level="basic"
     ),
     OptionSpec("mask_threshold", "float", 0.5, 0.1, 0.9, 0.05, ("instance",), "basic"),
-    OptionSpec("tta", "bool", False, kinds=ALL_KINDS, level="basic"),
+    OptionSpec("tta", "bool", False, kinds=TTA_KINDS, level="basic"),
     OptionSpec("tile_size", "int", 0, 0, 4096, 32, TILE_KINDS, "basic"),
     OptionSpec("tile_overlap", "float", 0.2, 0.0, 0.5, 0.05, TILE_KINDS),
     OptionSpec("tile_full_image", "bool", True, kinds=TILE_KINDS),

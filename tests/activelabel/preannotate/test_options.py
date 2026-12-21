@@ -48,7 +48,7 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
 
 
 def test_the_schema_describes_every_parameter() -> None:
-    for kind in po.ALL_KINDS:
+    for kind in po.TTA_KINDS:
         for option in po.schema(kind):
             assert option["level"] in ("basic", "advanced")
             assert option["type"] in ("float", "int", "bool")
@@ -182,7 +182,7 @@ def test_a_regression_model_has_no_parameter_and_writes_targets() -> None:
 
 def test_test_time_augmentation_is_off_by_default_and_basic() -> None:
     """#325: an option of every kind that pre-annotates, shown first, never on unless chosen."""
-    for kind in po.ALL_KINDS:
+    for kind in po.TTA_KINDS:
         (tta,) = [o for o in po.schema(kind) if o["name"] == "tta"]
         assert tta["type"] == "bool" and tta["default"] is False and tta["level"] == "basic"
         assert po.resolve(kind, None)["tta"] is False

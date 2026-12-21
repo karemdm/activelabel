@@ -21,12 +21,12 @@ from activelabel.labels.model import (
     annotations_lock,
     common_keypoint_count,
     geometry_problem,
+    is_preannotation,
     load_annotations,
     same_value,
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.preannotate.run import is_preannotation
 from activelabel.sync.contract import Pulled
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
+from activelabel.annotations import review
 from activelabel.core.errors import CodedError
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
@@ -360,7 +361,8 @@ def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         ``{accepted}``: how many images changed.
     """
     images = _reviewed(state, project_id, body)
-    return {"accepted": preannotate.accept(state.store.dir(project_id), images, body.classes)}
+    result = review.accept_preannotations(state.store, project_id, images, body.classes)
+    return {"accepted": result.images}
 
 
 @router.post("/projects/{project_id}/preannotations/reject")
@@ -376,4 +378,5 @@ def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         ``{rejected}``: how many images changed.
     """
     images = _reviewed(state, project_id, body)
-    return {"rejected": preannotate.reject(state.store.dir(project_id), images, body.classes)}
+    result = review.reject_preannotations(state.store, project_id, images, body.classes)
+    return {"rejected": result.images}

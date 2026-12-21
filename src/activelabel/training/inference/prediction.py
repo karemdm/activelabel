@@ -100,6 +100,48 @@ class _PredictionEvents:
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
 
+def _readable_items(project_dir: Path, image_ids: list[str]) -> list[dict[str, str]]:
+    """The images of a run that can be read, as the worker gets them.
+
+    Args:
+        project_dir: folder of the project.
+        image_ids: the images the run is for.
+
+    Returns:
+        One ``{id, path}`` per image whose file exists.
+
+    Raises:
+        RunnerError: none of the images could be read.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    items = []
+    for image_id in image_ids:
+        path = manifest.file_path(records[image_id])
+        if path is not None and path.exists():
+            items.append({"id": image_id, "path": str(path.resolve())})
+    if not items:
+        raise RunnerError("None of the images of this task could be read.")
+    return items
+
+
+def _check_unchanged(before: Any, now_project: Any) -> None:
+    """Refuse to write when the project's type or classes changed while the model ran.
+
+    Args:
+        before: the project when the run started.
+        now_project: the project now.
+
+    Raises:
+        RunnerError: the type or the classes are not the same any more.
+    """
+    if now_project.task is not before.task or list(now_project.classes) != list(before.classes):
+        raise RunnerError(
+            "The project's type or classes changed while the pre-annotation was running: "
+            "nothing was written. Run it again."
+        )
+
+
 @dataclass(frozen=True)
 class Predictor:
     """A saved model checked for predicting on a project's images (:meth:`TrainingRunner.predictor`).
@@ -214,15 +256,7 @@ class Predictions(ProcessRunner):
             image_ids = preannotate.targets(project_dir, int(run["task"]), str(run["scope"]))
             if not image_ids:
                 raise RunnerError("No image of this task needs pre-annotation now.")
-            manifest = Manifest(project_dir)
-            records = manifest.load()
-            items = []
-            for image_id in image_ids:
-                path = manifest.file_path(records[image_id])
-                if path is not None and path.exists():
-                    items.append({"id": image_id, "path": str(path.resolve())})
-            if not items:
-                raise RunnerError("None of the images of this task could be read.")
+            items = _readable_items(project_dir, image_ids)
 
             update = partial(send_message, partial(runs.update, number))
             self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, update)
@@ -258,11 +292,7 @@ class Predictions(ProcessRunner):
                 project_id, number, "predict", cmd, tmp, log_file, progress, events, "pre-annotation"
             )
             now_project = self._project(project_id)  # it may have been edited while the model ran
-            if now_project.task is not project.task or list(now_project.classes) != list(project.classes):
-                raise RunnerError(
-                    "The project's type or classes changed while the pre-annotation was running: "
-                    "nothing was written. Run it again."
-                )
+            _check_unchanged(project, now_project)
             counts: dict[str, Any] = dict(
                 preannotate.apply_predictions(
                     project_dir, now_project, events.predictions, str(run["scope"]), keep
