@@ -4410,6 +4410,7 @@
   "review.threshold": "Threshold",
   "review.above_one": "{n} above the threshold",
   "review.above_other": "{n} above the threshold",
+  "review.loaded": "Queue: {n} of {total} images loaded",
   "review.accept_all": "Accept all above {score} ({n})",
   "review.to_label": "Label",
   "review.reject": "Reject",

@@ -276,6 +276,74 @@ def _new_classes(project: Project, labels: list[Label]) -> list[str]:
     return out
 
 
+def _checked(
+    task: Task,
+    annotations: AnnotationSet,
+    image_id: str,
+    labels: list[Label],
+    expected: str,
+    points: dict[str, int],
+) -> None:
+    """Refuse new labels for an image when they changed since read or do not pass the checks of an import.
+
+    Args:
+        task: the type of the project.
+        annotations: the annotations as stored now.
+        image_id: id of the image.
+        labels: the new labels.
+        expected: the revision the person read (:func:`revision`).
+        points: how many points the poses of each class must have (:func:`expected_points`).
+
+    Raises:
+        CodedError: ``labels_changed`` or ``labels_invalid`` (see :func:`save_image_labels`).
+    """
+    current = annotations.images.get(image_id, [])
+    if revision(current) != expected:
+        raise CodedError(
+            "labels_changed",
+            "The labels of this image changed since you opened it: reload them and edit again.",
+            revision=revision(current),
+        )
+    problems = check_labels(task, labels, points)
+    if problems:
+        first = problems[0]
+        raise CodedError(
+            "labels_invalid",
+            f"{len(problems)} labels cannot be saved (the first: label {first['index'] + 1}, "
+            f"{first['problem']}).",
+            count=len(problems),
+            index=first["index"] + 1,
+            problem=first["problem"],
+            problems=problems[:MAX_LISTED],
+        )
+
+
+def _put(annotations: AnnotationSet, project: Project, image_id: str, labels: list[Label]) -> list[Label]:
+    """Store new labels of an image in the set, with the class names in the project's spelling.
+
+    Args:
+        annotations: the set (changed in place).
+        project: the project (its classes).
+        image_id: id of the image.
+        labels: the new labels (an empty list over an image that had only pre-annotations takes the image out,
+            see :func:`save_image_labels`).
+
+    Returns:
+        The labels stored.
+    """
+    canon = {c.lower(): c for c in project.classes}
+    saved = [
+        Label(**{**lb.__dict__, "label": canon.get(lb.label.strip().lower(), lb.label.strip())})
+        for lb in labels
+    ]
+    current = annotations.images.get(image_id, [])
+    if not saved and current and all(is_preannotation(lb) for lb in current):
+        annotations.images.pop(image_id, None)  # all suggestions rejected: not empty (#1808)
+    else:
+        annotations.images[image_id] = saved
+    return saved
+
+
 def save_image_labels(
     store: ProjectStore,
     project_id: int,
@@ -316,25 +384,8 @@ def save_image_labels(
         annotations = load_annotations(project_dir)
         if annotations is None:
             annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
-        current = annotations.images.get(image_id, [])
-        if revision(current) != expected:
-            raise CodedError(
-                "labels_changed",
-                "The labels of this image changed since you opened it: reload them and edit again.",
-                revision=revision(current),
-            )
-        problems = check_labels(project.task, labels, expected_points(annotations.images, image_id, labels))
-        if problems:
-            first = problems[0]
-            raise CodedError(
-                "labels_invalid",
-                f"{len(problems)} labels cannot be saved (the first: label {first['index'] + 1}, "
-                f"{first['problem']}).",
-                count=len(problems),
-                index=first["index"] + 1,
-                problem=first["problem"],
-                problems=problems[:MAX_LISTED],
-            )
+        points = expected_points(annotations.images, image_id, labels)
+        _checked(project.task, annotations, image_id, labels, expected, points)
         added = _new_classes(project, labels)
         if added and not add_classes:
             raise CodedError(
@@ -345,17 +396,57 @@ def save_image_labels(
             )
         if added:  # the store refuses a class list it cannot hold (CodedError) before writing anything
             project = store.update(project_id, classes=[*project.classes, *added])
-        canon = {c.lower(): c for c in project.classes}
-        saved = [
-            Label(**{**lb.__dict__, "label": canon.get(lb.label.strip().lower(), lb.label.strip())})
-            for lb in labels
-        ]
-        if not saved and current and all(is_preannotation(lb) for lb in current):
-            annotations.images.pop(image_id, None)  # all suggestions rejected: not empty (#1808)
-        else:
-            annotations.images[image_id] = saved
+        saved = _put(annotations, project, image_id, labels)
         annotations.task = project.task
         annotations.classes = list(project.classes)
         save_annotations(project_dir, annotations)
         links.mark_edited(project_dir, image_id, saved)
     return Saved(saved, revision(saved), added)
+
+
+def save_many_image_labels(
+    store: ProjectStore, project_id: int, changes: dict[str, tuple[list[Label], str]]
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Replace the labels of many images with one write of ``annotations.json`` (#1810).
+
+    Each image gets the checks of :func:`save_image_labels` (its revision, the checks of an import, no new
+    class; the number of points of a pose is the most common one of the project, counted once); an image
+    refused is left as it is and the others go on. The images saved are marked as edited here in the
+    project's links with one write too. No safety copy is made: the caller makes it.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        changes: for each image id (the caller checks that it is in the project), the new labels and the
+            revision read.
+
+    Returns:
+        The ids saved, and the images refused as ``{id, problem}`` (``labels_changed``, ``labels_invalid``
+        or ``classes_new``).
+    """
+    project_dir = store.dir(project_id)
+    saved_ids: list[str] = []
+    skipped: list[dict[str, Any]] = []
+    with annotations_lock(project_dir):
+        project = store.get(project_id)
+        annotations = load_annotations(project_dir)
+        if annotations is None:
+            return saved_ids, [{"id": i, "problem": "labels_changed"} for i in changes]
+        edited: dict[str, list[Label]] = {}
+        common = expected_points(annotations.images, "", [])  # once for the batch, not once per image
+        for image_id, (labels, expected) in changes.items():
+            points = {**expected_points({}, image_id, labels), **common}
+            try:
+                _checked(project.task, annotations, image_id, labels, expected, points)
+            except CodedError as exc:
+                skipped.append({"id": image_id, "problem": exc.code})
+                continue
+            if _new_classes(project, labels):
+                skipped.append({"id": image_id, "problem": "classes_new"})
+                continue
+            edited[image_id] = _put(annotations, project, image_id, labels)
+            saved_ids.append(image_id)
+        if edited:
+            save_annotations(project_dir, annotations)
+            links.mark_edited_many(project_dir, edited)
+    return saved_ids, skipped

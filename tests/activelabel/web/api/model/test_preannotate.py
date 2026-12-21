@@ -28,6 +28,18 @@ def test_overview_of_a_new_project_is_empty(env: tuple[TestClient, int]) -> None
     assert not answer["tasks"] or isinstance(answer["tasks"], (list, dict))
 
 
+def test_the_poll_of_a_run_asks_only_the_newest_runs(env: tuple[TestClient, int]) -> None:
+    """#1810: ``runs_only`` leaves out the models and the counts of every task; the history is limited."""
+    client, pid = env
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    for _ in range(3):
+        runs.create(model=1, task=1, scope="unlabeled")
+    light = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2").json()
+    assert set(light) == {"runs", "runs_total"}
+    assert [r["number"] for r in light["runs"]] == [3, 2] and light["runs_total"] == 3
+    assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 3
+
+
 def test_cancelling_a_missing_run_is_a_404(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.post(f"/api/projects/{pid}/preannotations/5/cancel")

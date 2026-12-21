@@ -1,7 +1,7 @@
-/* The review of pre-annotations in the full-screen annotator (#1422): a review bar of 44 px under the top bar, the
+/* The review of pre-annotations in the full-screen annotator (#1422): a review bar of at least 44 px under the top bar, the
    decision bar over the canvas and the list of predictions. A prediction is dashed; under the threshold it is dimmed
    to 55%; an accepted label is a full line. */
-.annot-review { grid-template-rows: 48px 44px auto minmax(0, 1fr) auto; }
+.annot-review { grid-template-rows: 48px minmax(44px, auto) auto minmax(0, 1fr) auto; }   /* the bar grows when it wraps (big counts) */
 .annot-review .review-bar { grid-row: 2; }
 .annot-review .annot-notice { grid-row: 3; }
 .annot-review .annot-body { grid-row: 4; }

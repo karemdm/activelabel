@@ -25,8 +25,9 @@ function choice(label, allText, names, onchange) {
  * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, onModel: (model: string) => void,
  *   onClass: (name: string) => void, onThreshold: (value: number) => void, onAcceptAll: () => void, modeHref: string}} o
  *   The models and classes to choose from, the threshold now, what each control does, and where "Label" goes.
- * @returns {{element: HTMLElement, setCounts: (above: number) => void, setThreshold: (value: number) => void}} The bar
- *   and its updates (`setCounts`: predictions above the threshold, for the text and the button).
+ * @returns {{element: HTMLElement, setCounts: (above: number) => void, setThreshold: (value: number) => void,
+ *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates (`setCounts`: predictions above the
+ *   threshold, for the text and the button; `setLoaded`: images of the queue read of all, said until they are all read).
  */
 export function reviewBar(o) {
   const slider = el('input', { type: 'range', class: 'review-slider', min: '0', max: '1', step: '0.01', value: String(o.threshold), 'aria-label': t('review.threshold'),
@@ -35,11 +36,12 @@ export function reviewBar(o) {
   slider.id = 'review-slider';
   const above = el('span', { class: 'review-above muted', 'aria-live': 'polite' });
   const all = el('button', { type: 'button', class: 'btn review-all', onclick: o.onAcceptAll });
+  const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
   let now = o.threshold;
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     choice(t('review.model'), t('review.model_all'), o.models, o.onModel),
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
-    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above,
+    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above, loaded,
     el('a', { class: 'review-mode', href: o.modeHref }, t('review.to_label')), all);
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = num(next); };
   setThreshold(o.threshold);
@@ -50,6 +52,10 @@ export function reviewBar(o) {
       above.textContent = tn('review.above', count);
       all.textContent = t('review.accept_all', { score: num(now), n: num(count) });
       all.disabled = count === 0;
+    },
+    setLoaded(n, total) {
+      loaded.hidden = n >= total;
+      loaded.textContent = n >= total ? '' : t('review.loaded', { n: num(n), total: num(total) });
     },
   };
 }

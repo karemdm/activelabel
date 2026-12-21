@@ -105,13 +105,40 @@ def test_accepted_keeps_every_other_field_and_the_order():
     assert out[0] == Label("cat", bbox=BOX, track=3) and out[1] is labels[1]
 
 
-def test_queue_item_lists_what_waits_and_the_confirmed_classes():
-    labels = [Label("dog", bbox=BOX), guess("cat", 0.7)]
-    item = review.queue_item("a", labels)
-    assert item == {
-        "id": "a",
-        "predictions": [{"index": 1, "label": "cat", "score": 0.7, "model": "m1"}],
-        "classes": ["dog"],
-    }
+def test_queue_item_counts_what_waits():
+    labels = [Label("dog", bbox=BOX), guess("cat", 0.7), guess("cat", 0.2)]
+    assert review.queue_item("a", labels) == {"id": "a", "pending": 2}
     assert review.queue_item("a", [Label("dog")]) is None
     assert review.queue_item("a", []) is None
+
+
+def test_accept_above_writes_the_annotations_once_for_every_image(tmp_path, monkeypatch):
+    """#1810: the batch writes annotations.json and the links once, not once per image."""
+    store, project, ids = make(tmp_path, count=3)
+    for image_id in ids:
+        seed(store, project.id, image_id, [guess("cat", 0.9), guess("dog", 0.3)])
+    writes = []
+    real = edit.save_annotations
+    monkeypatch.setattr(edit, "save_annotations", lambda *a: (writes.append(1), real(*a))[1])
+    result = review.accept_above(store, project.id, ids, 0.8)
+    assert (result.images, result.labels, result.skipped) == (3, 3, [])
+    assert len(writes) == 1
+    for image_id in ids:
+        assert [(lb.score, lb.model) for lb in labels_of(store, project.id, image_id)] == [
+            (None, None),
+            (0.3, "m1"),
+        ]
+
+
+def test_score_bucket_counts_hundredths_without_float_noise():
+    scores = (0, 0.29, 0.8, 0.7999, 1, 1.5, -1)
+    assert [review.score_bucket(v) for v in scores] == [0, 29, 80, 79, 100, 100, 0]
+
+
+def test_score_summary_counts_per_model_class_and_hundredth():
+    images = {
+        "a": [guess("cat", 0.91), guess("cat", 0.915), Label("dog", bbox=BOX), guess("dog", None)],
+        "b": [guess("dog", 0.4, "m2")],
+        "c": [guess("cat", 0.5)],
+    }
+    assert review.score_summary(images, ["a", "b"]) == [["m1", "cat", 91, 2], ["m2", "dog", 40, 1]]

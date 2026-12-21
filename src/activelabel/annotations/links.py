@@ -474,14 +474,30 @@ def mark_edited(project_dir: Path, image_id: str, labels: list[Label]) -> list[s
     Returns:
         The tools whose link was marked (none when no link holds the image).
     """
+    return mark_edited_many(project_dir, {image_id: labels})
+
+
+def mark_edited_many(project_dir: Path, edits: dict[str, list[Label]]) -> list[str]:
+    """:func:`mark_edited` for many images, with one write of the links file (#1810: a batch accept).
+
+    Args:
+        project_dir: Folder of the project.
+        edits: The labels of each image after the edit, by image id.
+
+    Returns:
+        The tools whose link was marked for at least one image.
+    """
     marked: list[str] = []
     with _lock:
         data = load_links(project_dir)
         for tool, link in data.items():
-            entry = (link.get("items") or {}).get(image_id)
-            if isinstance(entry, dict) and entry.get("key"):
-                entry["edited"] = label_hash(labels)
-                marked.append(tool)
+            items = link.get("items") or {}
+            for image_id, labels in edits.items():
+                entry = items.get(image_id)
+                if isinstance(entry, dict) and entry.get("key"):
+                    entry["edited"] = label_hash(labels)
+                    if tool not in marked:
+                        marked.append(tool)
         if marked:
             write_json(_file(project_dir), data)
     return marked

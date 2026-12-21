@@ -325,3 +325,27 @@ test('#1808: any type can reject its suggestions, and what waits for review stay
     pre.node.remove();
   }
 });
+
+test('#1810: while a run goes the tab asks only for the runs, and everything again once it ends', async () => {
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 1, total: 3 }];
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('runs_only=true') ? { runs, runs_total: 1 } : { models: [model], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs, runs_total: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  try {
+    await pre.load();
+    await pre.load();
+    runs = [{ ...runs[0], status: 'done', counts: { images: 3, objects: 3 } }];
+    await pre.load();
+    const own = asked.filter((u) => u.startsWith('/api/projects/6/'));
+    assert.deepEqual(own, ['/api/projects/6/preannotations', '/api/projects/6/preannotations?runs_only=true', '/api/projects/6/preannotations?runs_only=true', '/api/projects/6/preannotations']);
+    assert.match(pre.node.textContent, /T1/);   // the tasks read at the start are kept while only the runs are asked
+  } finally {
+    globalThis.fetch = real;
+  }
+});

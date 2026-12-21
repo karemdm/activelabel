@@ -1,8 +1,9 @@
 """Review the pre-annotations of a project (``GET /projects/{id}/review``, ``POST .../review/accept``).
 
 A pre-annotation is a label with a ``model`` or a ``score``. Accepting it is the person's action: the label
-loses both (it becomes ground truth) and the image is saved with
-:func:`activelabel.annotations.edit.save_image_labels`, so its revision changes, the image is marked as
+loses both (it becomes ground truth) and the images are saved with
+:func:`activelabel.annotations.edit.save_many_image_labels` (one write for the whole batch, #1810), so their
+revisions change, the image is marked as
 edited here for the CVAT link and the image stops counting as "not reviewed"
 (:func:`activelabel.preannotate.run.image_state`). Nothing is sent to CVAT. A model never turns its own
 guess into ground truth: nothing here runs without a request.
@@ -10,6 +11,8 @@ guess into ground truth: nothing here runs without a request.
 
 from __future__ import annotations
 
+import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +21,8 @@ from activelabel.core.errors import CodedError
 from activelabel.labels.model import Label, annotations_lock, is_preannotation, load_annotations
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
+
+BUCKETS = 101  # the score summary counts the predictions per hundredth of score, 0.00 to 1.00
 
 
 @dataclass
@@ -73,29 +78,57 @@ def accepted(labels: list[Label], taken: list[bool]) -> list[Label]:
     ]
 
 
+def score_bucket(score: float) -> int:
+    """The hundredth of score a prediction counts in (the review's threshold moves by hundredths).
+
+    Args:
+        score: a score from 0 to 1.
+
+    Returns:
+        ``floor(score * 100)`` from 0 to 100 (rounded first, so 0.29 is 29 and not 28.999...): a score is at
+        least a threshold of ``k / 100`` exactly when its bucket is at least ``k``.
+    """
+    return min(BUCKETS - 1, max(0, math.floor(round(score * 100, 6))))
+
+
 def queue_item(image_id: str, labels: list[Label]) -> dict[str, Any] | None:
-    """What the review screen needs of one image, or None when it has no pre-annotation.
+    """What the review queue needs of one image, or None when it has no pre-annotation.
+
+    The predictions themselves are read with the labels of the image when it is shown (#1810: the queue of a
+    big project stays small).
 
     Args:
         image_id: id of the image.
         labels: its labels.
 
     Returns:
-        ``{id, predictions: [{index, label, score, model}], classes}`` (``index``: place in the labels,
-        ``classes``: the confirmed classes), or None.
+        ``{id, pending}`` (``pending``: how many pre-annotations wait), or None.
     """
-    waiting = [
-        {"index": i, "label": lb.label, "score": lb.score, "model": lb.model}
-        for i, lb in enumerate(labels)
-        if is_preannotation(lb)
-    ]
-    if not waiting:
-        return None
-    return {
-        "id": image_id,
-        "predictions": waiting,
-        "classes": sorted({lb.label for lb in labels if not is_preannotation(lb)}),
-    }
+    pending = sum(1 for lb in labels if is_preannotation(lb))
+    return {"id": image_id, "pending": pending} if pending else None
+
+
+def score_summary(images: dict[str, list[Label]], image_ids: list[str]) -> list[list[Any]]:
+    """How many waiting pre-annotations there are per model, class and hundredth of score, in some images.
+
+    The review counts "above the threshold" from it for any model, class and threshold without the
+    predictions of every image (#1810).
+
+    Args:
+        images: the labels of the project by image id.
+        image_ids: the images counted.
+
+    Returns:
+        ``[model, label, bucket, count]`` rows (see :func:`score_bucket`; a model of ``None`` when the label
+        has none), sorted; a pre-annotation without a score is never above a threshold and is left out.
+    """
+    counts: Counter[tuple[str | None, str, int]] = Counter()
+    for image_id in image_ids:
+        for lb in images.get(image_id, []):
+            if is_preannotation(lb) and lb.score is not None:
+                counts[(lb.model, lb.label, score_bucket(lb.score))] += 1
+    rows = sorted(counts.items(), key=lambda kv: (kv[0][0] or "", kv[0][1:]))
+    return [[m, n, b, c] for (m, n, b), c in rows]
 
 
 def accept_above(
@@ -108,8 +141,8 @@ def accept_above(
 ) -> AcceptResult:
     """Accept every pre-annotation with a score of at least ``min_score`` in some images.
 
-    One safety copy of ``annotations.json`` is made (reason ``review``) before the first write. An image that
-    changes meanwhile or cannot be saved is skipped, never overwritten.
+    One safety copy of ``annotations.json`` is made (reason ``review``), then the file is written once for
+    every image (#1810). An image that cannot be saved is skipped, never overwritten.
 
     Args:
         store: the project store.
@@ -141,12 +174,8 @@ def accept_above(
         if not plan:
             return result
         result.backup = make_backup(project_dir, "review")
-        for image_id, (expected, labels, count) in plan.items():
-            try:
-                edit.save_image_labels(store, project_id, image_id, labels, expected)
-            except CodedError as exc:
-                result.skipped.append({"id": image_id, "problem": exc.code})
-                continue
-            result.images += 1
-            result.labels += count
+        changes = {image_id: (labels, expected) for image_id, (expected, labels, _) in plan.items()}
+        saved, result.skipped = edit.save_many_image_labels(store, project_id, changes)
+    result.images = len(saved)
+    result.labels = sum(plan[image_id][2] for image_id in saved)
     return result

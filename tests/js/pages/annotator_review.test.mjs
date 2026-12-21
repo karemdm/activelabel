@@ -17,7 +17,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
-  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.',
+  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -31,10 +31,16 @@ function serve(task = 'detection', start = null) {
   const calls = [];
   const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
   const labels = start ?? { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
-  const queue = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model)).map(([id, d]) => ({
-    id, name: `${id}.png`, width: 40, height: 30, classes: [],
-    predictions: d.labels.flatMap((l, index) => (l.model ? [{ index, label: l.label, score: l.score, model: l.model }] : [])),
-  }));
+  const waiting = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model));
+  const queue = () => waiting().map(([id, d]) => ({ id, name: `${id}.png`, width: 40, height: 30, pending: d.labels.filter((l) => l.model).length }));
+  const scores = () => {   // the summary of GET /review: [model, class, hundredth, count]
+    const counts = new Map();
+    for (const [, d] of waiting()) for (const l of d.labels) if (l.model && l.score != null) {
+      const key = JSON.stringify([l.model, l.label, Math.floor(Math.round(l.score * 1e8) / 1e6)]);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts].map(([key, n]) => [...JSON.parse(key), n]);
+  };
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
     calls.push(`${method} ${url}`);
@@ -44,7 +50,12 @@ function serve(task = 'detection', start = null) {
       calls.push(`BODY ${JSON.stringify(sent)}`);
       for (const d of Object.values(labels)) d.labels = d.labels.map((l) => (l.score >= sent.min_score ? { label: l.label, bbox: l.bbox } : l)), d.revision += '+';
       body = { images: 1, labels: 1, skipped: [], backup: 'x' };
-    } else if (url.startsWith('/api/projects/5/review')) body = { items: queue(), models: ['m1'], classes: ['cat', 'dog'], task };
+    } else if (url.startsWith('/api/projects/5/review')) {
+      const q = new URLSearchParams(url.split('?')[1] ?? '');
+      const offset = Number(q.get('offset') ?? 0);
+      const all = queue();
+      body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task };
+    }
     else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
     else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
     else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked: false, count: 0 };
@@ -251,5 +262,48 @@ test('#1807: the threshold of one project is not the threshold of another', asyn
   const screen = await initReview();
   await settle();
   assert.match(root.querySelector('.review-all').textContent, /above 0\.8 \(1\)/);
+  screen.keys.destroy();
+});
+
+test('#1810: rejecting a prediction above the threshold lowers "accept all above", and Enter lowers it again', async () => {
+  localStorage.setItem('al-review-threshold:5', '0.8');
+  serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.95), guess('dog', 0.2)], revision: 'r0' }, b: { labels: [guess('cat', 0.85)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /\(3\)/);
+  root.querySelectorAll('.review-row-act')[0].querySelector('button').click();   // ✕ of the cat at 0.9
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /\(2\)/);
+  press('Enter');   // the dog at 0.95; the one at 0.2 stays
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /\(1\)/);
+  screen.keys.destroy();
+});
+
+test('#1810: the queue comes a page at a time, says "N of M" while it reads, and holds every image at the end', async () => {
+  const start = {};
+  for (let i = 0; i < 502; i += 1) start[`i${i}`] = { labels: [guess('cat', 0.9)], revision: 'r0' };
+  const server = serve('detection', start);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (url.includes('/review?offset=500')) await held;
+    return real(url, options);
+  };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const loaded = root.querySelector('.review-loaded');
+  assert.equal(loaded.hidden, false);
+  assert.match(loaded.textContent, /500 of 502/);
+  assert.match(root.querySelector('.review-all').textContent, /\(502\)/);   // counted over the whole queue
+  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 502/);
+  release();
+  await settle();
+  assert.equal(loaded.hidden, true);
+  assert.equal(root.querySelectorAll('.annot-rows li').length, 502);
+  assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500', 'GET /api/projects/5/review?offset=500&limit=500']);
   screen.keys.destroy();
 });

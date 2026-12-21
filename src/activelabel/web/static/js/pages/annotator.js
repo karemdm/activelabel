@@ -171,8 +171,8 @@ async function refreshUnsent(a) {
 async function refreshPending(a) {
   const asked = (a.pendingAsked = (a.pendingAsked || 0) + 1);
   try {
-    const data = await api('GET', reviewPath(a.project.id, a.scope));
-    if (asked === a.pendingAsked) a.top.setPending(data.items.length);
+    const data = await api('GET', reviewPath(a.project.id, a.scope, { limit: 1 }));   // only the total is needed
+    if (asked === a.pendingAsked) a.top.setPending(data.total);
   } catch { /* the control keeps its count */ }
 }
 

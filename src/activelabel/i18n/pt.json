@@ -4410,6 +4410,7 @@
   "review.threshold": "Limiar",
   "review.above_one": "{n} acima do limiar",
   "review.above_other": "{n} acima do limiar",
+  "review.loaded": "Fila: {n} de {total} imagens carregadas",
   "review.accept_all": "Aceitar todas acima de {score} ({n})",
   "review.to_label": "Rotular",
   "review.reject": "Rejeitar",
