@@ -133,6 +133,7 @@
 .annot-table td { vertical-align: middle; }
 .annot-table .task-name { font-weight: 500; }
 .annot-table td.dt-menu { text-align: right; white-space: nowrap; }
+.annot-job-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
 .annot-jobs { margin: 0; padding: var(--space-1) 0 var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
 .annot-job { display: grid; grid-template-columns: 4rem 6rem minmax(8rem, 20rem) auto; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 767px) {

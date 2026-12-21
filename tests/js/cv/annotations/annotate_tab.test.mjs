@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { annotateHere, annotateTabBlock } = await import('../../../../src/activelabel/web/static/js/cv/annotations/annotate_tab.js');
+const { annotateHere, annotateTabBlock, reviewHere } = await import('../../../../src/activelabel/web/static/js/cv/annotations/annotate_tab.js');
 
 window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
 window.HTMLDialogElement.prototype.close ||= function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
@@ -103,4 +103,27 @@ test('#1485: opening a job with unsent changes asks first to compare; without th
   node.querySelector('.annotate-here').addEventListener('click', (e) => e.preventDefault(), { once: true });
   node.querySelector('.annotate-here').dispatchEvent(plain);
   assert.equal(document.querySelector('dialog'), null);
+});
+
+test('#1807: a task or job with pre-annotations to review has its own Review link, to that queue; one without has none', async () => {
+  assert.equal(reviewHere(7, { id: 2, name: 'Task 2' }, 0), null);
+  const link = reviewHere(7, { id: 2, name: 'Task 2' }, 3, 1);
+  assert.equal(link.getAttribute('href'), '/projects/7/annotate?task=2&job=1&mode=review&from=annotations%2Fannotate');
+  assert.match(link.getAttribute('aria-label'), /Review the pre-annotations of 3 images of job 1 of task Task 2/);
+  const before = JSON.stringify(TASKS);
+  TASKS[0].waiting = 2;
+  TASKS[0].jobs[1].waiting = 2;
+  try {
+    const node = await mount({ task: 'detection', counts: { active: 13, preannotated: 2 } });
+    const rows = [...node.querySelectorAll('tbody tr[data-key]')];
+    assert.equal(rows[0].querySelector('.review-here').getAttribute('href'), '/projects/7/annotate?task=1&mode=review&from=annotations%2Fannotate');
+    assert.equal(rows[1].querySelector('.review-here'), null, 'nothing waits in task 2');
+    const jobs = [...node.querySelectorAll('.annot-job')];
+    assert.equal(jobs[0].querySelector('.review-here'), null);
+    assert.equal(jobs[1].querySelector('.review-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2&mode=review&from=annotations%2Fannotate');
+  } finally {
+    delete TASKS[0].waiting;
+    delete TASKS[0].jobs[1].waiting;
+    assert.equal(JSON.stringify(TASKS), before);
+  }
 });

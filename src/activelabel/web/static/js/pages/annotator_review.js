@@ -21,7 +21,7 @@ import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
-import { aboveCount, acceptLabels, acceptPlaces, moveScores, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, scoreTable, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -51,7 +51,7 @@ function editorOf(project, editor) {
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @param {number} [offset] The images to skip.
  * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
- *   scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
+ *   suggested?: Record<string, number>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
  */
 export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPath(projectId, scope, { offset }));
 
@@ -65,7 +65,8 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(project.id), selected: null, labels: [], failed: new Set(), changing: false });
+  const kept = savedThreshold(project.id);
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: localStorage.getItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -74,7 +75,8 @@ function build(root, project, review, scope, back) {
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
-  a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
+  a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
+  a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
   a.notice = conflictNotice(() => reload(a));
@@ -83,6 +85,7 @@ function build(root, project, review, scope, back) {
   const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
+  root.classList.toggle('hide-low', a.hideLow);
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false, false);
   refreshUnsent(a);
@@ -136,9 +139,12 @@ async function refreshUnsent(a) {
   }
 }
 
+/** Tells the bar how many predictions are at or above the threshold and how many are under it. */
+const showCounts = (a) => a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold));
+
 /** Redraws the counts of the bar, the queue and the progress. */
 function refresh(a) {
-  a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold));
+  showCounts(a);
   drawQueue(a);
   draw(a);
 }
@@ -150,7 +156,7 @@ function drawQueue(a) {
   a.top.setPending(a.total - reviewed);
   a.top.setProgress(a.at, a.total, reviewed);
   a.float.setPosition(a.at, a.total);
-  a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold));
+  showCounts(a);
 }
 
 /**
@@ -192,9 +198,28 @@ function edit(a, labels, id) {
   if (id) a.session.save(id, labels);
 }
 
+/** Picks the model of the bar; while the person has not chosen a threshold it follows what that model's validation suggested. */
+function chooseModel(a, model) {
+  a.model = model;
+  if (!a.kept) {
+    a.threshold = suggestedThreshold(a.suggested, model);
+    a.bar.setThreshold(a.threshold);
+  }
+  refresh(a);
+}
+
+/** Hides the predictions under the threshold on the canvas and in the list (or shows them), kept for this project. */
+function setHideLow(a, on) {
+  a.hideLow = on;
+  localStorage.setItem(`${HIDE_LOW_KEY}:${a.project.id}`, on ? 'on' : 'off');
+  document.getElementById('annotator-root')?.classList.toggle('hide-low', on);
+}
+
 /** Sets the threshold, keeps it in the browser for this project and redraws. */
 function setThreshold(a, value) {
   a.threshold = value;
+  a.kept = true;
+  a.bar.setSuggested(false);
   a.bar.setThreshold(value);
   localStorage.setItem(thresholdKey(a.project.id), String(value));
   refresh(a);
@@ -285,16 +310,27 @@ function changeTo(a, name) {
   if (a.changing) decide(a, 'accept', { label: name });
 }
 
-/** Asks, then accepts every prediction above the threshold in the queue (the model and class chosen), in one step. */
-async function acceptAll(a) {
+/**
+ * Asks, then accepts every prediction at or above the threshold of the queue (the model and class chosen) in one step,
+ * or rejects every one under it (#1807). The question says how many suggestions and how many images it takes, counted
+ * by the server without writing anything.
+ * @param {object} a The state.
+ * @param {'accept'|'reject'} kind What to do.
+ */
+async function batch(a, kind) {
   a.shapes.flush();
-  const count = aboveCount(a.scores, choiceOf(a), a.threshold);
+  const accept = kind === 'accept';
+  const count = (accept ? aboveCount : belowCount)(a.scores, choiceOf(a), a.threshold);
   if (!count) return;
-  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: num(count), score: scoreNum(a.threshold) }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
-  if (!ok) return;
+  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
+  const path = `/projects/${a.project.id}/review/${kind}`;
   try {
-    const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
-    const done = await api('POST', `/projects/${a.project.id}/review/accept`, { json: body });
+    const plan = await api('POST', path, { json: { ...body, dry_run: true } });
+    if (!plan.labels) { toast(t('review.none_batch'), 'info'); return; }
+    const key = accept ? 'review.confirm_text' : 'review.reject_text';
+    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
+    if (!ok) return;
+    const done = await api('POST', path, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
     await reloadQueue(a, a.scope);
   } catch (err) {

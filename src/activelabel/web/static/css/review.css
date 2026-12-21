@@ -12,7 +12,12 @@
 .review-threshold { display: flex; align-items: center; gap: var(--space-2); }
 .review-slider { width: 200px; }
 .review-value { min-width: 2.5rem; font-variant-numeric: tabular-nums; }
-.review-all { white-space: nowrap; margin-inline-start: auto; }
+.review-all, .review-below { white-space: nowrap; }
+.review-below { margin-inline-start: auto; }
+.review-hide { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.review-suggested { font-size: var(--text-xs); }
+/* "hide under the minimum confidence": what the threshold dims goes, except the one selected */
+.annot-review.hide-low .is-dim:not(.is-selected), .annot-review.hide-low .review-row.is-low:not(.is-selected) { display: none; }
 
 .review-decide { position: absolute; left: 50%; bottom: calc(var(--space-3) + 52px); transform: translateX(-50%); display: flex; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); white-space: nowrap; }
 .review-decide kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }

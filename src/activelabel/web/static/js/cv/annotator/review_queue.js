@@ -9,6 +9,8 @@ import { isPrediction } from './annotator_queue.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';
+/** Where the choice "hide the predictions under the threshold" is kept, followed by the id of the project. */
+export const HIDE_LOW_KEY = 'al-review-hide-low';
 /** The threshold when none is kept (a score from 0 to 1). */
 export const DEFAULT_THRESHOLD = 0.8;
 /** The queue filters of the review, in the order of the menu: images still to review, and all of them. */
@@ -74,15 +76,29 @@ export const pendingIndexes = (labels) => labels.flatMap((lb, i) => (isPredictio
 export const thresholdKey = (projectId) => `${THRESHOLD_KEY}:${projectId}`;
 
 /**
- * The threshold saved for a project, or the default when none is saved or the saved text is not a score.
+ * The threshold saved for a project, or null when none is saved or the saved text is not a score.
  * @param {number|string} projectId The project.
  * @param {Storage} [storage] Where it is kept.
- * @returns {number} A score from 0 to 1.
+ * @returns {number|null} A score from 0 to 1, or null.
  */
-export function readThreshold(projectId, storage = localStorage) {
+export function savedThreshold(projectId, storage = localStorage) {
   const text = storage.getItem(thresholdKey(projectId));
   const saved = Number(text);
-  return text !== null && text !== '' && saved >= 0 && saved <= 1 ? saved : DEFAULT_THRESHOLD;
+  return text !== null && text !== '' && saved >= 0 && saved <= 1 ? saved : null;
+}
+
+/**
+ * The threshold a screen starts from when the person has not chosen one: the confidence the validation of the model
+ * suggested (#1807), else the default.
+ * @param {Record<string, number>|undefined} suggested The suggestion of each model of the queue (`GET /review`).
+ * @param {string} model The model chosen ('' for all of them).
+ * @returns {number} For one model its own; for all of them the highest of the models (it accepts the fewest); the
+ *   default when none has a suggestion.
+ */
+export function suggestedThreshold(suggested, model) {
+  const values = model ? [suggested?.[model]] : Object.values(suggested ?? {});
+  const known = values.filter((v) => typeof v === 'number' && v >= 0 && v <= 1);
+  return known.length ? Math.round(Math.max(...known) * 100) / 100 : DEFAULT_THRESHOLD;
 }
 
 /**
@@ -166,6 +182,24 @@ export function aboveCount(table, choice, threshold) {
     const [model, label] = key.split('\u0000');
     if ((choice.model && model !== choice.model) || (choice.label && label !== choice.label)) continue;
     for (let b = from; b < BUCKETS; b += 1) n += counts[b];
+  }
+  return n;
+}
+
+/**
+ * How many predictions of the queue are under the threshold, among the ones the model and class choices keep.
+ * @param {ScoreTable} table The score table of the queue.
+ * @param {{model: string, label: string}} choice The model and class chosen ('' keeps all).
+ * @param {number} threshold The score they are under.
+ * @returns {number} The count.
+ */
+export function belowCount(table, choice, threshold) {
+  const to = Math.round(threshold * 100);
+  let n = 0;
+  for (const [key, counts] of table) {
+    const [model, label] = key.split('\u0000');
+    if ((choice.model && model !== choice.model) || (choice.label && label !== choice.label)) continue;
+    for (let b = 0; b < to; b += 1) n += counts[b];
   }
   return n;
 }

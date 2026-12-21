@@ -1,7 +1,10 @@
+import json
+
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data import labels as labels_api
 
 BOX = [0.1, 0.1, 0.3, 0.3]
@@ -82,3 +85,38 @@ def test_the_queue_comes_in_pages_with_the_counts_of_the_whole_queue(tmp_path):
     assert first["scores"] == [["m1", "cat", 90, 3], ["m1", "dog", 50, 3]]
     assert client.get("/api/projects/1/review?limit=0").status_code == 422
     assert client.get("/api/projects/1/review?limit=5000").status_code == 422
+
+
+def test_reject_below_and_the_dry_run_of_both_through_the_api(tmp_path):
+    """#1807: rejecting under the threshold, and counting first the images and suggestions a batch takes."""
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9), guess("dog", 0.4)])
+    put(client, ids[1], [guess("dog", 0.3)])
+    counted = client.post("/api/projects/1/review/accept", json={"min_score": 0.35, "dry_run": True}).json()
+    assert (counted["images"], counted["labels"], counted["backup"]) == (1, 2, "")
+    counted = client.post("/api/projects/1/review/reject", json={"max_score": 0.5, "dry_run": True}).json()
+    assert (counted["images"], counted["labels"]) == (2, 2)
+    assert client.get("/api/projects/1/review").json()["total"] == 2  # nothing was written
+    done = client.post("/api/projects/1/review/reject", json={"max_score": 0.5}).json()
+    assert (done["images"], done["labels"], done["skipped"]) == (2, 2, []) and done["backup"]
+    assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
+    assert client.post("/api/projects/1/review/reject", json={"max_score": 2}).status_code == 422
+
+
+def test_the_queue_says_the_confidence_each_model_suggested(tmp_path):
+    """#1807: the threshold of the screen starts from the validation of the model, when it has one."""
+    client, state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9, "m1")])
+    put(client, ids[1], [guess("dog", 0.4, "m2")])
+    assert client.get("/api/projects/1/review").json()["suggested"] == {}
+    store = ModelStore(state.store.dir(1))
+    for number, value in ((1, 0.61), (2, None), (3, 0.9)):
+        folder = store.path(number)
+        folder.mkdir(parents=True)
+        card = {"number": number, "model": "x", "source": "own"}
+        if value is not None:
+            card["suggested_threshold"] = value
+        (folder / "model.json").write_text(json.dumps(card), encoding="utf-8")
+    assert client.get("/api/projects/1/review").json()["suggested"] == {
+        "m1": 0.61
+    }  # m3 has no image in the queue

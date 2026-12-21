@@ -1,4 +1,4 @@
-"""Review the pre-annotations of a project (``GET /projects/{id}/review``, ``POST .../review/accept``).
+"""Review the pre-annotations of a project (``GET .../review``, ``POST .../review/accept`` and ``/reject``).
 
 A pre-annotation is a label with a ``model`` or a ``score``. Accepting it is the person's action: the label
 loses both (it becomes ground truth) and the images are saved with
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -138,6 +138,25 @@ def score_summary(images: dict[str, list[Label]], image_ids: list[str]) -> list[
     return [[m, n, b, c] for (m, n, b), c in rows]
 
 
+def below(label: Label, max_score: float, model: str | None, name: str | None) -> bool:
+    """Whether a label is a pre-annotation that a batch reject takes (its score is under ``max_score``).
+
+    Args:
+        label: the label.
+        max_score: the score a pre-annotation must be under (a pre-annotation without a score is never taken).
+        model: only the pre-annotations of this model (None: any).
+        name: only this class (None: any), compared ignoring case.
+
+    Returns:
+        True for a pre-annotation of that model and class with a score under ``max_score``.
+    """
+    if not is_preannotation(label) or label.score is None or label.score >= max_score:
+        return False
+    if model is not None and label.model != model:
+        return False
+    return name is None or label.label.lower() == name.lower()
+
+
 def accept_above(
     store: ProjectStore,
     project_id: int,
@@ -145,6 +164,7 @@ def accept_above(
     min_score: float,
     model: str | None = None,
     name: str | None = None,
+    dry_run: bool = False,
 ) -> AcceptResult:
     """Accept every pre-annotation with a score of at least ``min_score`` in some images.
 
@@ -158,6 +178,7 @@ def accept_above(
         min_score: the lowest score accepted (0 to 1).
         model: only the pre-annotations of this model (None: any).
         name: only this class (None: any).
+        dry_run: only count what would be accepted (``images`` and ``labels``), write nothing.
 
     Returns:
         An :class:`AcceptResult`.
@@ -167,6 +188,78 @@ def accept_above(
     """
     if not 0 <= min_score <= 1:
         raise CodedError("score_invalid", "The score must be between 0 and 1.")
+    return _by_score(
+        store,
+        project_id,
+        image_ids,
+        lambda lb: matches(lb, min_score, model, name),
+        accept=True,
+        dry_run=dry_run,
+    )
+
+
+def reject_below(
+    store: ProjectStore,
+    project_id: int,
+    image_ids: list[str],
+    max_score: float,
+    model: str | None = None,
+    name: str | None = None,
+    dry_run: bool = False,
+) -> AcceptResult:
+    """Remove every pre-annotation with a score under ``max_score`` in some images (#1807).
+
+    The labels a person made or accepted stay. Same safety copy and write as :func:`accept_above`; an image
+    left with no label at all is saved with none.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images to look at (the caller checks that they are in the project).
+        max_score: the score the removed pre-annotations are under (0 to 1).
+        model: only the pre-annotations of this model (None: any).
+        name: only this class (None: any).
+        dry_run: only count what would be removed (``images`` and ``labels``), write nothing.
+
+    Returns:
+        An :class:`AcceptResult` (``labels``: pre-annotations removed).
+
+    Raises:
+        CodedError: ``score_invalid`` when ``max_score`` is not between 0 and 1.
+    """
+    if not 0 <= max_score <= 1:
+        raise CodedError("score_invalid", "The score must be between 0 and 1.")
+    return _by_score(
+        store,
+        project_id,
+        image_ids,
+        lambda lb: below(lb, max_score, model, name),
+        accept=False,
+        dry_run=dry_run,
+    )
+
+
+def _by_score(
+    store: ProjectStore,
+    project_id: int,
+    image_ids: list[str],
+    take: Callable[[Label], bool],
+    accept: bool,
+    dry_run: bool,
+) -> AcceptResult:
+    """Accept or remove the pre-annotations a test chooses in some images: one safety copy, one write.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images to look at.
+        take: says for a label whether the batch takes it.
+        accept: True to turn the chosen ones into ground truth, False to remove them.
+        dry_run: only count, write nothing.
+
+    Returns:
+        An :class:`AcceptResult`.
+    """
     project_dir = store.dir(project_id)
     result = AcceptResult()
     with annotations_lock(project_dir):
@@ -175,9 +268,18 @@ def accept_above(
         plan = {}
         for image_id in dict.fromkeys(image_ids):
             labels = current.get(image_id, [])
-            taken = [matches(lb, min_score, model, name) for lb in labels]
+            taken = [take(lb) for lb in labels]
             if any(taken):
-                plan[image_id] = (edit.revision(labels), accepted(labels, taken), sum(taken))
+                kept = (
+                    accepted(labels, taken)
+                    if accept
+                    else [lb for lb, yes in zip(labels, taken, strict=True) if not yes]
+                )
+                plan[image_id] = (edit.revision(labels), kept, sum(taken))
+        if dry_run:
+            result.images = len(plan)
+            result.labels = sum(n for _, _, n in plan.values())
+            return result
         if not plan:
             return result
         result.backup = make_backup(project_dir, "review")

@@ -14,3 +14,19 @@ def test_a_task_shows_its_image_count(tmp_path):
     task = TaskStore(state.store.dir(1)).load()[0]
     shown = task_for_ui(state, 1, task)
     assert shown["id"] == task.id and shown["images"] == 2
+
+
+def test_a_task_and_its_jobs_count_the_images_that_wait_for_review(tmp_path):
+    """#1807: the tab links to the review of a task or job only when something waits there."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(3)])
+    ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]
+    url = f"/api/projects/1/images/{ids[0]}/labels"
+    guess = {"label": "cat", "bbox": [0.1, 0.1, 0.3, 0.3], "score": 0.7, "model": "m1"}
+    revision = client.get(url).json()["revision"]
+    assert client.put(url, json={"labels": [guess], "revision": revision}).status_code == 200
+    task = TaskStore(state.store.dir(1)).load()[0]
+    shown = task_for_ui(state, 1, task)
+    assert shown["waiting"] == 1 and sum(j["waiting"] for j in shown["jobs"]) == 1
+    assert client.get("/api/projects/1/tasks").json()["tasks"][0]["waiting"] == 1
