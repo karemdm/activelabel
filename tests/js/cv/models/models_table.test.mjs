@@ -110,3 +110,8 @@ test('modelsTable: the Result head names the metric they share; mixed metrics ar
   assert.equal(mixed.querySelector('th[data-col="metric"]').textContent, 'Result');
   assert.deepEqual([...mixed.querySelectorAll('.md-metric-name')].map((x) => x.textContent.trim()), ['Accuracy', 'Loss']);
 });
+
+test('modelsTable: the metric in the Result head never breaks at its hyphen (#1766)', () => {
+  const head = resultHead([trained(1, { metric: 'map50_95' })]);
+  assert.ok(head.includes('\u2011') && !head.includes('-'), head);
+});

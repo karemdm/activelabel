@@ -329,7 +329,11 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-toolbar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-height: var(--control-h); }
 .md-found { margin: var(--space-2) 0; }
 /* a laptop keeps the kind and the test result (#1766); the size and the date wait for a wider screen */
-@media (max-width: 1279px) { .models-table [data-col="size"], .models-table [data-col="created"] { display: none; } }
+@media (max-width: 1279px) {
+  .models-table [data-col="size"], .models-table [data-col="created"] { display: none; }
+  .models-table .md-arch-cell { max-width: 11rem; }   /* long names with their family end in … (the whole name is the tooltip) */
+  .models-table th[data-col="metric"], .models-table th[data-col="metric"] .dt-sort { white-space: normal; }
+}
 @media (max-width: 960px) { .models-table .dt-secondary { display: none; } }
 @media (max-width: 767px) {   /* a phone: name, result, Current or its button, and the menu */
   .models-table th, .models-table td { padding: 0 4px; }
