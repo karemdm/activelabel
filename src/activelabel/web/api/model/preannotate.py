@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
@@ -20,6 +20,8 @@ from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
+RUNS_SHOWN = 50  # runs of the history returned by default, newest first
+MAX_RUNS = 500  # the most runs one call returns
 
 
 class StartBody(BaseModel):
@@ -108,25 +110,38 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
 
 
 @router.get("/projects/{project_id}/preannotations")
-def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Models that can pre-annotate, tasks with their counts, and the runs (newest first).
+def overview(
+    project_id: int,
+    runs_only: bool = False,
+    runs: int = Query(RUNS_SHOWN, ge=1, le=MAX_RUNS),
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """Models that can pre-annotate, tasks with their counts, and the newest runs.
 
     Args:
         project_id: Id of the project.
+        runs_only: Only the runs (#1810: what the tab asks every few seconds while a run goes, without the
+            counts of every image of every task).
+        runs: The most runs returned, newest first.
         state: The shared state of the application.
 
     Returns:
-        ``{models, tasks, runs}``; each model has its ``classes`` (``name``, ``in_project``; the targets of a
-        regression model, #712), the
-        ``options`` its kind takes (see :func:`activelabel.preannotate.options.schema`) and the confidence its
-        validation suggested (``suggested_threshold``, the default confidence; ``None`` without one).
+        ``{models, tasks, runs, runs_total}`` (with ``runs_only``: ``{runs, runs_total}``); each model has its
+        ``classes`` (``name``, ``in_project``; the targets of a regression model, #712), the ``options`` its
+        kind takes (see :func:`activelabel.preannotate.options.schema`) and the confidence its validation
+        suggested (``suggested_threshold``, the default confidence; ``None`` without one); ``runs_total`` is
+        the number of runs kept.
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
+    every = preannotate.PreannotationStore(project_dir).list()
+    history = {"runs": every[:runs], "runs_total": len(every)}
+    if runs_only:
+        return history
     return {
         "models": _models(state, project_id),
         "tasks": preannotate.task_counts(project_dir),
-        "runs": preannotate.PreannotationStore(project_dir).list(),
+        **history,
     }
 
 

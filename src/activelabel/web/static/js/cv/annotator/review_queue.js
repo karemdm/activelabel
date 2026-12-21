@@ -2,7 +2,9 @@
 /* The review of pre-annotations in the full-screen annotator (#1422), as plain functions: which labels wait for a
  * person (a label with a model or a score), which of them a threshold, a model and a class keep, and the labels an
  * image gets when a person accepts, rejects or changes the class of a prediction. Accepting clears `model` and
- * `score`: the label becomes ground truth and only a person's action does it. Nothing here calls the server. */
+ * `score`: the label becomes ground truth and only a person's action does it. The queue comes a page at a time with
+ * how many predictions wait in each image; "above the threshold" is counted from the score summary of the whole
+ * queue, kept up to date as the person decides (#1810). Nothing here calls the server. */
 import { isPrediction } from './annotator_queue.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
@@ -11,6 +13,10 @@ export const THRESHOLD_KEY = 'al-review-threshold';
 export const DEFAULT_THRESHOLD = 0.8;
 /** The queue filters of the review, in the order of the menu: images still to review, and all of them. */
 export const REVIEW_FILTERS = ['todo', 'all'];
+/** The images of the review queue asked per call (the server returns at most 1000). */
+export const REVIEW_PAGE = 500;
+/** The hundredths of score the summary counts (0.00 to 1.00). */
+const BUCKETS = 101;
 
 /**
  * One label as the labels API gives it, as far as the review needs it.
@@ -18,9 +24,19 @@ export const REVIEW_FILTERS = ['todo', 'all'];
  */
 
 /**
- * One image of the review queue as `GET /review` gives it, with the predictions that still wait.
- * @typedef {{id: string, name: string, width?: number, height?: number, classes: string[],
- *   predictions: {index: number, label: string, score: number|null, model: string|null}[]}} ReviewItem
+ * One prediction that waits in an image.
+ * @typedef {{index: number, label: string, score: number|null, model: string|null}} ReviewPrediction
+ */
+
+/**
+ * One image of the review queue as `GET /review` gives it: how many predictions wait in it (`pending`) and, once its
+ * labels were read on the screen, those predictions (`preds`).
+ * @typedef {{id: string, name: string, width?: number, height?: number, pending: number, preds?: ReviewPrediction[]}} ReviewItem
+ */
+
+/**
+ * The waiting predictions of the queue counted by model, class and hundredth of score: `model\u0000class` → counts.
+ * @typedef {Map<string, number[]>} ScoreTable
  */
 
 /**
@@ -92,21 +108,67 @@ export function acceptPlaces(labels, selected, threshold) {
 }
 
 /**
- * The predictions of an image that the model and class choices keep.
- * @param {ReviewItem} item The image.
- * @param {{model: string, label: string}} choice The model and class chosen ('' keeps all).
- * @returns {ReviewItem['predictions']} The predictions kept.
+ * The hundredth of score a prediction counts in, as the server counts it.
+ * @param {number} score A score from 0 to 1.
+ * @returns {number} From 0 to 100: a score is at least a threshold of k/100 exactly when this is at least k.
  */
-export const keptPredictions = (item, choice) => item.predictions.filter((p) => (!choice.model || p.model === choice.model) && (!choice.label || p.label === choice.label));
+export const scoreBucket = (score) => Math.min(BUCKETS - 1, Math.max(0, Math.floor(Math.round(score * 1e8) / 1e6)));
+
+/** The key of a model and a class in a score table. */
+const keyOf = (/** @type {string|null} */ model, /** @type {string} */ label) => `${model ?? ''}\u0000${label}`;
 
 /**
- * How many predictions of the queue are above the threshold, among the ones the choices keep.
- * @param {ReviewItem[]} items The queue.
- * @param {{model: string, label: string}} choice The model and class chosen.
+ * The score table of the summary `GET /review` gives.
+ * @param {Array<[string|null, string, number, number]>} rows The rows `[model, class, bucket, count]`.
+ * @returns {ScoreTable} The table.
+ */
+export function scoreTable(rows) {
+  /** @type {ScoreTable} */
+  const table = new Map();
+  for (const [model, label, bucket, count] of rows) {
+    const key = keyOf(model, label);
+    if (!table.has(key)) table.set(key, new Array(BUCKETS).fill(0));
+    /** @type {number[]} */ (table.get(key))[bucket] += count;
+  }
+  return table;
+}
+
+/**
+ * Moves the predictions of an image in the table when they change: the ones before leave, the ones after come.
+ * @param {ScoreTable} table The table (changed in place).
+ * @param {ReviewPrediction[]} before The predictions the image had.
+ * @param {ReviewPrediction[]} after The predictions it has now.
+ */
+export function moveScores(table, before, after) {
+  for (const [list, step] of /** @type {const} */ ([[before, -1], [after, 1]])) {
+    for (const p of list) {
+      if (p.score == null) continue;
+      const key = keyOf(p.model, p.label);
+      if (!table.has(key)) table.set(key, new Array(BUCKETS).fill(0));
+      const counts = /** @type {number[]} */ (table.get(key));
+      const at = scoreBucket(p.score);
+      counts[at] = Math.max(0, counts[at] + step);
+    }
+  }
+}
+
+/**
+ * How many predictions of the queue are above the threshold, among the ones the model and class choices keep.
+ * @param {ScoreTable} table The score table of the queue.
+ * @param {{model: string, label: string}} choice The model and class chosen ('' keeps all).
  * @param {number} threshold The lowest score that counts.
  * @returns {number} The count.
  */
-export const aboveCount = (items, choice, threshold) => items.reduce((n, item) => n + keptPredictions(item, choice).filter((p) => isAbove(p, threshold)).length, 0);
+export function aboveCount(table, choice, threshold) {
+  const from = Math.round(threshold * 100);
+  let n = 0;
+  for (const [key, counts] of table) {
+    const [model, label] = key.split('\u0000');
+    if ((choice.model && model !== choice.model) || (choice.label && label !== choice.label)) continue;
+    for (let b = from; b < BUCKETS; b += 1) n += counts[b];
+  }
+  return n;
+}
 
 /**
  * The places of the queue the filter keeps.
@@ -114,7 +176,7 @@ export const aboveCount = (items, choice, threshold) => items.reduce((n, item) =
  * @param {string} filter `todo` (a prediction waits) or `all`.
  * @returns {number[]} The places, in queue order.
  */
-export const rowsOf = (items, filter) => items.flatMap((item, at) => (filter === 'all' || item.predictions.length ? [at] : []));
+export const rowsOf = (items, filter) => items.flatMap((item, at) => (filter === 'all' || item.pending > 0 ? [at] : []));
 
 /**
  * Where the next image that still waits is, after a place (it does not wrap round).
@@ -122,7 +184,7 @@ export const rowsOf = (items, filter) => items.flatMap((item, at) => (filter ===
  * @param {number} at The place now.
  * @returns {number} The place, or -1 when none after this one waits.
  */
-export const nextPending = (items, at) => items.findIndex((item, i) => i > at && item.predictions.length > 0);
+export const nextPending = (items, at) => items.findIndex((item, i) => i > at && item.pending > 0);
 
 /**
  * The labels after accepting some predictions: they lose `model` and `score` and may take another class. A
@@ -155,20 +217,21 @@ export function rejectLabels(labels, places) {
 /**
  * The predictions an image still has, from its saved labels, in the shape of the queue.
  * @param {ReviewLabel[]} labels The labels of the image.
- * @returns {ReviewItem['predictions']} The predictions waiting.
+ * @returns {ReviewPrediction[]} The predictions waiting.
  */
 export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => ({ index, label: labels[index].label, score: labels[index].score ?? null, model: labels[index].model ?? null }));
 
 /**
- * The address of the review queue.
+ * The address of one page of the review queue.
  * @param {number|string} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{offset?: number, limit?: number}} [page] The images to skip and the most to return (default: the first page).
  * @returns {string} The API path.
  */
-export function reviewPath(projectId, scope) {
-  const q = new URLSearchParams();
+export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE } = {}) {
+  const q = new URLSearchParams({ offset: String(offset), limit: String(limit) });
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
   if (scope.round != null) q.set('round', String(scope.round));
-  return `/projects/${projectId}/review${q.size ? `?${q}` : ''}`;
+  return `/projects/${projectId}/review?${q}`;
 }

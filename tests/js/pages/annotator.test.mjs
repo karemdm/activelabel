@@ -40,7 +40,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
       const q = new URL(url, 'http://x').searchParams;
       const queue = queues[[q.get('task'), q.get('job')].filter(Boolean).join('.')] || items;
       body = { total: queue.length, items: structuredClone(queue) };
-    } else if (url.startsWith('/api/projects/5/review')) body = { items: structuredClone(reviewItems) };
+    } else if (url.startsWith('/api/projects/5/review')) body = { items: structuredClone(reviewItems).slice(0, 1), total: reviewItems.length };   // a page of one: only the total is read
     else if (url.startsWith('/api/projects/5/tasks?')) {   // the task pickers read by id or a page at a time (#1701)
       const ids = new URL(url, 'http://x').searchParams.get('ids');
       const found = ids ? tasks.filter((x) => ids.split(',').includes(String(x.id))) : tasks;
@@ -307,7 +307,7 @@ test('#1420: the top bar has "Label | Review (N)" with the images of the queue t
   const root = mount();
   const screen = await initAnnotator();
   await settle();
-  assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?task=2&job=\d$/.test(c)), 'asks for the queue now only');
+  assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?offset=0&limit=1&task=2&job=\d$/.test(c)), 'asks for the queue now only');
   const options = [...root.querySelectorAll('.annot-mode-opt')];
   assert.deepEqual(options.map((o) => o.textContent), ['Label', 'Review (2)']);
   assert.match(options[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);

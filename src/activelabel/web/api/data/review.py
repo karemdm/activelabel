@@ -4,18 +4,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
-from activelabel.labels.model import load_annotations_readonly
+from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
+PAGE = 500  # images of the review queue per call by default
+MAX_PAGE = 1000  # the most images one call returns
 
 
 class AcceptBody(BaseModel):
@@ -58,35 +60,57 @@ def get_review(
     task: int | None = None,
     job: int | None = None,
     round: int | None = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(PAGE, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
 ) -> dict[str, Any]:
-    """The active images of a scope that still have pre-annotations, with each one's predictions.
+    """One page of the active images of a scope that still have pre-annotations, and the counts of them all.
+
+    The predictions of an image are read with its labels when it is shown (#1810: in a big project the
+    whole queue with every prediction was megabytes).
 
     Args:
         project_id: Id of the project.
         task: Only the images of this task.
         job: With ``task``: only this job.
         round: Only the images of this round of active learning.
+        offset: The images of the queue to skip.
+        limit: The most images returned.
         state: The shared state of the application.
 
     Returns:
-        ``{items, models, classes, task}``: ``items`` are ``{id, name, width, height, predictions, classes}``
-        in the order of the scope (``predictions``: ``{index, label, score, model}``), ``models`` the models
-        that made them, ``classes`` those of the project, ``task`` the project type.
+        ``{items, total, offset, models, scores, classes, task}``: ``items`` are ``{id, name, width, height,
+        pending}`` in the order of the scope (``pending``: the predictions that wait), ``total`` the images of
+        the whole queue, ``models`` the models that made their predictions and ``scores`` the
+        :func:`activelabel.annotations.review.score_summary` of the whole queue (both empty after the first
+        page), ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
     ids = filtered_ids(state, project_id, _scope(task, job, round))
     found = load_annotations_readonly(state.store.dir(project_id))
     images = found.images if found else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
-    items = []
+    queue = []
     for image_id in ids:
         item = review.queue_item(image_id, images.get(image_id, []))
         if item and image_id in records:
-            record = records[image_id]
-            items.append({**item, "name": record.name, "width": record.width, "height": record.height})
-    models = sorted({p["model"] for i in items for p in i["predictions"] if p["model"]})
-    return {"items": items, "models": models, "classes": list(project.classes), "task": project.task.value}
+            queue.append(item)
+    waiting = [item["id"] for item in queue] if offset == 0 else []  # the counts come with the first page
+    scores = review.score_summary(images, waiting)
+    models = sorted({lb.model for i in waiting for lb in images[i] if is_preannotation(lb) and lb.model})
+    page = []
+    for item in queue[offset : offset + limit]:
+        record = records[item["id"]]
+        page.append({**item, "name": record.name, "width": record.width, "height": record.height})
+    return {
+        "items": page,
+        "total": len(queue),
+        "offset": offset,
+        "models": models,
+        "scores": scores,
+        "classes": list(project.classes),
+        "task": project.task.value,
+    }
 
 
 @router.post("/projects/{project_id}/review/accept")

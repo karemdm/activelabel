@@ -97,10 +97,18 @@ function loadPublic(block) {
     .then((r) => { block.publicAvailable = (r.models || []).length > 0; if (!block.publicAvailable && block.data) draw(block, true); })
     .catch(() => {});
 }
-/** @param {PreannotateState} block */
+/**
+ * Reads the state of the tab. While a run goes only the runs are asked (#1810: the counts of every image of every
+ * task are read again when it ends).
+ * @param {PreannotateState} block
+ */
 async function read(block) {
   loadDevices(block);
-  block.data = await api('GET', `/projects/${block.projectId}/preannotations`);
+  const path = `/projects/${block.projectId}/preannotations`;
+  if (block.wasActive && block.data) {
+    block.data = { ...block.data, ...(await api('GET', `${path}?runs_only=true`)) };
+    if (!(block.data.runs || []).some(isActiveJob)) block.data = await api('GET', path);
+  } else block.data = await api('GET', path);
   if (block.seenRun == null) block.seenRun = ((block.data.runs || [])[0] || {}).number || 0;   // runs before this visit are history
   const active = (block.data.runs || []).some(isActiveJob);
   if (block.wasActive && !active) block.hooks.changed();

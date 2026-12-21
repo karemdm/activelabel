@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const q = await import('../../../../src/activelabel/web/static/js/cv/annotator/review_queue.js');
 
-const item = (id, predictions) => ({ id, name: `${id}.png`, classes: [], predictions });
+const item = (id, predictions) => ({ id, name: `${id}.png`, pending: predictions.length });
 const pred = (index, label, score, model = 'm1') => ({ index, label, score, model });
 
 test('#1422: the mode, and the address of the other mode', () => {
@@ -36,12 +36,21 @@ test('#1807: Accept without a selection takes only the predictions at or above t
   assert.deepEqual(q.acceptPlaces(labels, null, 0.95), []);
 });
 
-test('#1422: the count above the threshold follows the model and class choices; a score of null is never above', () => {
-  const items = [item('a', [pred(0, 'cat', 0.9), pred(1, 'dog', 0.5)]), item('b', [pred(0, 'cat', 0.85, 'm2'), pred(1, 'cat', null)])];
-  assert.equal(q.aboveCount(items, { model: '', label: '' }, 0.8), 2);
-  assert.equal(q.aboveCount(items, { model: 'm1', label: '' }, 0.8), 1);
-  assert.equal(q.aboveCount(items, { model: '', label: 'dog' }, 0.4), 1);
-  assert.equal(q.aboveCount(items, { model: '', label: '' }, 0), 3);
+test('#1810: the count above the threshold comes from the score summary, by model and class; it follows the decisions', () => {
+  const table = q.scoreTable([['m1', 'cat', 90, 1], ['m1', 'dog', 50, 1], ['m2', 'cat', 85, 1]]);
+  assert.equal(q.aboveCount(table, { model: '', label: '' }, 0.8), 2);
+  assert.equal(q.aboveCount(table, { model: 'm1', label: '' }, 0.8), 1);
+  assert.equal(q.aboveCount(table, { model: '', label: 'dog' }, 0.4), 1);
+  assert.equal(q.aboveCount(table, { model: '', label: '' }, 0), 3);
+  assert.equal(q.aboveCount(table, { model: '', label: '' }, 0.85), 2);   // at the threshold counts
+  q.moveScores(table, [pred(0, 'cat', 0.9), pred(1, 'dog', 0.5), pred(2, 'x', null)], [pred(0, 'dog', 0.5)]);   // cat rejected
+  assert.equal(q.aboveCount(table, { model: '', label: '' }, 0.8), 1);
+  q.moveScores(table, [], [pred(0, 'bird', 0.95, 'm3')]);
+  assert.equal(q.aboveCount(table, { model: 'm3', label: '' }, 0.8), 1);
+});
+
+test('#1810: a score counts in the hundredth the server counts it in', () => {
+  assert.deepEqual([0, 0.29, 0.8, 0.7999, 1, 1.5, -1].map(q.scoreBucket), [0, 29, 80, 79, 100, 100, 0]);
 });
 
 test('#1422: the queue shows what waits by default, and the next place does not wrap round', () => {
@@ -73,7 +82,7 @@ test('#1422: rejecting takes the predictions away and leaves the rest', () => {
 });
 
 test('#1422: the address of the queue carries the task and job', () => {
-  assert.equal(q.reviewPath(5, { task: null, job: null }), '/projects/5/review');
-  assert.equal(q.reviewPath(5, { task: 2, job: 3 }), '/projects/5/review?task=2&job=3');
-  assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }), '/projects/5/review?round=4');
+  assert.equal(q.reviewPath(5, { task: null, job: null }), `/projects/5/review?offset=0&limit=${q.REVIEW_PAGE}`);
+  assert.equal(q.reviewPath(5, { task: 2, job: 3 }, { offset: 500, limit: 2 }), '/projects/5/review?offset=500&limit=2&task=2&job=3');
+  assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&round=4');
 });

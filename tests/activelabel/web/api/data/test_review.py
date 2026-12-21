@@ -38,8 +38,9 @@ def test_the_queue_lists_the_images_with_predictions(tmp_path):
     put(client, ids[1], [{"label": "dog", "bbox": BOX}])
     body = client.get("/api/projects/1/review").json()
     assert [i["id"] for i in body["items"]] == [ids[0]]
-    assert body["items"][0]["predictions"] == [{"index": 0, "label": "cat", "score": 0.9, "model": "m1"}]
+    assert body["items"][0]["pending"] == 1 and "predictions" not in body["items"][0]
     assert body["items"][0]["width"] > 0 and body["models"] == ["m1"] and body["task"] == "detection"
+    assert (body["total"], body["offset"], body["scores"]) == (1, 0, [["m1", "cat", 90, 1]])
     assert client.get("/api/projects/1/review?task=9").status_code == 404
 
 
@@ -67,3 +68,17 @@ def test_the_queue_of_a_round_keeps_only_its_images(tmp_path):
     answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.1, "round": number})
     assert answer.json()["images"] == 1
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
+
+
+def test_the_queue_comes_in_pages_with_the_counts_of_the_whole_queue(tmp_path):
+    """#1810: a page of light items, the total and the score summary of every image of the queue."""
+    client, _state, ids = setup(tmp_path)
+    for image_id in ids:
+        put(client, image_id, [guess("cat", 0.9), guess("dog", 0.5)])
+    first = client.get("/api/projects/1/review?limit=2").json()
+    rest = client.get("/api/projects/1/review?limit=2&offset=2").json()
+    assert [i["id"] for i in first["items"] + rest["items"]] == ids
+    assert (first["total"], rest["total"], rest["offset"], rest["scores"]) == (3, 3, 2, [])
+    assert first["scores"] == [["m1", "cat", 90, 3], ["m1", "dog", 50, 3]]
+    assert client.get("/api/projects/1/review?limit=0").status_code == 422
+    assert client.get("/api/projects/1/review?limit=5000").status_code == 422

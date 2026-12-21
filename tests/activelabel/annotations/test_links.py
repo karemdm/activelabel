@@ -151,6 +151,25 @@ def test_mark_edited_without_a_link_holding_the_image(tmp_path):
     assert "edited" not in links.get_link(tmp_path, "cvat")["items"]["b"]
 
 
+def test_mark_edited_many_marks_every_image_with_one_write(tmp_path, monkeypatch):
+    """#1810: a batch accept writes the links once."""
+    links.save_link(
+        tmp_path,
+        "cvat",
+        links.new_link(
+            "http://x", "7", "P", {i: links.base_entry(f"1:{n}", [box("cat")]) for n, i in enumerate("ab")}
+        ),
+    )
+    writes = []
+    real = links.write_json
+    monkeypatch.setattr(links, "write_json", lambda *a: (writes.append(1), real(*a))[1])
+    edited = {"a": [box("cat", 0.2)], "b": [box("cat", 0.3)], "c": [box("dog")]}
+    assert links.mark_edited_many(tmp_path, edited) == ["cvat"]
+    items = links.get_link(tmp_path, "cvat")["items"]
+    assert [items[i]["edited"] for i in "ab"] == [links.label_hash(edited[i]) for i in "ab"]
+    assert "c" not in items and len(writes) == 1
+
+
 def test_edited_here_only_while_the_labels_are_the_marked_ones():
     base, edited = [box("cat")], [box("cat", 0.5)]
     entry = {"key": "1:0", "base": links.label_hash(base), "edited": links.label_hash(edited)}
