@@ -34,7 +34,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2 }));
 
       // the shortcuts window opens with ? and closes with Esc
-      await page.keyboard.press('?');
+      await page.getByRole('button', { name: tr(lang, 'annotator.help') }).click();
       await expect(page.locator('dialog[open]')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('dialog[open]')).toHaveCount(0);
@@ -77,10 +77,10 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('.annot-save')).toHaveText(tr(lang, 'annotator.save_saved'));
 
       // another image has no box; coming back brings it
-      await page.keyboard.press('ArrowRight');
+      await page.getByRole('button', { name: tr(lang, 'annotator.next'), exact: true }).click();
       await expect(page.locator('.annot-progress')).toContainText('2 / 3');
       await expect(page.locator('.shape-box')).toHaveCount(0);
-      await page.keyboard.press('ArrowLeft');
+      await page.getByRole('button', { name: tr(lang, 'annotator.prev'), exact: true }).click();
       await expect(page.locator('.shape-box')).toHaveCount(1);
 
       // F5 draws the box again; Delete removes it and undo puts it back

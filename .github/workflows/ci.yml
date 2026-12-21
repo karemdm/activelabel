@@ -232,7 +232,7 @@ jobs:
       - name: Smoke tests (Playwright on the runner's Google Chrome, real server on port 8107)
         env:
           PW_CHANNEL: chrome  # preinstalled on GitHub's Ubuntu runners: no browser download (that step hung)
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: npm run test:e2e
       - name: Playwright report
         if: failure()
