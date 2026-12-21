@@ -34,7 +34,7 @@ test('the card shows the setting, the size and the offline note; clear is off fo
     const card = weightsCacheCard();
     await settle();
     assert.equal(card.querySelector('#weights-cache-on').checked, true);
-    assert.equal(card.querySelector('[role="status"]').textContent, 'Takes 2 KB.');
+    assert.equal(card.querySelector('[role="status"]').textContent, 'Takes 2.0 KB.');
     assert.equal(card.querySelector('#weights-cache-clear').disabled, false);
     assert.equal(card.querySelector('.hint').hidden, false);
   });

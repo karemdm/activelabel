@@ -151,6 +151,19 @@ function createParts(step) {
   step.taskTabs = el('div', { class: 'task-pickers', role: 'group', 'aria-label': t('tasks.filter_task'), hidden: true }); // the task and job pickers (#1701)
 }
 
+/** One class per image (classification): the count of objects says nothing, so the card and the order leave it out (#1685).
+ *  @param {ImagesStep} step */
+const isSingleClass = (step) => !!step.ctx.project && step.ctx.project.task === 'classification';
+/** Takes "Most objects" out of the order of a classification project, and back to the default when it was chosen.
+ *  @param {ImagesStep} step */
+function syncSort(step) {
+  const option = /** @type {HTMLOptionElement} */ (step.sortSelect.querySelector('option[value="objects"]'));
+  const single = isSingleClass(step);
+  option.hidden = single;
+  option.disabled = single;
+  if (single && step.sort === 'objects') { step.sort = ''; step.sortSelect.value = ''; step.grid.reload(); }
+}
+
 /** the gallery: its view controls, the grid and the side filters
  *  @param {ImagesStep} step */
 function buildGallery(step) {
@@ -179,10 +192,11 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => (step.ctx.project && step.ctx.project.task === 'regression' ? step.ctx.project.classes : null),
     onValue: () => step.refreshCounts(),
-    onLoad: (total, facets) => { step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
+    onLoad: (total, facets) => { syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
+    single: () => isSingleClass(step),
   });
   step.columns = columnsControl(step.grid.node);
   step.tools = el('div', { class: 'gf-tools' }, step.labelsButton, step.columns.node,

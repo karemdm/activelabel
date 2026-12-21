@@ -13,7 +13,7 @@ setMessages({
   'images.result': 'Result', 'images.none_added': 'No image was added', 'images.show_list': 'Show the list', 'images.hide_list': 'Hide the list',
   'images.added_one': '{n} image added', 'images.added_other': '{n} images added',
   'images.rejected_one': '{n} file rejected', 'images.rejected_other': '{n} files rejected',
-  'images.duplicates_one': '{n} repeated', 'images.duplicates_other': '{n} repeated',
+  'images.duplicates_one': '{n} repeated', 'images.duplicates_other': '{n} repeated', 'images.duplicates_note_one': 'it repeats one', 'images.duplicates_note_other': 'they repeat others', 'images.copy_of': 'copy of {name}',
   'images.annotations_found': 'Annotation files found', 'images.annotations_found_n_other': '{n} files', 'images.annotations_found_n_one': '{n} file',
   'images.go_annotations': 'Go to annotations', 'images.incomplete': 'Stopped before the end',
   'reason.not_an_image': 'not an image',
@@ -84,4 +84,14 @@ test('the list toggle says Hide the list while it is open', () => {
   details.open = true;
   details.dispatchEvent(new window.Event('toggle'));
   assert.equal(summary.textContent, 'Hide the list');
+});
+
+test('#1685: a repeated image says which image it repeats, in the singular or the plural', () => {
+  const one = { ...emptyReport(), added: 1, duplicates: ['copy.png'], duplicate_of: ['a.png'], duplicates_count: 1 };
+  assert.match(reportCard(one, false, null, () => {}).textContent, /1 repeated: it repeats one.*copy\.png — copy of a\.png/);
+  const acc = emptyReport();
+  mergeReport(acc, { added: 1, duplicates: ['x.png'], duplicates_count: 1 });   // an answer without the names it repeats
+  mergeReport(acc, { duplicates: ['y.png'], duplicate_of: ['a.png'], duplicates_count: 1 });
+  assert.deepEqual(acc.duplicate_of, ['', 'a.png']);
+  assert.match(reportCard(acc, false, null, () => {}).textContent, /2 repeated: they repeat others/);
 });

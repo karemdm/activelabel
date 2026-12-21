@@ -188,3 +188,11 @@ def test_a_file_of_one_shape_kind_is_no_mix(proj):
     token = stage(store.dir(project.id), [coco_file("seg")])
     report = validate(parse(load_staged(store.dir(project.id), token), "coco", manifest.all()), project)
     assert report.shapes_ignored == {} and not [p for p in report.problems if p.code == "shapes_ignored"]
+
+
+def test_class_folders_that_matched_nothing_say_so_and_not_that_the_names_differ(tmp_path):
+    """#1685: folders sent to a detection project said "no annotation matches an image"."""
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="detection", classes=["cat"])
+    report = validate(ParseResult("folders", {}, [], [], 0), project)
+    assert report.problems[0].code == "no_class_folders" and report.problems[0].level == "error"
+    assert "no_images_matched" not in {p.code for p in report.problems}

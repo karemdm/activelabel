@@ -37,8 +37,8 @@ test('the usage table lists the categories that hold something and the total', (
   const rows = usageRows(usage);
   assert.deepEqual(rows.map((r) => r.cat), ['images', 'checkpoints', 'total']);
   const table = usageTable(usage);
-  assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2 KB');
-  assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2 KB');
+  assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2.0 KB');
+  assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2.0 KB');
   assert.equal(usageRows({ total: 0, categories: {} }).length, 10);   // an empty project still shows every row
 });
 
@@ -47,7 +47,7 @@ test('the section shows the usage and enables the cleanup only when a checkpoint
     const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     assert.equal(section.querySelectorAll('tbody tr').length, 3);
-    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '2 runs hold 1 KB');
+    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '2 runs hold 1.0 KB');
     assert.equal(section.querySelector('[data-act="remove-checkpoints"]').disabled, false);
   });
   await withApi({ 'GET /api/projects/4/storage': { ...usage, checkpoints: { runs: 0, bytes: 0 }, trash: 5 } }, async () => {
@@ -78,7 +78,7 @@ test('removing the checkpoints calls the API and reloads the numbers', async () 
     section.querySelector('[data-act="remove-checkpoints"]').click();
     await settle();
     assert.deepEqual(calls.map((c) => c.join(' ')), ['GET /api/projects/4/storage', 'POST /api/projects/4/storage/remove-checkpoints', 'GET /api/projects/4/storage']);
-    assert.match(document.getElementById('toasts').textContent, /2 runs freed 1 KB/);
+    assert.match(document.getElementById('toasts').textContent, /2 runs freed 1.0 KB/);
   });
 });
 

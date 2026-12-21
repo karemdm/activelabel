@@ -99,6 +99,23 @@ def unknown_targets(labels: list[Label], project: Project) -> dict[str, int]:
     return dict(Counter(lb.label for lb in labels if lb.label.lower() not in known))
 
 
+def _nothing_matched(result: ParseResult) -> Problem:
+    """The error for files that matched no image: class folders or names that differ.
+
+    Args:
+        result: what the parser read (no image matched).
+
+    Returns:
+        ``no_class_folders`` for the class-folders format, else ``no_images_matched`` with the unmatched
+        entries.
+    """
+    if result.format == "folders":
+        level, message = PROBLEMS["no_class_folders"]
+        return Problem(level, "no_class_folders", message, 0, [])
+    level, message = PROBLEMS["no_images_matched"]
+    return Problem(level, "no_images_matched", message, result.unmatched_count, result.unmatched[:5])
+
+
 def validate(result: ParseResult, project: Project) -> ValidationReport:
     """Build the report the user sees before importing.
 
@@ -136,10 +153,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     if result.images_matched == 0:
         # one message: "no_images_matched" carries the same count and examples as "unmatched_entries"
         problems = [p for p in problems if p.code != "unmatched_entries"]
-        level, message = PROBLEMS["no_images_matched"]
-        problems.insert(
-            0, Problem(level, "no_images_matched", message, result.unmatched_count, result.unmatched[:5])
-        )
+        problems.insert(0, _nothing_matched(result))
     elif not labels:
         level, message = PROBLEMS["no_labels"]
         problems.insert(0, Problem(level, "no_labels", message, 0, []))

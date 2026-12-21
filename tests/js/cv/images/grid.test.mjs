@@ -569,3 +569,16 @@ test('#1806: a card counts the suggestions apart from the annotations', async ()
     globalThis.fetch = real;
   }
 });
+
+test('#1685: in a classification project (one class per image) a card shows its class and no count of labels', async () => {
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 1, classes: ['dog'] }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), classes: () => ['cat', 'dog'], single: () => true });
+    await grid.reload();
+    const card = grid.node.querySelector('.thumb');
+    assert.equal(card.querySelector('.thumb-count'), null);
+    assert.ok(card.querySelector('.gf-dot'));
+  } finally { globalThis.fetch = real; }
+});
