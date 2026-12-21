@@ -227,6 +227,46 @@ def worst_images(view: Any, key: str, field: str) -> list[str]:
     return [str(image_id) for _, image_id in scored[:WORST_IMAGES]]
 
 
+def class_notes(view: Any, field: str, worst: list[str]) -> dict[str, dict[str, Any]]:
+    """What the model said on each of the worst images of a classification: real class, its class, score.
+
+    Args:
+        view: The evaluated samples.
+        field: The field of the predictions.
+        worst: The worst images (:func:`worst_images`).
+
+    Returns:
+        Image id to ``{"truth", "prediction", "score"}`` (``prediction`` None when the model made none).
+    """
+    wanted = set(worst)
+    columns = view.values(
+        ["image_id", f"{fields.GROUND_TRUTH}.label", f"{field}.label", f"{field}.confidence"]
+    )
+    return {
+        str(i): {
+            "truth": real,
+            "prediction": guess,
+            "score": None if score is None else round(float(score), 6),
+        }
+        for i, real, guess, score in zip(*columns, strict=True)
+        if i in wanted
+    }
+
+
+def scored_notes(worst: list[str], scores: dict[str, Any], name: str) -> dict[str, dict[str, Any]]:
+    """The score each of the worst images had, under the name of what it measures.
+
+    Args:
+        worst: The worst images.
+        scores: Image id to its score.
+        name: What the score is (``error``, ``oks`` or ``miou``).
+
+    Returns:
+        Image id to ``{name: score}``.
+    """
+    return {i: {name: scores.get(i)} for i in worst}
+
+
 def evaluate(
     dataset: Any,
     task: Task,
@@ -256,12 +296,14 @@ def evaluate(
             (:func:`_semantic`), not by FiftyOne's evaluation of objects.
 
     Returns:
-        ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``; ``metrics`` has
-        ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``
-        and the ``threshold`` they were counted at),
+        ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "worst_notes", "fields"}``;
+        ``metrics`` has ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``,
+        ``fp`` and ``fn`` and the ``threshold`` they were counted at),
         ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
         and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`); a semantic
-        segmentation has the scores of its pixels (:func:`_semantic`).
+        segmentation has the scores of its pixels (:func:`_semantic`). ``worst_notes`` says, for each of the
+        ``worst`` images, what went wrong: its false positives and misses (objects), or its real class and the
+        model's class and score (:func:`class_notes`).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
@@ -298,12 +340,14 @@ def evaluate(
             "threshold": threshold,
         }
         worst = object_metrics.worst(counts, WORST_IMAGES)
+        notes = {i: {"fp": counts[i][1], "fn": counts[i][2]} for i in worst}
         results = object_metrics.cut_results(results, threshold)
     else:
         results = view.evaluate_classifications(
             field, gt_field=fields.GROUND_TRUTH, eval_key=key, progress=False
         )
         worst = worst_images(view, key, field)
+        notes = class_notes(view, field, worst)
     report = results.report()
     rows = per_class(report)
     if not objects:
@@ -320,6 +364,7 @@ def evaluate(
         "classes": rows,
         "confusion": confusion(results, rows, objects, unpredicted=any(v is None for v in values.values())),
         "worst": worst,
+        "worst_notes": notes,
         "fields": list(
             dict.fromkeys([field, key, *([f"{key}_tp", f"{key}_fp", f"{key}_fn"] if objects else [])])
         ),
@@ -338,9 +383,9 @@ def _regression(
         present: Image ids that are in the dataset.
 
     Returns:
-        ``{"kind": "regression", "view", "images", "metrics", "targets", "worst", "fields"}``; ``metrics`` has
-        ``mae_norm`` and ``r2`` (the mean over the targets; one target adds ``mae`` and ``rmse``) and
-        ``targets`` the metrics of each target (:func:`regression.target_rows`).
+        ``{"kind": "regression", "view", "images", "metrics", "targets", "worst", "worst_notes", "fields"}``;
+        ``metrics`` has ``mae_norm`` and ``r2`` (the mean over the targets; one target adds ``mae`` and
+        ``rmse``) and ``targets`` the metrics of each target (:func:`regression.target_rows`).
 
     Raises:
         CodedError: ``no_images_in_part`` when no image has both a real and a predicted value.
@@ -379,7 +424,8 @@ def _regression(
         "images": len(errors),
         "metrics": regression.overall(rows),
         "targets": rows,
-        "worst": regression.worst(scores, WORST_IMAGES),
+        "worst": (worst := regression.worst(scores, WORST_IMAGES)),
+        "worst_notes": scored_notes(worst, scores, "error"),
         "fields": [field, f"{key}_errors", key],
     }
 
@@ -398,8 +444,9 @@ def _keypoints(
         truth: Image id to the objects a person drew, only the evaluated images that are in the dataset.
 
     Returns:
-        ``{"kind": "keypoints", "view", "images", "metrics", "worst", "fields"}``; ``metrics`` has ``oks``
-        (the mean OKS of the poses), ``found`` (the share at OKS 0.5 or more) and ``poses``.
+        ``{"kind": "keypoints", "view", "images", "metrics", "worst", "worst_notes", "fields"}``;
+        ``metrics`` has ``oks`` (the mean OKS of the poses), ``found`` (the share at OKS 0.5 or more) and
+        ``poses``.
 
     Raises:
         CodedError: ``no_images_in_part`` when no evaluated image has a pose.
@@ -418,7 +465,8 @@ def _keypoints(
         "view": view_name(model),
         "images": len(scores),
         "metrics": metrics,
-        "worst": keypoints.worst(scores, WORST_IMAGES),
+        "worst": (worst := keypoints.worst(scores, WORST_IMAGES)),
+        "worst_notes": scored_notes(worst, scores, "oks"),
         "fields": [key],
     }
 
@@ -438,8 +486,8 @@ def _semantic(
         pixels: The pixel counts of the evaluated images (:class:`semantic.PixelScores`).
 
     Returns:
-        ``{"kind": "semantic", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``
-        (:func:`semantic.report`).
+        ``{"kind": "semantic", "view", "images", "metrics", "classes", "confusion", "worst", "worst_notes",
+        "fields"}`` (:func:`semantic.report`).
 
     Raises:
         CodedError: ``no_images_in_part`` when no evaluated image is in the dataset.
@@ -455,10 +503,12 @@ def _semantic(
     dataset.set_values(key, scores, key_field="image_id")
     view = dataset.match(F("image_id").is_in(list(scores)))
     dataset.save_view(view_name(model), view, overwrite=True)
+    found = semantic.report(pixels, MATRIX_CLASSES, WORST_IMAGES)
     return {
         "kind": "semantic",
         "view": view_name(model),
         "images": len(scores),
-        **semantic.report(pixels, MATRIX_CLASSES, WORST_IMAGES),
+        **found,
+        "worst_notes": scored_notes(found["worst"], scores, "miou"),
         "fields": [field, key],
     }

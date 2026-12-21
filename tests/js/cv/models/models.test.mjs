@@ -175,6 +175,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     let body = { models: [] };
     if (m && init && init.method === 'POST') body = { status: 'queued', job: 'j', active: Number(m[1]) };
     else if (m) body = evaluations[m[1]];
+    else if (String(url).endsWith('/datasets')) body = { versions: [{ version: 2, sizes: { train: 6, val: 2, test: 3 } }] };
     else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10, evaluation: { status: 'done', evaluated: true } }, { number: 2, model: 'resnet18', task_kind: 'classification', can_explain: true, source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
     else if (String(url).includes('public-catalog')) body = { models: [] };
     else if (String(url).includes('/training/catalog')) body = { models: [] };
@@ -200,6 +201,8 @@ test('a model card offers Evaluate and shows the result across the row, with the
     assert.deepEqual(shown, [[['x', 'y'], 1]]);
     assert.deepEqual(tabs, ['images']);
     second.querySelector('[data-act="evaluate"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    document.querySelector('[data-testid="md-eval-dialog"] form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/4/models/2/evaluation']);
     assert.match(panel.node.querySelector('#model-2').textContent, /Queued/);
