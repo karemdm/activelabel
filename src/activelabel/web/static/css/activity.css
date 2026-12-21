@@ -50,3 +50,4 @@
   .act-filter { width: 100%; }
   .act-filter select { flex: 1; }
 }
+button.menu-item { pointer-events: none; }
