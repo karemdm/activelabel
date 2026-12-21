@@ -65,7 +65,7 @@ def add_files(project_id: int, files: UPLOADS, state: AppState = STATE) -> dict[
         ``{files, rejected}``.
 
     Raises:
-        HTTPException: 409 while a batch is queued or running.
+        ApiError: 409 while a batch is queued or running.
     """
     project_dir = state.store.dir(state.project(project_id).id)
     try:
@@ -89,7 +89,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         The state, queued.
 
     Raises:
-        HTTPException: 400 for no images, a wrong option or device, or a model that cannot predict here;
+        ApiError: 400 for no images, a wrong option or device, or a model that cannot predict here;
             404 for an unknown model; 409 while a batch runs.
     """
     project = state.project(project_id)
@@ -139,7 +139,7 @@ def discard(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         The state, empty.
 
     Raises:
-        HTTPException: 409 while a batch runs.
+        ApiError: 409 while a batch runs.
     """
     project_dir = state.store.dir(state.project(project_id).id)
     try:
@@ -162,7 +162,7 @@ def csv(project_id: int, request: Request, lang: str | None = None, state: AppSt
         The CSV file.
 
     Raises:
-        HTTPException: 404 when no batch finished.
+        ApiError: 404 when no batch finished.
     """
     project_dir = state.store.dir(state.project(project_id).id)
     language = pick_language(lang, request.cookies.get(LANG_COOKIE), request.headers.get("accept-language"))

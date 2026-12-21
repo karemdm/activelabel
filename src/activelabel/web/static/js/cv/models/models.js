@@ -19,7 +19,7 @@ import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, openModal } from '../../shell/dialogs.js';
-import { add, el, fill, icon, redraw } from '../../shell/dom.js';
+import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -154,10 +154,17 @@ function assemblePanel(state) {
 /**
  * The catalogue's name of a model, in the one style of every screen (#668); a public or own model keeps its own.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {string} Its name.
  */
 function archName(state, m) {
   return (isOwn(m) ? m.label : state.labels[m.model]) || m.label || m.model;
 }
+/**
+ * Whether a model is a public pretrained one (only a card, no weights of its own).
+ * @param {any} m The model.
+ * @returns {boolean} Whether it is public.
+ */
 function isPublic(m) {
   return m.source === 'public';
 }
@@ -186,6 +193,9 @@ async function ensureLabels(state) {
 /**
  * Changes a model (its note, or making it the current one), says so, and reads the models again.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @param {object} body The fields to change.
+ * @param {string} [message] What to say once changed.
  */
 async function change(state, m, body, message) {
   try {
@@ -197,6 +207,7 @@ async function change(state, m, body, message) {
 /**
  * Opens the dialog that edits the note of a model.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
  */
 function editNote(state, m) {
   const input = el('textarea', { id: 'md-edit-note', rows: '3', maxlength: '500' }, m.note || '');
@@ -219,6 +230,7 @@ function editNote(state, m) {
 /**
  * Asks, then deletes a model.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
  */
 async function removeModel(state, m) {
   const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null].filter(Boolean).join(' ');
@@ -233,13 +245,27 @@ async function removeModel(state, m) {
   state.ctx.panels.training.count();
   state.ctx.panels.training.refresh();
 }
-/* the classes renamed since the model was trained: [name it was trained with, name now] (#521) */
+/**
+ * The classes renamed since the model was trained (#521).
+ * @param {any} m The model.
+ * @returns {string[][]} Each `[name it was trained with, name now]`.
+ */
 function renamedClasses(m) {
   return (m.trained_classes || []).map((c, i) => [c, (m.classes || [])[i]]).filter(([from, to]) => to && from !== to);
 }
 /**
- * what a model unfolds under its row (#1433): where it comes from, its results, the note, the actions and the evaluation
+ * Whether a model can be used here: not blocked by what it still needs, and able to predict on this project.
+ * @param {any} m The model.
+ * @returns {boolean} Whether pre-annotating, evaluating and predicting are offered.
+ */
+function canAct(m) {
+  return !m.blocker && m.can_predict !== false;
+}
+/**
+ * What a model unfolds under its row (#1433): where it comes from, its results, the note, the actions and the evaluation.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement} The detail.
  */
 function modelDetail(state, m) {
   const res = m.results || {};
@@ -275,17 +301,16 @@ function modelDetail(state, m) {
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(state, m) }, icon('edit', 16))),
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
-      m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
-      m.blocker || m.can_predict === false ? null : evaluateControl(m, state.evals),
-      m.blocker || m.can_predict === false ? null : ttaControl(m, state.evals),
-      m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
+      canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')) : null,
+      canAct(m) ? evaluateControl(m, state.evals) : null,
+      canAct(m) ? ttaControl(m, state.evals) : null,
+      canAct(m) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(state, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: `/api/projects/${state.projectId}/models/${m.number}/package`, download: '', 'data-act': 'package', title: t('md.download_package_help') }, icon('download', 14), t('md.download_package')),
-      ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(state, m)),
-      ),
+      ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(state, m))),
     evaluated);
 }
 /**
@@ -298,10 +323,10 @@ function showMapImages(state, ids, n) {
   state.ctx.panels.images.showIds(ids, n, tn('gc.chip', ids.length, { model: n }));
   state.showTab('images', true);
 }
-
 /**
  * The models with metrics to compare.
  * @param {ModelsState} state The panel's state.
+ * @returns {any[]} The trained and imported models.
  */
 function comparable(state) {
   return state.models.filter((m) => !isPublic(m) && !isOwn(m));
@@ -309,6 +334,8 @@ function comparable(state) {
 /**
  * Chooses or unchooses models for the comparison and draws again.
  * @param {ModelsState} state The panel's state.
+ * @param {number[]} numbers The models.
+ * @param {boolean} on Whether to choose them.
  */
 function choose(state, numbers, on) {
   numbers.forEach((n) => (on ? state.chosen.add(n) : state.chosen.delete(n)));
@@ -316,7 +343,7 @@ function choose(state, numbers, on) {
   draw(state);
 }
 /**
- * how many images of each dataset version changed after it was made (#958), read once the comparison opens
+ * Reads how many images of each dataset version changed after it was made (#958), once the comparison opens.
  * @param {ModelsState} state The panel's state.
  */
 async function ensureStale(state) {
@@ -332,6 +359,7 @@ async function ensureStale(state) {
 /**
  * The comparison of the chosen models, or null with fewer than two.
  * @param {ModelsState} state The panel's state.
+ * @returns {HTMLElement|null} The comparison.
  */
 function compareBlock(state) {
   const cols = comparable(state).filter((m) => state.chosen.has(m.number)).sort((a, b) => a.number - b.number);
@@ -345,7 +373,11 @@ function compareBlock(state) {
     head: (m) => [`m${m.number}`, m.current ? el('span', { class: 'md-star', title: t('md.current') }, icon('star', 12)) : null, el('span', { class: 'md-arch' }, archName(state, m))],
   });
 }
-/* an own model (#728): what it is, its licence and where it comes from */
+/**
+ * What an own model is (#728): its format, its licence and where it comes from.
+ * @param {any} m The model.
+ * @returns {HTMLElement} The line.
+ */
 function ownMeta(m) {
   const facts = [t(`md.own_format_${m.format}`), m.licence ? t('md.own_licence_is', { licence: m.licence }) : t('md.own_no_licence'), m.origin || null, fmtDateTime(m.created)];
   return el('p', { class: 'muted tr-meta' }, facts.filter(Boolean).join(' · '));
@@ -353,6 +385,8 @@ function ownMeta(m) {
 /**
  * The buttons of a model sent as a file: its settings and its check.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement[]} The buttons.
  */
 function ownActions(state, m) {
   if (checking(m)) {
@@ -370,6 +404,7 @@ function ownActions(state, m) {
 /**
  * Opens the dialog that imports a model package.
  * @param {ModelsState} state The panel's state.
+ * @param {HTMLElement} trigger What opened it (it gets the focus back).
  */
 function importPackage(state, trigger) {
   importPackageDialog({ projectId: state.projectId, trigger, onAdded: () => load(state, true) });
@@ -377,30 +412,31 @@ function importPackage(state, trigger) {
 /**
  * Opens the dialog that sends a model file.
  * @param {ModelsState} state The panel's state.
+ * @param {HTMLElement} trigger What opened it (it gets the focus back).
  */
 function addOwn(state, trigger) {
   ownUploadDialog({ projectId: state.projectId, trigger, onAdded: () => load(state, true) });
 }
 /**
- * a redraw keeps the keyboard focus on the same button of the same model
+ * Redraws, keeping the keyboard focus on the same button of the same model.
  * @param {ModelsState} state The panel's state.
+ * @param {() => void} paint Draws the models.
  */
-function refocus(state, redraw) {
+function refocus(state, paint) {
   const a = /** @type {HTMLElement|null} */ (document.activeElement);
   const act = a && state.box.contains(a) && a.dataset ? a.dataset.act : null;
   const owner = act ? a.closest('[id^="model-"]') : null;
   const ownerId = owner ? owner.id : null;
-  redraw();
+  paint();
   if (!act) return;
   const scope = (ownerId && document.getElementById(ownerId)) || state.box;
   const again = /** @type {HTMLElement|null} */ (scope.querySelector(`[data-act="${act}"]`) || scope.querySelector('[data-act]'));
   if (again) again.focus();
 }
-
-
 /**
- * what the table of the models needs of the step (#1433)
+ * What the table of the models needs of the step (#1433).
  * @param {ModelsState} state The panel's state.
+ * @returns {object} The table's environment.
  */
 function tableEnv(state) {
   return {
@@ -442,8 +478,9 @@ function draw(state) {
   ].filter(Boolean)));
 }
 /**
- * Reads the models once; returns whether to keep reading (an export, a check or an evaluation is busy).
+ * Reads the models once.
  * @param {ModelsState} state The panel's state.
+ * @returns {Promise<boolean>} Whether to keep reading (an export, a check or an evaluation is busy).
  */
 async function read(state) {
   try {
@@ -468,6 +505,8 @@ async function read(state) {
 /**
  * Reads the models now, or at the next poll.
  * @param {ModelsState} state The panel's state.
+ * @param {boolean} [isQuiet] Whether a failed read stays silent.
+ * @returns {Promise<unknown>} When the read is done.
  */
 function load(state, isQuiet = false) { state.quiet = isQuiet; state.full = true; return state.poller.start(); }
 /**
