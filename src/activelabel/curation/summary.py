@@ -95,7 +95,8 @@ def project_summary(
 
     Returns:
         ``{"totals": {images, active, excluded, measured}, "issues": {name: images}, "annotated",
-        "without_annotations", "coverage" (annotated / active, 0 without images), "boxes",
+        "preannotated" (images with a pre-annotation to review, left out of the rest), "without_annotations",
+        "coverage" (annotated / active, 0 without images), "boxes",
         "classes": [{"name", "images", "objects"}] (most objects first)}``.
     """
     quality = summary(manifest)
@@ -105,6 +106,7 @@ def project_summary(
         "totals": quality["totals"],
         "issues": quality["issues"],
         "annotated": counts["annotated"],
+        "preannotated": counts["preannotated"],
         "without_annotations": counts["without_annotations"],
         "coverage": counts["annotated"] / active if active else 0.0,
         "boxes": counts["boxes"],

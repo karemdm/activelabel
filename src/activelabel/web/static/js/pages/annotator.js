@@ -19,7 +19,7 @@ import { loadFeatures } from '../shell/features.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, isPrediction, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -270,7 +270,8 @@ function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
   if (item) {
     item.classes = confirmedClasses(data.labels);
-    item.labels = data.labels.length;
+    item.suggestions = data.labels.filter(isPrediction).length;
+    item.labels = data.labels.length - item.suggestions;
   }
   a.failed.delete(id);
   refreshUnsent(a);

@@ -100,3 +100,17 @@ def test_segmentation_without_boxes_has_empty_size_buckets(tmp_path):
     annotations = AnnotationSet(Task.SEGMENTATION, ["a"], {ids[0]: [polygon]}, {})
     data = distributions(annotations, manifest, ["a"], Task.SEGMENTATION)
     assert data["boxes"] == 0 and all(b["objects"] == 0 for b in data["box_area"])
+
+
+def test_images_with_suggestions_are_counted_apart(tmp_path):
+    """#1806: the summary counted the model's suggestions as annotated images and objects."""
+    manifest = build(tmp_path)
+    ids, annotations = detection(manifest)
+    suggested = Label("b", bbox=[0.0, 0.0, 0.4, 0.4], score=0.9, model="m1")
+    annotations.images[ids[3]] = [suggested] * 5  # only suggestions
+    annotations.images[ids[1]] = [box("b", 0.4, 0.4), suggested]  # partly reviewed
+    data = distributions(annotations, manifest, annotations.classes, Task.DETECTION)
+    assert (data["annotated"], data["preannotated"], data["without_annotations"]) == (2, 2, 3)
+    rows = {r["name"]: r for r in data["classes"]}
+    assert rows["b"] == {"name": "b", "objects": 1, "images": 1} and data["boxes"] == 15
+    assert sum(b["images"] for b in data["objects_per_image"]) == 5

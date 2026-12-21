@@ -183,3 +183,18 @@ def test_images_without_annotation_left_out_are_counted(tmp_path):
     p = plan(pdir, project)
     assert codes(p)["unlabelled_left_out"] == {"code": "unlabelled_left_out", "images": 3}
     assert "unlabelled_left_out" not in codes(plan(pdir, project, background=True))  # kept as background
+
+
+def test_images_with_suggestions_are_neither_trained_on_nor_background(tmp_path):
+    """#1806: a partly reviewed image went to training with its accepted box only; a pre-annotated one became
+    a background image."""
+    box = [0, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(12)}
+    spec["half"] = [Label("a", bbox=box), Label("b", bbox=box, score=0.9, model="m1")]
+    spec["pre"] = [Label("a", bbox=box, score=0.9, model="m1")]
+    pdir, project = build_with(tmp_path, "detection", spec)
+    p = plan(pdir, project, background=True)
+    placed = {i for ids in p.parts.values() for i in ids}
+    assert not placed & {"half", "pre"} and not set(p.labels) & {"half", "pre"}
+    assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 2}
+    assert "unlabelled_left_out" not in codes(p)

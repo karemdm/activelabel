@@ -157,6 +157,35 @@ def is_preannotation(label: Label) -> bool:
     return label.score is not None or label.model is not None
 
 
+def has_pending(labels: list[Label]) -> bool:
+    """Whether an image still has a pre-annotation to review: then none of its labels is ground truth yet.
+
+    An image reviewed only in part (one box accepted, the others waiting) is not reviewed (#1806): it stays
+    out of training, evaluation and the counts of annotated images until every suggestion is accepted or
+    rejected.
+
+    Args:
+        labels: the labels of one image.
+
+    Returns:
+        True when any label is a pre-annotation.
+    """
+    return any(is_preannotation(lb) for lb in labels)
+
+
+def reviewed_images(images: dict[str, list[Label]]) -> dict[str, list[Label]]:
+    """The images whose labels are all ground truth: those with a pending pre-annotation are left out.
+
+    Args:
+        images: image id -> its labels (``AnnotationSet.images``).
+
+    Returns:
+        image id -> its labels, only for the images without a pre-annotation (an image reviewed with no
+        objects is kept, with its empty list).
+    """
+    return {k: v for k, v in images.items() if not has_pending(v)}
+
+
 def image_values(labels: list[Label]) -> tuple[dict[str, float], dict[str, dict[str, Any]]]:
     """The values of one regression image, apart from the values a model predicted (#712).
 

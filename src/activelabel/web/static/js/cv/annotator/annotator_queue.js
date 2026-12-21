@@ -12,7 +12,7 @@ export const PAGE = 500;
 
 /**
  * A queue image as the image list gives it.
- * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, classes?: string[]}} QueueItem
+ * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, classes?: string[]}} QueueItem
  */
 
 /**
@@ -74,12 +74,13 @@ export function listPath(projectId, scope, offset) {
 export const isPrediction = (label) => label.score != null || label.model != null;
 
 /**
- * Whether an image has a confirmed label. The image list gives `classes` from the ground truth only, so a
- * pre-annotation waiting for review does not make an image labelled.
+ * Whether an image has a confirmed label and nothing left to review. The image list gives `classes` from the
+ * ground truth only, and an image with a pre-annotation still waiting is not labelled, even when some of its
+ * labels were accepted (#1806).
  * @param {QueueItem} item The image.
- * @returns {boolean} True when it has a confirmed class.
+ * @returns {boolean} True when it has a confirmed class and no suggestion.
  */
-export const isLabelled = (item) => Boolean(item.classes && item.classes.length);
+export const isLabelled = (item) => Boolean(item.classes && item.classes.length && !item.suggestions);
 
 /**
  * The progress of the queue, from the confirmed labels of its images.

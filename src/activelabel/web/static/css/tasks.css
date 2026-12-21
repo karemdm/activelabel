@@ -136,6 +136,7 @@
 @media (hover: none) { .gallery-grid .thumb-flag { opacity: 1; } }
 .thumb-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: var(--text-xs); color: var(--text-secondary); }
 .thumb-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* the summary wraps to its own line, never cut (#1682) */
+.thumb-count.is-suggested { font-style: italic; color: var(--text-tertiary); }   /* pre-annotations waiting for review: not labels yet (#1806) */
 .gallery-grid .thumb-btn img { object-fit: contain; }
 /* the columns (#1395): automatic by width (a thumbnail of 112 px or more, about 8 columns on a 1600 px screen), or the
    number the person chose with the slider (4 to 12); on a medium screen the filters are a drawer and the columns stay

@@ -66,7 +66,7 @@ class ImageQuery:
         zero_shot_diverges: Keep the images whose zero-shot class is not one of their labels' classes
             (#1741), the most confident first; with ``zero_shot``, only those suggested that class.
         name: Keep the images whose file name contains this text (case does not matter).
-        annotated: ``yes`` (at least one label) or ``no`` (#901, :mod:`activelabel.images.filters`).
+        annotated: ``yes`` (at least one label), ``no`` or ``pre`` (a pre-annotation to review; #901, #1806).
         classes: Comma-separated class names: keep the images with a label of any of them.
         objects_min: Keep the images with at least this many labels.
         objects_max: Keep the images with at most this many labels.

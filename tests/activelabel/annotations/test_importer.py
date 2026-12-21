@@ -593,3 +593,27 @@ def test_a_yolo_import_creates_only_the_classes_that_have_annotations(tmp_path):
     assert store.get(project.id).classes == ["c3", "c7"]  # not all 80 (#1679)
     assert summary["classes_added"] == ["c3", "c7"]
     assert summary["class_map"] == [{"id": 3, "class": "c3"}, {"id": 7, "class": "c7"}]
+
+
+def _suggested_a_and_b(proj):
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    old = {
+        ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5], score=0.9, model="m1")],  # what the file says
+        ids["b.png"]: [Label("dog", bbox=[0.5, 0.5, 0.2, 0.2], score=0.8, model="m1")],
+    }
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, ["cat", "dog"], old, {}))
+    return ids
+
+
+@pytest.mark.parametrize("mode", ["merge", "add"])
+def test_a_suggestion_does_not_take_the_place_of_a_label_of_the_file(proj, mode):
+    """#1806: "Complete" kept the images with only suggestions and "Add" compared the file with them."""
+    ids = _suggested_a_and_b(proj)
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [coco_file("det")])
+    summary = apply(store, project.id, manifest, token, "import", mode=mode)
+    assert summary["images_added"] == 2 and summary["labels_imported"] == 2
+    final = load_annotations(store.dir(project.id)).images
+    assert final[ids["a.png"]] == [Label("cat", bbox=[0, 0, 0.5, 0.5])]  # the repeated suggestion goes
+    assert [(lb.label, lb.model) for lb in final[ids["b.png"]]] == [("cat", None), ("dog", "m1")]

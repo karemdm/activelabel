@@ -95,10 +95,10 @@ def test_each_facet_counts_the_images_the_other_groups_keep():
     assert found["classes"] == {"cat": 1, "dog": 2, "bird": 0}
     assert found["size"] == {"tiny": 1, "small": 0, "medium": 0, "large": 1}
     # annotated and objects: among the images with a cat and a large box (b only)
-    assert found["annotated"] == {"yes": 1, "no": 0}
+    assert found["annotated"] == {"yes": 1, "no": 0, "pre": 0}
     assert found["objects"] == {"0": 0, "1": 0, "2-3": 1, "4-10": 0, "11+": 0}
     plain = facets(ImageFilter(), facts, facts)
-    assert plain["annotated"] == {"yes": 3, "no": 1}
+    assert plain["annotated"] == {"yes": 3, "no": 1, "pre": 0}
     assert plain["classes"] == {"cat": 2, "dog": 2}
 
 
@@ -133,7 +133,7 @@ def test_facets_skip_an_image_that_two_groups_leave_out():
         "medium": 0,
         "large": 0,
     }  # only b has a cat, without a box
-    assert found["annotated"] == {"yes": 0, "no": 0}
+    assert found["annotated"] == {"yes": 0, "no": 0, "pre": 0}
 
 
 def test_no_objects_counts_only_the_images_confirmed_empty():
@@ -143,6 +143,21 @@ def test_no_objects_counts_only_the_images_confirmed_empty():
     assert facts["b"].reviewed and not facts["c"].reviewed
     found = facets(ImageFilter(), facts, ["a", "b", "c"], ["cat"])
     assert found["objects"] == {"0": 1, "1": 1, "2-3": 0, "4-10": 0, "11+": 0}
-    assert found["annotated"] == {"yes": 1, "no": 2}  # status still says "c" is not annotated
+    assert found["annotated"] == {"yes": 1, "no": 2, "pre": 0}  # status still says "c" is not annotated
     assert [keeps(ImageFilter(objects_min=0, objects_max=0), facts[i]) for i in "abc"] == [False, True, False]
     assert facts_of(None, Task.DETECTION) == Facts()
+
+
+def test_an_image_with_suggestions_is_pre_annotated_not_annotated():
+    """#1806: the facets said "Annotated 50 / Not annotated 0" while 9 images only had suggestions."""
+    suggested = Label("a", bbox=[0.0, 0.0, 0.5, 0.5], score=0.9, model="m1")
+    pre, half = (
+        facts_of([suggested, suggested], Task.DETECTION),
+        facts_of([box("a", 0.5), suggested], Task.DETECTION),
+    )
+    assert (pre, half) == (Facts(pending=2), Facts(pending=1))  # no objects, classes nor sizes
+    assert pre.status == "pre" and facts_of([box("a", 0.5)], Task.DETECTION).status == "yes"
+    every = {"p": pre, "y": facts_of([box("a", 0.5)], Task.DETECTION), "n": facts_of(None, Task.DETECTION)}
+    assert facets(ImageFilter(), every, list(every))["annotated"] == {"yes": 1, "no": 1, "pre": 1}
+    assert [i for i, f in every.items() if keeps(parse(annotated="pre"), f)] == ["p"]
+    assert [i for i, f in every.items() if keeps(parse(annotated="yes"), f)] == ["y"]

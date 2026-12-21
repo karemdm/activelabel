@@ -194,21 +194,22 @@ function columnsOf(list) {
 
 /**
  * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
- * how many labels it has.
+ * how many labels it has, and apart how many pre-annotations wait for review.
  * @param {*} img The image.
  * @param {{classes: string[], class_colors: Record<string, string>}} project The classes of the project and their colours.
  * @returns {HTMLElement|null} The line, or null for an image without labels.
  */
 function infoLine(img, project) {
   const names = img.classes || [];
-  if (!img.labels && !names.length) return null;
+  if (!img.labels && !img.suggestions && !names.length) return null;
   return el('span', { class: 'thumb-info' },
     ...names.map((c) => {
       const { color, dashed } = classColour(project, c);
       return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, 'aria-hidden': 'true' });
     }),
     names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
-    img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null);
+    img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
+    img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)
 }
 
 /**

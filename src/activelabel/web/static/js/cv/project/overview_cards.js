@@ -55,7 +55,7 @@ export function healthStats(s, project) {
   const empty = (project.counts && project.counts.empty) || 0;
   const done = Math.min(active, (s.annotated || 0) + empty);
   const out = [
-    stat(t('ovc.annotated'), num(s.annotated), empty ? tn('status.empty', empty) : null),
+    stat(t('ovc.annotated'), num(s.annotated), [empty ? tn('status.empty', empty) : '', s.preannotated ? tn('ovc.to_review', s.preannotated) : ''].filter(Boolean).join(' · ') || null),   // suggestions apart (#1806)
     stat(t('ovc.coverage'), percent(done, active), tn('ovc.without', active - done)),
   ];
   const classes = s.classes || [];

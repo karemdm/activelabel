@@ -34,11 +34,13 @@ from activelabel.core.storage import now, read_json, write_json
 from activelabel.datasets.plan import common_count
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import QUEUED
+from activelabel.labels.geometry import box_iou, label_box
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
     geometry_problem,
+    has_pending,
     is_preannotation,
     load_annotations,
     save_annotations,
@@ -62,6 +64,7 @@ KIND_TASK = {
     "regression": Task.REGRESSION,
 }
 MIN_REGION = 0.0002  # a mask region smaller than this share of the image is noise, not an object
+SAME_OBJECT_IOU = 0.5  # a new box over a reviewed box of its class (this much overlap) repeats it
 SIMPLIFY = 0.004  # polygon simplification: tolerance as a share of the region's perimeter (min. 1 pixel)
 
 _lock = folder_lock_registry()
@@ -71,8 +74,9 @@ def image_state(images: dict[str, list[Label]], image_id: str) -> str:
     """``none`` (not in the annotations), ``pre`` (only pre-annotations) or ``human``.
 
     An image listed with no labels is ``human``: a person reviewed it and found nothing (a background
-    image), for example after deleting a model's wrong box; it is never pre-annotated again. An image
-    with values (regression) is ``pre`` while any of its values is a prediction: they are reviewed one by one.
+    image); it is never pre-annotated again. An image is ``pre`` while any of its labels is a pre-annotation,
+    even when a person already accepted some of them (#1806): a suggestion is never ground truth, so a
+    partly reviewed image is not reviewed.
 
     Args:
         images: image id -> its labels (the annotations of the project).
@@ -83,18 +87,14 @@ def image_state(images: dict[str, list[Label]], image_id: str) -> str:
     """
     if image_id not in images:
         return "none"
-    labels = images[image_id]
-    waiting = any if any(lb.value is not None for lb in labels) else all
-    if labels and waiting(is_preannotation(lb) for lb in labels):
-        return "pre"
-    return "human"
+    return "pre" if has_pending(images[image_id]) else "human"
 
 
 def annotated_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
     """Ids (among ``ids``) of the images with at least one reviewed label: what "annotated" means everywhere.
 
-    An image whose labels are all pre-annotations waits for review and is not counted; an image
-    reviewed with no objects is counted by :func:`empty_ids`.
+    An image with any pre-annotation waits for review and is not counted, even when some of its labels were
+    accepted; an image reviewed with no objects is counted by :func:`empty_ids`.
 
     Args:
         images: Labels per image id (``AnnotationSet.images``).
@@ -338,6 +338,27 @@ def task_counts(project_dir: Path) -> list[dict[str, Any]]:
     return out
 
 
+def covered(task: Task, label: Label, reviewed: list[Label]) -> bool:
+    """Whether a reviewed label of the image already says what a new pre-annotation says.
+
+    Args:
+        task: the task of the project.
+        label: the model's new label.
+        reviewed: the labels of the image a person made or accepted.
+
+    Returns:
+        Classification and regression: a reviewed label of that class or target is there. Objects: a
+        reviewed object of the same class overlaps it with an IoU of at least :data:`SAME_OBJECT_IOU`.
+    """
+    same = [lb for lb in reviewed if lb.label == label.label]
+    if task in (Task.CLASSIFICATION, Task.REGRESSION) or not same:
+        return bool(same)
+    box = label_box(label)
+    if box is None:
+        return False
+    return any((other := label_box(lb)) is not None and box_iou(box, other) >= SAME_OBJECT_IOU for lb in same)
+
+
 def apply_predictions(
     project_dir: Path,
     project: Project,
@@ -348,11 +369,11 @@ def apply_predictions(
     """Write a model's labels, never over a person's labels.
 
     Images that changed since the run started are skipped: with ``unlabeled`` an image a person
-    labelled (or reviewed as empty) meanwhile, with ``unreviewed`` an image that now has a reviewed
-    label, and an image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
+    labelled (or reviewed as empty) meanwhile, with ``unreviewed`` an image reviewed in full meanwhile, and an
+    image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
     with the shape its task needs are kept, and only of the classes chosen for the run; the others are
-    counted, not written. In a regression project the values a person typed or accepted stay as they are:
-    only the targets without one get the model's value (the old predicted values are replaced).
+    counted, not written. The labels a person typed or accepted stay as they are and the old pre-annotations
+    are replaced; a new label that repeats a reviewed one is not written (see :func:`covered`).
 
     Args:
         project_dir: folder of the project.
@@ -365,8 +386,8 @@ def apply_predictions(
         ``{"images": written, "objects": labels written, "skipped": images left as they were,
         "empty": images the model found nothing in, "dropped_class": labels of a class the project does
         not have, "dropped_unchosen": labels of a class not chosen for the run, "dropped_geometry": labels
-        without the shape of the task, "kept_reviewed": predicted values not written because a person's value
-        of that target is there (regression)}``.
+        without the shape of the task, "kept_reviewed": labels not written because a reviewed label already
+        covers them}``.
     """
     manifest = Manifest(project_dir).load()
     with annotations_lock(project_dir):
@@ -392,9 +413,8 @@ def apply_predictions(
             if gone or image_state(annotations.images, image_id) != wanted:
                 counts["skipped"] += 1
                 continue
-            # only a regression image can be waiting with reviewed labels: the values a person gave
+            # an image waiting for review can hold labels a person already accepted: they stay
             reviewed = [lb for lb in annotations.images.get(image_id, []) if not is_preannotation(lb)]
-            taken = {lb.label for lb in reviewed}
             kept = []
             for lb in labels:
                 if not is_preannotation(lb):
@@ -405,7 +425,7 @@ def apply_predictions(
                     counts["dropped_unchosen"] += 1
                 elif geometry_problem(project.task, lb):
                     counts["dropped_geometry"] += 1
-                elif lb.label in taken:
+                elif covered(project.task, lb, reviewed):
                     counts["kept_reviewed"] += 1
                 else:
                     kept.append(lb)

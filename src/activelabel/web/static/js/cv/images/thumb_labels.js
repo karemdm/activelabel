@@ -82,7 +82,7 @@ export function thumbLabels(o) {
     : null;
   return {
     decorate: (li, img) => {
-      if (!img.labels) return;
+      if (!img.labels && !img.suggestions) return;
       labels.cards.set(li, img);
       if (labels.observer) labels.observer.observe(li); else inView(labels, li);
     },

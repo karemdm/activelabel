@@ -33,6 +33,7 @@ from activelabel.labels.model import (
     annotations_lock,
     common_keypoint_count,
     geometry_problem,
+    is_preannotation,
     load_annotations,
     save_annotations,
 )
@@ -487,8 +488,26 @@ class _Merged:
     imported: list[list[Label]] = field(default_factory=list)
 
 
+def _still_open(task: Task, waiting: list[Label], entering: list[Label]) -> list[Label]:
+    """The pre-annotations of an image that the labels entering from a file do not repeat.
+
+    Args:
+        task: the task of the import.
+        waiting: the pre-annotations of the image.
+        entering: the labels the file adds to the image.
+
+    Returns:
+        The pre-annotations still to review (a classification image that takes a class keeps none).
+    """
+    return [lb for lb in waiting if add_labels(task, entering, [lb])[0]]
+
+
 def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: AnnotationSet) -> _Merged:
     """The labels of a merge (images without labels only) or an add (also new labels of annotated images).
+
+    A pre-annotation is not a label (#1806): an image that has only pre-annotations takes the labels of the
+    file in both modes, and "add" compares the file with the labels a person made or accepted only. The
+    pre-annotations the file repeats go; the others stay, still to review.
 
     Args:
         mode: ``merge`` or ``add``.
@@ -507,25 +526,24 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
     merged = _Merged(dict(existing.images))
     final = merged.final
     for key, items in labels.items():
-        if final.get(key) and mode == "add":
-            entering, left_out = add_labels(task, final[key], items)
-            merged.skipped += left_out
-            if entering:
-                final[key] = final[key] + entering
-                merged.added += 1
-                merged.n_labels += len(entering)
-                merged.imported.append(entering)
-            else:
+        current = final.get(key) or []
+        reviewed = [lb for lb in current if not is_preannotation(lb)]
+        waiting = [lb for lb in current if is_preannotation(lb)]
+        if (reviewed and mode == "merge") or not items:
+            if current:
                 merged.kept += 1
-        elif final.get(key):
+            else:
+                final.setdefault(key, [])
+            continue
+        entering, left_out = add_labels(task, reviewed, items) if mode == "add" and current else (items, 0)
+        merged.skipped += left_out
+        if not entering:
             merged.kept += 1
-        elif items:
-            final[key] = items
-            merged.added += 1
-            merged.n_labels += len(items)
-            merged.imported.append(items)
-        else:
-            final.setdefault(key, [])
+            continue
+        final[key] = reviewed + entering + _still_open(task, waiting, entering)
+        merged.added += 1
+        merged.n_labels += len(entering)
+        merged.imported.append(entering)
     return merged
 
 

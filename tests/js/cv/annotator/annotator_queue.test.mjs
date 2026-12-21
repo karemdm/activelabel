@@ -116,3 +116,9 @@ test('Back returns to the screen the annotator was opened from, else to the Gall
   assert.equal(q.backPath(3, '?from=evil'), '/projects/3#images');
   assert.equal(q.backPath(3, ''), '/projects/3#images');
 });
+
+test('#1806: an image with a suggestion still to review is not labelled, even with an accepted class', () => {
+  const half = { id: 'h', name: 'h.png', classes: ['cat'], labels: 1, suggestions: 97 };
+  assert.equal(q.isLabelled(half), false);
+  assert.deepEqual(q.visibleRows([half, items[0]], 'todo'), [0]);
+});
