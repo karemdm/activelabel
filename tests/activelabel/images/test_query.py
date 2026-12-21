@@ -2,7 +2,9 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.images import query
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 
 def _record(name: str, **fields) -> ImageRecord:
@@ -41,3 +43,17 @@ def test_similar_needs_a_similarity_map(tmp_path):
     with pytest.raises(CodedError) as error:
         query.similar(tmp_path, "a", 3)
     assert error.value.code == "similarity_map_needed"
+
+
+def test_a_card_counts_reviewed_labels_and_suggestions_apart(tmp_path):
+    """#1806: a card said "100 annotations" for an image with 100 suggestions waiting for review."""
+    suggested = Label("a", bbox=[0, 0, 1, 1], score=0.9, model="m1")
+    labels = {"half": [Label("a", bbox=[0, 0, 1, 1]), suggested, suggested], "pre": [suggested]}
+    annotations = AnnotationSet(Task.DETECTION, ["a"], labels, {})
+    page = [_record("half"), _record("pre"), _record("none")]
+    items = query.page_items(tmp_path, Manifest(tmp_path), page, annotations, query.Ranks({}, {}), {})
+    assert [(i["labels"], i["suggestions"], i["classes"]) for i in items] == [
+        (1, 2, ["a"]),
+        (0, 1, []),
+        (0, 0, []),
+    ]

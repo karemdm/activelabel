@@ -50,7 +50,7 @@ def test_image_state():
     images = {"pre": [Label("a", score=0.5)], "mixed": [Label("a", score=0.5), Label("b")], "empty": []}
     assert preannotate.image_state(images, "absent") == "none"
     assert preannotate.image_state(images, "pre") == "pre"
-    assert preannotate.image_state(images, "mixed") == "human"
+    assert preannotate.image_state(images, "mixed") == "pre"  # partly reviewed: still to review (#1806)
     assert preannotate.image_state(images, "empty") == "human"  # reviewed as empty: never redone
     assert preannotate.is_preannotation(Label("a", score=0.1)) and not preannotate.is_preannotation(
         Label("a")
@@ -222,12 +222,12 @@ IMAGES = {
     "a": [Label("cat", bbox=[0, 0, 1, 1])],
     "b": [Label("cat", bbox=[0, 0, 1, 1], score=0.8)],  # only a pre-annotation
     "c": [],
-    "d": [Label("cat", bbox=[0, 0, 1, 1], score=0.8), Label("dog", bbox=[0, 0, 1, 1])],
+    "d": [Label("cat", bbox=[0, 0, 1, 1], score=0.8), Label("dog", bbox=[0, 0, 1, 1])],  # partly reviewed
 }
 
 
 def test_annotated_ids_needs_a_reviewed_label():
-    assert preannotate.annotated_ids(IMAGES, ["a", "b", "c", "d", "e"]) == {"a", "d"}
+    assert preannotate.annotated_ids(IMAGES, ["a", "b", "c", "d", "e"]) == {"a"}  # "d" waits (#1806)
 
 
 def test_annotated_ids_only_looks_at_the_given_ids():
@@ -394,3 +394,22 @@ def test_reject_keeps_the_labels_people_made(project_dir):
     assert preannotate.reject(project_dir, ["p1", "p2"]) == 1
     images = load_annotations(project_dir).images
     assert "p1" not in images and [lb.label for lb in images["p2"]] == ["b"]
+
+
+def test_a_partly_reviewed_image_stays_to_review_and_keeps_its_accepted_boxes(project_dir):
+    """#1806: once one box was accepted the image left "not reviewed", its other suggestions forgotten."""
+    accepted = Label("a", bbox=[0.1, 0.1, 0.4, 0.4])
+    images = {"p1": [accepted, Label("b", bbox=[0.6, 0.6, 0.3, 0.3], score=0.4, model="m1")]}
+    save_annotations(project_dir, AnnotationSet(Task.DETECTION, ["a", "b"], images, {}))
+    task = preannotate.task_counts(project_dir)[0]
+    assert (task["unreviewed"], task["models"]) == (1, ["m1"])
+    again = {
+        "p1": [
+            Label("a", bbox=[0.12, 0.1, 0.4, 0.4], score=0.9, model="m2"),
+            Label("b", bbox=[0.6, 0.6, 0.3, 0.3], score=0.8, model="m2"),
+        ]
+    }
+    counts = preannotate.apply_predictions(project_dir, project(Task.DETECTION), again, "unreviewed")
+    assert (counts["images"], counts["objects"], counts["kept_reviewed"]) == (1, 1, 1)
+    labels = load_annotations(project_dir).images["p1"]
+    assert labels[0] == accepted and [(lb.label, lb.model) for lb in labels[1:]] == [("b", "m2")]

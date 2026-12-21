@@ -30,7 +30,7 @@ from activelabel.datasets.video_gaps import (
 )
 from activelabel.images.curation_record import curation_path, load_duplicate_of
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
-from activelabel.labels.model import Label, is_preannotation, load_annotations
+from activelabel.labels.model import Label, load_annotations, reviewed_images
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
@@ -349,17 +349,16 @@ def _candidates(
 
     Returns:
         The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``,
-        with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out)
+        with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out and
+        ``unreviewed_left_out`` for those with a pre-annotation still to review)
         and the ids to place.
 
     Raises:
         CodedError: nothing to place (``no_usable_labels``, ``all_images_excluded`` or ``nothing_to_split``).
     """
     annotations = load_annotations(project_dir)
-    people = {
-        k: [lb for lb in v if not is_preannotation(lb)]
-        for k, v in (annotations.images if annotations else {}).items()
-    }
+    every = annotations.images if annotations else {}
+    people = reviewed_images(every)  # an image with a pending suggestion is not ground truth yet (#1806)
     chosen: list[str] = list(
         dict.fromkeys(
             i
@@ -372,13 +371,18 @@ def _candidates(
     labels, problems = usable_labels(
         project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
     )
-    candidates = [i for i in chosen if labels.get(i) or (options.background and not people.get(i))]
+    waiting = {i for i in chosen if i in every and i not in people}  # never background: objects not reviewed
+    candidates = [
+        i for i in chosen if labels.get(i) or (options.background and not people.get(i) and i not in waiting)
+    ]
     if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labelled images only: no background images
         candidates = [i for i in candidates if labels.get(i)]
     placed = set(candidates)
-    bare = sum(1 for i in chosen if not people.get(i) and i not in placed)
+    bare = sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting)
     if bare and candidates:  # images of the chosen tasks nobody annotated: said, not silently dropped (#1771)
         problems["warnings"].append({"code": "unlabelled_left_out", "images": bare})
+    if waiting and candidates:
+        problems["warnings"].append({"code": "unreviewed_left_out", "images": len(waiting)})
     if candidates:
         return chosen, labels, problems, candidates
     if problems["unusable"]:

@@ -14,7 +14,7 @@ import numpy as np
 
 from activelabel.images.filters import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels.model import AnnotationSet
+from activelabel.labels.model import AnnotationSet, has_pending
 from activelabel.labels.tasks import Task
 
 #: Tasks whose objects have a box (the box sizes are shown for them).
@@ -78,8 +78,9 @@ def distributions(
 ) -> dict[str, Any]:
     """Class balance, objects per image and box sizes of the active images.
 
-    Excluded images are left out. Classification counts images per class only (one class per image) and
-    regression has no classes, so neither has the object histograms.
+    Excluded images are left out, and so are the images with a pre-annotation to review (counted apart in
+    ``preannotated``: their labels are not ground truth yet). Classification counts images per class only
+    (one class per image) and regression has no classes, so neither has the object histograms.
 
     Args:
         annotations: the ground truth of the project, or None when there is none yet.
@@ -89,8 +90,9 @@ def distributions(
         image_ids: keep only these images (a part of a dataset version); None keeps every active image.
 
     Returns:
-        ``{"task", "images", "annotated", "without_annotations", "classes": [{"name", "objects", "images"}]
-        (most objects first), "objects_per_image": [...] or None, "box_area": [...] or None, "boxes"}``.
+        ``{"task", "images", "annotated", "preannotated", "without_annotations", "classes": [{"name",
+        "objects", "images"}] (most objects first), "objects_per_image": [...] or None, "box_area": [...] or
+        None, "boxes"}``.
     """
     keep = None if image_ids is None else set(image_ids)
     active = [r.id for r in manifest.all() if r.status == ACTIVE and (keep is None or r.id in keep)]
@@ -101,8 +103,12 @@ def distributions(
     per_image: list[int] = []
     areas: list[float] = []
     without = 0
+    waiting = 0
     for image_id in active:
         found = [] if regression else list(labels.get(image_id) or [])
+        if has_pending(found):  # a suggestion is not ground truth: the image waits for review (#1806)
+            waiting += 1
+            continue
         if task is Task.CLASSIFICATION:
             found = found[:1]
         without += not found
@@ -119,7 +125,8 @@ def distributions(
     return {
         "task": task.value,
         "images": len(active),
-        "annotated": len(active) - without if not regression else 0,
+        "annotated": len(active) - without - waiting if not regression else 0,
+        "preannotated": waiting,
         "without_annotations": without if not regression else 0,
         "classes": rows,
         "objects_per_image": _count_histogram(per_image) if counted else None,

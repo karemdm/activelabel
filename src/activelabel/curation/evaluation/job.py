@@ -273,7 +273,9 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     if task is Task.CLASSIFICATION:
         reviewed = preannotate.annotated_ids(images, ids)
     elif task is Task.REGRESSION:
-        reviewed = {i for i in ids if image_values(images.get(i, []))[0]}
+        reviewed = {
+            i for i in ids if preannotate.image_state(images, i) == "human" and image_values(images[i])[0]
+        }
     else:
         reviewed = {i for i in ids if preannotate.image_state(images, i) == "human"}
     manifest = Manifest(project_dir)

@@ -549,3 +549,20 @@ test('#853: a checkbox marks its card, tells the page and shows the selection mo
     assert.deepEqual([...grid.selected], []);
   });
 });
+
+test('#1806: a card counts the suggestions apart from the annotations', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'gal.suggestions_n_one': '{n} suggestion', 'gal.suggestions_n_other': '{n} suggestions' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 1, suggestions: 97, classes: ['dog'] }, { id: 'b', name: 'b.png', issues: [], labels: 0, suggestions: 1 }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), classes: () => ['cat', 'dog'] });
+    await grid.reload();
+    const counts = [...grid.node.querySelectorAll('.thumb')].map((li) => [...li.querySelectorAll('.thumb-count')].map((n) => n.textContent));
+    assert.deepEqual(counts, [['1 annotation', '97 suggestions'], ['1 suggestion']]);
+    assert.ok(grid.node.querySelector('.thumb-count.is-suggested'));
+    grid.node.remove();
+  } finally {
+    globalThis.fetch = real;
+  }
+});

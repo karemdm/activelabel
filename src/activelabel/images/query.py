@@ -142,14 +142,16 @@ def page_items(
     Returns:
         One item per image of the page.
     """
-    counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
+    every = annotations.images if annotations else {}
     named = annotations is not None and annotations.task != Task.REGRESSION  # classes of the labels, any type
     measured = annotations is not None and annotations.task == Task.REGRESSION
     duplicate_of = curation_record.load_duplicate_of(project_dir)
     names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
     items = []
     for record in page:
-        item = image_item(record, counts.get(record.id, 0))
+        mine = every.get(record.id, [])
+        pending = sum(1 for lb in mine if is_preannotation(lb))
+        item = image_item(record, len(mine) - pending, pending)
         if named and annotations:
             confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
             item["classes"] = sorted(
@@ -199,17 +201,19 @@ def similar(project_dir: Path, image_id: str, count: int) -> dict[str, float]:
     return {image_id: 0.0, **dict(near)}
 
 
-def image_item(record: ImageRecord, labels: int) -> dict[str, Any]:
+def image_item(record: ImageRecord, labels: int, suggestions: int = 0) -> dict[str, Any]:
     """An image record as the image list shows it.
 
     Args:
         record: The image record.
-        labels: How many labels the image has.
+        labels: How many labels a person made or accepted the image has.
+        suggestions: How many pre-annotations of the image wait for review (#1806).
 
     Returns:
-        The image as the interface lists it (without its file path).
+        The image as the interface lists it (without its file path), with ``labels`` and ``suggestions``.
     """
     item = record.as_dict()
     item.pop("file", None)
     item["labels"] = labels
+    item["suggestions"] = suggestions
     return item

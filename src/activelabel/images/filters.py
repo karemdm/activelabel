@@ -23,10 +23,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from activelabel.core.errors import CodedError
-from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.model import AnnotationSet, Label, is_preannotation
 from activelabel.labels.tasks import Task
 
-ANNOTATED = ("yes", "no")
+ANNOTATED = ("yes", "no", "pre")  # "pre": a pre-annotation waits for review (#1806)
 #: Buckets of the number of objects in an image: ``(key, first, last)``, ``last`` None = no limit.
 COUNT_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
     ("0", 0, 0),
@@ -63,12 +63,24 @@ class Facts:
         classes: Class names of its labels.
         sizes: Size keys of its boxes.
         reviewed: In the annotations with no objects (confirmed empty), not just not annotated yet.
+        pending: Number of pre-annotations waiting for review; while there is one, the image has no objects,
+            classes nor sizes (a suggestion is not ground truth, #1806).
     """
 
     objects: int = 0
     classes: frozenset[str] = frozenset()
     sizes: frozenset[str] = frozenset()
     reviewed: bool = False
+    pending: int = 0
+
+    @property
+    def status(self) -> str:
+        """The value of :data:`ANNOTATED` the image has.
+
+        Returns:
+            ``pre`` with a pre-annotation to review, ``yes`` with objects, else ``no``.
+        """
+        return "pre" if self.pending else "yes" if self.objects else "no"
 
 
 @dataclass(frozen=True)
@@ -76,7 +88,7 @@ class ImageFilter:
     """The filter of the image list; an empty one keeps every image.
 
     Attributes:
-        annotated: ``yes``, ``no`` or None (no condition).
+        annotated: ``yes``, ``no``, ``pre`` or None (no condition).
         classes: Class names (any of them).
         objects_min: Fewest labels, or None.
         objects_max: Most labels, or None.
@@ -127,7 +139,7 @@ def parse(
     """Build a filter from the query parameters of the image list.
 
     Args:
-        annotated: ``yes``, ``no`` or empty.
+        annotated: ``yes``, ``no``, ``pre`` or empty.
         classes: Comma-separated class names.
         objects_min: Fewest labels (0 or more), or None.
         objects_max: Most labels (0 or more), or None.
@@ -140,7 +152,7 @@ def parse(
         FilterError: an unknown ``annotated`` or ``size`` value, or ``objects_min`` above ``objects_max``.
     """
     if annotated and annotated not in ANNOTATED:
-        raise FilterError("image_filter_annotated", "annotated must be yes or no.", value=annotated[:40])
+        raise FilterError("image_filter_annotated", "annotated must be yes, no or pre.", value=annotated[:40])
     sizes = split_list(size)
     unknown = sorted(sizes - set(SIZES))
     if unknown:
@@ -184,8 +196,11 @@ def facts_of(labels: Sequence[Label] | None, task: Task | None) -> Facts:
             classes nor sizes (its labels are values).
 
     Returns:
-        The facts.
+        The facts (only the pending count for an image with a pre-annotation to review).
     """
+    pending = sum(1 for lb in labels or [] if is_preannotation(lb))
+    if pending:
+        return Facts(pending=pending)
     found = list(labels or [])
     reviewed = labels is not None and not found
     if task is Task.CLASSIFICATION:
@@ -279,7 +294,7 @@ def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
         The names of the groups whose values the image does not match.
     """
     out = []
-    if flt.annotated and (facts.objects > 0) != (flt.annotated == "yes"):
+    if flt.annotated and facts.status != flt.annotated:
         out.append("annotated")
     if flt.classes and not flt.classes & facts.classes:
         out.append("classes")
@@ -301,7 +316,7 @@ def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
     Returns:
         True when every group (but ``skip``) keeps it.
     """
-    if skip != "annotated" and flt.annotated and (facts.objects > 0) != (flt.annotated == "yes"):
+    if skip != "annotated" and flt.annotated and facts.status != flt.annotated:
         return False
     if skip != "classes" and flt.classes and not flt.classes & facts.classes:
         return False
@@ -337,7 +352,7 @@ def facets(
         classes: Classes of the project, listed even with no image.
 
     Returns:
-        ``{"annotated": {"yes", "no"}, "classes": {name: images}, "objects": {bucket: images},
+        ``{"annotated": {"yes", "no", "pre"}, "classes": {name: images}, "objects": {bucket: images},
         "size": {key: images}}``.
     """
     out: dict[str, Counter[str]] = {
@@ -355,7 +370,7 @@ def facets(
             continue
         skip = rejected[0] if rejected else ""  # left out by one group: only that group's facet counts it
         if skip in ("", "annotated"):
-            annotated["yes" if fact.objects else "no"] += 1
+            annotated[fact.status] += 1
         if skip in ("", "classes"):
             for name in fact.classes:
                 by_class[name] += 1
