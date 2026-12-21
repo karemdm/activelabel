@@ -14,7 +14,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
-import { num, t, tn } from '../shell/i18n.js';
+import { num, scoreNum, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
@@ -74,7 +74,7 @@ function build(root, project, review, scope, back) {
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
-  a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, modeHref: withMode(location.href, false), onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
+  a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
   a.notice = conflictNotice(() => reload(a));
@@ -258,7 +258,7 @@ async function decide(a, kind, { places, label = null } = {}) {
   const waiting = pendingIndexes(a.labels);
   const all = a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting;
   const chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
-  if (!chosen.length) { if (waiting.length) toast(t('review.none_above', { score: num(a.threshold) })); return; }
+  if (!chosen.length) { if (waiting.length) toast(t('review.none_above', { score: scoreNum(a.threshold) })); return; }
   const single = a.project.task === 'classification';
   const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
   if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }
@@ -290,7 +290,7 @@ async function acceptAll(a) {
   a.shapes.flush();
   const count = aboveCount(a.scores, choiceOf(a), a.threshold);
   if (!count) return;
-  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: num(count), score: num(a.threshold) }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
+  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: num(count), score: scoreNum(a.threshold) }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
   if (!ok) return;
   try {
     const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
@@ -408,6 +408,7 @@ export function reviewKeys(a) {
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
     { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
     { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
+    { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
     { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },

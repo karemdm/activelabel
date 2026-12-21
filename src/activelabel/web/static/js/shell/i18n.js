@@ -19,6 +19,8 @@ export let nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maxim
 export let nf3 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 /** Three decimals always (0,410 and 0,612 in one column), for the results of the training runs. */
 export let nf3fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+/** A score or confidence: two decimals, three when the third is not zero (0,50 and 0,502 stay different). */
+export let nfScore = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 /** A number with at most four decimals. */
 export let nf4 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 /** A metric value (mAP, accuracy, F1, loss...): always three decimals, so 0,400 and 0,274 line up wherever it is shown.
@@ -38,6 +40,7 @@ export function setMessages(messages, locale) {
   nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   nf3 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
   nf3fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  nfScore = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
   nf4 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
   nfExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20, useGrouping: false });
 }
@@ -71,6 +74,12 @@ export const tn = (key, n, vars) => {
  * @returns {string} The text.
  */
 export const num = (n) => nf.format(Number(n) || 0);
+/**
+ * A score or a confidence threshold in the language, always with two decimals (0,80), three when they matter (0,502).
+ * @param {*} n The score, from 0 to 1.
+ * @returns {string} The text.
+ */
+export const scoreNum = (n) => nfScore.format(Number(n) || 0);
 /**
  * A range of image numbers: "7" when it is one image, "5–7" otherwise.
  * @param {number} first The first number.

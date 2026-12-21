@@ -131,7 +131,7 @@ test('#1422: the threshold moves the count, and "accept all above" asks the serv
   const root = mount();
   const screen = await initReview();
   await settle();
-  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8 \(1\)/);
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.80 \(1\)/);
   const slider = root.querySelector('.review-slider');
   slider.value = '0.3';
   slider.dispatchEvent(new window.Event('input'));
@@ -249,7 +249,7 @@ test('#1807: Enter with nothing selected accepts only the predictions above the 
   press('Enter');
   await settle();
   assert.equal(server.calls.filter((c) => c.startsWith('PUT ')).length, puts, 'nothing under the threshold is accepted');
-  assert.match(document.getElementById('toasts').textContent, /None at 0\.8 or more/);
+  assert.match(document.getElementById('toasts').textContent, /None at 0\.80 or more/);
   assert.equal(root.querySelector('.review-end').hidden, true);
   screen.keys.destroy();
 });
@@ -262,7 +262,7 @@ test('#1807: the threshold of one project is not the threshold of another', asyn
   const root = mount();
   const screen = await initReview();
   await settle();
-  assert.match(root.querySelector('.review-all').textContent, /above 0\.8 \(1\)/);
+  assert.match(root.querySelector('.review-all').textContent, /above 0\.80 \(1\)/);
   screen.keys.destroy();
 });
 
@@ -306,5 +306,28 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   assert.equal(loaded.hidden, true);
   assert.equal(root.querySelectorAll('.annot-rows li').length, 502);
   assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500', 'GET /api/projects/5/review?offset=500&limit=500']);
+  screen.keys.destroy();
+});
+
+test('#1807: Ctrl+Z undoes an acceptance and Ctrl+Y (as Ctrl+Shift+Z) does it again', async () => {
+  const server = serve();
+  mount();
+  const screen = await initReview();
+  await settle();
+  press('Enter');
+  await settle();
+  assert.equal(server.labels.a.labels[0].model, null, 'accepted');
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.a.labels[0].model, 'm1', 'undone');
+  press('KeyY', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.a.labels[0].model, null, 'Ctrl+Y redid it');
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  press('KeyZ', { ctrlKey: true, shiftKey: true });
+  await settle();
+  assert.equal(server.labels.a.labels[0].model, null, 'Ctrl+Shift+Z still redoes');
+  assert.ok(screen.keys.list().some((k) => k.id === 'annotator.redo_y'));
   screen.keys.destroy();
 });
