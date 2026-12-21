@@ -111,7 +111,7 @@ def test_rare_class_reaches_every_part_when_it_has_enough_groups():
         rare = [Group([f"r{k}"], Counter({"rare": 1})) for k in range(n)]
         for seed in range(20):
             out = assign(rare + common, SHARES, random.Random(seed))
-            assert all(class_counts(out[p])["rare"] for p in SHARES), (n, seed)
+            assert all(class_counts(out[p])["rare"] >= 1 for p in SHARES), (n, seed)
 
 
 @pytest.mark.parametrize("kind", ("imbalanced", "longtail", "multilabel"))

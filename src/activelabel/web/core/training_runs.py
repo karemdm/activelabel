@@ -235,6 +235,9 @@ def check_device(state: AppState, choice: Any) -> str:
 
     Returns:
         The device choice to store.
+
+    Raises:
+        ApiError: 400 when the device is unknown or not available on this computer.
     """
     try:
         return devices.check_here(choice, state.settings.workspace)
@@ -259,14 +262,16 @@ def queue_run(state: AppState, project: Project, config: RunConfig, device: str 
             for Windows (``path_too_long``).
     """
     store = run_store(state, project.id)
-    checked = checked_config(state, project, config)
     try:
         TrainingEnvironment(
             state.settings.workspace
         ).check_path()  # a folder Windows would refuse: no run to fail
     except TrainingEnvError as error:
         raise ApiError(400, error.code, str(error), **error.params) from None
-    with state.starting(project.id):  # a delete or restore waits, and no run is stored on a deleted project
+    # A delete or restore waits, no run is stored on a deleted project, and the version is checked and used
+    # in one step: deleting it (also under this lock) cannot slip in between.
+    with state.starting(project.id):
+        checked = checked_config(state, project, config)
         run = store.create(checked, device)
         start_run(state, project.id, run["number"])
     return run_summary(store, store.get(run["number"]))

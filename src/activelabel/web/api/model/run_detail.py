@@ -45,7 +45,7 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
     """
     store = run_store(state, project_id)
     try:
-        folder = store._require(number)  # noqa: SLF001 - folder of an existing run
+        folder = store.require(number)
     except RunNotFound:
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
     count = max(1, min(int(lines), 2000))
@@ -212,20 +212,20 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         The run, queued, with ``resumes`` (``{at, from_epoch}`` per resume).
     """
     store = run_store(state, project_id)
-    try:
-        check_resume(state.store.dir(project_id), store, number)
-        run = store.get(number)
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
-    except (OSError, ValueError):
-        raise ApiError(
-            409, "run_config_damaged", "The configuration of this run is missing or damaged."
-        ) from None
-    except RunnerError as error:
-        status = 400 if error.code == "resume_composite" else 409
-        raise ApiError(status, error.code or "run_not_resumable", str(error)) from None
-    resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
-    with state.starting(project_id):
+    with state.starting(project_id):  # the check and the queueing are one step: a second click is refused
+        try:
+            check_resume(state.store.dir(project_id), store, number)
+            run = store.get(number)
+        except RunNotFound:
+            raise ApiError(404, "run_not_found", "This run does not exist.") from None
+        except (OSError, ValueError):
+            raise ApiError(
+                409, "run_config_damaged", "The configuration of this run is missing or damaged."
+            ) from None
+        except RunnerError as error:
+            status = 400 if error.code == "resume_composite" else 409
+            raise ApiError(status, error.code or "run_not_resumable", str(error)) from None
+        resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
         store.update(
             number,
             status=QUEUED,

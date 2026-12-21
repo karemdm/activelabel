@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import math
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -44,7 +43,6 @@ from activelabel.web.core.training_runs import (
     run_summary,
 )
 
-LOG = logging.getLogger(__name__)
 CSV_TYPE = "text/csv; charset=utf-8"
 
 router = APIRouter(prefix="/api")
@@ -360,7 +358,7 @@ def _plan_version(state: AppState, project_id: int, dataset: Any) -> dict[str, A
         return None
     try:
         return DatasetStore(state.store.dir(project_id)).read(dataset)
-    except (DatasetNotFound, KeyError):
+    except DatasetNotFound:
         return None
 
 

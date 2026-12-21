@@ -144,7 +144,6 @@ class _Placement:
             by_remainder = sorted(movable, key=lambda p: (quota[p] - raw[p], movable.index(p)))
             for p in by_remainder[: m - sum(quota.values())]:
                 quota[p] += 1
-            chosen = list(range(m))
         else:
             length = sum(len(g.images) for g in segs) / m
             # what the part still needs, but no more than its share of this video: every cut video
@@ -162,7 +161,7 @@ class _Placement:
         remaining = dict(quota)
         last: tuple[int, str] | None = None
         taken: set[int] = set()
-        for pos in chosen:
+        for pos in range(m):
             candidates = [p for p in movable if remaining[p] > 0]
             if not candidates:
                 break

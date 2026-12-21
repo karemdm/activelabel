@@ -332,6 +332,26 @@ def delete_dataset(
     store = _store(state, project_id)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this dataset version.")
+    with state.starting(project_id):  # the check and the deletion are one step against a run being queued
+        _delete_checked(state, store, project_id, number, body.confirm_runs)
+    return {"deleted": True}
+
+
+def _delete_checked(
+    state: AppState, store: DatasetStore, project_id: int, number: int, confirm_runs: bool
+) -> None:
+    """Refuse the deletion of a version used by runs (unless confirmed), then delete it.
+
+    Args:
+        state: The shared state of the application.
+        store: The versions of the project.
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        confirm_runs: Whether the finished runs that used the version are acknowledged.
+
+    Raises:
+        ApiError: 409 ``dataset_in_use`` or ``dataset_used_by_runs``; 404 ``dataset_not_found``.
+    """
     active, finished = runs_using(state, project_id, number)
     if active:
         raise ApiError(
@@ -341,7 +361,7 @@ def delete_dataset(
             runs=active[:SHOWN_RUNS],
             count=len(active),
         )
-    if finished and not body.confirm_runs:
+    if finished and not confirm_runs:
         raise ApiError(
             409,
             "dataset_used_by_runs",
@@ -354,7 +374,6 @@ def delete_dataset(
         store.delete(number)
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
-    return {"deleted": True}
 
 
 @router.get("/projects/{project_id}/datasets/{number}/export/check")

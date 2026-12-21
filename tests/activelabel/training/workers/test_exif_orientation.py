@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-WORKERS = Path(__file__).parents[3] / "src" / "activelabel" / "training" / "workers"
+WORKERS = Path(__file__).parents[4] / "src" / "activelabel" / "training" / "workers"
 
 
 def _worker(name):

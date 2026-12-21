@@ -225,8 +225,8 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         CodedError: no image to split (``all_images_excluded`` when the project has images but all of them
             are excluded, ``nothing_to_split`` otherwise), fewer image groups than K-fold (or, grouping, the
             parts) need, or the groups of the similarity map asked for without a map.
-        ValueError: a split attempt failed (K-fold with too few groups surfaces this way, as a
-            ``CodedError``) and no other way of splitting is left to try.
+        ValueError: the split attempt failed and no other way of splitting is left to try (a
+            ``CodedError`` such as ``split_too_few_groups`` or ``kfold_too_few_groups`` is one too).
     """
     tasks = TaskStore(project_dir).load()
     wanted = set(options.tasks) if options.tasks else {t.id for t in tasks}
@@ -472,7 +472,8 @@ def _best_attempt(
         The attempt kept.
 
     Raises:
-        ValueError: no attempt worked.
+        ValueError: the attempt with whole videos failed and cutting videos did not help (the error of
+            :meth:`_Splitter.attempt`, a ``CodedError`` when the groups or folds are too few).
     """
     total = len(splitter.candidates)
     big: set[str] = set()
@@ -509,7 +510,8 @@ def _best_attempt(
         else:
             if final is None or _quality(trial, strata, total) < _quality(final, strata, total):
                 final = trial
-    assert final is not None
+    if final is None:  # unreachable: the first attempt either returns or raises
+        raise ValueError("No split attempt was made.")
     return final
 
 

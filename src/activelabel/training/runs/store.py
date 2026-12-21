@@ -21,11 +21,11 @@ from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.runs.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
-#: Longest name, note and tag of a run (characters) and most tags a run keeps.
 #: File of a run folder (and of a model folder) with the ``pip freeze`` of the training environment it ran in.
 ENVIRONMENT_FILE = "environment.txt"
 #: Weights and optimizer state a failed or cancelled run resumes from; a finished run drops it (#1775).
 CHECKPOINT = "last.pt"
+#: Longest name, note and tag of a run (characters) and most tags a run keeps.
 MAX_NAME = 80
 MAX_NOTE = 500
 MAX_TAG = 30
@@ -225,7 +225,7 @@ class RunStore:
             return []
         return sorted(int(p.name[1:]) for p in self.dir.glob("r*") if p.is_dir() and p.name[1:].isdigit())
 
-    def _require(self, number: int) -> Path:
+    def require(self, number: int) -> Path:
         """Folder of a run that exists.
 
         Args:
@@ -283,7 +283,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
         """
-        return with_labels(read_json(self._require(number) / "run.json"))
+        return with_labels(read_json(self.require(number) / "run.json"))
 
     def config(self, number: int) -> RunConfig:
         """The saved configuration of a run.
@@ -297,7 +297,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
         """
-        return _cached_config(self._require(number) / "config.yaml")
+        return _cached_config(self.require(number) / "config.yaml")
 
     def list(self) -> list[dict[str, Any]]:
         """``run.json`` of every run, newest first.
@@ -397,7 +397,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown run or child.
         """
-        folder = self._require(number) / child
+        folder = self.require(number) / child
         if not (child.startswith("c") and child[1:].isdigit() and (folder / "config.yaml").exists()):
             raise RunNotFound(f"{number}/{child}")
         return folder
@@ -431,7 +431,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown run or child.
         """
-        folder = self.child_path(number, child) if child else self._require(number)
+        folder = self.child_path(number, child) if child else self.require(number)
         return read_jsonl(folder / "metrics.jsonl")
 
     def results(self, number: int, child: str | None = None) -> dict[str, Any] | None:
@@ -447,7 +447,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown run or child.
         """
-        folder = self.child_path(number, child) if child else self._require(number)
+        folder = self.child_path(number, child) if child else self.require(number)
         return read_json(folder / "results.json")
 
     def delete(self, number: int) -> None:

@@ -29,6 +29,7 @@ try:
     from activelabel.training.workers.common import (
         SpecError,
         emit,
+        report_batch,
         report_step,
         run,
         save_checkpoint,
@@ -38,7 +39,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import augment  # type: ignore[no-redef]
     import imbalance  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import SpecError, emit, report_batch, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting, loss_functions, resuming, sampling_weights, scheduling
@@ -403,25 +404,6 @@ def _fit_batch(spec: dict[str, Any], model: Any, loop: tuple[Any, ...], device: 
     return batch
 
 
-def _report_batch(p: dict[str, Any], batch: int) -> None:
-    """The ``setup`` event of the batch, its accumulation, the EMA, the clipping and the sampling.
-
-    Args:
-        p: The training parameters of the spec.
-        batch: Images per batch.
-    """
-    accumulate = int(p.get("accumulate", 1))
-    emit(
-        "setup",
-        batch_size=batch,
-        accumulate=accumulate,
-        effective_batch=batch * accumulate,
-        ema=bool(p.get("ema", False)),
-        grad_clip=float(p.get("grad_clip", 0.0)),
-        sampling=str(p.get("sampling", "uniform")),
-    )
-
-
 def _train_mode(model: Any, head: Any, spec: dict[str, Any]) -> None:
     """Put the model in training mode; with a frozen backbone, only its head.
 
@@ -592,7 +574,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         loader = partial(loader, batch_size=batch)
         train_loader = loader(parts["train"], train_tf, True)
         val_loader = loader(parts["val"], eval_tf, False)
-    _report_batch(p, batch)
+    report_batch(p, batch)
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
