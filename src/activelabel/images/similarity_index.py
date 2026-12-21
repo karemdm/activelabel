@@ -529,6 +529,42 @@ def similar_to(ids: list[str], vectors: np.ndarray, image_id: str, limit: int) -
     return [(ids[int(i)], round(float(distances[int(i)]), 4)) for i in order]
 
 
+def without_images(state: dict[str, Any], gone: set[str]) -> dict[str, Any]:
+    """The saved map without images deleted for good: their points, pairs and typical-image marks.
+
+    The coordinates and clusters of the other images stay valid. The points get a ``points_version`` of
+    their own (the one :func:`without_removed` gives the same points), so a cached copy is read again.
+
+    Args:
+        state: The saved state (see :class:`SimilarityStore`).
+        gone: Ids of the deleted images.
+
+    Returns:
+        The state itself when none of them is in it, else a pruned copy.
+    """
+    points = state.get("points") or {}
+    on_map = set(points.get("ids") or [])
+    unreadable = state.get("unreadable") or []
+    if not gone & (on_map | set(unreadable)):
+        return state
+    kept, groups = points_of(state, on_map - gone)
+    alive = set(kept.get("ids") or [])
+    for group in groups:
+        if group.get("typical") in gone:
+            rows = [n for n, g in enumerate(kept.get("group") or []) if int(g) == int(group.get("group", -2))]
+            group["typical"] = kept["ids"][rows[0]] if rows else None
+    pairs = [p for p in state.get("near_pairs") or [] if p[0] in alive and p[1] in alive]
+    version = f"{state.get('points_version') or ''}:kept{len(alive)}"
+    return {
+        **state,
+        "points": kept,
+        "groups": groups,
+        "near_pairs": pairs,
+        "unreadable": [i for i in unreadable if i not in gone],
+        "points_version": version,
+    }
+
+
 def build_map(ids: list[str], vectors: np.ndarray) -> dict[str, Any]:
     """The map and the groups of a set of embeddings.
 
@@ -641,15 +677,20 @@ class SimilarityStore:
         return saved
 
     def drop_images(self, ids: list[str]) -> None:
-        """Take the embeddings of deleted images out of the saved file.
+        """Take deleted images out of the saved embeddings and of the saved map (#1828).
 
-        The file is read, filtered and written under the lock: two deletions at once both leave it (#1744).
+        The files are read, filtered and written under the lock: two deletions at once both leave them
+        (#1744).
 
         Args:
             ids: The images that no longer exist.
         """
         gone = set(ids)
         with self.lock:
+            state = self.read()
+            pruned = without_images(state, gone)
+            if pruned is not state:
+                write_json(self.state_path, pruned, indent=None)
             saved = self.load_vectors()
             if saved is None:
                 return
