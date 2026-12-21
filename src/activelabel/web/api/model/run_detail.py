@@ -192,6 +192,10 @@ def delete_run(
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
     except RunBusy:
         raise ApiError(409, "run_running", "This run is running: cancel it before deleting.") from None
+    except OSError:  # a file still in use (Windows): the run was left whole
+        raise ApiError(
+            409, "run_file_in_use", "A file of this run is in use: try again in a moment."
+        ) from None
     return {"deleted": True}
 
 

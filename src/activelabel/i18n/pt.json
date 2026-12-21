@@ -2985,6 +2985,7 @@
   "error.run_not_finished": "Só um treino concluído pode ser salvo como modelo.",
   "error.run_not_found": "Este treino não existe.",
   "error.run_running": "Este treino está em andamento: cancele-o antes de excluir.",
+  "error.run_file_in_use": "Um arquivo deste treino está em uso: tente de novo em instantes.",
   "error.segmentation_batch_size": "Modelos de segmentação precisam de batch de pelo menos 2.",
   "error.single_run_has_grid": "Um treino único não tem grid: use o modo grid ou tire as listas.",
   "error.start_in_params": "Defina o ponto de partida na opção 'start', não dentro de 'params'.",
