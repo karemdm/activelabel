@@ -26,6 +26,8 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
   confusion matrix.
 - **Resume**: ``last.pt`` is Ultralytics' checkpoint (optimizer, EMA, schedule); ``yolo_state.json`` keeps the
   best epoch and the run's ``digest``.
+- **Export**: Ultralytics' own exporter writes the ONNX or TorchScript file; an ONNX file is then checked
+  against the PyTorch weights on a validation image and timed (:func:`check_onnx`).
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
 # Ultralytics keeps its settings and the weights it downloads in a user folder: use the run's temporary one
@@ -61,8 +64,9 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers import run_failures, safe_load, scheduling
+    from activelabel.training.workers import onnx_check, run_failures, safe_load, scheduling
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import onnx_check  # type: ignore[no-redef]
     import run_failures  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
     import scheduling  # type: ignore[no-redef]
@@ -91,6 +95,11 @@ TASK_METRICS = {
     "keypoints": ("kp_map50_95", "kp_map50", "map50_95", "map50"),  # the points' own mAP first (#1773)
 }
 STATE_FILE = "yolo_state.json"
+#: Timed Ultralytics runs of an exported ONNX file (after one warm-up run).
+CHECK_RUNS = 5
+#: Confidence of the detections the ONNX check compares: low, so even a young model has some to compare
+#: (the evaluation's own minimum).
+CHECK_CONF = 0.05
 RUN_NAME = "yolo"
 #: Ultralytics optimizer names of the ``optimizer`` option.
 OPTIMIZERS = {"sgd": "SGD", "adam": "Adam", "adamw": "AdamW"}
@@ -759,6 +768,91 @@ def export_weights(checkpoint: Path, fmt: str, size: int, opset: int, output: Pa
         "opset": opset if fmt == "onnx" else None,
         "exporter": "ultralytics",
     }
+
+
+def check_answers(found: Any, task: str) -> dict[str, np.ndarray]:
+    """What one Ultralytics ``Results`` answers, by the names of ``onnx_check``'s tolerances.
+
+    Args:
+        found: The ``Results`` of the photo.
+        task: ``classification``, ``detection``, ``instance`` or ``keypoints``.
+
+    Returns:
+        A classifier's class probabilities as ``logits``; else the ``boxes`` (xyxy pixels), ``scores`` and
+        ``labels``, and for a pose model the ``keypoints`` (pixels) and their ``keypoints_scores``.
+    """
+    if task == "classification":
+        return {"logits": np.asarray(found.probs.data.cpu().numpy(), dtype=np.float32)}
+    boxes = found.boxes
+    answers = {
+        "boxes": np.asarray(boxes.xyxy.cpu().numpy(), dtype=np.float32).reshape(-1, 4),
+        "scores": np.asarray(boxes.conf.cpu().numpy(), dtype=np.float32).reshape(-1),
+        "labels": np.asarray(boxes.cls.cpu().numpy()).astype(np.int64).reshape(-1),
+    }
+    if task == "keypoints" and found.keypoints is not None:
+        points = np.asarray(found.keypoints.data.cpu().numpy(), dtype=np.float32)
+        answers["keypoints"], answers["keypoints_scores"] = points[..., :2], points[..., 2]
+    return answers
+
+
+def compare_onnx(checkpoint: Path, path: Path, task: str, image: str | None, size: int) -> dict[str, Any]:
+    """Predict one photo with the PyTorch weights and with the ONNX file through Ultralytics, and compare.
+
+    Both go through Ultralytics' ``predict`` on the CPU (the same letterbox and post-processing), so what is
+    compared is what a person gets. The ONNX file is run once to warm up, then :data:`CHECK_RUNS` times
+    timed (Ultralytics' own inference time).
+
+    Args:
+        checkpoint: The model's ``best.pt``.
+        path: The ONNX file.
+        task: Kind of task.
+        image: Path of a validation image (None: a fixed random picture).
+        size: The square input side.
+
+    Returns:
+        ``{"onnx_check": {"passed", "max_diff", "tolerance", "output", "task"}, "onnx_ms": mean ms}``.
+
+    Raises:
+        SpecError: ultralytics is not installed.
+        ImportError: onnxruntime is not installed.
+        ValueError: the weights name code that is not allowed.
+    """
+    if YOLO is None:
+        raise SpecError("ultralytics is not installed in the training environment.")
+    if onnx_check.onnxruntime is None:
+        raise ImportError("onnxruntime is not installed in the training environment.")
+    safe_load.check_globals(checkpoint)
+    pixels = onnx_check.picture(image, size)  # 3×S×S RGB 0..1; Ultralytics reads arrays as BGR 0..255
+    photo = np.ascontiguousarray((pixels.transpose(1, 2, 0)[:, :, ::-1] * 255.0).round().astype(np.uint8))
+    options = {"imgsz": size, "conf": CHECK_CONF, "device": "cpu", "verbose": False}
+    expected = check_answers(YOLO(str(checkpoint)).predict(photo, **options)[0], task)
+    exported = YOLO(str(path))
+    exported.predict(photo, **options)  # the warm-up run is not timed
+    runs = [exported.predict(photo, **options)[0] for _ in range(CHECK_RUNS)]
+    got = check_answers(runs[-1], task)
+    names = list(expected)
+    found = onnx_check.compare(names, [expected[n] for n in names], [got.get(n, np.zeros(0)) for n in names])
+    ms = sum(float((r.speed or {}).get("inference") or 0.0) for r in runs) / len(runs)
+    return {"onnx_check": {**found, "task": task}, "onnx_ms": round(ms, 2)}
+
+
+def check_onnx(checkpoint: Path, path: Path, task: str, image: str | None, size: int) -> dict[str, Any]:
+    """:func:`compare_onnx`, with a failure of the check itself kept as its result (the file stands, #1764).
+
+    Args:
+        checkpoint: The model's ``best.pt``.
+        path: The ONNX file.
+        task: Kind of task.
+        image: Path of a validation image (None: a fixed random picture).
+        size: The square input side.
+
+    Returns:
+        What :func:`compare_onnx` returns, or ``{"onnx_check": {"passed": None, "error": message}}``.
+    """
+    try:
+        return compare_onnx(checkpoint, path, task, image, size)
+    except Exception as exc:  # noqa: BLE001 - the file is good; the check could not run
+        return {"onnx_check": {"passed": None, "error": str(exc) or type(exc).__name__}}
 
 
 def main(argv: list[str]) -> int:

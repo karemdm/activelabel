@@ -596,3 +596,77 @@ def test_export_without_ultralytics_says_so(w, monkeypatch, tmp_path):
     monkeypatch.setattr(w, "YOLO", None)
     with pytest.raises(w.SpecError, match="not installed"):
         w.export_weights(tmp_path / "best.pt", "onnx", 640, 17, tmp_path / "model.part")
+
+
+# -- the check of an exported ONNX file (#1764) ----------------------------------------
+
+
+class CheckYOLO:
+    """Stands in for ``ultralytics.YOLO`` in the ONNX check: the weights and the file answer their own."""
+
+    answers: dict = {}
+    loaded: list = []
+
+    def __init__(self, weights):
+        self.weights = weights
+        CheckYOLO.loaded.append(Path(weights).suffix)
+
+    def predict(self, source, **kwargs):
+        assert source.dtype == np.uint8 and source.shape[2] == 3 and kwargs["device"] == "cpu"
+        found = CheckYOLO.answers[Path(self.weights).suffix]
+        return [SimpleNamespace(**vars(found), speed={"inference": 3.0})]
+
+
+def check_setup(w, monkeypatch, tmp_path, weights, onnx):
+    monkeypatch.setattr(w, "YOLO", CheckYOLO)
+    monkeypatch.setattr(w.onnx_check, "onnxruntime", object())
+    CheckYOLO.answers, CheckYOLO.loaded = {".pt": weights, ".onnx": onnx}, []
+    checkpoint = tmp_path / "best.pt"
+    torch.save({"train_args": {}}, checkpoint)
+    return checkpoint
+
+
+def test_check_answers_by_task(w):
+    probs = SimpleNamespace(probs=SimpleNamespace(data=torch.tensor([0.2, 0.8])))
+    assert w.check_answers(probs, "classification")["logits"].tolist() == pytest.approx([0.2, 0.8])
+    points = [[[1.0, 2.0, 0.9], [3.0, 4.0, 0.5]]]
+    found = w.check_answers(fake_result([[0, 0, 4, 4]], [0.9], [1], keypoints=points), "keypoints")
+    assert sorted(found) == ["boxes", "keypoints", "keypoints_scores", "labels", "scores"]
+    assert found["keypoints"].shape == (1, 2, 2) and found["keypoints_scores"][0].tolist() == pytest.approx(
+        [0.9, 0.5]
+    )
+    assert "keypoints" not in w.check_answers(fake_result([[0, 0, 4, 4]], [0.9], [1]), "detection")
+
+
+def test_an_ultralytics_onnx_file_is_checked_against_pytorch_and_timed(w, monkeypatch, tmp_path):
+    same = fake_result([[10, 10, 50, 50]], [0.8], [0])
+    near = fake_result([[10.01, 10, 50, 50]], [0.801], [0])
+    checkpoint = check_setup(w, monkeypatch, tmp_path, same, near)
+    checked = w.check_onnx(checkpoint, tmp_path / "model.onnx", "detection", None, 64)
+    assert checked["onnx_check"]["passed"] is True and checked["onnx_check"]["task"] == "detection"
+    assert checked["onnx_ms"] == 3.0
+    assert CheckYOLO.loaded == [".pt", ".onnx"]
+
+
+def test_an_ultralytics_onnx_file_that_answers_otherwise_fails_the_check(w, monkeypatch, tmp_path):
+    checkpoint = check_setup(
+        w, monkeypatch, tmp_path, fake_result([[10, 10, 50, 50]], [0.8], [0]), fake_result()
+    )
+    checked = w.check_onnx(checkpoint, tmp_path / "model.onnx", "detection", None, 64)
+    assert (
+        checked["onnx_check"]["passed"] is False and checked["onnx_check"]["max_diff"] is None
+    )  # another count
+
+
+def test_the_onnx_check_that_cannot_run_says_why_and_the_file_stands(w, monkeypatch, tmp_path):
+    checkpoint = check_setup(w, monkeypatch, tmp_path, fake_result(), fake_result())
+    monkeypatch.setattr(w.onnx_check, "onnxruntime", None)
+    checked = w.check_onnx(checkpoint, tmp_path / "model.onnx", "detection", None, 64)
+    assert checked == {
+        "onnx_check": {"passed": None, "error": "onnxruntime is not installed in the training environment."}
+    }
+    monkeypatch.setattr(w, "YOLO", None)
+    assert (
+        "ultralytics is not installed"
+        in w.check_onnx(checkpoint, tmp_path / "m.onnx", "detection", None, 64)["onnx_check"]["error"]
+    )

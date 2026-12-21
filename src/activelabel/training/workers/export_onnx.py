@@ -415,7 +415,8 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         input image side, the resize policy that makes a photo that input and the normalisation (empty
         lists when the network normalises the image itself); an ONNX file adds ``onnx_check`` and
         ``onnx_ms`` (:mod:`onnx_check`: compared with PyTorch on ``check_image``, and timed). An Ultralytics
-        export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``.
+        export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``, and its ONNX
+        file the ``onnx_check`` and ``onnx_ms`` of ``yolo.check_onnx``.
 
     Raises:
         ValueError: The task or format is not exportable, or the weights do not match the network.
@@ -449,7 +450,15 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
             }
             clean_ultralytics_onnx(tmp, meta, [str(Path(spec["checkpoint"]).parent.parent), str(Path.home())])
         os.replace(tmp, out)
-        return {"size": out.stat().st_size, "image_size": size, "resize": policy, **info}
+        # checked once in place: Ultralytics reads the file by its suffix, which the ".part" one lacks (#1764)
+        verified = (
+            worker.check_onnx(Path(spec["checkpoint"]), out, task, spec.get("check_image"), size)
+            if fmt == "onnx"
+            else {}
+        )
+        if verified:
+            emit("log", message=f"checked against PyTorch: {json.dumps(verified)}")
+        return {"size": out.stat().st_size, "image_size": size, "resize": policy, **info, **verified}
     # never weights_only=False: best.pt may come from an imported package (#1658)
     checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
     model = load_network(spec, checkpoint)
