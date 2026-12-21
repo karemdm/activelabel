@@ -22,10 +22,14 @@ export function sharesOf(counts) {
 /** What a number field holds when it is a whole number, else NaN: "70.5", "1e2" and "" are not (parseInt would
  *  have cut them to 70, 1 and NaN while the field kept showing what was typed). */
 export const wholeNumber = (text) => (/^\s*[+-]?\d+\s*$/.test(String(text)) ? parseInt(String(text), 10) : NaN);
-/** The seeds the server accepts (numpy's generators take 32-bit unsigned integers). */
-export const MAX_SEED = 4294967295;
-/** The longest note the server stores (characters). */
-export const MAX_NOTE = 1000;
+/** The most folds of a K-fold version (the server takes 2 to 10). */
+export const MAX_K = 10;
+/** The largest share (%) of the test part with K-fold (`MAX_KFOLD_TEST` of the server). */
+export const MAX_KFOLD_TEST = 90;
+/** The widest safety gap around the val/test segments of a video, in seconds. */
+export const MAX_GAP_SECONDS = 3600;
+/** The deepest folder level that groups images. */
+export const MAX_FOLDER_LEVEL = 10;
 /**
  * The line under the K-fold fields: how many folds share the training part ("1 fold", "5 folds"; no K yet gets its own text).
  * @param {number} k The number of folds (not finite while the field holds no number).

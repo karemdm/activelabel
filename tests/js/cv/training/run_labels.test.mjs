@@ -7,7 +7,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_NAME, parseTags, runLabels } = await import('../../../../src/activelabel/web/static/js/cv/training/run_labels.js');
+const { parseTags, runLabels } = await import('../../../../src/activelabel/web/static/js/cv/training/run_labels.js');
+const { MAX_RUN_NAME } = await import('../../../../src/activelabel/web/static/js/cv/common/limits.js');
 
 setMessages({ 'rl.title': 'Name, tags and note', 'rl.empty': 'Nothing yet', 'common.save': 'Save' }, 'en');
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -24,7 +25,7 @@ test('#866: the name, tags and note are edited in place and shown as saved', asy
   document.body.append(box.node);
   assert.equal(box.node.querySelector('.rl-empty').textContent, 'Nothing yet');
   box.node.querySelector('[data-act="edit-labels"]').click();
-  assert.equal(box.node.querySelector('#rl-name').getAttribute('maxlength'), String(MAX_NAME));
+  assert.equal(box.node.querySelector('#rl-name').getAttribute('maxlength'), String(MAX_RUN_NAME));
   box.node.querySelector('#rl-name').value = '  Baseline ';
   box.node.querySelector('#rl-tags').value = 'yolo, small, ';
   box.node.querySelector('#rl-note').value = 'first try';

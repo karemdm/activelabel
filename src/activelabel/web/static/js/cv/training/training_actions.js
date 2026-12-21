@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 5, Training: what a person does with a run: resume it, cancel it, repeat it, save it as a model, delete it. */
 import { REPLICAS } from './new_run_replicas.js';
+import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once, openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
@@ -59,9 +60,11 @@ export function cancelButton(state, r, onDone) {
 }
 
 /**
- * "Repeat" (#327): the new-run dialog, filled with the configuration of run `r` (model, start, mode, metric, hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed
+ * "Repeat" (#327): the new-run dialog, filled with the configuration of run `r` (model, start, mode, metric, hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The run to repeat.
+ * @returns {HTMLElement} The button.
  */
 export function repeatButton(state, r) {
   const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'again', title: t('tr.repeat_help'), onclick: once(() => repeatRun(state, r, button)) }, t('tr.reproduce'));
@@ -69,9 +72,11 @@ export function repeatButton(state, r) {
 }
 
 /**
- * "Repeat with N seeds" (#965): the same dialog in the replicas mode, the run's seed first
+ * "Repeat with N seeds" (#965): the same dialog in the replicas mode, the run's seed first.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The run to repeat.
+ * @returns {HTMLElement|null} The button; null for a run that is not a finished single run.
  */
 export function replicasButton(state, r) {
   if (r.status !== 'done' || r.config_error || r.mode !== 'single') return null;
@@ -84,6 +89,9 @@ export function replicasButton(state, r) {
  * Opens the new-run dialog filled with the configuration of a run, with `change` applied on top.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The run to repeat.
+ * @param {HTMLElement} trigger The button that asked (focus goes back to it).
+ * @param {Record<string, *>} [change] What to change in the configuration (the mode, the replicas...).
  */
 export async function repeatRun(state, r, trigger, change = {}) {
   let run;
@@ -96,6 +104,8 @@ export async function repeatRun(state, r, trigger, change = {}) {
  * Opens the dialog that saves a finished run as a model, optionally with the ONNX export.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {object} r The finished run.
+ * @param {(() => void)|null} [onSaved] Called after the model was saved.
  */
 export function saveModel(state, r, onSaved = null) {
   const spec = state.modelOf(r.model);
@@ -106,7 +116,7 @@ export function saveModel(state, r, onSaved = null) {
     el('p', { class: 'md-always' }, icon('check', 14), el('span', null, t('md.format_pt'))),
     el('label', { class: 'ds-check', for: 'md-onnx' }, onnx, el('span', null, t('md.format_onnx'))),
     el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.export_later')));
-  const note = el('textarea', { id: 'md-note', rows: '2', maxlength: '500', placeholder: t('md.note_placeholder') });
+  const note = el('textarea', { id: 'md-note', rows: '2', maxlength: String(MAX_MODEL_NOTE), placeholder: t('md.note_placeholder') });
   const save = el('button', { type: 'submit', class: 'btn primary' }, icon('star', 16), t('md.save'));
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-save-t' },
     el('form', { class: 'dialog-body form', method: 'dialog' },

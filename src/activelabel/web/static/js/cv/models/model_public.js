@@ -2,6 +2,7 @@
 /* Step 6, Models: adding a public model (#728): the facts and licence of each one, and the mapping of its categories to the
  * classes of the project. */
 import { mappingEditor } from './class_mapping.js';
+import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { fieldsChanged, openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
@@ -61,7 +62,7 @@ export async function openAddPublic({ projectId, trigger, onAdded }) {
   const state = {
     projectId, trigger, onAdded, data, st: { id: data.models[0].id }, showClashFn: () => showClash(state),
     choices: el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') }),
-    note: el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' }),
+    note: el('textarea', { id: 'md-public-note', rows: '2', maxlength: String(MAX_MODEL_NOTE) }),
     save: el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add')),
     err: el('p', { class: 'tr-form-error', role: 'alert', hidden: true }),
     editor: null, mapField: el('fieldset', { class: 'field' }), licence: el('p', { class: 'hint' }), dlg: null,

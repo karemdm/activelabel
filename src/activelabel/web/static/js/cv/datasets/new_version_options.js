@@ -3,7 +3,8 @@
  * folds, what is drawn from them, and the body the preview and the new version are asked with. */
 import { baseBody } from './inherit_ui.js';
 import { partName } from '../common/names.js';
-import { MAX_SEED, wholeNumber, kfoldSumText } from './split_math.js';
+import { MAX_FOLDER_LEVEL, MAX_GAP_SECONDS, MAX_K, MAX_KFOLD_TEST, wholeNumber, kfoldSumText } from './split_math.js';
+import { MAX_SEED } from '../common/limits.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 
@@ -22,12 +23,12 @@ export function numInput(id, value, min, max) {
 }
 
 /**
- * The most folds allowed: 10, or fewer when the images allow fewer (from the preview).
+ * The most folds allowed (`MAX_K`), or fewer when the images allow fewer (from the preview).
  * @param {NewVersionState} state The dialog.
  * @returns {number} The most folds.
  */
 export function kLimit(state) {
-  return (state.st.maxK == null ? 10 : Math.min(10, state.st.maxK));
+  return (state.st.maxK == null ? MAX_K : Math.min(MAX_K, state.st.maxK));
 }
 
 /**
@@ -35,7 +36,7 @@ export function kLimit(state) {
  * @param {NewVersionState} state The dialog.
  * @returns {boolean} True when K is in range.
  */
-export function kValid(state) { const k = wholeNumber(state.kInput.value); return k >= 2 && k <= kLimit(state); }
+function kValid(state) { const k = wholeNumber(state.kInput.value); return k >= 2 && k <= kLimit(state); }
 
 /**
  * Whether not even two folds are possible, so the K-fold mode is off.
@@ -48,30 +49,28 @@ export function kOff(state) {
 
 /**
  * A percentage as typed: a negative or a too big value stays visible.
- * @param {NewVersionState} state The dialog.
  * @param {HTMLInputElement} inp The input.
  * @returns {number} The number, NaN when it is not whole.
  */
-export function raw(state, inp) {
+export function raw(inp) {
   return wholeNumber(inp.value);
 } // as typed: a negative or a too big value stays visible
 
 /**
  * A percentage kept between 0 and 100.
- * @param {NewVersionState} state The dialog.
  * @param {HTMLInputElement} inp The input.
  * @returns {number} The number, NaN when it is not whole.
  */
-export function int(state, inp) { const n = raw(state, inp); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : NaN; }
+export function int(inp) { const n = raw(inp); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : NaN; }
 
 /**
  * Whether a percentage is a whole number from 0 to 100.
- * @param {NewVersionState} state The dialog.
  * @param {HTMLInputElement} inp The input.
  * @returns {boolean} True when valid.
  */
-export function validPct(state, inp) {
-  return Number.isFinite(raw(state, inp)) && raw(state, inp) >= 0 && raw(state, inp) <= 100;
+function validPct(inp) {
+  const n = raw(inp);
+  return Number.isFinite(n) && n >= 0 && n <= 100;
 }
 
 /**
@@ -90,17 +89,17 @@ export function field(label, input) {
  */
 export function drawRatios(state) {
   const parts = state.st.mode === 'split'
-    ? [['train', int(state, state.train)], ['val', int(state, state.val)], ['test', int(state, state.test)]]
-    : [['fold-0', 100 - (int(state, state.ktestInput) || 0)], ['test', int(state, state.ktestInput) || 0]];
+    ? [['train', int(state.train)], ['val', int(state.val)], ['test', int(state.test)]]
+    : [['fold-0', 100 - (int(state.ktestInput) || 0)], ['test', int(state.ktestInput) || 0]];
   fill(state.ratioBar, ...parts.map(([cl, n]) => el('span', { class: `ds-seg ds-${cl}`, style: `flex-grow:${Number.isFinite(n) ? n : 0}` })));
   if (state.st.mode === 'split') {
-    const sum = [state.train, state.val, state.test].reduce((a, i) => a + (raw(state, i) || 0), 0);
-    state.sumText.className = `ds-sum ${sum === 100 && [state.train, state.val, state.test].every((inp) => validPct(state, inp)) ? 'ok' : 'bad'}`;
+    const sum = [state.train, state.val, state.test].reduce((a, i) => a + (raw(i) || 0), 0);
+    state.sumText.className = `ds-sum ${sum === 100 && [state.train, state.val, state.test].every((inp) => validPct(inp)) ? 'ok' : 'bad'}`;
     state.sumText.textContent = t('ds.sum', { n: sum });
   } else {
     const k = kValid(state) ? wholeNumber(state.kInput.value) : NaN;   // no green sum line while K is not allowed
     state.sumText.className = `ds-sum ${Number.isFinite(k) ? 'ok' : 'bad'}`;
-    state.sumText.textContent = kfoldSumText(k, 100 - (int(state, state.ktestInput) || 0), int(state, state.ktestInput) || 0);
+    state.sumText.textContent = kfoldSumText(k, 100 - (int(state.ktestInput) || 0), int(state.ktestInput) || 0);
   }
 }
 
@@ -124,9 +123,9 @@ export function drawMode(state) {
  * @param {() => void} apply Changes the other fields.
  */
 export function linkShares(state, apply) {
-  const before = [int(state, state.val), int(state, state.test)];
+  const before = [int(state.val), int(state.test)];
   apply();
-  const after = [int(state, state.val), int(state, state.test)];
+  const after = [int(state.val), int(state.test)];
   const moved = before[0] !== after[0] || before[1] !== after[1];
   state.adjustNote.textContent = [
     moved ? t('ds.adjusted', { val: after[0], test: after[1] }) : '',
@@ -145,14 +144,14 @@ export function options(state) {
   const sd = wholeNumber(state.seed.value);
   if (!(sd >= 0 && sd <= MAX_SEED)) return { error: t('ds.err_seed', { max: num(MAX_SEED) }) };
   const gap = state.gapBox.checked ? parseFloat(String(state.gapInput.value).replace(',', '.')) : 0;
-  const badGap = !(gap >= 0 && gap <= 3600) || (state.gapBox.checked && gap === 0);
+  const badGap = !(gap >= 0 && gap <= MAX_GAP_SECONDS) || (state.gapBox.checked && gap === 0);
   if (badGap) state.gapInput.setAttribute('aria-invalid', 'true'); else state.gapInput.removeAttribute('aria-invalid');
   if (badGap) return { error: t('ds.err_gap') };
   /** @type {Record<string, any>} */
   const body = { tasks: [...state.st.tasks], background: state.cls ? false : state.st.bg, seed: sd, videos: state.videosSel.value, gap_seconds: gap, group_by: state.groupSel.value, balance_map: state.balanceBox.checked };
   if (body.group_by === 'folder') {
     const level = wholeNumber(state.levelInput.value);
-    if (!(level >= 1 && level <= 10)) return { error: t('ds.err_folder_level') };
+    if (!(level >= 1 && level <= MAX_FOLDER_LEVEL)) return { error: t('ds.err_folder_level') };
     body.folder_level = level;
   }
   if (body.group_by === 'csv') {
@@ -160,8 +159,8 @@ export function options(state) {
     Object.assign(body, state.st.csv);   // the token of the file read once, or the version whose pairs are kept
   }
   if (state.st.mode === 'split') {
-    const s = { train: raw(state, state.train), val: raw(state, state.val), test: raw(state, state.test) };
-    const bad = ['train', 'val', 'test'].find((k) => !validPct(state, { train: state.train, val: state.val, test: state.test }[k]));
+    const s = { train: raw(state.train), val: raw(state.val), test: raw(state.test) };
+    const bad = ['train', 'val', 'test'].find((k) => !validPct(state[k]));
     if (bad) return { error: t('ds.err_pct_range', { part: partName(bad) }) };
     if (s.train < 1) return { error: t('ds.err_train_min') };
     if (s.train + s.val + s.test !== 100) return { error: t('ds.err_sum_is', { n: s.train + s.val + s.test }) };
@@ -169,11 +168,11 @@ export function options(state) {
     body.kfold = null;
   } else {
     const k = wholeNumber(state.kInput.value);
-    const tp = int(state, state.ktestInput);
-    if (state.st.maxK != null && state.st.maxK < 2) return { error: t('ds.k_none') };
+    const tp = int(state.ktestInput);
+    if (kOff(state)) return { error: t('ds.k_none') };
     if (state.st.maxK != null && k > state.st.maxK) return { error: t('ds.err_k_max', { max: num(state.st.maxK) }) };
-    if (!(k >= 2 && k <= 10)) return { error: t('ds.err_k') };
-    if (!validPct(state, state.ktestInput) || tp > 90) return { error: t('ds.err_test_range') };
+    if (!(k >= 2 && k <= MAX_K)) return { error: t('ds.err_k') };
+    if (!validPct(state.ktestInput) || tp > MAX_KFOLD_TEST) return { error: t('ds.err_test_range') };
     body.split = { train: 100 - tp, val: 0, test: tp };
     body.kfold = k;
   }

@@ -1,7 +1,7 @@
 // @ts-check
 /* The note of a dataset version, edited from the menu of its row (#1771): a small dialog with the note, Save and
  * Cancel. Only the note changes; the images and parts of the version stay as they are. */
-import { MAX_NOTE } from './split_math.js';
+import { MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
@@ -18,7 +18,7 @@ import { toast, toastError } from '../../shell/toast.js';
 export function editVersionNote(projectId, v) {
   return new Promise((resolve) => {
     let saved = false;
-    const field = el('textarea', { id: 'ds-note-edit', rows: '3', maxlength: String(MAX_NOTE) });
+    const field = el('textarea', { id: 'ds-note-edit', rows: '3', maxlength: String(MAX_VERSION_NOTE) });
     field.value = v.note || '';
     const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
     const form = el('form', { class: 'dialog-body' },

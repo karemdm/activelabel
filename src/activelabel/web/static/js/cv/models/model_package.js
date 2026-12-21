@@ -1,6 +1,7 @@
 // @ts-check
 /* The package of a model (#889): the dialog that imports the zip made by "Model package" of another project, and
  * the line that tells where an imported model came from. The server checks the zip (training/models/package_import.py). */
+import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
@@ -18,7 +19,7 @@ export function originText(m) {
 /** The dialog that sends a package zip; calls `onAdded` after the model was added. */
 export function importPackageDialog({ projectId, trigger, onAdded }) {
   const file = el('input', { type: 'file', id: 'md-pkg-file', accept: '.zip' });
-  const note = el('textarea', { id: 'md-pkg-note', rows: '2', maxlength: '500', placeholder: t('md.note_placeholder') });
+  const note = el('textarea', { id: 'md-pkg-note', rows: '2', maxlength: String(MAX_MODEL_NOTE), placeholder: t('md.note_placeholder') });
   const err = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.import_add'));
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-pkg-t' },

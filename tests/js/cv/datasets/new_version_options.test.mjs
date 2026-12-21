@@ -29,9 +29,8 @@ test('numInput makes a bounded number input', () => {
 });
 
 test('int keeps a share between 0 and 100 and NaN when it is not a number', () => {
-  const s = stateWith();
-  assert.equal(int(s, { value: '150' }), 100);
-  assert.equal(int(s, { value: 'x' }), NaN);
+  assert.equal(int({ value: '150' }), 100);
+  assert.equal(int({ value: 'x' }), NaN);
 });
 
 test('kLimit and kOff follow the most folds the preview allows', () => {

@@ -10,7 +10,7 @@ import { nf1, t } from '../../shell/i18n.js';
 /** Objects whose shorter side falls below this many pixels after the resize are hard to find. */
 export const SMALL_OBJECT_PX = 16;
 /** A median shorter side below this share of the model's input size is well below it. */
-export const SMALL_IMAGE_SHARE = 0.5;
+const SMALL_IMAGE_SHARE = 0.5;
 
 const roundUp = (v, m) => Math.ceil(v / m) * m;
 const unchanged = (spec, values) => String(values[spec.name] ?? spec.default).trim() === String(spec.default);

@@ -9,7 +9,7 @@ import { el, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
 /** A shift of the mean beyond this many standard deviations of the training data is marked. */
-export const SHIFT_MARK = 0.5;
+const SHIFT_MARK = 0.5;
 
 /**
  * A number for the table, or a dash when there is none.

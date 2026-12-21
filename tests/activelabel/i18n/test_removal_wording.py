@@ -8,7 +8,6 @@ REMOVAL_KEYS = (
     "projects.delete",
     "project.danger_text",
     "ds.delete",
-    "ds.delete_aria",
     "ds.delete_title",
     "ds.deleted",
     "ds.delete_used_confirm",

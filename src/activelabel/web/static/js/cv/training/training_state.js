@@ -8,6 +8,7 @@ import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
 import { NO_RUNS } from './runs_list.js';
+import { durationMs } from './run_format.js';
 
 /** How long the filter field waits after the last key before the runs are read again (ms). */
 const TYPING_PAUSE = 300;
@@ -138,6 +139,7 @@ export function createTrainingState(page, redraw) {
   state.alertText = (a) => tr(`tr.alert.${a.code}`, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
   state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
+  /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */
   state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !['grid', 'random', 'replicas'].includes(r.mode) && r.fold !== 'all';
   // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */
@@ -158,7 +160,7 @@ export function createTrainingState(page, redraw) {
   state.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, state.searchInput, state.statusSelect, state.tagBox, state.countText, el('span', { class: 'rt-gap' }), state.csvLink);
   state.tagSig = '';
   state.tableSig = '';
-  state.durationMs = (r) => (r.started && r.phase !== 'environment' ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
+  state.durationMs = durationMs;
   state.modelText = (r) => {
     if (r.models && r.models.length > 1) return tn('tr.models_count', r.models.length);
     const m = state.modelOf(r.model);

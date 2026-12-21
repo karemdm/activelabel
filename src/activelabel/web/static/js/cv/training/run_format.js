@@ -4,14 +4,42 @@
 import { fmtDuration } from '../../shell/duration.js';
 import { fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
 
+/**
+ * The name of a hyperparameter, translated (the key with spaces when it has no text).
+ * @param {string} n The key of the hyperparameter.
+ * @returns {string} The name.
+ */
 export const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
+/**
+ * The name of a choice of a hyperparameter (an optimizer, a scheduler, on/off...), translated.
+ * @param {string|boolean} c The choice.
+ * @returns {string} The name.
+ */
 export const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
+/**
+ * A result value: a number with the decimals of a metric, anything else as text.
+ * @param {*} v The value.
+ * @returns {string} The text.
+ */
 export const fmtVal = (v) => (typeof v === 'number' ? fmtMetric(v) : String(v));
-/* the best result of the table and the strip: the same decimals on every row */
+/**
+ * The best result of the table and the strip: the same decimals on every row.
+ * @param {*} v The value.
+ * @returns {string} The text.
+ */
 export const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : String(v));
-/* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
+/**
+ * A hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly.
+ * @param {string|boolean|number} v The value.
+ * @returns {string} The text.
+ */
 export const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
-export const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
+/**
+ * A number shown exactly (no rounding of 0.0001), with the decimal sign of the language.
+ * @param {*} v The value.
+ * @returns {string} The text.
+ */
+export const plain = (v) => nfExact.format(Number(v));
 /** The setting each loss-only value belongs to: it means nothing with another loss. */
 const LOSS_OF = { focal_gamma: 'focal', huber_delta: 'huber' };
 /**
@@ -22,18 +50,50 @@ const LOSS_OF = { focal_gamma: 'focal', huber_delta: 'huber' };
  * @returns {Array<[string, *]>} The name and value of each one that applies.
  */
 export const appliedParams = (params) => Object.entries(params || {}).filter(([k]) => !(k in LOSS_OF) || params.loss === LOSS_OF[k]);
+/**
+ * How many folds a data split version has (0 for a plain train/val/test version or none).
+ * @param {object|null|undefined} v The version.
+ * @returns {number} The folds.
+ */
 export const foldCount = (v) => (!v ? 0 : Number((v.options || {}).kfold) || (Array.isArray(v.folds) ? v.folds.length : 0) || (v.sizes && Array.isArray(v.sizes.folds) ? v.sizes.folds.length : 0));
+/**
+ * The fold a run trained on, as text.
+ * @param {number|string|null|undefined} f The fold (a number from 0, 'all' or none).
+ * @returns {string} The text, '' without a fold.
+ */
 const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
 /** Why the mean over the folds of a K-fold run is optimistic (#980): each fold kept the epoch its own validation
  *  liked best. `hasTest` adds that the test value went through no such choice; `last` (the run's `fold_epoch`
- *  option) says instead that each fold kept its last epoch, so the mean is not optimistic. */
+ *  option) says instead that each fold kept its last epoch, so the mean is not optimistic.
+ *  @param {boolean} [hasTest] Whether the run has a test value.
+ *  @param {boolean} [last] Whether each fold kept its last epoch.
+ *  @returns {string} The note. */
 export const foldsNote = (hasTest = false, last = false) => (last ? t('tr.folds_last') : [t('tr.folds_optimistic'), hasTest ? t('tr.folds_test_plain') : null].filter(Boolean).join(' '));
+/**
+ * The data split version of a run, with its fold: "v3 · fold 2".
+ * @param {{dataset?: number|null, fold?: number|string|null}} r The run.
+ * @returns {string} The text, '' without a version.
+ */
 export const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short', { n: r.dataset }), foldText(r.fold)].filter(Boolean).join(' · '));
 
+/**
+ * How long a run has trained (so far, while it runs): from its start to its end or to now.
+ * @param {{started?: string, finished?: string, phase?: string}} r The run.
+ * @returns {number|null} The milliseconds; null before the start and while the environment is prepared (not training yet, #1097).
+ */
+export function durationMs(r) {
+  if (!r.started || r.phase === 'environment') return null;
+  return (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started);
+}
+
+/**
+ * The time a run has trained, as text.
+ * @param {{started?: string, finished?: string, phase?: string}} r The run.
+ * @returns {string} The duration, or '' when there is none yet.
+ */
 export function durationOf(r) {
-  if (!r.started || r.phase === 'environment') return '';   // the environment is being prepared: not training yet (#1097)
-  const end = r.finished ? Date.parse(r.finished) : Date.now();
-  return fmtDuration(end - Date.parse(r.started));
+  const ms = durationMs(r);
+  return ms == null ? '' : fmtDuration(ms);
 }
 const packageKey = (name) => name.toLowerCase().replace(/[-_.]+/g, '-');
 
@@ -49,6 +109,11 @@ export function changedPackages(recorded, current) {
     .map(([name, version]) => [name, version, now.get(packageKey(name))]);
 }
 
+/**
+ * The device a run trained on.
+ * @param {{device?: {cuda?: boolean, mps?: boolean, torch?: boolean, device_name?: string}}} r The run.
+ * @returns {string} The GPU name, "Apple GPU" or "CPU"; '' when it is not known yet.
+ */
 export function deviceOf(r) {
   const d = r.device || {};
   /* hardware names (GPU, Apple GPU, CPU) are the same in every language: they stay as they are */
@@ -56,7 +121,17 @@ export function deviceOf(r) {
   if (d.mps) return 'Apple GPU';
   return d.torch ? 'CPU' : '';
 }
+/**
+ * The position of the training a grid or all-folds run is on.
+ * @param {{current?: string, children?: Array<{id: string}>}} r The run.
+ * @returns {number} The index in `children`, -1 when there is none.
+ */
 const childIndex = (r) => (r.current ? (r.children || []).findIndex((c) => c.id === r.current) : -1);
+/**
+ * What a run is doing, in words: its queue position, its phase, its epoch or its final status.
+ * @param {object} r The run.
+ * @returns {string} The text.
+ */
 export function phaseText(r) {
   if (r.status === 'queued') return r.queue_position ? t('tr.st_queued_n', { n: r.queue_position }) : t('tr.st_queued');
   const i = childIndex(r);
@@ -73,6 +148,11 @@ export function phaseText(r) {
   const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled'), skipped: t('tr.st_skipped') };
   return names[r.status] || String(r.status);
 }
+/**
+ * How far a training run is, across its epochs (and across the trainings of a grid).
+ * @param {object} r The run.
+ * @returns {number|null} A percentage from 0 to 100; null when the run is not training.
+ */
 export function percentOf(r) {
   if (r.status !== 'running' || r.phase !== 'training' || !r.epochs) return null;
   const inEpoch = r.step && r.steps ? r.step / r.steps : 0;
@@ -83,7 +163,9 @@ export function percentOf(r) {
 }
 
 /** The effective batch of a training's `setup` (#319): "32 (8 × 4 batches accumulated per step)" when the gradients
- *  of several batches add up before each optimizer step, '' when each batch is a step of its own. */
+ *  of several batches add up before each optimizer step, '' when each batch is a step of its own.
+ *  @param {{batch_size?: number, effective_batch?: number}|null|undefined} setup The `setup` event of the training.
+ *  @returns {string} The text. */
 export function effectiveBatch(setup) {
   const { batch_size: batch, effective_batch: n } = setup || {};
   if (batch == null || n == null || Number(n) === Number(batch)) return '';
@@ -92,7 +174,10 @@ export function effectiveBatch(setup) {
 
 /** What a repeated training needs to know (#327), from the worker's `setup.reproducibility` and the run's
  *  configuration: [label, value] pairs for the seed, the deterministic mode, the dataset version (and its
- *  fingerprint) and the software. A run made before the record has only the dataset line. */
+ *  fingerprint) and the software. A run made before the record has only the dataset line.
+ *  @param {object|null|undefined} record The `setup.reproducibility` of the run.
+ *  @param {object|null|undefined} config The configuration of the run.
+ *  @returns {Array<string[]>} The `[label, value]` rows that have a value. */
 export function reproducibilityRows(record, config) {
   const rec = record || {};
   const c = config || {};
@@ -108,7 +193,9 @@ export function reproducibilityRows(record, config) {
 }
 
 /** What the tiles of a training were (#331), from `run.tiling`: "640 px, overlap 0.2 · 1,234 training tiles from
- *  50 images"; '' for a training on whole images. */
+ *  50 images"; '' for a training on whole images.
+ *  @param {{size?: number, overlap?: number, tiles?: object, photos?: object}|null|undefined} tiling The `tiling` of the run.
+ *  @returns {string} The text. */
 export function tilingText(tiling) {
   if (!tiling || !tiling.size) return '';
   return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });

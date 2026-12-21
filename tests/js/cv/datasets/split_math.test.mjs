@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_MODES, driftReason, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, realSumText, MAX_SEED, MAX_NOTE } = await import('../../../../src/activelabel/web/static/js/cv/datasets/split_math.js');
+const { GROUP_MODES, driftReason, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, realSumText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/split_math.js');
 
 test('staleCount adds the images changed, added and removed since the version was made', () => {
   assert.equal(staleCount({}), 0);
@@ -37,11 +37,6 @@ test('wholeNumber refuses decimals instead of cutting them (#544)', () => {
   assert.equal(wholeNumber('70'), 70);
   assert.equal(wholeNumber(' -3 '), -3);
   for (const bad of ['70.5', '1.7', '1e2', '', 'abc', '0x10']) assert.ok(Number.isNaN(wholeNumber(bad)), bad);
-});
-
-test('the seed and note limits match the server', () => {
-  assert.equal(MAX_SEED, 2 ** 32 - 1);
-  assert.equal(MAX_NOTE, 1000);
 });
 
 test('the K-fold sum line uses the singular for one fold and has a text without K (#544)', () => {
