@@ -38,7 +38,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} gridTitle The heading of the panel (for screen readers).
  * @property {*} panel What the page sees of the step: `node`, `mounted`, `mount`, `refresh`, `show`, ...
  * @property {*} newTask The New task dialog.
- * @property {(entries?: *) => void} openNewTask Opens it, with the files dropped if any.
+ * @property {(entries?: *, title?: string) => void} openNewTask Opens it, with the files dropped if any and the key of the title the button gave it.
  * @property {(task: *, job?: number|null) => object[]} openItems What a task or job can be opened in.
  * @property {() => boolean} canEditInApp Whether the FiftyOne App can edit the labels.
  * @property {() => boolean} canEditPoints Whether the points are edited in the image window.
@@ -257,7 +257,7 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
       el('div', { class: 'grid-head-actions' }, step.filterBox,
-        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => step.openNewTask() }, icon('plus', 16), t('images.add')))), step.excludedNote, step.exploreCard.node,
+        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => step.openNewTask(undefined, 'images.add') }, icon('plus', 16), t('images.add')))), step.excludedNote, step.exploreCard.node,
       step.taskTabs, el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.grid.node, step.bulk.notice, step.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox] },
   ], 'gallery');
@@ -265,6 +265,14 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     step.gridTitle,
     step.imageTabs.node,
     ...step.newTask.nodes);
+}
+
+/** The Overview's "Add images" asked for the dialog: it opens now that the step is on screen (#1686).
+ *  @param {ImagesStep} step */
+function openAsked(step) {
+  if (!step.ctx.openNewTask) return;
+  step.ctx.openNewTask = false;
+  step.openNewTask(undefined, 'images.add');
 }
 
 /** what the project page calls on the panel, and the ways other steps send the person here
@@ -281,10 +289,11 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload()]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(step);
+    reading.then(() => openAsked(step));
     return reading;
   };
   step.panel.refresh = () => reload(step);
-  step.panel.show = async () => { await step.refreshCounts();   // coming back from another step: an import, an apply, a sync or the Excluded tab changed the counts
+  step.panel.show = async () => { await step.refreshCounts(); openAsked(step);   // coming back from another step: an import, an apply, a sync or the Excluded tab changed the counts
     /* the grid and its facets are read again when the counts are not the ones the grid was drawn with, so a plain tab
        switch keeps the scroll and the selection (#1677) */
     drawExcludedNote(step); loadTasks(step); loadVersions(step); loadMap(step);

@@ -34,9 +34,12 @@ export function checklistRows(ctx) {
   ];
 }
 
-/** One row: its number or check, its title and help (or what it produced) and its action. */
-function row(item, index, current) {
-  const action = el('a', { class: `btn${current ? ' primary' : ''}`, href: item.href, 'data-act': `check-${item.key}` }, t(`overview.act_${item.key}`));
+/** One row: its number or check, its title and help (or what it produced) and its action; `ctx` is the page's context. */
+function row(item, index, current, ctx) {
+  const action = el('a', {
+    class: `btn${current ? ' primary' : ''}`, href: item.href, 'data-act': `check-${item.key}`,
+    onclick: item.key === 'images' ? () => { ctx.openNewTask = true; } : null,   // "Add images" lands on the dialog that adds them (#1686)
+  }, t(`overview.act_${item.key}`));
   return el('li', { class: `ov-check${item.done ? ' is-done' : ''}${current ? ' is-current' : ''}`, 'data-item': item.key, 'aria-current': current ? 'step' : null },
     el('span', { class: 'ov-mark', 'aria-hidden': 'true' }, item.done ? icon('check', 12) : String(index + 1)),
     el('div', { class: 'ov-check-text' },
@@ -57,5 +60,5 @@ export function checklistPanel(ctx) {
   const current = rows.findIndex((r) => !r.done);
   return el('section', { class: 'card ov-checklist', 'aria-labelledby': 'ov-check-title' },
     el('h2', { id: 'ov-check-title', class: 'ov-check-title' }, t('overview.first_steps')),
-    el('ol', { class: 'ov-checks' }, ...rows.map((r, i) => row(r, i, i === current))));
+    el('ol', { class: 'ov-checks' }, ...rows.map((r, i) => row(r, i, i === current, ctx))));
 }

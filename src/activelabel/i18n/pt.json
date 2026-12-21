@@ -411,7 +411,7 @@
   "lightbox.annots": "Anotações",
   "lightbox.annot_show": "Mostrar anotações",
   "lightbox.annot_hide": "Ocultar anotações",
-  "lightbox.annot_pref": "Vale para todas as imagens e projetos neste navegador.",
+  "lightbox.annot_pref": "Vale para todas as imagens deste projeto neste navegador.",
   "lightbox.annot_none": "Nenhuma anotação nesta imagem.",
   "lightbox.annot_error": "Não foi possível carregar as anotações.",
   "lightbox.annot_pre": "Pré-anotadas: {n}",

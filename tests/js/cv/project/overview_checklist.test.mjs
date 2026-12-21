@@ -47,3 +47,11 @@ test('#1393: a project without images has Add images as its primary', () => {
   assert.equal(ready.querySelector('.is-current').getAttribute('data-item'), 'annotate');
   assert.equal(ready.querySelector('[data-item="explore"] .ov-check-hint').textContent, '4 clusters');
 });
+
+test('#1686: "Add images" asks the Images step to open the dialog that adds them', () => {
+  const page = ctx({});
+  const node = checklistPanel(page);
+  assert.notEqual(page.openNewTask, true);
+  node.querySelector('[data-act="check-images"]').click();
+  assert.equal(page.openNewTask, true);
+});

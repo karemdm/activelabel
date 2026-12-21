@@ -114,11 +114,12 @@ test('#339: the layer is placed over the drawn image, not over its letterboxed b
 
 test('#339: the choice to show the annotations is remembered, on by default', () => {
   localStorage.clear();
-  assert.equal(showAnnotations(), true);
-  rememberShow(false);
-  assert.equal(showAnnotations(), false);
-  rememberShow(true);
-  assert.equal(showAnnotations(), true);
+  assert.equal(showAnnotations(4), true);
+  rememberShow(4, false);
+  assert.equal(showAnnotations(4), false);
+  assert.equal(showAnnotations(5), true);   // another project keeps its own choice (#1686)
+  rememberShow(4, true);
+  assert.equal(showAnnotations(4), true);
 });
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -150,7 +151,7 @@ test('#339: opening an image makes one request and fills the layer and the panel
   button.click();
   assert.equal(button.textContent, 'Show annotations');
   assert.ok(host.classList.contains('is-off'));
-  assert.equal(showAnnotations(), false);
+  assert.equal(showAnnotations(4), false);
   button.click();
   assert.equal(button.textContent, 'Hide annotations');
   assert.equal(host.classList.contains('is-off'), false);

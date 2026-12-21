@@ -80,6 +80,8 @@ export interface Ctx {
   cvatReady: boolean | null;
   /** Whether the first read of the jobs happened (project_jobs.js). */
   jobsSeen: boolean;
+  /** Set by the Overview's "Add images"; the Images step opens its dialog and clears it (#1686). */
+  openNewTask: boolean;
   /** Called after each redraw of the activity strip (project_jobs.js calls; panels add). */
   watchers: Array<() => void>;
   /** Answer of GET /annotate: sessions and edited images (edited.js writes; panels read). */
