@@ -468,8 +468,8 @@ def test_detection_map_does_not_depend_on_score_thresh(det):
 # ---------------------------------------------------------------------------------------------------------
 
 
-def test_rank_children_mean_and_population_std():
-    """Fold scores are averaged without weights; the spread is the population std (ddof = 0)."""
+def test_rank_children_mean_and_sample_std():
+    """Fold scores are averaged without weights; the spread is the sample std (ddof = 1, #1773)."""
     entries = [child("c1", 1, 0), child("c2", 1, 1), child("c3", 1, 2)]
     entries += [child("c4", 2, 0), child("c5", 2, 1), child("c6", 2, 2)]
     results: dict[str, Any] = {
@@ -483,12 +483,12 @@ def test_rank_children_mean_and_population_std():
     out = rank_children(entries, results, "map50", 3)
     first, second = out["ranking"]
     # combo 1: mean (0.6 + 0.7 + 0.8) / 3 = 0.7 whatever the fold sizes (unweighted, not a pooled metric);
-    # population std = sqrt(((0.1)^2 + 0 + (0.1)^2) / 3) = sqrt(0.02 / 3) = 0.0816497 (ddof 0, not 0.1)
+    # sample std = sqrt(((0.1)^2 + 0 + (0.1)^2) / (3 - 1)) = sqrt(0.01) = 0.1 (ddof 1, not 0.0816)
     assert (first["combo"], first["rank"], first["complete"]) == (1, 1, True)
     assert first["mean"] == pytest.approx(0.7)
-    assert first["std"] == pytest.approx(math.sqrt(0.02 / 3))
-    assert first["std"] == pytest.approx(statistics.pstdev([0.6, 0.7, 0.8]))
-    assert first["std"] != pytest.approx(statistics.stdev([0.6, 0.7, 0.8]))
+    assert first["std"] == pytest.approx(math.sqrt(0.02 / 2))
+    assert first["std"] == pytest.approx(statistics.stdev([0.6, 0.7, 0.8]))
+    assert first["std"] != pytest.approx(statistics.pstdev([0.6, 0.7, 0.8]))
     # combo 2 has the same mean 0.7 from its two finished folds but one failed -> incomplete, ranked second
     assert (second["combo"], second["rank"], second["complete"]) == (2, 2, False)
     assert second["mean"] == pytest.approx(0.7)
