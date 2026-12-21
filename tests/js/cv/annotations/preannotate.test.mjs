@@ -414,3 +414,27 @@ test('#1809: the form is not drawn again while a button is pressed, only once it
     pre.node.remove();
   }
 });
+
+test('#1811: the keypoint sentence is only in the test-time augmentation hint of keypoint models, and the device hint says when only the CPU is there', async () => {
+  setMessages({
+    'pre.opt_hint.tta': 'Mirrors the image.', 'pre.opt_hint.tta_keypoints': 'Mirrors the image. Needs the left/right pairs.',
+    'pre.device_help': 'Automatic takes the GPU.', 'pre.device_help_cpu': 'Only the CPU is available.',
+    'pre.classes_all': 'All', 'pre.classes_all_values': 'All targets', 'pre.classes_none_btn': 'None', 'pre.classes_none_btn_values': 'No target',
+  }, 'en');
+  const tta = { name: 'tta', type: 'bool', default: false, min: 0, max: 1, step: 1, level: 'basic' };
+  const model = (kind) => ({ number: 1, supported: true, current: true, label: 'M', task_kind: kind, options: [tta], classes: [{ name: 'a', in_project: true }, { name: 'b', in_project: true }] });
+  for (const [kind, project, hint, buttons] of [['keypoints', 'keypoints', /left\/right pairs/, 'All'], ['detection', 'detection', /^Mirrors the image\.\s/, 'All'], ['regression', 'regression', /^Mirrors the image\.\s/, 'All targets']]) {
+    const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: project } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+    document.body.appendChild(pre.node);
+    await withApi({ models: [model(kind)], tasks: [{ id: 1, name: 'T1', unlabeled: 1, unreviewed: 0 }], runs: [] }, () => pre.load());
+    assert.match(pre.node.querySelector('#pre-opt-tta-hint').textContent, hint, kind);
+    assert.ok([...pre.node.querySelectorAll('button')].some((b) => b.textContent === buttons), `${kind}: ${buttons}`);
+    assert.equal(pre.node.querySelector('#pre-device-hint').textContent, 'Only the CPU is available.');   // the answer holds only auto and cpu here
+    pre.node.remove();
+  }
+  const gpu = preannotateBlock({ projectId: 9 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(gpu.node);
+  await withApi({ models: [model('detection')], tasks: [{ id: 1, name: 'T1', unlabeled: 1, unreviewed: 0 }], runs: [], devices: ['auto', 'cpu', 'cuda:0'] }, async () => { await gpu.load(); await settle(); });   // the environment answer lists a GPU
+  assert.equal(gpu.node.querySelector('#pre-device-hint').textContent, 'Automatic takes the GPU.');
+  gpu.node.remove();
+});

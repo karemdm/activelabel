@@ -61,7 +61,29 @@ async function reviewValue(projectId, img, target, accept) {
   delete rest[target];
   img.suggested = rest;
   if (accept) img.values = { ...(img.values || {}), [target]: suggestion.value };
+  img.suggestions = Object.keys(rest).length;
+  img.labels = Object.keys(img.values || {}).length;
   return true;
+}
+
+/** Writes the two counts of a card again after one of its values was accepted or rejected (#1811): the labels it has and
+ *  the suggestions that still wait.
+ *  @param {HTMLElement} cell A value cell of the card.
+ *  @param {*} img The image, with its up to date `labels` and `suggestions`. */
+function updateCounts(cell, img) {
+  const info = cell.closest('li')?.querySelector('.thumb-info');
+  if (!info) return;
+  for (const [suggested, count, key] of [[false, img.labels, 'gal.labels_n'], [true, img.suggestions, 'gal.suggestions_n']]) {
+    const span = [...info.querySelectorAll('.thumb-count')].find((x) => x.classList.contains('is-suggested') === suggested);
+    if (!count) { if (span) span.remove(); continue; }
+    const text = tn(String(key), Number(count), { n: num(Number(count)) });
+    if (span) span.textContent = text;
+    else {
+      const made = el('span', { class: `thumb-count${suggested ? ' is-suggested' : ''}` }, text);
+      const waiting = info.querySelector('.thumb-count.is-suggested');
+      if (waiting && !suggested) waiting.before(made); else info.append(made);   // the labels come before the suggestions
+    }
+  }
 }
 
 /**
@@ -94,6 +116,7 @@ function valueCell(projectId, img, target, saved) {
 async function review(entry, accept) {
   if (!(await reviewValue(entry.projectId, entry.img, entry.target, accept))) return;
   show(entry);
+  updateCounts(entry.cell, entry.img);
   entry.cell.querySelector('button').focus();
   if (entry.saved) entry.saved();
 }

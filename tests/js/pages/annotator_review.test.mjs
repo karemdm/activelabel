@@ -15,7 +15,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
-  'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
+  'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
   'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
@@ -211,7 +211,8 @@ test('#1422: other project types get a message, and the queue address carries th
   serve('regression');
   const root = mount();
   assert.equal(await initReview(), null);
-  assert.match(root.textContent, /Classification, detection, polygon and keypoints only/);
+  assert.match(root.textContent, /Review the suggested values in Images/);   // regression is reviewed on the Images screen (#1811)
+  assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
   serve();
   assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');
 });

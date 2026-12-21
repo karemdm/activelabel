@@ -120,6 +120,10 @@ function watchPress(block) {
     window.addEventListener('pointercancel', release, true);
   }, true);
 }
+/** The text under the device choice: "automatic uses the GPU" only when the computer lists one (#1811).
+ *  @param {string[]|null} devices The device choices.
+ *  @returns {string} The text key. */
+const deviceHelpKey = (devices) => ((devices || []).some((d) => d !== 'auto' && d !== 'cpu') ? 'pre.device_help' : 'pre.device_help_cpu');
 /** @param {PreannotateState} block */
 function loadDevices(block) {
   if (block.devices) return;
@@ -265,7 +269,7 @@ function formBlock(block) {
       el('div', { class: 'field' }, el('label', { for: 'pre-device' }, t('tr.device_label')),
         el('select', { id: 'pre-device', class: 'tr-select', 'aria-describedby': 'pre-device-hint', onchange: (e) => { block.form.device = e.target.value; } },
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
-        el('p', { class: 'hint', id: 'pre-device-hint' }, t('pre.device_help')))),
+        el('p', { class: 'hint', id: 'pre-device-hint' }, t(deviceHelpKey(block.devices))))),
     model ? settingsBlock(block, model) : null,
     el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t('pre.start_none'))])));
 }

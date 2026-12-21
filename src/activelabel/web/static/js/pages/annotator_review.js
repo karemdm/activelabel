@@ -433,7 +433,8 @@ export async function initReview() {
   try {
     const project = await api('GET', `/projects/${projectId}`);
     if (!TYPES.includes(project.task)) {
-      message(root, t('review.only_types'), back);
+      const values = project.task === 'regression';   // suggested values are reviewed on the Images screen (#1811)
+      message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}#images` : back);
       return null;
     }
     const review = await loadReview(projectId, scope);

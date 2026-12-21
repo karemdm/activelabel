@@ -43,6 +43,7 @@ function optLabel(name) {
   return (name === 'confidence' ? t('pre.threshold') : tr(`pre.opt.${name}`, name.replace(/_/g, ' ')));
 }
 function optHint(model, name) {
+  if (name === 'tta' && model.task_kind === 'keypoints') return t('pre.opt_hint.tta_keypoints');   // the left/right pairs matter only there (#1811)
   return (name === 'confidence' ? t(model.task_kind === 'classification' ? 'pre.threshold_cls' : 'pre.threshold_det') : tr(`pre.opt_hint.${name}`, ''));
 }
 function fmtValue(o, v) {
@@ -233,8 +234,8 @@ function classesBlock(block, model) {
     el('h4', { id: 'pre-classes-h' }, t(tk(block, 'pre.classes_title'))),
     el('div', { class: 'pre-set-tools' },
       el('span', { class: 'muted' }, t(tk(block, 'pre.classes_count'), { n: num(chosen.length), total: num(usable.length) })),
-      el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, usable) }, t('pre.classes_all')),
-      el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, []) }, t('pre.classes_none_btn')),
+      el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, usable) }, t(tk(block, 'pre.classes_all'))),
+      el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, []) }, t(tk(block, 'pre.classes_none_btn'))),
       el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, usable.filter((c) => !chosen.includes(c))) }, t('pre.classes_invert'))),
     picker,
     !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t(tk(block, 'pre.classes_none'))) : null,   // the Start button points here
