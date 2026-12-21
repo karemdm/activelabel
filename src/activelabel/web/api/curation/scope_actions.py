@@ -15,6 +15,7 @@ from activelabel.images.manifest import EXCLUDED, active_among
 from activelabel.images.tags import add_tag
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.map_scope import Scope, scope_image_ids
 from activelabel.web.core.state import AppState
 
@@ -75,4 +76,5 @@ def exclude_scope(project_id: int, body: ExcludeBody, state: AppState = STATE) -
     ids = scope_image_ids(state, project_id, body)
     now = active_among(manifest, ids)
     changed = manifest.set_status(now, EXCLUDED, f"map:{body.name}" if body.name else "map")
+    follow_images(state, project_id)  # an open FiftyOne shows them excluded at once (#1828)
     return {"total": len(ids), "changed": changed, "ids": now}

@@ -356,6 +356,30 @@ def _launch_app(dataset: fo.Dataset, view: str | None, port: int, task: int | No
     raise OSError(f"No free port for the FiftyOne App ({port}-{port + PORT_TRIES - 1}): {last}")
 
 
+def has_session() -> bool:
+    """Whether this server started a FiftyOne App that may still be open (cheap: FiftyOne is not called).
+
+    Returns:
+        True once an App was launched and not dropped.
+    """
+    return _session is not None
+
+
+def shown_dataset() -> str | None:
+    """The name of the dataset the App of this server shows.
+
+    Returns:
+        The name, or None without an App (or when it cannot say).
+    """
+    session = _session
+    if session is None:
+        return None
+    try:
+        return str(session.dataset.name) if session.dataset is not None else None
+    except Exception:  # noqa: BLE001 - a closed or broken session shows nothing
+        return None
+
+
 def refresh_app(dataset: fo.Dataset) -> bool:
     """Make a running App that shows ``dataset`` read it again, so the page needs no F5.
 

@@ -9,6 +9,7 @@ from fastapi import UploadFile
 from activelabel.curation.similarity.drawn_groups import GroupStore
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
+from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.state import AppState
 from activelabel.workspace import image_removal
 
@@ -47,4 +48,5 @@ def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
     project_dir = state.store.dir(project_id)
     deleted = image_removal.delete_images(project_dir, state.manifest(project_id), ids)
     GroupStore(project_dir).forget(ids)
+    follow_images(state, project_id)  # an open FiftyOne loses their samples at once (#1828)
     return deleted

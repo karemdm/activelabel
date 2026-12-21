@@ -17,6 +17,7 @@ from activelabel.jobs.jobs import Progress
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.state import AppState
 from activelabel.workspace.tasks_store import TaskStore
@@ -229,7 +230,9 @@ def exclude_images(project_id: int, body: ImageIds, state: AppState = STATE) -> 
     """
     manifest = state.manifest(project_id)
     now = active_among(manifest, body.ids)
-    return {"changed": manifest.set_status(now, EXCLUDED, body.reason), "ids": now}
+    changed = manifest.set_status(now, EXCLUDED, body.reason)
+    follow_images(state, project_id)  # an open FiftyOne shows them excluded at once (#1828)
+    return {"changed": changed, "ids": now}
 
 
 @router.post("/projects/{project_id}/images/restore")
@@ -244,7 +247,9 @@ def restore_images(project_id: int, body: ImageIds, state: AppState = STATE) -> 
     Returns:
         ``{changed}``: how many images changed.
     """
-    return {"changed": state.manifest(project_id).set_status(body.ids, ACTIVE)}
+    changed = state.manifest(project_id).set_status(body.ids, ACTIVE)
+    follow_images(state, project_id)
+    return {"changed": changed}
 
 
 @router.post("/projects/{project_id}/images/delete")
