@@ -34,6 +34,7 @@ def project(tmp_path):
     assert len(ids) == 8
     images = {ids[0]: [Label("a")], ids[1]: [Label("a", score=0.5, model="m1")], ids[2]: []}
     save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a", "b"], images, {}))
+    (state.store.dir(1) / "models" / "m1").mkdir(parents=True)  # the model of the runs (:func:`add_run`)
     return state.store.dir(1), ids
 
 
@@ -106,6 +107,15 @@ def test_runs_lists_only_finished_runs_with_summaries(project):
     assert only["kind"] == "classification" and only["finished"] == "2026-01-01T00:00:00+00:00"
     assert only["strategies"] == ["entropy", "margin", "least_confidence"]
     assert only["scored"] == 6  # the six images still to annotate; the annotated ones do not count
+
+
+def test_runs_of_a_deleted_model_are_not_offered(project):
+    """#1828: a run left by a model deleted before its runs were removed offers no confidence."""
+    project_dir, ids = project
+    kept = add_run(project_dir, ids)
+    gone = PreannotationStore(project_dir).create(model=3, status="done")
+    signals.save(project_dir, gone["number"], "classification", 0.5, {ids[3]: {"p1": 0.5, "p2": 0.3}})
+    assert [r["number"] for r in suggest.runs(project_dir, ids)] == [kept]
 
 
 def test_runs_newest_first(project):
