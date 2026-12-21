@@ -162,7 +162,7 @@ export async function removeRun(state, r) {
   let ok = false;   // true: deleted; false: cancelled; null: failed
   try {
     ok = await confirmDialog({
-      title: t('tr.delete_title', { n: r.number }), text: t('tr.delete_text'), confirmLabel: t('tr.delete'),
+      title: t('tr.delete_title', { n: r.number }), text: r.model_number ? t('tr.delete_text_saved', { n: r.model_number }) : t('tr.delete_text'), confirmLabel: t('tr.delete'),
       work: () => api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } }),
     });
   } catch (err) { toastError(err); ok = null; }   // the request failed: read the list again
