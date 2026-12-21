@@ -5,13 +5,13 @@
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
 import { isAbove } from './review_queue.js';
 
-/** A score as people read it (two decimals). */
-const scoreText = (/** @type {number|null|undefined} */ score) => (score == null ? '—' : num(Math.round(score * 100) / 100));
+/** A score as people read it: 0,80, and 0,502 when the third decimal tells two predictions apart. */
+const scoreText = (/** @type {number|null|undefined} */ score) => (score == null ? '—' : scoreNum(Math.round(score * 1000) / 1000));
 
 /** A select with an "all" option first. */
 function choice(label, allText, names, onchange) {
@@ -23,8 +23,8 @@ function choice(label, allText, names, onchange) {
 /**
  * The review bar.
  * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, onModel: (model: string) => void,
- *   onClass: (name: string) => void, onThreshold: (value: number) => void, onAcceptAll: () => void, modeHref: string}} o
- *   The models and classes to choose from, the threshold now, what each control does, and where "Label" goes.
+ *   onClass: (name: string) => void, onThreshold: (value: number) => void, onAcceptAll: () => void}} o
+ *   The models and classes to choose from, the threshold now and what each control does.
  * @returns {{element: HTMLElement, setCounts: (above: number) => void, setThreshold: (value: number) => void,
  *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates (`setCounts`: predictions above the
  *   threshold, for the text and the button; `setLoaded`: images of the queue read of all, said until they are all read).
@@ -41,16 +41,15 @@ export function reviewBar(o) {
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     choice(t('review.model'), t('review.model_all'), o.models, o.onModel),
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
-    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above, loaded,
-    el('a', { class: 'review-mode', href: o.modeHref }, t('review.to_label')), all);
-  const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = num(next); };
+    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), above, loaded, all);
+  const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {
     element,
     setThreshold,
     setCounts(count) {
       above.textContent = tn('review.above', count);
-      all.textContent = t('review.accept_all', { score: num(now), n: num(count) });
+      all.textContent = t('review.accept_all', { score: scoreNum(now), n: num(count) });
       all.disabled = count === 0;
     },
     setLoaded(n, total) {
@@ -87,34 +86,37 @@ export function decisionBar(o) {
  *   of the label in the image).
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
  *   threshold: number, selected: number|null, colors?: Record<string, string>) => void, clear: () => void, setChanging: (on: boolean) => void,
- *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates.
+ *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates (`clear` shows "Loading…" until the next `render`).
  */
 export function predictionsPanel(o) {
   const list = el('ul', { class: 'review-list' });
   const empty = el('p', { class: 'muted review-empty', hidden: true }, t('review.none'));
+  const loading = el('p', { class: 'muted review-loading', role: 'status', hidden: true }, t('common.loading'));
   const info = el('dl', { class: 'annot-info' });
   const picker = el('div', { class: 'review-picker', hidden: true }, el('p', { class: 'review-picker-title' }, t('review.change_title')), o.picker);
   const element = el('aside', { class: 'annot-panel review-panel', 'aria-label': t('review.panel') },
-    el('h2', { class: 'review-title' }, t('review.predictions')), list, empty, picker, info);
+    el('h2', { class: 'review-title' }, t('review.predictions')), picker, loading, list, empty, info);   // the picker sits under the title, in view whatever the length of the list
   return {
     element,
     render(labels, classes, threshold, selected, colors = {}) {
       empty.hidden = labels.length > 0;
+      loading.hidden = true;
       fill(list, ...labels.map((lb, i) => {
         const waiting = lb.score != null || lb.model != null;
         const { color } = classColour({ classes, class_colors: colors }, lb.label, true);
         const low = waiting && !isAbove({ score: lb.score ?? null }, threshold);
+        const named = { label: lb.label, score: scoreText(lb.score), n: num(i + 1), total: num(labels.length) };   // what a screen reader says about the button
         return el('li', { class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
             el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted'))),
           waiting ? el('span', { class: 'review-row-act' },
-            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject'), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
-            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept'), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
+            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
+            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
       }));
     },
-    /** Empties the list while the labels of another image are read (no "none" message: they are not known yet). */
-    clear() { empty.hidden = true; fill(list); },
+    /** Empties the list while the labels of another image are read: "Loading…", not "none" (they are not known yet). */
+    clear() { empty.hidden = true; loading.hidden = false; fill(list); },
     setChanging(on) { picker.hidden = !on; },
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
   };

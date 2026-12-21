@@ -11,15 +11,15 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
-  'review.reject': 'Reject', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
+  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, confidence {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, confidence {score}', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
 }, 'en');
 
 test('#1422: the review bar shows the count and the batch button, which is off with nothing above', () => {
   const seen = [];
-  const bar = v.reviewBar({ projectId: 1, models: ['m1'], classes: ['cat'], threshold: 0.8, modeHref: '/x', onModel: (m) => seen.push(['model', m]), onClass: () => {}, onThreshold: (n) => seen.push(['t', n]), onAcceptAll: () => seen.push('all') });
+  const bar = v.reviewBar({ projectId: 1, models: ['m1'], classes: ['cat'], threshold: 0.8, onModel: (m) => seen.push(['model', m]), onClass: () => {}, onThreshold: (n) => seen.push(['t', n]), onAcceptAll: () => seen.push('all') });
   bar.setCounts(132);
   const all = bar.element.querySelector('.review-all');
-  assert.equal(all.textContent, 'Accept all above 0.8 (132)');
+  assert.equal(all.textContent, 'Accept all above 0.80 (132)');
   assert.match(bar.element.querySelector('.review-above').textContent, /132 above/);
   all.click();
   const slider = bar.element.querySelector('.review-slider');
@@ -29,12 +29,12 @@ test('#1422: the review bar shows the count and the batch button, which is off w
   bar.setThreshold(0.5);
   bar.setCounts(0);
   assert.equal(all.disabled, true);
-  assert.equal(bar.element.querySelector('.review-value').textContent, '0.5');
+  assert.equal(bar.element.querySelector('.review-value').textContent, '0.50');
 });
 
 test('#1722: the class filter of the review bar is the class picker: "all classes" gives an empty name', async () => {
   const seen = [];
-  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat', 'dog'], threshold: 0.8, modeHref: '/x', onModel: () => {}, onClass: (c) => seen.push(c), onThreshold: () => {}, onAcceptAll: () => {} });
+  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat', 'dog'], threshold: 0.8, onModel: () => {}, onClass: (c) => seen.push(c), onThreshold: () => {}, onAcceptAll: () => {} });
   document.body.replaceChildren(bar.element);
   const pick = (name) => [...bar.element.querySelectorAll('#review-class [role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name).click();
   for (const name of ['dog', 'All classes']) {
@@ -63,6 +63,7 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
   const rows = panel.element.querySelectorAll('.review-row');
   assert.deepEqual([...rows].map((r) => r.className.replace('review-row', '').trim()), ['', 'is-selected is-low', 'is-accepted']);
   assert.match(rows[0].textContent, /0\.91/);
+  assert.equal(rows[0].querySelector('.icon-btn').getAttribute('aria-label'), 'Reject suggestion 1 of 3: cat, confidence 0.91', 'the buttons say which suggestion they decide');
   assert.match(rows[2].textContent, /accepted/);
   assert.equal(rows[2].querySelectorAll('.icon-btn').length, 0);
   const [reject, accept] = rows[1].querySelectorAll('.icon-btn');
@@ -77,7 +78,24 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
 });
 
 test('#1422, #1423: on the canvas a prediction shows its class and score, dimmed under the threshold; a confirmed label shows its class', () => {
-  assert.deepEqual(v.reviewLook({ label: 'cat', bbox: [0.1, 0.2, 0.3, 0.4], score: 0.9, model: 'm1' }, 0.8), { tag: 'cat 0.9', dim: false });
-  assert.deepEqual(v.reviewLook({ label: 'dog', score: 0.2, model: 'm1' }, 0.8), { tag: 'dog 0.2', dim: true });
+  assert.deepEqual(v.reviewLook({ label: 'cat', bbox: [0.1, 0.2, 0.3, 0.4], score: 0.9, model: 'm1' }, 0.8), { tag: 'cat 0.90', dim: false });
+  assert.deepEqual(v.reviewLook({ label: 'dog', score: 0.2, model: 'm1' }, 0.8), { tag: 'dog 0.20', dim: true });
   assert.deepEqual(v.reviewLook({ label: 'cow', bbox: [0, 0, 1, 1] }, 0.8), { tag: 'cow', dim: false });
+});
+
+test('#1807: a score keeps its third decimal when it matters (0.502 and 0.498 are not "0.5"), and the picker sits above the list', () => {
+  assert.equal(v.reviewLook({ label: 'cat', score: 0.5024, model: 'm1' }, 0.8).tag, 'cat 0.502');
+  assert.equal(v.reviewLook({ label: 'cat', score: 0.4976, model: 'm1' }, 0.8).tag, 'cat 0.498');
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  const order = [...panel.element.children].map((c) => c.className.split(' ')[0]);
+  assert.ok(order.indexOf('review-picker') < order.indexOf('review-list'), 'the class picker opens in view, not after a list of a hundred rows');
+});
+
+test('#1807: the panel says "Loading" while the labels of an image are read, and not "no labels"', () => {
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  panel.clear();
+  assert.equal(panel.element.querySelector('.review-loading').hidden, false);
+  assert.equal(panel.element.querySelector('.review-empty').hidden, true);
+  panel.render([{ label: 'cat', score: 0.9, model: 'm1' }], ['cat'], 0.8, null);
+  assert.equal(panel.element.querySelector('.review-loading').hidden, true);
 });

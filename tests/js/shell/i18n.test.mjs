@@ -120,3 +120,12 @@ test('rangeText writes one number for a one-image range', () => {
   assert.equal(i18n.rangeText(7, 7), i18n.num(7));
   assert.equal(i18n.rangeText(5, 7), `${i18n.num(5)}–${i18n.num(7)}`);
 });
+
+test('scoreNum: two decimals, three when the third matters, in the decimal sign of the language (#1807)', () => {
+  setMessages({}, 'pt-BR');
+  assert.equal(i18n.scoreNum(0.8), '0,80');
+  assert.equal(i18n.scoreNum(0.5024), '0,502');
+  setMessages({}, 'en');
+  assert.equal(i18n.scoreNum(0.8), '0.80');
+  assert.equal(i18n.scoreNum(0.5), '0.50');
+});
