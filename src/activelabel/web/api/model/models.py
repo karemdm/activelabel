@@ -606,7 +606,8 @@ def delete_model(
 
     Returns:
         ``{deleted: true}``. Its evaluation goes too: the entry, and in FiftyOne its fields, run and view;
-        and its heat maps, when the project's last maps are its own.
+        its heat maps, when the project's last maps are its own; and its pre-annotation runs with their
+        logs and confidence summaries (the labels they wrote stay until reviewed).
     """
     store = _store(state, project_id)
     if not (body and body.confirm):
@@ -631,6 +632,7 @@ def delete_model(
     project_dir = state.store.dir(project_id)
     evaluation_job.forget(project_dir, project_id, number)  # its entry, fields, run and view (#611)
     gradcam.forget(project_dir, number)  # its heat maps, when the last ones are its own
+    PreannotationStore(project_dir).forget_model(number)  # its runs, logs and confidence (#1828)
     return {"deleted": True}
 
 

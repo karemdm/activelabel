@@ -16,6 +16,8 @@ from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.preannotate import signals as preannotate_signals
+from activelabel.preannotate.run import PreannotationStore, log_path
 from activelabel.training.models.own_models import effective, run_digest
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model import models as models_api
@@ -438,6 +440,28 @@ def test_a_model_with_heat_maps_or_a_batch_prediction_running_cannot_be_deleted(
     assert (refused.status_code, refused.json()["code"]) == (409, "model_in_use")
     jobs[tool].entry = {"status": "done", "model": 1}
     assert client.request("DELETE", url, json={"confirm": True}).status_code == 200
+
+
+def test_deleting_a_model_removes_its_pre_annotation_runs_and_their_files(
+    own: tuple[TestClient, AppState, int],
+) -> None:
+    """#1828: no log, confidence summary or history of the deleted model's runs stays; others stay."""
+    client, state, pid = own
+    add_onnx(client, pid)
+    add_onnx(client, pid)
+    project_dir = state.store.dir(pid)
+    runs = PreannotationStore(project_dir)
+    mine, other = runs.create(model=1, status="done"), runs.create(model=2, status="done")
+    for run in (mine, other):
+        preannotate_signals.save(project_dir, run["number"], "classification", 0.5, {"a": {"p1": 0.9}})
+        log_path(project_dir, run["number"]).write_text("log", encoding="utf-8")
+    deleted = client.request("DELETE", f"/api/projects/{pid}/models/1", json={"confirm": True})
+    assert deleted.status_code == 200, deleted.text
+    assert [r["number"] for r in runs.list()] == [other["number"]]
+    assert sorted(p.name for p in (project_dir / "preannotations").iterdir()) == [
+        f"p{other['number']}.log",
+        f"p{other['number']}.signals.json",
+    ]
 
 
 def test_a_queued_export_lists_its_place_and_can_be_cancelled(own: tuple[TestClient, AppState, int]) -> None:

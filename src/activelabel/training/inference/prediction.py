@@ -252,7 +252,7 @@ class Predictions(ProcessRunner):
             )
             script = self._scripts(kind).parent / PREDICT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
-            log_file = project_dir / "preannotations" / f"p{number}.log"
+            log_file = preannotate.log_path(project_dir, number)
             log_file.parent.mkdir(parents=True, exist_ok=True)
             self._run_export(
                 project_id, number, "predict", cmd, tmp, log_file, progress, events, "pre-annotation"

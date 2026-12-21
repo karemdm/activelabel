@@ -33,7 +33,7 @@ from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.datasets.plan import common_count
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.jobs.jobs import QUEUED
+from activelabel.jobs.jobs import QUEUED, RUNNING
 from activelabel.labels.geometry import box_iou, label_box
 from activelabel.labels.model import (
     AnnotationSet,
@@ -46,6 +46,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
+from activelabel.preannotate import signals
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -658,3 +659,44 @@ class PreannotationStore:
                     write_json(self.file, data)
                     return dict(run)
         raise RunNotFound(number)
+
+    def forget_model(self, model: int) -> builtins.list[int]:
+        """Remove the finished runs of a deleted model with their log and confidence summaries (#1828).
+
+        Their labels stay on the images (they name the model, not the run) until they are reviewed; only
+        the history and the files that offer the model's confidence again (Annotate > Rounds) go.
+
+        Args:
+            model: Number of the deleted model.
+
+        Returns:
+            The numbers of the runs removed (a queued or running run is kept: the model cannot be deleted
+            while one exists).
+        """
+        with self._lock:
+            data = self._read()
+            gone = [
+                int(r["number"])
+                for r in data["runs"]
+                if r.get("model") == model and r.get("status") not in (QUEUED, RUNNING)
+            ]
+            if gone:
+                data["runs"] = [r for r in data["runs"] if int(r["number"]) not in gone]
+                write_json(self.file, data)
+        for number in gone:
+            log_path(self.file.parent, number).unlink(missing_ok=True)
+            signals.path(self.file.parent, number).unlink(missing_ok=True)
+        return gone
+
+
+def log_path(project_dir: Path, number: int) -> Path:
+    """The log of a pre-annotation run.
+
+    Args:
+        project_dir: Folder of the project.
+        number: Number of the run.
+
+    Returns:
+        ``<project>/preannotations/p<number>.log`` (it may not exist).
+    """
+    return project_dir / signals.FOLDER / f"p{number}.log"
