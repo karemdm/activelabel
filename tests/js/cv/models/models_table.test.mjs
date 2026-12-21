@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { kindChip, modelsTable, sortedModels } = await import('../../../../src/activelabel/web/static/js/cv/models/models_table.js');
+const { kindChip, modelsTable, resultHead, sortedModels } = await import('../../../../src/activelabel/web/static/js/cv/models/models_table.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -97,4 +97,16 @@ test('sortedModels: every model in the order of the sorted column, before the st
   const same = sortedModels(models, { sort: null, arch: () => '' });
   assert.deepEqual(same.map((m) => m.number), [1, 2, 3]);
   assert.notEqual(same, models, 'a copy');
+});
+
+test('modelsTable: the Result head names the metric they share; mixed metrics are named in each cell (#1766)', () => {
+  assert.equal(resultHead([trained(1), trained(2)]), 'Result (Accuracy)');
+  assert.equal(resultHead([]), 'Result');
+  const { env, chosen } = envOf();
+  const same = modelsTable(chosen, [trained(1), trained(2)], env);
+  assert.equal(same.querySelector('th[data-col="metric"]').textContent, 'Result (Accuracy)');
+  assert.equal(same.querySelector('.md-metric-name'), null, 'one metric: the head says it once');
+  const mixed = modelsTable(chosen, [trained(1), trained(2, { metric: 'loss', results: { val: { loss: 0.7 } } })], env);
+  assert.equal(mixed.querySelector('th[data-col="metric"]').textContent, 'Result');
+  assert.deepEqual([...mixed.querySelectorAll('.md-metric-name')].map((x) => x.textContent.trim()), ['Accuracy', 'Loss']);
 });

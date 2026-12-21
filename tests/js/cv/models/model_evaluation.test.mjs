@@ -15,6 +15,7 @@ setMessages({
   'md.evaluate': 'Evaluate',
   'md.eval_again': 'Evaluate again',
   'md.eval_help': 'Help',
+  'md.eval_tooltip': 'Run it on a part',
   'md.eval_other': 'm{n} is being evaluated',
   'md.eval_cancel': 'Cancel',
   'md.eval_queued': 'Queued',
@@ -207,7 +208,7 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/projects/5/models/3/evaluation/cancel']);
   const free = ev.evaluateControl({ number: 1 }, store);
   assert.equal(free.disabled, false);
-  assert.equal(free.title, 'Help');
+  assert.equal(free.title, 'Run it on a part');
   document.body.appendChild(free);
   const opened = await withApi(() => ({ versions: [{ version: 1, sizes: { train: 8, val: 2, test: 2 } }] }), async () => { free.click(); await tick(); });
   assert.deepEqual(opened.map((a) => a[1]), ['/api/projects/5/datasets'], 'the button opens the choice of version and part (#1762)');

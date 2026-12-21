@@ -278,7 +278,11 @@ test('a model card offers each export format it has and downloads the finished o
     assert.equal(third.querySelector('[data-act="export-onnx"]').textContent, 'Export ONNX');
     assert.match(third.querySelector('[data-format="torchscript"]').textContent, /TorchScript export queued/);
     // a queued export reads the weights only later: the actions that read them stay, and it can be cancelled (#1759)
-    for (const act of ['preannotate', 'batch-predict', 'export-cancel-torchscript']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
+    for (const act of ['preannotate', 'export-cancel-torchscript']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
+    // predicting on a batch and the downloads wait in the ⋯ menu (#1766)
+    third.querySelector('.md-more').click();
+    assert.deepEqual([...third.querySelectorAll('[role="menuitem"] .menu-label')].map((x) => x.textContent), ['md.batch_predict', 'md.download_pt', 'md.download_package']);
+    third.querySelector('.md-more').click();
     assert.equal(panel.node.querySelector('tr[data-key="3"] .md-delete').disabled, true);
     assert.ok(panel.node.querySelector('.md-help'));
     retry.click();
@@ -511,6 +515,47 @@ test('#1765: a large project shows a page of models with the search, and while o
   } finally {
     delete document.hidden;
     panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#1766: one title, the family beside the architecture, the note gives the focus back, Delete names the evaluation', async () => {
+  const proto = window.HTMLDialogElement.prototype;
+  const shown = { showModal: proto.showModal, close: proto.close };
+  proto.showModal = function showModal() { this.setAttribute('open', ''); };
+  proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  setMessages({ 'step.models': 'Models', 'tr.family.timm': 'timm', 'md.delete_text': 'Its weights go.', 'md.delete_text_eval': 'Its evaluation and heat maps go too.', 'common.cancel': 'Cancel' }, 'en');
+  const ctx = { project: { id: 9, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 9, renderStepper: () => {}, showTab: () => {} });
+  const m1 = { number: 1, current: true, model: 'mnv3', metric: 'accuracy', results: { val: { accuracy: 0.9 } }, dataset: 1, run: 1, size: 10 };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models: [m1], current: 1 };
+    else if (String(url).includes('/training/catalog')) body = { models: [{ id: 'mnv3', arch: 'MobileNetV3', variant: 'Small 1.0', family: 'timm' }] };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(panel.node.querySelector('h2'), null, 'the page h1 is the title');
+    assert.equal(panel.node.getAttribute('aria-label'), 'Models');
+    assert.equal(panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent, 'MobileNetV3 Small 1.0 (timm)');
+    const note = panel.node.querySelector('#model-1 [data-act="note"]');
+    note.focus();
+    note.click();
+    const dlg = document.querySelector('dialog[open]');
+    dlg.querySelector('.form-actions .btn:not(.primary)').click();
+    assert.equal(document.activeElement, note, 'the focus is back on the note button');
+    panel.node.querySelector('tr[data-key="1"] .md-delete').click();
+    const ask = document.querySelector('dialog[open]');
+    assert.match(ask.textContent, /Its weights go\. Its evaluation and heat maps go too\./);
+    ask.querySelector('.form-actions .btn:not(.danger)').click();
+  } finally {
+    Object.assign(proto, shown);
     globalThis.fetch = real;
     panel.node.remove();
   }
