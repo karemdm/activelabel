@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from activelabel.datasets.options import PARTS, DatasetOptions
+from activelabel.datasets.options import PARTS, DatasetOptions, summary_options
 from activelabel.labels.model import (
     BOX_INVALID,
     KEYPOINTS_COUNT_MISMATCH,
@@ -119,7 +119,7 @@ class Plan:
         """
         return {
             "type": self.type,
-            "options": self.options.as_dict(),
+            "options": summary_options(self.options.as_dict()),
             "sizes": self.sizes(),
             "stats": self.stats,
             "warnings": self.warnings,

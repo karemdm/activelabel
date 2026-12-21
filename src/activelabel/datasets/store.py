@@ -10,7 +10,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.datasets.options import PARTS
+from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan, usable_labels
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import Label, annotations_path, is_preannotation, load_annotations
@@ -112,7 +112,8 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
     Returns:
         The summary; ``incomplete`` is true when some image of the version is no longer in the project;
         ``leaks`` is the leak report frozen with the version (None for a version made before #609);
-        ``inherit`` says what came from the version it started from (None without one, #975).
+        ``inherit`` says what came from the version it started from (None without one, #975). The options
+        count the images of a CSV of groups instead of listing them (see :func:`summary_options`).
     """
     folds = data.get("folds")
     sizes = sizes_of(data)
@@ -123,7 +124,7 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         "note": data.get("note", ""),
         "type": data["type"],
         "classes": data["classes"],
-        "options": data["options"],
+        "options": summary_options(data["options"]),
         "sizes": sizes,
         "stats": data["stats"],
         "warnings": data["warnings"],
@@ -296,15 +297,30 @@ class DatasetStore:
             write_json(self._file(number), data)
         return _summary(data, self._manifest_ids(), self._stale(number, data))
 
-    def versions(self) -> list[dict[str, Any]]:
-        """Summaries of every version, newest first.
+    def total(self) -> int:
+        """How many versions the project has.
 
         Returns:
-            One summary per readable version file.
+            The number of version files.
         """
-        ids = self._manifest_ids()
+        return len(self._numbers())
+
+    def versions(self, offset: int = 0, limit: int | None = None) -> list[dict[str, Any]]:
+        """Summaries of the versions, newest first; only the files of the asked page are read.
+
+        Args:
+            offset: how many of the newest versions to skip.
+            limit: the most versions to return (None: all of them).
+
+        Returns:
+            One summary per readable version file of the page.
+        """
+        numbers = list(reversed(self._numbers()))[offset:]
+        if limit is not None:
+            numbers = numbers[:limit]
+        ids = self._manifest_ids() if numbers else set()
         out = []
-        for n in reversed(self._numbers()):
+        for n in numbers:
             data = read_json(self._file(n))
             if data:
                 out.append(_summary(data, ids, self._stale(n, data)))

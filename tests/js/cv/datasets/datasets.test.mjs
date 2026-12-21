@@ -54,9 +54,13 @@ test('the new version form sends the grouping and turns the map options off with
     else if (url === '/api/projects/5/datasets/preview') {
       bodies.push(JSON.parse(init.body));
       data = { sizes: { train: 7, val: 2, test: 1 }, options: {}, warnings: [], empty_parts: [], map_groups: mapGroups };
+    } else if (url === '/api/projects/5/datasets/group-csv') {
+      uploads.push(JSON.parse(init.body).text);
+      data = { token: 'tok1', images: 1 };
     } else if (url === '/api/projects/5/datasets') data = { versions: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(data) };
   };
+  const uploads = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const afterPreview = async (change) => {
     const seen = bodies.length;
@@ -106,9 +110,15 @@ test('the new version form sends the grouping and turns the map options off with
     const file = document.querySelector('#ds-group-csv');
     Object.defineProperty(file, 'files', { value: [{ name: 'groups.csv', size: 9, text: async () => 'a.jpg,g1\n' }] });
     await afterPreview(() => file.dispatchEvent(new window.Event('change')));
-    assert.equal(bodies.at(-1).group_csv, 'a.jpg,g1\n');
+    assert.deepEqual(uploads, ['a.jpg,g1\n'], 'the file is sent once');
+    assert.equal(bodies.at(-1).group_csv_upload, 'tok1');
+    assert.equal(bodies.at(-1).group_csv, undefined);
     assert.equal(bodies.at(-1).folder_level, undefined);
     assert.ok(document.querySelector('.ds-group-csv').textContent.includes('File read: groups.csv'));
+    const seed = document.querySelector('#ds-seed');
+    await afterPreview(() => { seed.value = '7'; seed.dispatchEvent(new window.Event('input')); });
+    assert.equal(uploads.length, 1, '#1775: a new preview sends the token, not the file again');
+    assert.equal(bodies.at(-1).group_csv_upload, 'tok1');
   } finally {
     globalThis.fetch = real;
     document.querySelectorAll('dialog').forEach((d) => d.close());

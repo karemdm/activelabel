@@ -157,7 +157,7 @@ export function options(state) {
   }
   if (body.group_by === 'csv') {
     if (!state.st.csv) return { error: t('ds.err_group_csv') };
-    body.group_csv = state.st.csv;
+    Object.assign(body, state.st.csv);   // the token of the file read once, or the version whose pairs are kept
   }
   if (state.st.mode === 'split') {
     const s = { train: raw(state, state.train), val: raw(state, state.val), test: raw(state, state.test) };

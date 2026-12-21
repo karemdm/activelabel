@@ -95,3 +95,61 @@ test('openNewVersion: starts from no version; choosing one takes its mode and K,
   assert.equal(last.kfold, 4);
   dialog.querySelector('form').parentElement.close();
 });
+
+test('#1775: a version made from one with a CSV of groups names that version, not its pairs', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const real = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/preview')) bodies.push(JSON.parse(init.body));
+    const body = String(url).endsWith('/tasks') ? { tasks: [{ id: 't1', name: 'Task 1', active: 5, images: 5, jobs: [] }] } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const fm = {
+    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+  };
+  try {
+    await openNewVersion(fm, document.body, { version: 4, options: { group_by: 'csv', group_csv_images: 3, split: { train: 70, val: 20, test: 10 } } });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(bodies.at(-1).group_csv_version, 4);
+    assert.equal(bodies.at(-1).group_csv, undefined);
+    assert.ok(document.querySelector('.ds-group-csv').textContent.includes('(3 images)'));
+  } finally {
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});
+
+test('#1775: a new choice stops the preview under way', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const real = globalThis.fetch;
+  const signals = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/preview')) {
+      signals.push(init.signal);
+      return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+    }
+    const body = String(url).endsWith('/tasks') ? { tasks: [{ id: 't1', name: 'Task 1', active: 5, images: 5, jobs: [] }] } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const fm = {
+    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+  };
+  try {
+    await openNewVersion(fm, document.body, null);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(signals.length, 1);
+    const seed = document.querySelector('#ds-seed');
+    seed.value = '7';
+    seed.dispatchEvent(new window.Event('input'));
+    assert.equal(signals[0].aborted, true);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(signals.length, 2);
+    assert.ok(!document.querySelector('.ds-preview').textContent.includes('aborted'), 'the stopped preview shows no error');
+  } finally {
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});

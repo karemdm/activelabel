@@ -7,6 +7,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import wait_for
 
+from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.runs.config import RunConfig
@@ -41,7 +42,7 @@ def test_preview_writes_nothing_and_create_returns_summary(tmp_path):
     assert body["sizes"] == {"train": 21, "val": 6, "test": 3} and body["type"] == "detection"
     assert set(body["stats"]) == {"train", "val", "test"} and isinstance(body["warnings"], list)
     assert not (state.store.dir(1) / "datasets").exists()
-    assert client.get(BASE).json() == {"versions": []}
+    assert client.get(BASE).json() == {"versions": [], "total": 0}
 
     created = client.post(BASE, json={"seed": 1, "note": "first"})
     assert created.status_code == 200
@@ -50,6 +51,9 @@ def test_preview_writes_nothing_and_create_returns_summary(tmp_path):
     assert summary["sizes"] == body["sizes"] and summary["options"]["seed"] == 1
     client.post(BASE, json={"seed": 2})
     assert [v["version"] for v in client.get(BASE).json()["versions"]] == [2, 1]
+    page = client.get(BASE, params={"limit": 1, "offset": 1}).json()  # #1775: a page of the versions
+    assert [v["version"] for v in page["versions"]] == [1] and page["total"] == 2
+    assert client.get(BASE, params={"limit": 0}).json() == {"versions": [], "total": 2}
 
 
 def test_get_without_labels_and_not_found(tmp_path):
@@ -99,7 +103,7 @@ def test_validation_errors_are_readable(tmp_path):
         for url in (BASE + "/preview", BASE):
             response = client.post(url, json=body)
             assert response.status_code == 400 and response.json()["detail"], body
-    assert client.get(BASE).json() == {"versions": []}
+    assert client.get(BASE).json() == {"versions": [], "total": 0}
     client.post("/api/projects", json={"name": "Empty", "task": "detection"})
     empty = client.post("/api/projects/2/datasets/preview", json={})
     assert empty.status_code == 400 and "no images" in empty.json()["detail"]
@@ -202,7 +206,7 @@ def test_empty_training_or_validation_part_is_refused_unless_allowed(tmp_path):
     assert "val" in preview["empty_parts"] and preview["groups"] == 1
     refused = client.post(BASE, json={"seed": 1})
     assert refused.status_code == 409 and "validation" in refused.json()["detail"]
-    assert client.get(BASE).json() == {"versions": []}
+    assert client.get(BASE).json() == {"versions": [], "total": 0}
     allowed = client.post(BASE, json={"seed": 1, "allow_empty": True})
     assert allowed.status_code == 200 and allowed.json()["sizes"]["val"] == 0
     asked_for_none = client.post(BASE, json={"seed": 1, "split": {"train": 100, "val": 0, "test": 0}})
@@ -373,19 +377,41 @@ def test_a_version_made_from_another_keeps_its_parts_and_says_where_its_images_c
 
 
 def test_a_csv_of_groups_is_read_from_text_and_kept_as_pairs_in_the_version(tmp_path):
-    client, _, _ = _setup(tmp_path)
+    client, state, _ = _setup(tmp_path)
     split = {"train": 50, "val": 50, "test": 0}
     body = {"group_by": "csv", "group_csv": "image;group\nghost.png;g", "split": split}
     created = client.post(BASE, json=body)
     assert created.status_code == 200, created.text
     version = created.json()
-    assert version["options"]["group_csv"] == {"ghost.png": "g"}
+    # #1775: the summary only counts the pairs; the version file keeps them
+    assert "group_csv" not in version["options"] and version["options"]["group_csv_images"] == 1
+    assert DatasetStore(state.store.dir(1)).read(version["version"])["options"]["group_csv"] == {
+        "ghost.png": "g"
+    }
     codes = {w["code"] for w in version["warnings"]}
     assert {"group_csv_unknown", "group_csv_missing"} <= codes and version["leaks"]["groups"]["count"] == 0
-    again = client.post(
-        BASE + "/preview", json=version["options"]
-    )  # a saved version's options are valid again
-    assert again.status_code == 200 and again.json()["options"]["group_csv"] == {"ghost.png": "g"}
+    from_it = {**version["options"], "group_csv_version": version["version"]}
+    again = client.post(BASE + "/preview", json=from_it)  # a saved version's pairs are read by the server
+    assert again.status_code == 200 and again.json()["options"]["group_csv_images"] == 1
+    gone = client.post(BASE + "/preview", json={**from_it, "group_csv_version": 9})
+    assert gone.status_code == 404 and gone.json()["code"] == "dataset_not_found"
+
+
+def test_a_csv_of_groups_is_sent_once_and_named_by_its_token(tmp_path):
+    client, _, _ = _setup(tmp_path)
+    upload_ = client.post(BASE + "/group-csv", json={"text": "image,group\nghost.png,g\nother.png,h"})
+    assert upload_.status_code == 200 and upload_.json()["images"] == 2
+    body = {
+        "group_by": "csv",
+        "group_csv_upload": upload_.json()["token"],
+        "split": {"train": 50, "val": 50, "test": 0},
+    }
+    preview = client.post(BASE + "/preview", json=body)
+    assert preview.status_code == 200 and preview.json()["options"]["group_csv_images"] == 2
+    expired = client.post(BASE + "/preview", json={**body, "group_csv_upload": "nope"})
+    assert expired.status_code == 400 and expired.json()["code"] == "group_csv_expired"
+    empty = client.post(BASE + "/group-csv", json={"text": "image,group\n"})
+    assert empty.status_code == 400 and empty.json()["code"] == "group_csv_empty"
 
 
 def test_grouping_errors_carry_their_codes(tmp_path):

@@ -7,12 +7,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
+from activelabel.datasets.group_csv import keep_upload, parse_group_csv, uploaded
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -46,10 +47,18 @@ class DatasetBody(BaseModel):
     balance_map: bool = False
     folder_level: int = 1
     group_csv: str | dict[str, str] = ""
+    group_csv_upload: str = ""
+    group_csv_version: int | None = None
     base_version: int | None = None
     lock_test: bool = True
     note: str = ""
     allow_empty: bool = False
+
+
+class GroupCsvBody(BaseModel):
+    """Body of POST /projects/{id}/datasets/group-csv: the text of the CSV of groups."""
+
+    text: str
 
 
 class DatasetNote(BaseModel):
@@ -78,10 +87,18 @@ def _plan(state: AppState, project_id: int, body: DatasetBody) -> Plan:
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
-    data = body.model_dump(exclude={"note", "allow_empty"})
+    data = body.model_dump(exclude={"note", "allow_empty", "group_csv_upload", "group_csv_version"})
     try:
+        if body.group_by == "csv" and body.group_csv_upload:
+            data["group_csv"] = uploaded(body.group_csv_upload)
+        elif body.group_by == "csv" and body.group_csv_version is not None:
+            data["group_csv"] = (
+                _store(state, project_id).read(body.group_csv_version)["options"].get("group_csv") or ""
+            )
         options = parse_options(data, [t.id for t in TaskStore(project_dir).load()])
         return plan_split(project_dir, project, options)
+    except DatasetNotFound:
+        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except ValueError as error:
         raise bad_request(error) from None
 
@@ -118,17 +135,45 @@ def _store(state: AppState, project_id: int) -> DatasetStore:
 
 
 @router.get("/projects/{project_id}/datasets")
-def list_datasets(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Every dataset version of the project, newest first.
+def list_datasets(
+    project_id: int,
+    limit: int | None = Query(None, ge=0),
+    offset: int = Query(0, ge=0),
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """The dataset versions of the project, newest first, a page at a time when ``limit`` is given.
 
     Args:
         project_id: Id of the project.
+        limit: The most versions to return (none: all of them; 0: only the count).
+        offset: How many of the newest versions to skip.
         state: The shared state of the application.
 
     Returns:
-        ``{versions}``, newest first.
+        ``{versions, total}``: the summaries of the page, newest first, and how many versions there are.
     """
-    return {"versions": _store(state, project_id).versions()}
+    store = _store(state, project_id)
+    return {"versions": store.versions(offset, limit), "total": store.total()}
+
+
+@router.post("/projects/{project_id}/datasets/group-csv")
+def upload_group_csv(project_id: int, body: GroupCsvBody, state: AppState = STATE) -> dict[str, Any]:
+    """Read a CSV of groups once: the previews and the new version then send its token (#1775).
+
+    Args:
+        project_id: Id of the project.
+        body: The text of the CSV.
+        state: The shared state of the application.
+
+    Returns:
+        ``{token, images}``: the token to send as ``group_csv_upload`` and how many images the CSV names.
+    """
+    state.project(project_id)
+    try:
+        pairs = parse_group_csv(body.text)
+    except ValueError as error:
+        raise bad_request(error) from None
+    return {"token": keep_upload(pairs), "images": len(pairs)}
 
 
 @router.post("/projects/{project_id}/datasets/preview")

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.datasets.group_csv import MAX_FOLDER_LEVEL, parse_group_csv
+from activelabel.datasets.group_csv import MAX_FOLDER_LEVEL, check_size, parse_group_csv
 
 PARTS = ("train", "val", "test")
 DEFAULT_SPLIT = {"train": 70, "val": 20, "test": 10}
@@ -260,6 +260,23 @@ def _parse_grouping(data: dict[str, Any]) -> tuple[str, bool]:
     return group_by, balance_map
 
 
+def summary_options(options: dict[str, Any]) -> dict[str, Any]:
+    """The options as the API returns them: the pairs of a CSV of groups (up to 200 000) are only counted.
+
+    A new version that starts from a saved one sends ``group_csv_version`` instead of the pairs (#1775).
+
+    Args:
+        options: the options of a version or of a preview (see :meth:`DatasetOptions.as_dict`).
+
+    Returns:
+        The options without ``group_csv``, with ``group_csv_images`` when the version has one.
+    """
+    out = {k: v for k, v in options.items() if k != "group_csv"}
+    if options.get("group_csv"):
+        out["group_csv_images"] = len(options["group_csv"])
+    return out
+
+
 def _parse_named_groups(data: dict[str, Any], group_by: str) -> tuple[int, dict[str, str]]:
     """Validate the folder level and the CSV of the groups the person defines (#976).
 
@@ -273,7 +290,7 @@ def _parse_named_groups(data: dict[str, Any], group_by: str) -> tuple[int, dict[
 
     Raises:
         CodedError: a folder level that is not a whole number in ``1..MAX_FOLDER_LEVEL``, a CSV missing with
-            the ``csv`` mode, or a CSV that cannot be read (see :func:`parse_group_csv`).
+            the ``csv`` mode, or a CSV that cannot be read or has too many rows (see :func:`parse_group_csv`).
     """
     level = _whole(data.get("folder_level", 1), "The folder level")
     if not 1 <= level <= MAX_FOLDER_LEVEL:
@@ -288,6 +305,7 @@ def _parse_named_groups(data: dict[str, Any], group_by: str) -> tuple[int, dict[
     if isinstance(given, dict):
         pairs = {str(k): str(v) for k, v in given.items() if str(k).strip() and str(v).strip()}
         if pairs:
+            check_size(pairs)
             return level, pairs
         given = ""
     if not isinstance(given, str) or not given.strip():

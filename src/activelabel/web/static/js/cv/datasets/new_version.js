@@ -31,9 +31,10 @@ import { isClassification, normSizes, partItems } from './version_card.js';
  * @property {Element|null} opener What had the focus when the dialog was asked for.
  * @property {{id: string, name: string, active: number}[]} tasks The tasks with images.
  * @property {boolean} cls Whether the project is a classification one.
- * @property {{tasks: Set<string>, mode: 'split'|'kfold', bg: boolean, maxK: number|null, blocked: boolean, noMap: boolean, csv: string|Record<string, string>|null}} st What is chosen.
+ * @property {{tasks: Set<string>, mode: 'split'|'kfold', bg: boolean, maxK: number|null, blocked: boolean, noMap: boolean, csv: {group_csv_upload: string}|{group_csv_version: number}|null}} st What is chosen.
  * @property {ReturnType<typeof setTimeout>|null} timer The wait before the preview is asked.
  * @property {number} token Counts the previews asked, so an old answer is dropped.
+ * @property {AbortController|null} reading The preview under way, stopped when a newer one is asked.
  * @property {HTMLInputElement} train The training share.
  * @property {HTMLInputElement} val The validation share.
  * @property {HTMLInputElement} test The test share.
@@ -107,6 +108,7 @@ function buildFields(state) {
   state.st = { tasks: new Set(state.tasks.map((x) => x.id)), mode: 'split', bg: false, maxK: null, blocked: false, noMap: false, csv: null };
   state.timer = null;
   state.token = 0;
+  state.reading = null;
   state.train = numInput('ds-train', 70, 1, 100);
   state.val = numInput('ds-val', 20, 0, 99);
   state.test = numInput('ds-test', 10, 0, 99);
@@ -158,9 +160,9 @@ function applyFrom(state, o) {
   state.groupSel.value = GROUP_MODES.includes(o.group_by) ? o.group_by : 'none';
   state.balanceBox.checked = !!o.balance_map;
   state.levelInput.value = String(o.folder_level || 1);
-  if (o.group_by === 'csv' && o.group_csv && Object.keys(o.group_csv).length) {   // the pairs of that version, sent again as they are
-    state.st.csv = o.group_csv;
-    state.csvNote.textContent = tn('ds.group_csv_kept', Object.keys(o.group_csv).length, { n: num(Object.keys(o.group_csv).length) });
+  if (o.group_by === 'csv' && o.group_csv_images && state.from) {   // the server reads the pairs of that version
+    state.st.csv = { group_csv_version: state.from.version };
+    state.csvNote.textContent = tn('ds.group_csv_kept', o.group_csv_images, { n: num(o.group_csv_images) });
   }
   const gapSeconds = o.gap_seconds != null ? Number(o.gap_seconds) : 0.5;
   state.gapBox.checked = gapSeconds > 0;
@@ -308,7 +310,7 @@ function buildDialog(state) {
       toastError(err);
     }
   });
-  state.dlg.addEventListener('close', () => { clearTimeout(state.timer); state.token += 1; state.dlg.remove(); returnFocus(state.trigger, state.opener, state.step.node.querySelector('.ds-empty-actions .btn')); });
+  state.dlg.addEventListener('close', () => { stopPreview(state); state.dlg.remove(); returnFocus(state.trigger, state.opener, state.step.node.querySelector('.ds-empty-actions .btn')); });
   drawMode(state);
   syncModes(state);
   syncGap(state);
@@ -345,14 +347,20 @@ function syncGroup(state) {
   state.folderRow.hidden = state.groupSel.value !== 'folder';
   state.csvRow.hidden = state.groupSel.value !== 'csv';
 }
-/* reads the chosen CSV of groups as text (the server matches its names); a file too big is refused here */
+/* sends the chosen CSV of groups once (the server reads it and keeps its pairs); a file too big is refused here */
 /** @param {NewVersionState} state The dialog. */
 async function readGroupCsv(state) {
   const file = state.csvInput.files && state.csvInput.files[0];
   if (!file) return;
   if (file.size > MAX_GROUP_CSV) { state.st.csv = null; state.csvNote.textContent = t('ds.group_csv_too_big', { mb: num(MAX_GROUP_CSV / 1024 / 1024) }); changed(state); return; }
-  state.st.csv = await file.text();
-  state.csvNote.textContent = t('ds.group_csv_loaded', { name: file.name });
+  try {
+    const { token } = await api('POST', `/projects/${state.step.projectId}/datasets/group-csv`, { json: { text: await file.text() } });
+    state.st.csv = { group_csv_upload: token };
+    state.csvNote.textContent = t('ds.group_csv_loaded', { name: file.name });
+  } catch (err) {
+    state.st.csv = null;
+    state.csvNote.textContent = err.message || String(err);
+  }
   changed(state);
 }
 /** @param {NewVersionState} state The dialog. */
@@ -388,24 +396,33 @@ async function runPreview(state) {
   const opts = options(state);
   if (opts.error) return;
   const mine = ++state.token;
+  state.reading = new AbortController();
   try {
-    const d = await api('POST', `/projects/${state.step.projectId}/datasets/preview`, { json: opts.body });
+    const d = await api('POST', `/projects/${state.step.projectId}/datasets/preview`, { json: opts.body, signal: state.reading.signal });
     if (mine !== state.token) return;
     renderPreview(state, d);
     syncCreate(state);
   } catch (err) {
     if (mine !== state.token) return;
     state.create.disabled = true;  // a version the server refuses to preview cannot be created
+    if (err.code === 'group_csv_expired') { state.st.csv = null; state.csvInput.value = ''; state.csvNote.textContent = ''; }
     if (err.code === 'kfold_too_few_groups' && limitK(state, err.params.groups)) { changed(state); return; }  // that many groups is the most folds
     if (err.code === 'split_no_map') noMap(state, true);
     showMsg(state, err.message || String(err), 'ds-error');
   }
 }
+/** Drops the preview that waits and stops the one under way: their answer would be for older choices.
+ * @param {NewVersionState} state The dialog. */
+function stopPreview(state) {
+  clearTimeout(state.timer);
+  state.token += 1;
+  if (state.reading) state.reading.abort();
+  state.reading = null;
+}
 /** @param {NewVersionState} state The dialog. */
 function changed(state) {
   drawRatios(state);
-  clearTimeout(state.timer);
-  state.token += 1;
+  stopPreview(state);
   state.allowBox.checked = false;  // a new choice of proportions needs a new "create anyway"
   state.st.blocked = false;
   const opts = options(state);
