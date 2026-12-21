@@ -9,7 +9,7 @@ folder and deletes them when it ends (:mod:`activelabel.training.downloads`, #64
   needs a model downloads nothing. The size is shown in the settings and the cache can be cleared there. The
   embedding models of the curation (the similarity map, the text search and the zero-shot labels, #1736)
   always use it: their weights, up to hundreds of megabytes, are downloaded once per model and shared by the
-  projects.
+  projects. So does the pre-annotation with a public model (#1809).
 * **The offline mode**, ``ACTIVELABEL_OFFLINE=1`` in the environment of the server: the workers never go to
   the network (``HF_HUB_OFFLINE``, ``TRANSFORMERS_OFFLINE`` and ``YOLO_OFFLINE``) and pip installs only from a
   folder of wheels (``--no-index --find-links``): ``<workspace>/training/wheels``, or the folder in
@@ -36,11 +36,14 @@ WHEELS_VAR = "ACTIVELABEL_WHEELS"
 #: Written in a job's temporary folder: the weight files the cache held when the job's first process started.
 BEFORE_FILE = "cache-before.json"
 TRUE_VALUES = ("1", "true", "yes", "on")
-#: Prefixes of the temporary folders of the jobs that always use the cache (the curation's embeddings).
+#: Prefixes of the temporary folders of the jobs that always use the cache (the embeddings of the curation and
+#: the public models).
 SIMILARITY_PREFIX = "similarity-"
 TEXT_PREFIX = "text-"
-ALWAYS_CACHED = (SIMILARITY_PREFIX, TEXT_PREFIX)
-#: In the cache folder: the embedding models whose weights a finished job left there.
+#: The pre-annotation of a public model (#1809): its weights are downloaded once per model, not at every run.
+PUBLIC_PREFIX = "pub-"
+ALWAYS_CACHED = (SIMILARITY_PREFIX, TEXT_PREFIX, PUBLIC_PREFIX)
+#: In the cache folder: the models whose weights a finished job left there.
 MODELS_FILE = "models.json"
 
 
@@ -235,12 +238,24 @@ def added(tmp: Path) -> list[dict[str, Any]]:
     return found
 
 
+def public_key(model_id: str) -> str:
+    """The key under which the cache records the weights of a public model.
+
+    Args:
+        model_id: The catalogue id of the public model.
+
+    Returns:
+        ``public:<id>`` (it cannot clash with the key of an embedding model).
+    """
+    return f"public:{model_id}"
+
+
 def has_model(workspace: Path, model: str) -> bool:
-    """Whether a finished job left the weights of an embedding model in the cache.
+    """Whether a finished job left the weights of a model (an embedding or a public one) in the cache.
 
     Args:
         workspace: The workspace folder.
-        model: The key of the embedding model.
+        model: The key of the model (``public:<id>`` for a public model).
 
     Returns:
         True when :func:`remember_model` recorded it and the cache still holds weight files.
@@ -251,11 +266,11 @@ def has_model(workspace: Path, model: str) -> bool:
 
 
 def remember_model(workspace: Path, model: str) -> None:
-    """Record that the weights of an embedding model are in the cache (after a job that used them ended well).
+    """Record that the weights of a model are in the cache (after a job that used them ended well).
 
     Args:
         workspace: The workspace folder.
-        model: The key of the embedding model.
+        model: The key of the model (an embedding model key, or ``public:<id>`` for a public model).
     """
     cache = cache_dir(workspace)
     models = read_json(cache / MODELS_FILE, [])

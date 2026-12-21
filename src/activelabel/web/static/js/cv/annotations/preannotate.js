@@ -11,7 +11,7 @@ import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
-import { regression, tk } from './preannotate_texts.js';
+import { regression, tk, weightsNotes } from './preannotate_texts.js';
 
 export { promptProblem, splitPrompts } from './preannotate_settings.js';
 export { textKey } from './preannotate_texts.js';
@@ -54,6 +54,8 @@ export function modelOptionText(m) {
  * @property {number|null} seenRun The last run before this visit (runs up to it are history).
  * @property {string[]|null} devices Where the model runs (#553): the devices of the training environment, read
  *   once; auto and CPU when the environment cannot be read.
+ * @property {{exists: boolean, packages: Object<string, string>}|null} environment The training environment (#1809):
+ *   whether it exists and what it has installed, to say before a run what the first run installs; null until read.
  * @property {boolean|null} publicAvailable Whether the catalogue has public models for this project type (asked
  *   once, only when no model is saved; null = not known yet): the empty state sends the person to Models only when
  *   it can offer one there (#342).
@@ -82,6 +84,7 @@ export function preannotateBlock(page, hooks) {
     wasActive: false,
     seenRun: null,
     devices: null,
+    environment: null,
     publicAvailable: null,
     poller: null,
     redraw: null,
@@ -121,7 +124,7 @@ function watchPress(block) {
 function loadDevices(block) {
   if (block.devices) return;
   block.devices = ['auto', 'cpu'];
-  api('GET', '/training/environment').then((env) => { block.devices = env.devices || block.devices; if (block.data) draw(block, true); }).catch(() => {});
+  api('GET', '/training/environment').then((env) => { block.devices = env.devices || block.devices; block.environment = { exists: !!env.exists, packages: env.packages || {} }; if (block.data) draw(block, true); }).catch(() => {});
 }
 /** @param {PreannotateState} block */
 function loadPublic(block) {
@@ -232,7 +235,7 @@ function formBlock(block) {
   const running = (block.data.runs || []).find(isActiveJob);
   /* a saved model this version no longer knows is listed, disabled, and says why */
   const gone = (block.data.models || []).filter((m) => m.missing);
-  const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { block.form.model = Number(e.target.value); block.form.query = ''; draw(block, true); } },
+  const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, ...weightsNotes(model, block.environment).map((_, i) => `pre-model-weights-${i}`), gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { block.form.model = Number(e.target.value); block.form.query = ''; draw(block, true); } },
     ...models.map((m) => el('option', { value: String(m.number), selected: m.number === block.form.model },
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
@@ -253,6 +256,8 @@ function formBlock(block) {
         model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
         /* an open-vocabulary model (#625) looks for the chosen classes by their names */
         model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
+        /* what a public model downloads and installs the first time, before it starts (#1809) */
+        ...weightsNotes(model, block.environment).map((note, i) => el('p', { class: 'hint', id: `pre-model-weights-${i}` }, note)),
         gone.length ? el('p', { class: 'hint', id: 'pre-model-hint' }, t('pre.model_missing_hint')) : null),
       el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel),
       el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),
