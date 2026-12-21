@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +20,14 @@ def _cfg(**kw):
     return RunConfig(**{"dataset": 1, "model": "resnet18", **kw})
 
 
+def _rename_in_use(path, target):
+    raise PermissionError(f"in use: {path}")
+
+
+def _rmtree_leaves_files(path, ignore_errors=False):
+    assert ignore_errors  # a file still open must not fail the deletion
+
+
 def test_run_store_numbers_and_files(tmp_path):
     store = RunStore(tmp_path)
     assert store.list() == []
@@ -28,6 +37,7 @@ def test_run_store_numbers_and_files(tmp_path):
     assert store.config(1) == _cfg()
     store.create(_cfg())
     store.delete(2)
+    assert not (tmp_path / "runs" / "r2").exists()
     assert store.create(_cfg())["number"] == 3  # never reused
     assert [r["number"] for r in store.list()] == [3, 1]
 
@@ -44,6 +54,7 @@ def test_run_store_numbers_and_files(tmp_path):
     (folder / "results.json").write_text('{"best": 2}', encoding="utf-8")
     assert store.metrics(1) == [{"epoch": 1}, {"epoch": 2}] and store.results(1) == {"best": 2}
     store.delete(1)
+    assert not folder.exists() and not list((tmp_path / "runs").glob(".deleting-*"))
     with pytest.raises(RunNotFound):
         store.get(1)
 
@@ -115,3 +126,27 @@ def test_limits_are_inclusive(tmp_path):
     store.create(_cfg())
     run = store.describe(1, name="x" * MAX_NAME, note="y" * MAX_NOTE, tags=["z" * MAX_TAG] * 2)
     assert len(run["name"]) == MAX_NAME and len(run["note"]) == MAX_NOTE and len(run["tags"]) == 1
+
+
+def test_delete_leaves_a_run_whole_when_a_file_is_in_use(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    store.create(_cfg())
+    monkeypatch.setattr("activelabel.core.storage.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "rename", _rename_in_use)
+    with pytest.raises(PermissionError):
+        store.delete(1)
+    monkeypatch.undo()
+    assert store.get(1)["number"] == 1 and (tmp_path / "runs" / "r1" / "config.yaml").exists()
+
+
+def test_delete_hides_the_run_even_when_its_folder_is_not_fully_removed(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    store.create(_cfg())
+    store.create(_cfg())
+    monkeypatch.setattr("activelabel.training.runs.store.shutil.rmtree", _rmtree_leaves_files)
+    store.delete(1)
+    monkeypatch.undo()
+    assert [r["number"] for r in store.list()] == [2] and not (tmp_path / "runs" / "r1").exists()
+    assert (tmp_path / "runs" / ".deleting-r1").exists()  # what Windows kept open waits for the next try
+    store.delete(2)
+    assert not list((tmp_path / "runs").glob("*r[12]"))

@@ -2985,6 +2985,7 @@
   "error.run_not_finished": "Only a finished training run can be saved as a model.",
   "error.run_not_found": "This run does not exist.",
   "error.run_running": "This run is running: cancel it before deleting.",
+  "error.run_file_in_use": "A file of this run is in use: try again in a moment.",
   "error.segmentation_batch_size": "Segmentation models need a batch size of at least 2.",
   "error.single_run_has_grid": "A single run has no grid: use the grid mode or remove the lists.",
   "error.start_in_params": "Set the start with the 'start' option, not inside 'params'.",

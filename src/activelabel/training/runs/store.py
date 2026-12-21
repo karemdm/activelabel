@@ -16,7 +16,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, retry, write_json
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.runs.config import RunConfig
 
@@ -459,8 +459,14 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
             RunBusy: the run is running.
+            OSError: a file of the run is in use (nothing was removed).
         """
         with self._lock:
             if self.get(number)["status"] == RUNNING:
                 raise RunBusy(number)
-            shutil.rmtree(self.path(number))
+            # renamed first: if a file is in use the rename fails and the run stays whole
+            trash = self.dir / f".deleting-r{number}"
+            shutil.rmtree(trash, ignore_errors=True)
+            retry(lambda: self.path(number).rename(trash))
+        for folder in self.dir.glob(".deleting-r*"):  # this one and what an earlier deletion left
+            shutil.rmtree(folder, ignore_errors=True)

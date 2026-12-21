@@ -1,4 +1,5 @@
 import random
+from pathlib import Path
 
 from training_api_cases import RUNS, training_project
 
@@ -6,11 +7,29 @@ from activelabel.training.runs.store import RunStore
 from activelabel.web.api.model.run_detail import _tail
 
 
+def _rename_in_use(path, target):
+    raise PermissionError(f"in use: {path}")
+
+
 def test_running_run_is_not_deleted(tmp_path):
     client, state = training_project(tmp_path)
     client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
     RunStore(state.store.dir(1)).update(1, status="running")
     assert client.request("DELETE", f"{RUNS}/1", json={"confirm": True}).status_code == 409
+
+
+def test_deleting_a_run_with_a_file_in_use_is_refused_and_keeps_the_run(tmp_path, monkeypatch):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    RunStore(state.store.dir(1)).update(1, status="done")
+    monkeypatch.setattr("activelabel.core.storage.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "rename", _rename_in_use)
+    answer = client.request("DELETE", f"{RUNS}/1", json={"confirm": True})
+    monkeypatch.undo()
+    assert (answer.status_code, answer.json()["code"]) == (409, "run_file_in_use")
+    assert client.get(f"{RUNS}/1").json()["status"] == "done"
+    assert client.request("DELETE", f"{RUNS}/1", json={"confirm": True}).json() == {"deleted": True}
+    assert not (state.store.dir(1) / "runs" / "r1").exists()
 
 
 def test_cancel_queued_run_and_unknown(tmp_path):

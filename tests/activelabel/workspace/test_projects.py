@@ -50,16 +50,16 @@ def test_update_and_delete(tmp_path):
         store.get(project.id)
 
 
+def _rmtree_leaves_files(path, ignore_errors=False):
+    assert ignore_errors  # a file in use must not fail the deletion
+
+
 def test_delete_succeeds_when_the_folder_cannot_be_fully_removed(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     project = store.create("Cats", "", "detection")
     (store.dir(project.id) / "images").mkdir()
     (store.dir(project.id) / "images" / "a.jpg").write_bytes(b"x")
-
-    def stuck(path, ignore_errors=False):
-        assert ignore_errors  # a file in use must not fail the deletion
-
-    monkeypatch.setattr("activelabel.workspace.projects.shutil.rmtree", stuck)
+    monkeypatch.setattr("activelabel.workspace.projects.shutil.rmtree", _rmtree_leaves_files)
     store.delete(project.id)
     assert store.list() == [] and not store.dir(project.id).exists()
     (leftover,) = tmp_path.glob(".trash-*")
