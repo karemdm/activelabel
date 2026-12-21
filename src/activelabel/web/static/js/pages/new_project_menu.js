@@ -39,7 +39,7 @@ export async function openExample(go = (url) => { location.href = url; }) {
 export function newProjectMenu(go = (url) => { location.href = url; }) {
   const entry = (key, onclick) => ({ label: t(`projects.new_${key}`), reason: t(`projects.new_${key}_hint`), onclick });
   return menuButton('plus', t('projects.new'), () => [
-    entry('blank', () => go('/projects/new')),
+    entry('blank', () => {}),
     entry('cvat', () => go('/projects/import')),
     entry('package', () => openPackageImport(go)),
     entry('example', () => openExample(go)),
