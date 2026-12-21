@@ -3,7 +3,7 @@
  * test part of the model's dataset version, which images (the first ones, only the wrong ones, or images named
  * one by one) and how many; a queue job draws, for each image, where the model looked for the class it
  * predicted and for the class the image is labelled with. One set of maps per project (the last asked for). */
-import { api } from '../../shell/api.js';
+import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
@@ -66,7 +66,7 @@ export function statusText(s) {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('gc.running', { done: num(s.done || 0), total: num(s.total || 0) });
   }
-  if (s.status === 'failed') return s.error === 'interrupted' ? t('gc.interrupted') : t('gc.failed', { error: s.error || '' });
+  if (s.status === 'failed') return s.error === 'interrupted' ? t('gc.interrupted') : t('gc.failed', { error: jobFailure(s) || '' });
   if (s.status === 'cancelled') return t('gc.cancelled');
   if (s.status === 'done' && !(s.images || []).length && s.pick === 'wrong') return t('gc.none_wrong');
   if (s.status === 'done' && (s.missing || []).length) return t('gc.missing', { list: s.missing.join(', ') });

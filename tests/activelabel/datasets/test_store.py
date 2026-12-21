@@ -6,7 +6,7 @@ import pytest
 from dataset_cases import balanced, build, build_with, plan, video_case
 
 from activelabel.core.storage import write_json
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.workspace.projects import ProjectStore
@@ -103,6 +103,28 @@ def test_image_ids_parts_and_folds(tmp_path):
         store.image_ids(kf, "train")
     with pytest.raises(ValueError):
         store.image_ids(kf, "val", 4)
+
+
+def test_a_deleted_version_keeps_only_its_parts_for_the_models_trained_on_it(tmp_path):
+    pdir, project = build(tmp_path, balanced())
+    store = DatasetStore(pdir)
+    kf = store.create(plan(pdir, project, kfold=4, split={"train": 0, "val": 0, "test": 20}))["version"]
+    val, test = store.image_ids(kf, "val", 1), store.image_ids(kf, "test")
+    assert store.exists(kf) and store.read_kept(kf)["parts"] == store.read(kf)["parts"]
+    store.delete(kf)
+    assert (
+        not store.exists(kf) and store.versions() == [] and not (pdir / "datasets" / f"v{kf}.json").exists()
+    )
+    kept = store.read_kept(kf)
+    assert kept["deleted"] and "labels" not in kept and kept["folds"]
+    assert store.kept_image_ids(kf, "val", 1) == val and store.kept_image_ids(kf, "test") == test
+    with pytest.raises(DatasetNotFound):
+        store.read(kf)
+    with pytest.raises(DatasetNotFound):
+        store.image_ids(kf, "test")
+    with pytest.raises(DatasetNotFound):
+        store.read_kept(kf + 1)
+    assert store.create(plan(pdir, project))["version"] == kf + 1  # the kept file does not take a number
 
 
 def test_summary_keeps_the_video_report(tmp_path):

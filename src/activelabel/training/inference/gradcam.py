@@ -23,9 +23,9 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
@@ -166,11 +166,21 @@ def items_of(
 
     Returns:
         ``[{"id", "name", "path", "truth"}]``.
+
+    Raises:
+        CodedError: ``gradcam_version_deleted`` when the model's version was deleted before its parts were
+            kept (a deleted version's parts are read from ``datasets/deleted/``, #1827).
     """
     fold = config.fold if isinstance(config.fold, int) else None
     try:
-        ids = DatasetStore(project_dir).image_ids(config.dataset, part, fold)
-    except (KeyError, OSError, ValueError):
+        ids = DatasetStore(project_dir).kept_image_ids(config.dataset, part, fold)
+    except DatasetNotFound:
+        raise CodedError(
+            "gradcam_version_deleted",
+            f"The data split version {config.dataset} of this model was deleted: its images are not known.",
+            version=config.dataset,
+        ) from None
+    except (OSError, ValueError):
         return []
     manifest = Manifest(project_dir)
     active = {record.id: record for record in manifest.active()}
@@ -232,6 +242,9 @@ def chosen_items(
     Returns:
         The first ``count`` images; every image of the part for ``wrong`` (the worker keeps the first
         ``count`` the model gets wrong); the named ones for ``names``.
+
+    Raises:
+        CodedError: ``gradcam_version_deleted`` (see :func:`items_of`).
     """
     if pick == "wrong":
         return items_of(project_dir, config, part, None)
@@ -268,8 +281,8 @@ def start(
     Raises:
         ModelNotFound: unknown model.
         CodedError: a model that cannot be explained, ``gradcam_part_invalid``, ``gradcam_count_invalid``,
-            ``gradcam_pick_invalid``, ``gradcam_no_names``, ``gradcam_names_not_found``, ``gradcam_no_images``
-            or ``gradcam_running``.
+            ``gradcam_pick_invalid``, ``gradcam_no_names``, ``gradcam_names_not_found``,
+            ``gradcam_no_images``, ``gradcam_version_deleted`` or ``gradcam_running``.
     """
     if part not in PARTS:
         raise CodedError("gradcam_part_invalid", "Choose the validation or the test part.")
@@ -414,6 +427,12 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         items = chosen_items(
             project_dir, config, str(entry["part"]), pick, int(entry["count"]), set(entry.get("names") or [])
         )
+        if not items:  # its images left the part while it waited (deleted, excluded): no empty "done" (#1827)
+            raise CodedError(
+                "gradcam_no_images",
+                "This part of the model's dataset version has no image.",
+                part=entry["part"],
+            )
         runner.environment.ensure([*spec.packages, *EXTRA_PACKAGES], progress.check, partial(_say, state))
         progress.check()
         state.update(message="")
@@ -448,7 +467,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The Grad-CAM maps of project %s failed", project.id)
-        state.update(status=FAILED, error=readable_error(exc), finished=now(), message="")
+        state.update(status=FAILED, **failure_fields(exc), finished=now(), message="")
         raise RecordedFailure from exc
     finally:
         if tmp is not None:
