@@ -4,7 +4,7 @@
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
 import { runsTable, updateRunCells } from './runs_table.js';
-import { PAGE_SIZE, defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
+import { PAGE_SIZE, defaultView, drawCount, drawStats, drawTagFilter, filterParams, readRuns } from './runs_list.js';
 import { compareCurves } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -351,7 +351,7 @@ function draw(state) {
     return;
   }
   state.newBtn.classList.toggle('primary', leadOf(state) == null);
-  state.csvLink.href = `/api/projects/${state.projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}`;
+  state.csvLink.href = `/api/projects/${state.projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}&${filterParams(state.runFilter, state.runSort)}`;   // the runs the table keeps
   drawTagFilter(state, () => state.reload());
   drawStats(state);
   drawCount(state, (p) => { state.pageNo = p; state.load(true); });

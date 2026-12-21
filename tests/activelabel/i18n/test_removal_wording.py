@@ -11,7 +11,6 @@ REMOVAL_KEYS = (
     "ds.delete_aria",
     "ds.delete_title",
     "ds.deleted",
-    "ds.delete_used_title",
     "ds.delete_used_confirm",
     "groups.delete",
     "groups.delete_more",

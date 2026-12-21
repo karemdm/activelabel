@@ -34,6 +34,7 @@ test('#1775: the query of a page carries the paging, the sort, the words, the st
   assert.deepEqual([q.get('sort'), q.get('desc'), q.get('q'), q.get('status')], ['best', 'false', 'lr', 'failed']);
   assert.deepEqual(q.getAll('tag'), ['a', 'b']);
   assert.equal(new URLSearchParams(L.listQuery(FILTER, SORT, 0)).has('q'), false);
+  assert.equal(L.filterParams({ status: 'done' }, { key: 'name', dir: 'descending' }).toString(), 'sort=name&desc=true&status=done', 'the CSV: no page');
 });
 
 test('#1775: the summary of an answer, and of an old answer with the runs only', () => {

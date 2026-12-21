@@ -246,6 +246,9 @@ def test_a_version_used_by_many_runs_names_a_few_and_counts_them_all(tmp_path):
     assert reply.json()["params"]["count"] == 7
     assert len(reply.json()["params"]["runs"]) == 5
     assert ", …" in reply.json()["detail"]
+    usage = client.get(BASE + "/1/runs").json()  # what the first dialog names
+    assert usage == {"active": {"runs": [], "count": 0}, "finished": {"runs": [1, 2, 3, 4, 5], "count": 7}}
+    assert client.get(BASE + "/9/runs").status_code == 404
 
 
 def _export(client, number=1, **body):

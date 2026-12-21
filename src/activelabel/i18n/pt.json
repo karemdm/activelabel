@@ -3144,7 +3144,6 @@
   "ds.k_max": "Com estes dados cabem no máximo {max} folds: cada fold precisa de pelo menos um grupo de imagens.",
   "ds.k_none": "Estes dados não permitem K-fold: há grupos de imagens de menos para 2 folds.",
   "ds.err_k_max": "Com estes dados, K pode ser no máximo {max}.",
-  "ds.delete_used_title": "Excluir a versão v{n} mesmo assim?",
   "ds.delete_used_text_one": "O treino {runs} usou esta versão e não poderá ser repetido depois que ela for excluída. Os modelos salvos continuam funcionando.",
   "ds.delete_used_text_other": "{n} treinos usaram esta versão ({runs}) e não poderão ser repetidos depois que ela for excluída. Os modelos salvos continuam funcionando.",
   "ds.delete_used_confirm": "Excluir mesmo assim",
