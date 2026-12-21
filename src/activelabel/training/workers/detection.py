@@ -39,6 +39,7 @@ try:
     from activelabel.training.workers.common import (
         SpecError,
         emit,
+        report_batch,
         report_step,
         run,
         save_checkpoint,
@@ -50,7 +51,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from coco_metrics import oks_convention  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import SpecError, emit, report_batch, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import resuming, sampling_weights, scheduling
@@ -437,25 +438,6 @@ def _fit_batch(
     return batch
 
 
-def _report_batch(p: dict[str, Any], batch: int) -> None:
-    """Report the batch, accumulation, EMA, gradient clipping and sampling of the training (``setup``).
-
-    Args:
-        p: the parameters of the spec.
-        batch: images per batch.
-    """
-    accumulate = int(p.get("accumulate", 1))
-    emit(
-        "setup",
-        batch_size=batch,
-        accumulate=accumulate,
-        effective_batch=batch * accumulate,
-        ema=bool(p.get("ema", False)),
-        grad_clip=float(p.get("grad_clip", 0.0)),
-        sampling=str(p.get("sampling", "uniform")),
-    )
-
-
 def _save_last(
     spec: dict[str, Any], model: Any, meta: dict[str, Any], state: dict[str, Any], loop: tuple[Any, ...]
 ) -> None:
@@ -583,7 +565,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
-    _report_batch(p, batch)
+    report_batch(p, batch)
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
     updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates

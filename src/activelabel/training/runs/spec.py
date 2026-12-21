@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.datasets.plan import common_count
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.keypoints import schema_for, sigmas_for
 from activelabel.labels.model import Label, geometry_problem
@@ -110,7 +110,7 @@ def val_image_count(project_dir: Path, store: RunStore, number: int) -> int | No
             store.child_config(number, run["best_child"]) if run.get("best_child") else store.config(number)
         )
         version = DatasetStore(project_dir).read(config.dataset)
-    except (DatasetNotFound, KeyError, OSError, ValueError):
+    except (KeyError, OSError, ValueError):  # DatasetNotFound is a KeyError
         return None
     folds = version.get("folds")
     if folds:
@@ -553,7 +553,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
         spec = build_spec(
             project_dir, config, model, run_dir, version, str(run.get("device_choice") or "auto")
         )
-    except (RunnerError, DatasetNotFound, KeyError):
+    except (RunnerError, KeyError):  # DatasetNotFound is a KeyError
         raise RunnerError(changed, "resume_config_changed") from None
     if spec["digest"] != run["digest"]:
         raise RunnerError(changed, "resume_config_changed")

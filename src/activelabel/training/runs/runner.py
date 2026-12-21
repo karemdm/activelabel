@@ -181,10 +181,10 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         """
         key = (project_id, number)
         store = self.store(project_id)
-        run = store.get(number)
-        if run["status"] not in (QUEUED, RUNNING):
-            return run
-        with self._lock:
+        with self._lock:  # the status is read with the queue, so a run that starts meanwhile is seen
+            run = store.get(number)
+            if run["status"] not in (QUEUED, RUNNING):
+                return run
             job_id = self._job_ids.get(key)
             was_waiting = key in self._waiting
             if was_waiting:
@@ -476,7 +476,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         project_dir = self._project_dir(project_id)
         try:
             version = DatasetStore(project_dir).read(config.dataset)
-        except (DatasetNotFound, KeyError):
+        except DatasetNotFound:
             raise RunnerError("The data split version of this run was deleted.") from None
         (run_dir / ENVIRONMENT_FILE).write_text(environment_text(installed), encoding="utf-8")
         store.update(

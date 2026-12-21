@@ -24,8 +24,23 @@ from activelabel.workspace.projects import SEGMENTATION_MODES
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
-#: the project types the catalogues answer for
-ASKED_TYPES = PROJECT_TYPES
+
+def _check_type(type: str | None) -> None:  # noqa: A002 - named like the query parameter
+    """Refuse a project type the catalogues do not know.
+
+    Args:
+        type: The ``type`` query parameter (``None`` asks for every type).
+
+    Raises:
+        ApiError: 400 ``type_invalid`` for a type that is not one of the project types.
+    """
+    if type is not None and type not in PROJECT_TYPES:
+        raise ApiError(
+            400,
+            "type_invalid",
+            f"The type must be one of: {', '.join(PROJECT_TYPES)}.",
+            choices=list(PROJECT_TYPES),
+        )
 
 
 @router.get("/training/catalog")
@@ -49,14 +64,11 @@ def catalog(
         ``default_arch`` is the architecture a family proposes first (``{"ultralytics": "YOLO26"}``); ``grid``
         is ``{max, warn_at}``, the most trainings a run may make and the number from which the dialog warns;
         only ``{models}`` with ``brief``.
+
+    Raises:
+        ApiError: 400 ``type_invalid`` or ``segmentation_mode_invalid`` for a value that is not known.
     """
-    if type is not None and type not in ASKED_TYPES:
-        raise ApiError(
-            400,
-            "type_invalid",
-            f"The type must be one of: {', '.join(ASKED_TYPES)}.",
-            choices=list(ASKED_TYPES),
-        )
+    _check_type(type)
     if segmentation_mode is not None and segmentation_mode not in SEGMENTATION_MODES:
         raise ApiError(
             400,
@@ -100,13 +112,7 @@ def augmentation_catalog(
     Raises:
         ApiError: unknown project type.
     """
-    if type is not None and type not in ASKED_TYPES:
-        raise ApiError(
-            400,
-            "type_invalid",
-            f"The type must be one of: {', '.join(ASKED_TYPES)}.",
-            choices=list(ASKED_TYPES),
-        )
+    _check_type(type)
     kinds = sorted({m.task_kind for m in models_for(type)})
     pairs = state.project(project_id).keypoint_flip_pairs if project_id is not None else None
     return {
@@ -133,6 +139,9 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
         dialog proposes first here (``n`` without a GPU,
         ``s`` on a GPU under 8 GB, ``m`` from 8 GB);
         ``devices`` are the device choices of this computer (``auto``, ``cpu``, ``cuda:N``, ``mps``).
+
+    Raises:
+        ApiError: 404 ``model_not_found`` for an unknown ``model``.
     """
     env = TrainingEnvironment(state.settings.workspace)
     gpu = env.gpu()

@@ -73,8 +73,10 @@ def test_recover_keeps_the_folder_of_a_worker_it_could_not_stop(setup, monkeypat
     _, _, runner = setup
     folder = runner.tmp_root / "r9-left"
     folder.mkdir(parents=True)
-    monkeypatch.setattr(orphans, "free_folder", lambda path: False)
+    tried = []
+    monkeypatch.setattr(orphans, "free_folder", lambda path: tried.append(path) or False)
     runner.recover()
+    assert folder in tried  # it was tried, and the folder it could not free is still there
     assert folder.exists()
 
 

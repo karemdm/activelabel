@@ -32,12 +32,12 @@ from torch.utils.data import DataLoader
 
 try:
     from activelabel.training.workers import augment, classification, options
-    from activelabel.training.workers.common import SpecError, emit, report_step, run
+    from activelabel.training.workers.common import SpecError, emit, report_batch, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import classification  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
+    from common import SpecError, emit, report_batch, report_step, run  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
@@ -414,24 +414,6 @@ def _fit_batch(spec: dict[str, Any], model: Any, loop: tuple[Any, ...], device: 
     return batch
 
 
-def _report_batch(p: dict[str, Any], batch: int) -> None:
-    """The ``setup`` event of the batch, its accumulation, the EMA and the clipping.
-
-    Args:
-        p: The training parameters of the spec.
-        batch: Images per batch.
-    """
-    accumulate = int(p.get("accumulate", 1))
-    emit(
-        "setup",
-        batch_size=batch,
-        accumulate=accumulate,
-        effective_batch=batch * accumulate,
-        ema=bool(p.get("ema", False)),
-        grad_clip=float(p.get("grad_clip", 0.0)),
-    )
-
-
 def _meta(
     spec: dict[str, Any], normalisation: tuple[Any, Any], stats: tuple[list[float], list[float]]
 ) -> dict[str, Any]:
@@ -610,7 +592,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             loader(parts["train"], train_tf, True),
             loader(parts["val"], eval_tf, False),
         )
-    _report_batch(p, batch)
+    report_batch(p, batch, sampling=False)
     accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
     epochs, patience = int(p["epochs"]), int(p["patience"])
     updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates

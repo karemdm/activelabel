@@ -323,7 +323,7 @@ class ModelStore:
         if not classes:
             try:
                 classes = DatasetStore(self.project_dir).read(dataset)["classes"]
-            except (DatasetNotFound, KeyError):
+            except KeyError:  # DatasetNotFound, or a version without classes
                 raise ModelError(
                     "run_dataset_deleted",
                     "The data split version of this run was deleted and the run has no list of classes.",

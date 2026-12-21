@@ -99,6 +99,27 @@ def report_step(epoch: int, epochs: int, step: int, steps: int) -> None:
         emit("progress", phase="training", epoch=epoch, epochs=epochs, step=step, steps=steps)
 
 
+def report_batch(p: dict[str, Any], batch: int, sampling: bool = True) -> None:
+    """Report the batch, accumulation, EMA, clipping and (optionally) sampling of a training (``setup``).
+
+    Args:
+        p: the training parameters of the spec.
+        batch: images per batch.
+        sampling: also report the sampling of the images (regression has no sampling to report).
+    """
+    accumulate = int(p.get("accumulate", 1))
+    extra = {"sampling": str(p.get("sampling", "uniform"))} if sampling else {}
+    emit(
+        "setup",
+        batch_size=batch,
+        accumulate=accumulate,
+        effective_batch=batch * accumulate,
+        ema=bool(p.get("ema", False)),
+        grad_clip=float(p.get("grad_clip", 0.0)),
+        **extra,
+    )
+
+
 def save_checkpoint(path: Path, model: Any, meta: dict[str, Any], epoch: int) -> None:
     """Write the weights of ``model`` with what is needed to rebuild it.
 

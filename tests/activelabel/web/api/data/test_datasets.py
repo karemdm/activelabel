@@ -120,6 +120,23 @@ def test_delete_needs_confirm_and_numbers_are_not_reused(tmp_path):
     assert client.post(BASE, json={}).json()["version"] == 3
 
 
+def test_delete_waits_for_a_run_being_queued_on_the_project(tmp_path):
+    """The check of the runs and the deletion are one step under the admission lock of the project."""
+    client, state, _ = _setup(tmp_path)
+    client.post(BASE, json={})
+    answers = []
+    with state.starting(1):  # a run is being queued: its admission lock is held
+        thread = threading.Thread(
+            target=lambda: answers.append(client.request("DELETE", f"{BASE}/1", json={"confirm": True}))
+        )
+        thread.start()
+        thread.join(0.5)
+        assert thread.is_alive() and not answers  # the deletion waits
+        assert DatasetStore(state.store.dir(1)).read(1)["version"] == 1
+    thread.join(10)
+    assert answers[0].json() == {"deleted": True}
+
+
 def test_incomplete_after_image_deleted(tmp_path):
     client, _, ids = _setup(tmp_path)
     client.post(BASE, json={})

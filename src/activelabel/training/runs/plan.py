@@ -169,7 +169,7 @@ class History:
                 if config.dataset not in versions:
                     try:
                         versions[config.dataset] = datasets.read(config.dataset)
-                    except (DatasetNotFound, KeyError):
+                    except DatasetNotFound:
                         versions[config.dataset] = None
                 version = versions[config.dataset]
                 rate = _rate(config, metrics, version) if version else None
