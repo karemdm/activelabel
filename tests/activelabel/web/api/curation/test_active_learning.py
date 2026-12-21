@@ -36,7 +36,8 @@ def setup(tmp_path):
 
 
 def add_run(project_dir, ids, model=1):
-    """A finished pre-annotation run with the entropy summaries of ``ENTROPY``."""
+    """A finished pre-annotation run with the entropy summaries of ``ENTROPY`` (its model exists)."""
+    (project_dir / "models" / f"m{model}").mkdir(parents=True, exist_ok=True)
     store = PreannotationStore(project_dir)
     run = store.create(model=model, model_label="ResNet-18", task_name="Task")
     store.update(run["number"], status="done", finished="2026-01-01T00:00:00+00:00")
@@ -55,7 +56,7 @@ def add_embeddings(project_dir, ids):
 def add_model(project_dir, number, created, metric="accuracy", value=0.8):
     """A minimal saved model: only its card."""
     folder = project_dir / "models" / f"m{number}"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     card = {"number": number, "created": created, "model": "resnet18", "metric": metric, "value": value}
     (folder / "model.json").write_text(json.dumps(card), encoding="utf-8")
 
@@ -341,6 +342,7 @@ def test_images_by_ids_ignore_unknown_ids(setup):
 
 def test_suggest_with_an_empty_share_reserves_images_without_detections_and_the_round_keeps_it(setup):
     client, project_dir, ids = setup
+    (project_dir / "models" / "m1").mkdir(parents=True, exist_ok=True)
     store = PreannotationStore(project_dir)
     run = store.create(model=1, model_label="Faster R-CNN", task_name="Task")["number"]
     store.update(run, status="done", finished="2026-01-01T00:00:00+00:00")

@@ -31,6 +31,7 @@ from activelabel.images.similarity_index import NOISE, SimilarityStore
 from activelabel.labels.model import is_preannotation, load_annotations
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore, image_state
+from activelabel.training.models.store import ModelStore
 
 SHORTLIST = 3  # candidates kept by uncertainty for each image to pick, before diversity chooses among them
 MAX_COUNT = 500  # a batch is opened in Images by its ids in the address: keep it short
@@ -66,6 +67,9 @@ def pool(project_dir: Path) -> tuple[list[str], set[str]]:
 def runs(project_dir: Path, todo: list[str]) -> list[dict[str, Any]]:
     """The finished pre-annotation runs that kept the confidence of their images, newest first.
 
+    A run whose model was deleted is left out (deleting a model removes its runs; an older workspace may
+    still have them).
+
     Args:
         project_dir: Folder of the project.
         todo: The images still to annotate (:func:`pool`).
@@ -75,10 +79,13 @@ def runs(project_dir: Path, todo: list[str]) -> list[dict[str, Any]]:
         ``strategies`` that fit it and ``scored``: how many images still to annotate it has a summary for.
     """
     waiting = set(todo)
+    models = ModelStore(project_dir)
     out = []
     for run in PreannotationStore(project_dir).list():
         if run.get("status") != DONE:
             continue
+        if run.get("model") is not None and not models.path(int(run["model"])).is_dir():
+            continue  # its model was deleted: its confidence is not offered (#1828)
         kept = signals.load(project_dir, int(run["number"]))
         if kept is None:
             continue
