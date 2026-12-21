@@ -244,7 +244,13 @@ def _attribute_changes(project: Project, task: Task, result: ParseResult) -> lis
 
 
 def apply(
-    store: ProjectStore, project_id: int, manifest: Manifest, token: str, action: str, mode: str = "replace"
+    store: ProjectStore,
+    project_id: int,
+    manifest: Manifest,
+    token: str,
+    action: str,
+    mode: str = "replace",
+    targets: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run staged annotation files through parse and validate again, then act.
 
@@ -262,6 +268,9 @@ def apply(
             files that they do not have (see :func:`activelabel.annotations.duplicates.add_labels`), after a
             safety copy. In both only the classes of the labels added are added to the project, and both are
             refused for labels of another task.
+        targets: regression only: ``{target of the file: target of the project}``, the values of a column
+            the project does not know imported as the values of one of its targets (an empty value, or a
+            target left out, adds the column as a new target).
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``
@@ -278,8 +287,8 @@ def apply(
     Raises:
         ValueError: unknown action or mode, action not allowed for these files (all three
             :class:`~activelabel.core.errors.CodedError`), nothing to import,
-            or merge into labels of another task, or class names the project cannot hold
-            (:class:`~activelabel.core.errors.CodedError`).
+            or merge into labels of another task, or class names the project cannot hold, or a target
+            mapped to one the project does not have (:class:`~activelabel.core.errors.CodedError`).
     """
     if action not in ACTIONS:
         raise CodedError("annotation_action_unknown", f"Unknown action: {action}", action=str(action))
@@ -293,12 +302,9 @@ def apply(
     staged = _read_staged(project_dir, manifest, token, project, action)
     task, result = staged.task, staged.result
     labels, converted = _converted(action, staged)
+    _project_names(labels, project.classes, (targets or {}) if task is Task.REGRESSION else {})
     dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
     reduced = _one_per_image(task, labels)
-    canon = {c.lower(): c for c in project.classes}
-    for items in labels.values():
-        for lb in items:
-            lb.label = canon.get(lb.label.lower(), lb.label)
     attributes = _attribute_changes(project, task, result)
     specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
     labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
@@ -438,6 +444,32 @@ def _converted(action: str, staged: _Staged) -> tuple[dict[str, list[Label]], in
             converted += sum(1 for b in boxes if b)
             labels[key] = [b for b in boxes if b]
     return labels, converted
+
+
+def _project_names(labels: dict[str, list[Label]], known: list[str], targets: dict[str, str]) -> None:
+    """Spell the classes as the project does (``cat`` is ``Cat``) and rename the regression targets mapped.
+
+    Args:
+        labels: labels per image, changed in place.
+        known: the classes (targets) of the project.
+        targets: regression: ``{target of the file: target of the project}``; an empty value keeps the
+            file's name.
+
+    Raises:
+        ValueError: a target mapped to one the project does not have
+            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown``).
+    """
+    canon = {c.lower(): c for c in known}
+    names: dict[str, str] = {}
+    for source, dest in targets.items():
+        if not dest:
+            continue
+        if dest.lower() not in canon:
+            raise CodedError("target_map_unknown", f"'{dest}' is not a target of this project.", target=dest)
+        names[source.lower()] = canon[dest.lower()]
+    for items in labels.values():
+        for lb in items:
+            lb.label = names.get(lb.label.lower()) or canon.get(lb.label.lower(), lb.label)
 
 
 def _one_per_image(task: Task, labels: dict[str, list[Label]]) -> int:

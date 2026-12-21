@@ -228,6 +228,29 @@ def test_regression_import_keeps_the_first_value_of_a_target(tmp_path):
     assert values == {"age": 4.0, "height": 1.5}
 
 
+def test_an_unknown_regression_column_is_imported_as_a_target_of_the_project(tmp_path):
+    """#1771: a ``value`` column could only become a new target; it can now fill ``brilho``."""
+    store, project, manifest = make_project(
+        tmp_path, ["a.png", "b.png"], task="regression", classes=["brilho", "verde"]
+    )
+    rows = "image,value,extra\na.png,0.25,1\nb.png,0.75,2\n"
+    token = stage(store.dir(project.id), [regression_file(rows)])
+    summary = apply(store, project.id, manifest, token, "import", targets={"VALUE": "Brilho", "extra": ""})
+    assert summary["labels_imported"] == 4 and summary["classes_added"] == ["extra"]
+    assert store.get(project.id).classes == ["brilho", "verde", "extra"]
+    annotations = load_annotations(store.dir(project.id))
+    values = {lb.label: lb.value for lb in annotations.images[manifest.all()[1].id]}
+    assert values == {"brilho": 0.75, "extra": 2.0}
+
+
+def test_a_regression_column_mapped_to_a_missing_target_is_refused(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression", classes=["brilho"])
+    token = stage(store.dir(project.id), [regression_file("image,value\na.png,1\n")])
+    with pytest.raises(CodedError) as err:
+        apply(store, project.id, manifest, token, "import", targets={"value": "verde"})
+    assert err.value.code == "target_map_unknown" and load_annotations(store.dir(project.id)) is None
+
+
 def test_regression_csv_in_a_regression_project(tmp_path):
     store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="regression")
     token = stage(store.dir(project.id), [regression_file("image;age\na.png;3,5\nb.png;x\n")])

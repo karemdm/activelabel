@@ -495,3 +495,27 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
     panel.node.remove();
   });
 });
+
+test('#1771: a regression column the project lacks is imported into the target chosen for it', async () => {
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project = { ...page.ctx.project, task: 'regression', classes: ['brilho', 'verde'] };
+  const report = mkReport({
+    format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'],
+    counts: { labels_total: 2 }, targets_unknown: { value: 2 },
+  });
+  const applied = [];
+  await withFetch((url, init) => { if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return {}; } return { report }; }, async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const select = panel.node.querySelector('[data-role=target-map] select');
+    assert.ok(select, 'the unknown column gets a choice of target');
+    select.value = 'brilho';
+    panel.node.querySelector('[data-action=import]').click();
+    await wait();
+    assert.deepEqual(applied, [{ action: 'import', mode: 'replace', targets: { value: 'brilho' } }]);
+    panel.node.remove();
+  });
+});

@@ -118,7 +118,8 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     one by one pose); the other kinds are ``shapes_ignored`` (``report.shapes_ignored`` has the count per
     kind) and the importer leaves them out. When the richest kind is the project's task, the labels of the
     other kinds are ``no_geometry``. A regression target the project does not have (when it has targets)
-    is a ``target_unknown`` warning with the target names, and is left out of ``classes_found``.
+    is a ``target_unknown`` warning with the target names, and is left out of ``classes_found``; all of
+    them are in ``targets_unknown``, so that the person can map each to a target of the project.
 
     Args:
         result: what the parser read.
@@ -215,6 +216,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
         can_import=can_import,
         options=options,
         unmatched={"count": result.unmatched_count, "examples": result.unmatched[:5]},
+        targets_unknown=unknown,
     )
 
 

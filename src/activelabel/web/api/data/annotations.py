@@ -29,6 +29,7 @@ class ApplyAnnotations(BaseModel):
 
     action: str
     mode: str = "replace"
+    targets: dict[str, str] = {}  # regression: {target of the file: target of the project}
 
 
 @router.post("/projects/{project_id}/annotations")
@@ -138,7 +139,8 @@ def apply_annotations(
     Args:
         project_id: Id of the project.
         token: Token of the staged files.
-        body: What to do (action and mode).
+        body: What to do (action, mode and, for regression, the targets of the files mapped to the
+            project's).
         state: The shared state of the application.
 
     Returns:
@@ -147,7 +149,7 @@ def apply_annotations(
     manifest = state.manifest(project_id)
     state.busy(project_id)
     try:
-        return ann.apply(state.store, project_id, manifest, token, body.action, body.mode)
+        return ann.apply(state.store, project_id, manifest, token, body.action, body.mode, body.targets)
     except FileNotFoundError as exc:  # unknown, discarded or expired staging
         raise ApiError(404, "staging_not_found", str(exc)) from exc
     except ValueError as exc:
