@@ -1,0 +1,51 @@
+"""The ActiveLabel server for the browser tests: the real app with fake workers instead of torch.
+
+Usage (``isolated_server.py --fake-workers`` starts it)::
+
+    python tests/helpers/e2e_cli.py serve --port 8112
+
+Training, embeddings, predictions and Grad-CAM run the small stand-in scripts of ``training_fakes`` with the
+current Python, so a browser test walks the whole flow (train, evaluate, pre-annotate) in seconds and no
+weights are downloaded.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from functools import partial
+from pathlib import Path
+
+from training_fakes import FAKE_EMBED, FAKE_EMBED_TEXT, FAKE_GRADCAM, FAKE_PREDICT, FAKE_WORKER, FakeEnv
+
+import activelabel.web.core.state as state_module
+from activelabel.cli import main
+from activelabel.training.runs.runner import TrainingRunner
+
+SCRIPTS = {
+    "train.py": FAKE_WORKER,
+    "embed.py": FAKE_EMBED,
+    "embed_text.py": FAKE_EMBED_TEXT,
+    "predict.py": FAKE_PREDICT,
+    "gradcam.py": FAKE_GRADCAM,
+}
+
+
+def install_fake_runner(workspace: Path) -> None:
+    """Make the app build its training runner with the fake workers and a fake training environment.
+
+    Args:
+        workspace: The workspace of the server (the scripts are written under it).
+    """
+    folder = workspace / "e2e-fake-workers"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in SCRIPTS.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    state_module.TrainingRunner = partial(  # type: ignore[misc]
+        TrainingRunner, environment=FakeEnv(workspace), scripts=lambda kind: folder / "train.py", poll=0.05
+    )
+
+
+if __name__ == "__main__":
+    install_fake_runner(Path(os.environ["ACTIVELABEL_WORKSPACE"]))
+    raise SystemExit(main(sys.argv[1:]))

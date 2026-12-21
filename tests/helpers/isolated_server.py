@@ -55,7 +55,7 @@ def main(argv: list[str]) -> int:
     """Start the database and the server; stop both when the server ends.
 
     Args:
-        argv: Command-line arguments (``--port``, ``--workspace``, ``--lang``).
+        argv: Command-line arguments (``--port``, ``--workspace``, ``--lang``, ``--fake-workers``).
 
     Returns:
         The exit code (2 when the settings are refused).
@@ -64,6 +64,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--lang", default="pt")
+    parser.add_argument(
+        "--fake-workers",
+        action="store_true",
+        help="Train, embed and predict with the small stand-in workers of the tests (no torch, no weights).",
+    )
     args = parser.parse_args(argv)
     if args.port in REFUSED_PORTS:
         print(f"Port {args.port} belongs to the person's own server: choose another.", file=sys.stderr)
@@ -79,6 +84,9 @@ def main(argv: list[str]) -> int:
     database.start()
     try:
         command = [sys.executable, "-m", "activelabel.cli", "serve", "--port", str(args.port)]
+        if args.fake_workers:
+            fake = Path(__file__).with_name("e2e_cli.py")
+            command = [sys.executable, str(fake), "serve", "--port", str(args.port)]
         return subprocess.call(command, env=env)
     except KeyboardInterrupt:
         return 0
