@@ -426,10 +426,12 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
 
     Returns:
         The saved entry (``{}`` before the first evaluation) with ``active``: the model being evaluated
-        now (any), or None.
+        now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane).
     """
     entry = lifecycle(project_dir, model).state(runner)
-    return {**entry, "active": active_model(project_dir)} if entry else {"active": active_model(project_dir)}
+    if entry.get("status") == QUEUED and entry.get("job"):
+        entry = {**entry, "queue_position": runner.scheduler.position(str(entry["job"]))}
+    return {**entry, "active": active_model(project_dir)}
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, model: int) -> dict[str, Any]:

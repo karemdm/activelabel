@@ -2,8 +2,9 @@
 /* Evaluating a saved model on one part of a dataset version (#611): the "Evaluate" button of a model card, the
  * progress while it runs and, once done, the metrics, the metrics of each class, the confusion matrix and the way
  * to the worst images and to the FiftyOne App (Model Evaluation panel). The job runs in the global queue like the
- * similarity map; the result is kept per model. Test-time augmentation (#325) is a choice next to the button: the
- * model also predicts on the mirror image of every image (about twice as long), and the result says so. */
+ * similarity map; the result is kept per model. The button opens a dialog (#1762) that chooses the data version, its
+ * part and test-time augmentation (#325: the model also predicts on the mirror image of every image, about twice as
+ * long; the result says so). The worst images are listed with what the model said on each. */
 import { api } from '../../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, icon } from '../../shell/dom.js';
@@ -12,12 +13,19 @@ import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { confusionGrid } from '../training/confusion_grid.js';
 import { partName } from '../common/names.js';
+import { openEvaluate } from './model_evaluate_dialog.js';
+import { isImported } from './model_package.js';
 
 export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 
-/** The line that says where an evaluation is ('' when it is not running). */
+/**
+ * The line that says where an evaluation is: its place in the queue (#1762), its phase.
+ * @param {{status?: string, queue_position?: number|null, phase?: string, total?: number, done?: number, message?: string}} state
+ *   The evaluation of a model.
+ * @returns {string} The line ('' when it is not running).
+ */
 export function statusText(state) {
-  if (state.status === 'queued') return t('md.eval_queued');
+  if (state.status === 'queued') return state.queue_position ? t('md.eval_queued_n', { n: state.queue_position }) : t('md.eval_queued');
   if (state.status !== 'running') return '';
   if (state.phase === 'predicting' && state.total) return tn('md.eval_predicting', state.total, { done: num(state.done || 0) });
   if (state.phase === 'fiftyone') return t('md.eval_fiftyone');
@@ -81,17 +89,34 @@ function metricCards(result) {
     el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : fmtMetric(value)))));
 }
 
-/** The table with the metrics of each class (the most frequent first). */
-export function classTable(rows, kind) {
+/**
+ * The classes in the order of the project (the one of the confusion matrix, #1762); a class it no longer has goes last.
+ * @template {{class: string}} T
+ * @param {T[]} rows The rows of the classes.
+ * @param {string[]} order The classes of the project.
+ * @returns {T[]} The same rows in that order.
+ */
+export function projectOrder(rows, order) {
+  const rank = (c) => { const at = order.indexOf(c); return at < 0 ? order.length : at; };
+  return rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row.class) - rank(b.row.class) || a.i - b.i).map((x) => x.row);
+}
+
+/**
+ * The table with the metrics of each class, in the order of the project.
+ * @param {any[]} rows The rows of the classes.
+ * @param {string} kind The kind of evaluation.
+ * @param {string[]} [order] The classes of the project.
+ * @returns {HTMLElement|null} The table, or null without classes.
+ */
+export function classTable(rows, kind, order = []) {
   if (!rows.length) return null;
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_classes')),
-    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
-      el('caption', { class: 'sr-only' }, t('md.eval_classes')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_classes') },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, t('md.eval_class')), el('th', { scope: 'col' }, t('tr.metric.precision')),
         el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
-      el('tbody', null, ...rows.map((r) => el('tr', null,
+      el('tbody', null, ...projectOrder(rows, order).map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.class }, r.class),
         el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
 }
@@ -102,8 +127,7 @@ export function pixelTable(rows) {
   const heads = [t('md.eval_class'), t('tr.metric.iou'), t('tr.metric.dice'), t('tr.support.pixels')];
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_classes')),
-    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
-      el('caption', { class: 'sr-only' }, t('md.eval_classes')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_classes') },
       el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...rows.map((r) => {
         const name = r.class === 'background' ? t('px.background') : r.class;
@@ -118,8 +142,7 @@ export function targetTable(rows) {
   const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), t('tr.metric.mae_norm'), t('md.eval_support_images')];
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_targets')),
-    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
-      el('caption', { class: 'sr-only' }, t('md.eval_targets')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_targets') },
       el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.target }, r.target),
@@ -157,6 +180,46 @@ export function confusionTable(confusion, kind = 'detection', order = []) {
     confusionGrid(names, matrix, names.map((_, i) => i)));
 }
 
+/** The worst images listed in the result; the button shows them all in the gallery. */
+export const WORST_SHOWN = 8;
+
+/**
+ * The columns of the worst images of a kind of evaluation: their headers and how each note fills them.
+ * @param {string} kind The kind of evaluation.
+ * @returns {[string, (note: any) => string][]} The columns after the image.
+ */
+function worstColumns(kind) {
+  const score = (v) => (v == null ? '–' : fmtMetric(v));
+  if (kind === 'classification') {
+    return [[t('md.eval_worst_truth'), (n) => n.truth || '–'], [t('md.eval_worst_pred'), (n) => n.prediction || t('md.eval_none')], [t('md.eval_worst_score'), (n) => score(n.score)]];
+  }
+  if (kind === 'detection') return [[t('md.eval_worst_fp'), (n) => num(n.fp || 0)], [t('md.eval_worst_fn'), (n) => num(n.fn || 0)]];
+  if (kind === 'regression') return [[t('md.eval_worst_error'), (n) => score(n.error)]];
+  if (kind === 'keypoints') return [[t('md.eval_oks'), (n) => score(n.oks)]];
+  return [[t('tr.metric.miou'), (n) => score(n.miou)]];
+}
+
+/**
+ * The first worst images of a result, each with what the model said on it (#1762); null for a result saved before.
+ * @param {{kind: string, worst?: string[], worst_notes?: Record<string, object>}} r The result.
+ * @param {(id: string) => string} thumb The address of an image's thumbnail.
+ * @returns {HTMLElement|null} The table.
+ */
+export function worstTable(r, thumb) {
+  const notes = r.worst_notes;
+  const ids = (r.worst || []).filter((id) => notes && notes[id]).slice(0, WORST_SHOWN);
+  if (!ids.length) return null;
+  const cols = worstColumns(r.kind);
+  return el('div', { class: 'tr-block md-eval-worst' },
+    el('h4', null, t('md.eval_worst_title')),
+    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_worst_title') },
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.eval_worst_image')), ...cols.map(([h]) => el('th', { scope: 'col' }, h)))),
+      el('tbody', null, ...ids.map((id) => el('tr', null,
+        el('td', null, el('img', { class: 'md-eval-thumb', src: thumb(id), alt: '', loading: 'lazy', title: id })),
+        ...cols.map(([, value]) => el('td', null, value(notes[id])))))))),
+    (r.worst || []).length > ids.length ? el('p', { class: 'muted tr-note' }, t('md.eval_worst_more', { n: ids.length, total: num(r.worst.length) })) : null);
+}
+
 /**
  * What the store of evaluations keeps.
  *
@@ -164,7 +227,6 @@ export function confusionTable(confusion, kind = 'detection', order = []) {
  * @property {number|string} projectId The project.
  * @property {() => void} onChange Redraws.
  * @property {Map<number, {status?: string, active?: number|null, result?: object, error?: string}>} states The evaluation of each model number.
- * @property {Set<number>} tta The models whose next evaluation uses test-time augmentation.
  * @property {number|null} activeModel The model being evaluated now.
  * @property {((n: number) => Promise<void>)|null} loadOneFn Reads the evaluation of one model (set once the store exists).
  */
@@ -172,9 +234,10 @@ export function confusionTable(confusion, kind = 'detection', order = []) {
 /** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
 export function evaluationStore(projectId, onChange) {
   /** @type {EvaluationCache} */
-  const cache = { projectId, onChange, states: new Map(), tta: new Set(), activeModel: null, loadOneFn: null };
+  const cache = { projectId, onChange, states: new Map(), activeModel: null, loadOneFn: null };
   cache.loadOneFn = (n) => loadOne(cache, n);
   return {
+    projectId,
     get: (n) => cache.states.get(n) || {},
     /** The model being evaluated now (any), or null. */
     active: () => cache.activeModel,
@@ -189,12 +252,10 @@ export function evaluationStore(projectId, onChange) {
       for (const n of [...cache.states.keys()]) if (!numbers.includes(n)) cache.states.delete(n);
       await Promise.all(numbers.filter((n) => !cache.states.has(n) || running(cache.states.get(n))).map(cache.loadOneFn));
     },
-    /** Whether the next evaluation of model `n` uses test-time augmentation (off until chosen). */
-    tta: (n) => cache.tta.has(n),
-    setTta(n, on) { if (on) cache.tta.add(n); else cache.tta.delete(n); },
-    async start(n) {
+    /** Starts the evaluation of model `n` on what `body` says (the dialog's choice; none: the server's default). */
+    async start(n, body = { device: 'auto' }) {
       try {
-        keep(cache, n, await api('POST', url(cache, n), { json: cache.tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
+        keep(cache, n, await api('POST', url(cache, n), { json: body }));
         toast(t('md.eval_started'), 'info', 4000);
       } catch (err) { toastError(err); await loadOne(cache, n); }
       cache.onChange();
@@ -234,7 +295,12 @@ async function loadOne(cache, n) {
   } catch (err) { if (err.status !== 404) toastError(err); }
 }
 
-/** The "Evaluate" button of a model card, or its progress and Cancel while it runs. */
+/**
+ * The "Evaluate" button of a model card (it opens the choice of version and part), or its progress and Cancel while it runs.
+ * @param {any} m The model.
+ * @param {ReturnType<typeof evaluationStore>} store The evaluations.
+ * @returns {HTMLElement} The button, or the progress.
+ */
 export function evaluateControl(m, store) {
   const s = store.get(m.number);
   if (running(s)) {
@@ -245,22 +311,18 @@ export function evaluateControl(m, store) {
   const hasResult = !!s.result;
   return el('button', {
     type: 'button', class: 'btn small', 'data-act': 'evaluate', disabled: other != null, title: other != null ? t('md.eval_other', { n: other }) : t('md.eval_help'),
-    onclick: () => store.start(m.number),
+    onclick: (e) => openEvaluate({ projectId: store.projectId, model: m, imported: isImported(m), trigger: e.currentTarget, onStart: (body) => store.start(m.number, body) }),
   }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate'));
 }
 
-/** The test-time augmentation choice next to the "Evaluate" button (null while the model is being evaluated). */
-export function ttaControl(m, store) {
-  if (running(store.get(m.number))) return null;
-  const id = `md-eval-tta-${m.number}`;
-  const busyOther = store.active() != null && store.active() !== m.number;
-  return el('label', { class: 'ds-check md-eval-tta', for: id, title: t('md.eval_tta_help') },
-    el('input', { type: 'checkbox', id, 'data-act': 'eval-tta', checked: store.tta(m.number), disabled: busyOther, onchange: (e) => store.setTta(m.number, e.target.checked) }),
-    t('md.eval_tta'));
-}
-
-/** What an evaluation left: the failure or cancellation, or the result with its metrics, tables and ways on.
- *  `ways` gives `{worst(ids, model), openApp(result, model)}`. Returns null when there is nothing to show. */
+/**
+ * What an evaluation left: the failure or cancellation, or the result with its metrics, tables, worst images and ways on.
+ * @param {any} m The model.
+ * @param {any} state Its evaluation.
+ * @param {{worst?: (ids: string[], n: number) => void, openApp?: (result: object, n: number) => unknown, thumb?: (id: string) => string}} ways
+ *   What the result can do: show the worst images in the gallery, open the App, and the address of a thumbnail.
+ * @returns {HTMLElement|null} The result, or null when there is nothing to show.
+ */
 export function evaluationResult(m, state, ways) {
   const r = state.result;
   const notes = [];
@@ -279,7 +341,8 @@ export function evaluationResult(m, state, ways) {
     r.kind === 'semantic' ? el('p', { class: 'muted tr-note' }, t('md.eval_pixels', { n: num(r.metrics.pixels || 0) })) : null,
     r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
-      : el('div', { class: 'md-eval-grid' }, r.kind === 'semantic' ? pixelTable(r.classes) : classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
+      : el('div', { class: 'md-eval-grid' }, r.kind === 'semantic' ? pixelTable(r.classes) : classTable(r.classes || [], r.kind, m.trained_classes || m.classes || []), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
+    ways.thumb ? worstTable(r, ways.thumb) : null,
     el('div', { class: 'tr-actions md-eval-actions' },
       worst.length
         ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))

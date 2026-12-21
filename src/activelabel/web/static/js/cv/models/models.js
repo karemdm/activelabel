@@ -4,7 +4,7 @@
 import { openBatchPredict } from './batch_predict.js';
 import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
-import { evaluateControl, evaluationResult, evaluationStore, openApp, running, ttaControl } from './model_evaluation.js';
+import { evaluateControl, evaluationResult, evaluationStore, openApp, running } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { download, exportBlocks, exportFormats, exporting, onnxNote } from './model_export.js';
@@ -68,7 +68,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {boolean} opened Whether the first unfolding was done.
  * @property {object|null} sort How the table is sorted.
  * @property {ReturnType<typeof evaluationStore>} [evals] The evaluation of each model.
- * @property {{worst: (ids: string[], n: number) => void, openApp: (result: object) => unknown}} [evalWays] What the evaluation results can do.
+ * @property {{worst: (ids: string[], n: number) => void, openApp: (result: object) => unknown, thumb: (id: string) => string}} [evalWays] What the evaluation results can do.
  * @property {{start: (ms?: number) => Promise<unknown>}} [poller] Reads the models while one is busy.
  * @property {{publicAvailable: () => boolean, onPublic: (trigger: HTMLElement) => unknown, onOwn: (trigger: HTMLElement) => unknown, onPackage: (trigger: HTMLElement) => unknown}} [addWays] The ways to add a model.
  * @property {HTMLElement} [mdActions] The buttons of the header.
@@ -103,6 +103,7 @@ export function modelsPanel(page) {
   state.evalWays = {
     worst: (ids, n) => { state.ctx.panels.images.showIds(ids, n); state.showTab('images', true); },
     openApp: (result) => openApp(state.page, result),
+    thumb: (id) => `/api/projects/${state.projectId}/images/${encodeURIComponent(id)}/thumb`,
   };
   state.poller = poll(() => read(state), { every: 2000, tries: Infinity });
   assemblePanel(state);
@@ -304,7 +305,6 @@ function modelDetail(state, m) {
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
       canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')) : null,
       canAct(m) ? evaluateControl(m, state.evals) : null,
-      canAct(m) ? ttaControl(m, state.evals) : null,
       canAct(m) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),

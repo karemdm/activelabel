@@ -118,6 +118,10 @@ def test_a_classification_is_evaluated_with_its_confusion_matrix_and_worst_image
     assert result["kind"] == "classification" and result["images"] == 5 and result["view"] == "evaluation m1"
     assert result["metrics"]["accuracy"] == 0.6 and 0 < result["metrics"]["macro_f1"] < 1
     assert result["worst"] == ["i1", "i3"]
+    assert result["worst_notes"] == {  # #1762: what the model said on each of them
+        "i1": {"truth": "a", "prediction": "b", "score": 0.95},
+        "i3": {"truth": "b", "prediction": "a", "score": 0.6},
+    }
     assert result["confusion"]["classes"] == ["b", "a"] and result["confusion"]["missing"] is False
     assert result["confusion"]["matrix"] == [[2, 1], [1, 1]]  # ground truth in rows, predictions in columns
     assert [r["class"] for r in result["classes"]] == ["b", "a"] and result["classes"][0]["support"] == 3
@@ -144,6 +148,7 @@ def test_a_classification_the_model_did_not_make_counts_as_wrong(classification)
     result = ef.evaluate(classification, Task.CLASSIFICATION, 2, {"i0": [Label("a", score=0.9)], "i1": []})
     assert result["images"] == 2 and result["metrics"]["accuracy"] == 0.5
     assert result["worst"] == ["i1"]
+    assert result["worst_notes"] == {"i1": {"truth": "a", "prediction": None, "score": None}}
     # the image with no class is in the matrix, in the (none) column: every image is counted once
     assert result["confusion"]["missing"] is True
     assert sum(map(sum, result["confusion"]["matrix"])) == 2
@@ -193,6 +198,11 @@ def test_detections_are_evaluated_with_the_map_and_their_misses(detection):
     assert metrics["precision"] == 0.5 and metrics["recall"] == 0.5 and metrics["f1"] == 0.5
     assert 0 < metrics["map"] <= 1
     assert result["worst"] == ["i3", "i1", "i2"]  # two mistakes, then one each; i0 was right
+    assert result["worst_notes"] == {
+        "i3": {"fp": 1, "fn": 1},
+        "i1": {"fp": 0, "fn": 1},
+        "i2": {"fp": 1, "fn": 0},
+    }
     assert result["confusion"]["missing"] is True and result["confusion"]["other"] is False
     assert len(result["confusion"]["matrix"]) == len(result["confusion"]["classes"]) + 1
     assert result["fields"] == ["eval_m4", "eval_m4_tp", "eval_m4_fp", "eval_m4_fn"]
@@ -298,6 +308,7 @@ def test_poses_are_scored_by_their_mean_oks_and_the_worst_listed(poses):
     result = ef.evaluate(dataset, Task.KEYPOINTS, 6, predictions, truth)
     assert result["kind"] == "keypoints" and result["images"] == 2 and result["fields"] == ["eval_m6"]
     assert result["worst"] == ["i1"] and result["metrics"]["poses"] == 2
+    assert 0 < result["worst_notes"]["i1"]["oks"] < 1
     scores = dict(zip(*dataset.values(["image_id", "eval_m6"]), strict=True))
     assert scores["i0"] == pytest.approx(1.0) and 0 < scores["i1"] < 1 and scores["i2"] is None
     assert dataset.has_saved_view("evaluation m6")
@@ -323,6 +334,7 @@ def test_a_semantic_model_is_measured_by_its_pixels_without_fiftyone_s_object_ev
         assert result["kind"] == "semantic" and result["images"] == 2
         assert result["metrics"] == {"miou": 0.5, "dice": 0.666667, "pixel_accuracy": 0.92, "pixels": 200}
         assert result["worst"] == ["i1"] and result["fields"] == ["eval_m3_pred", "eval_m3"]
+        assert result["worst_notes"] == {"i1": {"miou": 0.0}}
         assert dict(zip(*dataset.values(["image_id", "eval_m3"]), strict=True)) == {"i0": 1.0, "i1": 0.0}
         assert len(dataset.values("eval_m3_pred.polylines")[0]) == 1
         assert "eval_m3" not in dataset.list_evaluations() and dataset.has_saved_view("evaluation m3")

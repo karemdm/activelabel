@@ -86,6 +86,7 @@ def test_a_regression_model_is_evaluated_with_its_errors_and_worst_images(datase
     )
     assert set(result["metrics"]) == {"mae_norm", "r2"}
     assert result["worst"][0] == "i1" and "i0" not in result["worst"]
+    assert list(result["worst_notes"]) == result["worst"] and result["worst_notes"]["i1"]["error"] > 0
     assert result["fields"] == ["eval_m2_pred", "eval_m2_errors", "eval_m2"]
     sample = dataset.match(fo.ViewField("image_id") == "i3").first()
     assert (

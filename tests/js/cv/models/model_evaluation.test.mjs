@@ -6,6 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+window.HTMLDialogElement.prototype.close = function close() { this.open = false; this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const ev = await import('../../../../src/activelabel/web/static/js/cv/models/model_evaluation.js');
 
@@ -16,6 +18,7 @@ setMessages({
   'md.eval_other': 'm{n} is being evaluated',
   'md.eval_cancel': 'Cancel',
   'md.eval_queued': 'Queued',
+  'md.eval_queued_n': 'Queued #{n}',
   'md.eval_environment': 'Preparing',
   'md.eval_predicting_other': 'Evaluating {done} of {n}',
   'md.eval_fiftyone': 'Computing in FiftyOne',
@@ -75,6 +78,7 @@ const CLASSIFICATION = {
 
 test('the status line follows the phase of the evaluation', () => {
   assert.equal(ev.statusText({ status: 'queued' }), 'Queued');
+  assert.equal(ev.statusText({ status: 'queued', queue_position: 2 }), 'Queued #2', '#1762: its place, as a training run says it');
   assert.equal(ev.statusText({ status: 'done' }), '');
   assert.equal(ev.statusText({ status: 'running', phase: 'environment' }), 'Preparing');
   assert.equal(ev.statusText({ status: 'running', phase: 'environment', message: 'train_env_install:torch' }), 'Installing torch');
@@ -204,8 +208,13 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   const free = ev.evaluateControl({ number: 1 }, store);
   assert.equal(free.disabled, false);
   assert.equal(free.title, 'Help');
-  const started = await withApi(() => ({ status: 'queued', active: 1 }), async () => { free.click(); await tick(); });
-  assert.equal(started[0][1], '/api/projects/5/models/1/evaluation');
+  document.body.appendChild(free);
+  const opened = await withApi(() => ({ versions: [{ version: 1, sizes: { train: 8, val: 2, test: 2 } }] }), async () => { free.click(); await tick(); });
+  assert.deepEqual(opened.map((a) => a[1]), ['/api/projects/5/datasets'], 'the button opens the choice of version and part (#1762)');
+  const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  const started = await withApi(() => ({ status: 'queued', active: 1 }), async () => { dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true })); await tick(); });
+  assert.deepEqual(started[0], ['POST', '/api/projects/5/models/1/evaluation', { device: 'auto', version: 1, part: 'test' }]);
+  free.remove();
 });
 
 test('a finished evaluation shows its numbers, tables and the two ways on', () => {
@@ -263,25 +272,11 @@ test('a classification matrix with unpredicted images explains its (none) column
   assert.match(ev.confusionTable({ classes: ['a'], other: false, missing: true, matrix: [[1, 0], [0, 0]] }).textContent, /objects/);
 });
 
-test('#325: test-time augmentation is chosen per model next to Evaluate, sent with the start and told in the result', async () => {
-  setMessages({ 'md.eval_tta': 'TTA (mirror)', 'md.eval_tta_help': 'Twice as long', 'md.eval_with_tta': 'with TTA', 'md.evaluate': 'Evaluate', 'md.eval_started': 'Started', 'md.eval_where': '{part} of version {version}', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test' }, 'en');
+test('#325: test-time augmentation chosen in the dialog is sent with the start and told in the result', async () => {
+  setMessages({ 'md.eval_with_tta': 'with TTA', 'md.eval_started': 'Started', 'md.eval_where': '{part} of version {version}', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test' }, 'en');
   const store = ev.evaluationStore(5, () => {});
-  const box = ev.ttaControl({ number: 1 }, store);
-  const input = box.querySelector('input[data-act="eval-tta"]');
-  assert.equal(input.checked, false);
-  assert.equal(box.title, 'Twice as long');
-  assert.match(box.textContent, /TTA \(mirror\)/);
-  input.checked = true;
-  input.dispatchEvent(new window.Event('change'));
-  assert.ok(store.tta(1) && !store.tta(2));
-  assert.equal(ev.ttaControl({ number: 1 }, store).querySelector('input').checked, true);  // kept on redraw
-  const asked = await withApi(() => ({ status: 'running', active: 1 }), () => store.start(1));
-  assert.deepEqual(asked[0][2], { device: 'auto', tta: true });
-  assert.equal(ev.ttaControl({ number: 1 }, store), null);  // not while it runs
-  store.setTta(1, false);
-  const plain = await withApi(() => ({ status: 'queued', active: 2 }), () => store.start(2));
-  assert.deepEqual(plain[0][2], { device: 'auto' });
-  assert.equal(ev.ttaControl({ number: 3 }, store).querySelector('input').disabled, true);  // m2 is being evaluated
+  const asked = await withApi(() => ({ status: 'running', active: 1 }), () => store.start(1, { device: 'auto', version: 3, part: 'test', tta: true }));
+  assert.deepEqual(asked[0][2], { device: 'auto', version: 3, part: 'test', tta: true });
   const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tta: true } }, {});
   assert.match(text(node), /Test of version 3 · 12 images · with TTA/);
 });
@@ -392,6 +387,39 @@ test('a keypoints evaluation shows the mean OKS, the poses and its worst images 
   assert.equal(node.querySelector('.md-eval-matrix'), null);
   node.querySelector('[data-act="eval-worst"]').click();
   assert.deepEqual(shown, [[['b'], 4]]);
+});
+
+test('#1762: the class table follows the order of the project, as the matrix does, and is titled once', () => {
+  setMessages({ 'md.eval_classes': 'Metrics of each class' }, 'en');
+  const rows = [{ class: 'dog', precision: 1, recall: 1, f1: 1, support: 5 }, { class: 'gone', precision: 0, recall: 0, f1: 0, support: 1 }, { class: 'cat', precision: 0.5, recall: 0.5, f1: 0.5, support: 3 }];
+  const table = ev.classTable(rows, 'classification', ['cat', 'dog']);
+  assert.deepEqual([...table.querySelectorAll('tbody th')].map((th) => th.textContent), ['cat', 'dog', 'gone']);
+  assert.equal(table.querySelector('caption'), null);
+  assert.equal(table.querySelectorAll('h4').length, 1);
+  assert.equal(table.querySelector('table').getAttribute('aria-label'), 'Metrics of each class');
+});
+
+test('#1762: the worst images are listed with what the model said on each, the first ones only', () => {
+  setMessages({ 'md.eval_worst_title': 'Worst images', 'md.eval_worst_image': 'Image', 'md.eval_worst_truth': 'Real', 'md.eval_worst_pred': 'Predicted', 'md.eval_worst_score': 'Score',
+    'md.eval_worst_fp': 'False positives', 'md.eval_worst_fn': 'Missed', 'md.eval_worst_more': 'First {n} of {total}', 'md.eval_none': '(none)' }, 'en');
+  const thumb = (id) => `/thumb/${id}`;
+  const ids = Array.from({ length: 10 }, (_, i) => `i${i}`);
+  const notes = Object.fromEntries(ids.map((id) => [id, { truth: 'cat', prediction: 'dog', score: 0.9 }]));
+  notes.i1 = { truth: 'cat', prediction: null, score: null };
+  const table = ev.worstTable({ kind: 'classification', worst: ids, worst_notes: notes }, thumb);
+  assert.deepEqual([...table.querySelectorAll('thead th')].map((h) => h.textContent), ['Image', 'Real', 'Predicted', 'Score']);
+  assert.equal(table.querySelectorAll('tbody tr').length, ev.WORST_SHOWN);
+  assert.equal(table.querySelector('img').getAttribute('src'), '/thumb/i0');
+  assert.equal(table.querySelector('img').getAttribute('loading'), 'lazy');
+  assert.match(text(table.querySelectorAll('tbody tr')[0]), /catdog0\.900/);
+  assert.match(text(table.querySelectorAll('tbody tr')[1]), /cat\(none\)–/);
+  assert.match(text(table), /First 8 of 10/);
+  const objects = ev.worstTable({ kind: 'detection', worst: ['a'], worst_notes: { a: { fp: 2, fn: 1 } } }, thumb);
+  assert.deepEqual([...objects.querySelectorAll('thead th')].map((h) => h.textContent), ['Image', 'False positives', 'Missed']);
+  assert.match(text(objects.querySelector('tbody')), /21/);
+  assert.equal(ev.worstTable({ kind: 'detection', worst: ['a'] }, thumb), null, 'a result saved before has no notes');
+  const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, worst_notes: { a: { fp: 1, fn: 0 } } } }, { thumb });
+  assert.ok(node.querySelector('.md-eval-worst'));
 });
 
 test('#1637: the matrix of an evaluation lists the classes in the order of the project, the extra ones last', () => {

@@ -308,6 +308,18 @@ def test_the_state_of_another_model_tells_which_one_is_running(setup):
     assert evaluation_job.state_of(runner, state.store.dir(1), 2) == {"active": None}
 
 
+def test_a_queued_evaluation_says_its_place_in_the_queue(setup):
+    """#1762: like a training run, the waiting evaluation tells how many jobs of its lane go first."""
+    client, state, runner, _ = setup
+    gate, _ = block(runner)
+    start(state, runner)
+    shown = evaluation_job.state_of(runner, state.store.dir(1), 1)
+    assert shown["status"] == "queued" and shown["queue_position"] == 1
+    gate.append(True)
+    done = wait_for(finished(state))
+    assert "queue_position" not in evaluation_job.state_of(runner, state.store.dir(1), 1) and done
+
+
 def test_labels_removed_after_queueing_fail_the_job(setup):
     client, state, runner, evaluate = setup
     gate, _ = block(runner)
