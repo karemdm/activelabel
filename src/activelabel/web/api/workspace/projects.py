@@ -21,6 +21,7 @@ from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
+from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState
 from activelabel.workspace.class_merge import merge_project_classes
@@ -438,7 +439,7 @@ def merge_classes(project_id: int, body: ClassMerge, state: AppState = STATE) ->
 
 @router.delete("/projects/{project_id}")
 def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE) -> dict[str, Any]:
-    """Delete a project with all its files. The name must be typed again.
+    """Delete a project with all its files and the zips of its exports. The name must be typed again.
 
     FiftyOne is only touched when the project has a recorded dataset (``fiftyone.json``).
 
@@ -465,6 +466,7 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
         except ProjectNotFound:  # another request deleted it after the check above
             state.project(project_id)  # raises the same 404 as an unknown project
             raise
+        drop_project_zips(state, project_id)  # its exports cannot be downloaded again (#1828)
         if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
             job = partial(drop_fiftyone_dataset, project_dir, project_id, recorded)
             state.jobs.submit(project_id, DROP_DATASET, job)

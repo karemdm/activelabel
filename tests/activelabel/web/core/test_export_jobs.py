@@ -7,8 +7,15 @@ import pytest
 from api_client import make_client
 
 from activelabel.exporting.version import exports_dir
+from activelabel.web.api.workspace import storage as storage_api
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.export_jobs import download_url, export_zip, zip_path
+from activelabel.web.core.export_jobs import (
+    download_url,
+    export_zip,
+    project_zips,
+    zip_path,
+    zips_size,
+)
 
 
 def _job(kind: str = "project_export", status: str = "done", **over: Any) -> dict[str, Any]:
@@ -61,6 +68,27 @@ def test_the_download_route_reads_the_job_from_the_history_after_a_restart(tmp_p
     with pytest.raises(ApiError) as caught:
         export_zip(state, 1, "j1", "project_export")
     assert caught.value.code == "export_gone"
+
+
+def test_deleting_a_project_removes_the_zips_of_its_exports_and_storage_counts_them(tmp_path: Path) -> None:
+    """#1828: the zips of a deleted project go; another project's stay; Storage counts a project's zips."""
+    client, state = make_client(tmp_path)
+    client.app.include_router(storage_api.router)
+    mine = state.store.create("P", "", "detection", ["a"]).id
+    other = state.store.create("Q", "", "detection", ["a"]).id
+    state.history.record(_RecordedJob(_job(id="j1", project_id=mine)))
+    state.history.record(
+        _RecordedJob(_job("dataset_export", id="j2", project_id=mine, result={"file": "b.zip"}))
+    )
+    state.history.record(_RecordedJob(_job(id="j3", project_id=other, result={"file": "c.zip"})))
+    zips = [_zip(state.settings.workspace, name) for name in ("a.zip", "b.zip", "c.zip")]
+    assert zips_size(state, mine) == 4
+    answer = client.get(f"/api/projects/{mine}/storage")
+    assert answer.json()["categories"]["exports"] == 4, answer.text
+    deleted = client.request("DELETE", f"/api/projects/{mine}", json={"confirm_name": "P"})
+    assert deleted.status_code == 200, deleted.text
+    assert [path.exists() for path in zips] == [False, False, True]
+    assert project_zips(state, other) == [zips[2]]
 
 
 class _RecordedJob:

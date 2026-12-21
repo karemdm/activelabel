@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from activelabel.training import storage
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.export_jobs import zips_size
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -33,13 +34,15 @@ def project_storage(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
     Returns:
         ``{total, categories, checkpoints: {runs, bytes}, trash}``: ``categories`` has images, datasets, runs
-        (without the checkpoints), checkpoints, models (without their exports), exports, backups, analyses and
-        other; ``checkpoints`` is what "remove the checkpoints" frees; ``trash`` is the disk of the deleted
-        projects not yet removed from the workspace (it belongs to no project, and is not in ``total``).
+        (without the checkpoints), checkpoints, models (without their exports), exports (of the models, and
+        the zips of the project's exports still downloadable, #1828), backups, analyses and other;
+        ``checkpoints`` is what "remove the checkpoints" frees; ``trash`` is the disk of the deleted projects
+        not yet removed from the workspace (it belongs to no project, and is not in ``total``).
     """
     state.project(project_id)
     folder = state.store.dir(project_id)
     categories = storage.usage(folder)
+    categories["exports"] += zips_size(state, project_id)
     return {
         "total": sum(categories.values()),
         "categories": categories,
