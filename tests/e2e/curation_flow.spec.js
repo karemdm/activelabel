@@ -1,0 +1,65 @@
+'use strict';
+const { test, expect, LANGS, tr, makeProject, addImages, labelImages } = require('./flow');
+
+// Explore and Curation in the browser, in Portuguese and in English (#1838): the map is computed from the screen with
+// the stand-in embeddings worker (three clear clusters), a cluster is picked, the pick stays when the person leaves the
+// step and comes back, the tool keys and Esc work, the cluster is excluded from the version and the toast brings it back.
+
+const MAP = '#tab-explore-map-pane';
+
+for (const { lang, locale, other } of LANGS) {
+  test.describe(`curation flow (${lang})`, () => {
+    test.use({ locale });
+
+    test('compute the map, pick a cluster, leave and come back, keys, exclude and undo, F5 and language', async ({ page, request }) => {
+      const { id } = await makeProject(request, `Map ${lang}`);
+      const ids = await addImages(request, id, 9, 'mp');
+      await labelImages(request, id, ids);
+      await page.goto(`/projects/${id}#explore/map`);
+      await page.locator('#sim-compute').click();
+      await page.locator('dialog[open] button[type="submit"]').click();
+      await expect(page.locator('canvas.sim-canvas')).toBeVisible({ timeout: 60_000 });
+      const clusters = page.locator(`${MAP} .sim-row-main`);
+      await expect(clusters).toHaveCount(3);
+
+      // pick a cluster; leaving the step and coming back keeps it
+      await clusters.first().click();
+      await expect(page.locator('#sim-sel-view')).toBeVisible();
+      await page.locator('.step[data-step="curation"]').click();
+      await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');
+      await page.locator('.step[data-step="explore"]').click();
+      await expect(page).toHaveURL(/#explore\/map$/);
+      await expect(page.locator('#sim-sel-view')).toBeVisible();
+
+      // the keys of the map: B and V switch the tool, Esc clears the pick
+      await clusters.first().focus();
+      await page.keyboard.press('b');
+      await expect(page.locator('#sim-tool-box')).toHaveClass(/active/);
+      await page.keyboard.press('v');
+      await expect(page.locator('#sim-tool-move')).toHaveClass(/active/);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#sim-sel-view')).toBeHidden();
+
+      // exclude the first cluster from the version, then undo it from the toast
+      await clusters.first().click();
+      await page.locator('#panel-explore .scope-actions').filter({ hasText: tr(lang, 'scopeact.button') }).first().click();
+      await page.getByRole('menuitem', { name: tr(lang, 'scopeact.exclude') }).click();
+      await page.locator('dialog[open] button[type="submit"]').click();
+      await expect(clusters).toHaveCount(2);
+      await page.locator('button[data-act="undo-exclude"]').click();
+      await expect(clusters).toHaveCount(3);
+
+      // F5 draws the map again on the same tab
+      await page.reload();
+      await expect(page.locator('canvas.sim-canvas')).toBeVisible();
+      await expect(page.locator('#tab-explore-map')).toHaveAttribute('aria-selected', 'true');
+
+      // the language switch keeps the step, the tab and the map
+      await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', other);
+      await expect(page).toHaveURL(/#explore\/map$/);
+      await expect(page.locator('canvas.sim-canvas')).toBeVisible();
+      await expect(clusters).toHaveCount(3);
+    });
+  });
+}
