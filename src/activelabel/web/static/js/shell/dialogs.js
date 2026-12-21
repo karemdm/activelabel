@@ -281,8 +281,13 @@ export function choiceDialog({ title, text, choices }) {
   });
 }
 
+/* the questions that are open now, by title and text: asking the same one again while it is open must not stack a second dialog */
+const openQuestions = new Map();
+
 /**
- * Asks a yes/no question in a modal dialog; Cancel has the focus, so Enter never confirms by accident.
+ * Asks a yes/no question in a modal dialog; Cancel has the focus, so Enter never confirms by accident. The same
+ * question (same title and text) is never open twice: asking it again while it is open resolves false at once,
+ * so a repeated click or key cannot confirm it twice.
  * @param {object} options The question.
  * @param {string} options.title The heading.
  * @param {string} options.text The explanation.
@@ -290,10 +295,17 @@ export function choiceDialog({ title, text, choices }) {
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
  * @param {string|null} [options.cancelLabel] The text of the cancelling button.
- * @returns {Promise<boolean>} True when confirmed, false when cancelled or closed.
+ * @param {(() => Promise<any>)|null} [options.work] What confirming does (the request). The dialog then stays open
+ *   with its buttons off and "Working…" on the confirming one until it settles, so nothing can be confirmed twice and
+ *   the person sees it is going on; it closes when done. If it throws, the dialog closes and the promise rejects
+ *   with that error.
+ * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when cancelled or closed.
  */
-export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, cancelLabel = null }) {
-  return new Promise((resolve) => {
+export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, cancelLabel = null, work = null }) {
+  const key = `${title}\n${text}`;
+  const existing = openQuestions.get(key);
+  if (existing && existing.isConnected) return Promise.resolve(false);   // a dialog taken out of the page without closing is not open any more
+  return new Promise((resolve, reject) => {
     const input = requireText
       ? el('input', { type: 'text', 'aria-label': t('delete.type_name'), autocomplete: 'off' })
       : null;
@@ -308,16 +320,36 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
       });
     }
     const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, cancelLabel || t('common.cancel'));   // a different word when the action is itself a cancel (#603)
-    const dlg = el('dialog', { class: 'dialog', 'aria-label': title },
-      el('form', { method: 'dialog', class: 'dialog-body' },
-        el('h2', null, title),
-        el('p', null, text),
-        input,
-        input ? mismatch : null,
-        el('div', { class: 'form-actions' },
-          cancelBtn,
-          okBtn)));
-    dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok'); });
+    const form = el('form', { method: 'dialog', class: 'dialog-body' },
+      el('h2', null, title),
+      el('p', null, text),
+      input,
+      input ? mismatch : null,
+      el('div', { class: 'form-actions' },
+        cancelBtn,
+        okBtn));
+    const dlg = el('dialog', { class: 'dialog', 'aria-label': title }, form);
+    openQuestions.set(key, dlg);
+    let failure = null;
+    let busy = false;
+    if (work) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (busy || okBtn.disabled) return;
+        busy = true;
+        okBtn.textContent = t('common.working');
+        for (const b of [okBtn, cancelBtn, input]) if (b) b.disabled = true;
+        dlg.setAttribute('aria-busy', 'true');
+        try { await work(); } catch (err) { failure = err; }
+        dlg.close(failure ? 'error' : 'ok');
+      });
+      dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });   // Esc cannot leave a request half-confirmed
+    }
+    dlg.addEventListener('close', () => {
+      if (openQuestions.get(key) === dlg) openQuestions.delete(key);
+      dlg.remove();
+      if (failure) reject(failure); else resolve(dlg.returnValue === 'ok');
+    });
     document.body.appendChild(dlg);
     openModal(dlg);
     (input || (danger ? cancelBtn : okBtn)).focus();  // a destructive answer is never the one Enter gives

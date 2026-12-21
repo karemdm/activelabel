@@ -102,11 +102,13 @@ function once(work) {
 
 /** Asks for the name of the project again and deletes it with all its files. */
 async function deleteProject(p) {
-  const ok = await confirmDialog({ title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name });
-  if (!ok) return;
   try {
-    await api('DELETE', `/projects/${p.id}`, { json: { confirm_name: p.name } });
-    location.reload();   // the page is built again: nothing of the project stays in its reads
+    /* the dialog stays open, buttons off, until the project is gone; then the page is built again: nothing of the project stays in its reads */
+    const ok = await confirmDialog({
+      title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name,
+      work: () => api('DELETE', `/projects/${p.id}`, { json: { confirm_name: p.name } }),
+    });
+    if (ok) location.reload();
   } catch (err) {
     toastError(err);
   }

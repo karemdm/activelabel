@@ -153,11 +153,13 @@ async function remove(state, v) {
       title: t('ds.delete_title', { n: v.version }),
       text: [t('ds.delete_text'), finished.count ? tn('ds.delete_used_text', finished.count, { runs: errorParams(finished).runs }) : ''].filter(Boolean).join(' '),
       confirmLabel: t(finished.count ? 'ds.delete_used_confirm' : 'ds.delete'),
+      work: () => api('DELETE', base, { json: { confirm: true, confirm_runs: finished.count > 0 } }),
     });
     if (!ok) return;
-    await api('DELETE', base, { json: { confirm: true, confirm_runs: finished.count > 0 } });
-    toast(t('ds.deleted', { n: v.version }), 'success', 3000);
     state.ctx.panels.images.forgetDataset(v.version);
+    await load(state);   // the version is gone from the list before the toast says so
+    toast(t('ds.deleted', { n: v.version }), 'success', 3000);
+    return;
   } catch (err) {
     toastError(err);
   }

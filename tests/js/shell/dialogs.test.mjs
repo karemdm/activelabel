@@ -21,7 +21,7 @@ const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnF
   '../../../src/activelabel/web/static/js/shell/dialogs.js'
 );
 
-setMessages({ 'common.cancel': 'Cancel', 'common.close': 'Close', 'discard.title': 'Discard your changes?', 'discard.confirm': 'Discard', 'discard.keep': 'Keep editing' }, 'en');
+setMessages({ 'common.cancel': 'Cancel', 'common.close': 'Close', 'common.working': 'Working…', 'discard.title': 'Discard your changes?', 'discard.confirm': 'Discard', 'discard.keep': 'Keep editing' }, 'en');
 
 test('once keeps the button disabled while the action runs, then asks stillBusy', async () => {
   const button = document.createElement('button');
@@ -286,4 +286,46 @@ test('#1056: a menu that does not fit below its button opens upwards when there 
   } finally {
     window.HTMLElement.prototype.getBoundingClientRect = real;
   }
+});
+
+const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+
+test('the same confirmation is never open twice: asking again while it is open resolves false (double submit of a delete)', async () => {
+  const ask = () => confirmDialog({ title: 'Delete twice', text: 'Sure?', confirmLabel: 'Delete' });
+  const first = ask();
+  assert.equal(await ask(), false);
+  assert.equal(await ask(), false);
+  assert.equal(document.querySelectorAll('dialog[aria-label="Delete twice"]').length, 1);
+  [...document.querySelectorAll('dialog[aria-label="Delete twice"] button')].find((b) => b.textContent === 'Cancel').click();
+  assert.equal(await first, false);
+  const again = ask();   // once closed, it can be asked again
+  assert.equal(document.querySelectorAll('dialog[aria-label="Delete twice"]').length, 1);
+  document.querySelector('dialog[aria-label="Delete twice"]').close('cancel');
+  await again;
+});
+
+test('confirmDialog with work keeps its buttons off and says Working until the request is done, and runs it once', async () => {
+  let release;
+  let calls = 0;
+  const pending = confirmDialog({ title: 'Delete work', text: 'Sure?', confirmLabel: 'Delete', work: () => { calls += 1; return new Promise((r) => { release = r; }); } });
+  const dlg = document.querySelector('dialog[aria-label="Delete work"]');
+  const ok = dlg.querySelector('button[type="submit"]');
+  submit(dlg);
+  submit(dlg);   // a second Enter or click while it runs
+  assert.equal(calls, 1);
+  assert.equal(ok.disabled, true);
+  assert.equal(ok.textContent, 'Working…');
+  assert.equal([...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').disabled, true);
+  assert.equal(escape(dlg), false);   // Esc is refused while it runs
+  assert.equal(dlg.open, true);
+  release();
+  assert.equal(await pending, true);
+  assert.equal(document.querySelector('dialog[aria-label="Delete work"]'), null);
+});
+
+test('confirmDialog with work rejects with the error of the request and closes', async () => {
+  const pending = confirmDialog({ title: 'Delete fail', text: 'Sure?', confirmLabel: 'Delete', work: async () => { throw new Error('gone'); } });
+  submit(document.querySelector('dialog[aria-label="Delete fail"]'));
+  await assert.rejects(pending, /gone/);
+  assert.equal(document.querySelector('dialog[aria-label="Delete fail"]'), null);
 });

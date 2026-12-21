@@ -438,44 +438,49 @@ function markBusy(step, id, on) {
   if (on) step.view.busy.add(id); else step.view.busy.delete(id);
   drawTasks(step);
 }
+/** The text of the second question: the data split versions that hold images of the task (#875).
+ *  @param {any} p The `params` of the `task_used_by_versions` error.
+ *  @returns {string} What is deleted with the task. */
+function versionsQuestion(p) {
+  return [
+    tn('tasks.delete_versions_text', p.images, errorParams({ versions: p.versions })),
+    p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
+    p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
+  ].filter(Boolean).join(' ');
+}
 /** @param {ImagesStep} step */
 async function deleteTask(step, task) {
-  const ok = await confirmDialog({
-    title: t('tasks.delete_title', { name: task.name }),
-    /* a task that is also in CVAT stays there unless the comparison with CVAT is told to delete it too (#684) */
-    text: [tn('tasks.delete_text', task.images), task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null].filter(Boolean).join(' '),
-    confirmLabel: t('tasks.delete_confirm'),
-  });
-  if (!ok) return;
-  markBusy(step, task.id, true);
+  const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
+  /** @type {any} */
+  let r = null;
   try {
-    const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
-    let r;
-    try {
-      r = await send({});
-    } catch (err) {
+    const ok = await confirmDialog({
+      title: t('tasks.delete_title', { name: task.name }),
+      /* a task that is also in CVAT stays there unless the comparison with CVAT is told to delete it too (#684) */
+      text: [tn('tasks.delete_text', task.images), task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null].filter(Boolean).join(' '),
+      confirmLabel: t('tasks.delete_confirm'),
+      work: async () => { r = await send({}); },
+    }).catch(async (err) => {
       /* frozen data split versions hold images of the task: name them and delete the task only if the person also deletes them (#875) */
       if (err.code !== 'task_used_by_versions') throw err;
-      const p = err.params || {};
-      const text = [
-        tn('tasks.delete_versions_text', p.images, errorParams({ versions: p.versions })),
-        p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
-        p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
-      ].filter(Boolean).join(' ');
-      markBusy(step, task.id, false);
-      const again = await confirmDialog({ title: t('tasks.delete_versions_title', { name: task.name }), text, confirmLabel: t('tasks.delete_versions_confirm') });
-      if (!again) return;
-      markBusy(step, task.id, true);
-      r = await send({ delete_versions: true });
-      if (step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else step.ctx.panels.datasets.count();
-    }
-    toast(tn('tasks.deleted', Number(r && r.deleted) || 0), 'success', 5000);
-  } catch (err) { markBusy(step, task.id, false); toastError(err); await reloadIfChanged(step, err); return; }
+      const again = await confirmDialog({
+        title: t('tasks.delete_versions_title', { name: task.name }), text: versionsQuestion(err.params || {}), confirmLabel: t('tasks.delete_versions_confirm'),
+        work: async () => { r = await send({ delete_versions: true }); },
+      });
+      if (again && step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else if (again) step.ctx.panels.datasets.count();
+      return again;
+    });
+    if (!ok) return;
+    markBusy(step, task.id, true);   // the row stays dimmed while the lists are read again
+  } catch (err) { toastError(err); await reloadIfChanged(step, err); return; }
   step.expanded.delete(task.id);
-  await step.refreshProject();
-  await loadTasks(step);
-  step.grid.reload();
-  refreshDataSteps(step);
+  try {
+    await step.refreshProject();
+    await loadTasks(step);
+    step.grid.reload();
+    refreshDataSteps(step);
+  } finally { markBusy(step, task.id, false); }
+  toast(tn('tasks.deleted', Number(r && r.deleted) || 0), 'success', 5000);   // the row is already gone
 }
 /** @param {ImagesStep} step */
 function reload(step) { loadTasks(step); loadVersions(step); loadMap(step); step.grid.reload(); }

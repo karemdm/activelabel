@@ -15,10 +15,12 @@ import { toastError } from '../../shell/toast.js';
  */
 export async function deleteProject(page, opener) {
   const p = page.ctx.project;
-  const ok = await confirmDialog({ title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name });
-  if (!ok) { opener.focus(); return; }
   try {
-    await api('DELETE', `/projects/${page.projectId}`, { json: { confirm_name: p.name } });
+    const ok = await confirmDialog({
+      title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name,
+      work: () => api('DELETE', `/projects/${page.projectId}`, { json: { confirm_name: p.name } }),
+    });
+    if (!ok) { opener.focus(); return; }
     location.href = '/';
   } catch (err) {
     toastError(err);

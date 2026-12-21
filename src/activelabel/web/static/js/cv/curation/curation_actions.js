@@ -62,14 +62,16 @@ export async function restore(state) {
  */
 export async function remove(state) {
   const ids = [...state.grid.selected];
-  const ok = await confirmDialog({
-    title: t('cur.delete_title'), text: tn('cur.delete_text', ids.length), confirmLabel: t('cur.delete_confirm'),
-  });
-  if (!ok) return;
+  /** @type {any} */
+  let r = null;
   try {
-    const r = await api('POST', `/projects/${state.projectId}/images/delete`, { json: { ids, confirm: true } });
-    toast(tn('cur.deleted_n', (r && r.deleted) ?? ids.length), 'success', 5000);
+    const ok = await confirmDialog({
+      title: t('cur.delete_title'), text: tn('cur.delete_text', ids.length), confirmLabel: t('cur.delete_confirm'),
+      work: async () => { r = await api('POST', `/projects/${state.projectId}/images/delete`, { json: { ids, confirm: true } }); },
+    });
+    if (!ok) return;
     await state.after();
+    toast(tn('cur.deleted_n', (r && r.deleted) ?? ids.length), 'success', 5000);
   } catch (err) { toastError(err); }
 }
 /**
