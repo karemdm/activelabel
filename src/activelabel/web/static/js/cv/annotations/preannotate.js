@@ -38,13 +38,18 @@ export function modelOptionText(m) {
  * @property {HTMLElement} node The tab.
  * @property {HTMLElement} live The polite live region that says a run started or was set up again.
  * @property {{model: number|null, task: number|null, scope: string, device: string, open: boolean, more: boolean,
- *   query: string}} form The choices of the form.
+ *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `scopeSeen`: the scope was
+ *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
+ * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
+ * @property {boolean} pending Whether a drawing waits for the press to end.
+ * @property {boolean} queued Whether a drawing waits for the event in progress to end.
  * @property {Object<string, {options: Object<string, *>, classes: string[]|null, prompts?: Object<string, string>}>} settings
  *   The settings of each model (#86), by model number: only what differs from the defaults the server describes.
  *   `options` holds values by name (a number field keeps a wrong value as typed, to show its error); `classes`
  *   null means every class of the model. Remembered in this browser, per project and model.
  * @property {*} data The last answer of the server (models, tasks, runs); null before the first read.
- * @property {string} sig What was drawn last, to skip drawing the same again.
+ * @property {string} sig The shape of what was drawn last, to skip drawing the same again.
+ * @property {string} progressSig The whole answer and form at the last drawing, to change a run's line only when it moved.
  * @property {boolean} wasActive Whether a run was going at the previous read.
  * @property {number|null} seenRun The last run before this visit (runs up to it are history).
  * @property {string[]|null} devices Where the model runs (#553): the devices of the training environment, read
@@ -66,10 +71,14 @@ export function preannotateBlock(page, hooks) {
     page, hooks, node,
     projectId: page.projectId,
     live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
-    form: { model: null, task: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '' },
+    form: { model: null, task: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
+    pressing: false,
+    pending: false,
+    queued: false,
     settings: loadSettings(page.projectId),
     data: null,
     sig: '',
+    progressSig: '',
     wasActive: false,
     seenRun: null,
     devices: null,
@@ -77,12 +86,37 @@ export function preannotateBlock(page, hooks) {
     poller: null,
     redraw: null,
   };
-  block.redraw = () => draw(block, true);
+  /* drawn once the event is over: a field changes while it loses the focus, and the focus has not reached the
+     next control yet (it would be lost with the field that is replaced, #1809) */
+  block.redraw = () => {
+    if (block.queued) return;
+    block.queued = true;
+    setTimeout(() => { block.queued = false; draw(block, true); }, 0);
+  };
+  watchPress(block);
   /* when a read fails the error is shown, and a run that may still be going is asked again */
   block.poller = poll(() => read(block), { every: 2000, retry: 5000, tries: Infinity, node, onError: (err) => { toastError(err); return block.wasActive ? undefined : false; } });
   return { node, load: () => load(block), choose: (number) => choose(block, number) };
 }
 
+/** A field that loses focus when its button is pressed changes first, and its change draws the form again: the button
+ *  would be gone before the click ends (#1809). While the pointer is down the drawing waits for it to be let go.
+ *  @param {PreannotateState} block */
+function watchPress(block) {
+  const release = () => {
+    window.removeEventListener('pointerup', release, true);
+    window.removeEventListener('pointercancel', release, true);
+    setTimeout(() => {   // after the click of the button has run
+      block.pressing = false;
+      if (block.pending) { block.pending = false; draw(block, true); }
+    }, 0);
+  };
+  block.node.addEventListener('pointerdown', () => {
+    block.pressing = true;
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+  }, true);
+}
 /** @param {PreannotateState} block */
 function loadDevices(block) {
   if (block.devices) return;
@@ -120,14 +154,25 @@ async function read(block) {
 function load(block) {
   return block.poller.start();
 }
-/** @param {PreannotateState} block */
+/** The model, task and scope the form starts from. The scope is chosen once for a task, and not changed by itself
+ *  when a run empties it; while a run goes the form shows what that run is doing (#1809).
+ *  @param {PreannotateState} block */
 function pickDefaults(block) {
   const models = (block.data.models || []).filter((m) => m.supported);
   if (!models.some((m) => m.number === block.form.model)) block.form.model = ((models.find((m) => m.current) || models[0]) || {}).number || null;
   const tasks = block.data.tasks || [];
-  if (!tasks.some((x) => x.id === block.form.task)) block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null;
+  if (!tasks.some((x) => x.id === block.form.task)) { block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
+  const running = (block.data.runs || []).find(isActiveJob);
+  if (running && running.number !== block.form.syncedRun && tasks.some((x) => x.id === running.task)) {
+    block.form.syncedRun = running.number;
+    Object.assign(block.form, { task: running.task, scope: running.scope, scopeSeen: true });
+    if (models.some((m) => m.number === running.model)) block.form.model = running.model;
+  }
   const task = tasks.find((x) => x.id === block.form.task);
-  if (task && !task[block.form.scope] && task[block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled']) block.form.scope = block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled';
+  if (task && !block.form.scopeSeen) {
+    block.form.scopeSeen = true;
+    if (!task[block.form.scope] && task[block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled']) block.form.scope = block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled';
+  }
 }
 /** @param {PreannotateState} block */
 async function start(block, button) {
@@ -147,6 +192,7 @@ async function start(block, button) {
     block.live.textContent = t('pre.started');
   } catch (err) { toastError(err); }
   await load(block);
+  /** @type {HTMLElement|null} */ (block.node.querySelector('.pre-live button'))?.focus();   // the Start button is off now: the keyboard goes to Stop
 }
 /** @param {PreannotateState} block */
 async function cancel(block, run) {
@@ -190,7 +236,7 @@ function formBlock(block) {
     ...models.map((m) => el('option', { value: String(m.number), selected: m.number === block.form.model },
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
-  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = Number(e.target.value); draw(block, true); } },
+  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = Number(e.target.value); block.form.scopeSeen = false; draw(block, true); } },
     ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn(tk(block, 'pre.task_unlabeled'), x.unlabeled)}`)));
   const scopeOpt = (scope, label, count) => {
     const id = `pre-scope-${scope}`;
@@ -216,7 +262,7 @@ function formBlock(block) {
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
         el('p', { class: 'hint', id: 'pre-device-hint' }, t('pre.device_help')))),
     model ? settingsBlock(block, model) : null,
-    el('div', { class: 'pre-actions' }, go, running ? liveLine(block, running) : (n ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t('pre.start_none'))) || lastOutcome(block)));
+    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t('pre.start_none'))])));
 }
 /** the settings a run used, in one line, and a way to fill the form with them
  *  @param {PreannotateState} block */
@@ -256,14 +302,35 @@ function lastOutcome(block) {
   if (!c.images && c.empty && !regression(block)) return el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_none_long', { v: nf3.format(r.threshold || 0) }));
   return el('p', { class: 'pre-note ok' }, icon('check', 16), t(tk(block, 'pre.result_done'), { images: num(c.images || 0), objects: num(c.objects || 0) }));
 }
+/** What a run that is going says: waiting, installing, or how many images are done.
+ *  @param {{status: string, message?: string, done?: number, total?: number}} run
+ *  @returns {string} */
+function liveText(run) {
+  if (run.status === 'queued') return t('pre.queued');
+  if (run.message && run.message.startsWith('train_env_install:')) return t('md.installing', { pkg: run.message.split(':')[1] });
+  return t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
+}
 /** @param {PreannotateState} block */
 function liveLine(block, run) {
   const pct = run.total ? Math.round(((run.done || 0) / run.total) * 100) : 0;
-  const text = run.status === 'queued' ? t('pre.queued') : run.message && run.message.startsWith('train_env_install:') ? t('md.installing', { pkg: run.message.split(':')[1] }) : t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
   return el('div', { class: 'pre-live' },
-    el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), el('span', null, text),
+    el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), el('span', { class: 'pre-live-text' }, liveText(run)),
     run.status === 'running' ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
     el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block, run) }, t('jobs.stop')));
+}
+/** Changes the words and the bar of the line of a run that is going, and keeps its Stop button (a button drawn
+ *  again every two seconds loses the focus of the keyboard, #1809).
+ *  @param {PreannotateState} block
+ *  @param {*} run
+ *  @returns {boolean} False when the line has another shape and has to be drawn again. */
+function updateLive(block, run) {
+  const line = block.node.querySelector('.pre-live');
+  const text = line && line.querySelector('.pre-live-text');
+  const bar = line && line.querySelector('progress');
+  if (!text || !!bar !== (run.status === 'running')) return false;
+  text.textContent = liveText(run);
+  if (bar) /** @type {HTMLProgressElement} */ (bar).value = run.total ? Math.round(((run.done || 0) / run.total) * 100) : 0;
+  return true;
 }
 /** the buttons of a task waiting for review: the tools, or the Images screen for suggested values (#712)
  *  @param {PreannotateState} block */
@@ -336,19 +403,57 @@ function leftover(block) {
   const waiting = (block.data.tasks || []).some((x) => x.unreviewed > 0);
   return [waiting ? reviewBlock(block) : null, historyBlock(block)];
 }
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary';
+/** Where the keyboard focus is in the tab, to put it back after the tab is drawn again: the id of the element, or
+ *  its place among the controls of the tab.
+ *  @param {HTMLElement} node The tab.
+ *  @returns {{id: string, index: number}|null} Null when the focus is elsewhere. */
+function focusPlace(node) {
+  const active = document.activeElement;
+  if (!active || active === node || !node.contains(active)) return null;
+  return { id: active.id, index: [...node.querySelectorAll(FOCUSABLE)].indexOf(active) };
+}
+/** @param {HTMLElement} node The tab, drawn again.
+ *  @param {{id: string, index: number}|null} place What `focusPlace` saw before. */
+function restoreFocus(node, place) {
+  if (!place) return;
+  const target = (place.id && document.getElementById(place.id)) || (place.index >= 0 ? node.querySelectorAll(FOCUSABLE)[place.index] : null);
+  if (target instanceof HTMLElement) target.focus();
+}
+/** What decides the shape of the tab: the answer without the progress of a run that goes, and the form. A run that
+ *  advances changes only its line (#1809).
+ *  @param {PreannotateState} block
+ *  @returns {string} */
+function layoutSig(block) {
+  const runs = (block.data.runs || []).map((r) => (isActiveJob(r) ? { ...r, done: 0, message: '' } : r));
+  return JSON.stringify([{ ...block.data, runs }, block.form]);
+}
+/** Draws only what a run in progress changes: its line and the history. Draws nothing else.
+ *  @param {PreannotateState} block
+ *  @returns {boolean} False when the tab has to be drawn again. */
+function drawProgress(block) {
+  const running = (block.data.runs || []).find(isActiveJob);
+  if (!running || !updateLive(block, running)) return false;
+  const old = /** @type {HTMLDetailsElement|null} */ (block.node.querySelector('.pre-history'));
+  if (old && !old.contains(document.activeElement)) {
+    const fresh = /** @type {HTMLDetailsElement|null} */ (historyBlock(block));
+    if (fresh) { fresh.open = old.open; old.replaceWith(fresh); }
+  }
+  return true;
+}
 /** @param {PreannotateState} block */
 function draw(block, force = false) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
-  const s2 = JSON.stringify([block.data, block.form]);
-  if (!force && s2 === block.sig) return;
-  const typing = document.activeElement && block.node.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && /** @type {HTMLInputElement} */ (document.activeElement).type === 'number';
-  if (!force && typing) {   // a value being typed is not replaced: only the progress line changes
-    const running = (block.data.runs || []).find(isActiveJob);
-    const line = block.node.querySelector('.pre-live');
-    if (line && running) line.replaceWith(liveLine(block, running));
+  const shape = layoutSig(block);
+  if (!force && shape === block.sig) {
+    if (JSON.stringify([block.data, block.form]) !== block.progressSig) { block.progressSig = JSON.stringify([block.data, block.form]); drawProgress(block); }
     return;
   }
-  block.sig = s2;
+  if (block.pressing) { block.pending = true; return; }   // a button is being pressed: it stays until the click ends
+  const typing = document.activeElement && block.node.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && /** @type {HTMLInputElement} */ (document.activeElement).type === 'number';
+  if (!force && typing) { drawProgress(block); return; }   // a value being typed is not replaced
+  block.sig = shape;
+  block.progressSig = JSON.stringify([block.data, block.form]);
   if (!(block.data.models || []).length) {   // what waits for review and the history stay reachable (#1808)
     loadPublic(block);
     fill(block.node, blockedState({ title: t('pre.tab'), level: 3, icon: 'star', text: t(block.publicAvailable ? 'pre.no_models' : 'pre.no_models_train') },
@@ -361,10 +466,12 @@ function draw(block, force = false) {
     return;
   }
   pickDefaults(block);
+  block.sig = layoutSig(block);
+  block.progressSig = JSON.stringify([block.data, block.form]);
   if (block.live.textContent === t('pre.started') && !(block.data.runs || []).some(isActiveJob)) block.live.textContent = '';   // "queued" is not said once the run is over
-  const focused = document.activeElement && block.node.contains(document.activeElement) ? document.activeElement.id : null;
+  const place = focusPlace(block.node);
   fill(block.node, block.live, formBlock(block), reviewBlock(block), historyBlock(block));
-  if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
+  restoreFocus(block.node, place);
 }
 /** Opens the form on this model (the step 6 button "pre-annotate with this one").
  *  @param {PreannotateState} block */
