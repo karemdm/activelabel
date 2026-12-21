@@ -113,6 +113,80 @@ def replacement_preview(existing: AnnotationSet | None, labels: dict[str, list[L
     }
 
 
+def preview_labels(
+    project: Project, result: ParseResult, report: ValidationReport, targets: dict[str, str] | None = None
+) -> dict[str, list[Label]]:
+    """The labels of the files as the import would spell them, for the previews of the modes.
+
+    The classes take the project's spelling and, for a regression project, the columns the person mapped
+    to a target are renamed (as :func:`apply` does), so the previews count what the import will do.
+
+    Args:
+        project: the target project.
+        result: what the files hold.
+        report: the validation of ``result`` against the project.
+        targets: regression: ``{target of the file: target of the project}``; empty for none mapped.
+
+    Returns:
+        Copies of the labels per image, without the ignored shapes.
+
+    Raises:
+        ValueError: a target mapped to one the project does not have
+            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown``).
+    """
+    labels = {
+        k: [replace(lb) for lb in v] for k, v in without_shapes(result.labels, report.shapes_ignored).items()
+    }
+    _project_names(labels, project.classes, (targets or {}) if project.task is Task.REGRESSION else {})
+    return labels
+
+
+def mode_previews(
+    existing: AnnotationSet | None, labels: dict[str, list[Label]]
+) -> dict[str, dict[str, int]]:
+    """The three previews (complete, add, replace) of the labels of the files.
+
+    Args:
+        existing: the labels the project has now, or None.
+        labels: the labels of the files, per image (see :func:`preview_labels`).
+
+    Returns:
+        ``{completion, addition, replacement}``, each as its ``*_preview`` function answers.
+    """
+    return {
+        "completion": completion_preview(existing, labels),
+        "addition": addition_preview(existing, labels),
+        "replacement": replacement_preview(existing, labels),
+    }
+
+
+def mapped_previews(
+    store: ProjectStore, project_id: int, manifest: Manifest, token: str, targets: dict[str, str]
+) -> dict[str, dict[str, int]]:
+    """The previews of staged files again, with the regression columns mapped to targets of the project.
+
+    Args:
+        store: the projects.
+        project_id: id of the project.
+        manifest: images of the project.
+        token: staging token.
+        targets: regression: ``{target of the file: target of the project}``.
+
+    Returns:
+        ``{completion, addition, replacement}`` as :func:`mode_previews` answers.
+
+    Raises:
+        FileNotFoundError: unknown, discarded or expired staging.
+        ValueError: the files cannot be imported as they are, or a target is mapped to one the project does
+            not have (:class:`~activelabel.core.errors.CodedError`).
+    """
+    project_dir = store.dir(project_id)
+    project = store.get(project_id)
+    staged = _read_staged(project_dir, manifest, token, project, IMPORT)
+    labels = preview_labels(project, staged.result, staged.report, targets)
+    return mode_previews(load_annotations(project_dir), labels)
+
+
 def _drop_unusable(
     task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
 ) -> dict[str, int]:

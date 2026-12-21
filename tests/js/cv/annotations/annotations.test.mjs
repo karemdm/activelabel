@@ -496,6 +496,37 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
   });
 });
 
+test('mapping a column to a target recounts the modes and the line beside Import (previews after the mapping)', async () => {
+  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_add': 'Add objects', 'ann.mode_merge': 'Complete', 'ann.addition_objects_one': '{n} objects added', 'ann.addition_objects_other': '{n} objects added', 'ann.addition_skipped_one': '{n} objects skipped', 'ann.addition_skipped_other': '{n} objects skipped', 'ann.summary_add_one': 'Adds {n} objects', 'ann.summary_add_other': 'Adds {n} objects' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project = { ...page.ctx.project, task: 'regression', classes: ['brilho', 'verde'], counts: { annotated: 3 } };
+  const report = mkReport({
+    format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'], token: 'abc',
+    counts: { labels_total: 2 }, targets_unknown: { value: 2 }, addition: { objects_added: 2, objects_skipped: 0 },
+  });
+  const asked = [];
+  await withFetch((url, init) => {
+    if (url.endsWith('/previews')) { asked.push(JSON.parse(init.body)); return { addition: { objects_added: 1, objects_skipped: 1 } }; }
+    return { report };
+  }, async () => {
+    const panel = await mountPanel(page);
+    const add = panel.node.querySelector('input[name=ann-mode][value=add]');
+    add.checked = true;
+    add.dispatchEvent(new window.Event('change'));
+    const counts = panel.node.querySelector('[data-role=addition-counts]');
+    assert.ok(counts.textContent.includes('2 objects added') && counts.textContent.includes('0 objects skipped'));
+    const select = panel.node.querySelector('[data-role=target-map] select');
+    select.value = 'brilho';
+    select.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.deepEqual(asked, [{ targets: { value: 'brilho' } }]);
+    assert.ok(counts.textContent.includes('1 objects added') && counts.textContent.includes('1 objects skipped'));
+    assert.equal(panel.node.querySelector('[data-role=import-help]').textContent, 'Adds 1 objects');
+    panel.node.remove();
+  });
+});
+
 test('#1771: a regression column the project lacks is imported into the target chosen for it', async () => {
   window.sessionStorage.clear();
   const page = reportPage();

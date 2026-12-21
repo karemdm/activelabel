@@ -10,6 +10,7 @@ from activelabel.annotations import (
     apply,
     completion_preview,
     load_staged,
+    mapped_previews,
     parse,
     replacement_preview,
     stage,
@@ -241,6 +242,36 @@ def test_an_unknown_regression_column_is_imported_as_a_target_of_the_project(tmp
     annotations = load_annotations(store.dir(project.id))
     values = {lb.label: lb.value for lb in annotations.images[manifest.all()[1].id]}
     assert values == {"brilho": 0.75, "extra": 2.0}
+
+
+def test_previews_count_a_mapped_column_under_the_target_of_the_project(tmp_path):
+    """The previews of the modes were made before the mapping: a ``value`` column that fills ``brilho`` was
+    counted as a new target, and the image that already has ``brilho`` as free for the file."""
+    store, project, manifest = make_project(
+        tmp_path, ["a.png", "b.png"], task="regression", classes=["brilho", "verde"]
+    )
+    first = manifest.all()[0].id
+    save_annotations(
+        store.dir(project.id),
+        AnnotationSet(Task.REGRESSION, ["brilho", "verde"], {first: [Label("brilho", value=0.5)]}, {}),
+    )
+    token = stage(store.dir(project.id), [regression_file("image,value\na.png,0.25\nb.png,0.75\n")])
+    unmapped = mapped_previews(store, project.id, manifest, token, {})
+    assert unmapped["addition"] == {"objects_added": 2, "objects_skipped": 0}  # "value" is a new target
+    mapped = mapped_previews(store, project.id, manifest, token, {"VALUE": "Brilho"})
+    assert mapped["addition"] == {"objects_added": 1, "objects_skipped": 1}  # a.png has brilho already
+    assert mapped["completion"] == {"images_skipped": 1, "labels_skipped": 1}
+    assert mapped["replacement"] == {"labels_removed": 1, "images_removed": 1, "labels_entering": 2}
+    again = apply(store, project.id, manifest, token, "import", mode="add", targets={"VALUE": "Brilho"})
+    assert again["labels_imported"] == mapped["addition"]["objects_added"]
+
+
+def test_previews_refuse_a_column_mapped_to_a_missing_target(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression", classes=["brilho"])
+    token = stage(store.dir(project.id), [regression_file("image,value\na.png,1\n")])
+    with pytest.raises(CodedError) as err:
+        mapped_previews(store, project.id, manifest, token, {"value": "verde"})
+    assert err.value.code == "target_map_unknown"
 
 
 def test_a_regression_column_mapped_to_a_missing_target_is_refused(tmp_path):

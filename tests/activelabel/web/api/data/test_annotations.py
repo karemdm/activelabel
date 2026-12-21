@@ -496,6 +496,28 @@ def test_the_check_says_what_complete_leaves_out(tmp_path):
     assert load_annotations(state.store.dir(1)).images[ids[0]][0].label == "car"
 
 
+def test_the_previews_follow_the_targets_the_person_mapped(tmp_path):
+    """A regression column is counted under the file's name; mapping it to a target changes the previews."""
+    client, state = setup_project(tmp_path, task="regression")
+    state.store.update(1, classes=["brilho", "verde"])
+    ids = [r.id for r in state.manifest(1).active()]
+    save_annotations(
+        state.store.dir(1),
+        AnnotationSet(Task.REGRESSION, ["brilho", "verde"], {ids[0]: [Label("brilho", value=0.5)]}, {}),
+    )
+    files = [("files", ("values.csv", b"image,value\n0.png,0.25\n1.png,0.75\n"))]
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    assert report["addition"] == {"objects_added": 2, "objects_skipped": 0}
+    url = f"/api/projects/1/annotations/{report['token']}/previews"
+    mapped = client.post(url, json={"targets": {"value": "brilho"}})
+    assert mapped.status_code == 200
+    assert mapped.json()["addition"] == {"objects_added": 1, "objects_skipped": 1}
+    assert set(mapped.json()) == {"completion", "addition", "replacement"}
+    assert client.post(url, json={"targets": {"value": "azul"}}).json()["code"] == "target_map_unknown"
+    gone = client.post(f"/api/projects/1/annotations/{'0' * 16}/previews", json={})
+    assert gone.status_code == 404 and gone.json()["code"] == "staging_not_found"
+
+
 def test_the_check_of_a_project_without_annotations_leaves_nothing_out(tmp_path):
     client, _ = setup_project(tmp_path)
     files = [("files", ("instances.json", coco(["0.png", "1.png"]).encode()))]
