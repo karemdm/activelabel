@@ -13,12 +13,19 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from activelabel.annotations import edit
+from activelabel.annotations import edit, links
 from activelabel.core.errors import CodedError
-from activelabel.labels.model import Label, annotations_lock, is_preannotation, load_annotations
+from activelabel.labels.model import (
+    Label,
+    annotations_lock,
+    is_preannotation,
+    load_annotations,
+    save_annotations,
+)
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
 
@@ -27,11 +34,11 @@ BUCKETS = 101  # the score summary counts the predictions per hundredth of score
 
 @dataclass
 class AcceptResult:
-    """What :func:`accept_above` did.
+    """What :func:`accept_above`, :func:`accept_preannotations` or :func:`reject_preannotations` did.
 
     Attributes:
         images: images whose labels were written.
-        labels: pre-annotations accepted.
+        labels: pre-annotations accepted (or rejected).
         skipped: images left alone with the reason (``[{id, problem}]``: ``labels_changed`` or a problem of
             :data:`activelabel.annotations.edit.EDIT_PROBLEMS`).
         backup: file name of the safety copy ("" when nothing was written).
@@ -178,4 +185,98 @@ def accept_above(
         saved, result.skipped = edit.save_many_image_labels(store, project_id, changes)
     result.images = len(saved)
     result.labels = sum(plan[image_id][2] for image_id in saved)
+    return result
+
+
+def accept_preannotations(
+    store: ProjectStore, project_id: int, image_ids: list[str], classes: Iterable[str] | None = None
+) -> AcceptResult:
+    """Keep the pre-annotations of some images as they are, as ground truth (the tab and the Images screen).
+
+    Like :func:`accept_above`: one safety copy, one write for the batch, the images marked as edited for the
+    links (#1812). It works for every project type, a regression one included (its values are reviewed here
+    and on the Images screen).
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images to look at (those without pre-annotations are left as they are).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
+
+    Returns:
+        An :class:`AcceptResult`.
+    """
+    return _review(store, project_id, image_ids, classes, accept=True)
+
+
+def reject_preannotations(
+    store: ProjectStore, project_id: int, image_ids: list[str], classes: Iterable[str] | None = None
+) -> AcceptResult:
+    """Remove the pre-annotations of some images; the labels a person made or accepted stay.
+
+    An image left with no label at all leaves the annotations, as if it had never been pre-annotated
+    (it is not an image reviewed as empty). Same safety copy, write and edit mark as :func:`accept_above`
+    (#1812).
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images whose pre-annotations go (those without any are left as they are).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
+
+    Returns:
+        An :class:`AcceptResult` (``labels``: pre-annotations removed).
+    """
+    return _review(store, project_id, image_ids, classes, accept=False)
+
+
+def _review(
+    store: ProjectStore,
+    project_id: int,
+    image_ids: list[str],
+    classes: Iterable[str] | None,
+    accept: bool,
+) -> AcceptResult:
+    """Accept or remove the pre-annotations of some images in one safe batch.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images to look at.
+        classes: only the pre-annotations of these classes; None: all.
+        accept: True to keep them as ground truth, False to remove them.
+
+    Returns:
+        An :class:`AcceptResult`.
+    """
+    only = None if classes is None else set(classes)
+    project_dir = store.dir(project_id)
+    result = AcceptResult()
+    with annotations_lock(project_dir):
+        found = load_annotations(project_dir)
+        if found is None:
+            return result
+        plan: dict[str, list[Label]] = {}
+        for image_id in dict.fromkeys(image_ids):
+            labels = found.images.get(image_id, [])
+            taken = [is_preannotation(lb) and (only is None or lb.label in only) for lb in labels]
+            if not any(taken):
+                continue
+            plan[image_id] = (
+                accepted(labels, taken)
+                if accept
+                else [lb for lb, yes in zip(labels, taken, strict=True) if not yes]
+            )
+            result.labels += sum(taken)
+        if not plan:
+            return result
+        result.backup = make_backup(project_dir, "review")
+        for image_id, labels in plan.items():
+            if labels:
+                found.images[image_id] = labels
+            else:
+                found.images.pop(image_id, None)  # all suggestions rejected: not "reviewed as empty" (#1808)
+        save_annotations(project_dir, found)
+        links.mark_edited_many(project_dir, plan)
+    result.images = len(plan)
     return result

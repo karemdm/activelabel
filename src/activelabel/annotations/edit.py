@@ -364,7 +364,7 @@ def save_image_labels(
         image_id: id of the image (the caller checks that it is in the project).
         labels: the new labels of the image, in order (an empty list: the image has no objects; but over an
             image that had only pre-annotations it means they were all rejected, and the image goes back to
-            "not annotated", as :func:`activelabel.preannotate.run.reject` does).
+            "not annotated", as :func:`activelabel.annotations.review.reject_preannotations` does).
         expected: the revision the person read (:func:`revision`).
         add_classes: add the classes the project does not have instead of refusing them.
 

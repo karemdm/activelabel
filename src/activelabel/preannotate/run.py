@@ -4,7 +4,8 @@ A pre-annotated label is an ordinary label with a ``score`` (the model's confide
 ``model`` that made it (``m1``…). A predicted regression value (#712) has no confidence: it is the
 ``value`` of its target with only the ``model`` (see :func:`activelabel.labels.model.is_preannotation`). It
 stays a pre-annotation until a person reviews it: anything that comes back from CVAT or FiftyOne replaces it,
-*accept* keeps it as it is but marks it reviewed (score and model removed) and *reject* removes it.
+accepting it (:func:`activelabel.annotations.review.accept_preannotations`) keeps it as it is but marks it
+reviewed (score and model removed) and rejecting it (``reject_preannotations``) removes it.
 Dataset versions ignore pre-annotations, so a pre-annotation never trains a model by accident.
 
 Rules that keep people's work safe:
@@ -466,75 +467,6 @@ def apply_predictions(
                 counts["empty"] += 1
         save_annotations(project_dir, annotations)
     return counts
-
-
-def accept(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
-    """Mark the pre-annotations of these images as reviewed (kept as they are).
-
-    Args:
-        project_dir: folder of the project.
-        image_ids: the images to accept (those without pre-annotations are ignored).
-        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
-
-    Returns:
-        How many images changed.
-    """
-    only = None if classes is None else set(classes)
-    with annotations_lock(project_dir):
-        annotations = load_annotations(project_dir)
-        if not annotations:
-            return 0
-        changed = 0
-        for image_id in image_ids:
-            picked = [
-                lb
-                for lb in annotations.images.get(image_id) or []
-                if is_preannotation(lb) and (only is None or lb.label in only)
-            ]
-            for lb in picked:
-                lb.score = None
-                lb.model = None
-            changed += 1 if picked else 0
-        if changed:
-            save_annotations(project_dir, annotations)
-    return changed
-
-
-def reject(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
-    """Remove the pre-annotations of these images; the labels a person made or accepted stay.
-
-    An image left with no label leaves the annotations, as if it had never been pre-annotated: it can be
-    pre-annotated again (it is not an image reviewed as empty).
-
-    Args:
-        project_dir: folder of the project.
-        image_ids: the images whose pre-annotations go (those without pre-annotations are ignored).
-        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
-
-    Returns:
-        How many images changed.
-    """
-    only = None if classes is None else set(classes)
-    with annotations_lock(project_dir):
-        annotations = load_annotations(project_dir)
-        if not annotations:
-            return 0
-        changed = 0
-        for image_id in image_ids:
-            labels = annotations.images.get(image_id) or []
-            left = [
-                lb for lb in labels if not is_preannotation(lb) or (only is not None and lb.label not in only)
-            ]
-            if len(left) == len(labels):
-                continue
-            if left:
-                annotations.images[image_id] = left
-            else:
-                annotations.images.pop(image_id, None)
-            changed += 1
-        if changed:
-            save_annotations(project_dir, annotations)
-    return changed
 
 
 def unreviewed_images(project_dir: Path, task_id: int | None = None) -> list[str]:
