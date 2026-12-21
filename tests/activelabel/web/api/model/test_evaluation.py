@@ -89,10 +89,13 @@ def test_a_model_whose_version_is_gone_is_marked_and_never_moves_to_another_vers
     assert deleted.json() == {"deleted": True} and not DatasetStore(project_dir).exists(1)
     (card,) = [m for m in test_client.get("/api/projects/1/models").json()["models"] if m["number"] == 1]
     assert card["dataset"] == 1 and card["dataset_deleted"] is True
+    assert card["dataset_kept"]["version"] == 1 and card["dataset_kept"]["sizes"]["test"] == 2
     assert test_client.post(URL).json()["version"] == 1  # its own kept parts, not the newest version
     done = wait_for(finished(test_client))
     assert done["status"] == "done" and done["result"]["version_deleted"] is True
     (project_dir / "datasets" / "deleted" / "v1.json").unlink()  # deleted before the parts were kept
+    (card,) = [m for m in test_client.get("/api/projects/1/models").json()["models"] if m["number"] == 1]
+    assert card["dataset_deleted"] is True and card["dataset_kept"] is None
     answer = test_client.post(URL)
     assert code(answer, 409) == "evaluation_version_deleted" and answer.json()["params"] == {"version": 1}
 

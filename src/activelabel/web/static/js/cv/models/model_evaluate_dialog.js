@@ -66,6 +66,27 @@ export function versionNote(model, version, imported) {
 }
 
 /**
+ * The name of a version in the choice: the training one is marked, also when it was deleted (#1827).
+ * @param {any} version The version (`deleted` for the model's own kept one).
+ * @param {any} model The model.
+ * @param {boolean} imported Whether the model came from another project.
+ * @returns {string} The text.
+ */
+export function versionLabel(version, model, imported) {
+  if (imported || version.version !== model.dataset) return t('tr.dataset_short', { n: version.version });
+  return t(version.deleted ? 'md.eval_version_trained_deleted' : 'md.eval_version_trained', { n: version.version });
+}
+
+/**
+ * Whether the model's version was deleted before its parts were kept: nothing tells which images it saw (#1827).
+ * @param {any} model The model (`dataset_deleted`, `dataset_kept`).
+ * @returns {boolean} True when it cannot be evaluated.
+ */
+export function legacy(model) {
+  return !!model.dataset_deleted && !model.dataset_kept;
+}
+
+/**
  * The body of the start: the device, the version, the part, its fold and test-time augmentation.
  * @param {number} version The version.
  * @param {string} choice The part chosen, as `part` or `part:fold`.
@@ -92,7 +113,8 @@ function drawParts(dx, imported) {
       tn('md.eval_part_images', c.images, { part: name }));
   }), choices.length ? null : el('p', { class: 'muted' }, t('md.eval_no_part')));
   dx.go.disabled = !choices.length;
-  dx.note.textContent = version ? versionNote(dx.model, version.version, imported) : '';
+  dx.note.textContent = legacy(dx.model) ? t('error.evaluation_version_deleted', { version: dx.model.dataset })
+    : version ? versionNote(dx.model, version.version, imported) : '';
   dx.note.hidden = !dx.note.textContent;
 }
 
@@ -108,12 +130,13 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
   try {
     versions = (await api('GET', `/projects/${projectId}/datasets`)).versions || [];
   } catch (err) { toastError(err); return null; }
+  if (model.dataset_kept) versions = [{ ...model.dataset_kept, deleted: true }, ...versions]; // its own, deleted (#1827)
   const first = defaultVersion(versions, model);
   /** @type {EvaluateDialog} */
   const dx = {
     model, versions,
     version: /** @type {HTMLSelectElement} */ (el('select', { id: 'md-eval-version' }, ...versions.map((v) => el('option', { value: String(v.version), selected: v.version === first },
-      !imported && v.version === model.dataset ? t('md.eval_version_trained', { n: v.version }) : t('tr.dataset_short', { n: v.version }))))),
+      versionLabel(v, model, imported))))),
     parts: el('fieldset', { class: 'md-eval-parts' }),
     note: el('p', { class: 'hint', 'data-testid': 'md-eval-note' }),
     tta: /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', id: 'md-eval-tta', 'data-act': 'eval-tta' })),
@@ -140,7 +163,7 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
   document.body.appendChild(dlg);
   drawParts(dx, imported);
-  if (!versions.length) dx.go.disabled = true;
+  if (!versions.length || legacy(model)) dx.go.disabled = true;
   openModal(dlg);
   /* the keyboard starts on the part chosen: the arrows change it, Enter starts */
   const chosen = /** @type {HTMLElement|null} */ (dx.parts.querySelector('input:checked'));
