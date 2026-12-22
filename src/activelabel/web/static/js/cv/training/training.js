@@ -145,11 +145,13 @@ function keepFocus(state, container, redraw) {
   }
 }
 /**
- * Tells screen readers a run's new status, but not its first one unless it is active.
+ * Tells screen readers a run's new status, but not its first one unless it is active; of the queued runs only the
+ * next one is told, not each of the hundreds behind it.
  *
  * @param {TrainingState} state The panel's state.
  */
 function announce(state, r) {
+  if (r.status === 'queued' && (r.queue_position || 1) > 1) return;   // only the next one in the queue is told (#1958)
   const text = phaseText(r);
   if (state.lastText.get(r.number) === text) return;
   const first = !state.lastText.has(r.number);

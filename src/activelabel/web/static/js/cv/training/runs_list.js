@@ -110,7 +110,7 @@ export function lightReadDue(state) {
 
 /**
  * Reads the runs: only the active ones when that is enough, else the page and the summary of every run. An active run
- * that ended (or went away) makes the next read a whole one, as its result changes the summary.
+ * that ended (or went away), or a change in how many runs the project has, makes the next read a whole one, as its result changes the summary.
  *
  * @param {TrainingState} state The panel's state; `runs`, `live`, `info`, `pageNo`
  *   and `lightReads` are set.
@@ -119,8 +119,10 @@ export function lightReadDue(state) {
 export async function readRuns(state) {
   if (lightReadDue(state)) {
     const wanted = state.info.active;
-    const fresh = (await api('GET', `/projects/${state.projectId}/runs?numbers=${wanted.join(',')}`)).runs || [];
-    if (fresh.length === wanted.length && fresh.every(isActiveJob)) {
+    const d = await api('GET', `/projects/${state.projectId}/runs?numbers=${wanted.join(',')}`);
+    const fresh = d.runs || [];
+    // a different total means runs were created or deleted elsewhere: the whole list is read
+    if (fresh.length === wanted.length && fresh.every(isActiveJob) && (d.total ?? state.info.total) === state.info.total) {
       state.lightReads = (state.lightReads || 0) + 1;
       state.runs = mergeRuns(state.runs, fresh);
       state.live = fresh;
