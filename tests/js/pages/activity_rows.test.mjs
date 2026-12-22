@@ -51,3 +51,13 @@ test('the duration is a clock, or a dash when unknown', () => {
   assert.equal(durationText({ duration: 125 }), '2:05');
   assert.equal(durationText({ duration: null }), '—');
 });
+
+test('#1958: queued runs of one project are told apart by their number and version, and so is a finished run', () => {
+  setMessages({ 'job.kind.training': 'Training', 'activity.type_training': 'Training' }, 'en');
+  const a = fromQueue({ id: 'a', kind: 'training', status: 'queued', position: 1, done: 0, total: 0, project_id: 3, project_name: 'Cats', number: 101, version: 2 });
+  const b = fromQueue({ id: 'b', kind: 'training', status: 'queued', position: 2, done: 0, total: 0, project_id: 3, project_name: 'Cats', number: 102, version: 2 });
+  assert.deepEqual([a.name, b.name], ['Training #101 · v2', 'Training #102 · v2']);
+  assert.notEqual(jobRow(a, none).dataset.sig, jobRow(b, none).dataset.sig);
+  const done = fromEvent({ id: 'e', kind: 'training', type: 'training', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, result: { number: 97 } });
+  assert.equal(done.name, 'Training #97');
+});

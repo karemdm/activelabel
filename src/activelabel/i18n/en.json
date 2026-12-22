@@ -4774,5 +4774,14 @@
   "video.invalid_end": "End is not valid: type a frame number or a time up to the last frame, {last}.",
   "video.invalid_order": "End must not be before Start.",
   "video.invalid_step_frames": "The step must be a whole number of frames, 1 or more.",
-  "video.invalid_step_seconds": "The step must be a number of seconds above 0."
+  "video.invalid_step_seconds": "The step must be a number of seconds above 0.",
+  "activity.cancel_waiting": "Cancel waiting ({n})",
+  "activity.cancel_waiting_title": "Cancel the waiting activities?",
+  "activity.cancel_waiting_text_one": "{n} activity {scope} that is waiting in the queue is cancelled. Running activities keep running.",
+  "activity.cancel_waiting_text_other": "{n} activities {scope} that are waiting in the queue are cancelled. Running activities keep running.",
+  "activity.cancel_waiting_of": "of project {project}",
+  "activity.cancel_waiting_all": "of every project",
+  "activity.cancel_waiting_confirm": "Cancel waiting",
+  "activity.cancelled_n_one": "{n} activity cancelled",
+  "activity.cancelled_n_other": "{n} activities cancelled"
 }

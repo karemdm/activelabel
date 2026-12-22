@@ -6,7 +6,6 @@
 .act-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
 .act-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); font-weight: var(--weight-medium); }
 .act-filter { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
-.act-filter select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }   /* never as wide as the longest name (#1687) */
 .act-panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; }
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */
 .act-panel .ds-empty { min-height: 160px; align-items: flex-start; justify-content: center; padding: 0 var(--space-4); }
@@ -48,5 +47,6 @@
   .act-project { grid-area: project; font-size: var(--text-sm); }
   .act-state { grid-area: state; justify-self: end; }
   .act-filter { width: 100%; }
-  .act-filter select { flex: 1; }
+  .act-filter .ipk { flex: 1; }
 }
+.act-filter .ipk-value { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long project name stays on one line (#1958) */

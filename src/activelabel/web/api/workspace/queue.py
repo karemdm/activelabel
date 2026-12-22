@@ -18,11 +18,20 @@ STATE = Depends(get_state)
 JOB_GONE = "This activity no longer exists (it already finished or the server restarted)."
 NOT_WAITING = "This activity is not waiting in the queue any more."
 
+#: The most activities one call cancels (a queue of hundreds of runs goes in one or two calls).
+MAX_CANCEL = 1000
+
 
 class MoveJob(Body):
     """Body of ``POST /queue/{job_id}/move``."""
 
     position: int = Field(ge=1, description="The new place in the lane of the job, counted from 1.")
+
+
+class CancelWaiting(Body):
+    """Body of ``POST /queue/cancel``."""
+
+    ids: list[str] = Field(min_length=1, max_length=MAX_CANCEL, description="The activities to cancel.")
 
 
 def _snapshot(state: AppState, project_id: int | None = None) -> dict[str, Any]:
@@ -99,3 +108,29 @@ def move_queued(job_id: str, body: MoveJob, state: AppState = STATE) -> dict[str
     if state.scheduler.move(job_id, body.position) is None:
         raise ApiError(404, "activity_not_waiting", NOT_WAITING)
     return _snapshot(state)
+
+
+@router.post("/queue/cancel")
+def cancel_waiting(body: CancelWaiting, state: AppState = STATE) -> dict[str, Any]:
+    """Cancel many waiting activities at once (a running one, or one that is gone, is left alone).
+
+    Args:
+        body: The ids of the activities.
+        state: The shared state of the application.
+
+    Returns:
+        The queue after the request (as :func:`get_queue` for every project) with ``cancelled`` (how many were
+        waiting and are cancelled) and ``skipped`` (the ids that were running, finished or unknown).
+    """
+    waiting = {item["id"] for item in state.scheduler.snapshot()["items"] if item["status"] == "queued"}
+    ids = list(dict.fromkeys(body.ids))
+    cancelled = 0
+    for job_id in ids:
+        if job_id not in waiting:
+            continue
+        try:
+            state.cancel_job(job_id)
+        except KeyError:
+            continue  # it ended since the queue was read
+        cancelled += 1
+    return {**_snapshot(state), "cancelled": cancelled, "skipped": len(ids) - cancelled}

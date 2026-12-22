@@ -186,13 +186,14 @@ def test_one_at_a_time_and_queue_position(setup, tmp_path):
     assert store.get(second)["started"] >= store.get(first)["finished"]
 
 
-def test_jobs_carry_the_number_of_their_run(setup):
+def test_jobs_carry_the_number_and_data_version_of_their_run(setup):
+    """#1958: the queue tells a hundred waiting runs apart by their number and the version they train on."""
     client, state, runner = setup
     n = new_run(state)
     runner.enqueue(1, n)
     wait_for(lambda: store_status(state, n) == "done")
     (job,) = [j for j in runner._jobs.list(1) if j.kind == "training"]
-    assert job.as_dict()["params"] == {"number": n}
+    assert job.as_dict()["params"] == {"number": n, "version": RunStore(state.store.dir(1)).config(n).dataset}
     assert runner._jobs.submit(1, "analyze", lambda progress: {}).as_dict()["params"] == {}
 
 

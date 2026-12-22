@@ -89,6 +89,24 @@ export function jobName(kind, type = 'other') {
   return tr(key, t(`activity.type_${type}`));
 }
 
+/** The jobs that have a number of their own in the project (a training, a pre-annotation). */
+const NUMBERED = new Set(['training', 'preannotate']);
+
+/**
+ * The name of a job with what tells it apart from the others of its kind: its number in the project and, for a
+ * training that is queued or running, the data version it trains on ("Training #101 · v2"). A hundred queued
+ * trainings are then a hundred different lines (#1958).
+ * @param {string} kind The kind of the job.
+ * @param {string} type The type of the event (`other` when unknown).
+ * @param {{number?: number|null, version?: number|null}} [which] Its number and data version, when known.
+ * @returns {string} The name; without a number, the plain name.
+ */
+export function jobLabel(kind, type, { number = null, version = null } = {}) {
+  const name = jobName(kind, type);
+  if (number == null || !NUMBERED.has(kind)) return name;
+  return version == null ? `${name} #${number}` : `${name} #${number} · v${version}`;
+}
+
 /**
  * Where a job leads: the tab of its project that shows its work.
  * @param {string} kind The kind of the job.
