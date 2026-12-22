@@ -58,6 +58,7 @@ test('#863: the panel shows the counts of the server, and a click filters, chips
   fold.dispatchEvent(new window.Event('toggle'));
   assert.ok(row('gf-class-1').classList.contains('is-zero'));          // a value with no image is shown dimmed, not hidden
   assert.ok(row('gf-class-0').querySelector('.gf-dot'));              // the class keeps its colour
+  assert.equal(row('gf-class-0').querySelector('.gf-label').title, row('gf-class-0').querySelector('.gf-label').textContent);   // #2082: a long name is cut by CSS, the title has it all
   assert.equal(side.bar.querySelector('.gf-results').textContent, '');   // no filter: the grid already says the total
   const box = side.panel.querySelector('#gf-class-0');
   box.checked = true;

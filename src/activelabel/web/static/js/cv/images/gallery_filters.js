@@ -128,7 +128,7 @@ function option(o) {
   return el('label', { class: `gf-opt${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
     input,
     o.dot || (o.colour ? el('span', { class: `gf-dot ${o.chip || ''}`.trim(), style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
-    el('span', { class: 'gf-label' }, o.label),
+    el('span', { class: 'gf-label', title: o.label }, o.label),
     o.count != null ? el('span', { class: 'gf-count' }, num(o.count)) : null);
 }
 
