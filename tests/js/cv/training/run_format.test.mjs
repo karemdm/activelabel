@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, foldsNote, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, paramValueText, plain, foldCount, foldsNote, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -92,4 +92,11 @@ test('appliedParams: the value of a loss the run does not use is left out', () =
   assert.deepEqual(format.appliedParams({ loss: 'mse', huber_delta: 1 }), [['loss', 'mse']]);
   assert.deepEqual(format.appliedParams({ loss: 'huber', huber_delta: 1 }), [['loss', 'huber'], ['huber_delta', 1]]);
   assert.deepEqual(format.appliedParams(undefined), []);
+});
+
+test('paramValueText: 0 is Off for a setting that 0 switches off, a number for the others', () => {
+  assert.equal(paramValueText('grad_clip', 0), 'Off');
+  assert.equal(paramValueText('tile_size', 0), 'Off');
+  assert.equal(paramValueText('grad_clip', 1.5), '1.5');
+  assert.equal(paramValueText('weight_decay', 0), '0');
 });

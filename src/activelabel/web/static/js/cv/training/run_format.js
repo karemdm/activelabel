@@ -34,6 +34,15 @@ export const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : Str
  * @returns {string} The text.
  */
 export const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
+/** The settings where 0 means "switched off" (the hints say "0 = off"): the details show Off, not 0. */
+const OFF_AT_ZERO = new Set(['grad_clip', 'patience', 'warmup_epochs', 'tile_size']);
+/**
+ * One named hyperparameter as the details show it: Off for a setting that 0 switches off, else {@link paramText}.
+ * @param {string} name The setting.
+ * @param {string|boolean|number} v The value.
+ * @returns {string} The text.
+ */
+export const paramValueText = (name, v) => (OFF_AT_ZERO.has(name) && Number(v) === 0 ? choiceName('off') : paramText(v));
 /**
  * A number shown exactly (no rounding of 0.0001), with the decimal sign of the language.
  * @param {*} v The value.

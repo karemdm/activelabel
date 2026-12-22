@@ -243,7 +243,7 @@ def run_epoch(
                     loss = loss_fn(output, labels)
             if training:
                 stepper(loss, step, len(loader))
-            total += float(loss) * len(labels)
+            total += float(loss.detach()) * len(labels)
             count += len(labels)
             truth += labels.tolist()
             predicted += output.argmax(1).tolist()

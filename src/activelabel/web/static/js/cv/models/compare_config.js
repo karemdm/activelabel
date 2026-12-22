@@ -5,7 +5,7 @@
  * (dataset version, fold, and images or labels changed after the version was made, from the version's own
  * `stale` counts). */
 import { metricName, startName } from '../common/names.js';
-import { paramName, paramText } from '../training/run_format.js';
+import { paramName, paramText, paramValueText } from '../training/run_format.js';
 import { el } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 
@@ -50,7 +50,7 @@ export function configFields(config, modelOf) {
 
 /* a custom augmentation technique with its settings: "Rotation (degrees 15)" */
 function augText(entry) {
-  const settings = Object.entries(entry.params || {}).map(([k, v]) => `${paramName(k)} ${paramText(v)}`).join(', ');
+  const settings = Object.entries(entry.params || {}).map(([k, v]) => `${paramName(k)} ${paramValueText(k, v)}`).join(', ');
   const name = tr(`tr.aug.${entry.name}`, String(entry.name));
   return settings ? `${name} (${settings})` : name;
 }

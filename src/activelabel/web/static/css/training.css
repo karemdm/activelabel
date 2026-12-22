@@ -584,6 +584,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   .chip-x { padding: 16px; margin: -14px -10px -14px -12px; }
 }
 .tr-review-table th[scope="row"], .tr-review-table .tr-review-model { text-align: left; }
+/* the review uses the dialog's width and shows the whole model name, wrapped (#1904) */
+.tr-review-table { width: 100%; }
+.tr-review-table th[scope="row"], .tr-review-table .tr-review-model { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; min-width: 12ch; }
 /* paired comparison of two replicas runs (#965) */
 .pc-panel { margin-top: var(--space-4); }
 .pc-panel .tr-warnings { margin: var(--space-2) 0; }
