@@ -468,3 +468,24 @@ def test_a_version_made_before_attributes_exports_without_them(tmp_path):
     with zipfile.ZipFile(archive) as zf:
         annotations = json.loads(zf.read("annotations/instances_train.json"))["annotations"]
     assert all("attributes" not in a for a in annotations)
+
+
+def _ultralytics_label_path(image: str) -> str:
+    """The label path Ultralytics derives from an image path (``img2label_paths``: the last ``/images/``)."""
+    head, _, tail = f"/{image}".rpartition("/images/")
+    return f"{head}/labels/{tail}".lstrip("/").rsplit(".", 1)[0] + ".txt"
+
+
+@pytest.mark.parametrize("fmt", ["yolo", "coco"])
+def test_images_and_labels_folders_of_the_name_are_left_out_so_ultralytics_finds_the_labels(tmp_path, fmt):
+    names = ["images/train/a.png", "Images/b.png", "labels/x/c.png", "d.png", "images/d.png"]
+    project_dir, _, ids = _setup(tmp_path, names)
+    _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
+    archive = tmp_path / "out.zip"
+    export_version(project_dir, 1, fmt, archive)
+    entries = _names(archive)
+    images = sorted(n for n in entries if n.startswith("images/"))
+    assert images[:3] == ["images/train/b.png", "images/train/d.png", "images/train/d_" + ids[4][:8] + ".png"]
+    assert images[3:] == ["images/train/train/a.png", "images/train/x/c.png"]
+    if fmt == "yolo":
+        assert all(_ultralytics_label_path(n) in entries for n in images)
