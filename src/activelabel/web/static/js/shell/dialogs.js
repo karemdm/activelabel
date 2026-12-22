@@ -295,7 +295,8 @@ const openQuestions = new Map();
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
  * @param {string|null} [options.cancelLabel] The text of the cancelling button.
- * @param {(() => Promise<any>)|null} [options.work] What confirming does (the request). The dialog then stays open
+ * @param {((report: (text: string) => void) => Promise<any>)|null} [options.work] What confirming does (the request). It gets
+ *   `report(text)` to replace "Working…" on the button with a progress ("Deleting… 200 of 1,000"). The dialog then stays open
  *   with its buttons off and "Working…" on the confirming one until it settles, so nothing can be confirmed twice and
  *   the person sees it is going on; it closes when done. If it throws, the dialog closes and the promise rejects
  *   with that error.
@@ -340,7 +341,7 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
         okBtn.textContent = t('common.working');
         for (const b of [okBtn, cancelBtn, input]) if (b) b.disabled = true;
         dlg.setAttribute('aria-busy', 'true');
-        try { await work(); } catch (err) { failure = err; }
+        try { await work((text) => { okBtn.textContent = text; }); } catch (err) { failure = err; }
         dlg.close(failure ? 'error' : 'ok');
       });
       dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });   // Esc cannot leave a request half-confirmed

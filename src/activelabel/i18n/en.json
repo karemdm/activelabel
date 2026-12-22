@@ -661,6 +661,7 @@
   "cur.delete_text_one": "{n} image will be deleted with its file, its annotations and its thumbnail. Data split versions that used it are left incomplete. This cannot be undone.",
   "cur.delete_text_other": "{n} images will be deleted with their files, their annotations and their thumbnails. Data split versions that used them are left incomplete. This cannot be undone.",
   "cur.delete_confirm": "Delete permanently",
+  "cur.deleting": "Deleting… {done} of {total}",
   "cur.no_excluded": "No excluded images.",
   "cur.no_match": "No images match this filter.",
   "cur.thresholds_help": "Changing a limit flags the images again without measuring them again.",
