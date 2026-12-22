@@ -1,12 +1,15 @@
 """Tests of the integrity check endpoints (``activelabel.web.api.workspace.integrity``)."""
 
+import threading
 import time
+from functools import partial
 
 from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.web.api.workspace import integrity as integrity_api
 
 
 def test_integrity_lists_missing_files_broken_versions_and_stray_annotations(tmp_path):
@@ -103,6 +106,23 @@ def test_rebuild_thumbnails_removes_stray_ones_and_makes_the_missing(tmp_path):
     done = wait_job(client, 1, job["id"])
     assert done["status"] == "done" and done["result"] == {"removed": 1, "made": 2, "failed": 1}
     assert sorted(p.stem for p in thumbs.glob("*.jpg")) == sorted(ids[1:])
+
+
+def test_asking_twice_for_the_thumbnails_queues_one_job(tmp_path, monkeypatch):
+    client, _, _, _ = _project(tmp_path, n=1)
+    gate = threading.Event()
+    monkeypatch.setattr(integrity_api, "rebuild_thumbnails", partial(_waits_for, gate))
+    first = client.post("/api/projects/1/integrity/thumbnails").json()
+    second = client.post("/api/projects/1/integrity/thumbnails").json()
+    assert second["id"] == first["id"]
+    assert [j["kind"] for j in client.get("/api/projects/1/jobs").json()].count("rebuild_thumbnails") == 1
+    gate.set()
+    assert wait_job(client, 1, first["id"])["status"] == "done"
+
+
+def _waits_for(gate, project_dir, progress):
+    gate.wait(5)
+    return {}
 
 
 def test_the_repairs_of_an_unknown_project_are_404(tmp_path):

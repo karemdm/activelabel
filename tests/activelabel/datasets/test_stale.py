@@ -83,8 +83,8 @@ def test_the_shared_summary_is_not_changed_by_a_caller(tmp_path, counted):
 def test_a_deleted_version_leaves_the_list(tmp_path, counted):
     pdir, project = build(tmp_path, balanced(10), tasks=None)
     store = DatasetStore(pdir)
-    store.create(plan(pdir, project))
-    store.create(plan(pdir, project))
+    store.create(plan(pdir, project, seed=1))
+    store.create(plan(pdir, project, seed=2))  # the same split again would give v1 back (#2033)
     store.versions()
     store.delete(2)
     assert [v["version"] for v in store.versions()] == [1]

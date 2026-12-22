@@ -311,6 +311,33 @@ class JobManager:
                 raise JobRunning(BUSY, BUSY_MESSAGE)
             return self.submit(project_id, kind, function, params, device)
 
+    def submit_once(
+        self,
+        project_id: int,
+        kind: str,
+        function: JobFunction,
+        params: dict[str, Any] | None = None,
+        device: str = LIGHT,
+    ) -> Job:
+        """Queue a job, or return the same job already queued or running (a double click, two tabs, a retry).
+
+        Args:
+            project_id: project the job belongs to.
+            kind: what the job does.
+            function: the work (see :meth:`submit`).
+            params: say what the job is about; a job of the same kind with other params is another job.
+            device: lane of the job (see :meth:`submit`).
+
+        Returns:
+            The job of this kind and params that has not finished yet, or the new one.
+        """
+        wanted = dict(params or {})
+        with self.admission(project_id):
+            for job in self.active(project_id):
+                if job.kind == kind and job.params == wanted:
+                    return job
+            return self.submit(project_id, kind, function, wanted, device)
+
     def submit(
         self,
         project_id: int,

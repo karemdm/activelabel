@@ -1508,6 +1508,7 @@
   "ds.delete_title": "Delete v{n}?",
   "ds.delete_text": "The version is removed for good. Your images and annotations are not touched.",
   "ds.deleted": "Version v{n} deleted",
+  "ds.same_as_existing": "Nothing changed since v{n}: no new version was created",
   "ds.created": "Version v{n} created",
   "ds.filter_chip": "Split v{n} · {part}",
   "ds.filter_clear": "Clear the split filter",

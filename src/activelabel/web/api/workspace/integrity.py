@@ -101,8 +101,8 @@ def rebuild_project_thumbnails(project_id: int, state: AppState = STATE) -> dict
         state: The shared state of the application.
 
     Returns:
-        The queued job; its result is ``{removed, made, failed}``.
+        The queued job, or the one already queued or running; its result is ``{removed, made, failed}``.
     """
     state.manifest(project_id)  # 404 for an unknown project
     job = partial(rebuild_thumbnails, state.store.dir(project_id))
-    return state.jobs.submit(project_id, "rebuild_thumbnails", job).as_dict()
+    return state.jobs.submit_once(project_id, "rebuild_thumbnails", job).as_dict()

@@ -203,9 +203,14 @@ def _preview(state: AppState, project_id: int, body: DatasetBody, stop: Callable
         stop: True stops the split on the way.
 
     Returns:
-        Sizes, statistics and warnings of the version.
+        Sizes, statistics and warnings of the version; a version equal to the newest one says so
+        (``inherit_identical``): saving it gives that version back.
     """
-    return _plan(state, project_id, body, stop).preview()
+    plan = _plan(state, project_id, body, stop)
+    same = _store(state, project_id).same_as_last(plan)
+    if same is not None and not any(w.get("code") == "inherit_identical" for w in plan.warnings):
+        plan.warnings.append({"code": "inherit_identical", "version": same})
+    return plan.preview()
 
 
 @router.post("/projects/{project_id}/datasets/preview")
@@ -250,7 +255,8 @@ def create_dataset(project_id: int, body: DatasetBody, state: AppState = STATE) 
         state: The shared state of the application.
 
     Returns:
-        The summary of the new version.
+        The summary of the new version, or of the newest one with ``existing: true`` when nothing would
+        differ from it (see :meth:`DatasetStore.create`).
     """
     plan = _plan(state, project_id, body)
     blocked = [p for p in plan.empty_parts() if p in ("train", "val")]
@@ -474,7 +480,8 @@ def start_dataset_export(
         state: The shared state of the application.
 
     Returns:
-        The job (kind ``dataset_export``, params ``{number, format, images}``).
+        The job (kind ``dataset_export``, params ``{number, format, images}``), or the same export already
+        queued or running.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -486,7 +493,7 @@ def start_dataset_export(
     filename = f"{label}-v{number}-{body.format}.zip"
     job = partial(_export_job, project_dir, number, body.format, body.images, target, filename)
     params = {"number": number, "format": body.format, "images": body.images}
-    return state.jobs.submit(project_id, EXPORT_KIND, job, params).as_dict()
+    return state.jobs.submit_once(project_id, EXPORT_KIND, job, params).as_dict()
 
 
 def _check(project_dir: Path, number: int, fmt: str, images: bool) -> dict[str, Any]:

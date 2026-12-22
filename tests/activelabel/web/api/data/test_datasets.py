@@ -60,6 +60,22 @@ def test_preview_writes_nothing_and_create_returns_summary(tmp_path):
     assert client.get(BASE, params={"limit": 0}).json() == {"versions": [], "total": 2}
 
 
+def test_saving_the_same_split_again_gives_back_the_newest_version(tmp_path):
+    client, state, ids = _setup(tmp_path)
+    first = client.post(BASE, json={"seed": 1}).json()
+    assert "existing" not in first
+    preview = client.post(BASE + "/preview", json={"seed": 1}).json()
+    assert {"code": "inherit_identical", "version": 1} in preview["warnings"]
+    again = client.post(BASE, json={"seed": 1, "note": "twice"})
+    assert again.status_code == 200 and again.json()["version"] == 1 and again.json()["existing"] is True
+    assert client.get(BASE).json()["total"] == 1
+    other = client.post(BASE, json={"seed": 2}).json()  # other options: a new version
+    assert other["version"] == 2 and "existing" not in other
+    labels = {i: [Label("a", bbox=[0, 0, 0.4, 0.4])] for i in ids}  # other labels: a new version
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a", "b"], labels, {}))
+    assert client.post(BASE, json={"seed": 2}).json()["version"] == 3
+
+
 def test_get_without_labels_and_not_found(tmp_path):
     client, _, _ = _setup(tmp_path)
     client.post(BASE, json={})
@@ -115,13 +131,13 @@ def test_validation_errors_are_readable(tmp_path):
 
 def test_delete_needs_confirm_and_numbers_are_not_reused(tmp_path):
     client, _, _ = _setup(tmp_path)
-    client.post(BASE, json={})
-    client.post(BASE, json={})
+    client.post(BASE, json={"seed": 1})
+    client.post(BASE, json={"seed": 2})  # the same split again would give v1 back (#2033)
     assert client.request("DELETE", f"{BASE}/2", json={}).status_code == 400
     assert client.delete(f"{BASE}/2").status_code == 400
     assert client.request("DELETE", f"{BASE}/2", json={"confirm": True}).json() == {"deleted": True}
     assert client.request("DELETE", f"{BASE}/2", json={"confirm": True}).status_code == 404
-    assert client.post(BASE, json={}).json()["version"] == 3
+    assert client.post(BASE, json={"seed": 3}).json()["version"] == 3
 
 
 def test_delete_waits_for_a_run_being_queued_on_the_project(tmp_path):

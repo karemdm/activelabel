@@ -307,7 +307,8 @@ function buildDialog(state) {
       if (state.st.blocked && state.allowBox.checked) body.allow_empty = true;
       const v = await api('POST', `/projects/${state.step.projectId}/datasets`, { json: body });
       state.dlg.close();
-      toast(t('ds.created', { n: v.version }), 'success', 4000);
+      if (v.existing) toast(t('ds.same_as_existing', { n: v.version }), 'info', 5000);   // nothing new to save (#2033)
+      else toast(t('ds.created', { n: v.version }), 'success', 4000);
       await state.step.reload();
     } catch (err) {
       state.create.disabled = false;

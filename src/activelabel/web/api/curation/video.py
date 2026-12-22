@@ -230,7 +230,8 @@ def open_videos(project_id: int, body: OpenVideos | None = None, state: AppState
         state: The shared state of the application.
 
     Returns:
-        The queued job (id and state); its result is ``{url, view, step}``.
+        The queued job (id and state), or the same one already queued or running; its result is
+        ``{url, view, step}``.
     """
     project = state.project(project_id)
     need_fiftyone()
@@ -241,4 +242,5 @@ def open_videos(project_id: int, body: OpenVideos | None = None, state: AppState
         state.store.dir(project_id),
         body.view if body else None,
     )
-    return state.jobs.submit(project_id, "fiftyone", job).as_dict()
+    params = {"videos": True, "view": body.view if body else None}
+    return state.jobs.submit_once(project_id, "fiftyone", job, params).as_dict()
