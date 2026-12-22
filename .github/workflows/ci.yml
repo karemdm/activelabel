@@ -27,10 +27,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux and Windows only, Python 3.12 (the only supported version). macOS was dropped: GitHub's macOS
-        # machines are scarce and kept runs waiting
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.12"]
+        # Linux and Windows. Python 3.12 (the version the app is developed on) on both; the newest supported
+        # Python (3.13) on Linux only, to show what "3.12 or newer" in README.md promises. macOS was dropped:
+        # GitHub's macOS machines are scarce and kept runs waiting
+        os: [ubuntu-24.04, windows-latest]
+        python: ["3.12", "3.13"]
+        exclude:
+          - os: windows-latest
+            python: "3.13"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30  # a stuck pip would otherwise run for six hours
     env:
@@ -47,8 +51,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: '**/pyproject.toml'
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-checks-${{ matrix.python }}-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-checks-${{ matrix.python }}-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-checks-${{ matrix.python }}-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-checks-${{ matrix.python }}-
       - name: Temporary folder with accents and spaces
         run: |
           mkdir -p "$TMPDIR"
@@ -62,15 +82,15 @@ jobs:
       # (lint, types and the rest are the same on both systems and run on Linux); after the merge, main runs
       # everything on both systems.
       - name: Ruff
-        if: matrix.os == 'ubuntu-latest' || github.event_name != 'pull_request'
+        if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: |
           python -m ruff check .
           python -m ruff format --check .
       - name: Mypy
-        if: matrix.os == 'ubuntu-latest' || github.event_name != 'pull_request'
+        if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python -m mypy
       - name: Unit tests (coverage must stay at or above 80%, see [tool.coverage] in pyproject.toml)
-        if: matrix.os == 'ubuntu-latest' || github.event_name != 'pull_request'
+        if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python -m pytest -q -n auto --dist loadfile -m "not integration" --cov --cov-report=term-missing --cov-report=xml
       - name: Platform tests (pull request on Windows)
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
@@ -81,7 +101,7 @@ jobs:
           tests/activelabel/training/environment/test_shell.py tests/activelabel/training/environment/test_packages.py
           tests/activelabel/training/workers/test_own_model.py
       - name: Coverage report
-        if: always() && matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        if: always() && matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-xml
@@ -91,8 +111,8 @@ jobs:
 
   fiftyone:
     # FiftyOne's bundled database does not run on every runner image: use a MongoDB service
-    name: FiftyOne tests (ubuntu-latest, Python 3.12)
-    runs-on: ubuntu-latest
+    name: FiftyOne tests (ubuntu-24.04, Python 3.12)
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       mongo:
@@ -105,8 +125,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: '**/pyproject.toml'
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-fiftyone-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-fiftyone-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-fiftyone-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-fiftyone-
       - name: Install
         run: |
           python -m pip install --upgrade pip
@@ -118,7 +154,7 @@ jobs:
     # the checks above run on an editable install, which reads the source tree: only the built package
     # shows a data file (page, text, script) that the build leaves out
     name: package (wheel in a clean environment)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -127,8 +163,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: '**/pyproject.toml'
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-package-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-package-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-package-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-package-
       - name: Build the wheel
         run: |
           python -m pip install --upgrade pip
@@ -174,8 +226,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"  # transformers 5 needs 3.11 or newer
-          cache: pip
-          cache-dependency-path: pyproject.toml
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-training-workers-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-training-workers-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-training-workers-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-training-workers-
       - name: Install the app, the pinned CPU-only PyTorch, timm and the optional worker packages, and scikit-learn (reference for the metric tests only)
         # torch comes first from the CPU index, so the packages below find it installed and keep it (no CUDA wheels).
         # onnxruntime is not part of the managed environment (the export installs only onnx), so it has no entry in
@@ -224,8 +292,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: '**/pyproject.toml'
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-ui-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-ui-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-ui-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-ui-
       - name: Install the app
         run: |
           python -m pip install --upgrade pip
@@ -271,8 +355,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: '**/pyproject.toml'
+      # pip cache: only main saves it, a pull request only restores it (no copy per pull request; the cache
+      # stays far below the 10 GiB limit of the repository)
+      - uses: actions/cache@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-audit-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-audit-
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        with:
+          path: |
+            ~/.cache/pip
+            ~/AppData/Local/pip/Cache
+          key: pip-${{ runner.os }}-audit-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+          restore-keys: pip-${{ runner.os }}-audit-
       - name: Python packages of the installed environment
         continue-on-error: true
         run: |
