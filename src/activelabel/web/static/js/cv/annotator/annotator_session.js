@@ -80,7 +80,7 @@ function setState(s, state, imageId) {
 async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
-  const answer = await s.call('GET', path(s, imageId));
+  const answer = await s.call('GET', `${path(s, imageId)}?schema=false`);   // the classes came with the project (#1957)
   const data = { labels: answer.labels || [], revision: answer.revision };
   s.data.set(imageId, data);
   if (again && s.state === 'conflict') setState(s, 'idle', imageId);

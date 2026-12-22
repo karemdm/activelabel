@@ -51,7 +51,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     }
     else if (url === '/api/projects/5') body = project;
     else if (url === '/api/projects/5/sync/cvat/unsent') body = unsent;
-    else if (url.endsWith('/labels')) {
+    else if (url.split('?')[0].endsWith('/labels')) {
       const id = url.split('/')[5];
       if (method === 'PUT') {
         const sent = JSON.parse(options.body);

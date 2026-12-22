@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { AT_ONCE, fitBox, labelsOn, thumbLabels } = await import('../../../../src/activelabel/web/static/js/cv/images/thumb_labels.js');
+const { AT_ONCE, PER_REQUEST, fitBox, labelsOn, thumbLabels } = await import('../../../../src/activelabel/web/static/js/cv/images/thumb_labels.js');
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -21,12 +21,14 @@ function card(id) {
   return li;
 }
 
-/** Answers the labels call with one box of `car` (classes car, bus); returns the image ids asked. */
+/** Answers the labels call with one box of `car` (classes car, bus) for each image; returns the image ids asked. */
 function withLabels() {
   const asked = [];
   globalThis.fetch = async (url) => {
-    asked.push(String(url).split('/images/')[1].split('/')[0]);
-    const body = { labels: [{ label: 'car', bbox: [0.1, 0.2, 0.3, 0.4] }, { label: 'bus' }], classes: ['car', 'bus'], keypoints: null, attributes: [] };
+    const ids = new URL(String(url), 'http://x').searchParams.get('ids').split(',');
+    asked.push(...ids);
+    const images = Object.fromEntries(ids.map((id) => [id, [{ label: 'car', bbox: [0.1, 0.2, 0.3, 0.4] }, { label: 'bus' }]]));
+    const body = { images, classes: ['car', 'bus'], keypoints: null, attributes: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   return asked;
@@ -88,25 +90,56 @@ test('#863: off, the cards wait; turned on, they are drawn, and each image is re
   }
 });
 
-test('#863: no more than a few requests run at the same time', async () => {
+test('#1957: the cards that come into view together are read in one request, one request at a time', async () => {
   localStorage.clear();
   const real = globalThis.fetch;
   let running = 0;
   let most = 0;
+  const urls = [];
   const release = [];
-  globalThis.fetch = () => {
+  globalThis.fetch = (url) => {
+    urls.push(String(url));
     running += 1;
     most = Math.max(most, running);
-    return new Promise((resolve) => release.push(() => { running -= 1; resolve({ ok: true, status: 200, text: async () => '{"labels":[],"classes":[]}' }); }));
+    const ids = new URL(String(url), 'http://x').searchParams.get('ids').split(',');
+    const images = Object.fromEntries(ids.map((id) => [id, [{ label: 'car', bbox: [0.1, 0.1, 0.2, 0.2] }]]));
+    return new Promise((resolve) => release.push(() => { running -= 1; resolve({ ok: true, status: 200, text: async () => JSON.stringify({ images, classes: ['car'] }) }); }));
   };
   try {
     const thumbs = thumbLabels({ projectId: 3 });
-    for (let i = 0; i < 10; i += 1) thumbs.decorate(card(`i${i}`), { id: `i${i}`, labels: 1 });
+    const cards = [];
+    for (let i = 0; i < PER_REQUEST + 5; i += 1) { cards.push(card(`i${i}`)); thumbs.decorate(cards[i], { id: `i${i}`, labels: 1 }); }
     await tick();
-    assert.equal(most, AT_ONCE);
+    assert.equal(urls.length, 1);                                     // the first 60 in one request
+    assert.match(urls[0], /^\/api\/projects\/3\/labels\?ids=i0,i1,/);
+    assert.equal(new URL(urls[0], 'http://x').searchParams.get('ids').split(',').length, PER_REQUEST);
     while (release.length) { release.shift()(); await tick(); await tick(); }
+    assert.equal(urls.length, 2);                                     // then the other 5
     assert.equal(most, AT_ONCE);
     assert.equal(running, 0);
+    assert.ok(cards.every((li) => li.querySelector('.thumb-labels')));
+  } finally {
+    globalThis.fetch = real;
+    document.body.innerHTML = '';
+  }
+});
+
+test('#1957: a failed read leaves the thumbnails as they are and the next cards are still read', async () => {
+  localStorage.clear();
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return { ok: false, status: 500, text: async () => '{"detail":"down"}' }; };
+  try {
+    const thumbs = thumbLabels({ projectId: 3 });
+    const li = card('a');
+    thumbs.decorate(li, { id: 'a', labels: 1 });
+    await tick(); await tick();
+    assert.equal(li.querySelector('.thumb-labels'), null);
+    const asked = withLabels();
+    thumbs.decorate(card('b'), { id: 'b', labels: 1 });
+    await tick(); await tick();
+    assert.equal(calls, 1);
+    assert.deepEqual(asked, ['b']);
   } finally {
     globalThis.fetch = real;
     document.body.innerHTML = '';

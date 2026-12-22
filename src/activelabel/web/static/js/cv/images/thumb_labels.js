@@ -1,14 +1,18 @@
 // @ts-check
 /* The labels drawn over the thumbnails of the gallery (#863): boxes, polygons and keypoints in the colour of their
- * class, over the whole image (the gallery does not cut its thumbnails), read only for the cards that come into view (a few requests at a time, each image once), so a page of
- * hundreds of thumbnails scrolls without waiting for them. */
+ * class, over the whole image (the gallery does not cut its thumbnails), read only for the cards that come into view, so a page of hundreds of
+ * thumbnails scrolls without waiting for them. The cards that come into view together are read in one request (GET
+ * /projects/{id}/labels?ids=…, the classes of the project once, #1957), one request at a time, each image once. */
 import { annotationLayer, shapesOf } from './viewer_labels.js';
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 
 /** Requests of labels running at the same time. */
-export const AT_ONCE = 4;
+export const AT_ONCE = 1;
+
+/** Images read in one request (the server takes up to 200). */
+export const PER_REQUEST = 60;
 
 const PREF_KEY = 'al-gallery-labels';
 
@@ -115,33 +119,39 @@ function place(li, img, shapes) {
   button.appendChild(el('span', { class: 'thumb-labels', 'aria-hidden': 'true', style: `left:${box.left}%;top:${box.top}%;width:${box.width}%;height:${box.height}%` },
     annotationLayer(drawn)));
 }
-/** @param {ThumbLabels} labels */
-async function draw(labels, li) {
-  const img = labels.cards.get(li);
-  if (!img || !li.isConnected) return;
-  let shapes = labels.cache.get(img.id);
-  if (!shapes) {
+/**
+ * Reads the labels of the images of some cards in one request, keeps their shapes and draws them.
+ * @param {ThumbLabels} labels The labels of the grid.
+ * @param {HTMLElement[]} cards The cards.
+ */
+async function drawAll(labels, cards) {
+  const live = cards.filter((li) => li.isConnected && labels.cards.get(li));
+  const ids = [...new Set(live.map((li) => labels.cards.get(li).id).filter((id) => !labels.cache.has(id)))];
+  if (ids.length) {
     try {
-      const data = await api('GET', `/projects/${labels.o.projectId}/images/${img.id}/labels`);
-      shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes, data.class_colors);
+      const data = await api('GET', `/projects/${labels.o.projectId}/labels?ids=${ids.map(encodeURIComponent).join(',')}`);
+      ids.forEach((id) => labels.cache.set(id, shapesOf((data.images || {})[id] || [], data.classes, data.keypoints, data.attributes, data.class_colors)));
     } catch (err) {
-      return;   // the thumbnail stays as it is; the image window says why when it is opened
+      return;   // the thumbnails stay as they are; the image window says why when one is opened
     }
-    labels.cache.set(img.id, shapes);
   }
-  if (labels.on && li.isConnected) place(li, img, shapes);
+  live.forEach((li) => {
+    const img = labels.cards.get(li);
+    const shapes = labels.cache.get(img.id);
+    if (shapes && labels.on && li.isConnected) place(li, img, shapes);
+  });
 }
 /** @param {ThumbLabels} labels */
 function pump(labels) {
   while (labels.running < AT_ONCE && labels.queue.length) {
-    const li = labels.queue.shift();
+    const cards = labels.queue.splice(0, PER_REQUEST);
     labels.running += 1;
-    draw(labels, li).finally(() => { labels.running -= 1; pump(labels); });
+    drawAll(labels, cards).finally(() => { labels.running -= 1; pump(labels); });
   }
 }
 /** @param {ThumbLabels} labels */
 function inView(labels, li) {
   if (!labels.on) { labels.waiting.add(li); return; }
   labels.queue.push(li);
-  pump(labels);
+  if (labels.queue.length === 1) queueMicrotask(() => pump(labels));   // the cards that come into view together go in one request
 }

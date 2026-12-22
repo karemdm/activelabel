@@ -76,6 +76,31 @@ def test_get_without_labels_and_with_labels(tmp_path):
     assert client.get(url(ids[1])).json()["labels"] == []
 
 
+def test_without_schema_the_annotator_gets_only_the_labels(tmp_path):
+    """#1957: the annotator has the classes from the project; each image answers only its labels."""
+    client, _, ids = setup(tmp_path)
+    saved = save(client, ids[0], [{"label": "cat", "bbox": BOX}]).json()
+    lean = client.get(url(ids[0]), params={"schema": "false"}).json()
+    assert lean == {"labels": saved["labels"], "revision": saved["revision"], "tags": []}
+
+
+def test_labels_of_a_page_in_one_call(tmp_path):
+    """#1957: the gallery reads the labels of its cards in one call, with the classes once."""
+    client, _, ids = setup(tmp_path)
+    save(client, ids[0], [{"label": "cat", "bbox": BOX}, {"label": "dog", "bbox": BOX}])
+    got = client.get("/api/projects/1/labels", params={"ids": f"{ids[0]},{ids[1]},nope,{ids[0]}"}).json()
+    assert got["images"] == {
+        ids[0]: [{"label": "cat", "bbox": BOX}, {"label": "dog", "bbox": BOX}],
+        ids[1]: [],
+        "nope": [],
+    }
+    assert got["classes"] == ["cat", "dog"] and got["attributes"] == [] and "class_colors" in got
+    assert client.get("/api/projects/1/labels").json()["images"] == {}
+    too_many = client.get("/api/projects/1/labels", params={"ids": ",".join(f"i{n}" for n in range(201))})
+    assert too_many.status_code == 400 and too_many.json()["code"] == "too_many_images"
+    assert client.get("/api/projects/9/labels", params={"ids": ids[0]}).status_code == 404
+
+
 def test_unknown_image_and_project(tmp_path):
     client, _, _ = setup(tmp_path)
     r = client.get(url("nope"))

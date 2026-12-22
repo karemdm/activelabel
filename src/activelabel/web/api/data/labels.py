@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
-from activelabel.annotations.edit import image_labels, save_image_labels
+from activelabel.annotations.edit import image_labels, labels_of_images, save_image_labels
 from activelabel.core.errors import CodedError
 from activelabel.fiftyone_bridge import app, views
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -30,6 +30,7 @@ router.include_router(review_router)
 router.include_router(neighbours_router)
 STATE = Depends(get_state)
 CONFLICTS = ("labels_changed", "classes_new")  # answered with HTTP 409; the other refusals are 400
+MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
 log = logging.getLogger(__name__)
 
 
@@ -98,21 +99,48 @@ def refresh_fiftyone(
         log.warning("Could not show the edited labels of %s in FiftyOne", image_id, exc_info=True)
 
 
+@router.get("/projects/{project_id}/labels")
+def get_page_labels(project_id: int, ids: str = "", state: AppState = STATE) -> dict[str, Any]:
+    """The labels of several images in one answer, with the classes once (the gallery cards, #1957).
+
+    Args:
+        project_id: Id of the project.
+        ids: The images, separated by commas (at most :data:`MAX_IMAGES`).
+        state: The shared state of the application.
+
+    Returns:
+        ``{images: {image id: labels}, classes, class_colors, keypoints, attributes}``; an image not in the
+        project gives an empty list.
+    """
+    project = state.project(project_id)
+    wanted = list(dict.fromkeys(i for i in ids.split(",") if i))
+    if len(wanted) > MAX_IMAGES:
+        raise ApiError(
+            400, "too_many_images", f"Ask for at most {MAX_IMAGES} images at a time.", limit=MAX_IMAGES
+        )
+    return labels_of_images(project, state.store.dir(project_id), wanted)
+
+
 @router.get("/projects/{project_id}/images/{image_id}/labels")
-def get_labels(project_id: int, image_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """The labels and tags of one image, the project's classes and the revision to send back with an edit.
+def get_labels(
+    project_id: int, image_id: str, schema: bool = True, state: AppState = STATE
+) -> dict[str, Any]:
+    """The labels and tags of one image, the revision to send back with an edit, and the classes.
 
     Args:
         project_id: Id of the project.
         image_id: Id of the image.
+        schema: Whether to add the classes, colours, keypoints and attributes of the project (``false``: a
+            reader that already has them, such as the annotator, #1957).
         state: The shared state of the application.
 
     Returns:
-        ``{labels, classes, revision, tags}`` (``tags``: the tags of the image itself).
+        ``{labels, revision, tags}`` (``tags``: the tags of the image itself), plus ``classes``,
+        ``class_colors``, ``keypoints`` and ``attributes`` when ``schema`` is true.
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
-    return image_labels(project, state.store.dir(project_id), image_id)
+    return image_labels(project, state.store.dir(project_id), image_id, schema)
 
 
 @router.put("/projects/{project_id}/images/{image_id}/labels")
