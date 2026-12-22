@@ -2383,6 +2383,7 @@
   "bulk.class": "Class for the selected images",
   "bulk.pick": "Class...",
   "bulk.apply": "Apply",
+  "bulk.applying": "Applying…",
   "bulk.preview_one": "Will change {n} image",
   "bulk.preview_other": "Will change {n} images",
   "bulk.preview_upto_one": "Will change up to {n} image",

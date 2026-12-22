@@ -143,7 +143,25 @@ function update(bar) {
   if (bar.pick.value() && !project.classes.includes(/** @type {string} */ (bar.pick.value()))) bar.pick.setValue(null);   // the class was removed or renamed
   const name = bar.pick.value() || '';
   bar.apply.disabled = !name || !ids.length;
-  bar.preview.textContent = name && ids.length ? previewText(previewCounts(ids, bar.known, name, project.task === 'classification'), name) : '';
+  const counts = name && ids.length ? previewCounts(ids, bar.known, name, project.task === 'classification') : null;
+  bar.preview.textContent = counts ? previewText(counts, name) : '';
+  bar.asked = null;
+  if (counts && counts.unknown) exactPreview(bar, ids, name);
+}
+
+/**
+ * Replaces "up to N images" with the exact number, which the server counts without writing (#2032): the sentence
+ * before applying and the toast after it then say the same number.
+ */
+async function exactPreview(bar, ids, name) {
+  const asked = {};
+  bar.asked = asked;   // a newer selection or class wins over an answer still on its way
+  try {
+    const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace', dry_run: true } });
+    if (bar.asked === asked) bar.preview.textContent = previewText({ change: r.changed, other: 0, unknown: 0, objects: 0, exact: true }, name);
+  } catch {
+    /* the upper bound stays: a refusal is listed when the class is applied */
+  }
 }
 
 function hideNotice(bar) {
@@ -166,6 +184,7 @@ async function applyClass(bar) {
   if (!name || !ids.length) return;
   hideNotice(bar);
   bar.apply.disabled = true;
+  bar.apply.textContent = t('bulk.applying');
   try {
     const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace', origin: bar.o.origin || 'grid' } });
     toast(undoToast(bar, r), 'success', UNDO_MS);
@@ -177,6 +196,8 @@ async function applyClass(bar) {
   } catch (err) {
     if (err && err.code === BULK_CONFLICTS) showConflicts(bar, err); else toastError(err);
     update(bar);
+  } finally {
+    bar.apply.textContent = t('bulk.apply');
   }
 }
 
