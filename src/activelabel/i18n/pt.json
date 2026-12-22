@@ -1714,7 +1714,7 @@
   "tr.review_next": "Revisar",
   "tr.review_back": "Voltar",
   "tr.review_title": "Revisão antes de iniciar",
-  "tr.review_intro": "Cada treino que a execução vai enfileirar, com os valores que o config.yaml dele vai guardar.",
+  "tr.review_intro": "Cada treino entra na fila com estes valores, gravados no config.yaml dele.",
   "tr.review_default_note": "\"padrão\" marca um valor que vem do padrão do próprio modelo.",
   "tr.review_training": "Treino",
   "tr.review_default": "(padrão)",

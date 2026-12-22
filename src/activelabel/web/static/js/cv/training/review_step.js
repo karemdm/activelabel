@@ -4,7 +4,7 @@
  * config.yaml itself to download. The server's plan (`review` of POST /training/plan) gives everything. */
 import { el, icon } from '../../shell/dom.js';
 import { listSeparator, t, tr } from '../../shell/i18n.js';
-import { choiceName, paramName, paramText } from './run_format.js';
+import { choiceName, paramName, paramValueText } from './run_format.js';
 
 /** The settings shown for every training, in the order of the server's review. */
 export const REVIEW_PARAMS = ['lr', 'batch_size', 'optimizer', 'image_size', 'augmentation', 'epochs'];
@@ -22,7 +22,7 @@ export function reviewWarning(w) {
 function cell(child, name) {
   if (!(name in child.params)) return el('td', null, '–');
   const custom = name === 'augmentation' && child.augmentations.length ? `: ${child.augmentations.map(choiceName).join(listSeparator())}` : '';
-  const text = `${paramText(child.params[name])}${custom}`;
+  const text = `${paramValueText(name, child.params[name])}${custom}`;
   return el('td', null, child.defaults.includes(name) ? [text, ' ', el('span', { class: 'muted' }, t('tr.review_default'))] : text);
 }
 

@@ -7,7 +7,7 @@ import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { appliedParams, choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -53,7 +53,7 @@ function configBlock(d, r) {
       pkgs ? el('div', { class: 'tr-kv wide' }, el('dt', null, t('tr.packages')), el('dd', { class: 'tr-pkgs' }, pkgs)) : null),
     params.length || grid.length
       ? el('ul', { class: 'tr-chips', 'aria-label': t('tr.params') },
-        ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramText(v))),
+        ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramValueText(k, v))),
         ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), v)))
       : null,
     el('details', { class: 'tr-yaml' },
@@ -118,7 +118,7 @@ function modelText(d, id) {
 
 /** A value of a grid column as the table shows it: a start and a model by their names, a parameter by its choice. */
 function valueText(d, k, v) {
-  return k === 'start' ? startName(v) : k === 'model' ? modelText(d, v) : paramText(v);
+  return k === 'start' ? startName(v) : k === 'model' ? modelText(d, v) : paramValueText(k, v);
 }
 
 /** The heading of a grid column. */

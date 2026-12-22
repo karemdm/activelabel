@@ -228,7 +228,7 @@ def run_epoch(
                 loss = segmentation_loss(output, masks, loss_fn)
             if training:
                 stepper(loss, step, len(loader))
-            total += float(loss) * len(masks)
+            total += float(loss.detach()) * len(masks)
             count += len(masks)
             predicted = output["out"].argmax(1)
             matrix += torch.bincount((masks * n_classes + predicted).flatten(), minlength=n_classes**2)

@@ -1714,7 +1714,7 @@
   "tr.review_next": "Review",
   "tr.review_back": "Back",
   "tr.review_title": "Review before starting",
-  "tr.review_intro": "Each training the run will queue, with the values its config.yaml will hold.",
+  "tr.review_intro": "Each training enters the queue with these values, saved in its config.yaml.",
   "tr.review_default_note": "\"default\" marks a value taken from the model's own default.",
   "tr.review_training": "Training",
   "tr.review_default": "(default)",
