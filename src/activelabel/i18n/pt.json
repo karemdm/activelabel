@@ -4806,5 +4806,8 @@
   "hotkeys.one_key": "Atalhos de uma tecla",
   "hotkeys.on": "ligados",
   "hotkeys.off": "desligados",
-  "hotkeys.one_key_help": "Comandos de uma tecla só (1-9, A, D, F, L, V, B, /, ?). Desligados, só valem os que usam Ctrl ou Command e os botões da tela. Fica guardado neste navegador."
+  "hotkeys.one_key_help": "Comandos de uma tecla só (1-9, A, D, F, L, V, B, /, ?). Desligados, só valem os que usam Ctrl ou Command e os botões da tela. Fica guardado neste navegador.",
+  "annotator.announce_place": "{n} de {total}",
+  "annotator.announce_class": "classe {name}",
+  "annotator.announce_no_class": "sem classe"
 }
