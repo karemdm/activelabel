@@ -29,7 +29,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('#file-input').setInputFiles(images);
       await page.locator('#new-task-create').click();
       const row = page.locator(`${TASKS} tbody tr`).filter({ hasText: 'Jobs task' }).first();
-      await expect(row).toContainText(tr(lang, 'tasks.meta_jobs_other', { n: 3 }));
+      await expect(row).toContainText('0/5');
 
       // unfold the jobs and open the second one in the gallery
       await row.getByRole('button', { name: new RegExp(`^${tr(lang, 'tasks.show_jobs')}`) }).click();

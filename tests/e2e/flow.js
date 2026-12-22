@@ -79,11 +79,13 @@ async function labelImages(request, id, ids, classes = ['a', 'b']) {
 }
 
 /** A task of `count` generated images, `jobSize` per job, closed; returns the task's id. */
+let taskSeed = 0;   // each image of each task has its own pixels: the server drops a duplicate
 async function addTask(request, id, name, count, jobSize) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-task-'));
   const form = new FormData();
   for (let n = 1; n <= count; n += 1) {
-    const file = writePng(path.join(dir, `${name.replace(/\W+/g, '')}${n}.png`), n);
+    taskSeed += 1;
+    const file = writePng(path.join(dir, `${name.replace(/\W+/g, '')}${n}.png`), 1000 + taskSeed);
     form.append('files', new Blob([fs.readFileSync(file)], { type: 'image/png' }), path.basename(file));
   }
   form.append('name', name);
