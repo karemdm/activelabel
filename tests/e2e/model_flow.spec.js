@@ -102,7 +102,7 @@ for (const { lang, locale, other } of LANGS) {
       const here = page.url();
       await page.reload();
       await expect(page).toHaveURL(here);
-      await expect(page.locator('.annot-back')).toBeVisible();   // every pre-annotation was reviewed: nothing is left to accept, the annotator is still there
+      await expect(page.getByText(tr(other, 'review.empty'))).toBeVisible();   // every suggestion was reviewed: the queue is empty after F5
     });
   });
 }
