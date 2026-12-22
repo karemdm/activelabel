@@ -451,3 +451,19 @@ def test_a_recorded_failure_ends_the_job_failed_with_the_original_text(caplog):
     job = wait(JobManager().submit(1, "similarity", _recorded))
     assert job.status == FAILED and job.error == "no images to map"
     assert "Job " not in caplog.text  # the job logged its own failure: no second traceback
+
+
+def test_submit_once_gives_back_the_same_job_while_it_has_not_finished():
+    manager, gate = JobManager(), threading.Event()
+    first = manager.submit_once(1, "project_export", lambda progress: gate.wait(5) and {}, {"models": True})
+    again = manager.submit_once(1, "project_export", lambda progress: {}, {"models": True})
+    other = manager.submit_once(1, "project_export", lambda progress: {}, {"models": False})
+    elsewhere = manager.submit_once(2, "project_export", lambda progress: {}, {"models": True})
+    assert again is first and other is not first and elsewhere is not first
+    assert len(manager.list(1)) == 2
+    gate.set()
+    wait(first)
+    wait(other)
+    after = manager.submit_once(1, "project_export", lambda progress: {}, {"models": True})
+    assert after is not first  # a finished job is not given back: asking again does the work again
+    wait(after)

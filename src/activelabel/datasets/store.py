@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +92,21 @@ def _summary_in(path: Path) -> tuple[dict[str, Any], frozenset[str]] | None:
     for key in ("incomplete", "stale"):
         summary.pop(key)
     return summary, frozenset(version_ids(data))
+
+
+def _identity_in(path: Path) -> tuple[str, dict[str, Any]] | None:
+    """What tells a version file apart from a new plan: the fingerprint of its parts and labels, its options.
+
+    Args:
+        path: the version file.
+
+    Returns:
+        ``(fingerprint, options)``, or None when the file is gone, empty or older than the fingerprint.
+    """
+    data = read_json(path)
+    if not data or not data.get("fingerprint"):
+        return None
+    return str(data["fingerprint"]), dict(data.get("options") or {})
 
 
 def _checked_note(note: str) -> str:
@@ -189,21 +205,48 @@ class DatasetStore:
         """
         return set(Manifest(self.project_dir).ids())
 
+    def same_as_last(self, plan: Plan) -> int | None:
+        """The newest version when the plan would save it again: the same options, parts and labels.
+
+        Args:
+            plan: the plan about to be saved.
+
+        Returns:
+            The number of the newest version when it equals the plan, otherwise None.
+        """
+        numbers = self._numbers()
+        if not numbers:
+            return None
+        found = cached_read(self._file(numbers[-1]), _identity_in)
+        options = json.loads(json.dumps(plan.options.as_dict()))  # as the file keeps them (tuples are lists)
+        if found is None or found != (plan.fingerprint(), options):
+            return None
+        return numbers[-1]
+
     def create(self, plan: Plan, note: str = "") -> dict[str, Any]:
-        """Save a plan as the next version (a number is never reused).
+        """Save a plan as the next version (a number is never reused), unless it equals the newest one.
+
+        Saving the same split twice (a double click, two tabs, nothing changed since) gives back the newest
+        version with ``existing: true`` instead of a copy of it.
 
         Args:
             plan: the plan to save.
             note: free text for the version (stripped).
 
         Returns:
-            The summary of the new version.
+            The summary of the new version, or of the newest one with ``existing: true``.
 
         Raises:
             CodedError: note too long.
         """
         note = _checked_note(note)
         with self._lock:
+            same = self.same_as_last(plan)
+            if same is not None:
+                return {
+                    **_summary(self.read(same), self._manifest_ids(), self._stale(same)),
+                    "existing": True,
+                }
             counter_file = self.dir / "counter.json"
             counter = int((read_json(counter_file, {}) or {}).get("next", 1))
             number = max([counter, *[n + 1 for n in self._numbers()]])

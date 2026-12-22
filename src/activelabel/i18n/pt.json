@@ -1508,6 +1508,7 @@
   "ds.delete_title": "Excluir v{n}?",
   "ds.delete_text": "A versão é removida de vez. Suas imagens e anotações não são afetadas.",
   "ds.deleted": "Versão v{n} excluída",
+  "ds.same_as_existing": "Nada mudou desde a v{n}: nenhuma versão nova foi criada",
   "ds.created": "Versão v{n} criada",
   "ds.filter_chip": "Divisão v{n} · {part}",
   "ds.filter_clear": "Limpar o filtro da divisão",

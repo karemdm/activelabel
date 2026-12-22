@@ -82,7 +82,8 @@ def open_fiftyone(
         state: The shared state of the application.
 
     Returns:
-        The queued job (id and state); its result is read from the job when it finishes.
+        The queued job (id and state), or the same one already queued or running; its result is read from
+        the job when it finishes.
     """
     project = state.project(project_id)
     need_fiftyone()
@@ -97,7 +98,8 @@ def open_fiftyone(
         except TaskNotFound:
             raise ApiError(404, "task_not_found", "This task does not exist.") from None
     job = partial(_open_fiftyone_job, project, manifest, project_dir, view, task_id, job_no)
-    return state.jobs.submit(project_id, "fiftyone", job).as_dict()
+    params = {"view": view, "task": task_id, "job": job_no}
+    return state.jobs.submit_once(project_id, "fiftyone", job, params).as_dict()
 
 
 @router.post("/projects/{project_id}/fiftyone/pull-exclusions")

@@ -53,7 +53,8 @@ def start_project_export(project_id: int, body: PackageBody, state: AppState = S
         state: The shared state of the application.
 
     Returns:
-        The job (kind ``project_export``, params ``{models, runs}``).
+        The job (kind ``project_export``, params ``{models, runs}``), or the same export already queued or
+        running.
     """
     project = state.project(project_id)
     workspace = state.settings.workspace
@@ -64,7 +65,7 @@ def start_project_export(project_id: int, body: PackageBody, state: AppState = S
         _export_job, state.store.dir(project_id), workspace, body.models, body.runs, target, f"{label}.zip"
     )
     params = {"models": body.models, "runs": body.runs}
-    return state.jobs.submit(project_id, EXPORT_KIND, job, params).as_dict()
+    return state.jobs.submit_once(project_id, EXPORT_KIND, job, params).as_dict()
 
 
 def _export_job(
