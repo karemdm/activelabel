@@ -9,6 +9,7 @@ import { api } from '../shell/api.js';
 import { openModal, returnFocus } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
+import { onLanguage } from '../shell/language.js';
 import { paramFields } from './job_result.js';
 
 /** The parameter of the address that names the job whose drawer is open. */
@@ -32,18 +33,21 @@ export const jobInAddress = (href) => new URL(href, 'http://x').searchParams.get
 
 /**
  * Opens the drawer.
- * @param {{title: string, fields: [string, (Node|string)][], jobId?: string}} o The title, the label/value pairs
- *   and the job to read the rest from (when it has one).
+ * @param {{title: string, fields: [string, (Node|string)][], jobId?: string, describe?: () => {title: string, fields: [string, (Node|string)][]}}} o The title, the label/value pairs
+ *   and the job to read the rest from (when it has one); `describe` gives them again when the language changes.
  * @returns {{close: () => void}} A way to close it.
  */
-export function openDetails({ title, fields, jobId = '' }) {
+export function openDetails({ title, fields, jobId = '', describe = undefined }) {
   const opener = /** @type {HTMLElement|null} */ (document.activeElement);
   const more = el('div', { class: 'act-more muted' }, jobId ? t('common.loading') : '');
-  const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'act-drawer', 'aria-labelledby': 'act-drawer-title' },
-    el('div', { class: 'dialog-body' },
-      el('h2', { id: 'act-drawer-title' }, title),
-      el('dl', { class: 'act-fields' }, ...fields.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)])),
-      more)));
+  const heading = el('h2', { id: 'act-drawer-title' }, title);
+  const list = el('dl', { class: 'act-fields' });
+  const draw = (/** @type {[string, (Node|string)][]} */ rows) => fill(list, ...rows.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)]));
+  draw(fields);
+  const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'act-drawer', 'aria-labelledby': 'act-drawer-title' }, el('div', { class: 'dialog-body' }, heading, list, more)));
+  if (describe) {   // the words of the drawer follow the language, the job's own text is read again
+    onLanguage(dlg, () => { const now = describe(); heading.textContent = now.title; draw(now.fields); if (jobId) readJob(jobId, more); });
+  }
   const onBack = () => { if (jobInAddress(location.href) !== jobId && dlg.open) dlg.close(); };
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   const ended = () => {

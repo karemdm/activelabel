@@ -6,6 +6,9 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, localStorage: window.localStorage, HTMLElement: window.HTMLElement, history: window.history, location: window.location })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;   // jsdom has no modal dialogs: the smallest stand-ins
+proto.showModal ||= function showModal() { this.setAttribute('open', ''); };
+proto.close = function close() { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { initQueue } = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
 const { initActivity } = await import('../../../src/activelabel/web/static/js/pages/activity.js');
@@ -214,5 +217,24 @@ test('#1958: Cancel waiting shows only where two or more jobs wait, counts the o
     open('/activity?status=done');
     await settle();
     assert.equal(bulk().hidden, true);
+  });
+});
+
+test('#1987: the language switch draws the names of the lines and the drawer that is open again', async () => {
+  await withApi([RUNNING], async () => {
+    open('/activity');
+    await settle();
+    setMessages({ 'activity.details': 'Details', 'activity.col_status': 'Status', 'activity.type_map': 'Map', 'job.kind.training': 'Training', 'activity.chip_all': 'All', 'activity.chip_running': 'Running' }, 'en');
+    document.querySelector('.act-row[data-job="r"] .btn.small, .act-row[data-job="r"] .menu-wrap > button').click();
+    [...document.querySelectorAll('.menu-item')].find((b) => b.textContent.includes('Details')).click();
+    assert.equal(document.querySelector('.act-drawer h2').textContent, 'Training');
+    setMessages({ 'activity.details': 'Detalhes', 'activity.col_status': 'Situação', 'activity.type_map': 'Mapa', 'job.kind.training': 'Treino', 'activity.chip_all': 'Todos', 'activity.chip_running': 'Rodando' }, 'pt-BR');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    assert.deepEqual([...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent), ['Treino', 'Mapa']);
+    assert.equal(document.querySelector('.act-chip[data-status="all"]').textContent, 'Todos');
+    assert.equal(document.querySelector('.act-drawer h2').textContent, 'Treino');
+    assert.equal(document.querySelector('.act-drawer dt').textContent, 'Situação');
+    setMessages({}, 'en');
+    document.querySelector('.act-drawer').close();
   });
 });

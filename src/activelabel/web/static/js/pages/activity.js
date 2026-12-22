@@ -15,6 +15,7 @@ import { fromEvent, fromQueue } from './activity_rows.js';
 import { bulkLabel, cancelWaiting, waitingIds } from './activity_bulk.js';
 import { itemPicker } from '../shell/item_picker.js';
 import { jobName } from '../shell/activity_format.js';
+import { onLanguage } from '../shell/language.js';
 import { menuItems, moveJob, showJobById } from './activity_running.js';
 import { jobInAddress } from './activity_detail.js';
 import { followQueue, refreshQueue } from '../shell/queue_indicator.js';
@@ -197,6 +198,7 @@ export function initActivity() {
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
   act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
   if (jobId) api('GET', '/projects?brief=true').then((list) => showJobById(jobId, list), () => showJobById(jobId, []));   // the drawer names the project of the job
+  onLanguage(root, () => { drawChips(s); drawList(s); });   // the names and the dates of the lines are built from the language
   loadEvents(s, false);
   followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
 }
