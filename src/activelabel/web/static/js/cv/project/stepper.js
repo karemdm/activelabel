@@ -196,7 +196,7 @@ function renderStepper(steps) {
       'data-act': step,
       'aria-label': `${t(`step.${step}`)}${state === 'todo' ? '' : ` (${t(`step.state_${state}`)})`}`,
       'aria-describedby': `step-st-${step}`,
-      title: step === 'annotations' ? `${t(`step.${step}`)} (${t('step.optional')}) · ${status}` : `${t(`step.${step}`)} · ${status}`,
+      title: step === 'annotations' ? `${t(`step.${step}`)} · ${t('step.optional')} · ${status}` : `${t(`step.${step}`)} · ${status}`,
       onclick: () => showTab(steps, step),
     },
       el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 12) : state === 'attention' ? '!' : String(i + 1)),

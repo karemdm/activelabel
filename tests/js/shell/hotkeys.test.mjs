@@ -143,8 +143,8 @@ test('the digit bindings cover 1 to 9 on both rows of keys, with Shift for the r
   keys.activate('annotator');
   press({ code: 'Digit3' }); press({ code: 'Numpad9' }); press({ code: 'Digit2', shiftKey: true }); press({ code: 'Digit0' });
   assert.deepEqual(seen, ['d3', 'd9', 's2']);
-  assert.deepEqual(keys.list().map((i) => i.label).slice(0, 2), ['1', '2']);
-  assert.ok(keys.list().some((i) => i.label === '⇧1'));
+  assert.deepEqual(keys.list().map((i) => i.label).slice(0, 2), ['1–9', '⇧1–9']);
+  assert.equal(keys.list().filter((i) => i.label === '1–9').length, 1, 'one line for the nine digits');
   keys.destroy();
 });
 

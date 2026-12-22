@@ -29,6 +29,8 @@ const SYMBOLS = { Slash: '/', Comma: ',', Period: '.', Minus: '-', Equal: '=', S
  * @property {boolean} [repeat] Also fire while the key is held down (arrows); the default is once per press.
  * @property {boolean} [inField] Also fire while a text field has the focus (a `mod` shortcut such as Save).
  * @property {string} [label] What the help shows as the key; the default is worked out from `codes`.
+ * @property {string} [listLabel] The key as the help shows it when several bindings share one line ("1–9"): the first of them
+ *   is listed with this label and the others are left out.
  * @property {() => string} description The meaning, translated each time it is listed.
  * @property {(event: KeyboardEvent) => void} handler What to do.
  */
@@ -97,7 +99,7 @@ export function matches(b, e) {
  */
 export function digitBindings(onDigit, description, shift = false) {
   return Array.from({ length: 9 }, (_, i) => ({
-    id: `${shift ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${shift ? '⇧' : ''}${i + 1}`, description, handler: () => onDigit(i + 1),
+    id: `${shift ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${shift ? '⇧' : ''}${i + 1}`, listLabel: `${shift ? '⇧' : ''}1–9`, description, handler: () => onDigit(i + 1),
   }));
 }
 
@@ -177,9 +179,10 @@ export function createHotkeys(o = {}) {
     },
     list() {
       const seen = new Set();
+      const shown = (b) => b.listLabel || labelOf(b);
       return current()
-        .filter(({ binding: b }) => labelOf(b) !== '' && !seen.has(labelOf(b)) && seen.add(labelOf(b)))
-        .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: labelOf(b), description: b.description() }));
+        .filter(({ binding: b }) => shown(b) !== '' && !seen.has(shown(b)) && seen.add(shown(b)))
+        .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: shown(b), description: b.description() }));
     },
     isEnabled: () => enabled,
     setEnabled(on) {
