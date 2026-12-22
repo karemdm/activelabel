@@ -21,7 +21,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // a new version of the split, from the Data split step
       await page.goto(`/projects/${id}#datasets`);
-      await page.getByRole('button', { name: tr(lang, 'ds.new') }).first().click();
+      await page.getByRole('button', { name: tr(lang, 'ds.new') }).filter({ visible: true }).first().click();
       await page.locator('dialog[open] button[type="submit"]').click();
       await expect(page.locator('#panel-datasets')).toContainText('v1');
       await page.reload();
@@ -30,7 +30,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // the new-run dialog: Esc closes it and the focus goes back to the button that opened it
       await page.locator('.step[data-step="training"]').click();
-      await page.getByRole('button', { name: tr(lang, 'tr.new') }).first().click();
+      await page.getByRole('button', { name: tr(lang, 'tr.new') }).filter({ visible: true }).first().click();
       await expect(page.locator('dialog[open]')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('dialog[open]')).toHaveCount(0);
