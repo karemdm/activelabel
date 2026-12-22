@@ -78,7 +78,7 @@ def ready(env: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch) -> tuple
     monkeypatch.setattr(preannotate_api, "ModelStore", FakeModels)
     monkeypatch.setattr(preannotate_api, "_models", lambda state, project_id: [model])
     monkeypatch.setattr(
-        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None: ["x"]
+        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None, images=None: ["x"]
     )
     monkeypatch.setattr(TrainingEnvironment, "gpu_count", lambda self: 1)
     monkeypatch.setattr(TrainingEnvironment, "mps_hint", staticmethod(lambda: False))
@@ -226,7 +226,7 @@ def open_vocab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestCli
     models = ModelStore(state.store.dir(pid))
     models.add_public("owlvit_base_patch32", {}, ["cat", "traffic light"])
     monkeypatch.setattr(
-        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None: ["x"]
+        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None, images=None: ["x"]
     )
     return client, pid, models
 
@@ -294,3 +294,49 @@ def test_a_run_of_one_job_or_of_every_task_is_stored_and_does_not_clash_with_ano
     assert _start(client, pid).status_code == 409  # the whole task holds job 1
     everything = client.post(f"/api/projects/{pid}/preannotations", json={"model": 1})
     assert (everything.status_code, everything.json()["code"]) == (409, "preannotation_running")
+
+
+def test_a_run_of_a_selection_is_stored_with_its_images_and_listed_by_their_number(
+    ready: tuple[TestClient, int],
+) -> None:
+    """#1809: the gallery selection is a scope of its own; the list says how many images, not which."""
+    client, pid = ready
+    sent = client.post(f"/api/projects/{pid}/preannotations", json={"model": 1, "images": ["a", "b", "a"]})
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["selection"] == 2 and "images" not in sent.json()
+    listed = client.get(f"/api/projects/{pid}/preannotations").json()["runs"][0]
+    assert listed["selection"] == 2 and "images" not in listed
+    stored = PreannotationStore(preannotate_api.Path(client.app.state.activelabel.store.dir(pid))).get(1)
+    assert stored["images"] == ["a", "b"] and stored["task"] is None
+
+
+def test_a_selection_overlaps_a_going_run_only_when_they_share_an_image(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    taken = {("t", 1): ["a", "b"], ("t", None): ["c"]}
+
+    def targets(project_dir, task, scope, job=None, images=None):
+        return list(images) if images is not None else taken[(("t", job) if task else ("t", None))]
+
+    monkeypatch.setattr(preannotate_api.preannotate, "targets", targets)
+    body = preannotate_api.StartBody(model=1, images=["b", "z"])
+    task_run = {"status": "running", "scope": "unlabeled", "task": 1, "job": 1}
+    selection_run = {"status": "queued", "scope": "unlabeled", "task": None, "images": ["z"]}
+    other = {"status": "running", "scope": "unlabeled", "task": 1, "job": None}
+    done = {**selection_run, "status": "done"}
+    assert preannotate_api._overlaps(Path("."), task_run, body)  # image b is in job 1
+    assert preannotate_api._overlaps(Path("."), selection_run, body)  # image z is in both
+    assert not preannotate_api._overlaps(Path("."), {**selection_run, "images": ["y"]}, body)
+    assert not preannotate_api._overlaps(Path("."), done, body)
+    assert not preannotate_api._overlaps(Path("."), {**other, "scope": "unreviewed"}, body)
+
+
+def test_the_counts_of_a_selection_and_its_refusals(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    url = f"/api/projects/{pid}/preannotations/selection"
+    assert client.post(url, json={"images": ["nothing"]}).json() == {
+        "images": 0,
+        "unlabeled": 0,
+        "unreviewed": 0,
+    }
+    assert client.post(url, json={}).status_code == 422

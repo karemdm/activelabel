@@ -121,6 +121,8 @@ export interface Ctx {
   map: { ready: boolean, clusters: number } | null;
   /** The ids selected in the curation grid (curation.js writes; external.js reads). */
   curationSelected: (() => number[]) | null;
+  /** The ids of the images selected in the gallery (Images step); null until the step is built. */
+  gallerySelected: (() => string[]) | null;
   /** Redraws the sync card (sync.js writes; project_jobs.js reads). */
   syncDraw: (() => void) | null;
   /** Redraws the CVAT card (external.js writes; sync.js reads). */

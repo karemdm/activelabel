@@ -575,6 +575,55 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
   }
 });
 
+test('#1809: the images selected in the gallery are a choice of their own: counted by the server, sent as images, and gone when the selection is cleared', async () => {
+  setMessages({
+    'pre.all_tasks': 'All tasks', 'pre.selection_one': 'Gallery selection ({n} image)', 'pre.selection_other': 'Gallery selection ({n} images)',
+    'pre.task_unlabeled_one': '{n} to do', 'pre.task_unlabeled_other': '{n} to do', 'pre.start_one': 'Pre-annotate {n}', 'pre.start_other': 'Pre-annotate {n}',
+    'pre.history': 'History ({n})', 'pre.task': 'Task',
+  }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 5, unreviewed: 0 }];
+  const sent = [];
+  let runs = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push([url, JSON.parse(init.body)]);
+    const body = url.endsWith('/preannotations/selection') ? { images: 3, unlabeled: 2, unreviewed: 1 } : { models: [model], tasks, runs };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  let selected = [];
+  const ctx = { project: { task: 'detection' }, gallerySelected: () => selected };
+  const pre = preannotateBlock({ projectId: 5, ctx }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  const task = () => pre.node.querySelector('#pre-task');
+  const count = (scope) => pre.node.querySelector(`label[for="pre-scope-${scope}"] .count`).textContent;
+  try {
+    await pre.load();
+    assert.deepEqual([...task().options].map((o) => o.value), ['1'], 'nothing selected: no such choice');
+    selected = ['a', 'b', 'c'];
+    await pre.load();
+    assert.equal(task().value, '1', 'a selection is never chosen by itself');
+    assert.deepEqual([...task().options].map((o) => o.textContent), ['T1 · 5 to do', 'Gallery selection (3 images) · 2 to do']);
+    task().value = 'selection';
+    task().dispatchEvent(new window.Event('change'));
+    await settle();
+    assert.equal(pre.node.querySelector('#pre-job'), null);
+    assert.deepEqual([count('unlabeled'), count('unreviewed')], ['2', '1']);
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    const start = sent.find(([url]) => url.endsWith('/preannotations'));
+    assert.deepEqual([start[1].task, start[1].job, start[1].images], [null, null, ['a', 'b', 'c']]);
+    runs = [{ number: 1, model: 1, model_label: 'M', task: null, selection: 3, scope: 'unlabeled', status: 'done', options: {}, threshold: 0.3, counts: { images: 2, objects: 5 } }];
+    selected = [];
+    await pre.load();
+    assert.equal(task().value, '1', 'the selection was cleared: the form goes back to a task');
+    assert.match(pre.node.querySelector('.pre-history').textContent, /Gallery selection \(3 images\)/);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
+
 test('#1810: a cancelled run says what it kept, and says only "Cancelled" when it kept nothing', async () => {
   setMessages({
     'pre.history': 'History', 'pre.none_supported': 'No model', 'tr.st_cancelled': 'Cancelled',

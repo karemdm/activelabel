@@ -85,16 +85,21 @@ export function unavailableNotes(models) {
 /** The value of the task choice that means every task (#1809). */
 export const allTasks = 'all';
 
+/** The value of the task choice that means the images selected in the gallery (#1809). */
+export const selectionTask = 'selection';
+
 /** The job of a task as a choice: its number and the positions of its images.
  *  @param {{n: number, first: number, last: number}} job A job of a task.
  *  @returns {string} For example "Job 2 (images 101-200)". */
 export const jobLabel = (job) => t('pre.job_range', { n: job.n, first: num(job.first), last: num(job.last) });
 
 /** The counts of what the form points at: a job, a task, or every task together (#1809).
- *  @param {{data: *, form: {task: number|string|null, job: number|null}}} block The state of the tab.
+ *  @param {{data: *, form: {task: number|string|null, job: number|null}, selection?: {counts: {unlabeled: number, unreviewed: number}|null}}} block
+ *   The state of the tab (`selection.counts`: what the gallery selection would fill, once the server said).
  *  @returns {{unlabeled: number, unreviewed: number, job?: boolean}|null} Null when there is no task to point at. */
 export function focusOf(block) {
   const tasks = (block.data && block.data.tasks) || [];
+  if (block.form.task === selectionTask) return block.selection && block.selection.counts ? block.selection.counts : { unlabeled: 0, unreviewed: 0 };
   if (block.form.task === allTasks) {
     return { unlabeled: tasks.reduce((sum, x) => sum + x.unlabeled, 0), unreviewed: tasks.reduce((sum, x) => sum + x.unreviewed, 0) };
   }

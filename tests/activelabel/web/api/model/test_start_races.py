@@ -59,7 +59,7 @@ def _preannotation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Tes
     monkeypatch.setattr(preannotate_api, "ModelStore", FakeModels)
     monkeypatch.setattr(preannotate_api, "_models", lambda state, project_id: [model])
     monkeypatch.setattr(
-        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None: ["x"]
+        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None, images=None: ["x"]
     )
     monkeypatch.setattr(TrainingEnvironment, "gpu_count", lambda self: 1)
     monkeypatch.setattr(TrainingEnvironment, "mps_hint", staticmethod(lambda: False))

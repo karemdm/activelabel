@@ -2,6 +2,7 @@
 /* The project page: its header (open in CVAT and FiftyOne), the step bar, the activity strip, the seven steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './project_jobs.js';
+import { followHash } from './project_hash.js';
 import { annotationsPanel } from '../cv/annotations/annotations.js';
 import { pendingNotice, readPending } from '../cv/annotations/pending_notice.js';
 import { curationPanel } from '../cv/curation/curation.js';
@@ -25,7 +26,7 @@ import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
-import { closeOpenDialogs, dirtyDialogOpen } from '../shell/dialogs.js';
+import { dirtyDialogOpen } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
@@ -172,6 +173,7 @@ function newContext(projectId) {
     cvatTask: null,
     map: null,
     curationSelected: null,
+    gallerySelected: null,
     syncDraw: null,
     cvatDraw: null,
     quickEditJobs: new Set(),
@@ -251,21 +253,7 @@ function startPage(view) {
     if (view.ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
-  window.addEventListener('hashchange', async () => {
-    const [step, tab] = hashParts();
-    if (!(STEPS.includes(step) || step === OVERVIEW || step === SETTINGS)) return;
-    const tabs = view.ctx.subtabs[step];
-    /* the same step: only its tab may change (a link "#images/tasks", Back or Forward); an unknown tab is ignored */
-    if (step === view.ctx.tab) {
-      if (tabs && tab && tab !== tabs.current()) tabs.select(tab);
-      return;
-    }
-    /* a window of the step left must not stay on top of the new one; a form with changes asks first, and
-       "Keep editing" stays on this step (#852) */
-    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${view.ctx.tab}${view.ctx.subtabs[view.ctx.tab] ? `/${view.ctx.subtabs[view.ctx.tab].current()}` : ''}`); return; }
-    if (tabs && tab) tabs.select(tab);
-    view.showTab(step);
-  });
+  window.addEventListener('hashchange', () => followHash(view));
 }
 
 /** The Annotations step on the session that holds the edits made in the FiftyOne App.

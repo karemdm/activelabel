@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -32,6 +33,7 @@ class StartBody(Body):
     model: int
     task: int | None = None  # None: every task (#1809)
     job: int | None = None  # a job (1-based) of the task; None: the whole task
+    images: list[str] | None = None  # the images of a selection (the gallery's) instead of a task
     scope: str = "unlabeled"
     threshold: float | None = None  # the minimum confidence of older clients: ``options.confidence`` wins
     device: str = "auto"
@@ -40,6 +42,12 @@ class StartBody(Body):
     # open-vocabulary model (#625): the texts to look for, per class (a string or a list); None: the saved
     # ones (see preannotate_options.resolve_prompts)
     prompts: dict[str, str | list[str]] | None = None
+
+
+class SelectionBody(Body):
+    """Body of POST /projects/{id}/preannotations/selection: the images of a selection."""
+
+    images: list[str]
 
 
 class ReviewBody(Body):
@@ -146,6 +154,20 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
     return out
 
 
+def _listed(run: dict[str, Any]) -> dict[str, Any]:
+    """A run as the list shows it: the images of a selection are said by their number.
+
+    Args:
+        run: A stored run.
+
+    Returns:
+        The run; one of a selection has ``selection`` (how many images) instead of ``images``.
+    """
+    if run.get("images") is None:
+        return run
+    return {**{k: v for k, v in run.items() if k != "images"}, "selection": len(run["images"])}
+
+
 @router.get("/projects/{project_id}/preannotations")
 def overview(
     project_id: int,
@@ -171,7 +193,7 @@ def overview(
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
-    every = preannotate.PreannotationStore(project_dir).list()
+    every = [_listed(r) for r in preannotate.PreannotationStore(project_dir).list()]
     history = {"runs": every[:runs], "runs_total": len(every)}
     if runs_only:
         return history
@@ -275,24 +297,57 @@ def _resolved(
     return options, classes, prompts
 
 
-def _overlaps(run: dict[str, Any], body: StartBody) -> bool:
+def _overlaps(project_dir: Path, run: dict[str, Any], body: StartBody) -> bool:
     """Whether a queued or running pre-annotation already covers images this request would take.
 
     Args:
+        project_dir: Folder of the project.
         run: A stored run.
         body: The request.
 
     Returns:
         True when the run is going, has the same scope, and its task and job overlap the request's (every
-        task overlaps any task; a whole task overlaps each of its jobs).
+        task overlaps any task; a whole task overlaps each of its jobs); a selection overlaps the runs that
+        share an image with it.
     """
     if run["status"] not in ("queued", "running") or run["scope"] != body.scope:
         return False
+    if body.images is not None or run.get("images") is not None:
+        try:
+            mine = preannotate.targets(project_dir, body.task, body.scope, body.job, body.images)
+            theirs = preannotate.targets(
+                project_dir, run["task"], run["scope"], run.get("job"), run.get("images")
+            )
+        except CodedError:
+            return False
+        return bool(set(mine) & set(theirs))
     if None in (run["task"], body.task):
         return True
     if run["task"] != body.task:
         return False
     return run.get("job") is None or body.job is None or run.get("job") == body.job
+
+
+@router.post("/projects/{project_id}/preannotations/selection")
+def selection(project_id: int, body: SelectionBody, state: AppState = STATE) -> dict[str, int]:
+    """What a pre-annotation of a selection of images (the gallery's) would fill.
+
+    Args:
+        project_id: Id of the project.
+        body: The selected image ids.
+        state: The shared state of the application.
+
+    Returns:
+        ``{images, unlabeled, unreviewed}``: the active images in the selection and how many each scope fills.
+
+    Raises:
+        ApiError: 400 ``selection_too_large``.
+    """
+    state.project(project_id)
+    try:
+        return preannotate.selection_counts(state.store.dir(project_id), body.images)
+    except ValueError as error:
+        raise bad_request(error) from None
 
 
 @router.post("/projects/{project_id}/preannotations")
@@ -301,7 +356,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
 
     Args:
         project_id: Id of the project.
-        body: The task (none: every task), optionally one of its ``job``, the model, the device
+        body: The task (none: every task), optionally one of its ``job``, or the ``images`` of a selection
+            instead of a task, the model, the device
             (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
             (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
             ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
@@ -321,14 +377,14 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise bad_request(error) from None
     options, classes, prompts = _resolved(state, project_id, body, card, info)
     try:
-        images = preannotate.targets(project_dir, body.task, body.scope, body.job)
+        images = preannotate.targets(project_dir, body.task, body.scope, body.job, body.images)
     except ValueError as error:
         raise bad_request(error) from None
     if not images:
         raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
     with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
         runs = preannotate.PreannotationStore(project_dir)
-        if any(_overlaps(r, body) for r in runs.list()):
+        if any(_overlaps(project_dir, r, body) for r in runs.list()):
             raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
         if prompts is not None:  # the next run of this model starts from these texts
             ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
@@ -340,6 +396,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             model_label=info["label"],
             task=body.task,
             job=body.job,
+            **({} if body.images is None else {"images": list(dict.fromkeys(body.images))}),
             task_name=task_name,
             scope=body.scope,
             threshold=options.get("confidence"),  # a regression model has none
@@ -350,7 +407,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             device=device,
         )
         state.runner.enqueue_preannotation(project_id, run["number"])
-    return run
+    return _listed(run)
 
 
 @router.post("/projects/{project_id}/preannotations/{number}/cancel")
@@ -369,7 +426,7 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
     store = preannotate.PreannotationStore(state.store.dir(project_id))
     try:
         state.runner.cancel_preannotation(project_id, number)
-        return store.get(number)
+        return _listed(store.get(number))
     except preannotate.RunNotFound:
         raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
 
