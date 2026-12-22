@@ -153,6 +153,7 @@ export function stepStatus(step, ctx) {
  * @property {Array<{id: string, label: *, nodes: Node[], group?: string, onShow?: () => void}>} tabs The tabs.
  * @property {string} store Where the last tab is remembered.
  * @property {string|null} current The open tab.
+ * @property {boolean} shown Whether the `onShow` of the open tab already ran (it waits until the step is opened).
  * @property {Map<string, {button: HTMLButtonElement, pane: HTMLElement, count: HTMLElement}>} parts The button, pane and count of each tab.
  * @property {*} view What the step uses of the tabs (`node`, `select`, `current`, `hide`, `setCount`, ...).
  */
@@ -227,7 +228,7 @@ function renderStepper(steps) {
  *  @param {Stepper} steps */
 function tabsView(steps, key, label, tabs, initial, groups = null) {
   /** @type {StepTabs} */
-  const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, parts: new Map(), view: null };
+  const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, shown: false, parts: new Map(), view: null };
   const [hashStep, hashTab] = hashParts(); // a link or a reload of "#images/tasks" opens that tab (#1054)
   const saved = readItem(bar.store);
   const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
@@ -259,6 +260,8 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
     node: el('div', { class: 'tabs-view' }, list, ...panes),
     select: (id, focus, address) => select(bar, id, focus, address),
     current: () => bar.current,
+    /** the step was just opened for the first time: the open tab reads what it shows (it did not before, #1891) */
+    activate: () => showCurrent(bar),
     /** true when the tab came from the person's last visit */
     remembered: bar.parts.has(saved),
     /** takes a tab out of the step (and shows the first one when it was the open one) */
@@ -291,7 +294,16 @@ function select(bar, id, focus = false, address = false) {
   }
   writeItem(bar.store, id);
   if (focus) bar.parts.get(id).button.focus();
-  const tab = bar.tabs.find((x) => x.id === id);
+  bar.shown = false;
+  showCurrent(bar);
+}
+/** Runs the `onShow` of the open tab, once the step is mounted: a step nobody opened reads nothing (#1891).
+ *  @param {StepTabs} bar */
+function showCurrent(bar) {
+  const panel = bar.steps.ctx.panels[bar.key];
+  if (bar.shown || !panel || !panel.mounted) return;
+  bar.shown = true;
+  const tab = bar.tabs.find((x) => x.id === bar.current);
   if (tab && tab.onShow) tab.onShow();
 }
 /** @param {StepTabs} bar */
@@ -339,6 +351,7 @@ function showTab(steps, step, scrollToPanel = false) {
   const panel = steps.ctx.panels[step];
   if (!panel.mounted) {
     panel.mounted = true;
+    if (steps.ctx.subtabs[step]) steps.ctx.subtabs[step].activate();   // the open tab reads what it shows now, not when the page was built
     const reading = panel.mount();
     if (reading && typeof reading.then === 'function') {   // the step reads its data: a skeleton shows meanwhile (#1103)
       panel.node.setAttribute('aria-busy', 'true');

@@ -19,6 +19,7 @@ import { QUEUE_ROWS } from '../shell/queue_indicator.js';
 const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);
 const RUN_KINDS = new Set(['training', 'export', 'preannotate']);
 
+const FRESH_MS = 3000;   // a read of the jobs this recent answers a read of the queue (no second request)
 const TOAST_GAP = 8;   // px between the activity strip and the toasts above it
 
 /** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
@@ -231,6 +232,7 @@ async function cancelJob(fm, job) {
 }
 async function readJobs(fm) {
   const data = await api('GET', `/projects/${fm.projectId}/jobs`);
+  fm.readAt = Date.now();
   fm.ctx.pollFailing = false;   // the connection warning says when the server is back (shell/connection.js)
   const jobs = Array.isArray(data) ? data : (data && data.jobs) || [];
   fm.ctx.jobs = jobs;
@@ -288,7 +290,9 @@ function onQueueRead(fm, e) {
   const ended = e && e.detail && e.detail.ended ? e.detail.ended[fm.projectId] || 0 : undefined;
   if (ended !== undefined && fm.ended !== undefined && ended !== fm.ended) fm.endedNews = true;
   if (ended !== undefined) fm.ended = ended;
-  if (!fm.poller.running) pollJobs(fm);
+  /* the page reads the jobs by itself when it opens, and a read this recent has nothing new to ask (#1891) */
+  const fresh = !fm.endedNews && (fm.readAt === undefined || Date.now() - fm.readAt < FRESH_MS);
+  if (!fm.poller.running && !fresh) pollJobs(fm);
 }
 async function jobStarted(fm, job) {
   if (job && job.id) {
