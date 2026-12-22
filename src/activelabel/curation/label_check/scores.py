@@ -166,3 +166,26 @@ def label_issues(probs: Array, given: Array) -> tuple[Array, Array]:
     suggested = confident_classes(probs, class_thresholds(probs, given))
     flagged = (suggested >= 0) & (suggested != given) & (given >= 0)
     return flagged, suggested
+
+
+def suggestions(probs: Array, given: Array) -> tuple[Array, Array, Array]:
+    """The confident-learning issues, and the class to suggest for every image whose label looks wrong.
+
+    The suggestion is the confident class of a flagged image (:func:`label_issues`), else the likeliest
+    class when it is not the labelled one (#1936: an image high in the list because the estimate prefers
+    another class must show that class, even when no class reaches its confident-learning threshold).
+
+    Args:
+        probs: Probabilities, ``(images, classes)``.
+        given: Labelled class of each image, as a column of ``probs`` (-1: not a class of the model).
+
+    Returns:
+        ``(flagged, suggested, confidence)``: a boolean per image, the suggested class (-1 when the likeliest
+        class is the labelled one) and the probability of that class (0 without a suggestion).
+    """
+    given = np.asarray(given)
+    flagged, confident = label_issues(probs, given)
+    best = probs.argmax(axis=1)
+    suggested = np.where(flagged, confident, np.where(best != given, best, -1))
+    confidence = np.where(suggested >= 0, probs[np.arange(len(probs)), np.maximum(suggested, 0)], 0.0)
+    return flagged, suggested, confidence

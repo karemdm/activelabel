@@ -262,9 +262,9 @@ def estimate_rows(
         groups: The near-duplicate group of each image (an image alone is its own group).
 
     Returns:
-        Image id to its row (``mistakenness``, ``missing``, ``spurious``, ``hardness``, ``issue`` and
-        ``suggested``) for every image that has a neighbour outside its group; None when there is not enough
-        data (see :func:`enough`).
+        Image id to its row (``mistakenness``, ``missing``, ``spurious``, ``hardness``, ``issue``,
+        ``suggested`` and ``confidence``) for every image that has a neighbour outside its group; None when
+        there is not enough data (see :func:`enough`).
     """
     if not enough(labels, groups):
         return None
@@ -277,7 +277,7 @@ def estimate_rows(
     certainty = np.exp(-label_scores.entropy(probs))
     mistakes = label_scores.class_mistakenness(probs.argmax(axis=1) == given, certainty)
     hard = label_scores.entropy(probs)
-    flagged, suggested = label_scores.label_issues(probs, given)
+    flagged, suggested, confidence = label_scores.suggestions(probs, given)
     return {
         ids[row]: {
             "mistakenness": round(float(mistakes[n]), DIGITS),
@@ -286,6 +286,7 @@ def estimate_rows(
             "hardness": round(float(hard[n]), DIGITS),
             "issue": bool(flagged[n]),
             "suggested": names[suggested[n]] if suggested[n] >= 0 else None,
+            "confidence": round(float(confidence[n]), DIGITS),
         }
         for n, row in enumerate(rows.tolist())
     }

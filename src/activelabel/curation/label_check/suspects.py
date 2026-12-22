@@ -56,7 +56,8 @@ def open_rows(
         kept: The images whose labels were kept.
 
     Returns:
-        ``{id, labels, suggested, score, missing, spurious}`` per row, sorted by score (then id).
+        ``{id, labels, suggested, confidence, score, missing, spurious}`` per row, sorted by score (then id);
+        ``confidence`` is the probability of the suggestion (``None`` without one or in an older check).
     """
     done = set(kept)
     rows: list[dict[str, Any]] = []
@@ -71,6 +72,7 @@ def open_rows(
                 "id": image_id,
                 "labels": list(labels[image_id]),
                 "suggested": suggested or None,
+                "confidence": row.get("confidence") if suggested else None,
                 "score": float(row.get("mistakenness") or 0),
                 "missing": int(row.get("missing") or 0),
                 "spurious": int(row.get("spurious") or 0),

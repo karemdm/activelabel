@@ -84,3 +84,14 @@ def test_mistakenness_from_logits_rates_a_sure_disagreement_highest():
 def test_mistakenness_from_labels_uses_the_confidence():
     result = ls.mistakenness_from_labels([1, 1, 0, None], [0.9, 0.9, 0.5, 0.0], np.array([0, 1, 0, 0]))
     assert result.tolist() == pytest.approx([0.95, 0.05, 0.25, ls.NO_PREDICTION])
+
+
+def test_every_image_whose_likeliest_class_is_another_gets_a_suggestion():
+    """#1936: the second image prefers class 1 but reaches no threshold: not flagged, still suggested."""
+    probs = np.array([[0.9, 0.1], [0.45, 0.55], [0.1, 0.9], [0.05, 0.95], [0.8, 0.2]])
+    given = np.array([0, 0, 1, 1, 0])
+    flagged, suggested, confidence = ls.suggestions(probs, given)
+    assert not flagged[1] and suggested[1] == 1 and confidence[1] == pytest.approx(0.55)
+    assert (suggested[[0, 2, 3, 4]] == -1).all() and (confidence[[0, 2, 3, 4]] == 0).all()
+    old_flagged, old = ls.label_issues(probs, given)
+    assert old[1] == -1 and (flagged == old_flagged).all()  # confident learning alone had none for it

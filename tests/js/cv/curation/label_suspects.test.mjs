@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE_SIZE, labelsText, pageQuery, scoreText, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+const { PAGE_SIZE, labelsText, pageQuery, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
 
 setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
@@ -99,4 +99,11 @@ test('an emptied last page falls back to the page before it', async () => {
   assert.ok(reads.some((u) => u.includes(`offset=${PAGE_SIZE}`)));
   assert.ok(reads.at(-1).includes('offset=0'));
   assert.equal(list.node.querySelectorAll('tbody tr').length, 2);
+});
+
+test('#1936: the suggestion shows its probability; an older check shows the class alone, none shows a dash', () => {
+  const cell = suggestionCell({ suggested: 'tulip', confidence: 0.625 });
+  assert.equal(cell.textContent, `tulip · ${scoreText(0.625)}`);
+  assert.equal(suggestionCell({ suggested: 'tulip' }), 'tulip');
+  assert.equal(suggestionCell({ suggested: null, confidence: null }), '—');
 });
