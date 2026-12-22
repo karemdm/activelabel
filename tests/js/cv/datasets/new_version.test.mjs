@@ -153,3 +153,39 @@ test('#1775: a new choice stops the preview under way', async () => {
     document.querySelectorAll('dialog').forEach((d) => d.close());
   }
 });
+
+test('#1987: the language switch draws the warnings of the preview again, so no joined sentence stays in the old language', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const answer = {
+    type: 'classification', options: { split: { train: 70, val: 20, test: 10 }, seed: 42, group_by: 'none' }, sizes: { train: 9, val: 2, test: 1 },
+    stats: { train: { images: 9, background: 0, objects: { a: 4, b: 5 } }, val: { images: 2, background: 0, objects: { a: 1, b: 1 } }, test: { images: 1, background: 0, objects: { a: 1 } } },
+    warnings: [{ code: 'class_missing', part: 'test', class: 'b', available: 6, parts: 3, groups: 6, avoidable: true }],
+    videos: [], empty_parts: [], groups: 12, max_kfold: 10, map_groups: 0, inherit: null,
+    leaks: { checked: ['exact'], unchecked: {}, pairs: 0, images: 0, by_kind: {}, by_parts: [], examples: [], groups: { count: 0, examples: [] } },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/preview') ? answer : String(url).endsWith('/tasks') ? { tasks: [{ id: 't1', name: 'Task 1', active: 5, images: 5, jobs: [] }] } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const fm = {
+    projectId: 3, ctx: { project: { id: 3, task: 'classification', classes: ['a', 'b'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+  };
+  try {
+    await openNewVersion(fm, document.body, null);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const warnings = () => [...document.querySelectorAll('.ds-warn')].map((x) => x.textContent).join(' | ');
+    assert.match(warnings(), /Class b does not appear in/);
+    const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+    const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+    setMessages(pt, 'pt-BR');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    assert.match(warnings(), /A classe b não aparece em/);
+    assert.doesNotMatch(warnings(), /Class|appear/);
+    setMessages(en, 'en');
+  } finally {
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});

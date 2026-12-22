@@ -8,6 +8,7 @@ import { GROUP_MODES, MAX_GROUP_CSV, MAX_K, wholeNumber, realSumText } from './s
 import { MAX_SEED, MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { openModal, returnFocus } from '../../shell/dialogs.js';
+import { onLanguage } from '../../shell/language.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -31,6 +32,7 @@ import { isClassification, normSizes, partItems } from './version_card.js';
  * @property {{version: number, options?: Record<string, any>}|null} from The version the new one starts from.
  * @property {Element|null} opener What had the focus when the dialog was asked for.
  * @property {{id: string, name: string, active: number}[]} tasks The tasks with images.
+ * @property {Record<string, any>|null} [answer] The last answer of the preview, to draw the report again in another language.
  * @property {boolean} cls Whether the project is a classification one.
  * @property {{tasks: Set<string>, mode: 'split'|'kfold', bg: boolean, maxK: number|null, blocked: boolean, noMap: boolean, csv: {group_csv_upload: string}|{group_csv_version: number}|null}} st What is chosen.
  * @property {ReturnType<typeof setTimeout>|null} timer The wait before the preview is asked.
@@ -319,6 +321,7 @@ function buildDialog(state) {
   syncGap(state);
   syncGroup(state);
   document.body.appendChild(state.dlg);
+  onLanguage(state.dlg, () => { if (state.answer) renderPreview(state, state.answer); });
   openModal(state.dlg);
   changed(state);
   const first = state.dlg.querySelector('input');
@@ -389,6 +392,7 @@ function showMsg(state, text, cl = 'muted') {
  * @param {Record<string, any>} d The answer of the preview.
  */
 function renderPreview(state, d) {
+  state.answer = d;   // drawn again when the language changes (the warnings join texts that the in-place swap cannot match)
   const sizes = normSizes(d);
   const items = partItems(sizes, d.options);
   if (limitK(state, d.max_kfold) && state.st.mode === 'kfold') { changed(state); return; } // the preview again, with the K allowed
