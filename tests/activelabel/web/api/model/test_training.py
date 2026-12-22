@@ -12,6 +12,7 @@ from activelabel.training.environment import setup as environment
 from activelabel.training.environment.packages import PINNED_VERSIONS
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
+from activelabel.web.core.features_report import forget_environment
 
 CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which conftest.py switches off
 
@@ -101,6 +102,7 @@ def test_log_tail_metric_and_environment(tmp_path, monkeypatch):
     monkeypatch.setattr(
         environment.TrainingEnvironment, "installed", lambda self: {"torch": PINS["torch"], "pillow": "1"}
     )
+    forget_environment(environment.TrainingEnvironment(state.settings.workspace).path)  # it changed on disk
     some = client.get("/api/training/environment", params={"model": "resnet18"}).json()
     assert some["missing"] == ["torchvision", "numpy"] and some["install_needed"] is True
     monkeypatch.setattr(
@@ -113,6 +115,7 @@ def test_log_tail_metric_and_environment(tmp_path, monkeypatch):
             "numpy": "1",
         },
     )
+    forget_environment(environment.TrainingEnvironment(state.settings.workspace).path)
     assert (
         client.get("/api/training/environment", params={"model": "resnet18"}).json()["install_needed"]
         is False

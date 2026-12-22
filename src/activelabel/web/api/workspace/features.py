@@ -34,7 +34,9 @@ def features(state: AppState = STATE) -> dict[str, Any]:
 
     Returns:
         ``{fiftyone: {installed, version, install, provides}, training_environment: {exists, path, bytes,
-        packages}}``: ``install`` is the command that adds FiftyOne; ``provides`` the features it brings.
+        size_pending, packages}}``: ``install`` is the command that adds FiftyOne; ``provides`` the features
+        it brings; ``bytes`` is None while the size is measured in the background (``size_pending``), so
+        the page asks again.
     """
     return features_report(state)
 

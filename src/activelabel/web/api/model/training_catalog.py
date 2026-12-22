@@ -18,6 +18,7 @@ from activelabel.training.environment.processes import EXTRA_PACKAGES
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs.config import MAX_GRID, WARN_GRID
 from activelabel.web.core.errors import ApiError
+from activelabel.web.core.features_report import installed_packages, machine_gpus
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import SEGMENTATION_MODES
 
@@ -144,15 +145,16 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
         ApiError: 404 ``model_not_found`` for an unknown ``model``.
     """
     env = TrainingEnvironment(state.settings.workspace)
-    gpu = env.gpu()
-    exists = env.exists()
-    installed: dict[str, str] = env.installed() if exists else {}
+    gpu, gpu_count = machine_gpus(env)  # read at most once a minute: the tab asks every time it opens
+    packages = installed_packages(env.path, env)  # read once until the environment changes
+    exists = packages is not None
+    installed: dict[str, str] = packages or {}
     answer: dict[str, Any] = {
         "exists": exists,
         "build_mismatch": torch_build_mismatch(installed, gpu),
         "packages": installed,
         "gpu": None if gpu is None else gpu.as_dict(),
-        "devices": devices.available(env),
+        "devices": devices.choices(gpu_count, env.mps_hint()),
         "default_size": device_size(None if gpu is None else gpu.memory_mb, gpu is not None),
     }
     if model is not None:
@@ -160,7 +162,7 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
         if spec is None:
             raise ApiError(404, "model_not_found", "This model does not exist.")
         needed = [*spec.packages, *EXTRA_PACKAGES]
-        answer["missing"] = env.missing(needed) if exists else needed
+        answer["missing"] = env.missing(needed, installed) if exists else needed
         answer["install_needed"] = bool(answer["missing"])
         licence = licence_of_model(spec)
         answer["licence"] = licence.id if licence else None

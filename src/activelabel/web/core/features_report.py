@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from activelabel.core import optional
 from activelabel.curation.similarity.job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
+from activelabel.training.environment.packages import GpuInfo
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.inference.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.training.runs.spec import RUNNER_KINDS
@@ -18,8 +21,15 @@ from activelabel.web.core.state import AppState
 ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
 
 
-#: The last training-environment answer per environment folder, with the signature it was computed for.
-_ENVIRONMENT_CACHE: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+#: The measured size of each environment folder, with the signature it was measured for.
+_SIZE_CACHE: dict[str, tuple[tuple[int, ...], int]] = {}
+#: The environment folders whose size is being measured now (one thread each).
+_MEASURING: set[str] = set()
+_SIZE_LOCK = threading.Lock()
+#: How long the GPUs of this computer are remembered (``nvidia-smi`` is run three times to read them).
+GPU_SECONDS = 60.0
+#: The GPU and the number of GPUs read last for each workspace's environment, with the time they were read.
+_GPU_CACHE: dict[str, tuple[float, GpuInfo | None, int]] = {}
 #: The packages of each environment folder (None: no environment), with the signature they were read for.
 _PACKAGES_CACHE: dict[str, tuple[tuple[int, ...], dict[str, str] | None]] = {}
 
@@ -63,7 +73,8 @@ def forget_environment(path: Path) -> None:
     Args:
         path: The environment folder.
     """
-    _ENVIRONMENT_CACHE.pop(str(path), None)
+    with _SIZE_LOCK:
+        _SIZE_CACHE.pop(str(path), None)
     _PACKAGES_CACHE.pop(str(path), None)
 
 
@@ -88,29 +99,88 @@ def installed_packages(path: Path, env: TrainingEnvironment) -> dict[str, str] |
     return packages
 
 
+def machine_gpus(env: TrainingEnvironment) -> tuple[GpuInfo | None, int]:
+    """The GPU and the number of GPUs of this computer, read again at most once a minute.
+
+    Args:
+        env: The training environment (it runs ``nvidia-smi``).
+
+    Returns:
+        ``(gpu, count)``: the first NVIDIA GPU (None without one) and how many there are.
+    """
+    cached = _GPU_CACHE.get(str(env.path))
+    if cached is not None and time.monotonic() - cached[0] < GPU_SECONDS:
+        return cached[1], cached[2]
+    gpu, count = env.gpu(), env.gpu_count()
+    _GPU_CACHE[str(env.path)] = (time.monotonic(), gpu, count)
+    return gpu, count
+
+
+def forget_gpus() -> None:
+    """Drop the remembered GPUs (the next read asks ``nvidia-smi`` again)."""
+    _GPU_CACHE.clear()
+
+
+def _measure(path: Path, signature: tuple[int, ...]) -> None:
+    """Measure the environment folder (the body of the thread of :func:`environment_bytes`).
+
+    Args:
+        path: The environment folder.
+        signature: The fingerprint of the folder when the measuring started.
+    """
+    try:
+        size = folder_size(path)
+        with _SIZE_LOCK:
+            _SIZE_CACHE[str(path)] = (signature, size)
+    finally:
+        with _SIZE_LOCK:
+            _MEASURING.discard(str(path))
+
+
+def environment_bytes(path: Path) -> int | None:
+    """The disk the environment takes, measured in the background (#1829).
+
+    Walking a folder of tens of thousands of files takes seconds, and the Settings page must not wait for it.
+
+    Args:
+        path: The environment folder.
+
+    Returns:
+        The size when it was measured for the folder as it is now; None while it is being measured (the
+        first call starts it, and the next ones find it).
+    """
+    signature = _signature(path)
+    key = str(path)
+    with _SIZE_LOCK:
+        cached = _SIZE_CACHE.get(key)
+        if cached is not None and cached[0] == signature:
+            return cached[1]
+        if key not in _MEASURING:
+            _MEASURING.add(key)
+            threading.Thread(target=_measure, args=(path, signature), daemon=True).start()
+    return None
+
+
 def training_environment(path: Path, env: TrainingEnvironment) -> dict[str, Any]:
-    """The training environment's state, computed once until the environment changes.
+    """The training environment's state; its size is measured in the background.
 
     Args:
         path: The environment folder.
         env: The environment.
 
     Returns:
-        ``{exists, path, bytes, packages}``.
+        ``{exists, path, bytes, size_pending, packages}``: ``bytes`` is None and ``size_pending`` true while
+        the size is being measured.
     """
-    signature = _signature(path)
-    cached = _ENVIRONMENT_CACHE.get(str(path))
-    if cached is not None and cached[0] == signature:
-        return cached[1]
     packages = installed_packages(path, env)
-    answer = {
+    size = environment_bytes(path) if packages is not None else 0
+    return {
         "exists": packages is not None,
         "path": str(path),
-        "bytes": folder_size(path) if packages is not None else 0,
+        "bytes": size,
+        "size_pending": size is None,
         "packages": packages or {},
     }
-    _ENVIRONMENT_CACHE[str(path)] = (signature, answer)
-    return answer
 
 
 def features_report(state: AppState) -> dict[str, Any]:

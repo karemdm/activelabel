@@ -13,7 +13,7 @@ window.document.querySelectorAll = (selector) => {
 };
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
-if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+if (!proto.close) proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const f = await import('../../../src/activelabel/web/static/js/shell/features.js');
 
@@ -25,7 +25,7 @@ const MISSING = {
 setMessages({
   'features.title': 'Installed parts', 'features.not_installed': 'Not installed', 'features.fo_missing_short': 'FiftyOne is not installed. Install it with: {install}',
   'features.provides.fiftyone_app': 'Open in FiftyOne', 'features.provides.cvat_import': 'Import from CVAT', 'features.env_size': 'Takes {size}',
-  'features.env_remove': 'Remove the environment', 'features.env_removed': 'Removed ({size} freed).', 'features.env_packages_n_other': '{n} packages',
+  'features.env_remove': 'Remove the environment', 'features.env_removed': 'Removed ({size} freed).', 'features.env_size_pending': 'Calculating size…', 'features.env_packages_n_other': '{n} packages',
 }, 'en');
 
 /** Calls fn with the API answering by method and path; returns the [method, url, body] asked. */
@@ -77,8 +77,7 @@ test('the parts show FiftyOne and the training environment, and remove the envir
     body.querySelector('#feat-env-remove').click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     const confirm = [...document.querySelectorAll('dialog[open]')].pop();
-    confirm.returnValue = 'ok';   // the OK button of a method="dialog" form (jsdom does not submit it)
-    confirm.close();
+    confirm.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // the request runs inside the dialog
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.equal(document.querySelector('#feat-env-remove'), null, 'nothing left to remove');
   });
@@ -135,4 +134,20 @@ test('a FiftyOne button made before its panel is in the page is still marked whe
   const early = f.fiftyoneButton(document.createElement('button'));   // not in the page yet
   f.setFeatures(MISSING);
   assert.equal(early.getAttribute('aria-disabled'), 'true');
+});
+
+test('#1829: while the server measures the environment the card says so and asks again until the size comes', async () => {
+  const pending = { ...MISSING, training_environment: { ...MISSING.training_environment, bytes: null, size_pending: true } };
+  const body = document.createElement('div');
+  document.body.append(body);
+  let reads = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, text: async () => JSON.stringify(reads < 2 ? pending : MISSING) }; };
+  try {
+    await f.drawFeatures(body);
+    assert.match(body.textContent, /Calculating size/);
+    assert.doesNotMatch(body.textContent, /Takes/);
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    assert.match(body.textContent, /Takes 3/);
+  } finally { globalThis.fetch = real; body.remove(); }
 });
