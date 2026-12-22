@@ -40,6 +40,7 @@ const SETTLE_MS = 600;
  * @property {(job: {id?: string}) => Promise<void>|void} jobStarted Tells the page a job started.
  * @property {(kind: string) => boolean} kindActive Whether a job of this kind is running.
  * @property {() => Promise<void>} refreshProject Reads the project again.
+ * @property {() => Promise<void>} refreshCounts Reads the project again and redraws the step bar, without reopening a step.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
  * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void}} tabsView Makes a step's tabs.
@@ -54,6 +55,7 @@ const SETTLE_MS = 600;
  * @property {CurationPage['kindActive']} kindActive Whether a job of a kind is running.
  * @property {number} projectId The project.
  * @property {CurationPage['refreshProject']} refreshProject Reads the project again.
+ * @property {CurationPage['refreshCounts']} refreshCounts Reads the project again without reopening a step.
  * @property {CurationPage['renderStepper']} renderStepper Draws the step bar again.
  * @property {CurationPage['tabsView']} tabsView Makes the tabs of the step.
  * @property {HTMLElement} node The step's section.
@@ -109,7 +111,7 @@ export function curationPanel(page) {
   const limitsBox = el('div', { class: 'cur-limits-box' });
   const state = /** @type {CurationState} */ (/** @type {Partial<CurationState>} */ ({
     page, ctx: page.ctx, jobStarted: page.jobStarted, kindActive: page.kindActive, projectId: page.projectId,
-    refreshProject: page.refreshProject, renderStepper: page.renderStepper, tabsView: page.tabsView,
+    refreshProject: page.refreshProject, refreshCounts: page.refreshCounts, renderStepper: page.renderStepper, tabsView: page.tabsView,
     node: el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' }),
     summary: null,
     dists: null,
@@ -223,7 +225,7 @@ function buildPanel(state) {
   /** Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid. */
   state.panel.show = async () => {
     const before = excludedCount(state);
-    await state.refreshProject();
+    await state.refreshCounts();   // not refreshProject: that one ends by opening this step again (#2053)
     if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
     else drawTabs(state);
   };
