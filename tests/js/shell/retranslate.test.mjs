@@ -54,3 +54,13 @@ test('#2013: "{n} de {total}" only takes numbers: a name with a "de" (a project)
   assert.equal(toEn('3 de 40'), '3 of 40');
   assert.equal(toEn('Mapa de teste 885226'), null);
 });
+
+test('#2016: the example text of a field changes, what is typed in it does not', () => {
+  document.body.innerHTML = '<textarea placeholder="Save">Save</textarea><pre title="Save">Save</pre>';
+  const translate = makeTranslator(EN, PT, 'en', 'pt-BR');
+  retranslate(document.body, translate);
+  assert.equal(document.querySelector('textarea').placeholder, 'Salvar');
+  assert.equal(document.querySelector('textarea').textContent, 'Save');
+  assert.equal(document.querySelector('pre').title, 'Salvar');
+  assert.equal(document.querySelector('pre').textContent, 'Save');
+});

@@ -6,6 +6,7 @@
 import { menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { languageSwitch } from '../../shell/language.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
 import { scopeControl } from './annotator_scope.js';
@@ -67,7 +68,7 @@ export function topBar(o) {
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
-    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), o.menu?.().length ? menuButton('more', t('annotator.more'), o.menu, 'annot-more') : null));
+    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), o.menu?.().length ? menuButton('more', t('annotator.more'), o.menu, 'annot-more') : null));
   let pendingNow = o.pending ?? 0;
   return {
     element,

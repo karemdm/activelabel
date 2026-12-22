@@ -156,8 +156,8 @@ export function retranslate(root, translate) {
   }
   if (root.nodeType === 1) {
     const element = /** @type {Element} */ (root);
-    if (SKIP.has(element.tagName.toUpperCase())) return 0;
-    changed += retranslateAttributes(element, translate);
+    changed += retranslateAttributes(element, translate);   // a field's example text is an interface text, what is typed in it is not
+    if (SKIP.has(element.tagName.toUpperCase())) return changed;
   }
   for (const child of Array.from(root.childNodes)) changed += retranslate(child, translate);
   return changed;

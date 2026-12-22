@@ -278,3 +278,18 @@ test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a lin
     box.close();
   } finally { globalThis.fetch = real; }
 });
+
+test('#2016: the open window is drawn again when the language changes (its labels name the zoom, the numbers and the tags)', async () => {
+  const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?language');   // a module of its own
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());
+  setMessages({ 'lightbox.position': '{n} of {total}', 'lightbox.zoom_fit': 'Fit' }, 'en');
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });
+  openLightbox(3, images(2), 0);
+  const box = document.querySelector('dialog.lightbox');
+  assert.equal(box.querySelector('[data-zoom="fit"]').textContent, 'Fit');
+  setMessages({ 'lightbox.zoom_fit': 'Ajustar', 'lightbox.annots': 'Anotações', 'lightbox.position': '{n} de {total}', 'lightbox.prev': 'Anterior', 'lightbox.next': 'Próxima', 'lightbox.zoom_in': 'Aumentar', 'lightbox.zoom_out': 'Diminuir' }, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(box.querySelector('[data-zoom="fit"]').textContent, 'Ajustar');
+  assert.match(box.querySelector('.lb-position').textContent, /1 de 2/);
+  box.close();
+});

@@ -198,7 +198,7 @@ export function initActivity() {
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
   act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
   if (jobId) api('GET', '/projects?brief=true').then((list) => showJobById(jobId, list), () => showJobById(jobId, []));   // the drawer names the project of the job
-  onLanguage(root, () => { drawChips(s); drawList(s); });   // the names and the dates of the lines are built from the language
+  onLanguage(root, () => { drawChips(s); s.list = null; drawList(s); });   // the names and the dates of the lines are built from the language
   loadEvents(s, false);
   followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
 }
