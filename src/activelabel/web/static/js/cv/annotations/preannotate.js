@@ -46,6 +46,8 @@ export function modelOptionText(m) {
  *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and
  *   `'selection'` for the images selected in the gallery, and `job` a job of the task (#1809); `scopeSeen`: the scope was
  *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
+ * @property {{sig: string, counts: *}} selection The gallery selection last counted (its ids as text) and the answer of the server
+ *   for it (null before the answer or with nothing selected).
  * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
  * @property {boolean} pending Whether a drawing waits for the press to end.
  * @property {boolean} queued Whether a drawing waits for the event in progress to end.
