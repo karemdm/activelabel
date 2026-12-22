@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.labels.model import Label
+from activelabel.preannotate import marks
 from activelabel.preannotate.run import apply_predictions, at_limit
 from activelabel.workspace.projects import Project
 
@@ -35,6 +36,7 @@ class ChunkWriter:
         limit: int | None = None,
         chunk: int = CHUNK_IMAGES,
         seconds: float = CHUNK_SECONDS,
+        mark: str | None = None,
     ) -> None:
         """Start a writer for one run.
 
@@ -47,6 +49,8 @@ class ChunkWriter:
             limit: the run's ``max_detections`` (``None`` for a kind that has none).
             chunk: images written together.
             seconds: the longest time a prediction waits to be written.
+            mark: the signature of the run (:func:`activelabel.preannotate.marks.signature`): the images it
+                predicts are marked, so a run started again skips them; ``None`` marks nothing.
         """
         self.project_dir = project_dir
         self.current = current
@@ -55,6 +59,7 @@ class ChunkWriter:
         self.limit = limit
         self.chunk = chunk
         self.seconds = seconds
+        self.mark = mark
         self.pending: dict[str, list[Label]] = {}
         self.counts: dict[str, int] = {}
         self.writes = 0
@@ -91,6 +96,8 @@ class ChunkWriter:
             return
         pending, self.pending = self.pending, {}
         done = apply_predictions(self.project_dir, self.current(), pending, self.scope, self.keep)
+        if self.mark:
+            marks.record(self.project_dir, self.mark, pending)
         done = {**done, "at_limit": at_limit(pending, self.limit)}  # images the limit may have cut
         for key, value in done.items():
             self.counts[key] = self.counts.get(key, 0) + value

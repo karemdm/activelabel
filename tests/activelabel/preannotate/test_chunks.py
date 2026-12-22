@@ -3,6 +3,7 @@ import pytest
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
+from activelabel.preannotate import marks
 from activelabel.preannotate.chunks import ChunkWriter
 from activelabel.workspace.projects import Project
 
@@ -67,3 +68,12 @@ def test_nothing_written_gives_no_totals_until_the_last_flush(project_dir):
     assert writer.totals() == {} and writer.writes == 0
     writer.flush(last=True)
     assert writer.totals()["images"] == 0 and writer.writes == 1
+
+
+def test_a_marked_writer_remembers_the_images_it_predicted(project_dir):
+    sig = marks.signature(1, {}, None, None)
+    writer = ChunkWriter(project_dir, lambda: PROJECT, "unlabeled", chunk=2, seconds=3600, mark=sig)
+    writer.add("i0", guess())
+    writer.add("i1", [])
+    annotations = load_annotations(project_dir)
+    assert marks.remaining(project_dir, ["i0", "i1", "i2"], sig, annotations.images) == ["i2"]
