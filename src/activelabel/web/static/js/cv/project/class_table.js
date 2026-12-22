@@ -67,19 +67,24 @@ function handle(name, index, total, row, on) {
 let nameErrors = 0;
 
 /** The name cell: an input that looks like text and renames on Enter or when it loses the focus; a refused name
- *  is said under the field (with the typed text kept to fix) until it changes or Esc brings the old name back. */
+ *  is said under the field (with the typed text kept to fix) until it changes or Esc brings the old name back.
+ *  Enter on a name that was refused asks again and keeps the focus: the browser sends no `change` for a text that did not change. */
 function nameInput(name, on) {
   const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t('ps.name_of', { name }), spellcheck: 'false' }));
   nameErrors += 1;
   const error = fieldError(input, `ps-name-error-${nameErrors}`);
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); input.blur(); } else if (e.key === 'Escape') { input.value = name; error.clear(); input.blur(); }
-  });
-  input.addEventListener('change', () => {
+  /** The text last sent to be renamed, while the answer may still refuse it. @type {string|null} */
+  let sent = null;
+  const commit = () => {
     const next = input.value.trim();
-    if (!next || next === name) { input.value = name; error.clear(); return; }
+    if (!next || next === name) { input.value = name; error.clear(); sent = null; return; }
+    sent = next;
     on.rename(name, next, error.show);
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); if (sent !== null) commit(); else input.blur(); } else if (e.key === 'Escape') { input.value = name; error.clear(); sent = null; input.blur(); }
   });
+  input.addEventListener('change', () => { if (input.value.trim() !== sent) commit(); });   // Enter already asked for this text
   return input;
 }
 

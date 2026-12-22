@@ -104,3 +104,24 @@ test('#1890: a long list draws one page of rows, and the rows keep their place i
   grip.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
   assert.deepEqual(calls, [[5, 6]]);
 });
+
+test('#2056: Enter on a refused name asks again with the same text and keeps the focus; one Enter then Tab asks once', () => {
+  const { table, calls } = make();
+  document.body.append(table);
+  const input = table.querySelector('.ps-name-input');
+  const enter = () => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+  input.focus();
+  input.value = 'dog';
+  enter();   // the first Enter leaves the field, as before: the change event sends the name
+  input.dispatchEvent(new window.Event('change'));
+  assert.equal(calls.length, 1);
+  calls[0][3]('That name is taken.');
+  input.focus();
+  enter();   // no change event comes for the same text: Enter asks by itself
+  assert.equal(calls.length, 2, 'the refused name is asked again');
+  assert.deepEqual(calls[1].slice(0, 3), ['rename', 'cat', 'dog']);
+  assert.equal(document.activeElement, input, 'the focus stays on the field');
+  input.dispatchEvent(new window.Event('change'));   // leaving the field afterwards does not ask a third time
+  assert.equal(calls.length, 2);
+  table.remove();
+});
