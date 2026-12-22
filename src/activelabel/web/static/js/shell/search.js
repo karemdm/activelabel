@@ -179,7 +179,7 @@ async function open(state) {
   state.palette.showModal();
   state.input.focus();
   try {
-    state.projects = await api('GET', '/projects');
+    state.projects = await api('GET', '/projects?brief=true');   // names and types only: nothing is counted
   } catch (err) {
     state.projects = [];   // the steps of the page on screen can still be found
   }

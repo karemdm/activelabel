@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field
 
 from activelabel.annotations.project_changes import DecisionRequired, change_project
@@ -23,7 +23,8 @@ from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
-from activelabel.web.core.project_overview import project_overview
+from activelabel.web.core.project_list import MAX_PAGE, Sort, ordered, page_of
+from activelabel.web.core.project_overview import project_overview, project_overview_cached
 from activelabel.web.core.state import AppState
 from activelabel.workspace.class_merge import merge_project_classes
 from activelabel.workspace.projects import (
@@ -100,21 +101,99 @@ class DeleteProject(Body):
 
 # -- projects -----------------------------------------------------------------
 @router.get("/projects")
-def list_projects(state: AppState = STATE) -> list[dict[str, Any]]:
-    """Every project with its counts, newest first.
+def list_projects(  # noqa: PLR0913 - the filters of the list are query parameters
+    q: str = "",
+    task: str = "",
+    sort: Sort = "updated",
+    desc: bool | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE)] = None,
+    brief: bool = False,
+    state: AppState = STATE,
+) -> Any:
+    """The projects: all of them, or a page at a time with the totals the screen needs (#1956).
 
-    A project with a damaged file is still listed, with ``damaged`` (a readable message) and empty counts,
-    so one bad file does not hide the others.
+    Without ``limit`` and ``brief`` every project is listed with its counts, newest first. A project with a
+    damaged file is still listed, with ``damaged`` (a readable message) and empty counts, so one bad file does
+    not hide the others. With ``limit`` the answer is ``{items, total, all, tasks}``: the page (the classes
+    cut to their first ones, with ``class_count``), the projects that pass ``q`` and ``task``, every project
+    and the projects of each type. With ``brief`` every project is only its id, name, description, type and
+    dates: nothing is counted, so it answers at once (the project switcher and the search use it).
 
     Args:
+        q: Words that must all be in the name, description, type or ``#id`` of a project.
+        task: Only the projects of this type of task.
+        sort: ``updated``, ``created``, ``name``, ``images`` (active images) or ``annotated``.
+        desc: Largest, latest or last first; by default every order but ``name``.
+        offset: Projects left out before the page.
+        limit: Projects in the page (at most 200).
+        brief: Only the basic fields of every project.
         state: The shared state of the application.
 
     Returns:
-        The overview of every project, newest first.
+        The list, the page or the brief list, as described.
     """
-    items = [_safe_overview(state, p) for p in state.store.list()]
-    items += [_damaged_overview(i, message) for i, message in state.store.damaged().items()]
+    projects = {p.id: p for p in state.store.list()}
+    damaged = state.store.damaged()
+    if brief or limit is not None:
+        bases = [p.as_dict() for p in projects.values()] + [
+            _stand_in(i) for i in damaged if i not in projects
+        ]
+    if brief:
+        return [{k: b.get(k) for k in BRIEF_FIELDS} for b in ordered(bases, "updated", True, lambda _b: 0)]
+    if limit is not None:
+        overview = partial(_overview_of, projects, damaged)
+        descending = sort != "name" if desc is None else desc
+        return page_of(
+            state,
+            bases,
+            overview,
+            query=q,
+            task=task,
+            sort=sort,
+            descending=descending,
+            offset=offset,
+            limit=limit,
+        )
+    items = [_safe_overview(state, p) for p in projects.values()]
+    items += [_damaged_overview(i, message) for i, message in damaged.items()]
     return sorted(items, key=lambda item: item["id"], reverse=True)
+
+
+#: What the brief list of projects says of each one.
+BRIEF_FIELDS = ("id", "name", "description", "task", "created", "updated")
+
+
+def _stand_in(project_id: int) -> dict[str, Any]:
+    """The fields of a project that cannot be read, as :func:`_damaged_overview` writes them.
+
+    Args:
+        project_id: Id of the project.
+
+    Returns:
+        The stand-in project.
+    """
+    return _damaged_overview(project_id, "")
+
+
+def _overview_of(
+    projects: dict[int, Project], damaged: dict[int, str], state: AppState, base: dict[str, Any]
+) -> dict[str, Any]:
+    """The overview of the project a list entry stands for.
+
+    Args:
+        projects: The readable projects, by id.
+        damaged: The readable messages of the projects that cannot be read, by id.
+        state: The shared state of the application.
+        base: The list entry.
+
+    Returns:
+        The overview, or the stand-in with ``damaged`` set.
+    """
+    project = projects.get(base["id"])
+    if project is None:
+        return _damaged_overview(base["id"], damaged.get(base["id"], ""))
+    return _safe_overview(state, project)
 
 
 def _damaged_overview(project_id: int, message: str, project: Project | None = None) -> dict[str, Any]:
@@ -160,7 +239,7 @@ def _damaged_overview(project_id: int, message: str, project: Project | None = N
 
 
 def _safe_overview(state: AppState, project: Project) -> dict[str, Any]:
-    """The overview of a project, even when one of its files is damaged.
+    """The overview of a project, even when one of its files is damaged (kept until a file changes).
 
     Args:
         state: The shared state of the application.
@@ -170,7 +249,7 @@ def _safe_overview(state: AppState, project: Project) -> dict[str, Any]:
         The overview, or a stand-in with ``damaged`` set when a file of the project cannot be read.
     """
     try:
-        return project_overview(state, project)
+        return project_overview_cached(state, project)
     except DamagedFile as exc:
         return _damaged_overview(project.id, str(exc), project)
 

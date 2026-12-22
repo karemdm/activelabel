@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, history: window.history, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
   'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
@@ -19,19 +20,46 @@ setMessages({
   'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.open': 'Open', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
+const fold = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+/** The server's side of GET /projects?limit=...: search, type, order and page of `projects` (as the API does it). */
+function pageOf(url, projects) {
+  const params = new URLSearchParams(url.split('?')[1]);
+  const words = fold(params.get('q')).split(/\s+/).filter(Boolean);
+  const found = projects.filter((p) => (!params.get('task') || p.task === params.get('task'))
+    && words.every((w) => fold(`${p.name} ${p.description || ''} ${p.task} #${p.id}`).includes(w)));
+  const when = (p) => String(p.updated || p.created || '');
+  const by = { updated: (a, b) => when(a).localeCompare(when(b)), created: (a, b) => String(a.created).localeCompare(String(b.created)),
+    name: (a, b) => fold(a.name).localeCompare(fold(b.name)), images: (a, b) => (a.counts.active || 0) - (b.counts.active || 0),
+    annotated: (a, b) => (a.counts.annotated || 0) - (b.counts.annotated || 0) }[params.get('sort')];
+  const sign = params.get('desc') === 'true' ? -1 : 1;
+  const sorted = [...found].sort((a, b) => sign * by(a, b) || a.id - b.id);
+  const offset = Number(params.get('offset')); const limit = Number(params.get('limit'));
+  const tasks = {};
+  projects.forEach((p) => { tasks[p.task] = (tasks[p.task] || 0) + 1; });
+  return { items: sorted.slice(offset, offset + limit), total: found.length, all: projects.length, tasks };
+}
+/** A fetch that answers the paged list of `projects` and records the calls it gets. */
+const projectsServer = (projects, answers = {}, calls = []) => async (url) => {
+  calls.push(String(url));
+  const body = String(url).startsWith('/api/projects?') ? pageOf(String(url), projects) : answers[String(url).split('?')[0]] ?? {};
+  return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+};
+window.scrollTo = () => {};
+const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
 async function render(projects) {
+  window.history.replaceState(null, '', '/');   // an earlier test may have left its search and page in the address
   const page = document.getElementById('projects-root');  // a page that already has one (a browser run)
   if (page) page.id = '';
   const root = document.createElement('div');
   root.id = 'projects-root';
   document.body.appendChild(root);
-  const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(projects) });
+  globalThis.fetch = projectsServer(projects);   // stays: a click on the page asks the server again
   try {
     await initProjects();
+    await settle(5);
   } finally {
-    globalThis.fetch = real;
     root.remove();
     if (page) page.id = 'projects-root';
   }
@@ -141,25 +169,6 @@ const SAMPLE = [
   { id: 3, name: 'Cães', task: 'detection', counts: {}, created: '2026-01-15T00:00:00' },
 ];
 
-test('#862: the search ignores accents and case and also finds the type, the description and #id', () => {
-  const ids = (list) => list.map((p) => p.id);
-  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'caes' })), [3]);
-  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'COLMEIA' })), [2]);
-  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'detection' })), [1, 3]);
-  assert.deepEqual(ids(filterProjects(SAMPLE, { query: '#2' })), [2]);
-  assert.deepEqual(ids(filterProjects(SAMPLE, { task: 'detection', query: 'gat' })), [1]);
-  assert.deepEqual(ids(filterProjects(SAMPLE, {})), [1, 2, 3]);
-});
-
-test('#862: the orders of the list', () => {
-  const ids = (sort) => sortProjects(SAMPLE, sort).map((p) => p.id);
-  assert.deepEqual(ids('updated'), [1, 2, 3]);
-  assert.deepEqual(ids('created'), [2, 3, 1]);
-  assert.deepEqual(ids('name'), [2, 3, 1]);
-  assert.deepEqual(ids('images'), [2, 1, 3]);
-  assert.deepEqual(SAMPLE.map((p) => p.id), [1, 2, 3]);  // the list itself is not sorted in place
-});
-
 test('#862/#1384: the toolbar filters by type and search, keeps the order for the session and switches the view', async () => {
   window.sessionStorage.clear();
   window.localStorage.clear();
@@ -170,21 +179,26 @@ test('#862/#1384: the toolbar filters by type and search, keeps the order for th
   assert.deepEqual(chips.map((c) => c.textContent), ['All3', 'Classification1', 'Detection2']);
   assert.equal(chips[0].getAttribute('aria-pressed'), 'true');
   chips[2].click();
+  await settle();
   assert.deepEqual(names(), ['Gatos', 'Cães']);
   assert.equal(chips[2].getAttribute('aria-pressed'), 'true');
   assert.equal(root.querySelector('.pl-status').textContent, '2 of 3 projects');
   const search = root.querySelector('#projects-search');
   search.value = 'zzz';
   search.dispatchEvent(new window.Event('input'));
+  assert.deepEqual(names(), ['Gatos', 'Cães']);   // typing waits for the next key before asking the server
+  await settle(300);
   assert.deepEqual(names(), []);
   assert.equal(root.querySelector('.pl-none').hidden, false);
   root.querySelector('.pl-none button').click();
+  await settle();
   assert.equal(search.value, '');
   assert.equal(names().length, 3);
   assert.equal(root.querySelector('.pl-none').hidden, true);
   const sort = root.querySelector('#projects-sort');
   sort.value = 'name';
   sort.dispatchEvent(new window.Event('change'));
+  await settle();
   assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
   assert.equal(window.sessionStorage.getItem(SORT_KEY), 'name');
   assert.equal(window.localStorage.getItem(VIEW_KEY), 'grid');  // the view lasts for the browser, the order for the session
@@ -208,9 +222,11 @@ test('#1383: the page opens in List mode as a table; the head sorts and the orde
   assert.deepEqual(names(), ['Gatos', 'abelhas', 'Cães']);  // last updated first (the creation date when never updated)
   assert.equal(root.querySelector('th[aria-sort]').textContent, 'Updated');
   root.querySelector('.dt-sort[data-sort="name"]').click();
+  await settle();
   assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
   assert.equal(root.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
   root.querySelector('.pl-chips .chip-btn[data-task="classification"]').click();
+  await settle();
   assert.deepEqual(names(), ['abelhas']);
   assert.ok(root.querySelector('.pl-toolbar').classList.contains('is-list'));
   window.sessionStorage.clear();
@@ -236,13 +252,11 @@ test('#1053: the card of a regression project counts targets, not classes', () =
 
 /** Opens the page with a fetch that counts the calls by path, lets the reads settle and returns the root and the counts. */
 async function renderCounting(projects) {
+  window.history.replaceState(null, '', '/');
   const calls = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    calls.push(String(url).split('?')[0]);
-    const body = url === '/api/projects' ? projects : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
-  };
+  const serve = projectsServer(projects);
+  globalThis.fetch = (url) => { calls.push(String(url).split('?')[0]); return serve(url); };
   const page = document.getElementById('projects-root');
   if (page) page.id = '';
   const root = document.createElement('div');
@@ -282,4 +296,69 @@ test('#1600: List reads 3 things per project; Blocks adds the cover only; going 
   list.done();
   blocks.done();
   window.localStorage.clear();
+});
+
+/** `count` projects named "Projeto 01"… alternating two types, so that a page of 50 does not hold them all. */
+const MANY = (count) => Array.from({ length: count }, (_, i) => ({
+  id: i + 1, name: `Projeto ${String(i + 1).padStart(2, '0')}`, task: i % 2 ? 'classification' : 'detection', classes: ['a', 'b'], class_count: 2,
+  counts: { active: i, annotated: 0 }, created: `2026-01-01T${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00`,
+}));
+
+test('#1956: a long list is read a page at a time with its range and pager, and the page stays in the address', async () => {
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+  const calls = [];
+  const page = document.getElementById('projects-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'projects-root';
+  document.body.appendChild(root);
+  globalThis.fetch = projectsServer(MANY(120), {}, calls);
+  await initProjects();
+  await settle(5);
+  const rows = () => [...root.querySelectorAll('.pt-table tbody .pt-link')].map((a) => a.textContent);
+  assert.equal(rows().length, 50);   // 120 projects, but only a page of rows
+  assert.ok(calls.find((c) => c.startsWith('/api/projects?')).includes('limit=50&offset=0'));
+  assert.equal(root.querySelector('.pl-status').textContent, '120 of 120 projects');
+  assert.ok(root.querySelector('#pl-pager'));
+  root.querySelector('#pl-pager [aria-label]:last-child').click();   // next page
+  await settle();
+  assert.equal(rows()[0], 'Projeto 70');   // the newest first: 120 down to 71 on page 1
+  assert.equal(window.location.search, '?page=2');
+  assert.ok(calls.some((c) => c.includes('offset=50')));
+  /* a narrower search from page 2 goes back to page 1 and the address follows */
+  const search = root.querySelector('#projects-search');
+  search.value = 'projeto 119';
+  search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  await settle();
+  assert.deepEqual(rows(), ['Projeto 119']);
+  assert.equal(window.location.search, '?q=projeto+119');
+  assert.equal(root.querySelector('#pl-pager'), null);   // one page: no pager
+  root.remove();
+  if (page) page.id = 'projects-root';
+  window.history.replaceState(null, '', '/');
+});
+
+test('#1956: the address brings back the search, the type and the page; a page past the end shows the last one', async () => {
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/?type=detection&page=9');
+  const page = document.getElementById('projects-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'projects-root';
+  document.body.appendChild(root);
+  globalThis.fetch = projectsServer(MANY(120));
+  await initProjects();
+  await settle(10);
+  assert.equal(root.querySelector('.pl-chips .chip-btn.active').dataset.task, 'detection');
+  assert.equal(root.querySelectorAll('.pt-table tbody .pt-link').length, 10);   // 60 of that type: 50 on page 1, 10 on page 2
+  assert.equal(window.location.search, '?type=detection&page=2');
+  root.remove();
+  if (page) page.id = 'projects-root';
+  window.history.replaceState(null, '', '/');
+});
+
+test('#1956: a project that names more classes than it lists still shows how many it has', () => {
+  const card = projectCard({ id: 9, name: 'Many', task: 'detection', classes: ['a', 'b'], class_count: 300 });
+  assert.equal([...card.querySelectorAll('.pc-meta dd')][1].textContent, '300');
 });
