@@ -4,38 +4,44 @@
  * The list comes from GET /projects; the model and steps 4-6 of a row or card are read later, a few at a time, so
  * they never hold the page back. Only the mode on screen reads (the rows in List, the cards in view in Blocks), and
  * each project is read once: both modes share the result (#1600). */
-import { TASKS, taskBadge, taskName } from '../cv/common/names.js';
+import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
 import { confirmDeleteProject } from '../shell/project_delete.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
-import { fold } from '../shell/search.js';
+import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
 import { projectsTable, refreshRow } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { newProjectMenu, openExample } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
-import { readItem, writeItem } from '../shell/storage.js';
+import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
+import { VIEWS, projectToolbar } from './projects_toolbar.js';
 
 /** How many cards read their details at the same time. */
 const DETAIL_READS = 3;
+
+/** Reads the page of projects the choice asks for.
+ * @param {import('./projects_query.js').Choice} choice What is chosen.
+ * @returns {Promise<{items: object[], total: number, all: number, tasks: Record<string, number>}>} The page and the totals. */
+const readPage = (choice) => api('GET', `/projects?${listQuery(choice)}`);
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
   const head = document.getElementById('new-project-slot');
   if (head) fill(head, newProjectMenu());
-  let list;
+  const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, localStorage), ...readAddress(location.search) };
+  let first;
   try {
-    list = await api('GET', '/projects');
+    first = await readPage(state);
   } catch (err) {
     fill(root, errorState(t('common.load_failed')));
     toastError(err);
     return;
   }
-  const projects = Array.isArray(list) ? list : (list && list.items) || [];
-  if (!projects.length) {
+  if (!first.all) {
     /* one primary on the page: the empty state's (the header's New project hides) */
     if (head) head.hidden = true;
     fill(root,
@@ -43,55 +49,81 @@ export async function initProjects() {
         newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example'))));
     return;
   }
-  const actions = { onChange: (p) => redraw(p), onDelete: deleteProject };
-  const cards = projects.map((p) => [p, projectCard(p, actions)]);
-  const items = new Map(cards.map(([p, card]) => [p, el('li', null, card)]));
-  const grid = el('ul', { class: 'project-grid' });
+  const list = projectList(root, state, first);
+  /* the rows are drawn again on each change: the live region of the loading text would read them all */
+  root.removeAttribute('aria-live');
+  fill(root, ...list.nodes);
+  list.show(first);
+}
+
+/**
+ * The list of projects: the toolbar, the table or the blocks of the page on screen and the pager. A change of the
+ * search, the type, the order or the page asks the server for that page; the details of a row or card (model, steps,
+ * cover) are read for the projects of the page only, once each.
+ * @param {HTMLElement} host The element the list is in (it is marked busy while a page is read).
+ * @param {import('./projects_toolbar.js').Chosen} state What is chosen (kept up to date here).
+ * @param {{tasks: Record<string, number>, all: number}} first The first answer (its totals draw the type chips).
+ * @returns {{nodes: HTMLElement[], show: (answer: object) => void}} What goes on the page, and a way to show the first answer.
+ */
+function projectList(host, state, first) {
   const status = el('p', { class: 'pl-status', role: 'status' });
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
+  const grid = el('ul', { class: 'project-grid' });
+  const pagerBox = el('div', { class: 'pl-pager' });
   const cache = detailsCache();
-  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS, localStorage), tsort: DEFAULT_TABLE_SORT };
+  const run = { seq: 0, stop: () => {}, answer: /** @type {any} */ (first) };
+  /* a page that is empty because it lies past the end (projects deleted, a narrower search, an old address) */
+  const pastTheEnd = (answer) => !answer.items.length && answer.total > 0 && state.page > lastPage(answer.total);
+  const load = async () => {
+    const mine = ++run.seq;
+    host.setAttribute('aria-busy', 'true');
+    try {
+      const answer = await readPage(state);
+      if (mine !== run.seq) return;   // a later change asked again: this answer is old
+      if (pastTheEnd(answer)) { state.page = lastPage(answer.total); await load(); return; }
+      paint(answer);
+    } catch (err) {
+      if (mine === run.seq) toastError(err);
+    } finally {
+      if (mine === run.seq) host.removeAttribute('aria-busy');
+    }
+  };
+  const actions = { onChange: () => load(), onDelete: deleteProject };
   const detailsOf = (p) => {
     const read = cache.known.get(p.id);
     const steps = projectSteps(p, read && read.details);
     return { steps, next: nextStep(steps), model: (read && read.model) || '' };
   };
-  const rowsWatcher = once(() => watchRows(projects, cache, (p) => refreshRow(tableBox, p, detailsOf(p))));
-  const cardsWatcher = once(() => watchCards(cards, cache));
-  const apply = () => {
-    const list = state.view === 'list' || isPhone();
-    const filtered = filterProjects(projects, state);
-    grid.hidden = list;
-    tableBox.hidden = !list;
-    if (list) {
-      rowsWatcher.start();
-      fill(tableBox, projectsTable({
-        projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, actions,
-      }));
+  const paint = (answer) => {
+    run.answer = answer;
+    run.stop();
+    const asList = state.view === 'list' || isPhone();
+    grid.hidden = asList;
+    tableBox.hidden = !asList;
+    if (asList) {
+      const onSort = ({ key, dir }) => { Object.assign(state, { sort: key, desc: dir === 'descending', page: 0 }); remember(SORT_KEY, key); remember(DIR_KEY, state.desc ? 'desc' : 'asc'); toolbar.sync(); load(); };
+      fill(tableBox, projectsTable({ projects: answer.items, sort: tableSort(state), onSort, detailsOf, actions }));
+      run.stop = watchRows(answer.items, cache, (p) => refreshRow(tableBox, p, detailsOf(p)));
     } else {
-      fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)));
-      cardsWatcher.start();
+      const cards = answer.items.map((p) => [p, projectCard(p, actions)]);
+      fill(grid, ...cards.map(([, card]) => el('li', null, card)));
+      run.stop = watchCards(cards, cache);
     }
-    toolbar.node.classList.toggle('is-list', list);
-    status.textContent = t('projects.shown', { n: num(filtered.length), total: num(projects.length) });
-    none.hidden = filtered.length > 0;
+    toolbar.node.classList.toggle('is-list', asList);
+    status.textContent = t('projects.shown', { n: num(answer.total), total: num(answer.all) });
+    none.hidden = answer.total > 0;
+    const focused = pagerBox.contains(document.activeElement);   // the pager is drawn again: the keyboard stays on the page number
+    fill(pagerBox, answer.total > PAGE_SIZE ? pager({ page: state.page, size: PAGE_SIZE, total: answer.total, onGo: go, id: 'pl-pager' }) : null);
+    if (focused) /** @type {HTMLElement|null} */ (pagerBox.querySelector('[aria-current="page"]'))?.focus();
+    history.replaceState(history.state, '', `${location.pathname}${writeAddress(location.search, state)}${location.hash}`);
   };
-  /* a rename or a new description: the card is drawn again with the new text, the table by `apply` */
-  const redraw = (p) => {
-    const card = projectCard(p, actions);
-    fill(items.get(p), card);
-    loadCardDetails(p, card, cache).catch(() => {});
-    apply();
-  };
-  const toolbar = projectToolbar(projects, state, apply);
-  if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', apply);
+  const go = (page) => { state.page = page; load().then(() => window.scrollTo({ top: 0 })); };
+  const toolbar = projectToolbar({ tasks: first.tasks, all: first.all, state, onChange: (refetch) => (refetch ? load() : paint(run.answer)) });
+  if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', () => paint(run.answer));
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
-    el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
-  /* the rows are drawn again on each filter: the live region of the loading text would read them all */
-  root.removeAttribute('aria-live');
-  fill(root, toolbar.node, status, none, tableBox, grid);
-  apply();
+    el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); load(); } }, t('projects.clear_filters')));
+  return { nodes: [toolbar.node, status, none, tableBox, grid, pagerBox], show: (answer) => (pastTheEnd(answer) ? go(lastPage(answer.total)) : paint(answer)) };
 }
 
 /** A function that runs its work the first time `start` is called, and never again. */
@@ -111,108 +143,9 @@ async function deleteProject(p) {
   }
 }
 
-/** Where the order (for the session) and the view (for the browser) of the list are kept. */
-export const SORT_KEY = 'al-projects-sort';
-export const VIEW_KEY = 'al-projects-view';
-/** The orders of the list (the first is the default) and its two views. */
-export const SORTS = ['updated', 'name', 'images', 'created'];
-const VIEWS = ['list', 'grid'];
 /** Up to this width the page is always the List: the toggle is hidden (#1384). */
 const PHONE_QUERY = '(max-width: 767px)';
 const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches;
-/** The order of the table at first: last updated on top. */
-const DEFAULT_TABLE_SORT = /** @type {{key: string, dir: 'ascending'|'descending'}} */ ({ key: 'updated', dir: 'descending' });
-
-/** A choice kept in `store` (the session by default), or the first of `allowed` when none (or an unknown one) is kept. */
-function remembered(key, allowed, store = sessionStorage) {
-  const value = readItem(key, null, store);
-  return allowed.includes(value) ? value : allowed[0];
-}
-
-/** Keeps a choice in `store` (the session by default); without storage it lasts as long as the page. */
-function remember(key, value, store = sessionStorage) {
-  writeItem(key, value, store);
-}
-
-/**
- * The projects that match the search text (name, description, type, "#id"; accents and case do not matter)
- * and the chosen type.
- * @param {object[]} projects The projects.
- * @param {{query?: string, task?: string}} filters The search text and the type ('' for every type).
- * @returns {object[]} The matching projects, in the same order.
- */
-export function filterProjects(projects, { query = '', task = '' } = {}) {
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  return projects.filter((p) => {
-    if (task && p.task !== task) return false;
-    const text = fold(`${p.name} ${p.description || ''} ${taskName(p.task)} #${p.id}`);
-    return words.every((w) => text.includes(w));
-  });
-}
-
-/**
- * The projects in the chosen order: last updated, name, most images or last created first.
- * @param {object[]} projects The projects.
- * @param {string} sort One of SORTS.
- * @returns {object[]} A new, sorted list (ties by id).
- */
-export function sortProjects(projects, sort) {
-  const when = (p) => String(p.updated || p.created || '');
-  const by = {
-    updated: (a, b) => when(b).localeCompare(when(a)),
-    created: (a, b) => String(b.created || '').localeCompare(String(a.created || '')),
-    name: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base', numeric: true }),
-    images: (a, b) => ((b.counts || {}).active || 0) - ((a.counts || {}).active || 0),
-  }[sort] || (() => 0);
-  return [...projects].sort((a, b) => by(a, b) || a.id - b.id);
-}
-
-/**
- * The search, the type chips (with how many projects each), the order and the view. Each change updates
- * `state` and calls `apply`.
- * @param {object[]} projects The projects.
- * @param {{query: string, task: string, sort: string, view: string}} state What is chosen.
- * @param {() => void} apply Draws the list again.
- * @returns {{node: HTMLElement, reset: () => void}} The toolbar, and a way to clear the search and the type.
- */
-function projectToolbar(projects, state, apply) {
-  const search = el('input', { type: 'search', id: 'projects-search', placeholder: t('projects.search_placeholder'), autocomplete: 'off' });
-  search.addEventListener('input', () => { state.query = search.value; apply(); });
-  const types = TASKS.filter((task) => projects.some((p) => p.task === task));
-  const chips = el('div', { class: 'pl-chips', role: 'group', 'aria-label': t('projects.filter_type') });
-  const mark = () => chips.querySelectorAll('.chip-btn').forEach((b) => {
-    const on = b.dataset.task === state.task;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-  });
-  const chip = (task, label, count) => el('button', {
-    type: 'button', class: 'chip-btn', 'data-task': task, onclick: () => { state.task = task; mark(); apply(); },
-  }, label, el('span', { class: 'count' }, num(count)));
-  fill(chips, chip('', t('projects.all'), projects.length),
-    ...types.map((task) => chip(task, taskName(task), projects.filter((p) => p.task === task).length)));
-  mark();
-  const sort = el('select', { id: 'projects-sort' }, ...SORTS.map((s) => el('option', { value: s }, t(`projects.sort_${s}`))));
-  sort.value = state.sort;
-  sort.addEventListener('change', () => { state.sort = sort.value; remember(SORT_KEY, state.sort); apply(); });
-  const views = el('div', { class: 'pl-view', role: 'group', 'aria-label': t('projects.view') });
-  const pickView = (view) => {
-    state.view = view;
-    remember(VIEW_KEY, view, localStorage);
-    views.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false'));
-    apply();
-  };
-  fill(views, ...VIEWS.map((view) => el('button', {
-    type: 'button', class: 'seg-btn', 'data-view': view,
-    'aria-pressed': view === state.view ? 'true' : 'false', onclick: () => pickView(view),
-  }, t(`projects.view_${view}`))));
-  const node = el('div', { class: 'pl-toolbar' },
-    el('label', { class: 'pl-search', for: 'projects-search' }, icon('search', 16), el('span', { class: 'sr-only' }, t('projects.search_label')), search),
-    chips,
-    el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', null, t('projects.sort')), sort),
-    views);
-  const reset = () => { search.value = ''; state.query = ''; state.task = ''; mark(); };
-  return { node, reset };
-}
 
 /**
  * Where each step of a project stands, from what is known of it (Explore aside: its map is read on the project
@@ -278,7 +211,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       p.description ? el('p', { class: 'project-desc' }, p.description) : null,
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),
-        meta(t(p.task === 'regression' ? 'projects.targets' : 'projects.classes'), num((p.classes || []).length)),
+        meta(t(p.task === 'regression' ? 'projects.targets' : 'projects.classes'), num(p.class_count ?? (p.classes || []).length)),
         meta(t('projects.model'), '—', 'pc-model')),
       stepsBar(steps),
       el('div', { class: 'pc-foot' },
@@ -371,6 +304,7 @@ export async function loadCardDetails(p, card, cache = detailsCache()) {
  * @param {object[]} projects The projects.
  * @param {ReturnType<typeof detailsCache>} cache Where the reads are kept, by project id.
  * @param {(p: object) => void} drawn Called with a project once its details are in the cache.
+ * @returns {() => void} Stops the reads that did not start yet.
  */
 function watchRows(projects, cache, drawn) {
   const waiting = [...projects];
@@ -380,9 +314,10 @@ function watchRows(projects, cache, drawn) {
     cache.details(p).then(() => drawn(p)).catch(() => {}).finally(pump);
   };
   for (let i = 0; i < DETAIL_READS; i += 1) pump();
+  return () => { waiting.length = 0; };   // a page left: its rows that did not start reading never will
 }
 
-/** Reads the details of each card once it is in view, DETAIL_READS at a time. */
+/** Reads the details of each card once it is in view, DETAIL_READS at a time. Returns a function that stops it. */
 function watchCards(cards, cache) {
   const waiting = [];
   let reading = 0;
@@ -394,7 +329,7 @@ function watchCards(cards, cache) {
     }
   };
   const queue = (pair) => { waiting.push(pair); pump(); };
-  if (typeof IntersectionObserver === 'undefined') { cards.forEach(queue); return; }
+  if (typeof IntersectionObserver === 'undefined') { cards.forEach(queue); return () => { waiting.length = 0; }; }
   const byCard = new Map(cards.map(([p, card]) => [card, p]));
   const seen = new IntersectionObserver((entries) => {
     entries.filter((e) => e.isIntersecting).forEach((e) => {
@@ -403,4 +338,5 @@ function watchCards(cards, cache) {
     });
   }, { rootMargin: '200px' });
   cards.forEach(([, card]) => seen.observe(card));
+  return () => { seen.disconnect(); waiting.length = 0; };
 }

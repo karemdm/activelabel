@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from activelabel.images.curation_record import has_problem
@@ -12,6 +13,51 @@ from activelabel.web.core.state import AppState
 from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskStore
+
+#: The files the overview is made from: when none of them changed, the summary kept is still right.
+_SOURCES = ("project.json", "images.json", "annotations.json", "tasks.json", "origin.json")
+
+#: The overviews already made, by project folder, with the signature of the files they came from.
+_KEPT: dict[Path, tuple[tuple[tuple[int, int] | None, ...], dict[str, Any]]] = {}
+
+
+def _signature(project_dir: Path) -> tuple[tuple[int, int] | None, ...]:
+    """Size and modification time of each file the overview reads (None for a missing one).
+
+    Args:
+        project_dir: The project folder.
+
+    Returns:
+        One entry per file of ``_SOURCES``.
+    """
+    found: list[tuple[int, int] | None] = []
+    for name in _SOURCES:
+        try:
+            stat = (project_dir / name).stat()
+        except OSError:
+            found.append(None)
+        else:
+            found.append((stat.st_mtime_ns, stat.st_size))
+    return tuple(found)
+
+
+def project_overview_cached(state: AppState, project: Project) -> dict[str, Any]:
+    """:func:`project_overview`, read again only when a file of the project changed.
+
+    Args:
+        state: The shared state of the application.
+        project: The project.
+
+    Returns:
+        The overview (a copy: the caller may change it).
+    """
+    project_dir = state.store.dir(project.id)
+    signature = _signature(project_dir)
+    kept = _KEPT.get(project_dir)
+    if kept is None or kept[0] != signature:
+        kept = (signature, project_overview(state, project))
+        _KEPT[project_dir] = kept
+    return dict(kept[1])
 
 
 def project_overview(state: AppState, project: Project) -> dict[str, Any]:

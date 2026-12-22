@@ -36,12 +36,13 @@ function classSquare(p, name) {
 /**
  * The classes of a row: up to DOTS_SHOWN colour dots (each with its name as the tooltip) and the total in a pill whose
  * tooltip lists every name. A regression project has targets, not classes, so its cell is a dash.
- * @param {{task: string, classes?: string[], class_colors?: Record<string, string>}} p The project.
+ * @param {{task: string, classes?: string[], class_count?: number, class_colors?: Record<string, string>}} p The project.
  * @returns {HTMLElement|string} The cell.
  */
 export function classesCell(p) {
   const names = p.classes || [];
-  if (p.task === 'regression' || !names.length) return '—';
+  const total = p.class_count ?? names.length;   // the list gives the first classes and how many there are
+  if (p.task === 'regression' || !total) return '—';
   const dots = names.slice(0, DOTS_SHOWN).map((name) => {
     const dot = classSquare(p, name);
     dot.setAttribute('title', name);
@@ -49,7 +50,7 @@ export function classesCell(p) {
   });
   return el('span', { class: 'pt-classes' },
     el('span', { class: 'pt-dots' }, ...dots),
-    el('span', { class: 'pt-total', title: names.join(', ') }, num(names.length)));
+    el('span', { class: 'pt-total', title: total > names.length ? `${names.join(', ')}…` : names.join(', ') }, num(total)));
 }
 
 /**
@@ -115,7 +116,7 @@ function nameCell(p, next) {
 /**
  * The table of the projects.
  * @param {object} o
- * @param {object[]} o.projects The rows, as GET /projects gives them.
+ * @param {object[]} o.projects The rows, as GET /projects gives them (one page, already in the order of `sort`).
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
  * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf What is
@@ -138,7 +139,7 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
     { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => projectMenu(p, 'pt-menu', actions) },
   ];
   return dataTable({
-    columns, rows: projects, sort, onSort, rowKey: (p) => String(p.id), caption: t('projects.title'), className: 'pt-table',
+    columns, rows: projects, sort, onSort, rowKey: (p) => String(p.id), caption: t('projects.title'), className: 'pt-table', presorted: true,
   });
 }
 

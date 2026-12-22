@@ -68,6 +68,7 @@
   "projects.sort_name": "Name (A–Z)",
   "projects.sort_images": "Most images",
   "projects.sort_created": "Recently created",
+  "projects.sort_annotated": "Most annotated",
   "projects.view": "View",
   "projects.view_grid": "Blocks",
   "projects.view_list": "List",
