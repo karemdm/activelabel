@@ -118,3 +118,20 @@ test('openRunDetail: has a Log button, and the weights the run downloaded in wha
   assert.match(dialog.textContent, /resnet18\.pth \(44\.7 MB\) · kept in the weights cache/);
   dialog.querySelector('[data-act="close"]').click();
 });
+
+test('#1987: the language switch draws the run again: chart titles that join words and the numbers take the new language', async () => {
+  const run = { ...RUN, config: { ...RUN.config, metric: 'accuracy' }, results: { val: { images: 5, accuracy: 0.9 }, metric: 'accuracy' }, metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_accuracy: 0.5 }, { epoch: 2, train_loss: 0.8, val_loss: 1, val_accuracy: 0.9 }] };
+  const { dialog } = await open(run);
+  const scoreTitle = `${en['tr.metric.accuracy']} (${en['tr.val'].toLowerCase()})`;
+  assert.ok(dialog.textContent.includes(scoreTitle), 'the chart title is in English');
+  const labels = () => [...dialog.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label')).join(' ');   // the last value of each curve
+  assert.ok(labels().includes('Accuracy 0.9'));
+  const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  setMessages(pt, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.ok(dialog.textContent.includes(`${pt['tr.metric.accuracy']} (${pt['tr.val'].toLowerCase()})`), 'the chart title is in Portuguese');
+  assert.ok(labels().includes(`${pt['tr.metric.accuracy']} 0,9`));
+  assert.ok(!dialog.textContent.includes(scoreTitle));
+  setMessages(en, 'en');
+  dialog.close();
+});

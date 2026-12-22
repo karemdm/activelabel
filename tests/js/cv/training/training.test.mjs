@@ -766,3 +766,26 @@ test('#1958: of the queued runs only the next one is announced to screen readers
     panel.node.remove();
   }
 });
+
+test('#1987: the language switch draws the cards and the table again, so their numbers take the separators of the language', async () => {
+  const runs = [{ number: 1, status: 'done', model: 'yolo', name: 'baseline', tags: [], best: { value: 0.5 } }];
+  const saved = ANSWERS['/api/projects/5/runs'];
+  ANSWERS['/api/projects/5/runs'] = { runs };
+  try {
+    await withApi(async () => {
+      const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+      document.body.replaceChildren(panel.node);
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.match(panel.node.textContent, /0\.500/);
+      setMessages({}, 'pt-BR');
+      document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+      assert.match(panel.node.textContent, /0,500/);
+      assert.doesNotMatch(panel.node.textContent, /0\.500/);
+      setMessages({}, 'en');
+      panel.node.remove();
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = saved;
+  }
+});
