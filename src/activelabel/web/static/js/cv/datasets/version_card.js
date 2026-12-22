@@ -188,13 +188,14 @@ export function cleanWarnings(warnings, items) {
     if (w.code !== 'class_missing') { grouped.push(w); continue; }
     const where = w.fold != null ? `fold${w.fold}` : w.part;
     if (!byPart.has(where)) {
-      byPart.set(where, { code: 'classes_missing', part: w.part, fold: w.fold, classes: [], available: [], avoidable: [] });
+      byPart.set(where, { code: 'classes_missing', part: w.part, fold: w.fold, classes: [], available: [], avoidable: [], groups: [], parts: w.parts });
       grouped.push(byPart.get(where));
     }
     const group = byPart.get(where);
     group.classes.push(w.class);
     group.available.push(w.available);
     group.avoidable.push(w.avoidable);
+    group.groups.push(w.groups);
   }
   const fewFolds = grouped.filter((w) => w.code === 'few_images' && w.fold != null);
   if (fewFolds.length > 1) {
@@ -204,7 +205,7 @@ export function cleanWarnings(warnings, items) {
     grouped.splice(0, grouped.length, ...rest);
   }
   return grouped.map((w) => (w.code === 'classes_missing' && w.classes.length === 1
-    ? { code: 'class_missing', part: w.part, fold: w.fold, class: w.classes[0], available: w.available[0], avoidable: w.avoidable[0] } : w));
+    ? { code: 'class_missing', part: w.part, fold: w.fold, class: w.classes[0], available: w.available[0], avoidable: w.avoidable[0], groups: w.groups[0], parts: w.parts } : w));
 }
 
 /* why a hold-out version cannot train a model (an empty training or validation part), or null */
@@ -241,17 +242,23 @@ export function videoText(w, videos = null) {
   return tn(key, w.segments, vars) + gapNote;
 }
 
+/* a class with images enough for every part, but in fewer groups of images that stay together than parts (#1935) */
+const fewGroups = (groups, available, parts) => groups != null && parts != null && groups < parts && available >= parts;
+
 /* whether a missing class could have been in every part (the API says; older versions do not) */
 function avoidText(w) {
   if (w.code === 'class_missing') {
     if (w.avoidable == null) return '';
-    return w.avoidable ? tn('ds.w_avoidable', w.available || 0) : tn('ds.w_unavoidable', w.available || 0);
+    if (w.avoidable) return tn('ds.w_avoidable', w.available || 0);
+    return fewGroups(w.groups, w.available, w.parts) ? tn('ds.w_unavoidable_groups', w.groups, { parts: num(w.parts) }) : tn('ds.w_unavoidable', w.available || 0);
   }
   const flags = (w.avoidable || []).filter((x) => x != null);
   if (!flags.length) return '';
   const fixed = flags.filter((x) => x === false).length;
   if (fixed === 0) return t('ds.w_avoidable_all');
-  return fixed === flags.length ? t('ds.w_unavoidable_all') : tn('ds.w_unavoidable_some', fixed, { total: num(flags.length) });
+  const grouped = (w.groups || []).some((g, i) => w.avoidable[i] === false && fewGroups(g, w.available[i], w.parts));
+  if (fixed === flags.length) return t(grouped ? 'ds.w_unavoidable_all_groups' : 'ds.w_unavoidable_all');
+  return tn(grouped ? 'ds.w_unavoidable_some_groups' : 'ds.w_unavoidable_some', fixed, { total: num(flags.length) });
 }
 
 /* warnings in plain words; short = for the badges on a card */

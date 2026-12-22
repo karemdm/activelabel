@@ -35,6 +35,18 @@ def test_a_missing_class_with_enough_images_is_marked_avoidable(tmp_path):
             assert w["available"] == 3 and w["avoidable"] is True
 
 
+def test_a_class_in_fewer_groups_than_parts_is_not_avoidable(tmp_path):
+    """#1935: 12 images of "b" in 2 whole videos cannot fill 3 parts: a group never splits, any seed."""
+    spec = {f"a{k:02d}": ["a"] for k in range(30)} | {f"b{k:02d}": ["b"] for k in range(12)}
+    videos = {f"b{k:02d}": f"v{k % 2}" for k in range(12)}
+    pdir, project = build(tmp_path, spec, videos=videos)
+    for seed in (1, 2, 3):
+        warnings = plan(pdir, project, videos="whole", seed=seed).warnings
+        b = [w for w in warnings if w["code"] == "class_missing" and w["class"] == "b"]
+        assert b and all(w["available"] == 12 and w["groups"] == 2 and w["parts"] == 3 for w in b)
+        assert all(w["avoidable"] is False for w in b)
+
+
 def test_rare_class_missing_from_a_part_is_warned(tmp_path):
     spec = {f"i{k:03d}": ["a"] for k in range(60)} | {f"r{k}": ["rare"] for k in range(2)}
     pdir, project = build(tmp_path, spec)

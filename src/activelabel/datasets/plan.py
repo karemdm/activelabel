@@ -163,11 +163,14 @@ def slot_warnings(
     labels: dict[str, list[Label]],
     available: Counter[str],
     wanted: int,
+    groups: Counter[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Warnings of one part: a part with a share above 0 is expected to have images and every class.
 
-    A ``class_missing`` warning says how many images of the whole split have the class (``available``)
-    and whether it could have been in every part (``avoidable``: at least one image per wanted part).
+    A ``class_missing`` warning says how many images of the whole split have the class (``available``),
+    in how many groups (``groups``, when known), how many parts are asked for (``parts``) and whether it
+    could have been in every part (``avoidable``: at least one image and one group per wanted part; a group
+    never splits, so a class in 4 groups misses at least 2 of 6 parts with any seed, #1935).
 
     Args:
         key: Where the part is (``{part}`` or ``{part: "fold", fold}``), copied into each warning.
@@ -179,6 +182,7 @@ def slot_warnings(
         labels: The usable labels per image id.
         available: Images of the whole split that have each class.
         wanted: Number of parts asked to have images.
+        groups: Groups of images that must stay together that have each class (``None``: not known).
 
     Returns:
         The warnings of the part.
@@ -193,7 +197,9 @@ def slot_warnings(
             **key,
             "class": c,
             "available": available[c],
-            "avoidable": available[c] >= wanted,
+            "parts": wanted,
+            **({} if groups is None else {"groups": groups[c]}),
+            "avoidable": available[c] >= wanted and (groups is None or groups[c] >= wanted),
         }
         for c in classes
         if c not in present
