@@ -534,6 +534,7 @@ def test_the_list_pages_filters_and_sums_up_every_run(tmp_path):
     assert [r["number"] for r in best] == [2, 1] and "packages" not in best[1]
     assert [r["number"] for r in client.get(f"{RUNS}?q=SMALL&tag=grid").json()["runs"]] == [3]
     live = client.get(f"{RUNS}?numbers=4,9,3").json()
-    assert set(live) == {"runs"} and [r["number"] for r in live["runs"]] == [4, 3]
+    assert set(live) == {"runs", "total"} and [r["number"] for r in live["runs"]] == [4, 3]
+    assert live["total"] == 4  # a screen that sees it change reads the whole list (#1958)
     for bad in ("sort=size", "status=old", "numbers=1;2", "limit=0", "limit=201", "offset=-1"):
         assert client.get(f"{RUNS}?{bad}").status_code == 422, bad

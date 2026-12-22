@@ -119,7 +119,8 @@ def list_runs(  # noqa: PLR0913 - the filters of the list are query parameters
     """The runs of the project, a page at a time, with a summary of all of them (#1775).
 
     Without ``limit`` every run that passes the filter is listed. With ``numbers`` only those runs are read
-    (the screen follows its active runs that way) and there is no summary.
+    (the screen follows its active runs that way) and there is no summary, only ``total`` (how many runs the
+    project has: when it changes, runs were created or deleted elsewhere and the whole list is read).
 
     Args:
         project_id: Id of the project.
@@ -135,12 +136,16 @@ def list_runs(  # noqa: PLR0913 - the filters of the list are query parameters
         state: The shared state of the application.
 
     Returns:
-        ``{runs}`` (each with ``model_number`` and ``has_weights``) and, without ``numbers``: ``matched``
+        ``{runs}`` (each with ``model_number`` and ``has_weights``) and, with ``numbers``, ``total``; without
+        ``numbers``: ``matched``
         (the runs that pass the filter), ``offset`` and the summary of every run (``total``, ``counts``,
         ``active``, ``tags``, ``best``, ``lead``, ``time``, see ``listing.summary``).
     """
     if numbers is not None:
-        return {"runs": _listed(state, project_id, [int(n) for n in numbers.split(",")])}
+        return {
+            "runs": _listed(state, project_id, [int(n) for n in numbers.split(",")]),
+            "total": len(run_store(state, project_id).numbers()),
+        }
     runs = _listed(state, project_id)
     query = RunQuery(
         text=q, status=status, tags=tuple(tag or ()), sort=sort, descending=desc, offset=offset, limit=limit

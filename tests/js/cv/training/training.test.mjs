@@ -42,7 +42,7 @@ function runsAnswer(body, url) {
   const active = all.filter((r) => r.status === 'queued' || r.status === 'running');
   if (query.has('numbers')) {
     const wanted = query.get('numbers').split(',').map(Number);
-    return { runs: all.filter((r) => wanted.includes(r.number)) };
+    return { runs: all.filter((r) => wanted.includes(r.number)), total: all.length };
   }
   const tags = query.getAll('tag');
   const status = query.get('status');
@@ -742,6 +742,24 @@ test('#1772: a read while a row menu is open keeps the menu and updates only the
       openMenu(panel, 2);   // closes it: the whole table is drawn a moment later, with the new best result
       await new Promise((resolve) => setTimeout(resolve, 600));
       assert.match(panel.node.querySelector('tr[data-key="2"] td[data-col="best"]').textContent, /0\.5/);
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = { runs: [] };
+    panel.node.remove();
+  }
+});
+
+test('#1958: of the queued runs only the next one is announced to screen readers', async () => {
+  setMessages({ 'tr.run_n': 'Run {n}', 'tr.st_queued_n': 'Queued #{n}' }, 'en');
+  const waiting = (number, position) => ({ number, status: 'queued', queue_position: position, model: 'frcnn', mode: 'single', warnings: [] });
+  ANSWERS['/api/projects/5/runs'] = { runs: [waiting(3, 1), waiting(2, 2), waiting(1, 3)] };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(panel.node.querySelector('.sr-only[aria-live]').textContent, 'Run 3: Queued #1');
     });
   } finally {
     ANSWERS['/api/projects/5/runs'] = { runs: [] };

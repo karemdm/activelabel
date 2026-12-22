@@ -72,6 +72,17 @@ test('#1775: readRuns reads the page, then only the active runs, then the page a
   assert.deepEqual(state.info.active, []);
 });
 
+test('#1958: a light read whose total differs (runs created elsewhere) reads the whole page', async () => {
+  const state = { projectId: 5, runs: [{ number: 2, status: 'running' }], info: { ...L.NO_RUNS, total: 2, active: [2] }, pageNo: 0, full: false, loaded: true, lightReads: 0, runFilter: FILTER, runSort: SORT };
+  const answer = (url) => (url.includes('numbers=')
+    ? { runs: [{ number: 2, status: 'running' }], total: 150 }
+    : { runs: [{ number: 2, status: 'running' }], total: 150, matched: 150, active: [2] });
+  const asked = await withApi(answer, () => L.readRuns(state));
+  assert.deepEqual(asked.map((u) => (u.includes('numbers=2') ? 'light' : 'page')), ['light', 'page']);
+  assert.equal(state.info.total, 150);
+  assert.equal(state.lightReads, 0);
+});
+
 test('#1775: a page past the last one (runs deleted) reads the last page with runs', async () => {
   const state = { projectId: 5, runs: [], info: L.NO_RUNS, pageNo: 3, full: true, runFilter: FILTER, runSort: SORT };
   const asked = await withApi(() => ({ runs: [], total: 60, matched: 60, active: [] }), () => L.readRuns(state));
