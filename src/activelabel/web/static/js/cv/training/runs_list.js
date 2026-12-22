@@ -4,7 +4,7 @@
  * figures above the table, the tag chips, the count of the runs the filter keeps and the pager, all from that summary. */
 import { metricName } from '../common/names.js';
 import { fmtScore, foldsDoneText } from './run_format.js';
-import { api } from '../../shell/api.js';
+import { api, readOnce } from '../../shell/api.js';
 import { fill, el } from '../../shell/dom.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { LOCALE, num, runName, t, tn } from '../../shell/i18n.js';
@@ -131,7 +131,7 @@ export async function readRuns(state) {
   }
   state.full = false;
   state.lightReads = 0;
-  const d = await api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, state.pageNo)}`);
+  const d = await readOnce(state, !state.loaded && defaultView(state), () => api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, state.pageNo)}`));
   const info = summaryOf(d);
   const last = Math.max(0, Math.ceil(info.matched / PAGE_SIZE) - 1);
   if (state.pageNo > last) {   // the page emptied (runs deleted, a narrower filter): the last one with runs

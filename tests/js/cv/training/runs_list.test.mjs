@@ -7,6 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { api, readOnce } = await import('../../../../src/activelabel/web/static/js/shell/api.js');
 const L = await import('../../../../src/activelabel/web/static/js/cv/training/runs_list.js');
 
 setMessages({
@@ -142,4 +143,27 @@ test('#1775: the tag chips come from every run and a chosen tag stays', () => {
   state.tagBox.querySelector('[data-tag="a"]').click();
   assert.equal(changed, 1);
   assert.ok(state.runFilter.tags.has('a'));
+});
+
+test('#2112: the first read of the table shares the page the status line asked for, in either order, and a later read asks again', async () => {
+  const answer = () => ({ runs: [{ number: 1, status: 'done' }], total: 1, matched: 1, active: [] });
+  const fresh = () => ({ projectId: 5, runs: [], info: L.NO_RUNS, pageNo: 0, full: true, loaded: false, lightReads: 0, runFilter: FILTER, runSort: SORT });
+  const ask = (state) => () => api('GET', `/projects/5/runs?${L.listQuery(state.runFilter, state.runSort, 0)}`);
+  const lineFirst = fresh();
+  const asked = await withApi(answer, async () => {
+    await readOnce(lineFirst, !lineFirst.loaded, ask(lineFirst));   // the status line
+    await L.readRuns(lineFirst);                                    // the table
+    assert.deepEqual(lineFirst.runs.map((r) => r.number), [1]);
+    lineFirst.loaded = true;
+    lineFirst.full = true;
+    await L.readRuns(lineFirst);
+  });
+  assert.equal(asked.length, 2, 'one read shared by the line and the table, then one more for the later read');
+  const tableFirst = fresh();
+  const other = await withApi(answer, async () => {
+    const reading = L.readRuns(tableFirst);
+    await readOnce(tableFirst, !tableFirst.loaded, ask(tableFirst));
+    await reading;
+  });
+  assert.equal(other.length, 1, 'the line takes the read the table already sent');
 });

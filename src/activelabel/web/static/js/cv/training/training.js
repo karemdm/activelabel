@@ -4,7 +4,7 @@
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
 import { runsTable, updateRunCells } from './runs_table.js';
-import { PAGE_SIZE, defaultView, drawCount, drawStats, drawTagFilter, filterParams, readRuns } from './runs_list.js';
+import { defaultView, drawCount, drawStats, drawTagFilter, filterParams, listQuery, readRuns } from './runs_list.js';
 import { compareCurves } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -15,7 +15,7 @@ import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
-import { api } from '../../shell/api.js';
+import { api, readOnce } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
@@ -96,8 +96,8 @@ function assemblePanel(state) {
     state.tableBox,
     state.pagerBox,
     state.cmpBox);
-  state.panel.mount = () => state.load();
-  state.panel.show = () => state.load(true);
+  state.panel.mount = () => { state.opening = true; return state.load(); };
+  state.panel.show = () => (state.opening ? undefined : state.load(true));   // the page shows the step again at once: the first read is on its way (#2112)
   /** Step 4 sends the person here with a dataset version to train on. */
   state.panel.startWith = (version) => state.openNew(state.newBtn, version);
   /** The project changed (its task type may have): the models on offer and their names are asked again. */
@@ -110,7 +110,7 @@ function assemblePanel(state) {
   /** Run counts for the step's status line, before the panel is opened. */
   state.panel.count = async () => {
     try {
-      const d = await api('GET', `/projects/${state.projectId}/runs?limit=${PAGE_SIZE}`);
+      const d = await readOnce(state, !state.loaded, () => api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, 0)}`));
       state.ctx.runs = d.runs || [];
       state.ctx.runCount = d.total ?? state.ctx.runs.length;
       state.ctx.runActive = (d.active || []).length;
@@ -465,6 +465,7 @@ async function read(state) {
     state.loaded = true;
   } catch (err) {
     if (!state.quiet && !state.loaded) toastError(err);
+    state.opening = false;
     return state.info.active.length > 0;
   }
   if (defaultView(state)) state.ctx.runs = state.runs;
@@ -473,5 +474,6 @@ async function read(state) {
   state.runs.forEach((r) => { if (!state.deleting.has(r.number)) announce(state, r); });
   if (state.node.isConnected) draw(state);
   state.renderStepper();
+  state.opening = false;
   return state.info.active.length > 0;
 }
