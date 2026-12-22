@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/3?task=2&lang=en#images/gallery' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+globalThis.history = window.history; globalThis.location = window.location;
+const { galleryFromSearch, galleryToUrl, withGallery } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_address.js');
+const { noFilters } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_filters.js');
+
+const state = (over = {}, sort = '', page = 0) => ({ filters: { ...noFilters(), ...over }, sort, page });
+
+test('no filter, no order, the first page: nothing in the address, and what is not the gallery stays', () => {
+  assert.equal(withGallery('', state()), '');
+  assert.equal(withGallery('?task=2&lang=en', state()), '?task=2&lang=en');
+});
+
+test('every filter, the order and the page go into the address and come back the same', () => {
+  const shown = state({ annotated: ['yes', 'pre'], issue: true, classes: ['a b', 'c,d'], size: ['tiny'], objects: '2-3', scope: 'cluster:1', name: 'dog' }, 'name', 2);
+  const search = withGallery('?task=2&job=1', shown);
+  assert.match(search, /^\?task=2&job=1&/);
+  assert.match(search, /page=3/);
+  assert.deepEqual(galleryFromSearch(search), shown);
+});
+
+test('the gallery parameters are replaced, not added, and the first page is not written', () => {
+  const once = withGallery('?lang=pt', state({ classes: ['a'] }, '', 4));
+  const twice = withGallery(once, state({ classes: ['b'] }, '', 0));
+  assert.equal(twice, '?lang=pt&class=b');
+});
+
+test('a value the gallery does not know is ignored', () => {
+  const read = galleryFromSearch('?annotated=maybe&annotated=no&size=huge&objects=9&scope=oops&sort=random&page=-3&class=&name=%20%20');
+  assert.deepEqual(read, { filters: { ...noFilters(), annotated: ['no'] }, sort: '', page: 0 });
+  assert.equal(galleryFromSearch('?page=abc').page, 0);
+  assert.equal(galleryFromSearch('?page=1').page, 0);
+  assert.equal(galleryFromSearch('?scope=none&objects=0').filters.objects, '0');
+  assert.equal(galleryFromSearch('?scope=group:ab12').filters.scope, 'group:ab12');
+});
+
+test('galleryToUrl replaces the entry of the history and keeps the path, the hash and the other parameters', () => {
+  const before = window.history.length;
+  galleryToUrl(state({ classes: ['a'] }, '', 1));
+  assert.equal(window.location.pathname + window.location.search + window.location.hash, '/projects/3?task=2&lang=en&class=a&page=2#images/gallery');
+  galleryToUrl(state());
+  assert.equal(window.location.search, '?task=2&lang=en');
+  assert.equal(window.history.length, before);
+});

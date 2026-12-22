@@ -49,15 +49,16 @@ export function focusTasks(step) {
   if (button && !step.taskTabs.hidden) button.focus(); else step.gridTitle.focus();
 }
 /** Filters the gallery by a task or job (and a dataset part); `reveal` shows the gallery and goes to it. `task` and
- *  `job` are ids; `taskItem` and `jobItem` the ones a picker gave, when it gave them.
+ *  `job` are ids; `taskItem` and `jobItem` the ones a picker gave, when it gave them; `load` false leaves the grid to
+ *  the caller (the page opening reads it once, on the page its address names).
  *  @param {ImagesStep} step */
-export function setFilter(step, task, job, { reveal = false, dataset = null, taskItem = null, jobItem = null } = {}) {
+export function setFilter(step, task, job, { reveal = false, dataset = null, taskItem = null, jobItem = null, load = true } = {}) {
   step.filter = { task, job, dataset };
   filterToUrl(task, job);
   step.chosenTask = taskItem || taskById(step, task) || null;
   step.chosenJob = jobItem || (job != null ? ((step.chosenTask && step.chosenTask.jobs) || []).find((j) => j.n === job) || { n: job } : null);
   drawFilter(step);
-  step.grid.reload();
+  if (load) step.grid.reload();
   if (task != null && !step.chosenTask) resolveTask(step, task);
   if (reveal) {
     step.imageTabs.select('gallery', false, true);
