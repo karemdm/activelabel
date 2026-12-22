@@ -6,6 +6,7 @@ import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
@@ -64,6 +65,7 @@ export function datasetsPanel(page) {
 function buildPanel(state) {
   state.node = el('section', { class: 'panel', id: 'panel-datasets', 'aria-labelledby': 'h-datasets' });
   state.panel = { node: state.node, mounted: false };
+  onLanguage(state.node, () => draw(state));   // the cards join names, numbers and dates in their labels
   state.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
   state.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
   state.versions = [];

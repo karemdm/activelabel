@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { readParam, fieldText, augEntries, carryValues, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
+const { readParam, fieldText, augEntries, carryValues, relocalize, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -77,4 +77,19 @@ test('readParam: a number field of a random search reads a list, or a range of a
   assert.equal(read('0.2, 0.1', 'linear').error, en['tr.err_range_order']);
   assert.equal(read('0, 0.1', 'log').error, en['tr.err_range_log']);
   assert.deepEqual(readParam({ st: { mode: 'grid', vals: { lr: '0.1, 0.2' }, sel: {}, scale: { lr: 'log' } } }, lr), { list: [0.1, 0.2] });   // a grid has no ranges
+});
+
+test('#2015: the lists typed in the fields of a grid take the decimal sign and the separator of the new language', () => {
+  const grid = { st: { mode: 'grid', vals: { lr: '0,01; 0,001', epochs: '10; 20', name: 'x, y', ema: true } } };
+  setMessages(en, 'en');
+  relocalize(grid, 'pt-BR');
+  assert.deepEqual(grid.st.vals, { lr: '0.01, 0.001', epochs: '10, 20', name: 'x, y', ema: true });   // a text that is not a list of numbers stays
+  const back = { st: { mode: 'grid', vals: { lr: '0.01, 0.001' } } };
+  setMessages({ ...en, 'x': 'x' }, 'pt-BR');
+  relocalize(back, 'en');
+  assert.equal(back.st.vals.lr, '0,01; 0,001');
+  const single = { st: { mode: 'single', vals: { lr: '0.001' } } };
+  relocalize(single, 'en');
+  assert.equal(single.st.vals.lr, '0.001');   // one value is a number field: nothing to change
+  setMessages(en, 'en');
 });
