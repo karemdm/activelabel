@@ -41,6 +41,7 @@ from activelabel.web.core.training_runs import (
     queue_run,
     run_store,
     run_summary,
+    with_queue_place,
 )
 
 CSV_TYPE = "text/csv; charset=utf-8"
@@ -65,6 +66,7 @@ def _listed(state: AppState, project_id: int, numbers: list[int] | None = None) 
     """
     store = run_store(state, project_id)
     saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
+    places = state.runner.queue_positions(project_id)
     if numbers is None:
         runs = store.list()
     else:
@@ -77,7 +79,7 @@ def _listed(state: AppState, project_id: int, numbers: list[int] | None = None) 
     return [
         slim(
             {
-                **run_summary(store, r),
+                **run_summary(store, with_queue_place(r, places)),
                 "model_number": saved.get(r["number"]),
                 "has_weights": (store.path(r["number"]) / WEIGHTS).exists(),
             }

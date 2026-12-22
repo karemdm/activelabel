@@ -94,8 +94,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         self._lane = lane or self._auto_lane
         self._gpus: tuple[int, bool] | None = None
         self._closing = False
-        self._positions: dict[tuple[int, int], int] = {}
-        self._lock = threading.RLock()  # re-entered by _write_positions when a submit changes the queue
+        self._lock = threading.RLock()
         self._waiting: list[tuple[int, int]] = []
         self._job_ids: dict[tuple[int, int], str] = {}
         self._procs: dict[tuple[int, int], subprocess.Popen[str]] = {}
@@ -103,7 +102,6 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         self._export_procs: dict[tuple[int, int, str], subprocess.Popen[str]] = {}
         self._pre_jobs: dict[tuple[int, int], str] = {}
         self._tool_cancels: dict[str, Callable[[], Any]] = {}  # job id -> how the tool's owner cancels it
-        self._jobs.scheduler.listen(self._write_positions)
 
     @property
     def scheduler(self) -> Scheduler:
@@ -167,7 +165,6 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
                 device=self._lane(device),
             )
             self._job_ids[key] = job.id
-        self._write_positions()
 
     def cancel(self, project_id: int, number: int) -> dict[str, Any]:
         """Cancel a queued or running run (a running one has its process tree killed).
@@ -200,10 +197,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         if proc is not None:
             kill_tree(proc)
         if run["status"] == QUEUED and (was_waiting or not job_id):
-            with self._lock:
-                self._positions.pop(key, None)
             run = store.update(number, status=CANCELLED, finished=now(), queue_position=None, phase="")
-            self._write_positions()
         elif run["status"] == RUNNING:
             deadline = time.monotonic() + 10
             while run["status"] == RUNNING and time.monotonic() < deadline:
@@ -382,23 +376,22 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
 
     # -- one run -----------------------------------------------------------
 
-    def _write_positions(self) -> None:
-        """Write the queue position (from 1, in the run's device lane) on every run still waiting.
+    def queue_positions(self, project_id: int) -> dict[int, int]:
+        """Place in the queue of every waiting run of a project, counted inside the run's device lane.
 
-        Called after every change of the global queue; a run whose position did not change is not written.
+        Kept in memory, not in ``run.json``: a change of the queue (cancelling many runs) wrote every waiting
+        run again, one file each, under the lock of the queue.
+
+        Args:
+            project_id: id of the project.
+
+        Returns:
+            The place (from 1) by run number; a run that does not wait is left out.
         """
         with self._lock:
-            waiting = [(key, self._job_ids.get(key)) for key in self._waiting]
-        for key, job_id in waiting:
-            position = self._jobs.scheduler.position(job_id) if job_id else None
-            with self._lock:
-                if position is None or self._positions.get(key) == position or key not in self._waiting:
-                    continue
-                self._positions[key] = position
-            try:
-                self.store(key[0]).update(key[1], queue_position=position)
-            except (RunNotFound, KeyError):
-                continue
+            jobs = {key[1]: self._job_ids.get(key) for key in self._waiting if key[0] == project_id}
+        places = self._jobs.scheduler.positions()
+        return {number: places[job] for number, job in jobs.items() if job and job in places}
 
     def _execute(self, key: tuple[int, int], progress: Progress) -> None:
         """Job of a training run: mark it running, call ``_run`` and record done, cancelled or failed.
@@ -415,7 +408,6 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         with self._lock:
             if key in self._waiting:
                 self._waiting.remove(key)
-            self._positions.pop(key, None)
         try:
             waiting = store.get(number)["status"] == QUEUED
         except RunNotFound:

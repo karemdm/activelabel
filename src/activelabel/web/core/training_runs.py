@@ -22,7 +22,7 @@ from activelabel.training.runs.config import (
     validate,
 )
 from activelabel.training.runs.quality import quality_alerts
-from activelabel.training.runs.store import RunStore
+from activelabel.training.runs.store import QUEUED, RunStore
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
@@ -84,6 +84,19 @@ def _warnings(run: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             out.append({"code": "", "params": {}, "message": str(warning)})
     return out
+
+
+def with_queue_place(run: dict[str, Any], places: dict[int, int]) -> dict[str, Any]:
+    """A run with its place in the queue, read from the runner (it is not written in ``run.json``).
+
+    Args:
+        run: The run record.
+        places: The place of each waiting run by number (``TrainingRunner.queue_positions``).
+
+    Returns:
+        The run with ``queue_position``: from 1 while it waits, ``None`` otherwise.
+    """
+    return {**run, "queue_position": places.get(run["number"]) if run.get("status") == QUEUED else None}
 
 
 def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
