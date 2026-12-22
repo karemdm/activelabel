@@ -12,6 +12,9 @@ import { toast, toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
 
+/** How many images one request deletes: the button counts the parts. */
+const DELETE_CHUNK = 200;
+
 /** The button of the toast that opens the Excluded tab. @param {CurationState} state The step. */
 const viewExcluded = (state) => el('button', { type: 'button', class: 'btn small', 'data-act': 'view-excluded', onclick: () => state.panel.showExcluded() }, t('cur.view_excluded'));
 /**
@@ -62,17 +65,26 @@ export async function restore(state) {
  */
 export async function remove(state) {
   const ids = [...state.grid.selected];
-  /** @type {any} */
-  let r = null;
+  let deleted = 0;
   try {
     const ok = await confirmDialog({
       title: t('cur.delete_title'), text: tn('cur.delete_text', ids.length), confirmLabel: t('cur.delete_confirm'),
-      work: async () => { r = await api('POST', `/projects/${state.projectId}/images/delete`, { json: { ids, confirm: true } }); },
+      /* in parts, so that the button says how far it went instead of only "Working…" */
+      work: async (report) => {
+        for (let at = 0; at < ids.length; at += DELETE_CHUNK) {
+          report(t('cur.deleting', { done: num(at), total: num(ids.length) }));
+          const r = await api('POST', `/projects/${state.projectId}/images/delete`, { json: { ids: ids.slice(at, at + DELETE_CHUNK), confirm: true } });
+          deleted += (r && r.deleted) ?? 0;
+        }
+      },
     });
     if (!ok) return;
     await state.after();
-    toast(tn('cur.deleted_n', (r && r.deleted) ?? ids.length), 'success', 5000);
-  } catch (err) { toastError(err); }
+    toast(tn('cur.deleted_n', deleted), 'success', 5000);
+  } catch (err) {
+    toastError(err);
+    if (deleted) await state.after();   // some parts went before the error: the grid shows what is left
+  }
 }
 /**
  * Opens the images of the chosen problem in FiftyOne.

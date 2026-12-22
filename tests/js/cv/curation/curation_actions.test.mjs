@@ -13,7 +13,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { exclude, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { exclude, remove, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -55,4 +55,26 @@ test('#1735: the suggestions come by kind, each with its name and its images', (
   assert.deepEqual(kinds.map((k) => [k.key, k.n, k.ids]), [['exact_duplicate', 1, ['a']], ['blurry', 1, ['b']]]);
   assert.equal(kinds[0].label, 'Exact copies');
   assert.deepEqual(suggestionKinds(null), []);
+});
+
+test('deleting many images goes in parts and the button counts them', async () => {
+  const ids = Array.from({ length: 450 }, (_, i) => `i${i}`);
+  let after = 0;
+  const state = { projectId: 4, grid: { selected: new Set(ids) }, after: async () => { after += 1; } };
+  const labels = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    labels.push(document.querySelector('dialog button[type="submit"]').textContent);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ deleted: JSON.parse(init.body).ids.length }) };
+  };
+  try {
+    const run = remove(state);
+    const dlg = document.querySelector('dialog');
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    while (document.querySelector('dialog')) await new Promise((r) => setTimeout(r, 5));
+    await run;
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(labels, ['Deleting… 0 of 450', 'Deleting… 200 of 450', 'Deleting… 400 of 450']);
+  assert.equal(after, 1);
+  assert.match(document.querySelector('#toasts').textContent, /450 images deleted/);
 });

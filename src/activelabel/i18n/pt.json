@@ -661,6 +661,7 @@
   "cur.delete_text_one": "{n} imagem será apagada com o seu arquivo, as suas anotações e a sua miniatura. As versões da divisão dos dados que a usavam ficam incompletas. Não é possível desfazer.",
   "cur.delete_text_other": "{n} imagens serão apagadas com os seus arquivos, as suas anotações e as suas miniaturas. As versões da divisão dos dados que as usavam ficam incompletas. Não é possível desfazer.",
   "cur.delete_confirm": "Apagar definitivamente",
+  "cur.deleting": "Excluindo… {done} de {total}",
   "cur.no_excluded": "Nenhuma imagem excluída.",
   "cur.no_match": "Nenhuma imagem corresponde a este filtro.",
   "cur.thresholds_help": "Mudar um limite remarca as imagens sem medi-las de novo.",
