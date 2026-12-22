@@ -3,8 +3,11 @@
 The embeddings are the ones the similarity map saved (:mod:`activelabel.images.similarity_index`), so
 nothing runs on the GPU here. The score follows FiftyOne Brain's ``compute_uniqueness``: the cosine distances
 to the ``K`` nearest images, weighted (``WEIGHTS``), divided by the largest value, so the most unique image
-scores 1 and near duplicates score close to 0. It is computed in chunks of rows, so a job can stop between
-two chunks. The state and the scores are kept in ``uniqueness.json``.
+scores 1 and an image surrounded by similar ones scores low. The score is relative to the project and weighs
+three neighbours: an image with a single twin keeps the distance to its 2nd and 3rd neighbours and does not
+score near 0 (#1937: the near-identical pairs are found with the similar images, not with this score). It is
+computed in chunks of rows, so a job can stop between two chunks. The state and the scores are kept in
+``uniqueness.json``.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ BLOCK = 4_000_000
 
 
 def scores(vectors: np.ndarray, check: Callable[[int, int], None] | None = None) -> np.ndarray:
-    """Uniqueness of each row of the embeddings, from 0 (has a twin) to 1 (the most unique).
+    """Uniqueness of each row of the embeddings, from 0 (its 3 nearest are the same image) to 1 (most unique).
 
     Args:
         vectors: Embeddings, one row per image.
