@@ -3,6 +3,7 @@ from pathlib import Path
 
 from training_api_cases import RUNS, training_project
 
+from activelabel.training.models.store import WEIGHTS
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.model.run_detail import tail_lines
 
@@ -88,3 +89,16 @@ def test_describe_run_refusals_have_codes(tmp_path):
     assert client.patch(f"{RUNS}/1", json={}).json()["code"] == "run_labels_missing"
     assert client.patch(f"{RUNS}/9", json={"name": "a"}).json()["code"] == "run_not_found"
     assert client.get(f"{RUNS}/1").json()["name"] == ""
+
+
+def test_the_detail_tells_when_the_run_was_saved_as_a_model(tmp_path):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    store = RunStore(state.store.dir(1))
+    store.update(1, status="done")
+    (store.path(1) / WEIGHTS).write_bytes(b"weights")
+    before = client.get(f"{RUNS}/1").json()
+    assert (before["model_number"], before["has_weights"]) == (None, True)
+    assert client.post("/api/projects/1/models", json={"run": 1, "note": ""}).status_code == 200
+    after = client.get(f"{RUNS}/1").json()
+    assert (after["model_number"], after["has_weights"]) == (1, False)
