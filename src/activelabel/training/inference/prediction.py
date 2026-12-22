@@ -19,10 +19,10 @@ from typing import Any
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
-from activelabel.labels.model import Label
+from activelabel.labels.model import Label, load_annotations_readonly
+from activelabel.preannotate import marks, signals
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
-from activelabel.preannotate import signals
 from activelabel.preannotate.chunks import ChunkWriter
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
@@ -316,6 +316,24 @@ class Predictions(ProcessRunner):
                 str(run["scope"]),
                 run.get("job"),
             )
+            # a run stored before the settings existed has only its threshold: the defaults for the rest
+            stored = run.get("options")
+            options = preannotate_options.resolve(
+                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
+            )
+            keep = run.get("classes")
+            # a run started again goes on where it stopped: images this model already predicted with these
+            # settings are skipped (#1810)
+            sig = marks.signature(int(run["model"]), options, keep, run.get("prompts"))
+            annotations = load_annotations_readonly(project_dir)
+            known = len(image_ids)
+            image_ids = marks.remaining(
+                project_dir, image_ids, sig, annotations.images if annotations else {}
+            )
+            if not image_ids and known:
+                raise RunnerError(
+                    "This model already looked at every image of this choice with these settings."
+                )
             if not image_ids:
                 raise RunnerError("No image of this task needs pre-annotation now.")
             items = _readable_items(project_dir, image_ids)
@@ -328,12 +346,6 @@ class Predictions(ProcessRunner):
             prefix = f"{weights_cache.PUBLIC_PREFIX}{number}-" if predictor.public else f"p{number}-"
             # a public model keeps its weights between runs (#1809)
             tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=self.tmp_root))
-            # a run stored before the settings existed has only its threshold: the defaults for the rest
-            stored = run.get("options")
-            options = preannotate_options.resolve(
-                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
-            )
-            keep = run.get("classes")
             device = str(run.get("device") or "auto")
             spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
             spec_file = tmp / "spec.json"
@@ -344,6 +356,7 @@ class Predictions(ProcessRunner):
                 str(run["scope"]),
                 keep,
                 options.get("max_detections"),
+                mark=sig,
             )
             events = _PredictionEvents(
                 runs,
