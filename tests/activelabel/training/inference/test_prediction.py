@@ -75,7 +75,7 @@ def test_worker_label_conversion():
     kp = w.detection_labels(
         [[0, 0, 100, 100]], [1], [0.8], 100, 100, ["p"], 0.5, "m1", keypoints=[[[50, 50, 1], [10, 10, 0]]]
     )
-    assert kp[0]["keypoints"] == [[0.5, 0.5, 2], [0.1, 0.1, 0]]
+    assert kp[0]["keypoints"] == [[0.5, 0.5, 2], [0, 0, 0]]  # a hidden point is [0, 0, 0], as in COCO
 
 
 def test_rules_never_overwrite_people(pre):
