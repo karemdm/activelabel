@@ -16,6 +16,7 @@ import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
+import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -193,7 +194,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => (step.ctx.project && step.ctx.project.task === 'regression' ? step.ctx.project.classes : null),
     onValue: () => step.refreshCounts(),
-    onLoad: (total, facets) => { syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
+    onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
@@ -286,9 +287,13 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
       if (window.location.hash.startsWith('#images')) window.history.replaceState(null, '', '#images/tasks');   // the address follows the tab that opened
     }
     const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
-    if (asked) setFilter(step, asked.task, asked.job);
+    if (asked) setFilter(step, asked.task, asked.job, { load: false });
+    const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
+    step.side.restore(shown.filters);
+    step.sort = shown.sort;
+    step.sortSelect.value = shown.sort;
     loadMap(step);
-    const reading = Promise.allSettled([loadTasks(step), step.grid.reload()]);   // the step shows a skeleton until both answered (#1103)
+    const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(step);
     reading.then(() => openAsked(step));
     return reading;

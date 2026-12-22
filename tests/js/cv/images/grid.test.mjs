@@ -582,3 +582,19 @@ test('#1685: in a classification project (one class per image) a card shows its 
     assert.ok(card.querySelector('.gf-dot'));
   } finally { globalThis.fetch = real; }
 });
+
+test('#1870: reload(page) opens the page an address names, page() says where the grid is, and a page past the end shows the last', async () => {
+  localStorage.clear();
+  let grid;
+  const asked = await withImages(130, async () => {
+    grid = imageGrid({ projectId: 3, query: () => ({}) });
+    await grid.reload(1);
+    assert.equal(grid.page(), 1);
+    assert.equal(grid.node.querySelector('.grid-info').textContent, '61–120 of 130');
+    await grid.reload();
+    assert.equal(grid.page(), 0, 'a plain reload goes back to the first page');
+    await grid.reload(9);
+    assert.equal(grid.page(), 2);
+  });
+  assert.deepEqual(offsetsOf(asked), [60, 0, 540, 120]);
+});

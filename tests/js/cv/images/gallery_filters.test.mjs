@@ -188,3 +188,16 @@ test('#1396: the file name is a filter of its own: in the query, one chip, and i
   assert.deepEqual(activeChips(f).map((c) => [c.group, c.label]), [['name', 'Name: cat']]);
   assert.equal(withoutValue(f, 'name', 'cat').name, '');
 });
+
+test('#1870: restore puts the filters of an address in the panel without asking the grid to load, and state gives them back', () => {
+  let changes = 0;
+  const side = galleryFilters({ task: () => 'classification', classes: () => ['car', 'bus'], onChange: () => { changes += 1; } });
+  document.body.append(side.panel);
+  const f = { ...noFilters(), classes: ['bus'], annotated: ['no'] };
+  side.restore(f);
+  assert.equal(changes, 0);
+  assert.equal(side.state(), f);
+  assert.equal(/** @type {HTMLInputElement} */ (side.panel.querySelector('#gf-class-1')).checked, true);
+  assert.deepEqual(side.query().classes, ['bus']);
+  side.panel.remove();
+});

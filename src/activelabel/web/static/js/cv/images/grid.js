@@ -281,13 +281,14 @@ function infoLine(img, project) {
  *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null,
  *   single?: (function(): boolean)|null}} options
  *   What the grid shows and tells.
- * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
+ * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
+ *   shows the last), `page()` and the other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null }) {
   /** @type {ImageGrid} */
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single });
   buildGrid(grid);
-  return { node: grid.node, reload: () => load(grid, true), selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
@@ -450,9 +451,9 @@ function renderPager(grid) {
     grid.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
 }
 /** @param {ImageGrid} grid */
-async function load(grid, reset) {
+async function load(grid, reset, page = 0) {
   const mine = ++grid.token;
-  if (reset) { grid.page = 0; grid.selected.clear(); fire(grid); }
+  if (reset) { grid.page = page; grid.selected.clear(); fire(grid); }
   const q = grid.query();
   const params = filterParams(q, grid.page * grid.size, grid.size);
   try {

@@ -25,6 +25,9 @@ const OBJECT_BUCKETS = [
   { key: '11+', min: 11, max: null },
 ];
 
+/** The keys of the buckets of objects per image (what an address may name). */
+export const OBJECT_KEYS = OBJECT_BUCKETS.map((b) => b.key);
+
 /** Annotation types whose objects have a box: they have a size and a number per image. */
 const BOX_TASKS = ['detection', 'segmentation', 'keypoints'];
 
@@ -236,7 +239,8 @@ function group(id, title, inUse, clear, options) {
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
  *   setFacets: (facets: *, total: number) => void, setMap: (info: import('../map/cluster_scope.js').ScopeInfo|null) => void,
- *   clear: () => void, redraw: () => void}} The filters (`setMap` with the sizes on the similarity map, null without
+ *   clear: () => void, redraw: () => void, state: () => ReturnType<typeof noFilters>,
+ *   restore: (f: ReturnType<typeof noFilters>) => void}} The filters (`setMap` with the sizes on the similarity map, null without
  *   one: a cluster the map no longer has is dropped and the grid reloads).
  */
 export function galleryFilters(o) {
@@ -252,6 +256,8 @@ export function galleryFilters(o) {
     setMap: (info) => setMap(filters, info),
     clear: () => { filters.f = noFilters(); filters.classUi = freshClassUi(); draw(filters); },
     redraw: () => draw(filters),
+    state: () => filters.f,
+    restore: (f) => { filters.f = f; draw(filters); },   // the filters of an address: whoever restores them loads the grid
   };
 }
 
