@@ -190,6 +190,22 @@ test('#1054: choosing a tab writes its address as a history entry; the first tab
   history.replaceState(null, '', '/projects/1');
 });
 
+test('#1869: a shortcut that opens a tab writes its address once the step is open; before that showTab writes it', () => {
+  const tabs = [{ id: 'gallery', label: 'G', nodes: [] }, { id: 'tasks', label: 'T', nodes: [] }];
+  history.replaceState(null, '', '/projects/1');
+  const { ctx, parts } = makeStepper({ active: 3 });
+  const view = parts.tabsView('images', 'Images', tabs, 'gallery');
+  ctx.panels.images.node.append(view.node);
+  parts.showTab('curation');
+  view.select('tasks', false, true);   // the step is not on screen: the address stays the step on screen
+  assert.equal(location.hash, '#curation');
+  parts.showTab('images');
+  assert.equal(location.hash, '#images/tasks', 'the step opens on the tab the shortcut chose');
+  view.select('gallery', false, true);   // a shortcut inside the open step
+  assert.equal(location.hash, '#images/gallery');
+  history.replaceState(null, '', '/projects/1');
+});
+
 test('#1397: seven steps in three groups, Explore second and Curation before Annotations; the progress leaves Explore out', () => {
   assert.deepEqual(STEPS, ['images', 'explore', 'curation', 'annotations', 'datasets', 'training', 'models']);
   assert.deepEqual(STEP_GROUPS.map(([group]) => group), ['data', 'labels', 'model']);

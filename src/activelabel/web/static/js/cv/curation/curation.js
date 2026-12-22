@@ -40,7 +40,7 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} refreshProject Reads the project again.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
- * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => {node: HTMLElement, select: (id: string) => void, setCount: (id: string, count: number|null) => void}} tabsView Makes a step's tabs.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void}} tabsView Makes a step's tabs.
  */
 
 /**
@@ -383,14 +383,14 @@ function tileButton(state, x) {
     type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': x.tab ? null : String(pressed), 'data-tile': x.key,
     title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
     onclick: () => {
-      if (x.tab) { state.sections.select(x.tab); return; }
+      if (x.tab) { state.sections.select(x.tab, false, true); return; }
       if (state.view !== 'active') { state.view = 'active'; draw(state); }
       if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
         state.issue = ''; state.lowOn = !pressed; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
       } else {
         choose(state, pressed ? '' : /** @type {string} */ (x.issue));
       }
-      state.sections.select('problems');
+      state.sections.select('problems', false, true);
       /** @type {HTMLElement} */ (state.tilesBox.querySelector(`[data-tile="${x.key}"]`)).focus();
     },
   },
@@ -459,7 +459,7 @@ function openView(state, v) {
 }
 /** Opens the Excluded tab and brings it into view: the images excluded can be restored there. @param {CurationState} state The step. */
 function showExcluded(state) {
-  state.sections.select('problems');
+  state.sections.select('problems', false, true);
   openView(state, 'excluded');
   const bring = () => state.tabs.scrollIntoView({ block: 'start' });
   bring();

@@ -46,7 +46,7 @@ export function exploreQuery(o) {
  * @typedef {object} Tabs The tabs of a step.
  * @property {HTMLElement} node The tab bar and its panels.
  * @property {(id: string, count: number|null) => void} setCount Shows a count on a tab.
- * @property {(id: string) => void} select Opens a tab.
+ * @property {(id: string, focus?: boolean, address?: boolean) => void} select Opens a tab; `address` writes it to the address too.
  */
 
 /**
@@ -351,7 +351,7 @@ function showSimilar(state, img, tab) {
   state.textFilter = null;
   state.txt.clear();
   drawSimilar(state);
-  state.sections.select(tab);
+  state.sections.select(tab, false, true);
   if (state.ctx.tab !== 'explore' && state.page.showTab) state.page.showTab('explore');
   state.grid.reload();
 }
@@ -360,7 +360,7 @@ function showSimilar(state, img, tab) {
  * @param {ExploreState} state The step.
  */
 async function showPicks(state, ids) {
-  state.sections.select('map');
+  state.sections.select('map', false, true);
   state.page.showTab('explore', true);
   await loadMap(state);
   if (!state.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);

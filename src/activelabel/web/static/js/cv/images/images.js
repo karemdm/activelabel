@@ -306,14 +306,14 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.chosenTask = null;
     step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
-    step.imageTabs.select('gallery');
+    step.imageTabs.select('gallery', false, true);
     drawFilter(step);
     step.grid.reload();
   };
   /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712). */
   step.panel.showTask = (taskId) => {
     step.side.clear();   // the list another step sends is shown whole
-    step.imageTabs.select('gallery');
+    step.imageTabs.select('gallery', false, true);
     setFilter(step, taskId, null);
   };
   /** Step 6 sends the person here to see the worst images of a model's evaluation (#611); the Next images tab
@@ -323,7 +323,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.chosenTask = null;
     step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
-    step.imageTabs.select('gallery');
+    step.imageTabs.select('gallery', false, true);
     drawFilter(step);
     step.grid.reload();
   };
