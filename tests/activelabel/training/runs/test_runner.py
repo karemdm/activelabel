@@ -121,6 +121,16 @@ def test_failure_cleans_up(setup):
     wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
 
 
+def test_a_native_crash_is_a_readable_failure_with_its_code(setup):
+    """A worker killed by the system shows ``process_crashed``, not a bare 3221225477."""
+    _, state, runner = setup
+    n = new_run(state, fake="crash")
+    runner.enqueue(1, n)
+    run = wait_for(finished(RunStore(state.store.dir(1)), n))
+    assert run["status"] == "failed" and run["error_code"] == "process_crashed"
+    assert run["error_params"]["code"] in ("0xC0000005", "SIGSEGV") and "crashed" in run["error"]
+
+
 def test_yolo_run_needs_the_accepted_licence_before_anything_is_installed(setup):
     _, state, runner = setup
     runner.environment = LicensedEnv(runner.workspace)

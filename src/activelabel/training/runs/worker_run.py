@@ -12,7 +12,12 @@ from typing import IO, Any
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
 from activelabel.jobs.jobs import Progress
-from activelabel.training.environment.processes import PROGRESS_EVERY, ProcessRunner, RunnerError
+from activelabel.training.environment.processes import (
+    PROGRESS_EVERY,
+    ProcessRunner,
+    RunnerError,
+    stopped_error,
+)
 from activelabel.training.environment.setup import TrainingEnvError
 from activelabel.training.runs.ranking import Target, drop_metrics_after
 from activelabel.training.runs.spec import selection_key
@@ -82,12 +87,10 @@ class WorkerTraining(ProcessRunner):
         state: dict[str, Any] = {"results": None, "error": "", "last": 0.0, "warnings": []}
         handle = partial(self._handle, target=target, progress=progress, metric_key=metric_key, state=state)
         code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle)
-        if code != 0 or state["error"]:
-            raise RunnerError(
-                state["error"] or f"The training process stopped with code {code}.",
-                state.get("error_code", ""),
-                state.get("error_params"),
-            )
+        if code != 0 and not state["error"]:
+            raise stopped_error("training", code)
+        if state["error"]:
+            raise RunnerError(state["error"], state.get("error_code", ""), state.get("error_params"))
         if state["results"] is not None:
             write_json(run_dir / "results.json", state["results"])
             self._final_value(target, state["results"], spec["metric"])
