@@ -23,6 +23,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .tr-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .tr-badge.running .tr-dot { animation: tr-pulse 1.2s ease-in-out infinite; }
 @keyframes tr-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .tr-badge.running .tr-dot { animation: none; } }
 .tr-progress { width: 100%; height: 10px; accent-color: var(--accent); }
 /* the runs as a table (#866): a filter by text and tags and the CSV above it */
 /* the notes of a run under its row: what it says while it runs, why it failed, warnings and alerts */

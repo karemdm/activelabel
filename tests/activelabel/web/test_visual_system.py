@@ -450,3 +450,17 @@ def test_fields_and_secondary_buttons_use_the_control_border():
         rule = re.search(selector + r" \{[^}]*border: 1px solid var\(--border-control\)", CSS)
         assert rule, selector
     assert re.search(r"\.btn:hover:not\(:disabled\) \{[^}]*border-color: var\(--border-control-hover\)", CSS)
+
+
+def test_motion_forced_colors_and_the_breadcrumb_at_200_percent_zoom():
+    """#2063: no pulse under reduced motion, a focused shape has an outline (box-shadow is dropped in
+    forced-colors) and the project select keeps a row of its own up to 767px (the name stays readable)."""
+    pulse = r"prefers-reduced-motion: reduce\) \{ \.tr-badge\.running \.tr-dot \{ animation: none; \}"
+    assert re.search(pulse, CSS)
+    for shape in ("box", "point", "vertex"):
+        assert re.search(rf"\.shape-{shape}:focus-visible \{{[^}}]*outline: 2px solid transparent", CSS), (
+            shape
+        )
+    zoomed = re.search(r"@media \(max-width: 767px\) \{\s*body:has\(\.crumb-switch\)[^@]*?\n\}", CSS)
+    assert zoomed and "flex: 1 0 100%" in zoomed.group(0)
+    assert "scrollIntoView({ block: 'start', behavior: 'smooth' })" not in JS

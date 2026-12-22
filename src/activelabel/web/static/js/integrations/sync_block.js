@@ -8,6 +8,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
+import { scrollToNode } from '../shell/motion.js';
 import { toast, toastError } from '../shell/toast.js';
 import { errorState } from '../shell/widgets.js';
 
@@ -237,7 +238,7 @@ function draw(block, force) {
  * @param {SyncBlockState} block The sync block's state.
  */
 function reveal(block) {
-  block.node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollToNode(block.node);
   block.node.focus({ preventScroll: true });
   const card = block.node.querySelector('.sync-plan');
   if (card) { card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 2500); }

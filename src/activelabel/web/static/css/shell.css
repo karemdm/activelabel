@@ -147,7 +147,9 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
   .topbar .topbar-brand { display: none; }
   .crumbs ol > li:not(:last-child):not(.crumb-switch) { display: none; }
   .crumbs ol > li + li::before { content: none; }
-  /* inside a project the project select takes a row of its own under the buttons: they stay whole (#1688); the bar is taller, so is what hangs under it */
+}
+/* inside a project the project select takes a row of its own under the buttons (up to 200% zoom of a laptop window, #2063): the name stays readable and the buttons whole (#1688); the bar is taller, so is what hangs under it */
+@media (max-width: 767px) {
   body:has(.crumb-switch) { --topbar-h: 94px; }
   .topbar-inner:has(.crumb-switch) { flex-wrap: wrap; align-content: center; row-gap: var(--space-1); }
   .topbar-inner:has(.crumb-switch) .crumbs { order: 3; flex: 1 0 100%; }

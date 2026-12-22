@@ -7,6 +7,7 @@ import { api, jobFailure } from '../shell/api.js';
 import { fiftyoneMissing, fiftyoneMissingNote, loadFeatures, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, num, t, tn, tr } from '../shell/i18n.js';
+import { scrollToNode } from '../shell/motion.js';
 import { poll } from '../shell/poll.js';
 import { toastError } from '../shell/toast.js';
 import { classList, emptyState, errorState, fieldError, problemRow, progressBar } from '../shell/widgets.js';
@@ -211,7 +212,7 @@ function select(page, item) {
   });
   const side = page.listBox.querySelector('#import-side');
   drawSide(page, side);
-  if (window.matchMedia(DRAWER_QUERY).matches && side) side.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (window.matchMedia(DRAWER_QUERY).matches && side) scrollToNode(side, 'nearest');
 }
 /** @param {ImportPage} page */
 function drawSide(page, side) {

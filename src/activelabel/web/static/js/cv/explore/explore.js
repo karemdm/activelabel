@@ -21,6 +21,7 @@ import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, redraw } from '../../shell/dom.js';
+import { scrollToNode } from '../../shell/motion.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -264,7 +265,7 @@ async function showGroup(state, ids) {
   drawSimilar(state);
   await state.grid.reload();
   state.grid.setSelected(ids);
-  state.grid.node.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  scrollToNode(state.grid.node);
 }
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists.
