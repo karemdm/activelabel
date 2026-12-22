@@ -136,8 +136,11 @@ def test_a_publish_failure_keeps_the_groups(setup, monkeypatch):
 
 def test_without_fiftyone_no_run_is_recorded(monkeypatch, tmp_path):
     monkeypatch.setattr(clustering_job.optional, "FIFTYONE", False)
-    monkeypatch.setattr(bridge_datasets, "existing_dataset", database_down)  # never reached
+    calls = []
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda *args: calls.append(args))
+    monkeypatch.setattr(clustering_job.fiftyone_runs, "record", lambda *args, **kwargs: calls.append(args))
     clustering_job._record(SimpleNamespace(id=1), tmp_path, {"method": "auto"}, 3)
+    assert calls == []  # neither the dataset was looked up nor a run recorded
 
 
 def test_a_failure_recording_the_run_is_only_logged(setup, monkeypatch):
