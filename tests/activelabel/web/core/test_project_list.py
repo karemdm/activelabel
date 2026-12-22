@@ -29,14 +29,14 @@ def test_matches_needs_every_word_and_the_type():
     assert not pl.matches(gato, "", "detection")
 
 
-def test_names_sort_naturally_and_ties_keep_the_id_order():
+def test_names_sort_naturally_and_ties_follow_the_direction_by_id():
     bases = [base(1, "P 10"), base(2, "P 2"), base(3, "p 1")]
     assert [b["id"] for b in pl.ordered(bases, "name", False, lambda _b: 0)] == [3, 2, 1]
     same = [base(5, "x", updated="t"), base(4, "y", updated="t")]
     assert [b["id"] for b in pl.ordered(same, "updated", True, lambda _b: 0)] == [
-        4,
         5,
-    ]  # the same moment: by id, up
+        4,
+    ]  # the same moment, newest first: the larger id first (#2057)
     assert [b["id"] for b in pl.ordered(same, "updated", False, lambda _b: 0)] == [4, 5]
 
 
