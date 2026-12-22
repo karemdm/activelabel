@@ -239,9 +239,9 @@ class _Ingester:
         self.manifest = manifest
         self.progress = progress
         self.report = IngestReport()
-        records = manifest.load()
-        self.known: set[str] = set(records)
-        self.names: dict[str, str] = {image_id: record.name for image_id, record in records.items()}
+        records = manifest.all_readonly()  # only read: no copy of every record per batch (#1950)
+        self.known: set[str] = {record.id for record in records}
+        self.names: dict[str, str] = {record.id: record.name for record in records}
         self.pending: list[ImageRecord] = []
         self.aliases: dict[str, list[str]] = {}  # names of repeated files, by the id of the image they repeat
         self.last_id: str | None = None  # image of the file just stored (also when it was a duplicate)

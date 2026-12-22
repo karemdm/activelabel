@@ -293,6 +293,22 @@ class Manifest:
         """
         return [r for r in self.load().values() if r.status == ACTIVE]
 
+    def active_readonly(self) -> list[ImageRecord]:
+        """Images that are not excluded, like :meth:`active`, from the records of :meth:`all_readonly`.
+
+        Returns:
+            The records with the ``active`` status; they must NOT be changed.
+        """
+        return [r for r in self.all_readonly() if r.status == ACTIVE]
+
+    def excluded_readonly(self) -> list[ImageRecord]:
+        """Images that are excluded, like :meth:`excluded`, from the records of :meth:`all_readonly`.
+
+        Returns:
+            Their records; they must NOT be changed.
+        """
+        return [r for r in self.all_readonly() if r.status == EXCLUDED]
+
     def excluded(self) -> list[ImageRecord]:
         """Images that are excluded.
 
@@ -385,11 +401,14 @@ class Manifest:
             The records that were added.
         """
         with self._lock:
-            current = self.load()
-            added = [r for r in records if r.id not in current]
-            for record in added:
-                current[record.id] = record
-            self.save(current)
+            items, index = self._parsed()  # the parsed list, not 20,000 records rebuilt per batch (#1950)
+            added = [r for r in records if r.id not in index]
+            new = {r.id: r.as_dict() for r in added}  # the last of a repeated id wins, as in a save
+            data = [*items, *new.values()]
+            write_json(self.path, data, indent=None)
+            stamp = file_stamp(self.path)
+            if stamp is not None:
+                _remember(self.path.resolve(), stamp, data)
             return added
 
     def add_aliases(self, names: dict[str, list[str]]) -> None:

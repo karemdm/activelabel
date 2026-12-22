@@ -20,7 +20,14 @@ from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
 from activelabel.core.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
-from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    invalidate_annotations,
+    load_annotations,
+    load_annotations_readonly,
+    save_annotations,
+)
 from activelabel.labels.tasks import Task
 
 
@@ -108,6 +115,29 @@ def test_apply_merge_keeps_existing(proj):
     images = load_annotations(store.dir(project.id)).images  # type: ignore[union-attr]
     assert images[ids["a.png"]][0].bbox == [0, 0, 1, 1]
     assert images[ids["b.png"]][0].bbox == pytest.approx([0, 0, 0.5, 0.5])
+
+
+def test_a_merge_leaves_the_shared_labels_alone_and_rewrites_only_the_images_it_fills(proj, monkeypatch):
+    """#1950: the import read a copy of every label and serialised them all again at each batch."""
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    project_dir = store.dir(project.id)
+    kept = [Label("cat", bbox=[0, 0, 1, 1])]
+    first = AnnotationSet(Task.DETECTION, ["cat"], {ids["a.png"]: kept}, {})
+    save_annotations(project_dir, first, handed_over=True)  # as the annotator saves: its text is kept
+    shared = load_annotations_readonly(project_dir)
+    before = {k: list(v) for k, v in shared.images.items()}
+    token = stage(project_dir, [coco_file("det")])
+    made = []
+    original = Label.as_dict
+    monkeypatch.setattr(Label, "as_dict", lambda self: made.append(self.label) or original(self))
+    apply(store, project.id, manifest, token, "import", mode="merge")
+    assert shared.images == before  # the set other readers hold did not change
+    assert made == ["cat"]  # b.png only: a.png kept its text, c.png has no label
+    monkeypatch.undo()
+    invalidate_annotations(project_dir)
+    again = load_annotations(project_dir).images  # type: ignore[union-attr]
+    assert again[ids["a.png"]] == kept and again[ids["b.png"]][0].bbox == pytest.approx([0, 0, 0.5, 0.5])
 
 
 def test_apply_discard(proj):
