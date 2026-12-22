@@ -531,6 +531,7 @@
   "ann.backup_reason_restore": "before a restore",
   "ann.backup_reason_bulk": "before a class change on many images",
   "ann.backup_reason_review": "before accepting suggestions in bulk",
+  "ann.backup_reason_reject": "before removing suggestions in bulk",
   "ann.backup_reason_unknown": "earlier change",
   "ann.backup_images_one": "{n} image",
   "ann.backup_images_other": "{n} images",
