@@ -6,7 +6,7 @@ const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Images · App
 for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, Node: dom.window.Node, localStorage: dom.window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { switchLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
+const { switchLanguage, onLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
 const i18n = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 
 const EN = { save: 'Save', images: 'Images', selected_one: '{n} selected', selected_other: '{n} selected', size: 'Size {a} of {b}', same: 'OK', search: 'Search' };
@@ -41,4 +41,21 @@ test('the switch changes the screen in place: same nodes, filter and selection k
   assert.equal(asked, '/api/i18n/pt');
   assert.equal(heard, 'pt');
   assert.equal(Object.keys(i18n.I18N).length, 7);
+});
+
+test('onLanguage draws a screen again on each switch and lets go of it once the screen has left the page', async () => {
+  i18n.setMessages(EN, 'en');
+  document.documentElement.lang = 'en';
+  document.body.innerHTML = '<section id="screen"></section>';
+  const screen = document.getElementById('screen');
+  const heard = [];
+  onLanguage(screen, (language) => heard.push(language));
+  window.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => PT, text: async () => JSON.stringify(PT) });
+  globalThis.fetch = window.fetch;
+  await switchLanguage('pt');
+  await switchLanguage('en');
+  assert.deepEqual(heard, ['pt', 'en']);
+  screen.remove();
+  await switchLanguage('pt');
+  assert.deepEqual(heard, ['pt', 'en']);
 });

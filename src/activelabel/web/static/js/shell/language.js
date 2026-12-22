@@ -69,6 +69,21 @@ export async function switchLanguage(code) {
   document.dispatchEvent(new CustomEvent(LANGUAGE_EVENT, { detail: { language: code } }));
 }
 
+/**
+ * Runs a screen's own redraw each time the language changes, for a screen that joins interface texts ("hint (default 5)")
+ * that the in-place swap cannot match. The listener goes away by itself once the screen is no longer on the page.
+ * @param {Element} node The root of the screen: the listener stops when it is no longer in the document.
+ * @param {(language: string) => void} redraw Draws the screen again in the new language.
+ * @returns {void}
+ */
+export function onLanguage(node, redraw) {
+  const listener = (/** @type {Event} */ event) => {
+    if (!node.isConnected) { document.removeEventListener(LANGUAGE_EVENT, listener); return; }
+    redraw(/** @type {CustomEvent} */ (event).detail.language);
+  };
+  document.addEventListener(LANGUAGE_EVENT, listener);
+}
+
 /** Makes the language links of the header switch in place (without JavaScript they still reload the page). */
 export function initLanguage() {
   for (const link of document.querySelectorAll('.lang-switch a[data-lang]')) {

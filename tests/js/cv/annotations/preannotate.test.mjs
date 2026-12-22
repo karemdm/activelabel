@@ -15,6 +15,7 @@ if (!proto.close) {
     this.dispatchEvent(new window.Event('close'));
   };
 }
+const { LANGUAGE_EVENT } = await import('../../../../src/activelabel/web/static/js/shell/language.js');
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate.js');
 
@@ -589,4 +590,24 @@ test('#1810: a cancelled run says what it kept, and says only "Cancelled" when i
   assert.match(text, /Cancelled, kept: images 4, labels 9/);
   assert.equal((text.match(/Cancelled(?!,)/g) || []).length, 1, 'the run that kept nothing says only Cancelled');
   pre.node.remove();
+});
+
+test('#1987: the language switch draws the tab again, so a hint that joins two texts is not left half in the old language', async () => {
+  const text = { 'pre.threshold_cls': 'Below it the image stays without a label.', 'pre.opt_hint.margin': 'Closest classes.', 'pre.opt_default': 'Default {v}.' };
+  setMessages(text, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'ResNet-18', task_kind: 'classification',
+    options: [{ name: 'confidence', type: 'float', default: 0.5, min: 0, max: 1, step: 0.01, level: 'basic' }], classes: [{ name: 'a', in_project: true }],
+  };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  const hint = () => pre.node.querySelector('#pre-opt-confidence-hint').textContent;
+  assert.match(hint(), /^Below it the image stays without a label\. Default 0\.5/);
+  setMessages({ 'pre.threshold_cls': 'Abaixo dela a imagem fica sem rótulo.', 'pre.opt_default': 'Padrão {v}.' }, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent(LANGUAGE_EVENT, { detail: { language: 'pt' } }));
+  await settle();
+  assert.match(hint(), /^Abaixo dela a imagem fica sem rótulo\. Padrão 0,5/);
+  pre.node.remove();
+  document.dispatchEvent(new window.CustomEvent(LANGUAGE_EVENT, { detail: { language: 'en' } }));   // gone from the page: no error
 });

@@ -36,3 +36,15 @@ test('texts, tooltips and placeholders change; names the person typed, code and 
   assert.equal(body.querySelector('span').textContent, 'Save the whales');
   assert.equal(body.querySelector('b').textContent, 'OK');
 });
+
+test('#1987: a text of two sentences joined by the page changes sentence by sentence, and a "de" inside it is not taken for a placeholder', () => {
+  const en = { out: 'Objects below it stay out.', default: 'Default {v}.', of: 'Size {a} of {b}', miss: 'Class {class} is missing in {part}.', few: 'Only {n} groups of images.' };
+  const pt = { out: 'Objetos abaixo dela ficam de fora.', default: 'Padrão {v}.', of: 'Tamanho {a} de {b}', miss: 'A classe {class} não aparece em {part}.', few: 'Só {n} grupos de imagens.' };
+  const toEn = makeTranslator(pt, en, 'pt-BR', 'en');
+  assert.equal(toEn('Objetos abaixo dela ficam de fora. Padrão 0,5.'), 'Objects below it stay out. Default 0.5.');
+  assert.equal(toEn('A classe cat não aparece em val. Só 2 grupos de imagens.'), 'Class cat is missing in val. Only 2 groups of images.');
+  const toPt = makeTranslator(en, pt, 'en', 'pt-BR');
+  assert.equal(toPt('Objects below it stay out. Default 0.5.'), 'Objetos abaixo dela ficam de fora. Padrão 0,5.');
+  assert.equal(toPt('Something else. Another thing.'), null);   // no sentence is an interface text
+  assert.equal(toPt('Size 3 of 4'), 'Tamanho 3 de 4');
+});

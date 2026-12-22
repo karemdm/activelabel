@@ -13,6 +13,8 @@ export const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'ar
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'NOSCRIPT']);
 /** The separators the pages put between two interface texts in one line ("Images · 3 selected"). */
 const SEPARATORS = /( · | — | – | \| |: )/;
+/** Where one sentence ends and the next starts ("Class a is missing. Only 3 images."): two texts the pages joined. */
+const SENTENCES = /(?<=[.!?…])\s+(?=\S)/u;
 const PLACEHOLDER = /\{(\w+)\}/g;
 /** A mark the pages put around a text (a menu's arrow, an ellipsis...), kept as it is. */
 const MARKS = /^([\s▾▸▴▼▲→←›»+×✓]*)(.*?)([\s▾▸▴▼▲→←›»]*)$/su;
@@ -35,6 +37,25 @@ export function renumber(text, from, to) {
   const value = Number(dot < 0 ? whole : `${whole}.${text.slice(dot + 1)}`);
   if (!Number.isFinite(value)) return text;
   return new Intl.NumberFormat(to, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+}
+
+/**
+ * Each piece of a text on its own: the pieces that are interface texts change, the others stay.
+ * @param {string[]} pieces The pieces (with the separators between them when `kept`).
+ * @param {string} glue What joins the pieces again (nothing when the separators are among them).
+ * @param {(text: string) => string|null} single Gives the new text of one piece, or null.
+ * @param {boolean} [kept] Whether every second item is a separator, left as it is.
+ * @returns {string|null} The new text, or null when no piece changed.
+ */
+function eachPiece(pieces, glue, single, kept = false) {
+  let changed = false;
+  const out = pieces.map((piece, i) => {
+    if (kept && i % 2) return piece;
+    const swapped = single(piece);
+    if (swapped != null) changed = true;
+    return swapped ?? piece;
+  });
+  return changed ? out.join(glue) : null;
 }
 
 /**
@@ -71,7 +92,7 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   };
   /* a placeholder never holds two interface texts ("Images · 3 selected" is not "{n} selected"), and the singular
      form is only for the number 1 */
-  const fits = (entry, match) => !match.slice(1).some((v) => SEPARATORS.test(v))
+  const fits = (entry, match) => !match.slice(1).some((v) => SEPARATORS.test(v) || SENTENCES.test(v))
     && (!entry.key.endsWith('_one') || entry.names.every((name, i) => name !== 'n' || match[i + 1] === '1'));
   const whole = (text) => {
     if (plain.has(text)) return plain.get(text) ?? null;
@@ -93,16 +114,8 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   return (text) => {
     if (cache.has(text)) return cache.get(text) ?? null;
     let result = single(text);
-    if (result == null && SEPARATORS.test(text)) {  // "Images · 3 selected": each piece on its own
-      let changed = false;
-      result = text.split(SEPARATORS).map((piece, i) => {
-        if (i % 2) return piece;
-        const swapped = single(piece);
-        if (swapped != null) changed = true;
-        return swapped ?? piece;
-      }).join('');
-      if (!changed) result = null;
-    }
+    if (result == null && SEPARATORS.test(text)) result = eachPiece(text.split(SEPARATORS), '', single, true);   // "Images · 3 selected"
+    if (result == null && SENTENCES.test(text)) result = eachPiece(text.split(SENTENCES), ' ', single);   // two sentences joined
     cache.set(text, result);
     return result;
   };
