@@ -21,6 +21,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from activelabel.labels.model import clamp01
+
 #: Strategies of each kind of model, the default first.
 STRATEGIES: dict[str, tuple[str, ...]] = {
     "classification": ("entropy", "margin", "least_confidence"),
@@ -54,7 +56,7 @@ def least_confidence(p1: float) -> float:
     Returns:
         The uncertainty (0..1).
     """
-    return _clip(1.0 - p1)
+    return clamp01(1.0 - p1)
 
 
 def margin(p1: float, p2: float) -> float:
@@ -67,7 +69,7 @@ def margin(p1: float, p2: float) -> float:
     Returns:
         The uncertainty (0..1).
     """
-    return _clip(1.0 - (p1 - p2))
+    return clamp01(1.0 - (p1 - p2))
 
 
 def kept(scores: list[float], threshold: float) -> list[float]:
@@ -99,8 +101,8 @@ def box_confidence(scores: list[float], threshold: float, worst: bool) -> float:
     """
     found = kept(scores, threshold)
     if not found:
-        return _clip(1.0 - max(scores)) if scores else 0.0
-    return _clip(1.0 - (min(found) if worst else sum(found) / len(found)))
+        return clamp01(1.0 - max(scores)) if scores else 0.0
+    return clamp01(1.0 - (min(found) if worst else sum(found) / len(found)))
 
 
 def binary_entropy(p: float) -> float:
@@ -112,10 +114,10 @@ def binary_entropy(p: float) -> float:
     Returns:
         The entropy (0..1).
     """
-    p = _clip(p)
+    p = clamp01(p)
     if p in (0.0, 1.0):
         return 0.0
-    return _clip(-(p * math.log2(p) + (1.0 - p) * math.log2(1.0 - p)))
+    return clamp01(-(p * math.log2(p) + (1.0 - p) * math.log2(1.0 - p)))
 
 
 def object_entropy(scores: list[float]) -> float:
@@ -150,7 +152,7 @@ def count_disagreement(scores: list[float], threshold: float) -> float:
     """
     loose = sum(1 for s in scores if s >= threshold / 2)
     strict = sum(1 for s in scores if s >= threshold + (1.0 - threshold) / 2)
-    return _clip((loose - strict) / loose) if loose else 0.0
+    return clamp01((loose - strict) / loose) if loose else 0.0
 
 
 def score(kind: str, strategy: str, signals: dict[str, Any], threshold: float = 0.5) -> float | None:
@@ -176,7 +178,7 @@ def score(kind: str, strategy: str, signals: dict[str, Any], threshold: float = 
         elif strategy == "margin":
             value = margin(float(signals["p1"]), float(signals["p2"]))
         elif strategy == "entropy":
-            value = _clip(float(signals["entropy"]))
+            value = clamp01(float(signals["entropy"]))
         elif strategy == "pixel_confidence":
             value = least_confidence(float(signals["confidence"]))
         else:
@@ -190,15 +192,3 @@ def score(kind: str, strategy: str, signals: dict[str, Any], threshold: float = 
     except (KeyError, TypeError, ValueError):
         return None
     return round(value, DIGITS)
-
-
-def _clip(value: float) -> float:
-    """Keep a value in 0..1 (rounding of the probabilities can push it a little out).
-
-    Args:
-        value: The value.
-
-    Returns:
-        The value, clipped to 0..1.
-    """
-    return min(1.0, max(0.0, value))

@@ -25,6 +25,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from activelabel.curation.label_check import scores as label_scores
+from activelabel.labels.geometry import label_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.training.workers import coco_metrics, curves
@@ -43,7 +44,7 @@ KINDS = (SPURIOUS, MISSING, WRONG_CLASS)
 Rings = list[list[list[float]]]
 
 
-def _box_of(label: Label) -> list[float]:
+def _corners(label: Label) -> list[float]:
     """The box ``[x1, y1, x2, y2]`` of an object, from its box or else from the extent of its drawing.
 
     Args:
@@ -52,15 +53,11 @@ def _box_of(label: Label) -> list[float]:
     Returns:
         The corners (relative); a zero box for an object without any shape.
     """
-    if label.bbox:
-        x, y, w, h = label.bbox
-        return [x, y, x + w, y + h]
-    points = [p for ring in label.polygons or [] for p in ring]
-    points = points or [k for k in label.keypoints or [] if len(k) > 2 and k[2] > 0]
-    if not points:
+    box = label_box(label)
+    if box is None:
         return [0.0, 0.0, 0.0, 0.0]
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return [min(xs), min(ys), max(xs), max(ys)]
+    x, y, w, h = box
+    return [x, y, x + w, y + h]
 
 
 def _mask(label: Label) -> Any:
@@ -72,7 +69,7 @@ def _mask(label: Label) -> Any:
     Returns:
         The ``(MASK_SIZE, MASK_SIZE)`` array (above 0 inside).
     """
-    x1, y1, x2, y2 = _box_of(label)
+    x1, y1, x2, y2 = _corners(label)
     rings = label.polygons or [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]]
     image = Image.new("L", (MASK_SIZE, MASK_SIZE), 0)
     draw = ImageDraw.Draw(image)
@@ -116,7 +113,7 @@ def overlaps(task: Task, predicted: list[Label], truth: list[Label]) -> Any:
             for group in (predicted, truth)
         ]
         return coco_metrics.mask_iou(*masks)
-    boxes = [np.array([_box_of(lb) for lb in group]).reshape(-1, 4) for group in (predicted, truth)]
+    boxes = [np.array([_corners(lb) for lb in group]).reshape(-1, 4) for group in (predicted, truth)]
     if task is not Task.KEYPOINTS:
         return coco_metrics.box_iou(*boxes)
     count = max(len(lb.keypoints or []) for lb in [*predicted, *truth])

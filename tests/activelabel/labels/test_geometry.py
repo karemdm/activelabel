@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.labels.geometry import box_iou, label_box
+from activelabel.labels.geometry import box_iou, label_box, points_box, rings_box
 from activelabel.labels.model import Label
 
 
@@ -18,3 +18,9 @@ def test_the_overlap_of_two_boxes():
     assert box_iou([0, 0, 1, 1], [2, 2, 1, 1]) == 0.0
     assert abs(box_iou([0, 0, 2, 1], [1, 0, 2, 1]) - 1 / 3) < 1e-9
     assert box_iou([0, 0, 0, 0], [0, 0, 0, 0]) == 1.0
+
+
+def test_the_box_of_points_and_of_rings_encloses_all_of_them():
+    assert points_box([[0.2, 0.5], [0.6, 0.1, 2], [0.4, 0.3]]) == pytest.approx([0.2, 0.1, 0.4, 0.4])
+    rings = [[[0.1, 0.1], [0.2, 0.3]], [[0.5, 0.6]]]
+    assert rings_box(rings) == pytest.approx([0.1, 0.1, 0.4, 0.5])

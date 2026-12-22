@@ -151,15 +151,6 @@ def open_session_images(project_dir: Any) -> set[str]:
     return sessions.protected_images(project_dir)
 
 
-def no_report(done: int, total: int) -> None:
-    """Progress reporter that ignores what it is told (no one is watching).
-
-    Args:
-        done: items handled so far.
-        total: items in all.
-    """
-
-
 def resolve_view(dataset: fo.Dataset, requested: str | None) -> str | None:
     """Saved view to open for a request.
 

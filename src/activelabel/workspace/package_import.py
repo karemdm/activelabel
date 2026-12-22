@@ -33,6 +33,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.progress import ignore_progress
 from activelabel.core.storage import FORMAT_KEY, read_json, write_json
 from activelabel.workspace import migrations
 from activelabel.workspace.package_export import FORMAT_FILE, PACKAGE_FILE, PACKAGE_KIND, ROOT
@@ -45,15 +46,6 @@ MAX_FILES = 2_000_000
 #: Receives ``(files unpacked, files in all)``; it may raise to stop the import.
 Progress = Callable[[int, int], None]
 TEMP = Path("tmp") / "imports"
-
-
-def _silent(done: int, total: int) -> None:
-    """Progress of an import nobody follows.
-
-    Args:
-        done: files unpacked.
-        total: files in all.
-    """
 
 
 def _corrupt() -> CodedError:
@@ -361,7 +353,7 @@ def import_package(
             folder = scratch / "projects" / "1"
             folder.mkdir(parents=True)
             write_json(scratch / migrations.WORKSPACE_FILE, {FORMAT_KEY: manifest[FORMAT_KEY]})
-            unpack(archive, members, folder, progress or _silent)
+            unpack(archive, members, folder, progress or ignore_progress)
         migrations.migrate(scratch, migrations.MIGRATIONS)
         check_stored_paths(folder)
         return _create(store, folder)

@@ -3,6 +3,9 @@
 The class of an image (with the margin over the next one), the values of a regression, the regions of a
 semantic map, the objects of a detector (boxes, polygons of the masks, keypoints) kept by confidence and
 overlap, and the signals (confidence, margin, entropy) that rank the images for active learning.
+
+Standalone like the other workers (it runs in the training environment, which has no ActiveLabel), so it keeps
+its own ``_clamp`` instead of importing ``activelabel.labels.model.clamp01``.
 """
 
 from __future__ import annotations

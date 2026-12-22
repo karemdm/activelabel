@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import now, read_json, write_json
+from activelabel.labels.geometry import rings_box
 from activelabel.labels.model import Label, same_value
 
 LINKS_FILE = "links.json"
@@ -158,20 +159,6 @@ def same_labels(a: list[Label], b: list[Label], tol: float = TOLERANCE) -> bool:
     return True
 
 
-def _enclosing(rings: list[Any]) -> list[float]:
-    """The relative box ``[x, y, width, height]`` around some polygon rings.
-
-    Args:
-        rings: Rings of ``[x, y]`` points (relative).
-
-    Returns:
-        The box that encloses every point.
-    """
-    xs = [p[0] for ring in rings for p in ring]
-    ys = [p[1] for ring in rings for p in ring]
-    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
-
-
 MOVED_IOU = 0.5  # a loose part whose box overlaps a ring's box more than this is that ring, moved (#649)
 
 
@@ -214,8 +201,8 @@ def _find_parts(ref: Label, rings: list[Any], labels: list[Label], free: set[int
         return []
     for n, ring in enumerate(wanted):
         if found[n] is None:
-            box = _enclosing([ring])
-            scores = {i: _box_iou(box, _enclosing([rings[i]])) for i in same if i not in found}
+            box = rings_box([ring])
+            scores = {i: _box_iou(box, rings_box([rings[i]])) for i in same if i not in found}
             best = max(scores, key=scores.__getitem__, default=None)
             found[n] = best if best is not None and scores[best] > MOVED_IOU else None
     return [i for i in found if i is not None] if None not in found else []
@@ -252,7 +239,7 @@ def rejoin_parts(reference: list[Label], labels: list[Label], tol: float = TOLER
         if found:
             parts = [part for i in found if (part := rings[i]) is not None]
             joined[found[0]] = Label(
-                **{**labels[found[0]].__dict__, "polygons": parts, "bbox": _enclosing(parts)}
+                **{**labels[found[0]].__dict__, "polygons": parts, "bbox": rings_box(parts)}
             )
             absorbed.update(found[1:])
             free.difference_update(found)
