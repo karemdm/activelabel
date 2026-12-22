@@ -43,6 +43,7 @@ try:
         report_step,
         run,
         save_checkpoint,
+        save_last,
         seed_everything,
     )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
@@ -52,7 +53,16 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
     from coco_metrics import oks_convention  # type: ignore[no-redef]
-    from common import SpecError, batch_fields, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import (  # type: ignore[no-redef]
+        SpecError,
+        batch_fields,
+        emit,
+        report_step,
+        run,
+        save_checkpoint,
+        save_last,
+        seed_everything,
+    )
 
 try:
     from activelabel.training.workers import resuming, sampling_weights, scheduling
@@ -441,22 +451,6 @@ def _fit_batch(
     return batch
 
 
-def _save_last(
-    spec: dict[str, Any], model: Any, meta: dict[str, Any], state: dict[str, Any], loop: tuple[Any, ...]
-) -> None:
-    """Write ``last.pt``: the weights of the epoch and what a resumed training needs to go on.
-
-    Args:
-        spec: The checked job spec.
-        model: the model.
-        meta: what the checkpoint records about its model (:func:`_meta`).
-        state: ``epoch``, ``best``, ``since_best`` and ``batch``.
-        loop: optimizer, schedule, precision, generator and EMA (None without it).
-    """
-    resume = resuming.resume_state(*loop, **state, digest=str(spec.get("digest") or ""))
-    save_checkpoint(Path(spec["output_dir"]) / "last.pt", model, {**meta, "resume": resume}, state["epoch"])
-
-
 def _meta(spec: dict[str, Any]) -> dict[str, Any]:
     """What a checkpoint records about its model.
 
@@ -609,7 +603,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         else:
             since_best += 1
         state = {"epoch": epoch, "best": best, "since_best": since_best, "batch": batch}
-        _save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
+        save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         emit(
             "epoch",
             epoch=epoch,

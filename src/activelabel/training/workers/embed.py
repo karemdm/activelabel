@@ -31,16 +31,20 @@ from typing import Any
 import numpy as np
 import torch
 import torchvision
-from PIL import Image, ImageOps
+from PIL import Image
 from torchvision.transforms import functional as tf
 
 try:
-    from activelabel.training.workers import hf_models, image_text, options, parent_watch
+    from activelabel.training.workers import common, hf_models, image_text, options, parent_watch
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import common  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
+
+read_image = common.read_image
+emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
 
 #: Backbone key -> (torchvision builder, weights enum name). Small networks: they run well on a CPU.
 BACKBONES = {
@@ -57,16 +61,6 @@ SIZE = 224
 BATCH_SIZE = 32
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
-
-
-def emit(event: str, **fields: Any) -> None:
-    """One JSON line for ActiveLabel.
-
-    Args:
-        event: Event name (``progress``, ``skipped``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 class ClassToken(torch.nn.Module):
@@ -162,19 +156,6 @@ def normalise(vectors: Any) -> Any:
     """
     norms = np.linalg.norm(vectors, axis=1, keepdims=True)
     return vectors / np.where(norms == 0, 1.0, norms)
-
-
-def read_image(path: str) -> Any:
-    """An image file as RGB, turned as it is shown (EXIF rotation applied).
-
-    Args:
-        path: The image file.
-
-    Returns:
-        The PIL image in RGB.
-    """
-    with Image.open(path) as opened:
-        return (ImageOps.exif_transpose(opened) or opened).convert("RGB")
 
 
 def prepared(prepare: Any, item: dict[str, Any]) -> Any:

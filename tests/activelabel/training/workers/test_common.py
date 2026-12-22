@@ -5,6 +5,7 @@ import random
 from functools import partial
 
 import pytest
+from PIL import Image
 from worker_loader import load_worker
 
 run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
@@ -120,3 +121,50 @@ def test_batch_fields_give_the_setup_of_the_batch(common):
         "sampling": "uniform",
     }
     assert "sampling" not in common.batch_fields({}, 4, sampling=False)
+
+
+def test_save_last_writes_last_pt_with_the_resume_state(common, monkeypatch, tmp_path):
+    """``last.pt`` carries the weights, the meta and the resume state (one ``save_last`` for four workers)."""
+    saved = []
+    monkeypatch.setattr(common.resuming, "resume_state", lambda *loop, **state: {"loop": loop, **state})
+    monkeypatch.setattr(common, "save_checkpoint", lambda *args: saved.append(args))
+    state = {"epoch": 3, "best": 0.5, "since_best": 1, "batch": 8}
+    common.save_last(
+        {"output_dir": str(tmp_path), "digest": "d"},
+        "model",
+        {"name": "m"},
+        state,
+        ("o", "s", "p", "g", None),
+    )
+    path, model, meta, epoch = saved[0]
+    assert (path, model, epoch) == (tmp_path / "last.pt", "model", 3)
+    assert (
+        meta["name"] == "m"
+        and meta["resume"]["digest"] == "d"
+        and meta["resume"]["loop"] == ("o", "s", "p", "g", None)
+    )
+
+
+def test_train_mode_freezes_the_backbone_when_only_the_head_learns(common):
+    class Net:
+        def __init__(self):
+            self.mode = None
+
+        def train(self):
+            self.mode = "train"
+
+        def eval(self):
+            self.mode = "eval"
+
+    model, head = Net(), Net()
+    common.train_mode(model, head, {"start": "scratch"})
+    assert (model.mode, head.mode) == ("train", None)
+    common.train_mode(model, head, {"start": "transfer"})
+    assert (model.mode, head.mode) == ("eval", "train")
+
+
+def test_read_image_gives_rgb_turned_as_it_is_shown(common, tmp_path):
+    path = tmp_path / "grey.png"
+    Image.new("L", (6, 4), 7).save(path)
+    image = common.read_image(str(path))
+    assert image.mode == "RGB" and image.size == (6, 4)

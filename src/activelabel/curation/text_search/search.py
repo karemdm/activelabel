@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.errors import CodedError, ConflictError
-from activelabel.core.storage import cached_read, read_json, write_json
+from activelabel.core.storage import cached_read, read_json, read_json_object, write_json
 from activelabel.jobs.state_store import StateStore
 
 SEARCH_FILE = "text_search.json"
@@ -228,8 +228,7 @@ class TextCache:
         Returns:
             ``{"backbone", "scale", "bias", "texts": {text: embedding}}``; ``{}`` when there is none.
         """
-        data = read_json(self.path, {})
-        return data if isinstance(data, dict) else {}
+        return read_json_object(self.path)
 
     def get(self, backbone: str, texts: list[str]) -> tuple[np.ndarray, float, float] | None:
         """The embeddings of some texts, when all of them were made by this model.

@@ -14,21 +14,10 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import metric_ci  # type: ignore[no-redef]
 
+ratio = metric_ci.ratio  # one definition, in the module both evaluations already import
+
 
 BACKGROUND = "background"
-
-
-def ratio(a: float, b: float) -> float:
-    """``a / b``, or 0.0 when ``b`` is zero.
-
-    Args:
-        a: Numerator.
-        b: Denominator.
-
-    Returns:
-        The quotient, or 0.0.
-    """
-    return a / b if b else 0.0
 
 
 def class_scores(matrix: list[list[int]], index: int) -> tuple[float, float, int, int]:

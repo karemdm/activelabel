@@ -33,14 +33,26 @@ try:
         report_step,
         run,
         save_checkpoint,
+        save_last,
         seed_everything,
+        train_mode,
     )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import imbalance  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
-    from common import SpecError, batch_fields, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import (  # type: ignore[no-redef]
+        SpecError,
+        batch_fields,
+        emit,
+        report_step,
+        run,
+        save_checkpoint,
+        save_last,
+        seed_everything,
+        train_mode,
+    )
 
 try:
     from activelabel.training.workers import fitting, loss_functions, resuming, sampling_weights, scheduling
@@ -405,20 +417,6 @@ def _fit_batch(spec: dict[str, Any], model: Any, loop: tuple[Any, ...], device: 
     return batch
 
 
-def _train_mode(model: Any, head: Any, spec: dict[str, Any]) -> None:
-    """Put the model in training mode; with a frozen backbone, only its head.
-
-    Args:
-        model: The model.
-        head: Its last layer.
-        spec: The checked job spec.
-    """
-    model.train()
-    if spec["start"] == "transfer":
-        model.eval()  # frozen backbone: no batch-norm statistics or dropout changes
-        head.train()
-
-
 def _meta(spec: dict[str, Any], normalised: tuple[Any, Any]) -> dict[str, Any]:
     """What a checkpoint records about its model.
 
@@ -438,22 +436,6 @@ def _meta(spec: dict[str, Any], normalised: tuple[Any, Any]) -> dict[str, Any]:
         "mean": normalised[0],
         "std": normalised[1],
     }
-
-
-def _save_last(
-    spec: dict[str, Any], model: Any, meta: dict[str, Any], state: dict[str, Any], loop: tuple[Any, ...]
-) -> None:
-    """Write ``last.pt``: the weights of the epoch and what a resumed training needs to go on.
-
-    Args:
-        spec: The checked job spec.
-        model: The model.
-        meta: What the checkpoint records about its model (:func:`_meta`).
-        state: ``epoch``, ``best``, ``since_best`` and ``batch``.
-        loop: Optimizer, schedule, precision, generator and EMA (None without it).
-    """
-    resume = resuming.resume_state(*loop, **state, digest=str(spec.get("digest") or ""))
-    save_checkpoint(Path(spec["output_dir"]) / "last.pt", model, {**meta, "resume": resume}, state["epoch"])
 
 
 def _report_epoch(
@@ -597,7 +579,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     meta = _meta(spec, (mean, std))
     for epoch in range(ran + 1, epochs + 1):
         started = time.monotonic()
-        _train_mode(model, head, spec)
+        train_mode(model, head, spec)
         on_step = partial(report_step, epoch, epochs)
         train_loss, _, _ = run_epoch(model, train_loader, device, torch, loss_fn, stepper, on_step, mixes)
         model.eval()
@@ -612,7 +594,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         else:
             since_best += 1
         state = {"epoch": epoch, "best": best, "since_best": since_best, "batch": batch}
-        _save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
+        save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         seconds = round(time.monotonic() - started, 2)
         _report_epoch(
             epoch, epochs, (train_loss, val_loss), scores, lr=schedule.lr(), seconds=seconds, best=improved

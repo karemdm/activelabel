@@ -52,12 +52,15 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import fitting, onnx_check, parent_watch, safe_load
+    from activelabel.training.workers import common, fitting, onnx_check, parent_watch, safe_load
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import common  # type: ignore[no-redef]
     import fitting  # type: ignore[no-redef]
     import onnx_check  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
+
+emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
 
 try:
     import onnx
@@ -82,16 +85,6 @@ OUTPUTS = {
 KINDS = tuple(OUTPUTS)
 METADATA_FILE = "activelabel.json"  # extra file of a TorchScript export
 EXAMPLE_SEED = 0  # the example image a detector is traced with
-
-
-def emit(event: str, **fields: Any) -> None:
-    """One JSON line for ActiveLabel.
-
-    Args:
-        event: Event name (``log``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def check_keys(missing: list[str], unexpected: list[str]) -> None:

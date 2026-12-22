@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json_object, write_json
 from activelabel.training.catalog.types import ModelSpec
 
 SETTINGS_FILE = "settings.json"
@@ -111,8 +111,7 @@ class LicenceStore:
         Returns:
             The settings (empty when there is no file or it is not a mapping).
         """
-        data = read_json(self.path, {})
-        return data if isinstance(data, dict) else {}
+        return read_json_object(self.path)
 
     def accepted_at(self, licence_id: str) -> str | None:
         """When a licence was accepted.

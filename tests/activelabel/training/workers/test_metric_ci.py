@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from activelabel.training.workers import coco_metrics, metric_ci
+from activelabel.training.workers import classification_eval, coco_metrics, metric_ci, segmentation_eval
 
 
 def _accuracy(matrix):
@@ -125,3 +125,8 @@ def test_the_detection_stats_go_to_their_file_and_the_interval_to_the_result(tmp
     nothing = {"map50": 0.5}
     metric_ci.add_detection_ci(tmp_path, nothing)
     assert nothing == {"map50": 0.5}
+
+
+def test_ratio_is_zero_when_the_denominator_is_zero_and_shared_by_both_evaluations():
+    assert metric_ci.ratio(1, 4) == 0.25 and metric_ci.ratio(3, 0) == 0.0
+    assert classification_eval.ratio is metric_ci.ratio and segmentation_eval.ratio is metric_ci.ratio

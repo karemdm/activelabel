@@ -35,7 +35,7 @@ from sklearn.neighbors import NearestNeighbors
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import cached_read, read_json, write_json
+from activelabel.core.storage import cached_read, read_json_object, write_json
 
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"
@@ -609,8 +609,7 @@ class SimilarityStore:
         Returns:
             The saved state; ``{}`` when the map was never computed.
         """
-        data = read_json(self.state_path, {})
-        return data if isinstance(data, dict) else {}
+        return read_json_object(self.state_path)
 
     def update(self, **fields: Any) -> dict[str, Any]:
         """Change some fields of the state and save it.
