@@ -266,28 +266,28 @@ def test_a_cut_off_json_is_reported_as_unreadable_not_as_unknown_format(tmp_path
     assert "Label Studio" not in r.json()["detail"] and staged(state) == []
 
 
-def test_import_reports_and_drops_labels_without_the_shape_of_the_task(tmp_path):
+def test_a_segmentation_import_keeps_boxes_without_an_outline_as_boxes_to_segment(tmp_path):
+    """A box with no polygon and an RLE mask stay as boxes to segment for "Masks from boxes" (#1932)."""
     client, state = setup_project(tmp_path, task="segmentation")
     polygon = [[0, 0, 50, 0, 50, 25, 0, 25]]
+    rle = {"size": [100, 100], "counts": [0, 10, 90]}
     anns = [
         {"id": 1, "image_id": 1, "category_id": 1, "bbox": [0, 0, 50, 25], "segmentation": polygon},
         {"id": 2, "image_id": 2, "category_id": 1, "bbox": [0, 0, 10, 10]},  # a box, no polygon
+        {"id": 3, "image_id": 2, "category_id": 1, "bbox": [20, 20, 10, 10], "segmentation": rle},
     ]
     files = [("files", ("labels.json", coco_with(["0.png", "1.png"], anns).encode()))]
     report = client.post("/api/projects/1/annotations", files=files).json()
-    found = {p["code"]: p for p in report["problems"]}
-    assert (
-        report["task_matches"]
-        and found["no_geometry"]["count"] == 1
-        and found["no_geometry"]["level"] == "warning"
-    )
+    codes = {p["code"] for p in report["problems"]}
+    assert report["task_matches"] and "no_geometry" not in codes and "rle_bbox_only" in codes
     summary = client.post(
         f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import"}
     ).json()
-    assert summary["labels_dropped"] == {"no_geometry": 1} and summary["labels_imported"] == 1
+    assert not summary.get("labels_dropped") and summary["labels_imported"] == 3
     stored = load_annotations(state.store.dir(1))
-    assert sum(len(v) for v in stored.images.values()) == 1
-    assert all(lb.polygons for v in stored.images.values() for lb in v)
+    assert sorted(bool(lb.polygons) for v in stored.images.values() for lb in v) == [False, False, True]
+    tasks = client.get("/api/projects/1/box-masks").json()["tasks"]
+    assert [(t["images"], t["boxes"]) for t in tasks] == [(1, 2)]
 
 
 def test_import_drops_poses_with_another_number_of_points(tmp_path):

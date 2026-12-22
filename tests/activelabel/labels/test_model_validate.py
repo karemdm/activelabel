@@ -1,4 +1,4 @@
-from activelabel.labels.model import Label, validate_labels
+from activelabel.labels.model import Label, box_to_segment, saved_geometry_problem, validate_labels
 from activelabel.labels.tasks import Task
 
 BOX = [0.1, 0.1, 0.3, 0.3]
@@ -42,3 +42,17 @@ def test_polygons_keypoints_and_classification():
     assert validate_labels(Task.KEYPOINTS, {"a": [Label("p", bbox=BOX)]}).counts["no_geometry"] == 1
     cls = validate_labels(Task.CLASSIFICATION, {"a": [Label("x"), Label("y")], "b": [Label("x"), Label("X")]})
     assert cls.counts["multiple_classes"] == 1 and cls.examples["multiple_classes"] == ["a"]
+
+
+def test_a_box_to_segment_is_kept_by_the_project_but_left_out_of_versions():
+    """A segmentation object with only a box waits for "Masks from boxes" (#1932)."""
+    box, flat = Label("cat", bbox=BOX), Label("cat", bbox=[0.1, 0.1, 0.0, 0.3])
+    outlined = Label("cat", bbox=BOX, polygons=[[[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]]])
+    assert box_to_segment(Task.SEGMENTATION, box) and not box_to_segment(Task.SEGMENTATION, outlined)
+    assert not box_to_segment(Task.DETECTION, box)
+    assert saved_geometry_problem(Task.SEGMENTATION, box) is None
+    assert saved_geometry_problem(Task.SEGMENTATION, flat) == "box_invalid"
+    assert saved_geometry_problem(Task.SEGMENTATION, Label("cat")) == "no_geometry"
+    labels = {"a": [box, outlined]}
+    assert validate_labels(Task.SEGMENTATION, labels, saved=True).ok
+    assert validate_labels(Task.SEGMENTATION, labels).problems() == {"no_geometry": 1}  # what a version uses

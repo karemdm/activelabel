@@ -31,10 +31,10 @@ from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
-    geometry_problem,
     is_preannotation,
     load_annotations,
     save_annotations,
+    saved_geometry_problem,
 )
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project, ProjectStore
@@ -225,7 +225,7 @@ def label_problem(task: Task, label: Label, points: int | None) -> str | None:
     present = {name for name in ("bbox", "polygons", "keypoints") if getattr(label, name) is not None}
     if present - ALLOWED[task]:
         return GEOMETRY_NOT_FOR_TASK
-    problem = geometry_problem(task, label, points)
+    problem = saved_geometry_problem(task, label, points)  # a box to segment can be saved (#1932)
     if problem:
         return problem
     return OUTSIDE_IMAGE if _outside(label) else None

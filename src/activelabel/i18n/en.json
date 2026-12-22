@@ -593,7 +593,7 @@
   "problem.keypoint_count_mismatch": "Some objects have a different number of keypoints than expected.",
   "problem.unsupported_annotation": "Some annotations have no box, polygon or keypoints and were skipped.",
   "problem.unsupported_shape": "Some shapes of an unsupported type were skipped.",
-  "problem.rle_bbox_only": "Mask (RLE) objects were imported as boxes only.",
+  "problem.rle_bbox_only": "Mask (RLE) objects were imported as boxes only; in a segmentation project they stay as boxes without a mask for \"Masks from boxes\".",
   "problem.invalid_annotation": "Some annotations are malformed and were skipped.",
   "problem.frames_not_in_task": "Some annotations are on frames that the task does not use.",
   "problem.frame_number_missing": "Some entries have no frame number and were skipped.",

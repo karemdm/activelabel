@@ -23,7 +23,12 @@ IMPORT = "import"
 CHANGE_TASK = "change_task_and_import"
 CONVERT = "convert_and_import"
 DISCARD = "discard"
-CONVERTIBLE_TO_DETECTION = (Task.SEGMENTATION, Task.KEYPOINTS)
+#: Project type -> the types of file whose labels ``convert_and_import`` turns into it: the box of each object
+#: (into a segmentation project as a box to segment, which "Masks from boxes" outlines, #1932).
+CONVERTIBLE = {
+    Task.DETECTION: (Task.SEGMENTATION, Task.KEYPOINTS),
+    Task.SEGMENTATION: (Task.DETECTION,),
+}
 #: Poses with another number of points than the project's named points (#992); without names the count is
 #: compared with the most common one of the file (``keypoints_count_mismatch``).
 KEYPOINTS_SCHEMA_MISMATCH = "keypoints_schema_mismatch"
@@ -120,15 +125,17 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     """Build the report the user sees before importing.
 
     Options: ``import`` (task matches), ``change_task_and_import`` (set the project task to the one the
-    labels fit), ``convert_and_import`` (segmentation or keypoints to a detection project, using the box
-    of each object), ``discard``. Detection to classification is never offered. When nothing can be
-    imported only ``discard`` is offered.
+    labels fit), ``convert_and_import`` (segmentation or keypoints to a detection project, or detection to a
+    segmentation one, using the box of each object: see ``CONVERTIBLE``), ``discard``. Detection to
+    classification is never offered. When nothing can be imported only ``discard`` is offered.
 
-    Labels without the shape the task needs (a box in a segmentation file, a pose with another number of
-    points than most, a regression image with two values of one target) are reported as ``no_geometry`` /
-    ``keypoints_count_mismatch`` / ``repeated_target`` / ``value_invalid`` warnings, with the number
+    Labels without the shape the task needs (a pose with another number of points than most, a regression
+    image with two values of one target) are reported as ``no_geometry`` / ``keypoints_count_mismatch`` /
+    ``repeated_target`` / ``value_invalid`` warnings, with the number
     (a pose project with named points expects one point per name: ``keypoints_schema_mismatch``)
-    and example image ids; :func:`activelabel.annotations.importer.apply` leaves them out.
+    and example image ids; :func:`activelabel.annotations.importer.apply` leaves them out. A box without a
+    polygon in a segmentation file is kept as a box to segment
+    (:func:`activelabel.labels.model.box_to_segment`).
 
     A file that mixes shape kinds (boxes, polygons, points) is read as the project's task when that task fits
     one of the kinds present, instead of the richest kind (a project of boxes is not turned into a keypoints
@@ -187,12 +194,14 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
         problems.append(
             Problem(level, TARGET_UNKNOWN, message, sum(unknown.values()), list(unknown)[:MAX_EXAMPLES])
         )
-    converts = project.task is Task.DETECTION and inferred in CONVERTIBLE_TO_DETECTION
+    converts = inferred in CONVERTIBLE.get(project.task, ())
     if inferred is not None and (
         matches or not converts
     ):  # labels the task cannot use are left out on import
         points = project.keypoint_count() if matches else None
-        found = validate_labels(inferred, without_shapes(result.labels, ignored), keypoints=points)
+        found = validate_labels(
+            inferred, without_shapes(result.labels, ignored), keypoints=points, saved=True
+        )
         reported = {p.code for p in problems}  # the parser already reports a value that is not a number
         for code in (NO_GEOMETRY, KEYPOINTS_COUNT_MISMATCH, REPEATED_TARGET, VALUE_INVALID):
             if found.counts[code] and code not in reported:
@@ -206,7 +215,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
             options.insert(0, IMPORT)
         else:
             options.insert(0, CHANGE_TASK)
-            if project.task is Task.DETECTION and inferred in CONVERTIBLE_TO_DETECTION:
+            if converts:
                 options.insert(0, CONVERT)
     known = {c.lower() for c in project.classes}
     with_labels = sum(1 for v in result.labels.values() if v)

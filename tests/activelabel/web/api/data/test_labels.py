@@ -313,3 +313,12 @@ def test_get_labels_carries_the_keypoint_schema_for_the_viewer(tmp_path):
         "flip_pairs": [[0, 1]],
         "skeleton": [[0, 1]],
     }
+
+
+def test_a_box_without_an_outline_is_saved_in_a_segmentation_project_as_a_box_to_segment(tmp_path):
+    """The box waits for "Masks from boxes" (#1932); an invalid box is still refused."""
+    client, _, ids = setup(tmp_path, task="segmentation")
+    assert save(client, ids[0], [{"label": "cat", "bbox": [0.1, 0.1, 0.5, 0.5]}]).status_code == 200
+    bad = save(client, ids[1], [{"label": "cat", "bbox": [0.1, 0.1, 0.0, 0.5]}])
+    assert bad.status_code == 400 and bad.json()["code"] == "labels_invalid"
+    assert client.get("/api/projects/1/box-masks").json()["tasks"][0]["boxes"] == 1
