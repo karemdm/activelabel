@@ -159,3 +159,17 @@ test('#1428: the top bar has a "⋯" menu only when it is given items, and reads
   assert.equal(clicked, 2);
   bar.element.remove();
 });
+
+test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it changes the page keys', () => {
+  setMessages({ 'annotator.help': 'Shortcuts', 'hotkeys.one_key': 'One-key shortcuts', 'hotkeys.on': 'on', 'hotkeys.off': 'off', 'hotkeys.one_key_help': 'Hint' }, 'en');
+  let enabled = true;
+  const dialog = v.helpDialog([{ label: 'D', description: 'Next' }], { isEnabled: () => enabled, setEnabled: (on) => { enabled = on; } });
+  const box = dialog.querySelector('#help-one-key');
+  assert.equal(box.getAttribute('role'), 'switch');
+  assert.equal(box.checked, true);
+  assert.match(dialog.textContent, /One-key shortcuts: on/);
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.equal(enabled, false);
+  assert.match(dialog.textContent, /One-key shortcuts: off/);
+});

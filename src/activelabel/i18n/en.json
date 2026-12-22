@@ -4802,5 +4802,9 @@
   "activity.cancel_waiting_all": "of every project",
   "activity.cancel_waiting_confirm": "Cancel waiting",
   "activity.cancelled_n_one": "{n} activity canceled",
-  "activity.cancelled_n_other": "{n} activities canceled"
+  "activity.cancelled_n_other": "{n} activities canceled",
+  "hotkeys.one_key": "One-key shortcuts",
+  "hotkeys.on": "on",
+  "hotkeys.off": "off",
+  "hotkeys.one_key_help": "Commands made of one key (1-9, A, D, F, L, V, B, /, ?). Turned off, only the ones with Ctrl or Command and the buttons on the screen work. Kept in this browser."
 }

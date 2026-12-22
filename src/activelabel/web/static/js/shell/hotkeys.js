@@ -13,6 +13,26 @@
 /** The key in localStorage that keeps the one-key shortcuts turned off ('off') or on. */
 export const STORAGE_KEY = 'al-hotkeys';
 
+/**
+ * Whether the one-key shortcuts are on (they are, unless the person turned them off).
+ * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @returns {boolean} False when the stored choice is 'off'.
+ */
+export function oneKeyEnabled(storage = localStorage) {
+  return storage.getItem(STORAGE_KEY) !== 'off';
+}
+
+/**
+ * Keeps the choice of the one-key shortcuts in the browser, for the annotator and for Settings.
+ * @param {boolean} on True to turn them on.
+ * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @returns {void}
+ */
+export function storeOneKey(on, storage = localStorage) {
+  if (on) storage.removeItem(STORAGE_KEY);
+  else storage.setItem(STORAGE_KEY, 'off');
+}
+
 /** The scope whose shortcuts are always active. */
 export const GLOBAL = 'global';
 
@@ -136,7 +156,7 @@ export function createHotkeys(o = {}) {
   let items = [];
   /** @type {string[]} Active scopes, the last one is the top. */
   let active = [];
-  let enabled = storage.getItem(STORAGE_KEY) !== 'off';
+  let enabled = oneKeyEnabled(storage);
 
   /** The bindings that can fire now, top scope first. */
   const current = () => {
@@ -187,8 +207,7 @@ export function createHotkeys(o = {}) {
     isEnabled: () => enabled,
     setEnabled(on) {
       enabled = on;
-      if (on) storage.removeItem(STORAGE_KEY);
-      else storage.setItem(STORAGE_KEY, 'off');
+      storeOneKey(on, storage);
     },
     destroy() {
       doc.removeEventListener('keydown', onKey);
