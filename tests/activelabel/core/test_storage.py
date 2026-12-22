@@ -133,3 +133,18 @@ def test_file_sha256_is_the_digest_of_the_whole_file(tmp_path):
     assert storage.file_sha256(path) == hashlib.sha256(data).hexdigest()
     with pytest.raises(OSError):
         storage.file_sha256(tmp_path / "missing")
+
+
+def test_write_text_is_atomic_and_leaves_no_temporary_file(tmp_path, monkeypatch):
+    path = tmp_path / "sub" / "a.json"
+    storage.write_text(path, '{"é": 1}')
+    assert path.read_bytes() == '{"é": 1}'.encode()
+
+    def broken(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage.os, "replace", broken)
+    with pytest.raises(OSError):
+        storage.write_text(path, "new")
+    assert path.read_text(encoding="utf-8") == '{"é": 1}'  # the old file stays whole
+    assert [p.name for p in path.parent.iterdir()] == ["a.json"]

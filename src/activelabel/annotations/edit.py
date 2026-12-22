@@ -436,6 +436,7 @@ def save_image_labels(
     with annotations_lock(project_dir):
         project = store.get(project_id)
         annotations = _for_one_image(project_dir)
+        shared = annotations is not None  # its other lists are the cached ones, unchanged (#1957)
         if annotations is None:
             annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
         points = expected_points(annotations.images, image_id, labels)
@@ -451,9 +452,11 @@ def save_image_labels(
         if added:  # the store refuses a class list it cannot hold (CodedError) before writing anything
             project = store.update(project_id, classes=[*project.classes, *added])
         saved = _put(annotations, project, image_id, labels)
+        if image_id in annotations.images:  # the cache keeps its own copy of the new list
+            annotations.images[image_id] = [lb.copy() for lb in saved]
         annotations.task = project.task
         annotations.classes = list(project.classes)
-        save_annotations(project_dir, annotations)
+        save_annotations(project_dir, annotations, handed_over=shared)
         links.mark_edited(project_dir, image_id, saved)
     return Saved(saved, revision(saved), added)
 

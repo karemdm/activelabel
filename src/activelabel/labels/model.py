@@ -10,6 +10,7 @@ A project keeps its ground truth in ``<project>/annotations.json``::
 from __future__ import annotations
 
 import copy
+import json
 import math
 import threading
 from collections import Counter, OrderedDict
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, stamped, write_json, write_text
 from activelabel.labels.tasks import Task
 
 Point = list[float]  # [x, y]
@@ -509,6 +510,9 @@ def annotations_path(project_dir: Path) -> Path:
 _CACHE_SIZE = 8  # projects kept parsed; the least recently read one leaves first
 _CACHE: OrderedDict[Path, tuple[int, int, AnnotationSet | None]] = OrderedDict()
 _CACHE_GUARD = threading.Lock()
+# JSON text of the labels of each image of a cached set, kept with the very list it was made from (#1957):
+# a save of one image writes the text of the others again without making it again
+_TEXTS: dict[Path, dict[str, tuple[list[Label], str]]] = {}
 
 
 def _signature(path: Path) -> tuple[int, int] | None:
@@ -539,7 +543,7 @@ def _remember(key: Path, signature: tuple[int, int], found: AnnotationSet | None
         _CACHE[key] = (*signature, found)
         _CACHE.move_to_end(key)
         while len(_CACHE) > _CACHE_SIZE:
-            _CACHE.popitem(last=False)
+            _TEXTS.pop(_CACHE.popitem(last=False)[0], None)
 
 
 def _cached(project_dir: Path) -> AnnotationSet | None:
@@ -565,6 +569,8 @@ def _cached(project_dir: Path) -> AnnotationSet | None:
     data = read_json(path)  # signature taken before reading: a write meanwhile only costs one more read
     found = AnnotationSet.from_dict(data) if data else None
     _remember(key, signature, found)
+    with _CACHE_GUARD:
+        _TEXTS.pop(key, None)  # made from lists that are gone
     return found
 
 
@@ -576,6 +582,7 @@ def invalidate_annotations(project_dir: Path) -> None:
     """
     with _CACHE_GUARD:
         _CACHE.pop(annotations_path(project_dir).resolve(), None)
+        _TEXTS.pop(annotations_path(project_dir).resolve(), None)
 
 
 def load_annotations(project_dir: Path) -> AnnotationSet | None:
@@ -623,21 +630,35 @@ def annotations_lock(project_dir: Path) -> threading.RLock:
     return _annotation_lock_for(Path(project_dir))
 
 
-def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:
+def save_annotations(project_dir: Path, annotations: AnnotationSet, handed_over: bool = False) -> None:
     """Save the ground truth of a project (stamps ``source.saved``).
 
     The cache keeps the set built from the dict just written, so the next read does not parse the file
     again (#1009); the dict holds copies, so the caller may go on changing ``annotations``.
 
+    With ``handed_over`` the caller gives the set away (it never changes it again), and every list of labels
+    it shares with the cached set is unchanged (:func:`activelabel.annotations.edit.save_image_labels`
+    replaces the list of one image). The set itself is then kept, and the JSON text of the lists already
+    written is reused, so saving one image of a big project does not serialise every label again (#1957).
+    The file is still written whole and atomically, in the same format.
+
     Args:
         project_dir: the project's folder.
         annotations: the set to write; its ``source`` gets the time of the save.
+        handed_over: the caller gives ``annotations`` away and shares only unchanged lists with the cache.
     """
     annotations.source = {**annotations.source, "saved": now()}
     path = annotations_path(project_dir)
-    data = annotations.as_dict()
+    key = path.resolve()
+    texts: dict[str, tuple[list[Label], str]] = {}
+    data: dict[str, Any] = {}
     try:
-        write_json(path, data, indent=None)  # compact: faster (#902)
+        if handed_over:
+            texts = _texts_of(key, annotations.images)
+            write_text(path, _annotations_text(path, annotations, texts))
+        else:
+            data = annotations.as_dict()
+            write_json(path, data, indent=None)  # compact: faster (#902)
     except BaseException:
         invalidate_annotations(project_dir)
         raise
@@ -645,6 +666,55 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:
     if signature is None:
         invalidate_annotations(project_dir)
         return
-    kept = AnnotationSet.from_dict(data)  # the labels in ``data`` are already copies
-    kept.source = copy.deepcopy(kept.source)  # ``data`` shares the source with ``annotations``
-    _remember(path.resolve(), signature, kept)
+    if handed_over:
+        kept = annotations
+    else:
+        kept = AnnotationSet.from_dict(data)  # the labels in ``data`` are already copies
+        kept.source = copy.deepcopy(kept.source)  # ``data`` shares the source with ``annotations``
+    _remember(key, signature, kept)
+    with _CACHE_GUARD:
+        _TEXTS[key] = texts  # none after a save of a set the caller keeps: its lists may still change
+
+
+def _texts_of(key: Path, images: dict[str, list[Label]]) -> dict[str, tuple[list[Label], str]]:
+    """The JSON text of the labels of each image, made again only for a list not written before.
+
+    Args:
+        key: the resolved path of ``annotations.json``.
+        images: the labels of each image, as they are saved.
+
+    Returns:
+        image id -> (its list, the JSON text of the list).
+    """
+    with _CACHE_GUARD:
+        known = _TEXTS.get(key, {})
+    out: dict[str, tuple[list[Label], str]] = {}
+    for image_id, labels in images.items():
+        kept = known.get(image_id)
+        if kept is not None and kept[0] is labels:
+            out[image_id] = kept
+        else:
+            out[image_id] = (labels, json.dumps([lb.as_dict() for lb in labels], ensure_ascii=False))
+    return out
+
+
+def _annotations_text(
+    path: Path, annotations: AnnotationSet, texts: dict[str, tuple[list[Label], str]]
+) -> str:
+    """The content of ``annotations.json``, the same text :func:`write_json` gives for ``as_dict()``.
+
+    Args:
+        path: the file (for its format version, :func:`activelabel.core.storage.stamped`).
+        annotations: the set.
+        texts: the JSON text of the labels of each image (:func:`_texts_of`).
+
+    Returns:
+        The JSON text.
+    """
+    head = stamped(
+        path, {"task": annotations.task.value, "classes": annotations.classes, "source": annotations.source}
+    )
+    images = ", ".join(
+        f"{json.dumps(image_id, ensure_ascii=False)}: {texts[image_id][1]}" for image_id in annotations.images
+    )
+    return f'{json.dumps(head, ensure_ascii=False)[:-1]}, "images": {{{images}}}}}'

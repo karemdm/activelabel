@@ -134,12 +134,23 @@ def write_json(path: Path, data: Any, indent: int | None = 1) -> None:
         indent: spaces per level for a readable file; None for a compact one, about five times faster to
             write (used for the long lists of images).
     """
-    data = stamped(path, data)
+    write_text(
+        path, json.dumps(stamped(path, data), ensure_ascii=False, indent=indent)
+    )  # json.dump is slower
+
+
+def write_text(path: Path, text: str) -> None:
+    """Write a text file atomically, as :func:`write_json` does (the caller made the JSON text itself).
+
+    Args:
+        path: file to write (its folder is created).
+        text: the whole content.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(data, ensure_ascii=False, indent=indent))  # one go: json.dump is slower
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
         retry(lambda: os.replace(tmp, path))
