@@ -16,6 +16,7 @@ from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.web.api.model.run_detail import tail_lines
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -351,6 +352,33 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
         return store.get(number)
     except preannotate.RunNotFound:
         raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
+
+
+@router.get("/projects/{project_id}/preannotations/{number}/log")
+def run_log(
+    project_id: int, number: int, lines: int = Query(200, ge=1, le=2000), state: AppState = STATE
+) -> dict[str, Any]:
+    """The end of the log of a pre-annotation run (#1809), for the history of the tab.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the pre-annotation run.
+        lines: How many lines, from the end (1 to 2000).
+        state: The shared state of the application.
+
+    Returns:
+        ``{lines}``: the last lines of ``p<number>.log`` (empty when the run wrote none).
+
+    Raises:
+        ApiError: 404 ``preannotation_not_found`` for an unknown run.
+    """
+    state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    try:
+        preannotate.PreannotationStore(project_dir).get(number)
+    except preannotate.RunNotFound:
+        raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
+    return {"lines": tail_lines(preannotate.log_path(project_dir, number), lines)}
 
 
 def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:

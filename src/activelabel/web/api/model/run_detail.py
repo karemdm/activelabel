@@ -49,10 +49,10 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
     except RunNotFound:
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
     count = max(1, min(int(lines), 2000))
-    return {"lines": _tail(folder / "log.txt", count)}
+    return {"lines": tail_lines(folder / "log.txt", count)}
 
 
-def _tail(path: Path, count: int, chunk: int = 64 * 1024) -> list[str]:
+def tail_lines(path: Path, count: int, chunk: int = 64 * 1024) -> list[str]:
     """The last ``count`` lines of a text file, reading only its end.
 
     Args:

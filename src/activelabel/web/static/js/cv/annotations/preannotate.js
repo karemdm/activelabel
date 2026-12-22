@@ -8,10 +8,12 @@ import { dataTable, dateCell } from '../../shell/data_table.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
+import { fmtDuration } from '../../shell/duration.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
+import { showRunLog } from './preannotate_log.js';
 import { regression, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
 
 export { promptProblem, splitPrompts } from './preannotate_settings.js';
@@ -378,6 +380,11 @@ function reviewBlock(block) {
       : el('p', { class: 'muted' }, t('pre.review_none')),
     pending.length ? el('p', { class: 'hint' }, t(tk(block, 'pre.review_help'))) : null);
 }
+/** How long a run took, from its start to its end (the environment and the weights included); null while it waits
+ *  or goes on.
+ *  @param {{started?: string, finished?: string}} r A pre-annotation run.
+ *  @returns {number|null} The milliseconds. */
+const runMs = (r) => (r.started && r.finished ? Math.max(0, Date.parse(r.finished) - Date.parse(r.started)) : null);
 /** @param {PreannotateState} block */
 function historyBlock(block) {
   const runs = block.data.runs || [];
@@ -404,11 +411,15 @@ function historyBlock(block) {
         { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
         { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(block, r)) },
         { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
+        { key: 'duration', label: t('tr.duration'), numeric: true, value: (r) => runMs(r), cell: (r) => (runMs(r) == null ? '—' : fmtDuration(runMs(r))) },
+        { key: 'device', label: t('tr.device_label'), secondary: true, cell: (r) => (r.device ? deviceName(r.device) : '—') },
         { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
-          cell: (r) => ((block.data.models || []).some((m) => m.number === r.model && m.supported)
-            ? el('button', { type: 'button', class: 'btn small pre-repeat', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(block, r) }, t('pre.repeat'))
-            : null) },
+          cell: (r) => el('span', { class: 'pre-row-buttons' },
+            r.started ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('pre.log_aria', { n: r.number }), onclick: (e) => showRunLog(block.projectId, r, e.currentTarget) }, t('pre.log')) : null,
+            (block.data.models || []).some((m) => m.number === r.model && m.supported)
+              ? el('button', { type: 'button', class: 'btn small pre-repeat', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(block, r) }, t('pre.repeat'))
+              : null) },
       ],
     }));
 }
