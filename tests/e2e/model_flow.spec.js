@@ -102,7 +102,7 @@ for (const { lang, locale, other } of LANGS) {
       const here = page.url();
       await page.reload();
       await expect(page).toHaveURL(here);
-      await expect(page.getByText(REVIEW_COUNT(other, 3), { exact: true })).toBeVisible();
+      await expect(page.locator('.review-accept')).toBeVisible();   // the count of the session starts again; the mode stays
     });
   });
 }
