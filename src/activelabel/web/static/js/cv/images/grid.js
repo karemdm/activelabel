@@ -216,6 +216,9 @@ function columnsOf(list) {
   return second > 0 ? second : cards.length;
 }
 
+/** Class dots on a card; the other classes are counted in "+N". */
+export const MAX_DOTS = 8;
+
 /**
  * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
  * how many labels it has, and apart how many pre-annotations wait for review.
@@ -227,11 +230,13 @@ function columnsOf(list) {
 function infoLine(img, project) {
   const names = img.classes || [];
   if (!img.labels && !img.suggestions && !names.length) return null;
+  const rest = names.slice(MAX_DOTS);
   return el('span', { class: 'thumb-info' },
-    ...names.map((c) => {
+    ...names.slice(0, MAX_DOTS).map((c) => {
       const { color, dashed } = classColour(project, c);
       return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, 'aria-hidden': 'true' });
     }),
+    rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), 'aria-hidden': 'true' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
     names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
     img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
     img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)

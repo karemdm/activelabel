@@ -11,7 +11,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
+const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
   'tasks.job_name': 'Job {n}',
@@ -175,6 +175,37 @@ test('#1630: in detection the shortcut list names Delete before any box is selec
   assert.equal(server.labels.a.labels.length, 1, 'Redo takes the box away again');
   history.replaceState(null, '', before);
   screen.keys.destroy();
+});
+
+test('#1957: L hides the class names on the boxes (an image with many boxes) and the choice is kept for the next visit', async () => {
+  localStorage.removeItem(NAMES_KEY);
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] });
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }], revision: 'r0' };
+  const before = location.href;
+  history.replaceState(null, '', '/projects/5/annotate?image=a');
+  let root = mount();
+  let screen = await initAnnotator();
+  try {
+    await settle();
+    assert.ok(root.querySelector('.shape-box'));
+    assert.equal(root.querySelector('.names-off'), null);
+    assert.ok(screen.keys.list().some((k) => k.label === 'L'), 'the shortcut is in the help');
+    press('KeyL');
+    assert.ok(root.querySelector('.names-off .shape-box'), 'the boxes are drawn without their names');
+    assert.equal(localStorage.getItem(NAMES_KEY), 'off');
+    assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 0, 'nothing is saved');
+    screen.keys.destroy();
+    root = mount();
+    screen = await initAnnotator();
+    await settle();
+    assert.ok(root.querySelector('.names-off .shape-box'), 'hidden again on the next visit');
+    press('KeyL');
+    assert.equal(root.querySelector('.names-off'), null);
+    assert.equal(localStorage.getItem(NAMES_KEY), 'on');
+  } finally {
+    screen.keys.destroy();
+    history.replaceState(null, '', before);
+  }
 });
 
 test('#1425: in keypoints the poses are edited: H hides the selected point, Delete takes it off, Undo puts it back, P places a point', async () => {
