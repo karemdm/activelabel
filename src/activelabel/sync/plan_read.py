@@ -154,17 +154,29 @@ class Seen:
 
     @property
     def link_items(self) -> dict[str, dict[str, Any]]:
-        """The ``items`` of the link (image id -> entry)."""
+        """The ``items`` of the link (image id -> entry).
+
+        Returns:
+            The entries of the link by image id (empty without a link).
+        """
         return (self.link or {}).get("items", {})
 
     @property
     def tmap(self) -> dict[str, Any]:
-        """The ``tasks`` of the link (local task id -> entry)."""
+        """The ``tasks`` of the link (local task id -> entry).
+
+        Returns:
+            The entries of the link by local task id (empty without a link).
+        """
         return (self.link or {}).get("tasks", {})
 
     @property
     def rtask_ids(self) -> set[str]:
-        """The ids of the tasks the tool has."""
+        """The ids of the tasks the tool has.
+
+        Returns:
+            The ids of the tasks the tool has.
+        """
         return {rt.id for rt in self.rtasks}
 
 

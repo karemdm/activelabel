@@ -163,3 +163,25 @@ def _ids(client, **params):
 
 def _order(client, sort, field="id"):
     return [i[field] for i in client.get("/api/projects/1/images", params={"sort": sort}).json()["items"]]
+
+
+def test_a_file_named_only_by_its_extension_is_rejected_with_a_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    path = make_image(tmp_path / "in/x.png", seed=1)
+    report = upload(client, 1, [path], [".png"]).json()
+    assert report["added"] == 0 and report["rejected"] == [{"name": ".png", "reason": "invalid_name"}]
+
+
+def test_a_misspelled_query_parameter_is_a_422_on_the_lists(tmp_path):
+    client, _ = setup_project(tmp_path)
+    for path in ("images", "runs", "tasks"):
+        ok = client.get(f"/api/projects/1/{path}", params={"limit": 1})
+        assert ok.status_code == 200, path
+        bad = client.get(f"/api/projects/1/{path}", params={"class": "a", "limit": 1})
+        assert bad.status_code == 422, path
+        body = bad.json()
+        assert body["code"] == "validation_error" and "class" in body["detail"], path
+        assert body["params"]["errors"][0]["loc"] == ["query", "class"]
+    assert client.get("/api/projects/1/images", params={"classes": "a", "q": "x"}).status_code == 422
+    assert client.get("/api/projects/1/images", params={"classes": "a", "name": "x"}).status_code == 200

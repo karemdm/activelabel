@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, File, UploadFile
+from fastapi import Depends, File, Request, UploadFile
+from fastapi.dependencies.models import Dependant
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict
 
 from activelabel.core.errors import CodedError
@@ -23,6 +25,56 @@ class Body(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
+
+
+def _query_names(dependant: Dependant) -> set[str]:
+    """The names of the query parameters of a route and of its dependencies (``Depends(ImageQuery)``).
+
+    Args:
+        dependant: What FastAPI built for the route.
+
+    Returns:
+        The names the caller may send.
+    """
+    names = {param.alias for param in dependant.query_params}
+    for sub in dependant.dependencies:
+        names |= _query_names(sub)
+    return names
+
+
+def refuse_unknown_query(request: Request) -> None:
+    """Dependency of the list routes: a query parameter the route does not declare is a 422, never ignored.
+
+    A misspelled filter (``?class=a`` for ``classes``) would otherwise answer 200 with the whole list, which
+    the caller takes for "the result of the filter". Only the lists carry it: a route that is also opened by
+    addresses with extra parameters (cache busters, ``lang``) keeps ignoring them.
+
+    Args:
+        request: The request; its route says which parameters exist.
+
+    Raises:
+        RequestValidationError: 422 ``validation_error``, one ``extra_forbidden`` problem per unknown name.
+    """
+    route = request.scope.get("route")
+    if route is None:
+        return
+    known = _query_names(route.dependant)
+    unknown = sorted(set(request.query_params) - known)
+    if unknown:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "extra_forbidden",
+                    "loc": ("query", name),
+                    "msg": "Extra inputs are not permitted",
+                    "input": None,
+                }
+                for name in unknown
+            ]
+        )
+
+
+QUERY_ONLY_KNOWN = Depends(refuse_unknown_query)
 
 
 def task_image_ids(state: AppState, project_id: int, task: int) -> set[str]:

@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE
 from activelabel.web.core.image_listing import ImageQuery, list_page
 from activelabel.web.core.state import AppState
 
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api")
 QUERY = Depends(ImageQuery)
 
 
-@router.get("/projects/{project_id}/images")
+@router.get("/projects/{project_id}/images", dependencies=[QUERY_ONLY_KNOWN])
 def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = STATE) -> dict[str, Any]:
     """A page of images, filtered by status, issue, task, job or a comma-separated list of ids.
 

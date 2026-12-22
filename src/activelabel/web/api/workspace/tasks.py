@@ -14,7 +14,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
-from activelabel.web.core.api_common import Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
@@ -84,7 +84,7 @@ def _find(store: TaskStore, task_id: int) -> ImageTask:
         raise ApiError(404, "task_not_found", "This task does not exist.") from None
 
 
-@router.get("/projects/{project_id}/tasks")
+@router.get("/projects/{project_id}/tasks", dependencies=[QUERY_ONLY_KNOWN])
 def list_tasks(
     project_id: int,
     refresh: bool = False,

@@ -149,7 +149,11 @@ class DeleteLabels(foo.Operator):
 
     @property
     def config(self) -> Any:
-        """Operator settings."""
+        """Operator settings.
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="delete_labels", label=say("delete"))
 
     def resolve_placement(self, ctx: Any) -> Any:
@@ -217,7 +221,11 @@ class AcceptPredictions(foo.Operator):
 
     @property
     def config(self) -> Any:
-        """Operator settings (the dialog is redrawn as the choices change, to count again)."""
+        """Operator settings (the dialog is redrawn as the choices change, to count again).
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="accept_predictions", label=say("accept"), dynamic=True)
 
     def placement(self) -> tuple[Any, str]:
@@ -321,7 +329,11 @@ class AcceptPredictionsInView(AcceptPredictions):
 
     @property
     def config(self) -> Any:
-        """Operator settings."""
+        """Operator settings.
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="accept_predictions_view", label=say("accept_view"), dynamic=True)
 
     def placement(self) -> tuple[Any, str]:
@@ -338,7 +350,11 @@ class RestoreLabels(foo.Operator):
 
     @property
     def config(self) -> Any:
-        """Operator settings."""
+        """Operator settings.
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="restore_labels", label=say("undo"), dynamic=True)
 
     def resolve_placement(self, ctx: Any) -> Any:

@@ -117,7 +117,11 @@ def machine_gpus(env: TrainingEnvironment) -> tuple[GpuInfo | None, int]:
 
 
 def forget_gpus() -> None:
-    """Drop the remembered GPUs (the next read asks ``nvidia-smi`` again)."""
+    """Drop the remembered GPUs (the next read asks ``nvidia-smi`` again).
+
+    A test hook, on purpose: the application lets the cache expire by itself (``GPU_SECONDS``), and the tests
+    that fake another machine in the same minute need the read to happen again.
+    """
     _GPU_CACHE.clear()
 
 

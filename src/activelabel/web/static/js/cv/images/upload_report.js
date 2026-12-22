@@ -61,12 +61,8 @@ export const mergeReport = (acc, r) => {
   }
 };
 
-/* the server's rejection reasons are short English phrases; "too many entries (more than N)" carries a number */
-const reasonText = (reason) => {
-  const text = String(reason);
-  const key = /^too many entries/i.test(text) ? 'too_many_entries' : text.toLowerCase().replace(/[^a-z]+/g, '_');
-  return tr(`reason.${key}`, text);
-};
+/* the server's rejection reasons are codes (`unsafe_path`, `too_large`...): the text is `reason.<code>`, the code itself when the server is newer */
+const reasonText = (reason) => tr(`reason.${reason}`, String(reason));
 const nameOf = (x) => (typeof x === 'string' ? x : (x && x.name) || '');
 
 function expandable(rows) {

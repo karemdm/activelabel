@@ -16,7 +16,11 @@ class Task(StrEnum):
 
     @property
     def label_type(self) -> str:
-        """FiftyOne label type of the ground truth of this task."""
+        """FiftyOne label type of the ground truth of this task.
+
+        Returns:
+            The name of the FiftyOne label class (``Classification``, ``Detections``, ``Keypoints``...).
+        """
         return {
             Task.CLASSIFICATION: "Classification",
             Task.DETECTION: "Detections",

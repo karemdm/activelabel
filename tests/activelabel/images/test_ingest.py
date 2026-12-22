@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import threading
 import zipfile
 from pathlib import Path
@@ -78,7 +79,7 @@ def test_corrupt_small_and_unsupported(manifest, tmp_path):
     assert report.added == 0 and manifest.all() == []
     assert {(r["name"], r["reason"]) for r in report.rejected} == {
         ("bad.jpg", "corrupt"),
-        ("tiny.png", "too small"),
+        ("tiny.png", "too_small"),
         ("doc.pdf", "unsupported"),
     }
     assert not list((manifest.project_dir / "images").iterdir())
@@ -142,7 +143,7 @@ def test_zip_slip_is_rejected(manifest, tmp_path):
     archive = _zip({"../evil.jpg": a, "/abs.jpg": a, "ok/a.jpg": a})
     report = ingest_files(manifest, [("s.zip", archive)])
     assert report.added == 1
-    assert {r["reason"] for r in report.rejected} == {"unsafe path"} and len(report.rejected) == 2
+    assert {r["reason"] for r in report.rejected} == {"unsafe_path"} and len(report.rejected) == 2
     assert not (manifest.project_dir.parent / "evil.jpg").exists()
 
 
@@ -152,15 +153,15 @@ def test_bad_zip_and_size_limit(manifest, monkeypatch, tmp_path):
     monkeypatch.setattr("activelabel.images.ingest.MAX_ZIP_BYTES", 10)
     big = _zip({"a.jpg": _bytes(tmp_path, "a.jpg")})
     report = ingest_files(manifest, [("big.zip", big)])
-    assert report.added == 0 and "too large" in report.rejected[0]["reason"]
+    assert report.added == 0 and report.rejected[0]["reason"] in {"archive_too_large"}
 
 
 def test_an_empty_zip_is_rejected_as_empty(manifest):
     report = ingest_files(manifest, [("none.zip", _zip({})), ("dirs.zip", _zip({"only/": b""}))])
     assert report.added == 0
     assert report.rejected == [
-        {"name": "none.zip", "reason": "empty archive"},
-        {"name": "dirs.zip", "reason": "empty archive"},
+        {"name": "none.zip", "reason": "empty_archive"},
+        {"name": "dirs.zip", "reason": "empty_archive"},
     ]
 
 
@@ -368,7 +369,7 @@ def test_a_colon_in_a_name_is_fine_but_a_drive_path_is_not(manifest, tmp_path):
 def test_a_huge_image_is_too_large_not_corrupt(manifest, tmp_path, monkeypatch):
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
     report = ingest_files(manifest, [("big.jpg", io.BytesIO(_bytes(tmp_path, "big.jpg", seed=4)))])
-    assert report.rejected == [{"name": "big.jpg", "reason": "too large"}]
+    assert report.rejected == [{"name": "big.jpg", "reason": "too_large"}]
 
 
 def test_report_tells_which_image_each_file_became(manifest, tmp_path):
@@ -390,14 +391,14 @@ def test_report_tells_which_image_each_file_became(manifest, tmp_path):
 
 
 def test_an_empty_file_and_an_archive_inside_an_archive_get_their_own_reasons(manifest, tmp_path):
-    """A 0-byte file is "empty" (not "corrupt") and a zip in a zip is "nested archive" (#433)."""
+    """A 0-byte file is "empty" (not "corrupt") and a zip in a zip is "nested_archive" (#433)."""
     inner = _zip({"a.jpg": _bytes(tmp_path, "a.jpg", seed=3)}).getvalue()
     outer = _zip({"inner.zip": inner})
     report = ingest_files(manifest, [("zero.jpg", io.BytesIO(b"")), ("outer.zip", outer)])
     assert report.added == 0
     assert {(r["name"], r["reason"]) for r in report.rejected} == {
         ("zero.jpg", "empty"),
-        ("inner.zip", "nested archive"),
+        ("inner.zip", "nested_archive"),
     }
 
 
@@ -428,7 +429,7 @@ def test_colour_modes_wrong_extensions_and_damaged_files(manifest):
         ],
     )
     assert {(r["name"], r["reason"]) for r in report.rejected} == {
-        ("deep.png", "high bit depth"),
+        ("deep.png", "high_bit_depth"),
         ("cut.jpg", "corrupt"),
     }
     records = {r.name: r for r in manifest.all()}
@@ -462,3 +463,27 @@ def test_thumbnail_of_an_id_that_is_a_path_is_refused(manifest):
     record = ImageRecord("..\\..\\x", "a.jpg", "images/a.jpg", 1, 1, 1, "2026-01-01T00:00:00+00:00")
     with pytest.raises(FileNotFoundError):
         thumbnail(manifest, record)
+
+
+def test_a_file_named_only_by_its_extension_is_rejected_with_a_reason(manifest, tmp_path):
+    """``.png`` used to pass as a hidden file and vanish; every other hidden file still goes unmentioned."""
+    png = _bytes(tmp_path, "a.png", fmt="PNG")
+    report = ingest_files(
+        manifest, [(".png", io.BytesIO(png)), ("sub/.JPG", io.BytesIO(png)), (".hidden", io.BytesIO(b"x"))]
+    )
+    assert report.added == 0
+    assert report.rejected == [
+        {"name": ".png", "reason": "invalid_name"},
+        {"name": "sub/.JPG", "reason": "invalid_name"},
+    ]
+    inside = ingest_files(manifest, [("a.zip", _zip({".png": png, "ok.png": png}))])
+    assert inside.added == 1 and inside.rejected == [{"name": ".png", "reason": "invalid_name"}]
+
+
+def test_every_rejection_reason_is_a_code(manifest, tmp_path):
+    """The API gives one style of reason: lower-case words joined by ``_``."""
+    report = ingest_files(
+        manifest,
+        [("../x.png", io.BytesIO(b"x")), ("a.txt", io.BytesIO(b"hello")), ("v.mp4", io.BytesIO(b"v"))],
+    )
+    assert report.rejected and all(re.fullmatch(r"[a-z]+(_[a-z]+)*", r["reason"]) for r in report.rejected)

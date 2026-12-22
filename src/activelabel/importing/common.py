@@ -240,7 +240,7 @@ def ingest_problems(report: IngestReport) -> list[Problem]:
                 "images_rejected",
                 "Some files are not readable images and were skipped.",
                 len(report.rejected),
-                [f"{r['name']} ({r['reason']})" for r in report.rejected[:5]],
+                [f"{r['name']} ({r['reason'].replace('_', ' ')})" for r in report.rejected[:5]],
             )
         )
     if report.duplicates:
