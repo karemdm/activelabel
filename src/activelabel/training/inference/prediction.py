@@ -315,6 +315,7 @@ class Predictions(ProcessRunner):
                 None if run["task"] is None else int(run["task"]),
                 str(run["scope"]),
                 run.get("job"),
+                run.get("images"),
             )
             # a run stored before the settings existed has only its threshold: the defaults for the rest
             stored = run.get("options")

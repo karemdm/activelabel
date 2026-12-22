@@ -112,6 +112,7 @@ export function imagesPanel(page) {
  *  @param {ImagesStep} step */
 function createParts(step) {
   step.ctx = step.page.ctx;
+  step.ctx.gallerySelected = () => [...step.grid.selected];   // the Pre-annotate tab can take the selection (#1809)
   step.hasImages = step.page.hasImages;
   step.jobStarted = step.page.jobStarted;
   step.projectId = step.page.projectId;

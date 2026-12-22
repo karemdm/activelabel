@@ -57,6 +57,7 @@ from activelabel.workspace.tasks_store import TaskStore
 from activelabel.workspace.tasks_store import jobs as task_jobs
 
 SCOPES = ("unlabeled", "unreviewed")
+MAX_SELECTION = 20000  # images one pre-annotation of a selection may take
 #: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;
 #: oriented boxes of an own model, four-point polygons; regression models predict values, #712).
 KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
@@ -290,8 +291,14 @@ def fits(kind: str, project_task: Task) -> bool:
     return KIND_TASK.get(kind) is project_task
 
 
-def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None = None) -> list[str]:
-    """Active images a pre-annotation with ``scope`` fills: of a task, of one job of it, or of every task.
+def targets(
+    project_dir: Path,
+    task_id: int | None,
+    scope: str,
+    job: int | None = None,
+    images: list[str] | None = None,
+) -> list[str]:
+    """Active images a pre-annotation with ``scope`` fills: of a task, a job, every task or a selection.
 
     Args:
         project_dir: folder of the project.
@@ -299,19 +306,28 @@ def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None 
         scope: ``unlabeled`` (images without reviewed labels or suggestions, see :func:`fillable`) or
             ``unreviewed`` (images with only pre-annotations).
         job: number (1-based) of a job of the task, ``None`` for the whole task.
+        images: the images of a selection (the gallery's, #1809) instead of a task: no ``task_id`` or ``job``.
 
     Returns:
-        The image ids, in the task's order (the tasks' order for every task, each image once).
+        The image ids, in the task's order (the tasks' order for every task, each image once; the selection's
+        order for a selection).
 
     Raises:
-        CodedError: ``scope_invalid``, ``task_not_found``, ``job_not_found`` or ``task_required``.
+        CodedError: ``scope_invalid``, ``task_not_found``, ``job_not_found``, ``task_required``,
+            ``selection_alone`` or ``selection_too_large``.
     """
     if scope not in SCOPES:
         raise CodedError(
             "scope_invalid", f"The images must be one of: {', '.join(SCOPES)}.", scopes=list(SCOPES)
         )
     tasks = TaskStore(project_dir).load()
-    if task_id is None:
+    if images is not None:
+        if task_id is not None or job is not None:
+            raise CodedError("selection_alone", "A selection of images takes no task or job.")
+        if len(images) > MAX_SELECTION:
+            raise CodedError("selection_too_large", "Too many images in the selection.", limit=MAX_SELECTION)
+        ordered = list(dict.fromkeys(images))
+    elif task_id is None:
         if job is not None:
             raise CodedError("task_required", "Give the task of the job.")
         ordered = list(dict.fromkeys(i for t in tasks for i in t.images))
@@ -327,10 +343,33 @@ def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None 
             ordered = chosen.image_ids
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
-    images = annotations.images if annotations else {}
+    labels = annotations.images if annotations else {}
     return [
-        i for i in ordered if i in manifest and manifest[i].status == ACTIVE and fillable(images, i, scope)
+        i for i in ordered if i in manifest and manifest[i].status == ACTIVE and fillable(labels, i, scope)
     ]
+
+
+def selection_counts(project_dir: Path, images: list[str]) -> dict[str, int]:
+    """What a pre-annotation of a selection of images would fill, per scope.
+
+    Args:
+        project_dir: folder of the project.
+        images: the selected image ids.
+
+    Returns:
+        ``{images, unlabeled, unreviewed}``: the active images among them, and those each scope fills.
+
+    Raises:
+        CodedError: ``selection_too_large`` (from :func:`targets`).
+    """
+    active = targets(project_dir, None, "unlabeled", None, images)
+    every = targets(project_dir, None, "unreviewed", None, images)
+    manifest = Manifest(project_dir).load()
+    return {
+        "images": sum(1 for i in dict.fromkeys(images) if i in manifest and manifest[i].status == ACTIVE),
+        "unlabeled": len(active),
+        "unreviewed": len(every),
+    }
 
 
 def _counts_stamp(project_dir: Path) -> tuple[tuple[int, int] | None, ...] | None:

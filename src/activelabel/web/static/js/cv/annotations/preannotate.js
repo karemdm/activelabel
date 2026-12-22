@@ -15,7 +15,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
 import { showRunLog } from './preannotate_log.js';
-import { allTasks, focusOf, jobLabel, regression, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
+import { allTasks, focusOf, jobLabel, regression, selectionTask, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
 
 export { promptProblem, splitPrompts } from './preannotate_settings.js';
 export { textKey } from './preannotate_texts.js';
@@ -35,15 +35,16 @@ export function modelOptionText(m) {
 /**
  * The state of the pre-annotation tab, shared by its helpers (and by preannotate_settings.js).
  * @typedef {object} PreannotateState
- * @property {{projectId: number, ctx?: {project?: {task: string}}}} page The project page.
+ * @property {{projectId: number, ctx?: {project?: {task: string}, gallerySelected?: (() => string[])|null}}} page The project page
+ *   (`ctx.gallerySelected`: the images selected in the gallery).
  * @property {{changed: () => void, reviewCvat: (taskId: number) => void, reviewFiftyone: () => void,
  *   reviewImages: (taskId: number) => void}} hooks The callbacks of the Annotations step.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The tab.
  * @property {HTMLElement} live The polite live region that says a run started or was set up again.
  * @property {{model: number|null, task: number|string|null, job: number|null, scope: string, device: string, open: boolean, more: boolean,
- *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and `job` a job
- *   of the task (#1809); `scopeSeen`: the scope was
+ *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and
+ *   `'selection'` for the images selected in the gallery, and `job` a job of the task (#1809); `scopeSeen`: the scope was
  *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
  * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
  * @property {boolean} pending Whether a drawing waits for the press to end.
@@ -79,6 +80,7 @@ export function preannotateBlock(page, hooks) {
     projectId: page.projectId,
     live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
     form: { model: null, task: null, job: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
+    selection: { sig: '', counts: null },
     pressing: false,
     pending: false,
     queued: false,
@@ -156,6 +158,7 @@ async function read(block) {
     block.data = { ...block.data, ...(await api('GET', `${path}?runs_only=true`)) };
     if (!(block.data.runs || []).some(isActiveJob)) block.data = await api('GET', path);
   } else block.data = await api('GET', path);
+  await readSelection(block);
   if (block.seenRun == null) block.seenRun = ((block.data.runs || [])[0] || {}).number || 0;   // runs before this visit are history
   const active = (block.data.runs || []).some(isActiveJob);
   if (block.wasActive && !active) block.hooks.changed();
@@ -167,6 +170,24 @@ async function read(block) {
 function load(block) {
   return block.poller.start();
 }
+/** The images selected in the gallery now (#1809).
+ *  @param {PreannotateState} block
+ *  @returns {string[]} Their ids; none while the gallery is not built or nothing is selected. */
+function selectedImages(block) {
+  const ctx = block.page.ctx;
+  return ctx && ctx.gallerySelected ? ctx.gallerySelected() : [];
+}
+/** Asks the server what the gallery selection would fill, once for each selection (the tab reads it when it opens).
+ *  @param {PreannotateState} block */
+async function readSelection(block) {
+  const ids = selectedImages(block);
+  const sig = ids.join(',');
+  if (sig === block.selection.sig) return;
+  block.selection.sig = sig;
+  block.selection.counts = null;
+  if (!ids.length) return;
+  try { block.selection.counts = await api('POST', `/projects/${block.projectId}/preannotations/selection`, { json: { images: ids } }); } catch (err) { toastError(err); }
+}
 /** The model, task and scope the form starts from. The scope is chosen once for a task, and not changed by itself
  *  when a run empties it; while a run goes the form shows what that run is doing (#1809).
  *  @param {PreannotateState} block */
@@ -174,11 +195,14 @@ function pickDefaults(block) {
   const models = (block.data.models || []).filter((m) => m.supported);
   if (!models.some((m) => m.number === block.form.model)) block.form.model = ((models.find((m) => m.current) || models[0]) || {}).number || null;
   const tasks = block.data.tasks || [];
+  const picked = selectedImages(block).length > 0;
+  if (block.form.task === selectionTask && !picked) { block.form.task = null; block.form.scopeSeen = false; }   // the selection was cleared
   if (block.form.task === allTasks && tasks.length < 2) block.form.task = null;   // every task is offered when there are several
-  if (block.form.task !== allTasks && !tasks.some((x) => x.id === block.form.task)) { block.form.job = null; block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
+  if (block.form.task !== allTasks && block.form.task !== selectionTask && !tasks.some((x) => x.id === block.form.task)) { block.form.job = null; block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
   const running = (block.data.runs || []).find(isActiveJob);
-  const runTask = running && running.task == null ? allTasks : running && running.task;
-  if (running && running.number !== block.form.syncedRun && (runTask === allTasks || tasks.some((x) => x.id === running.task))) {
+  const runTask = running && (running.selection ? selectionTask : running.task == null ? allTasks : running.task);
+  const whole = runTask === allTasks || (runTask === selectionTask && picked);   // a selection run is shown while its images are still selected
+  if (running && running.number !== block.form.syncedRun && (whole || tasks.some((x) => x.id === running.task))) {
     block.form.syncedRun = running.number;
     Object.assign(block.form, { task: runTask, job: running.job || null, scope: running.scope, scopeSeen: true });
     if (models.some((m) => m.number === running.model)) block.form.model = running.model;
@@ -201,7 +225,9 @@ async function start(block, button) {
   try {
     const model = (block.data.models || []).find((m) => m.number === block.form.model);
     const s = model ? settingsOf(block, model) : { options: {}, classes: null };
-    const json = { model: block.form.model, task: block.form.task === allTasks ? null : block.form.task, job: block.form.job, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
+    const wholeProject = block.form.task === allTasks || block.form.task === selectionTask;
+    const json = { model: block.form.model, task: wholeProject ? null : block.form.task, job: block.form.job, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
+    if (block.form.task === selectionTask) json.images = selectedImages(block);
     if (s.classes) json.classes = s.classes;
     if (model && model.open_vocabulary) json.prompts = Object.fromEntries(chosenClasses(block, model).map((c) => [c, promptOf(block, model, c)]));
     await api('POST', `/projects/${block.projectId}/preannotations`, { json });
@@ -238,6 +264,15 @@ async function rejectTask(block, task) {
   block.hooks.changed();
   await load(block);
 }
+/** The text of the choice "the images selected in the gallery": how many, and how many of them a run would fill.
+ *  @param {PreannotateState} block
+ *  @returns {string} */
+function selectionOption(block) {
+  const counts = block.selection.counts;
+  const n = counts ? counts.images : selectedImages(block).length;
+  const name = tn('pre.selection', n, { n: num(n) });
+  return counts ? `${name} · ${tn(tk(block, 'pre.task_unlabeled'), counts.unlabeled)}` : name;
+}
 /** @param {PreannotateState} block */
 function formBlock(block) {
   const models = (block.data.models || []).filter((m) => m.supported);
@@ -254,9 +289,10 @@ function formBlock(block) {
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
   const why = unavailableNotes(gone);
-  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = e.target.value === allTasks ? allTasks : Number(e.target.value); block.form.job = null; block.form.scopeSeen = false; draw(block, true); } },
+  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = [allTasks, selectionTask].includes(e.target.value) ? e.target.value : Number(e.target.value); block.form.job = null; block.form.scopeSeen = false; draw(block, true); } },
     ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn(tk(block, 'pre.task_unlabeled'), x.unlabeled)}`)),
-    ...(tasks.length > 1 ? [el('option', { value: allTasks, selected: block.form.task === allTasks }, `${t('pre.all_tasks')} · ${tn(tk(block, 'pre.task_unlabeled'), tasks.reduce((sum, x) => sum + x.unlabeled, 0))}`)] : []));
+    ...(tasks.length > 1 ? [el('option', { value: allTasks, selected: block.form.task === allTasks }, `${t('pre.all_tasks')} · ${tn(tk(block, 'pre.task_unlabeled'), tasks.reduce((sum, x) => sum + x.unlabeled, 0))}`)] : []),
+    ...(selectedImages(block).length ? [el('option', { value: selectionTask, selected: block.form.task === selectionTask }, selectionOption(block))] : []));
   /* a task of several jobs lets a run take one of them (#1809) */
   const jobSel = task && (task.jobs || []).length ? el('div', { class: 'field' }, el('label', { for: 'pre-job' }, t('pre.job')),
     el('select', { id: 'pre-job', class: 'tr-select', onchange: (e) => { block.form.job = e.target.value ? Number(e.target.value) : null; block.form.scopeSeen = false; draw(block, true); } },
@@ -314,7 +350,7 @@ function repeatRun(block, r) {
   block.settings[model.number] = { options, classes: classes && classes.length < usable.length ? classes : null };
   if (r.prompts) block.settings[model.number].prompts = Object.fromEntries(Object.entries(r.prompts).map(([c, texts]) => [c, texts.join(', ')]));
   remember(block);
-  Object.assign(block.form, { model: model.number, task: r.task == null ? allTasks : r.task, job: r.job || null, scope: r.scope, open: true });
+  Object.assign(block.form, { model: model.number, job: r.job || null, scope: r.scope, open: true, ...(r.selection ? {} : { task: r.task == null ? allTasks : r.task }) });   // the images of a selection are not kept: the task stays as it is
   draw(block, true);
   block.live.textContent = t('pre.repeat_done', { n: r.number });
   const target = document.getElementById('pre-h-form');
@@ -423,7 +459,7 @@ function historyBlock(block) {
       columns: [
         { key: 'number', label: '#', numeric: true, value: (r) => r.number },
         { key: 'model', label: t('pre.model'), secondary: true, cell: (r) => `m${r.model} · ${r.model_label || ''}` },
-        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.task == null ? t('pre.all_tasks') : r.task_name || r.task}${r.job ? ` · ${t('pre.job_n', { n: r.job })}` : ''} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
+        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.selection ? tn('pre.selection', r.selection, { n: num(r.selection) }) : r.task == null ? t('pre.all_tasks') : r.task_name || r.task}${r.job ? ` · ${t('pre.job_n', { n: r.job })}` : ''} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
         { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(block, r)) },
         { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
         { key: 'duration', label: t('tr.duration'), numeric: true, value: (r) => runMs(r), cell: (r) => (runMs(r) == null ? '—' : fmtDuration(runMs(r))) },
@@ -468,7 +504,7 @@ function restoreFocus(node, place) {
  *  @returns {string} */
 function layoutSig(block) {
   const runs = (block.data.runs || []).map((r) => (isActiveJob(r) ? { ...r, done: 0, message: '' } : r));
-  return JSON.stringify([{ ...block.data, runs }, block.form]);
+  return JSON.stringify([{ ...block.data, runs }, block.form, block.selection.sig, block.selection.counts]);   // the gallery selection is part of the form
 }
 /** Draws only what a run in progress changes: its line and the history. Draws nothing else.
  *  @param {PreannotateState} block

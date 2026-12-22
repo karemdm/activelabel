@@ -155,6 +155,37 @@ def test_targets_of_one_job_or_of_every_task(project_dir):
         assert error.value.code == code
 
 
+def test_targets_of_a_selection_are_its_active_images_in_its_order(project_dir):
+    """#1809: the images selected in the gallery, each once, only the ones the scope may fill."""
+    picked = ["p4", "p1", "p3", "p4", "gone"]
+    assert preannotate.targets(project_dir, None, "unlabeled", None, picked) == ["p4", "p3"]
+    assert preannotate.targets(project_dir, None, "unreviewed", None, picked) == ["p1"]
+    assert preannotate.targets(project_dir, None, "unlabeled", None, []) == []
+    Manifest(project_dir).set_status(["p3"], EXCLUDED, "x")
+    assert preannotate.targets(project_dir, None, "unlabeled", None, picked) == ["p4"]
+
+
+def test_a_selection_takes_no_task_or_job_and_has_a_limit(project_dir, monkeypatch):
+    for task, job in ((1, None), (None, 1)):
+        with pytest.raises(CodedError) as error:
+            preannotate.targets(project_dir, task, "unlabeled", job, ["p3"])
+        assert error.value.code == "selection_alone"
+    monkeypatch.setattr(preannotate, "MAX_SELECTION", 2)
+    with pytest.raises(CodedError) as many:
+        preannotate.targets(project_dir, None, "unlabeled", None, ["p1", "p2", "p3"])
+    assert many.value.code == "selection_too_large" and many.value.params == {"limit": 2}
+
+
+def test_selection_counts_say_what_each_scope_would_fill(project_dir):
+    Manifest(project_dir).set_status(["p4"], EXCLUDED, "x")
+    assert preannotate.selection_counts(project_dir, ["p1", "p2", "p3", "p4", "gone"]) == {
+        "images": 3,
+        "unlabeled": 1,
+        "unreviewed": 1,
+    }
+    assert preannotate.selection_counts(project_dir, []) == {"images": 0, "unlabeled": 0, "unreviewed": 0}
+
+
 def test_task_counts_say_what_each_job_holds(project_dir):
     _in_jobs_of_two(project_dir)
     counts = next(c for c in preannotate.task_counts(project_dir) if c["id"] == 1)
