@@ -52,17 +52,17 @@ def post_neighbours(project_id: int, body: NeighboursBody, state: AppState = STA
         k: v for k, v in (("task", body.task), ("job", body.job), ("round", body.round)) if v is not None
     }
     ids = filtered_ids(state, project_id, wanted)
-    state.busy(project_id)
-    try:
-        done = neighbours.suggest(state.store, project_id, ids)
-    except CodedError as exc:
-        raise bad_request(exc) from None
-    return {
-        "images": done.images,
-        "considered": done.considered,
-        "no_embedding": done.no_embedding,
-        "classes": done.classes,
-        "short": done.short,
-        "skipped": done.skipped,
-        "backup": done.backup,
-    }
+    with state.idle(project_id):
+        try:
+            done = neighbours.suggest(state.store, project_id, ids)
+        except CodedError as exc:
+            raise bad_request(exc) from None
+        return {
+            "images": done.images,
+            "considered": done.considered,
+            "no_embedding": done.no_embedding,
+            "classes": done.classes,
+            "short": done.short,
+            "skipped": done.skipped,
+            "backup": done.backup,
+        }

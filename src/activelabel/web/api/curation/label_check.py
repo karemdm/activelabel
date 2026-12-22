@@ -152,9 +152,10 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
     if label_job.state_of(state.runner, project_dir).get("status") in label_job.ACTIVE:
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
-        if model is None:
-            return label_estimate_job.start(state.runner, project, project_dir, scope)
-        return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            if model is None:
+                return label_estimate_job.start(state.runner, project, project_dir, scope)
+            return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:

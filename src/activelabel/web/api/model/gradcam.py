@@ -71,16 +71,17 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
     """
     project = state.project(project_id)
     try:
-        return gradcam.start(
-            state.runner,
-            project,
-            state.store.dir(project.id),
-            body.model,
-            body.part,
-            body.count,
-            body.pick,
-            body.names,
-        )
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return gradcam.start(
+                state.runner,
+                project,
+                state.store.dir(project.id),
+                body.model,
+                body.part,
+                body.count,
+                body.pick,
+                body.names,
+            )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except CodedError as error:

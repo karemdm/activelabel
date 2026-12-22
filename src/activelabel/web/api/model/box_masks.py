@@ -141,7 +141,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         images = [i for i in images if i in chosen]
     if not images:
         raise ApiError(400, "no_boxes_to_segment", "No chosen image has a box without a mask.")
-    return box_masks.start(state.runner, project, project_dir, images, body.task, body.model, device)
+    with state.starting(project.id):  # a write of the project waits or is waited for
+        return box_masks.start(state.runner, project, project_dir, images, body.task, body.model, device)
 
 
 def _start_video(state: AppState, project: Project, body: StartBody, device: str) -> dict[str, Any]:
@@ -170,9 +171,10 @@ def _start_video(state: AppState, project: Project, body: StartBody, device: str
         ) from None
     if not box_masks.video_items(project_dir, frames):
         raise ApiError(400, "no_boxes_to_segment", "No frame of the range has a box without a mask.")
-    return box_masks.start(
-        state.runner, project, project_dir, frames, body.task, body.model, device, video=True
-    )
+    with state.starting(project.id):  # a write of the project waits or is waited for
+        return box_masks.start(
+            state.runner, project, project_dir, frames, body.task, body.model, device, video=True
+        )
 
 
 @router.post("/projects/{project_id}/box-masks/cancel")

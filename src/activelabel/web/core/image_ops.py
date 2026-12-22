@@ -44,9 +44,9 @@ def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
     Raises:
         ApiError: 409 when a job or a training of the project is running.
     """
-    state.busy(project_id, training=True)
-    project_dir = state.store.dir(project_id)
-    deleted = image_removal.delete_images(project_dir, state.manifest(project_id), ids)
-    GroupStore(project_dir).forget(ids)
-    follow_images(state, project_id)  # an open FiftyOne loses their samples at once (#1828)
-    return deleted
+    with state.idle(project_id, training=True):
+        project_dir = state.store.dir(project_id)
+        deleted = image_removal.delete_images(project_dir, state.manifest(project_id), ids)
+        GroupStore(project_dir).forget(ids)
+        follow_images(state, project_id)  # an open FiftyOne loses their samples at once (#1828)
+        return deleted

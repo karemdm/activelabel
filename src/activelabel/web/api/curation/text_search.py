@@ -206,7 +206,10 @@ def start_text_search(project_id: int, body: SearchBody, state: AppState = STATE
     project = state.project(project_id)
     _refuse_while_busy(state, project_id, text_search_job.SEARCH)
     try:
-        saved = text_search_job.start_search(state.runner, project, state.store.dir(project_id), body.query)
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            saved = text_search_job.start_search(
+                state.runner, project, state.store.dir(project_id), body.query
+            )
     except CodedError as exc:
         raise _coded(exc) from None
     return _search_shown(saved)
@@ -256,7 +259,10 @@ def start_zero_shot(
     _refuse_while_busy(state, project_id, text_search_job.ZERO_SHOT)
     template = body.template if body else text_search.DEFAULT_TEMPLATE
     try:
-        saved = text_search_job.start_zero_shot(state.runner, project, state.store.dir(project_id), template)
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            saved = text_search_job.start_zero_shot(
+                state.runner, project, state.store.dir(project_id), template
+            )
     except CodedError as exc:
         raise _coded(exc) from None
     return _zero_shot_shown(saved)

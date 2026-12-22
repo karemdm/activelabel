@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 from fastapi import APIRouter, Query
@@ -180,12 +181,11 @@ def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> d
     """
     state.project(project_id)
     ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
-    if not body.dry_run:
-        state.busy(project_id)
     try:
-        result = review.accept_above(
-            state.store, project_id, ids, body.min_score, body.model, body.label, body.dry_run
-        )
+        with nullcontext() if body.dry_run else state.idle(project_id):
+            result = review.accept_above(
+                state.store, project_id, ids, body.min_score, body.model, body.label, body.dry_run
+            )
     except CodedError as exc:
         raise bad_request(exc) from None
     return _answer(result)
@@ -209,12 +209,11 @@ def post_reject(project_id: int, body: RejectBody, state: AppState = STATE) -> d
     """
     state.project(project_id)
     ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
-    if not body.dry_run:
-        state.busy(project_id)
     try:
-        result = review.reject_below(
-            state.store, project_id, ids, body.max_score, body.model, body.label, body.dry_run
-        )
+        with nullcontext() if body.dry_run else state.idle(project_id):
+            result = review.reject_below(
+                state.store, project_id, ids, body.max_score, body.model, body.label, body.dry_run
+            )
     except CodedError as exc:
         raise bad_request(exc) from None
     return _answer(result)

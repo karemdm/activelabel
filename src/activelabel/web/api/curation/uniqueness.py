@@ -81,7 +81,8 @@ def start_uniqueness(project_id: int, state: AppState = STATE) -> dict[str, Any]
     if uniqueness_job.state(state.runner, project_dir).get("status") in uniqueness_job.ACTIVE:
         raise ApiError(409, "uniqueness_running", "The uniqueness is already being computed.")
     try:
-        return uniqueness_job.start(state.runner, project, project_dir)
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return uniqueness_job.start(state.runner, project, project_dir)
     except CodedError as exc:
         raise ApiError(409, exc.code, str(exc)) from exc
 

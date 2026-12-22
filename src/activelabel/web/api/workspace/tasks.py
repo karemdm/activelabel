@@ -470,15 +470,16 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
         ``{deleted}``: how many images were deleted.
     """
     store = _store(state, project_id)
-    with store.locked():
+    _find(store, task_id)  # 404 before 400: an unknown task needs no confirmation
+    if not body.confirm:
+        raise ApiError(
+            400,
+            "confirm_required",
+            "Deleting a task deletes its images and cannot be undone: confirm it first.",
+        )
+    # the admission lock first, as every write of the project takes it: a job cannot start meanwhile
+    with state.idle(project_id, training=True), store.locked():
         task = _find(store, task_id)
-        if not body.confirm:
-            raise ApiError(
-                400,
-                "confirm_required",
-                "Deleting a task deletes its images and cannot be undone: confirm it first.",
-            )
-        state.busy(project_id, training=True)  # checked before anything changes (deleting images needs it)
         used = versions_using_images(state, project_id, set(task.images))
         if used["versions"] and not body.delete_versions:
             raise ApiError(

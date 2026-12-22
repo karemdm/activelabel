@@ -133,20 +133,22 @@ def put_labels(
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
-    state.busy(project_id)
-    specs = project.attribute_specs()
-    labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
-    try:
-        saved = save_image_labels(state.store, project_id, image_id, labels, body.revision, body.add_classes)
-    except CodedError as exc:
-        if exc.code in CONFLICTS:
-            raise ApiError(409, exc.code, str(exc), **exc.params) from None
-        raise bad_request(exc) from None
-    project_dir = state.store.dir(project_id)
-    background.add_task(refresh_fiftyone, project_dir, project_id, image_id, project.task, saved.labels)
-    background.add_task(record_edit, project_dir, image_id)
-    return {
-        "labels": [lb.as_dict() for lb in saved.labels],
-        "revision": saved.revision,
-        "classes": list(state.project(project_id).classes),
-    }
+    with state.idle(project_id):
+        specs = project.attribute_specs()
+        labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
+        try:
+            saved = save_image_labels(
+                state.store, project_id, image_id, labels, body.revision, body.add_classes
+            )
+        except CodedError as exc:
+            if exc.code in CONFLICTS:
+                raise ApiError(409, exc.code, str(exc), **exc.params) from None
+            raise bad_request(exc) from None
+        project_dir = state.store.dir(project_id)
+        background.add_task(refresh_fiftyone, project_dir, project_id, image_id, project.task, saved.labels)
+        background.add_task(record_edit, project_dir, image_id)
+        return {
+            "labels": [lb.as_dict() for lb in saved.labels],
+            "revision": saved.revision,
+            "classes": list(state.project(project_id).classes),
+        }
