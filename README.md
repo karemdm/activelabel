@@ -1,5 +1,7 @@
 # ActiveLabel
 
+[![ci](https://github.com/karemdm/activelabel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/karemdm/activelabel/actions/workflows/ci.yml?query=branch%3Amain)
+
 Image datasets from curation to trained models, step by step, in a simple web interface
 (English and Portuguese, light and dark theme).
 
