@@ -97,7 +97,11 @@ export function replicasButton(state, r) {
  */
 export async function repeatRun(state, r, trigger, change = {}) {
   let run;
-  try { run = await api('GET', `/projects/${state.projectId}/runs/${r.number}`); } catch (err) { toastError(err); return; }
+  try { run = await api('GET', `/projects/${state.projectId}/runs/${r.number}`); } catch (err) {
+    toastError(err);
+    if (err.code === 'run_not_found') await state.load(true);   // deleted elsewhere: the row goes away
+    return;
+  }
   if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
   await state.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto', packages: run.packages, ...change });
 }
@@ -143,6 +147,11 @@ export function saveModel(state, r, onSaved = null) {
       if (onSaved) onSaved();
     } catch (err) {
       toastError(err);
+      if (err.code === 'run_not_found') {   // deleted elsewhere: the row goes away
+        dlg.close();
+        await state.load(true);
+        return;
+      }
       if (err.code !== 'run_no_weights') { save.disabled = false; return; }
       state.ctx.weightless.add(r.number);  // the weights are gone: the card says so instead of offering the save again
       dlg.close();

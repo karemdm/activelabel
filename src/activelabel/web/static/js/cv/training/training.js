@@ -55,6 +55,12 @@ export function trainingPanel(page) {
   const state = createTrainingState(page, () => draw(state));
   state.poller = poll(() => read(state), { every: 2000, tries: Infinity });
   state.load = (isQuiet = false) => { state.quiet = isQuiet; state.full = true; return state.poller.start(); };
+  /* back on this tab: runs deleted or added elsewhere while the panel idled (nothing polls without an active run) */
+  const onVisible = () => {
+    if (!state.node.isConnected) { document.removeEventListener('visibilitychange', onVisible); return; }
+    if (!document.hidden && state.panel.mounted && !state.node.hidden && !state.poller.running) state.load(true);
+  };
+  document.addEventListener('visibilitychange', onVisible);
   // ---------------------------------------------------------------- new run dialog
   /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
      repeat (#327), with its `number` and `device`, whose values fill the form */

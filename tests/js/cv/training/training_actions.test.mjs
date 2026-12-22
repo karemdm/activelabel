@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { cancelButton, repeatButton, replicasButton, resumeRun } = await import(JS + 'cv/training/training_actions.js');
+const { cancelButton, repeatButton, replicasButton, resumeRun, saveModel } = await import(JS + 'cv/training/training_actions.js');
 
 const state = { projectId: 5, ctx: { weightless: new Set() }, modelOf: () => undefined, load: async () => {} };
 
@@ -80,4 +80,19 @@ test('#1934: cancelling a grid says what happens: the finished trainings stay, t
     for (let i = 0; i < 5; i += 1) await tick();
   });
   assert.deepEqual(calls, []);
+});
+
+test('#2106: saving a run that was deleted elsewhere closes the dialog and reads the list again', async () => {
+  let loads = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ code: 'run_not_found', params: {} }) });
+  try {
+    saveModel({ ...state, load: async () => { loads += 1; } }, { number: 41 });
+    const dlg = document.querySelector('dialog[open]');
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await tick();
+    await tick();
+  } finally { globalThis.fetch = real; }
+  assert.equal(loads, 1);
+  assert.equal(document.querySelector('dialog[open]'), null);
 });
