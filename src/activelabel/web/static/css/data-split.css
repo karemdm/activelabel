@@ -91,7 +91,8 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-sum.bad { color: var(--danger-text); }
 .ds-sum.warn { color: var(--warning-text); }
 .ds-help { margin: 0.3rem 0 0; font-size: var(--text-sm); }
-.ds-adv summary { cursor: pointer; font-weight: 600; }
+.ds-adv summary, .ds-more > summary { cursor: pointer; font-weight: 600; }
+.ds-more > summary { font-size: var(--text-sm); color: var(--accent-text); }
 .ds-adv summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 .ds-adv .field { margin-top: 0.6rem; }
 .ds-preview { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }

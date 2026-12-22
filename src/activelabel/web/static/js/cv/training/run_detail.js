@@ -31,11 +31,17 @@ function searchedText(v) {
   return Array.isArray(v) ? `[${v.map(paramText).join(', ')}]` : `${paramText(v.min)}–${paramText(v.max)}${v.scale === 'log' ? ' (log)' : ''}`;
 }
 
+/* the settings the "What the training used" section already shows with the values really used */
+function usedShown(r, key) {
+  const su = r.setup || {};
+  return (key === 'amp' && su.amp != null) || (key === 'resize' && !!r.resize) || (key === 'ema' && !!su.ema) || (key === 'grad_clip' && !!su.grad_clip);
+}
+
 function configBlock(d, r) {
   if (r.config_error) return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' }, el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')), d.configError(r));
   const c = r.config || {};
   const m = d.modelOf(c.model || r.model);
-  const params = appliedParams(c.params);
+  const params = appliedParams(c.params).filter(([k]) => !usedShown(r, k));   // what "What the training used" says is not said twice (#2087)
   const grid = Object.entries(c.grid || {}).map(([k, v]) => [k, `[${v.map(paramText).join(', ')}]`]);
   grid.push(...Object.entries((c.search || {}).space || {}).map(([k, v]) => [k, searchedText(v)]));   // a random search (#968)
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
@@ -45,7 +51,7 @@ function configBlock(d, r) {
     el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')),
     el('dl', { class: 'tr-dl' },
       row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelName(m) : c.model),
-      row(t('tr.dataset'), datasetText(r)),
+      row(t('tr.dataset'), [datasetText(r), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ')),   // the version once, with its fingerprint (#2087)
       row(t('tr.start'), startName(c.start || r.start)),
       row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? tn('tr.replicas_row', ((c.grid || {}).seed || []).length, { mode: t('tr.mode_replicas') }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
       row(t('tr.select_metric'), metricName(c.metric || (m && m.default_metric) || '')),
@@ -76,6 +82,7 @@ function setupBlock(r) {
   const batch = su.batch_size == null ? ''
     : asked != null && Number(asked) !== Number(su.batch_size) ? t('tr.setup_batch_asked', { used: num(su.batch_size), asked: num(asked) }) : num(su.batch_size);
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
+  const repro = reproducibilityRows(su.reproducibility);
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-setup' },
     el('h3', { id: 'trd-setup', class: 'section-title' }, t('tr.setup')),
     el('dl', { class: 'tr-dl' },
@@ -89,8 +96,8 @@ function setupBlock(r) {
       row(paramName('resize'), r.resize ? choiceName(r.resize) : ''),
       row(t('tr.setup_tiles'), tilingText(r.tiling)),
       row(t('tr.downloads'), downloadsText(r.downloads))),
-    el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')),
-    el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
+    repro.length ? el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')) : null,
+    repro.length ? el('dl', { class: 'tr-dl' }, ...repro.map(([k, v]) => row(k, v))) : null);
 }
 
 /** The button that opens the log of the run (it is read while the run goes). */

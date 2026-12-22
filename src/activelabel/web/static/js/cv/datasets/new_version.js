@@ -267,7 +267,7 @@ function buildDialog(state) {
           el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ds.split') }, modeOpt(state, 'split', t('ds.mode_split')), modeOpt(state, 'kfold', t('ds.mode_kfold'))),
           state.modeBox),
         el('fieldset', { class: 'field ds-group' }, el('legend', null, t('ds.group_by')),
-          field(t('ds.group_label'), state.groupSel), el('p', { class: 'muted ds-help', id: 'ds-group-help' }, t('ds.group_help')), state.folderRow, state.csvRow,
+          field(t('ds.group_label'), state.groupSel), el('details', { class: 'ds-more' }, el('summary', null, t('ds.group_more')), el('p', { class: 'muted ds-help', id: 'ds-group-help' }, t('ds.group_help'))), state.folderRow, state.csvRow,
           el('div', { class: 'field ds-switch' }, el('label', { for: 'ds-balance-map', class: 'ds-check' }, state.balanceBox, el('span', null, t('ds.balance_map'))),
             el('p', { class: 'muted ds-help' }, t('ds.balance_map_help')), state.mapNote)),
         state.bgRow,

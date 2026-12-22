@@ -183,7 +183,7 @@ function buildDialog(state) {
         el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
     el('div', { class: 'tr-adv-wrap' }, state.advBox));
   add(state.advBox, state.paramsBox, state.moreBox);
-  state.dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, state.form);
+  state.dlg = el('dialog', { class: 'dialog wide tr-dialog new-run-dialog', 'aria-label': t('tr.new_title') }, state.form);
 }
 
 /**

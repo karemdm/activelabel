@@ -183,6 +183,9 @@ export function trainedTime(info, live, durationMs) {
  */
 export const inSentence = (name) => (/^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLocaleLowerCase(LOCALE) + name.slice(1) : name);
 
+/** The number of runs from which the summary figures appear above the table. */
+const STATS_FROM = 3;
+
 /**
  * Draws the figures above the runs: the best result (one metric for all runs), how many runs and how long they
  * trained (#866). The model of the best run is named only when the catalog knows it (#1772).
@@ -197,7 +200,7 @@ export function drawStats(state) {
   const time = trainedTime(info, state.live || [], state.durationMs);
   const c = info.counts;
   const sig = JSON.stringify([b && b.number, b && b.best, metric, info.total, c, Math.round(time.ms / 60000), time.timed, state.catalog ? 1 : 0]);
-  state.statsBox.hidden = !info.total;
+  state.statsBox.hidden = info.total < STATS_FROM;   // the figures of one or two runs say what the table already shows (#2087)
   if (sig === state.statsSig) return;
   state.statsSig = sig;
   const stat = (key, value, detail) => el('div', { class: 'rt-stat', 'data-stat': key },

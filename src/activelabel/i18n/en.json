@@ -1376,6 +1376,7 @@
   "ds.group_none": "Only videos and near duplicates",
   "ds.group_task": "Images of the same Task",
   "ds.group_cluster": "Images of the same group of the similarity map",
+  "ds.group_more": "How grouping works",
   "ds.group_help": "Frames of a video and near duplicates always stay together. Grouping by Task, map group, folder or CSV keeps whole groups in one part, so validation and test measure images unlike the ones the model trained on; the proportions and the class balance follow as closely as the groups allow, and videos are not cut.",
   "ds.balance_map": "Spread the groups of the similarity map over the parts",
   "ds.balance_map_help": "Each group of the map (a kind of scene) gets its share in every part, like the classes.",
