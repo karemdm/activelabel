@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -40,7 +41,7 @@ async function builtState(preset = null) {
   const { createState } = await import(JS + 'cv/training/new_run_state.js');
   const { buildForm } = await import(JS + 'cv/training/new_run_form.js');
   const state = await withApi(() => createState({ env, trigger: document.body, version: null, preset, onChange: () => {} }));
-  await withApi(async () => { buildForm(state); await new Promise((resolve) => setTimeout(resolve, 20)); });
+  await withApi(async () => { buildForm(state); await settle(); });
   return state;
 }
 

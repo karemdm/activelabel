@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -87,7 +88,7 @@ test('#1290, #1739: clicks mark the points, the counter says the images inside, 
   assert.equal(form.querySelector('#grp-name').value, 'Group 1');
   form.querySelector('#grp-name').value = ' Night ';
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   const round = (pts) => pts.map((p) => p.map((v) => Math.round(v * 1000) / 1000));
   assert.deepEqual(calls.saved.map((b) => ({ ...b, polygon: round(b.polygon) })), [{ name: 'Night', color_index: 0, polygon: SQUARE, ids: ['a', 'b'] }]);
   assert.ok(!dw.active());
@@ -121,7 +122,7 @@ test('#1290: an outline without images is not closed, and a name taken shows in 
   dw.saveAs(SQUARE, ['a', 'b']);
   const form = dw.bar.querySelector('form');
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   assert.equal(form.querySelector('#grp-name').getAttribute('aria-invalid'), 'true');
   assert.equal(form.querySelector('[role="alert"]').textContent, 'A group with this name already exists.');
   assert.ok(dw.active());   // the outline is kept to try another name
@@ -201,7 +202,7 @@ test('#1406: a selection is saved as a group with its outline, asking for a name
   const form = dw.bar.querySelector('form');
   assert.ok(form);
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   assert.equal(calls.saved.length, 1);
   assert.equal(calls.saved[0].polygon.length, 4);
   assert.deepEqual(calls.saved[0].ids, ['a', 'z'], 'the group keeps the ids of the selection, not those found by its outline');

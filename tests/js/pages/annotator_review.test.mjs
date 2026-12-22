@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?mode=review' });
 class FakeImage { addEventListener() {} }
@@ -22,7 +23,6 @@ setMessages({
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value ?? ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const BOX = [0.1, 0.1, 0.3, 0.3];
 const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
 

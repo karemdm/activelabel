@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -31,7 +32,6 @@ async function withApi(answers, body) {
   };
   try { await body(calls); } finally { globalThis.fetch = real; }
 }
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 test('the usage table lists the categories that hold something and the total', () => {
   const rows = usageRows(usage);

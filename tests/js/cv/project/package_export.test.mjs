@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -26,7 +27,7 @@ test('the export asks for the models and the runs only when they are ticked, the
     document.body.appendChild(section);
     section.querySelector('#pk-models').checked = true;
     section.querySelector('[data-act="export-package"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -51,7 +52,7 @@ test('a failed export is forgotten and nothing downloads', async () => {
     const section = packageSection({ projectId: 6, jobStarted: async () => {} }, 'settings/package');
     document.body.appendChild(section);
     section.querySelector('[data-act="export-package"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }

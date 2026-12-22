@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, FormData: window.FormData, File: window.File })) {
@@ -22,7 +23,7 @@ test('without a file the dialog says so and nothing is sent', async () => {
   try {
     const dlg = openPackageImport(() => {});
     submit(dlg);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.equal(dlg.querySelector('[role="status"]').textContent, 'Choose the zip');
     assert.deepEqual(asked, []);
   } finally { globalThis.fetch = real; }
@@ -41,7 +42,7 @@ test('the zip is sent as a form and the new project opens', async () => {
     const input = dlg.querySelector('#pk-file');
     Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'p.zip')], configurable: true });
     submit(dlg);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(asked, [['/api/projects/import-package', 'POST', true]]);
     assert.deepEqual(went, ['/projects/7']);
     assert.equal(projectUrl({ id: 7 }), '/projects/7');
@@ -57,7 +58,7 @@ test('a refusal is shown, the button is free again and nothing opens', async () 
     const input = dlg.querySelector('#pk-file');
     Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'p.zip')], configurable: true });
     submit(dlg);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(went, []);
     assert.equal(dlg.querySelector('[data-act="import-package"]').disabled, false);
     assert.match(document.getElementById('toasts').textContent, /Newer: 9/);

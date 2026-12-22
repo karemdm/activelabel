@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -132,7 +133,6 @@ function formDialog(options) {
   return { dlg, input };
 }
 const question = () => document.querySelector('dialog[aria-label="Discard your changes?"]');
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const escape = (dlg) => dlg.dispatchEvent(new window.Event('cancel', { cancelable: true }));
 
 test('a form dialog without changes closes at once with Esc, the X or Back (#852)', async () => {

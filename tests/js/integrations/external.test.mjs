@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -131,7 +132,7 @@ test('#706: "Review before applying" shows the saved choice and saves a change',
     assert.equal(box.checked, true);
     box.checked = false;
     box.dispatchEvent(new window.Event('change'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     assert.deepEqual(sent, [{ review_first: false }]);
   } finally {
     globalThis.fetch = real;
@@ -169,7 +170,7 @@ test('#706: an applied session can be undone from its card', async () => {
     assert.match(block.fiftyoneSection.querySelector('#session-a .session-meta').textContent, /One image/);  // from an image's window
     assert.equal([...block.fiftyoneSection.querySelectorAll('#session-b button')].find((b) => b.textContent === 'Undo'), undefined);
     undo.click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.deepEqual(posted, ['/api/projects/2/annotate/a/undo']);
     assert.equal(refreshed, 1);
   } finally {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
@@ -53,7 +54,7 @@ test('#1956: typing waits for the next key, and reset clears the search and the 
   search.value = 'abc';
   search.dispatchEvent(new window.Event('input'));
   assert.equal(calls.length, 0);
-  await new Promise((resolve) => setTimeout(resolve, 320));
+  await until(() => calls.length > 0, { message: 'the search asks after the pause' });
   assert.deepEqual([calls.length, state.query], [1, 'abc']);   // one ask for the two keys
   bar.reset();
   assert.deepEqual([search.value, state.query, state.task, state.page], ['', '', '', 0]);

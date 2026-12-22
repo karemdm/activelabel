@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -71,7 +72,7 @@ test('deleting many images goes in parts and the button counts them', async () =
     const run = remove(state);
     const dlg = document.querySelector('dialog');
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    while (document.querySelector('dialog')) await new Promise((r) => setTimeout(r, 5));
+    while (document.querySelector('dialog')) await settle();
     await run;
   } finally { globalThis.fetch = real; }
   assert.deepEqual(labels, ['Deleting… 0 of 450', 'Deleting… 200 of 450', 'Deleting… 400 of 450']);

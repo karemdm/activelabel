@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/project/2?x=1#images/tasks' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -8,7 +9,6 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { addRemote, headSort, pagePath, readJobs, readTaskQuery, SEARCH_DELAY, taskToolbar, TASKS_PAGE, withTaskQuery } = await import('../../../../src/activelabel/web/static/js/cv/images/tasks_list.js');
 
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Answers every request with `body` and records the addresses asked. */
 function serve(body) {
   const asked = [];
@@ -74,7 +74,7 @@ test('taskToolbar: starts from the query; typing waits a moment, the filter chan
   search.value = 'lote';
   search.dispatchEvent(new Event('input'));
   assert.deepEqual(changes, []);
-  await settle(SEARCH_DELAY + 20);
+  await until(() => changes.length > 0, { message: 'the search is read after the pause' });
   assert.deepEqual(changes, [{ q: 'lote' }], 'one read for the whole word');
   progress.value = 'todo';
   progress.dispatchEvent(new Event('change'));

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -58,7 +59,7 @@ test('the public-model dialog lets several categories name one class', async () 
   try {
     document.body.appendChild(panel.node);
     openPublic(panel);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const dlg = document.querySelector('dialog');
     /* #650: car comes suggested as a chip; truck is added from the list, without Ctrl */
     const add = dlg.querySelector('#md-map-0');
@@ -73,7 +74,7 @@ test('the public-model dialog lets several categories name one class', async () 
     const taken = [...dlg.querySelector('#md-map-1').options].find((o) => o.value === 'car');
     assert.equal(taken.disabled, true);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -93,7 +94,7 @@ test('a category is taken out with its own button and a class is cleared at once
   try {
     document.body.appendChild(panel.node);
     openPublic(panel);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const dlg = document.querySelector('dialog[open]');
     const names = () => [...dlg.querySelectorAll('.md-map-row .chip')].map((c) => c.firstChild.textContent);
     assert.deepEqual(names(), ['car', 'truck', 'bus']);
@@ -129,7 +130,7 @@ test('an open-vocabulary public model is added without a mapping (#625)', async 
   try {
     document.body.appendChild(panel.node);
     openPublic(panel);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const dlg = document.querySelector('dialog[open]');
     assert.ok(dlg.querySelector('.md-map-rows'), 'a COCO model has the mapping');
     assert.ok(dlg.textContent.includes('620 MB download') && dlg.textContent.includes('BSD-3'));
@@ -140,7 +141,7 @@ test('an open-vocabulary public model is added without a mapping (#625)', async 
     assert.equal(dlg.querySelector('.md-open-vocab').textContent, 'No mapping: 2 classes by name');
     assert.ok(dlg.textContent.includes('Apache-2.0'));
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -184,7 +185,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     const first = panel.node.querySelector('#model-1');
     const second = panel.node.querySelector('#model-2');
     assert.ok(first.classList.contains('has-eval') && !second.classList.contains('has-eval'));
@@ -201,9 +202,9 @@ test('a model card offers Evaluate and shows the result across the row, with the
     assert.deepEqual(shown, [[['x', 'y'], 1]]);
     assert.deepEqual(tabs, ['images']);
     second.querySelector('[data-act="evaluate"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     document.querySelector('[data-testid="md-eval-dialog"] form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/4/models/2/evaluation']);
     assert.match(panel.node.querySelector('#model-2').textContent, /Queued/);
     assert.equal(panel.node.querySelector('#model-1 [data-act="evaluate"]').disabled, true, 'only one evaluation at a time');
@@ -231,7 +232,7 @@ test('a model card says which classes were renamed since training (#521)', async
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .md-renamed').textContent, /Renamed: gato → felino/);
     assert.equal(panel.node.querySelector('#model-2 .md-renamed'), null);
   } finally {
@@ -264,7 +265,7 @@ test('a model card offers each export format it has and downloads the finished o
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     const first = panel.node.querySelector('#model-1');
     const onnx = first.querySelector('a[data-act="onnx"]');
     assert.equal(onnx.getAttribute('href'), '/api/projects/5/models/1/download/onnx');
@@ -286,7 +287,7 @@ test('a model card offers each export format it has and downloads the finished o
     assert.equal(panel.node.querySelector('tr[data-key="3"] .md-delete').disabled, true);
     assert.ok(panel.node.querySelector('.md-help'));
     retry.click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(posted, [['/api/projects/5/models/1/export', { format: 'torchscript' }]]);
   } finally {
     panel.node.hidden = true;
@@ -309,7 +310,7 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/);
     // the mean says why it is optimistic, and that the test value is the one to trust (#980)
     assert.equal(panel.node.querySelector('#model-1 [data-testid="md-folds-mean"]').title, 'Optimistic. Trust the test.');
@@ -336,7 +337,7 @@ test('an own model card offers its settings and check, no download, and pre-anno
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const first = panel.node.querySelector('#model-1');
     const second = panel.node.querySelector('#model-2');
     assert.ok(first.querySelector('[data-act="own-settings"]') && first.querySelector('[data-act="own-check"]'));
@@ -371,11 +372,11 @@ test('#336: "Pre-annotate with this one" is filled only on the current model, an
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.deepEqual(filled(), ['model-2:preannotate']);
     models = [{ ...base, number: 2, current: false }, own(3, true)];   // the current model is an own one that needs its check
     panel.show();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.deepEqual(filled(), ['model-3:own-check']);
   } finally {
     panel.node.hidden = true;
@@ -420,7 +421,7 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const kind = (n) => panel.node.querySelector(`tr[data-key="${n}"] .md-kind`);
     assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
     assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
@@ -454,7 +455,7 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const blocked = panel.node.querySelector('#model-1');
     const fine = panel.node.querySelector('#model-2');
     for (const act of ['preannotate', 'evaluate']) {
@@ -504,13 +505,13 @@ test('#1765: a large project shows a page of models with the search, and while o
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await settle();
     assert.equal(panel.node.querySelectorAll('.models-table tbody tr[data-key]').length, 25);
     assert.match(panel.node.querySelector('#md-pager').textContent, /1–25 of 30/);
     assert.equal(panel.node.querySelector('.md-toolbar').hidden, false, 'the search, from some models on');
     assert.equal(asked.filter((u) => u.includes('/evaluation')).length, 0, 'no evaluation is read for models without one');
     Object.defineProperty(document, 'hidden', { value: false, configurable: true });  // jsdom counts the page as hidden: the poll would wait
-    await new Promise((resolve) => setTimeout(resolve, 2200));
+    await until(() => asked.includes('/api/projects/7/models?numbers=30'), { message: 'the poll reads the exporting model' });
     assert.ok(asked.includes('/api/projects/7/models?numbers=30'), 'the poll reads only the model being exported');
   } finally {
     delete document.hidden;
@@ -540,7 +541,7 @@ test('#1766: one title, the family beside the architecture, the note gives the f
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.equal(panel.node.querySelector('h2'), null, 'the page h1 is the title');
     assert.equal(panel.node.getAttribute('aria-label'), 'Models');
     assert.equal(panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent, 'MobileNetV3 Small 1.0 (timm)');
@@ -577,7 +578,7 @@ test('#1827: a model whose data split version was deleted says so on its card', 
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .tr-meta').textContent, /^Split v2 \(deleted\) · /);
     assert.match(panel.node.querySelector('#model-2 .tr-meta').textContent, /^Split v3 · /);
   } finally {
@@ -600,7 +601,7 @@ test('#1987: the language switch draws the models again, so the metric names and
   try {
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     assert.match(panel.node.querySelector('#model-1').textContent, /0\.500/);
     setMessages({}, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));

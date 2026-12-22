@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -75,10 +76,10 @@ test('the parts show FiftyOne and the training environment, and remove the envir
     assert.match(text, /Takes 3/);
     assert.match(text, /2 packages/);
     body.querySelector('#feat-env-remove').click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     const confirm = [...document.querySelectorAll('dialog[open]')].pop();
     confirm.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // the request runs inside the dialog
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(document.querySelector('#feat-env-remove'), null, 'nothing left to remove');
   });
   body.remove();
@@ -147,7 +148,7 @@ test('#1829: while the server measures the environment the card says so and asks
     await f.drawFeatures(body);
     assert.match(body.textContent, /Calculating size/);
     assert.doesNotMatch(body.textContent, /Takes/);
-    await new Promise((resolve) => setTimeout(resolve, 1800));
+    await until(() => /Takes 3/.test(body.textContent), { message: 'the size line replaces Calculating' });
     assert.match(body.textContent, /Takes 3/);
   } finally { globalThis.fetch = real; body.remove(); }
 });

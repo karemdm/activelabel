@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -52,7 +53,6 @@ const MODELS = [
   { key: 'sam2.1-small', label: 'SAM 2.1 small', licence: 'Apache-2.0', size_mb: 185 },
   { key: 'sam2.1-base', label: 'SAM 2.1 base+', licence: 'Apache-2.0', size_mb: 325 },
 ];
-const wait = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 /** Runs fn with the API answering `answer(url, init)`; returns the requests made. */
 async function withApi(answer, fn) {
@@ -102,7 +102,7 @@ test('opened by its address, the block waits for the project instead of hiding f
     await block.load();
     assert.equal(block.node.hidden, true);   // nothing is asked while the project is unknown
     page.ctx.project = { task: 'segmentation' };
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await until(() => block.node.hidden === false, { message: 'the block shows once the project is known' });
     assert.equal(block.node.hidden, false);
     block.node.remove();
   });

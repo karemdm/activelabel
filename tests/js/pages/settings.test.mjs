@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div><div id="settings-root"></div></body></html>', { url: 'http://localhost/settings' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
@@ -101,7 +102,7 @@ test('"Check integrity" says when there is no project (#867)', async () => {
 test('the page has language and theme, the installed parts and the workspace tools (#867)', async () => {
   await withApi({ 'GET /api/training/licences': { licences: [] }, 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
     s.initSettings();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   });
   const root = document.getElementById('settings-root');
   assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['general', 'parts', 'weights', 'licences', 'integrations', 'workspace']);
@@ -149,7 +150,7 @@ test('#1101: the licences section lists each licence with its acceptance date, a
   assert.equal(row.querySelector('a').href, lic.url);
   const section = await withApi({ 'GET /api/training/licences': { licences: [lic] } }, async () => {
     const node = s.licencesSection();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.equal(node.querySelectorAll('.settings-licence').length, 1);
   });
   assert.deepEqual(section, [['GET', '/api/training/licences']]);

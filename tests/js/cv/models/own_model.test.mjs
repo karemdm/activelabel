@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -33,7 +34,6 @@ function stubFetch(reply) {
   return { calls, restore: () => { globalThis.fetch = real; } };
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test('three numbers and the categories are read from what is typed', () => {
   assert.deepEqual(own.parseTriple('0.485, 0.456 0.406'), [0.485, 0.456, 0.406]);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -16,13 +17,12 @@ function make(delay = 20) {
   return { state, s, panel: s.panel.querySelector('input'), bar: s.bar.querySelector('input') };
 }
 const type = (input, text) => { input.value = text; input.dispatchEvent(new window.Event('input')); };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('#1396: typing waits for a pause and asks once with the trimmed text', async () => {
   const { state, panel } = make();
   type(panel, 'a'); type(panel, 'ab'); type(panel, ' abc ');
   assert.deepEqual(state.calls, []);
-  await wait(60);
+  await until(() => state.calls.length > 0, { message: 'the search asks after the pause' });
   assert.deepEqual(state.calls, ['abc']);
 });
 

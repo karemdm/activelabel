@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, localStorage: window.localStorage })) {
@@ -60,7 +61,7 @@ test('loadQueue reads the global queue only (no fallback to the activity lists)'
 
 /** Waits (a few ms at a time, up to about a second) until `ok()` is true. */
 async function until(ok) {
-  for (let i = 0; i < 200 && !ok(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  for (let i = 0; i < 200 && !ok(); i += 1) await settle();
   return ok();
 }
 
@@ -177,7 +178,7 @@ test('#1389: a failure older than the last opening leaves the button without a d
   const panel = initQueue();
   try {
     assert.ok(await until(() => history > 0));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.equal(document.querySelector('.queue-alert').hidden, true);
   } finally {
     panel.stop();

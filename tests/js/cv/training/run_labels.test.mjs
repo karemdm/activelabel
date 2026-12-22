@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -11,7 +12,6 @@ const { parseTags, runLabels } = await import('../../../../src/activelabel/web/s
 const { MAX_RUN_NAME } = await import('../../../../src/activelabel/web/static/js/cv/common/limits.js');
 
 setMessages({ 'rl.title': 'Name, tags and note', 'rl.empty': 'Nothing yet', 'common.save': 'Save' }, 'en');
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const submit = (node) => node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
 
 test('#866: tags are split by commas or semicolons, trimmed, and empty ones dropped', () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -68,7 +69,7 @@ test('the table lists every tenth confidence and the last one', () => {
 /** Opens the class picker of a block and picks a class by its name. */
 async function pickClass(block, name) {
   block.querySelector('.ipk-btn').click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   [...block.querySelectorAll('[role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name).click();
 }
 

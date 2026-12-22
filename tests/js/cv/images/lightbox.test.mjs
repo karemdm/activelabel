@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -19,7 +20,6 @@ setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images
 
 const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /* ---- the image window: zoom keys in a field, the class list and the counter (#853) ---- */
 

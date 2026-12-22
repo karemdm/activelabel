@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -16,7 +17,6 @@ const { initConnection } = await import('../../../src/activelabel/web/static/js/
 const { isConnected } = await import('../../../src/activelabel/web/static/js/shell/online.js');
 
 setMessages({ 'conn.lost': 'No connection', 'conn.retry': 'Try now', 'conn.back': 'Back', 'common.network_error': 'Unreachable', 'common.close': 'Close' }, 'en');
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 test('#868: one warning while the server is away, its button asks again, and a short message when it is back', async () => {
   const banner = initConnection();

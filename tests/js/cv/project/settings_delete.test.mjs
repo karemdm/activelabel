@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -16,7 +17,6 @@ setMessages({ 'ps.nav_delete': 'Delete project', 'project.danger_text': 'Deletin
   'delete.confirm': 'Delete it', 'common.cancel': 'Cancel', 'delete.type_name': 'Name', 'delete.mismatch': 'Different' }, 'en');
 
 const dialogs = () => [...document.querySelectorAll('dialog')];
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test('the section is a danger panel with the button; nothing is sent until the name is typed', async () => {
   const real = globalThis.fetch;

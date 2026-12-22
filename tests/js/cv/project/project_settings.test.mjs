@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -44,7 +45,7 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
     name.dispatchEvent(new window.Event('input'));
     assert.equal(save.disabled, false);
     panel.node.querySelector('.ps-general').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(sent, [{ name: 'New name', description: '' }]);
     assert.equal(ctx.project.name, 'New name');
   } finally { globalThis.fetch = real; }

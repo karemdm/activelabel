@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { pause, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -20,23 +21,23 @@ test('#1333: a count line sits under each limit and follows the value half a sec
     const body = { dark: Number(dark) > 50 ? 5 : 1, bright: 0, low_contrast: 2, blur_floor: 0, blur_relative: 0, blur_ceiling: 0, embedding_distance: 3 };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   try {
     const form = document.createElement('form');
     form.append(limitField('dark', 40), limitField('bright', 215), limitField('low_contrast', 20), limitField('embedding_distance', 0.02));
     mountLimitCounts(form, 6);
-    await wait(30);
     const line = (k) => form.querySelector(`[data-limit-count="${k}"]`);
+    await until(() => line('embedding_distance').textContent !== '', { message: 'the counts are read' });
     assert.equal(line('dark').textContent, 'Finds 1 image');
     assert.equal(line('low_contrast').textContent, 'Finds 2 images');
     assert.equal(line('embedding_distance').textContent, 'Finds 3 images', 'the near-duplicate distance of the map is counted too (#1738)');
     assert.ok(asked[0].includes('embedding_distance=0.02'));
     const input = form.querySelector('input[name="dark"]');
-    for (const v of ['60', '70', '80']) { input.value = v; form.dispatchEvent(new window.Event('input')); await wait(100); }
+    for (const v of ['60', '70', '80']) { input.value = v; form.dispatchEvent(new window.Event('input')); await pause(100); }
     assert.equal(asked.length, 1, 'no request while the value is still moving');
-    await wait(600);
+    await until(() => asked.length === 2, { message: 'one read after the last change' });
     assert.equal(asked.length, 2);
     assert.ok(asked[1].includes('dark=80'));
+    await until(() => line('dark').textContent === 'Finds 5 images', { message: 'the line follows the new read' });
     assert.equal(line('dark').textContent, 'Finds 5 images');
   } finally {
     globalThis.fetch = real;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { until } from '../../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
@@ -104,7 +105,7 @@ test('#1423: arrow nudges become one change after a pause, or at once when anoth
   editor.nudge(10, 0);
   editor.show([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], { key: 'a' });
   assert.equal(changes.length, 0, 'the same image read again while a nudge waits keeps the nudged box');
-  await new Promise((resolve) => setTimeout(resolve, NUDGE_WAIT + 50));
+  await until(() => changes.length === 1, { message: 'the nudges become one change' });
   assert.equal(changes.length, 1);
   assert.deepEqual(changes[0].labels[0].bbox.map((v) => Math.round(v * 1000) / 1000), [0.2, 0.1, 0.2, 0.2]);
   editor.nudge(0, 10);

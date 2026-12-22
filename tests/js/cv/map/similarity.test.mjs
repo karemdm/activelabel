@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -107,14 +108,13 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   return asked;
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** Polls until `ok()` holds: a fixed delay races with the request under CPU load. */
 async function until(ok, timeout = 5000) {
   const end = Date.now() + timeout;
   while (!ok()) {
     if (Date.now() > end) throw new Error('timed out waiting for the request');
-    await new Promise((r) => setTimeout(r, 5));
+    await settle();
   }
 }
 

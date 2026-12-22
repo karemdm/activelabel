@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -117,7 +118,7 @@ test('the thumbnails button waits for its job, and the report is read again when
     page.active = false;
     page.ctx.watchers.forEach((watch) => watch());
     assert.equal(thumbs.disabled, false);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     assert.deepEqual(asked, ['/api/projects/7/integrity']);
   } finally {
     globalThis.fetch = real;

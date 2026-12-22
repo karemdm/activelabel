@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -37,7 +38,7 @@ test('createTrainingState: the filter reads the first page again once the typing
   state.searchInput.value = 'abc';
   state.searchInput.dispatchEvent(new window.Event('input'));
   assert.deepEqual(loads, [], 'nothing is read while typing');
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  await until(() => loads.length > 0, { message: 'the search reads after the pause' });
   assert.equal(state.runFilter.text, 'abc');
   assert.deepEqual(loads, [0], 'one read, of the first page');
   state.statusSelect.value = 'failed';

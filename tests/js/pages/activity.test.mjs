@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/activity' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, localStorage: window.localStorage, HTMLElement: window.HTMLElement, history: window.history, location: window.location })) {
@@ -19,7 +20,6 @@ setMessages({
   'activity.load_more': 'Load more', 'activity.type_map': 'Map', 'activity.type_version': 'Version', 'activity.status_done': 'Done', 'activity.status_failed': 'Failed',
   'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'common.loading': 'Loading', 'activity.live_started': '{what} started', 'activity.live_ended': '{what} is no longer running',
 }, 'en');
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 const RUNNING = { id: 'r', project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', device: 'cpu', done: 1, total: 4 };
 const EVENT = { id: 'j1', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00+00:00', project_id: 1, project_name: 'Cats', project_deleted: false, error: 'boom' };
@@ -134,9 +134,6 @@ async function withLive(state, body) {
 }
 const ids = () => [...document.querySelectorAll('.act-row')].map((r) => r.dataset.job);
 
-/** Waits for the poller's next 3 s tick (the test shortens the wait to 30 ms). */
-const tick = () => new Promise((resolve) => setTimeout(resolve, 200));
-
 test('a refresh while a job progresses keeps the focus, the rows and the loaded pages, and announces only starts and ends', async () => {
   const state = { queue: [{ ...RUNNING }], history: (o) => (o ? page(['e3', 'e4'], 4) : page(['e1', 'e2'], 4)) };
   await withLive(state, async () => {
@@ -151,7 +148,7 @@ test('a refresh while a job progresses keeps the focus, the rows and the loaded 
     const status = document.querySelector('[role="status"]');
     assert.ok(!document.querySelector('.act-panel').hasAttribute('aria-live'));
     state.queue = [{ ...RUNNING, done: 3 }];
-    await tick();
+    await until(() => /75%/.test(row.textContent), { message: 'the poll draws the new progress' });
     assert.equal(document.activeElement, button);
     assert.equal(document.querySelector('.act-row'), row);
     assert.match(row.textContent, /75%/);
@@ -159,7 +156,7 @@ test('a refresh while a job progresses keeps the focus, the rows and the loaded 
     assert.equal(status.textContent, '');
     state.queue = [];
     state.history = (o) => (o ? page(['e3', 'e4'], 5) : page(['new', 'e1', 'e2'], 5));
-    await tick();
+    await until(() => ids()[0] === 'new', { message: 'the poll draws the new history' });
     assert.deepEqual(ids(), ['new', 'e1', 'e2', 'e3', 'e4']);
     assert.match(status.textContent, /no longer running/);
   });
@@ -189,11 +186,11 @@ test('the page and the top bar share one read of the queue: every request is one
     let snapshots = 0;
     document.addEventListener('queue:rows', () => { snapshots += 1; });
     open('/activity');
-    await tick();
-    await tick();
+    const queueReads = () => calls.filter((u) => u.startsWith('/api/queue')).length;
+    await until(() => queueReads() >= 3, { message: 'the queue is read again and again while the page is open' });
     topBar.stop();
-    await tick();
-    const reads = calls.filter((u) => u.startsWith('/api/queue')).length;
+    await settle();
+    const reads = queueReads();
     assert.ok(reads >= 3, 'the queue is read again and again while the page is open');
     assert.equal(reads, snapshots, 'a second loop would read more than the top bar reports');
     assert.equal(document.querySelectorAll('.act-row').length > 0, true);

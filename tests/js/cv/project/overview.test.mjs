@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -16,7 +17,6 @@ const SUMMARY = {
 };
 let reads = 0;
 globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, text: async () => JSON.stringify(SUMMARY) }; };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 setMessages({
   'step.overview': 'Overview', 'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation',

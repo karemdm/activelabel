@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -260,7 +261,6 @@ test('#667: the value shows on the card only when the grid is sorted or filtered
   box.close();
 });
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('a regression card shows one value per target; click, type and Enter saves it, Escape does not (#619)', async () => {
   const calls = [];

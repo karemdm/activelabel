@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, CustomEvent: window.CustomEvent })) {
@@ -45,7 +46,7 @@ test('the switcher shows the name, a skeleton while it is read, and opens a popo
   assert.equal(button.textContent, 'Cats');
   assert.equal(button.getAttribute('aria-expanded'), 'false');
   button.click();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   assert.equal(node.querySelector('.switch-panel').hidden, false);
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.ok(node.querySelectorAll('[role="option"]').length >= 1);

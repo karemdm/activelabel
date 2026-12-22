@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -19,7 +20,6 @@ const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.
 setMessages(en, 'en');
 
 const row = (n, clip, extra = {}) => ({ id: `i${n}`, frame: n * 5, time: n / 6, status: 'active', uniqueness: null, issues: [], clip, ...extra });
-const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test('buckets keeps one cell per frame while the video is short', () => {
   const frames = [row(0, 0, { uniqueness: 1 }), row(1, 0, { uniqueness: 0.5 }), row(2, 1, { status: 'excluded', issues: ['blurry'] })];

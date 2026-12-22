@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -29,7 +30,7 @@ test('the dialog lists the other classes with their labels, waits for a pick and
   const confirm = dlg.querySelector('button[type=submit]');
   assert.equal(confirm.disabled, true, 'no class is chosen for the user');
   dlg.querySelector('.ipk-btn').click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.deepEqual([...dlg.querySelectorAll('.ipk-name')].map((o) => o.textContent), ['c', 'b']);
   assert.deepEqual([...dlg.querySelectorAll('.ipk-meta')].map((o) => o.textContent), ['7', '0']);
   dlg.querySelector('[role=option]').click();

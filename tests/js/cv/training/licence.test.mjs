@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -35,14 +36,14 @@ test('openLicence: Accept stays off until the box is ticked, then posts the acce
     const accept = dlg.querySelector('button[type="submit"]');
     assert.equal(accept.disabled, true);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(calls.length, 0, 'nothing is sent without the confirmation');
     const check = dlg.querySelector('#lic-confirm');
     check.checked = true;
     check.dispatchEvent(new window.Event('change'));
     assert.equal(accept.disabled, false);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.deepEqual(calls, [{ url: '/api/training/licences/ultralytics/accept', method: 'POST', body: { accept: true } }]);
     assert.deepEqual(saved, { id: 'ultralytics', accepted: true });
     assert.equal(document.querySelector('dialog'), null, 'the dialog is gone once accepted');

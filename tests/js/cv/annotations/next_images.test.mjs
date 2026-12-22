@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -20,7 +21,6 @@ const OVERVIEW = {
     size: 2, annotated: 1, after: { number: 3, metric: 'accuracy', value: 0.8 }, lower_is_better: false }],
 };
 const SUGGESTION = { items: [{ id: 'a', name: 'a.png', uncertainty: 0.9 }, { id: 'b', name: 'b.png', uncertainty: 0.5 }], pool: 6, candidates: 5, kind: 'classification', strategy: 'entropy' };
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const byText = (root, text) => [...root.querySelectorAll('button')].find((b) => b.textContent.includes(text));
 
 /** Runs fn with the API answering by method and path end; returns the [method, url, body] asked. */

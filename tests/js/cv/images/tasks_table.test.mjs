@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -135,7 +136,7 @@ test('tasksTable: renaming with no name says so under the field, and a save in p
   assert.equal(input.disabled, true);
   assert.equal(form.querySelector('button[type=submit]').getAttribute('aria-busy'), 'true');
   release();
-  await new Promise((r) => setTimeout(r, 10));
+  await settle();
   delete globalThis.fetch;
 });
 

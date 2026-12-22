@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, MutationObserver: window.MutationObserver })) {
@@ -179,20 +180,20 @@ test('#1743: one theme observer for every canvas; a canvas out of the page is dr
   };
   const kept = counted();
   const gone = counted();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   kept.draws = 0;
   gone.draws = 0;
   gone.remove();
   document.documentElement.setAttribute('data-theme', kept.draws ? 'light' : 'dark');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.equal(kept.draws, 1);
   assert.equal(gone.draws, 0);
   document.body.append(gone);
   gone.show(points);   // the same points: drawn again all the same, the theme may have changed meanwhile
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.equal(gone.draws, 1);
   kept.show(points);   // nothing changed for it: not drawn again
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.equal(kept.draws, 1);
   kept.remove();
   gone.remove();

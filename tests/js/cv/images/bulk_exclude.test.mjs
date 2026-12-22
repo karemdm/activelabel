@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -70,7 +71,7 @@ test('the toast after an exclusion undoes it: the images it excluded come back a
     const undo = document.querySelector('[data-act="undo-exclude"]');
     assert.ok(undo);
     undo.click();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
   });
   assert.deepEqual(calls, [['/projects/3/images/restore', { ids: ['a', 'b'] }]]);
   assert.equal(done, 2);

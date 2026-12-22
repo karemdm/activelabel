@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, KeyboardEvent: window.KeyboardEvent, Event: window.Event, history: window.history, location: window.location })) {
@@ -14,7 +15,6 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { jobHref, jobInAddress, openDetails } = await import('../../../src/activelabel/web/static/js/pages/activity_detail.js');
 
 setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.download_again': 'Download again', 'activity.param_dataset_export_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 async function withJob(answer, body) {
   const real = globalThis.fetch;
@@ -64,9 +64,8 @@ test('Esc ends the drawer also when the browser closes it without a close event'
     assert.equal(location.search, '?job=j9');
     dlg.removeAttribute('open');  // what Chrome did: closed on Esc, `cancel` but no `close`
     dlg.dispatchEvent(new window.Event('cancel'));
-    await settle();
-    assert.equal(document.querySelector('dialog.act-drawer'), null);
-    await settle();
+    await until(() => document.querySelector('dialog.act-drawer') === null, { message: 'the drawer closes' });
+    await until(() => location.search === '', { message: 'the job leaves the address' });
     assert.equal(location.search, '');
   });
 });

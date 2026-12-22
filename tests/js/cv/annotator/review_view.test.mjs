@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
@@ -39,7 +40,7 @@ test('#1722: the class filter of the review bar is the class picker: "all classe
   const pick = (name) => [...bar.element.querySelectorAll('#review-class [role=option]')].find((o) => o.querySelector('.ipk-name').textContent === name).click();
   for (const name of ['dog', 'All classes']) {
     bar.element.querySelector('#review-class-btn').click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     pick(name);
   }
   assert.deepEqual(seen, ['dog', '']);

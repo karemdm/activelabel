@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -15,7 +16,6 @@ const { attributesSection, editorSection, keypointsSection } = await import('../
 setMessages({ 'ps.save': 'Save', 'project.saved': 'Saved', 'kp.title': 'Keypoints', 'kp.names': 'Point names', 'kp.pairs_title': 'Pairs', 'kp.skeleton_title': 'Skeleton',
   'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}', 'attr.none': 'None' }, 'en');
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** A page stand-in whose PATCH is recorded (and answered with `reply`, or the error `fail`). */
 function stubPage(project, sent, fail = null) {

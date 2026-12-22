@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -23,7 +24,6 @@ setMessages({
 }, 'en');
 
 const answer = (o = {}) => ({ ready: true, groups: [], total: 0, images: 0, distance: 0.1, default: 0.1, min: 0.05, max: 0.3, near: 0.02, offset: 0, ...o });
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Answers the groups with `groups` and the names of the images; records the urls asked. */
 function serve(groupsAnswer, asked = []) {
@@ -104,7 +104,7 @@ test('moving the cut-off asks again after a pause, from the first page; the page
     const slider = block.node.querySelector('#similar-cutoff');
     slider.value = '0.2';
     slider.dispatchEvent(new window.Event('input'));
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await until(() => asked.at(-1).includes('distance=0.2'), { message: 'the cut-off is asked after the pause' });
     assert.ok(asked.at(-1).includes('distance=0.2') && asked.at(-1).includes('offset=0'));
   } finally { globalThis.fetch = real; block.node.remove(); }
 });

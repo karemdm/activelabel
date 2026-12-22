@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { wait } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -14,7 +15,6 @@ const { confirmDeleteProject, deleteText, refuseTaskWhileBusy } = await import('
 
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, versions: 2, runs: 4, models: 2, exports: 1, fiftyone: true, bytes: 1.4 * 1024 ** 3, busy: null };
 
 test('the text counts what goes with the project, with singular and plural, and the size', () => {

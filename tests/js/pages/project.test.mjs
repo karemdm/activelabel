@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/9' });
 for (const [name, value] of Object.entries({
@@ -60,7 +61,7 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
   globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ code: 'project_not_found', detail: 'x', params: {} }) });
   try {
     initProject();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -92,9 +93,9 @@ async function openSettingsPage(project, sent) {
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   initProject();
-  await new Promise((resolve) => setTimeout(resolve, 80));
+  await settle();
   root.querySelector('[data-act="edit-project"]').click();   // the settings page
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await settle();
   return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); if (page) page.id = 'project-root'; } };
 }
 
@@ -131,13 +132,13 @@ test('#817, #1392: the header has no Delete button; Delete is the last section o
     const button = root.querySelector('#settings\\/delete [data-act="delete-project"]');
     assert.ok(button, 'the Delete section has the button');
     button.click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(confirm, 'the confirmation dialog opens');
     assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
     /* Cancel gives the focus back to the button, not to the page body */
     [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.equal(document.activeElement, button);
   } finally { restore(); }
 });
@@ -164,7 +165,7 @@ test('#1103: before the project is read no step is stacked on screen: the panels
     assert.ok(panels.every((p) => p.hidden), 'no panel is shown yet');
     assert.ok(root.querySelector('.panels > [role="status"]'), 'a loading line instead');
     release();
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await settle();
     assert.equal(root.querySelector('.panels > [role="status"]'), null);
     assert.equal(panels.filter((p) => !p.hidden).length, 1, 'only the current step shows');
   } finally {
@@ -191,7 +192,7 @@ test('#2055: a project with a map says so in the sidebar on any entry, without o
   };
   try {
     initProject();
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await settle();
     const step = root.querySelector('.step[data-step="explore"]');
     assert.equal(step.querySelector('.step-metric').textContent, '2', 'two clusters beside the step');
     assert.ok(step.classList.contains('is-done'));

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -18,7 +19,6 @@ setMessages({
   'quick.review_needed': 'Needs a look.', 'quick.failed': 'Failed.', 'common.close': 'Close',
 }, 'en');
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const toasts = () => document.getElementById('toasts');
 
 test('#807: the sessions of the lightbox are the results of its finished jobs', () => {
@@ -121,7 +121,7 @@ test('#807: edits that need a look are not applied: the message leads to the ses
     assert.match(toasts().textContent, /Review asked/);
     [...toasts().querySelectorAll('button')].find((b) => b.textContent === 'Review').click();
     assert.deepEqual(p.shown, ['annotations']);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await until(() => p.revealed.length > 0, { message: 'the sample is revealed' });
     assert.deepEqual(p.revealed, ['s1']);
   } finally { server.restore(); }
 });

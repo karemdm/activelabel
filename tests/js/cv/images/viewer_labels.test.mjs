@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -122,7 +123,6 @@ test('#339: the choice to show the annotations is remembered, on by default', ()
   assert.equal(showAnnotations(4), true);
 });
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function mountWith(answer) {
   const asked = [];
