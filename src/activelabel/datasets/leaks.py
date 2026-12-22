@@ -5,8 +5,9 @@ metrics optimistic. The check uses what the curation already knows, with its thr
 (:class:`activelabel.images.curation_record.Thresholds`), so "near-identical" means the same as a near
 duplicate of the curation:
 
-- ``exact``: the same file content (SHA-256 of the files, compared only between files of the same size). The
-  ids of most images are content hashes already, but identical video frames are stored apart (#620);
+- ``exact``: the same file content. The id of an image is the start of the SHA-256 of its content already;
+  only video frames, stored apart even when identical (#620), have their files read, and only when their
+  size matches an image of another part;
 - ``phash``: perceptual hashes within ``phash_distance`` bits (images measured by the curation);
 - ``map``: embeddings of the similarity map within ``embedding_distance`` (cosine), each image against its
   nearest neighbours in the other parts (the idea of FiftyOne's ``compute_leaky_splits``, on the saved
@@ -69,12 +70,31 @@ def file_digest(path: Path) -> str:
     return _DIGESTS[key]
 
 
+def _content_key(project_dir: Path, record: ImageRecord) -> str:
+    """What tells two images with the same content apart from the others (see :func:`exact_pairs`).
+
+    Args:
+        project_dir: Folder of the project (the record's ``file`` is relative to it).
+        record: The image.
+
+    Returns:
+        The image id for an image (it is the start of the SHA-256 of its content: nothing is read); for a
+        video frame the start of the SHA-256 of its file, or an empty string when it cannot be read.
+    """
+    if not record.video:
+        return record.id
+    path = inside(project_dir, record.file)
+    return file_digest(path)[: len(record.id)] if path is not None else ""
+
+
 def exact_pairs(
     project_dir: Path, records: list[ImageRecord], where: dict[str, str]
 ) -> list[tuple[str, str]]:
     """Pairs of images of different parts whose files have the same content.
 
-    Only files of the same size whose images sit in more than one part are read.
+    The id of an image is the start of the SHA-256 of its content, so two images can only be equal to a
+    video frame (its id also covers the video, frame and task, #620). Only the frames whose size is the
+    size of an image of another part are read (#1951).
 
     Args:
         project_dir: Folder of the project (the records' ``file`` is relative to it).
@@ -89,15 +109,14 @@ def exact_pairs(
         by_size.setdefault(record.size_bytes, []).append(record)
     out: list[tuple[str, str]] = []
     for same_size in by_size.values():
-        if len({where[r.id] for r in same_size}) < 2:
+        if len({where[r.id] for r in same_size}) < 2 or not any(r.video for r in same_size):
             continue
-        by_digest: dict[str, list[str]] = {}
+        by_content: dict[str, list[str]] = {}
         for record in same_size:
-            path = inside(project_dir, record.file)
-            digest = file_digest(path) if path is not None else ""
-            if digest:
-                by_digest.setdefault(digest, []).append(record.id)
-        for ids in by_digest.values():
+            key = _content_key(project_dir, record)
+            if key:
+                by_content.setdefault(key, []).append(record.id)
+        for ids in by_content.values():
             out += [(a, b) for n, a in enumerate(ids) for b in ids[n + 1 :] if where[a] != where[b]]
     return out
 

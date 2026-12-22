@@ -2909,6 +2909,7 @@
   "error.dataset_required": "Informe a versão dos dados da parte ou do fold.",
   "error.dataset_not_number": "A versão dos dados deve ser um número.",
   "error.dataset_part_empty": "A parte de {parts} ficaria sem imagens (poucas imagens ou grupos de imagens para estas proporções): não dá para treinar um modelo com esta versão.",
+  "error.preview_stopped": "A prévia foi interrompida: outras opções foram pedidas.",
   "error.dataset_in_use": "Os treinos {runs} usam esta versão e ainda não terminaram: cancele-os primeiro.",
   "error.dataset_used_by_runs": "Os treinos {runs} usaram esta versão e não poderão ser repetidos depois que ela for excluída (os modelos salvos continuam funcionando): confirme para excluí-la mesmo assim.",
   "error.task_used_by_versions": "As versões {versions} da divisão dos dados usam imagens desta task ({images} no total): excluí-la as deixaria incompletas. Exclua a task junto com essas versões para continuar.",

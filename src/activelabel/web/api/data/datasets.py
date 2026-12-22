@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 import uuid
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
@@ -16,7 +20,7 @@ from activelabel.datasets.group_csv import keep_upload, parse_group_csv, uploade
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
-from activelabel.datasets.splitter import plan_split
+from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.images.manifest import Manifest
@@ -32,6 +36,8 @@ from activelabel.workspace.tasks_store import TaskStore
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 EXPORT_KIND = "dataset_export"
+#: How often a preview under way checks that the screen still waits for it (#1951).
+WATCH_SECONDS = 0.5
 
 
 class DatasetBody(Body):
@@ -75,16 +81,22 @@ class DeleteDataset(Body):
     confirm_runs: bool = False
 
 
-def _plan(state: AppState, project_id: int, body: DatasetBody) -> Plan:
+def _plan(
+    state: AppState, project_id: int, body: DatasetBody, stop: Callable[[], bool] = lambda: False
+) -> Plan:
     """The split plan the request asks for, or HTTP 400 when the options are wrong.
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
         body: The split options.
+        stop: True stops the split on the way (the screen gave the preview up).
 
     Returns:
         The split plan.
+
+    Raises:
+        ApiError: 400 for wrong options, 404 for an unknown base version, 409 ``preview_stopped``.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -97,7 +109,11 @@ def _plan(state: AppState, project_id: int, body: DatasetBody) -> Plan:
                 _store(state, project_id).read(body.group_csv_version)["options"].get("group_csv") or ""
             )
         options = parse_options(data, [t.id for t in TaskStore(project_dir).load()])
-        return plan_split(project_dir, project, options)
+        return plan_split(project_dir, project, options, stop)
+    except SplitStopped:
+        raise ApiError(
+            409, "preview_stopped", "The preview was stopped: other options were asked for."
+        ) from None
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except ValueError as error:
@@ -177,19 +193,48 @@ def upload_group_csv(project_id: int, body: GroupCsvBody, state: AppState = STAT
     return {"token": keep_upload(pairs), "images": len(pairs)}
 
 
+def _preview(state: AppState, project_id: int, body: DatasetBody, stop: Callable[[], bool]) -> dict[str, Any]:
+    """The preview of a version (see :func:`preview_dataset`), computed in a worker thread.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        body: The split options.
+        stop: True stops the split on the way.
+
+    Returns:
+        Sizes, statistics and warnings of the version.
+    """
+    return _plan(state, project_id, body, stop).preview()
+
+
 @router.post("/projects/{project_id}/datasets/preview")
-def preview_dataset(project_id: int, body: DatasetBody, state: AppState = STATE) -> dict[str, Any]:
+async def preview_dataset(
+    project_id: int, body: DatasetBody, request: Request, state: AppState = STATE
+) -> dict[str, Any]:
     """What a version would contain (sizes, stats, warnings); nothing is saved.
+
+    The screen asks again at each change of an option and gives up the older preview: when the request is
+    gone, the split stops at its next step instead of going on for nobody (#1951).
 
     Args:
         project_id: Id of the project.
         body: The split options.
+        request: The request, to notice that the screen went away.
         state: The shared state of the application.
 
     Returns:
         Sizes, statistics and warnings of the version.
     """
-    return _plan(state, project_id, body).preview()
+    gone = threading.Event()
+    work = asyncio.ensure_future(run_in_threadpool(_preview, state, project_id, body, gone.is_set))
+    while not gone.is_set():
+        done, _ = await asyncio.wait({work}, timeout=WATCH_SECONDS)
+        if done:
+            break
+        if await request.is_disconnected():
+            gone.set()
+    return await work
 
 
 @router.post("/projects/{project_id}/datasets")

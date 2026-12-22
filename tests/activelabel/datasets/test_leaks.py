@@ -1,3 +1,5 @@
+import hashlib
+
 import numpy as np
 
 from activelabel.core.storage import write_json
@@ -25,7 +27,7 @@ def test_file_digest_is_the_content_hash_and_empty_for_a_missing_file(tmp_path):
 
 
 def test_exact_pairs_only_across_parts_and_only_same_content(tmp_path):
-    recs = [record("a", 3), record("b", 3), record("c", 3), record("d", 4)]
+    recs = [record(i, n, video="v") for i, n in (("a", 3), ("b", 3), ("c", 3), ("d", 4))]  # frames
     for rec, content in zip(recs, [b"xyz", b"xyz", b"xyz", b"xyzw"], strict=True):
         write(tmp_path, rec, content)
     where = {"a": "train", "b": "train", "c": "test", "d": "test"}
@@ -35,8 +37,25 @@ def test_exact_pairs_only_across_parts_and_only_same_content(tmp_path):
     assert exact_pairs(tmp_path, recs, where) == []
 
 
+def test_images_are_compared_by_id_and_only_frames_are_read(tmp_path, monkeypatch):
+    """The id of an image is its content hash: 20 000 images are compared without opening a file (#1951)."""
+    still = record(hashlib.sha256(b"same").hexdigest()[:16], 4)
+    other = record(hashlib.sha256(b"else").hexdigest()[:16], 4)
+    frame, lone = record("f" * 16, 4, video="v"), record("e" * 16, 9, video="v")
+    for rec, content in ((still, b"same"), (other, b"else"), (frame, b"same"), (lone, b"lone")):
+        write(tmp_path, rec, content)
+    read = []
+    real = leaks.file_digest
+    monkeypatch.setattr(leaks, "file_digest", lambda path: read.append(path.name) or real(path))
+    where = {still.id: "train", other.id: "test", frame.id: "test", lone.id: "val"}
+    assert exact_pairs(tmp_path, [still, other, frame, lone], where) == [(still.id, frame.id)]
+    assert read == [frame.file.split("/")[-1]], "only the frame of a size shared with another part is read"
+    read.clear()
+    assert exact_pairs(tmp_path, [still, other], where) == [] and read == []
+
+
 def test_find_leaks_reports_each_pair_once_with_its_strongest_kind(tmp_path):
-    a, b = record("a", 3, phash="0" * 16), record("b", 3, phash="0" * 16)
+    a, b = record("a", 3, phash="0" * 16, video="v"), record("b", 3, phash="0" * 16, video="v")
     c, d = record("c", 5, phash="f" * 16), record("d", 6, phash="f" * 15 + "e")
     e = record("e", 7, phash="00ff00ff00ff00ff")
     write(tmp_path, a, b"one")

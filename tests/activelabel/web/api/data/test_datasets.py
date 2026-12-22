@@ -3,6 +3,7 @@ import os
 import threading
 import zipfile
 
+import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import wait_for
@@ -15,6 +16,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.data import datasets as datasets_api
+from activelabel.web.core.errors import ApiError
 
 BASE = "/api/projects/1/datasets"
 
@@ -529,3 +531,12 @@ def test_a_task_whose_version_has_an_unfinished_run_cannot_be_deleted(tmp_path):
     )
     assert reply.status_code == 409 and reply.json()["code"] == "dataset_in_use"
     assert len(client.get(BASE).json()["versions"]) == 1 and len(state.manifest(1).all()) == 36
+
+
+def test_a_preview_given_up_by_the_screen_stops_with_its_own_code(tmp_path):
+    """The split behind a preview stops when the request is gone (#1951); its answer names why."""
+    client, state, _ = _setup(tmp_path, n=8)
+    with pytest.raises(ApiError) as stopped:
+        datasets_api._preview(state, 1, datasets_api.DatasetBody(), lambda: True)
+    assert (stopped.value.status_code, stopped.value.code) == (409, "preview_stopped")
+    assert datasets_api._preview(state, 1, datasets_api.DatasetBody(), lambda: False)["sizes"]
