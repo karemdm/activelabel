@@ -53,6 +53,8 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {HTMLSelectElement} [statusSelect] The status filter.
  * @property {ReturnType<typeof setTimeout>|null} [typingTimer] Waits for the end of the typing in the filter field.
  * @property {() => void} [redraw] Draws the panel again.
+ * @property {boolean} [opening] Whether the first read after mounting is not over.
+ * @property {{promise: Promise<object>, until: number}|null} [firstRead] The first page the step's status line asked for, for the table's first read to share (#2112).
  * @property {() => void} [reload] Reads the first page again (the filter changed).
  * @property {{models: object[]}|null} [catalog] The training catalog, null until read.
  * @property {boolean} [quiet] Set by `load(true)`: the read does not toast its error.

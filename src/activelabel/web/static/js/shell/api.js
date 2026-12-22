@@ -116,3 +116,46 @@ export async function api(method, path, { json, body, signal } = {}) {
   setConnected(true);
   return data;
 }
+
+/** How long a read kept for the next one stays fresh, in milliseconds. */
+const SHARE_MS = 5000;
+
+/**
+ * Keeps a read that is in flight for the first read of a panel that opens right after: the status line of a step and
+ * its table ask for the same page, and the second one takes the first one's answer instead of asking again (#2112).
+ *
+ * @param {Promise<*>} promise The read.
+ * @param {number} [now] The clock, in milliseconds (a stand-in in tests).
+ * @returns {{promise: Promise<*>, until: number}} What to keep and give to `takeShared`.
+ */
+export const shareRead = (promise, now = Date.now()) => ({ promise, until: now + SHARE_MS });
+
+/**
+ * The kept read, when there is one and it is still fresh; null otherwise (the caller asks the server).
+ *
+ * @param {{promise: Promise<*>, until: number}|null|undefined} held What `shareRead` gave.
+ * @param {number} [now] The clock, in milliseconds (a stand-in in tests).
+ * @returns {Promise<*>|null} The read, with a failure turned into null.
+ */
+export const takeShared = (held, now = Date.now()) => (held && now <= held.until ? held.promise.catch(() => null) : null);
+
+/**
+ * One read for two askers (#2112): the first one to come keeps its request in `holder.firstRead`, the second takes
+ * that answer (and asks itself only if it failed or went stale). Once `canShare` is false nothing is kept.
+ *
+ * @param {{firstRead?: {promise: Promise<*>, until: number}|null}} holder Where the request is kept.
+ * @param {boolean} canShare Whether this read is the first one of the panel and the same page as the other's.
+ * @param {() => Promise<*>} ask Asks the server.
+ * @returns {Promise<*>} The answer.
+ */
+export async function readOnce(holder, canShare, ask) {
+  const kept = canShare ? takeShared(holder.firstRead) : null;
+  holder.firstRead = null;
+  if (kept) {
+    const answer = await kept;
+    if (answer) return answer;
+  }
+  const asked = ask();
+  if (canShare) holder.firstRead = shareRead(asked);
+  return asked;
+}

@@ -18,7 +18,7 @@ import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog
 import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
-import { api } from '../../shell/api.js';
+import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
@@ -60,6 +60,9 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {any[]} models The saved models as last read.
  * @property {boolean} quiet Whether a read does not toast its error.
  * @property {boolean} full Whether the next read reads every model (else only the busy ones, #1765).
+ * @property {boolean} [loaded] Whether the panel read the models once.
+ * @property {boolean} [opening] Whether the first read after mounting is not over.
+ * @property {{promise: Promise<object>, until: number}|null} [firstRead] The read of the status line, for the first read of the panel to share (#2112).
  * @property {number} rev Counts the changes of the models read, for the signature of what the table shows.
  * @property {{query: string, page: number}} view The search typed and the page of the table (0-based).
  * @property {HTMLElement} toolbar The search bar (kept between redraws).
@@ -136,8 +139,8 @@ function assemblePanel(state) {
     state.box);
   /* the metric names and the numbers of the table carry the language and cannot be swapped in place: drawn again */
   onLanguage(state.node, () => { state.sig = ''; if (state.models.length) draw(state); });
-  state.panel.mount = () => load(state);
-  state.panel.show = () => load(state, true);
+  state.panel.mount = () => { state.opening = true; return load(state); };
+  state.panel.show = () => (state.opening ? undefined : load(state, true));   // the page shows the step again at once: the first read is on its way (#2112)
   /** The project changed (its task type may have): model names come from the new catalogue. */
   state.panel.refresh = () => {
     for (const id of Object.keys(state.labels)) delete state.labels[id];
@@ -147,7 +150,7 @@ function assemblePanel(state) {
   };
   state.panel.count = async () => {
     try {
-      const d = await api('GET', `/projects/${state.projectId}/models`);
+      const d = await readOnce(state, !state.loaded, () => api('GET', `/projects/${state.projectId}/models`));   // the first read of the panel shares it (#2112)
       state.ctx.models = d.models || [];
       state.ctx.modelCount = state.ctx.models.length;
       state.ctx.currentModel = d.current;
@@ -543,9 +546,10 @@ async function read(state) {
     await ensureLabels(state);
     await ensurePublic(state);
     const only = state.full ? [] : busyNumbers(state);   // while one waits, only the busy models are read again
-    const d = await api('GET', `/projects/${state.projectId}/models${only.length ? `?numbers=${only.join(',')}` : ''}`);
+    const d = await readOnce(state, !only.length && !state.loaded, () => api('GET', `/projects/${state.projectId}/models${only.length ? `?numbers=${only.join(',')}` : ''}`));   // shared with the status line's read (#2112)
     keepModels(state, d.models || [], only);
     state.full = false;
+    state.loaded = true;
     state.evals.setActive(d.evaluating);
     openAtFirst(state);
     await state.evals.sync(evaluatedShown(state));
@@ -556,6 +560,7 @@ async function read(state) {
     draw(state);
   } catch (err) { if (!state.quiet) toastError(err); }
   state.quiet = true;
+  state.opening = false;
   return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy());
 }
 /**

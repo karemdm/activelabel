@@ -613,3 +613,26 @@ test('#1987: the language switch draws the models again, so the metric names and
     panel.node.remove();
   }
 });
+
+test('#2112: the step bar count and the first read of the panel share one request, and showing the step meanwhile adds none', async () => {
+  const ctx = { project: { id: 8, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 8, renderStepper: () => {}, showTab: () => {} });
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('public-catalog') ? { models: [], project_classes: [] } : { models: [{ number: 1 }], current: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    const counting = panel.count();
+    const opening = panel.mount();
+    panel.show();   // the page shows the step again at once
+    await Promise.all([counting, opening]);
+    await settle();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(asked.filter((u) => u === '/api/projects/8/models').length, 1);
+});

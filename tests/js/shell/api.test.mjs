@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, messages } from '../helpers/load-app.mjs';
-import { api, jobFailure, nameErrorParams, errorParams } from '../../../src/activelabel/web/static/js/shell/api.js';
+import { api, jobFailure, nameErrorParams, errorParams, shareRead, takeShared, readOnce } from '../../../src/activelabel/web/static/js/shell/api.js';
 import { setMessages } from '../../../src/activelabel/web/static/js/shell/i18n.js';
 import { isConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
@@ -146,4 +146,25 @@ test('#868: a call that reaches no server, or a gateway with no code of ours, ma
   const { error: ours } = await withFetch({ status: 503, body: '{"code": "fiftyone_unavailable"}' }, () => api('GET', '/x'));
   assert.equal(ours.offline, false);
   assert.equal(isConnected(), true);
+});
+
+test('#2112: a read kept for the next one is given once while fresh, and a failed or old one is not', async () => {
+  const held = shareRead(Promise.resolve({ total: 3 }), 1000);
+  assert.deepEqual(await takeShared(held, 1000 + 4999), { total: 3 });
+  assert.equal(takeShared(held, 1000 + 5001), null, 'too old: ask the server again');
+  assert.equal(takeShared(null), null);
+  assert.equal(await takeShared(shareRead(Promise.reject(new Error('down')), 1000), 1001), null, 'a failed read is asked again');
+});
+
+test('#2112: readOnce lets the second asker take the first one\'s answer, and asks again after a failure or when not shareable', async () => {
+  let asks = 0;
+  const ask = () => { asks += 1; return Promise.resolve({ n: asks }); };
+  const holder = {};
+  assert.deepEqual(await readOnce(holder, true, ask), { n: 1 });
+  assert.deepEqual(await readOnce(holder, true, ask), { n: 1 }, 'taken, not asked');
+  assert.deepEqual(await readOnce(holder, true, ask), { n: 2 }, 'the kept read is used once');
+  const failing = {};
+  await readOnce(failing, true, () => Promise.reject(new Error('down'))).catch(() => null);
+  assert.deepEqual(await readOnce(failing, true, ask), { n: 3 }, 'a failed read is asked again');
+  assert.deepEqual(await readOnce({}, false, ask), { n: 4 });
 });
