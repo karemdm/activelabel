@@ -14,7 +14,7 @@ import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
-import { t } from '../shell/i18n.js';
+import { num, t } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
@@ -102,9 +102,10 @@ function build(root, project, items, scope, back) {
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
-  a.tag = el('div', { class: 'annot-tag', 'aria-live': 'polite' });
+  a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
+  a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false, false);
@@ -155,9 +156,24 @@ function selectBox(a, place) {
 }
 
 /** Shows the labels of the image now: its boxes (detection) or its class. */
-function showLabels(a, item, labels) {
+function showLabels(a, item, labels, arrived = false) {
   if (a.shapes) a.shapes.show(labels, { key: item.id, size: item.width ? item : null });
   else showClass(a, classOf(labels));
+  if (arrived) a.announce.textContent = imageAnnouncement(a, item, a.shapes ? undefined : classOf(labels));
+}
+
+/**
+ * The one sentence said when another image is shown: its name, its place in the queue and, for a classification
+ * project, its class ("pug_02.jpg, 2 of 40, class pug").
+ * @param {{at: number, items: unknown[]}} a The state of the screen.
+ * @param {{name: string}} item The image.
+ * @param {string | null | undefined} cls Its class; null for none; undefined when the project has no single class.
+ * @returns {string} The sentence.
+ */
+export function imageAnnouncement(a, item, cls) {
+  const place = t('annotator.announce_place', { n: num(a.at + 1), total: num(a.items.length) });
+  if (cls === undefined) return `${item.name}, ${place}`;
+  return `${item.name}, ${place}, ${cls ? t('annotator.announce_class', { name: cls }) : t('annotator.announce_no_class')}`;
 }
 
 /** Asks how many linked images changed here and were not sent to CVAT (local only), and shows the badge. */
@@ -228,11 +244,12 @@ async function go(a, at) {
   a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
+  document.title = `${item.name} · ${a.project.name} · ${t('app.name')}`;
   a.shapes?.show([], { key: item.id });
   drawQueue(a);
   try {
     const data = await a.session.read(item.id);
-    if (a.items[a.at] === item) showLabels(a, item, data.labels);
+    if (a.items[a.at] === item) showLabels(a, item, data.labels, true);
   } catch (err) {
     toastError(err);
   }
@@ -263,6 +280,7 @@ function pick(a, name) {
   a.picker.setRecent(readRecent(String(a.project.id)));
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); return; }
   showClass(a, name);
+  if (!(a.advance && a.at < a.items.length - 1)) a.announce.textContent = t('annotator.announce_class', { name });   // moving on, the next image says it
   item.classes = [name];
   a.session.save(item.id, classLabels(name));
   if (a.advance && a.at < a.items.length - 1) go(a, a.at + 1);

@@ -173,3 +173,17 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
   assert.equal(enabled, false);
   assert.match(dialog.textContent, /One-key shortcuts: off/);
 });
+
+test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {
+  setMessages({ 'annotator.save_failed': 'Not saved' }, 'en');
+  const bar = v.topBar({ back: '/', compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+  const alert = bar.element.querySelector('[role="alert"]');
+  assert.equal(bar.element.querySelector('.annot-save').getAttribute('aria-live'), null);
+  bar.setSave('saving');
+  bar.setSave('saved');
+  assert.equal(alert.textContent, '');
+  bar.setSave('failed');
+  assert.equal(alert.textContent, 'Not saved');
+  bar.setSave('saved');
+  assert.equal(alert.textContent, '', 'the alert goes away with the failure');
+});

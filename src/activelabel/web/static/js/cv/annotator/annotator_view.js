@@ -60,7 +60,9 @@ export function topBar(o) {
   const position = el('span', { class: 'annot-position' });
   const bar = el('span', { class: 'annot-bar' });
   const done = el('span', { class: 'annot-done muted' });
-  const save = el('span', { class: 'annot-save', role: 'status', 'aria-live': 'polite' });
+  /* the visible state is not a live region: "Saving…" and "Saved" on every image tire a long session; only a failure is said (#2061) */
+  const save = el('span', { class: 'annot-save' });
+  const saveAlert = el('span', { class: 'sr-only', role: 'alert' });
   const unsent = el('a', { class: 'annot-unsent', href: o.compare, hidden: true, title: t('annotator.unsent_compare') });
   const retry = el('button', { type: 'button', class: 'btn small annot-retry', hidden: true, onclick: o.onRetry }, t('annotator.retry'));
   const queue = el('button', { type: 'button', class: 'btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', onclick: o.onQueue }, t('annotator.queue'));
@@ -83,7 +85,7 @@ export function topBar(o) {
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
-    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
+    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, queue, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
   let pendingNow = o.pending ?? 0;
   return {
     element,
@@ -98,6 +100,7 @@ export function topBar(o) {
     setSave(state) {
       save.textContent = saveText(state);
       save.className = `annot-save is-${state}`;
+      saveAlert.textContent = state === 'failed' || state === 'conflict' ? saveText(state) : '';
       retry.hidden = state !== 'failed';
     },
     setUnsent(count) {

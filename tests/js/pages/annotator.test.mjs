@@ -18,6 +18,7 @@ setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
+  'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
@@ -100,6 +101,27 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   await settle();
   assert.deepEqual(server.labels.a.labels, [], 'Undo puts the labels back');
   assert.match(root.querySelector('.annot-progress').textContent, /0 labeled/);
+  screen.keys.destroy();
+});
+
+test('#2061: a new image is announced once with its name, place and class; the save state is not a live region and the title follows the image', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'on');
+  const server = serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const live = root.querySelector('.annot-stage p[role="status"]');
+  assert.equal(live.textContent, 'a.png, 1 of 3, no class');
+  assert.equal(document.title, 'a.png · Pets · ActiveLabel');
+  assert.equal(root.querySelector('.annot-tag').getAttribute('aria-live'), null);
+  assert.equal(root.querySelector('.annot-save').getAttribute('aria-live'), null);
+  press('Digit2');
+  await settle();
+  assert.equal(live.textContent, 'b.png, 2 of 3, no class', 'one sentence for the new image, not Saving/Saved or the class apart');
+  assert.equal(root.querySelector('[role="alert"].sr-only').textContent, '', 'a save that worked says nothing');
+  press('ArrowLeft');   // back on the first image: the address is where the next test starts
+  await settle();
+  localStorage.removeItem(ADVANCE_KEY);
   screen.keys.destroy();
 });
 
