@@ -10,9 +10,9 @@ on:
 permissions:
   contents: read
 
-# a newer push to the same pull request cancels the run that is still going (main always finishes)
+# a pull request cancels its own older run; every commit on main gets a full run (the group is keyed on the sha)
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
