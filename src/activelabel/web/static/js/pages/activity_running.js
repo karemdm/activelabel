@@ -9,7 +9,7 @@ import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
 import { durationText, fromEvent } from './activity_rows.js';
 import { lineResult } from './job_result.js';
-import { projectCell, statusWord } from '../shell/activity_format.js';
+import { jobLabel, projectCell, statusWord } from '../shell/activity_format.js';
 
 /**
  * The place a waiting job takes after a move.
@@ -44,12 +44,17 @@ export function progressText(item) {
  * @returns {void}
  */
 export function showDetails(item) {
-  const finished = item.status !== 'running' && item.status !== 'queued';
-  /** @type {[string, Node|string][]} */
-  const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
-  if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), lineResult(item) || '—']);
-  if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
-  openDetails({ title: item.name, jobId: /^(run|version)-/.test(item.id) ? '' : item.id, fields });
+  /* what the drawer says, built again when the language changes (the line keeps its data, not its words) */
+  const describe = () => {
+    const finished = item.status !== 'running' && item.status !== 'queued';
+    /** @type {[string, Node|string][]} */
+    const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
+    if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), lineResult(item) || '—']);
+    if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
+    const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? null });
+    return { title, fields };
+  };
+  openDetails({ ...describe(), jobId: /^(run|version)-/.test(item.id) ? '' : item.id, describe });
 }
 
 /**
