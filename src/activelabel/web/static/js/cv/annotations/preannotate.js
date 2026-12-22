@@ -12,7 +12,7 @@ import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
-import { regression, tk, weightsNotes } from './preannotate_texts.js';
+import { regression, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
 
 export { promptProblem, splitPrompts } from './preannotate_settings.js';
 export { textKey } from './preannotate_texts.js';
@@ -238,12 +238,13 @@ function formBlock(block) {
   const model = models.find((m) => m.number === block.form.model);
   const n = task ? task[block.form.scope] || 0 : 0;
   const running = (block.data.runs || []).find(isActiveJob);
-  /* a saved model this version no longer knows is listed, disabled, and says why */
-  const gone = (block.data.models || []).filter((m) => m.missing);
+  /* a saved model that cannot pre-annotate this project is listed, disabled, and says why (#1809) */
+  const gone = (block.data.models || []).filter((m) => m.why_not);
   const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, ...weightsNotes(model, block.environment).map((_, i) => `pre-model-weights-${i}`), gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { block.form.model = Number(e.target.value); block.form.query = ''; draw(block, true); } },
     ...models.map((m) => el('option', { value: String(m.number), selected: m.number === block.form.model },
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
+  const why = unavailableNotes(gone);
   const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = Number(e.target.value); block.form.scopeSeen = false; draw(block, true); } },
     ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn(tk(block, 'pre.task_unlabeled'), x.unlabeled)}`)));
   const scopeOpt = (scope, label, count) => {
@@ -263,7 +264,7 @@ function formBlock(block) {
         model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
         /* what a public model downloads and installs the first time, before it starts (#1809) */
         ...weightsNotes(model, block.environment).map((note, i) => el('p', { class: 'hint', id: `pre-model-weights-${i}` }, note)),
-        gone.length ? el('p', { class: 'hint', id: 'pre-model-hint' }, t('pre.model_missing_hint')) : null),
+        gone.length ? el('div', { id: 'pre-model-hint' }, el('p', { class: 'hint' }, t('pre.model_missing_hint')), ...why.map((note) => el('p', { class: 'hint' }, note))) : null),
       el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel),
       el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),
         el('div', { class: 'seg' }, scopeOpt('unlabeled', t(tk(block, 'pre.scope_unlabeled')), task ? task.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), task ? task.unreviewed : 0))),
@@ -310,7 +311,10 @@ function lastOutcome(block) {
   if (!r || r.status !== 'done' || r.number <= block.seenRun) return null;
   const c = r.counts || {};
   if (!c.images && c.empty && !regression(block)) return el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_none_long', { v: nf3.format(r.threshold || 0) }));
-  return el('p', { class: 'pre-note ok' }, icon('check', 16), t(tk(block, 'pre.result_done'), { images: num(c.images || 0), objects: num(c.objects || 0) }));
+  const done = el('p', { class: 'pre-note ok' }, icon('check', 16), t(tk(block, 'pre.result_done'), { images: num(c.images || 0), objects: num(c.objects || 0) }));
+  /* the limit of objects per image cut some off: the person can raise it (#1809) */
+  if (!c.at_limit) return done;
+  return el('div', { class: 'pre-outcome' }, done, el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_at_limit', { n: num(c.at_limit), total: num((c.images || 0) + (c.empty || 0)), max: num(c.max_detections || 0) })));
 }
 /** What a run that is going says: waiting, installing, or how many images are done.
  *  @param {{status: string, message?: string, done?: number, total?: number}} run
@@ -384,7 +388,8 @@ function historyBlock(block) {
       const c = r.counts || {};
       if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure
       const done = t(tk(block, 'pre.result'), { images: num(c.images || 0), objects: num(c.objects || 0) });
-      return c.replaced ? `${done} · ${tn('pre.result_replaced', c.replaced)}` : done;   // the suggestions it took away (#1808)
+      const parts = [done, c.replaced ? tn('pre.result_replaced', c.replaced) : null, c.at_limit ? tn('pre.limit_short', c.at_limit) : null];   // the suggestions it took away (#1808); images the limit may have cut (#1809)
+      return parts.filter(Boolean).join(' · ');
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : r.error}`;
     return t('tr.st_cancelled');
@@ -473,7 +478,9 @@ function draw(block, force = false) {
     return;
   }
   if (!(block.data.models || []).some((m) => m.supported)) {
-    fill(block.node, el('p', { class: 'report-line' }, icon('info'), t('pre.none_supported'), ' ', el('a', { href: '#models' }, t('pre.go_models'))), ...leftover(block));
+    fill(block.node, el('p', { class: 'report-line' }, icon('info'), t('pre.none_supported')),
+      ...unavailableNotes(block.data.models).map((note) => el('p', { class: 'hint' }, note)),
+      el('p', null, el('a', { href: '#models' }, t('pre.go_models'))), ...leftover(block));
     return;
   }
   pickDefaults(block);

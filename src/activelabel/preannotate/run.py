@@ -378,6 +378,21 @@ def pending_by_model(images: dict[str, list[Label]], ids: Iterable[str]) -> dict
     return out
 
 
+def at_limit(predictions: dict[str, list[Label]], limit: int | None) -> int:
+    """How many images got as many labels as the run could keep, so the limit may have cut some off (#1809).
+
+    Args:
+        predictions: image id -> the model's labels.
+        limit: the run's ``max_detections`` (``None`` for a kind that has none).
+
+    Returns:
+        The number of images with at least ``limit`` labels; 0 without a limit.
+    """
+    if not limit:
+        return 0
+    return sum(1 for labels in predictions.values() if len(labels) >= limit)
+
+
 def apply_predictions(
     project_dir: Path,
     project: Project,

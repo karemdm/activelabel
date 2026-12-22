@@ -387,3 +387,11 @@ def test_a_partly_reviewed_image_stays_to_review_and_keeps_its_accepted_boxes(pr
     assert (counts["images"], counts["objects"], counts["kept_reviewed"]) == (1, 1, 1)
     labels = load_annotations(project_dir).images["p1"]
     assert labels[0] == accepted and [(lb.label, lb.model) for lb in labels[1:]] == [("b", "m2")]
+
+
+def test_at_limit_counts_the_images_the_limit_may_have_cut():
+    """#1809: an image with as many labels as the run could keep may have lost some."""
+    predictions = {"a": [Label("x")] * 3, "b": [Label("x")] * 2, "c": []}
+    assert preannotate.at_limit(predictions, 3) == 1
+    assert preannotate.at_limit(predictions, 2) == 2
+    assert preannotate.at_limit(predictions, None) == 0

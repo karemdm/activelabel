@@ -486,6 +486,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-note { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
 .pre-note.warn { color: var(--warning-text); }
 .pre-note.ok { color: var(--success-text); }
+.pre-outcome { display: grid; gap: var(--space-1); }
 .pre-form .field { margin: 0; }
 .pre-form select, .pre-form input[type="number"] { width: 100%; }
 .pre-scope { border: 0; padding: 0; min-width: 0; }

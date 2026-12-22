@@ -55,6 +55,31 @@ class ReviewBody(BaseModel):
     classes: list[str] | None = None
 
 
+def _why_not(missing: bool, blocker_text: str, spec: Any, kind: str, project_task: Any) -> str:
+    """Why a saved model cannot pre-annotate this project (#1809), so the tab can say it instead of hiding it.
+
+    Args:
+        missing: The model is not in the catalogue of this version.
+        blocker_text: What keeps an own model from being used (empty when nothing does).
+        spec: The catalogue entry of a model trained here (``None`` for a public or own model).
+        kind: The kind of task the model makes.
+        project_task: The project's type.
+
+    Returns:
+        ``missing``, ``not_ready``, ``family`` (YOLO), ``kind`` (a kind pre-annotation does not do yet),
+        ``mismatch`` (labels the project does not use) or an empty text when the model can run.
+    """
+    if missing:
+        return "missing"
+    if blocker_text:
+        return "not_ready"
+    if spec is not None and spec.family == "ultralytics":
+        return "family"
+    if kind not in preannotate.KINDS:
+        return "kind"
+    return "" if preannotate.fits(kind, project_task) else "mismatch"
+
+
 def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
     """The models of a project that can pre-annotate.
 
@@ -67,7 +92,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         ready yet, #728, is listed with ``supported`` false and its ``blocker``; an open-vocabulary model,
         #625, has ``open_vocabulary``, the project's classes and the ``prompts`` saved by its last run; a
         public model has ``download_mb`` of weights, ``cached`` when they are kept already, and the
-        ``packages`` it needs, #1809).
+        ``packages`` it needs, #1809); ``why_not`` says why a model cannot run (see :func:`_why_not`).
     """
     project = state.project(project_id)
     project_task = project.task
@@ -84,6 +109,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
         suggested = preannotate_options.suggested_confidence(card)
+        why_not = _why_not(missing, reason, spec, kind, project_task)
         out.append(
             {
                 "number": card["number"],
@@ -111,11 +137,8 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 ),
                 "suggested_threshold": suggested,
                 "value": card.get("value"),
-                "supported": not missing
-                and not reason
-                and kind in preannotate.KINDS
-                and preannotate.fits(kind, project_task)
-                and not (spec is not None and spec.family == "ultralytics"),
+                "why_not": why_not,
+                "supported": not why_not,
             }
         )
     return out

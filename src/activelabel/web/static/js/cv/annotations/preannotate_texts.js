@@ -67,3 +67,16 @@ export function weightsNotes(model, environment) {
   }
   return notes;
 }
+
+const WHY_SHOWN = 5;   // models explained at once; the rest are counted
+
+/** Why each saved model that cannot pre-annotate is not offered, one sentence per model (#1809): a model that
+ *  vanishes from the list leaves the person wondering where it went.
+ *  @param {Array<{number: number, label?: string, task_kind?: string, why_not?: string}>} models The models of the tab.
+ *  @returns {string[]} The sentences (at most five, then "and n more"); empty when every model can run. */
+export function unavailableNotes(models) {
+  const gone = (models || []).filter((m) => m.why_not);
+  const notes = gone.slice(0, WHY_SHOWN).map((m) => t(`pre.why.${m.why_not}`, { model: `m${m.number}${m.label ? ` · ${m.label}` : ''}`, kind: m.task_kind || '?' }));
+  if (gone.length > WHY_SHOWN) notes.push(t('pre.why.more', { n: num(gone.length - WHY_SHOWN) }));
+  return notes;
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { regression, textKey, tk, weightsNotes } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate_texts.js');
+const { regression, textKey, tk, unavailableNotes, weightsNotes } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate_texts.js');
 
 const tab = (task) => /** @type {*} */ ({ page: { ctx: { project: task ? { task } : null } } });
 
@@ -32,4 +32,15 @@ test('#1809: a public model says what it downloads and installs before its first
   assert.deepEqual(weightsNotes(model, null), ['Downloads about 613 MB']);   // the environment is not known yet: no claim about packages
   assert.deepEqual(weightsNotes({ public: false }, environment), []);
   assert.deepEqual(weightsNotes(undefined, environment), []);
+});
+
+test('#1809: a model that cannot pre-annotate is explained, at most five, then counted', () => {
+  setMessages({ 'pre.why.family': '{model}: YOLO', 'pre.why.mismatch': '{model}: makes {kind}', 'pre.why.more': 'and {n} more' }, 'en');
+  const models = [{ number: 1, label: 'YOLOv8n', why_not: 'family' }, { number: 2, label: 'R', task_kind: 'classification', why_not: 'mismatch' }, { number: 3, why_not: '' }];
+  assert.deepEqual(unavailableNotes(models), ['m1 · YOLOv8n: YOLO', 'm2 · R: makes classification']);
+  assert.deepEqual(unavailableNotes([{ number: 3 }]), []);
+  const many = Array.from({ length: 7 }, (_, i) => ({ number: i + 1, why_not: 'family' }));
+  const notes = unavailableNotes(many);
+  assert.equal(notes.length, 6);
+  assert.equal(notes[5], 'and 2 more');
 });

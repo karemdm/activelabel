@@ -299,6 +299,11 @@ class Predictions(ProcessRunner):
                 )
             )
             counts["unreadable"] = len(events.unreadable)
+            limit = options.get("max_detections")
+            counts["at_limit"] = preannotate.at_limit(
+                events.predictions, limit
+            )  # images the limit may have cut
+            counts["max_detections"] = limit
             counts["removed_classes"] = removed  # classes of the model the project does not have
             signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
             runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
