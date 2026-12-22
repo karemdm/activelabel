@@ -7,10 +7,10 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { bestOf, dataTable, dateCell, nextSort, sortRows, tableDate } = await import('../../../src/activelabel/web/static/js/shell/data_table.js');
+const { dataTable, dateCell, nextSort, sortRows, tableDate } = await import('../../../src/activelabel/web/static/js/shell/data_table.js');
 
 setMessages({ 'dt.best': 'Best' }, 'en');
-const score = { key: 'score', label: 'Score', numeric: true, best: 'max', value: (r) => r.score };
+const score = { key: 'score', label: 'Score', numeric: true, starred: (r) => r.name === 'a2', value: (r) => r.score };
 const name = { key: 'name', label: 'Name', value: (r) => r.name };
 const ROWS = [{ name: 'b', score: 0.5 }, { name: 'A10', score: null }, { name: 'a2', score: 0.9 }, { name: 'c', score: 0.5 }];
 
@@ -21,10 +21,7 @@ test('#866: sortRows sorts numbers and texts both ways, keeps ties in order and 
   assert.deepEqual(sortRows(ROWS, null, 'ascending'), ROWS);
 });
 
-test('#866: the best value needs two numbers; a head click flips the sorted column, else numbers go largest first', () => {
-  assert.equal(bestOf(ROWS, score), 0.9);
-  assert.equal(bestOf(ROWS, { ...score, best: 'min' }), 0.5);
-  assert.equal(bestOf([{ score: 1 }], score), null);
+test('#866: a head click flips the sorted column, else numbers go largest first', () => {
   assert.deepEqual(nextSort(null, score), { key: 'score', dir: 'descending' });
   assert.deepEqual(nextSort(null, name), { key: 'name', dir: 'ascending' });
   assert.deepEqual(nextSort({ key: 'score', dir: 'descending' }, score), { key: 'score', dir: 'ascending' });

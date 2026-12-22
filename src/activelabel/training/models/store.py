@@ -27,7 +27,7 @@ from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import EXPORT_FORMATS
 from activelabel.training.models.own_files import FILES as OWN_FILE_NAMES
-from activelabel.training.runs.store import DONE, ENVIRONMENT_FILE, RunStore
+from activelabel.training.runs.store import CANCELLED, DONE, ENVIRONMENT_FILE, FAILED, RunStore
 
 FORMATS = EXPORT_FORMATS
 EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
@@ -73,6 +73,22 @@ def predicts_here(card: dict[str, Any]) -> bool:
     """
     spec = get_model(str(card.get("model") or ""))
     return card.get("source") in ("public", "own") or spec is None or spec.family != "ultralytics"
+
+
+def savable(run: dict[str, Any]) -> bool:
+    """Whether a run can be saved as a model (``ModelStore.save_run``).
+
+    A finished run can; so can a grid or all-folds run that was cancelled or failed after some of its
+    trainings finished: they were ranked and the best one's weights are in the run's folder (#1934).
+
+    Args:
+        run: the run as stored.
+
+    Returns:
+        ``True`` when the run has weights it may give to a model.
+    """
+    status = run.get("status")
+    return status == DONE or (status in (CANCELLED, FAILED) and bool(run.get("best_child")))
 
 
 def _finite(value: Any) -> bool:
@@ -202,7 +218,7 @@ class ModelStore:
         return value if isinstance(value, int) and (self.path(value) / "model.json").exists() else None
 
     def save_run(self, run_number: int, note: str = "") -> dict[str, Any]:
-        """Save the best weights of a finished run as the next model.
+        """Save the best weights of a finished run (:func:`savable`) as the next model.
 
         The weights are moved, not copied: they exist once, in the model's folder (the run keeps its
         curves, results and log), and ``last.pt`` is removed. The first model of a project becomes the
@@ -224,7 +240,7 @@ class ModelStore:
         """
         runs = RunStore(self.project_dir)
         run = runs.get(run_number)
-        if run["status"] != DONE:
+        if not savable(run):
             raise ModelError("run_not_finished", "Only a finished training run can be saved as a model.")
         run_dir = runs.path(run_number)
         self._check_unsaved(run_number)

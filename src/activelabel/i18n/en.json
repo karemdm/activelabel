@@ -1598,6 +1598,7 @@
   "tr.cancel": "Cancel run",
   "tr.cancel_title": "Cancel run #{n}?",
   "tr.cancel_text": "The run stops. If an epoch has finished, its checkpoint is kept and the run can be resumed later from the ⋯ menu.",
+  "tr.cancel_text_composite": "The run stops. The trainings that finished still count: the best of them can be saved as a model. The one in progress is discarded, and this run cannot be resumed.",
   "tr.keep_back": "Back",
   "tr.cancelled": "Run #{n} cancelled.",
   "tr.reproduce": "Repeat",

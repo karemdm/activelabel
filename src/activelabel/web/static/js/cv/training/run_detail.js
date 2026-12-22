@@ -8,7 +8,7 @@ import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, savable, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -100,7 +100,7 @@ function logButton(d, r) {
 /* "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from the
    table (#1106, #1772) */
 function actionsBlock(d, r) {
-  const done = r.status === 'done';
+  const done = savable(r);
   if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), logButton(d, r));
   if (!done && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
   const save = !done ? null : r.model_number

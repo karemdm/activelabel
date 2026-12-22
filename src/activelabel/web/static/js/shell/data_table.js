@@ -1,6 +1,6 @@
 // @ts-check
 /* A table sorted by one column (#866): a button in each sortable head and `aria-sort` on the sorted one, numbers
-   on the right in tabular figures, a star on the best value of a column, and the secondary columns hidden on a
+   on the right in tabular figures, a star on the cell of the row the caller names best, and the secondary columns hidden on a
    phone. The rows are given; the caller keeps the sort and draws the table again when it changes. */
 import { add, el, icon } from './dom.js';
 import { LOCALE, t } from './i18n.js';
@@ -14,7 +14,7 @@ import { LOCALE, t } from './i18n.js';
  * @property {(row: object) => (Node|string|null)} [cell] What the cell shows (default: the value).
  * @property {boolean} [numeric] A number: on the right, in tabular figures, sorted from the largest first.
  * @property {boolean} [menu] The last column with the row's actions (a 44 px column, no head text).
- * @property {'max'|'min'} [best] Marks the largest (or smallest) value with a star, when two rows or more have one.
+ * @property {(row: object) => boolean} [starred] Marks the cell of the row the caller names best with a star.
  * @property {boolean} [secondary] Hidden on a phone.
  */
 
@@ -74,19 +74,6 @@ export function sortRows(rows, column, dir) {
 }
 
 /**
- * The best value of a column (largest or smallest), or null when fewer than two rows have a number.
- *
- * @param {object[]} rows The rows.
- * @param {Column} column A column with `best` and `value`.
- * @returns {number|null} The value to mark.
- */
-export function bestOf(rows, column) {
-  const values = /** @type {number[]} */ (rows.map((row) => column.value(row)).filter((v) => typeof v === 'number' && !Number.isNaN(v)));
-  if (values.length < 2) return null;
-  return column.best === 'min' ? Math.min(...values) : Math.max(...values);
-}
-
-/**
  * The direction a click on a head gives: the other one on the sorted column, else largest first for numbers.
  * @param {{key: string, dir: 'ascending'|'descending'}|null} sort The current sort.
  * @param {Column} column The head that was clicked.
@@ -116,7 +103,6 @@ export function nextSort(sort, column) {
  */
 export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, caption = '', className = '', presorted = false }) {
   const sorted = sort && !presorted ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
-  const bests = new Map(columns.filter((c) => c.best && c.value).map((c) => [c.key, bestOf(rows, c)]));
   const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
   const head = el('tr', null, ...columns.map((c) => {
     const on = !!sort && sort.key === c.key;
@@ -129,8 +115,7 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
     ...columns.map((c) => {
       const value = c.value ? c.value(row) : null;
       const shown = c.cell ? c.cell(row) : empty(value) ? '—' : String(value);
-      const best = bests.get(c.key);
-      const star = best != null && value === best ? el('span', { class: 'dt-best', title: t('dt.best'), 'aria-label': t('dt.best') }, '★') : null;
+      const star = c.starred && c.starred(row) ? el('span', { class: 'dt-best', title: t('dt.best'), 'aria-label': t('dt.best') }, '★') : null;
       return el('td', { class: kind(c), 'data-col': c.key }, shown, star);
     }));
   const body = sorted.flatMap((row) => {

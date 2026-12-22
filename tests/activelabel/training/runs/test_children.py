@@ -259,6 +259,8 @@ def test_a_cancelled_grid_ranks_the_children_that_finished_and_keeps_the_best_we
     assert [(r["combo"], r["closed"]) for r in results["ranking"]] == [(2, True), (1, True), (3, False)]
     assert run["best_child"] == "c2" and run["best"]["value"] == 0.9
     assert child_weights(store, n) == [] and (store.path(n) / "best.pt").exists()
+    assert not (store.path(n) / "last.pt").exists()  # a grid never resumes: no checkpoint (#1934)
+    assert client.post("/api/projects/1/models", json={"run": n}).status_code == 200  # its best child
 
 
 def test_a_grid_cancelled_in_its_first_child_has_no_best_and_no_weights(setup):
@@ -273,6 +275,7 @@ def test_a_grid_cancelled_in_its_first_child_has_no_best_and_no_weights(setup):
     results = store.results(n)
     assert results["partial"] is True and results["best_child"] is None
     assert child_weights(store, n) == [] and not (store.path(n) / "best.pt").exists()
+    assert client.post("/api/projects/1/models", json={"run": n}).status_code == 400  # nothing finished
 
 
 def test_a_grid_over_models_trains_each_child_with_its_model(setup):

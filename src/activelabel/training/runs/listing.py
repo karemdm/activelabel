@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.training.catalog.types import lower_is_better
 
 #: How the status column sorts, the active runs first (as the table did).
 STATUS_ORDER = {RUNNING: 0, QUEUED: 1, DONE: 2, FAILED: 3, CANCELLED: 4, "skipped": 5}
@@ -231,7 +232,11 @@ def all_tags(runs: Iterable[dict[str, Any]]) -> list[str]:
 
 
 def best_run(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], str]) -> dict[str, Any] | None:
-    """The finished run with the highest result, when every run has the same metric.
+    """The finished run with the best result, when every run has the same metric.
+
+    It is the one rule of "the best run": the figure above the runs names it and the table stars its result
+    (#1934). A failed, cancelled or running run never counts, and an error metric (``mae``, ``rmse``) ranks
+    the lowest value first.
 
     Args:
         runs: Every run.
@@ -240,10 +245,12 @@ def best_run(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], s
     Returns:
         The run, or ``None`` when the runs have different metrics (their values do not rank) or no result.
     """
-    if len({m for m in map(metric_of, runs) if m}) != 1:
+    metrics = {m for m in map(metric_of, runs) if m}
+    if len(metrics) != 1:
         return None
+    sign = -1.0 if lower_is_better(metrics.pop()) else 1.0
     scored = [r for r in runs if r.get("status") == DONE and best_value(r) is not None]
-    return max(scored, key=lambda r: best_value(r) or 0.0, default=None)
+    return max(scored, key=lambda r: sign * (best_value(r) or 0.0), default=None)
 
 
 def lead_run(runs: Iterable[dict[str, Any]]) -> int | None:

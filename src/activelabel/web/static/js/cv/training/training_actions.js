@@ -7,6 +7,7 @@ import { confirmDialog, once, openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { num, t, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { isComposite } from './run_format.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
@@ -37,7 +38,8 @@ export async function resumeRun(state, r) {
  * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
  */
 export async function cancelRun(state, r, onDone = null) {
-  const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text: t('tr.cancel_text'), confirmLabel: t('tr.cancel'), cancelLabel: t('tr.keep_back') });
+  const text = t(isComposite(r) ? 'tr.cancel_text_composite' : 'tr.cancel_text');   // a grid is never resumed (#1934)
+  const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text, confirmLabel: t('tr.cancel'), cancelLabel: t('tr.keep_back') });
   if (!ok) return;
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/cancel`);
