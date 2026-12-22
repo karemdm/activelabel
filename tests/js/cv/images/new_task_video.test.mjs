@@ -69,3 +69,10 @@ test('formProblems: each wrong field says what is wrong and the last frame of th
   dialog.vStop.value = '179'; dialog.vEvery.value = '2';
   assert.deepEqual(formProblems(dialog).bad, []);
 });
+
+test('typing in one frame field clears the mark of the others, which the plan marks again if still wrong (#1686)', () => {
+  const dialog = makeDialog();
+  for (const field of [dialog.vStart, dialog.vStop, dialog.vEvery]) field.setAttribute('aria-invalid', 'true');
+  dialog.vStart.dispatchEvent(new window.Event('input'));
+  for (const field of [dialog.vStart, dialog.vStop, dialog.vEvery]) assert.equal(field.hasAttribute('aria-invalid'), false);
+});

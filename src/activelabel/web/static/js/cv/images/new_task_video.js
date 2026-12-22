@@ -52,7 +52,9 @@ export function buildVideoForm(dialog) {
       el('div', { class: 'video-every-row' }, dialog.vEvery, dialog.unitSwitch)),
     dialog.vSummary, dialog.vStrip,
     el('div', { class: 'drop-actions' }, dialog.vAnother));
-  for (const i of [dialog.vStart, dialog.vStop, dialog.vEvery]) i.addEventListener('input', () => { i.removeAttribute('aria-invalid'); schedulePlan(dialog); });
+  const fields = [dialog.vStart, dialog.vStop, dialog.vEvery];
+  /* a change can fix another field too (a new Start fixes an End that was "before Start"): the plan marks again what is still wrong */
+  for (const i of fields) i.addEventListener('input', () => { fields.forEach((f) => f.removeAttribute('aria-invalid')); schedulePlan(dialog); });
   dialog.poller = poll(() => readJob(dialog), { every: 1500, tries: Infinity, onError: () => pollLost(dialog) });
 }
 /** @param {NewTaskDialog} dialog */

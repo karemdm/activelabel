@@ -152,7 +152,7 @@
 .gallery-grid .thumb:hover .thumb-check, .gallery-grid .thumb:focus-within .thumb-check,
 .gallery-grid .selecting .thumb-check { opacity: 1; }
 @media (hover: none) { .gallery-grid .thumb-check { opacity: 1; } }
-.sel-bar { position: sticky; bottom: var(--space-3); z-index: 5; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: var(--space-3); padding: 0 var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.sel-bar { position: sticky; bottom: var(--space-3); z-index: 5; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: var(--space-6); padding: 0 var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .sel-bar[hidden] { display: none; }
 .sel-lead { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
 .sel-count { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

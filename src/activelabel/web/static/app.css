@@ -3,16 +3,19 @@
    cascade order after every file of css/. Rules use the semantic roles only, never a raw colour. */
 
 /* #337: parts that did not fit a phone */
-/* sideways scrollers (step tabs, wide tables) show a shadow on the side that has more: the surface-coloured
+/* sideways scrollers (wide tables) show a shadow on the side that has more: the surface-coloured
    covers scroll with the content and hide the fixed shadows at the ends */
-.step-tabs { --scroll-cover: var(--bg-canvas); }   /* the tabs sit on the app background, not on a card */
-.step-tabs, .tr-table-wrap, .ds-table-wrap, .table-wrap, .dist-balance {
+.tr-table-wrap, .ds-table-wrap, .table-wrap, .dist-balance {
   background:
     linear-gradient(to right, var(--scroll-cover, var(--bg-surface)) 40%, transparent) left / 2.5rem 100% no-repeat local,
     linear-gradient(to left, var(--scroll-cover, var(--bg-surface)) 40%, transparent) right / 2.5rem 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, var(--scroll-edge), transparent) left / 0.9rem 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--scroll-edge), transparent) right / 0.9rem 100% no-repeat scroll;
 }
+/* the tab bar fades out on the side that has more tabs (tab_overflow.js sets data-more); a bar that fits has no fade (#1686) */
+.step-tabs[data-more~="end"] { mask-image: linear-gradient(to right, currentcolor calc(100% - 2.5rem), transparent); }
+.step-tabs[data-more~="start"] { mask-image: linear-gradient(to left, currentcolor calc(100% - 2.5rem), transparent); }
+.step-tabs[data-more="start end"] { mask-image: linear-gradient(to right, transparent, currentcolor 2.5rem, currentcolor calc(100% - 2.5rem), transparent); }
 @media (max-width: 760px) {
   /* wide tables keep their first column (metric, class, image) in view while the rest scrolls */
   .tr-table-wrap th:first-child, .ds-table-wrap th:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-default); }
