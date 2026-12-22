@@ -26,6 +26,7 @@ from activelabel.training.environment import downloads, orphans, weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
+from activelabel.training.workers.parent_watch import PARENT_VAR
 from activelabel.workspace.projects import ProjectStore
 
 LOG = logging.getLogger(__name__)
@@ -304,7 +305,8 @@ class ProcessRunner:
         """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
 
         The process is registered in ``procs`` under ``key`` (so that it can be cancelled); the caller removes
-        it when it needs to.
+        it when it needs to. It gets this server's process id (``PARENT_VAR``) and ends itself when this
+        server is gone (``workers/parent_watch.py``, #1931).
 
         Args:
             cmd: command line of the process.
@@ -332,7 +334,12 @@ class ProcessRunner:
                 encoding="utf-8",
                 errors="replace",
                 cwd=tmp,
-                env={**os.environ, **download_env(tmp), **weights_cache.env(tmp)},
+                env={
+                    **os.environ,
+                    **download_env(tmp),
+                    **weights_cache.env(tmp),
+                    PARENT_VAR: str(os.getpid()),
+                },
                 creationflags=creation,
             )
             orphans.record_worker(proc, tmp)

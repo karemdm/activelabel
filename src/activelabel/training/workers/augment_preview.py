@@ -32,13 +32,14 @@ from PIL import Image, ImageDraw, ImageOps
 from torchvision import transforms
 
 try:
-    from activelabel.training.workers import augment, fitting
+    from activelabel.training.workers import augment, fitting, parent_watch
     from activelabel.training.workers.common import SpecError, run
     from activelabel.training.workers.detection_data import build_target
     from activelabel.training.workers.segmentation_data import rasterize_mask
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import fitting  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     from common import SpecError, run  # type: ignore[no-redef]
     from detection_data import build_target  # type: ignore[no-redef]
     from segmentation_data import rasterize_mask  # type: ignore[no-redef]
@@ -271,4 +272,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

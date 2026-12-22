@@ -19,6 +19,10 @@ def raise_(exc, _arg):
     raise exc
 
 
+def server_gone(on_gone=None):
+    raise SystemExit(3)
+
+
 def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
@@ -73,6 +77,17 @@ def test_save_checkpoint_keeps_weights_meta_and_epoch(common, tmp_path):
     saved = torch.load(tmp_path / "best.pt", weights_only=False)
     assert saved["epoch"] == 4 and saved["classes"] == ["a"]
     assert all(torch.equal(saved["state_dict"][k], v) for k, v in model.state_dict().items())
+
+
+def test_an_orphan_worker_keeps_the_previous_checkpoint(common, tmp_path, monkeypatch):
+    """#1931: an orphan worker never moves the checkpoint past the last epoch the server recorded."""
+    torch = pytest.importorskip("torch")
+    model = torch.nn.Linear(2, 1)
+    common.save_checkpoint(tmp_path / "last.pt", model, {}, 2)
+    monkeypatch.setattr(common.parent_watch, "stop_if_orphan", server_gone)
+    with pytest.raises(SystemExit):
+        common.save_checkpoint(tmp_path / "last.pt", model, {}, 3)
+    assert torch.load(tmp_path / "last.pt", weights_only=False)["epoch"] == 2
 
 
 def test_run_ends_with_done_or_a_coded_error(common, capsys):

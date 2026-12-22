@@ -63,6 +63,21 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from scheduling import Precision  # type: ignore[no-redef]
 
 
+def downloads_pretrained(spec: dict[str, Any]) -> bool:
+    """Whether a classification or regression network is built with its pretrained weights.
+
+    A resumed training loads every weight from ``last.pt`` right after the network is built, so it builds
+    the network without them and downloads nothing (#1931); the network has the same layers either way.
+
+    Args:
+        spec: the job spec (``start`` and ``resume``).
+
+    Returns:
+        ``True`` for a new run that does not start from scratch.
+    """
+    return spec["start"] != "scratch" and not spec.get("resume")
+
+
 def make_deterministic(on: bool) -> None:
     """Ask PyTorch for deterministic algorithms, or let it choose the fastest ones (#327).
 

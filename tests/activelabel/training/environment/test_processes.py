@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import sys
 import threading
 
@@ -16,6 +17,7 @@ from activelabel.training.environment.processes import (
     worker_script,
 )
 from activelabel.training.runs.runner import TrainingRunner
+from activelabel.training.workers.parent_watch import PARENT_VAR
 
 
 def test_worker_key_and_script_pick_the_yolo_worker_for_its_family():
@@ -81,3 +83,19 @@ def test_the_temporary_folder_of_a_run_has_a_short_name(tmp_path):
     env = download_env(first)
     assert env["HF_HUB_CACHE"] == env["HF_HOME"] == str(first / "h")
     assert env["TORCH_HOME"] == str(first / "t")
+
+
+def test_run_process_names_this_server_to_the_worker(tmp_path):
+    """#1931: the worker gets the server's process id, so it can stop when the server is gone."""
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path)
+    seen = []
+    runner._run_process(
+        [sys.executable, "-c", f"import os; print(os.environ['{PARENT_VAR}'])"],
+        tmp_path,
+        tmp_path / "log.txt",
+        Progress(Job("j", 1, "training"), threading.Event()),
+        {},
+        "k",
+        lambda text, log: seen.append(text),
+    )
+    assert seen == [str(os.getpid())]

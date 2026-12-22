@@ -52,10 +52,11 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import fitting, onnx_check, safe_load
+    from activelabel.training.workers import fitting, onnx_check, parent_watch, safe_load
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
     import onnx_check  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
 
 try:
@@ -512,4 +513,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

@@ -142,3 +142,11 @@ def test_the_reproducibility_record_names_the_seed_and_the_software(options, tor
     assert record["seed"] == 7 and record["deterministic"] is True
     assert record["torch"] == torch.__version__ and record["numpy"] == np.__version__
     assert {"python", "platform", "cuda", "cudnn", "loader_seeds"} <= set(record)
+
+
+def test_a_resumed_training_does_not_download_pretrained_weights(options):
+    """#1931: ``last.pt`` replaces every weight of a resumed training, so it downloads none."""
+    assert options.downloads_pretrained({"start": "transfer"})
+    assert options.downloads_pretrained({"start": "finetune", "resume": False})
+    assert not options.downloads_pretrained({"start": "finetune", "resume": True})
+    assert not options.downloads_pretrained({"start": "scratch"})

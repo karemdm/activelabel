@@ -24,10 +24,11 @@ import numpy as np
 import torch
 
 try:
-    from activelabel.training.workers import image_text, options
+    from activelabel.training.workers import image_text, options, parent_watch
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
 
 
 def emit(event: str, **fields: Any) -> None:
@@ -97,4 +98,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))
