@@ -10,6 +10,7 @@ import { datasetsPanel } from '../cv/datasets/datasets.js';
 import { explorePanel } from '../cv/explore/explore.js';
 import { openLightbox } from '../cv/images/lightbox.js';
 import { imagesPanel } from '../cv/images/images.js';
+import { scopeInfo } from '../cv/map/cluster_scope.js';
 import { modelsPanel } from '../cv/models/models.js';
 import { issueName, taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
@@ -118,6 +119,7 @@ export function diffView(projectId, diff) {
  * @property {() => void} pollJobs Starts following the jobs.
  * @property {() => Promise<void>} loadLinks Reads the links of the project to CVAT and FiftyOne.
  * @property {string} startStep The step in the address when the page opened.
+ * @property {boolean} [mapRead] Whether the similarity map was read once for the sidebar (#2055).
  */
 
 export function initProject() {
@@ -266,6 +268,7 @@ function showEdited(view) {
 /** @param {ProjectView} view */
 async function refreshProject(view) {
   const links = view.loadLinks();  // read together with the project, not after it
+  const map = view.mapRead ? null : readMap(view);   // read once: Explore keeps it up to date from then on
   try {
     view.ctx.project = await api('GET', `/projects/${view.projectId}`);
   } catch (err) {
@@ -278,10 +281,23 @@ async function refreshProject(view) {
   document.title = `${view.ctx.project.name} · ${t('app.name')}`;
   rememberProject(view.ctx.project.id);
   await links;
+  await map;
   view.ctx.pendingAnnotations = await readPending(view.projectId);
   renderHeader(view);
   view.showTab(view.ctx.tab);  // also opens a gated step once images arrive
   return true;
+}
+/** Reads whether the project has a similarity map and how many clusters it has, so the sidebar says it from any step the
+ *  page opens on, not only after Explore is opened (#2055). A map that cannot be read is left for Explore to read.
+ *  @param {ProjectView} view */
+async function readMap(view) {
+  try {
+    const state = await api('GET', `/projects/${view.projectId}/curation/similarity?points=0`);
+    view.ctx.map = { ready: (state.points_count || 0) > 0, clusters: scopeInfo(state).clusters.length };
+    view.mapRead = true;
+  } catch (err) {
+    view.mapRead = false;   // asked again with the next reading of the project
+  }
 }
 /** Reads the project again and redraws the step summaries, without reopening a step (a step bar click can call it).
  *  @param {ProjectView} view */

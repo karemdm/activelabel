@@ -310,3 +310,18 @@ test('#1955: the "split the data first" card shows only once the counts confirm 
   assert.equal(parts.gateDatasetNode.querySelector('.blocked-title').textContent, 'Training');
   stepper.remove();
 });
+
+test('#2055: switching the language writes the numbers of the sidebar again in the new format', async () => {
+  const { setMessages: setLocale } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+  const { LANGUAGE_EVENT } = await import('../../../../src/activelabel/web/static/js/shell/language.js');
+  setLocale({}, 'en');
+  const { stepper, parts } = makeStepper({ active: 1600 });
+  parts.renderStepper();
+  const metric = () => stepper.querySelector('.step[data-step="images"] .step-metric').textContent;
+  assert.equal(metric(), '1,600');
+  setLocale({}, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent(LANGUAGE_EVENT, { detail: { language: 'pt' } }));
+  assert.equal(metric(), '1.600');
+  setLocale({}, 'en');
+  stepper.remove();
+});

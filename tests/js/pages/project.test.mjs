@@ -173,3 +173,31 @@ test('#1103: before the project is read no step is stacked on screen: the panels
     if (page) page.id = 'project-root';
   }
 });
+
+test('#2055: a project with a map says so in the sidebar on any entry, without opening Explore first', async () => {
+  history.replaceState(null, '', '#');   // the overview, as /projects/N opens it
+  const page = document.getElementById('project-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.AL = { ...(window.AL || {}), projectId: 5 };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = url.endsWith('/projects/5') ? { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 40 } }
+      : String(url).includes('/curation/similarity') ? { points_count: 40, groups: [{ group: 1, size: 25 }, { group: 2, size: 15 }] }
+        : url.endsWith('/active-learning') ? { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    initProject();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const step = root.querySelector('.step[data-step="explore"]');
+    assert.equal(step.querySelector('.step-metric').textContent, '2', 'two clusters beside the step');
+    assert.ok(step.classList.contains('is-done'));
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+    if (page) page.id = 'project-root';
+  }
+});
