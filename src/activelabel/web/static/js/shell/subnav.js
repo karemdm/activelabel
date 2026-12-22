@@ -39,8 +39,8 @@ function moveFocus(ev, links) {
  * @param {{ label: string, line?: number }} o The accessible name of the nav and how far from the top (px) a
  *   section counts as reached (at least 120, under the top bar, and 45% of the window: a title that is in the
  *   upper half of the screen already counts as the section being read).
- * @returns {{ nav: HTMLElement, update: () => void, destroy: () => void }} The nav to insert, `update` to read the
- *   scroll now and `destroy` to stop listening.
+ * @returns {{ nav: HTMLElement, update: () => void, pick: (id: string) => void, destroy: () => void }} The nav to insert, `update` to read the
+ *   scroll now, `pick` to mark the section an address opened on and `destroy` to stop listening.
  */
 export function subnav(items, o) {
   const minLine = o.line == null ? 120 : o.line;
@@ -60,6 +60,7 @@ export function subnav(items, o) {
     const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
     const chosen = tops.find((s) => s.id === picked);
     if (atEnd && chosen && chosen.top >= 0 && chosen.top < window.innerHeight) { mark(chosen.id); return; }   // at the end the page cannot bring a link followed to the top: it stays marked while its title is on screen
+    if (!atEnd && chosen && chosen.top >= -8 && chosen.top <= minLine + 40) { mark(chosen.id); return; }   // a short section followed by a link or an address sits at the top, with the next title already above the line (#2105)
     if (!atEnd) picked = '';
     mark(atEnd && tops.length ? tops[tops.length - 1].id : activeSection(tops, line));   // a short last section never reaches the line
   };
@@ -84,5 +85,7 @@ export function subnav(items, o) {
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   update();
-  return { nav, update, destroy: () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); } };
+  /** Marks a section that was opened by the address (it is scrolled to the top, as after a click on its link). */
+  const pick = (id) => { picked = id; update(); };
+  return { nav, update, pick, destroy: () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); } };
 }
