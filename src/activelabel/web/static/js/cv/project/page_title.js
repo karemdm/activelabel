@@ -1,0 +1,47 @@
+// @ts-check
+/* The title of the project page follows the step and the tab shown ("Curation · Labels · Cats · ActiveLabel") and a
+ * change of step or tab is said once in a live region, because the focus stays on the button that was pressed (#2062). */
+import { el } from '../../shell/dom.js';
+import { t } from '../../shell/i18n.js';
+
+/** @type {HTMLElement | null} */
+let live = null;
+
+/**
+ * The text that names where the person is in the project: the step, then its tab.
+ * @param {string} step The step shown (`overview`, `images`, ..., `settings`).
+ * @param {string | null} tab The label of the open tab of the step, if the step has tabs.
+ * @returns {string} For example "Curation, Label check".
+ */
+export function placeName(step, tab) {
+  return [t(`step.${step}`), tab].filter(Boolean).join(', ');
+}
+
+/**
+ * The title of the page for the step and tab shown.
+ * @param {string} project The name of the project (empty until it is read).
+ * @param {string} step The step shown.
+ * @param {string | null} tab The label of the open tab of the step, if any.
+ * @returns {string} For example "Curation · Label check · Cats · ActiveLabel".
+ */
+export function pageTitle(project, step, tab) {
+  return [t(`step.${step}`), tab, project, t('app.name')].filter(Boolean).join(' · ');
+}
+
+/**
+ * Writes the title of the page and, when asked, says where the person is in a live region.
+ * @param {{project?: {name: string} | null, tab: string, subtabs: Record<string, {currentLabel?: () => string}>}} ctx The project page state.
+ * @param {boolean} [announce] Say the step and tab (a step or tab the person opened, not a redraw).
+ * @returns {void}
+ */
+export function syncPageTitle(ctx, announce = false) {
+  const sub = ctx.subtabs[ctx.tab];
+  const tab = sub && sub.currentLabel ? sub.currentLabel() : null;
+  document.title = pageTitle(ctx.project ? ctx.project.name : '', ctx.tab, tab);
+  if (!announce) return;
+  if (!live || !live.isConnected) {
+    live = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'data-page-live': '' });
+    document.body.append(live);
+  }
+  live.textContent = placeName(ctx.tab, tab);
+}

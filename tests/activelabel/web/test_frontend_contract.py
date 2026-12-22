@@ -356,7 +356,7 @@ def test_every_select_has_the_field_look():
     """A select with no class of its own (the task chooser of the import) is styled like the other fields."""
     rule = re.search(r"^select \{([^}]*)\}", CSS, re.M)
     assert rule, "there is no base rule for select"
-    assert "border: 1px solid var(--border-default)" in rule.group(1)
+    assert "border: 1px solid var(--border-control)" in rule.group(1)
     assert "background: var(--bg-surface)" in rule.group(1)
 
 

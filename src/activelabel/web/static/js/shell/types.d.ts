@@ -67,7 +67,7 @@ export interface Ctx {
   /** The mounted step panels by name (stepper.js writes; all read). */
   panels: Record<string, Panel>;
   /** The tabs inside each step by step name, each with `select(id)` and `current()` (stepper.js writes; project.js reads). */
-  subtabs: Record<string, { select: (id: string, focus?: boolean, address?: boolean) => void; current: () => string | null }>;
+  subtabs: Record<string, { select: (id: string, focus?: boolean, address?: boolean) => void; current: () => string | null; currentLabel?: () => string }>;
   /** Runs whose weights went with a deleted model (models.js writes; training.js reads). */
   weightless: Set<number>;
   /** Links of the project to CVAT and FiftyOne (project.js writes; sync, external read). */
