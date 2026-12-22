@@ -10,7 +10,11 @@ from activelabel.labels.tasks import Task
 
 OBJECT_TASKS = (Task.DETECTION, Task.SEGMENTATION, Task.KEYPOINTS)
 CONVERSIONS: frozenset[tuple[Task, Task]] = frozenset(
-    {(Task.SEGMENTATION, Task.DETECTION), (Task.KEYPOINTS, Task.DETECTION)}
+    {
+        (Task.SEGMENTATION, Task.DETECTION),
+        (Task.KEYPOINTS, Task.DETECTION),
+        (Task.DETECTION, Task.SEGMENTATION),
+    }
     | {(src, Task.CLASSIFICATION) for src in OBJECT_TASKS}
 )
 
@@ -31,10 +35,11 @@ def conversion_possible(from_task: Task, to_task: Task) -> bool:
 def convert_annotations(annotations: AnnotationSet, to_task: Task) -> AnnotationSet | None:
     """Ground truth converted to another task.
 
-    Segmentation or keypoints to detection keeps the box of each object (polygons and keypoints
-    are dropped). Detection, segmentation or keypoints to classification gives each image ONE
-    class: the most frequent object class in it (ties: the class that appears first). An image
-    without objects gets an empty list.
+    Segmentation or keypoints to detection keeps the box of each object (polygons and keypoints are
+    dropped). Detection to segmentation keeps each box as a box to segment (no outline yet: "Masks from
+    boxes" outlines it, see :func:`activelabel.labels.model.box_to_segment`). Detection, segmentation or
+    keypoints to classification gives each image ONE class: the most frequent object class in it (ties: the
+    class that appears first). An image without objects gets an empty list.
 
     Args:
         annotations: the current ground truth (not modified).

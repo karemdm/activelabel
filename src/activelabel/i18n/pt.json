@@ -593,7 +593,7 @@
   "problem.keypoint_count_mismatch": "Alguns objetos têm um número de pontos-chave diferente do esperado.",
   "problem.unsupported_annotation": "Algumas anotações não têm caixa, polígono nem pontos-chave e foram ignoradas.",
   "problem.unsupported_shape": "Algumas formas de um tipo não suportado foram ignoradas.",
-  "problem.rle_bbox_only": "Objetos com máscara (RLE) foram importados apenas como caixas.",
+  "problem.rle_bbox_only": "Objetos com máscara (RLE) foram importados apenas como caixas; num projeto de segmentação, ficam como caixas sem máscara para \"Máscaras a partir das caixas\".",
   "problem.invalid_annotation": "Algumas anotações estão malformadas e foram ignoradas.",
   "problem.frames_not_in_task": "Algumas anotações estão em frames que a task não usa.",
   "problem.frame_number_missing": "Algumas entradas não têm número de frame e foram ignoradas.",

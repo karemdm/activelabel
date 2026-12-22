@@ -302,6 +302,42 @@ def geometry_problem(task: Task, label: Label, keypoints: int | None = None) -> 
     return None
 
 
+def box_to_segment(task: Task, label: Label) -> bool:
+    """Whether a label is a box to segment: an object of a segmentation project with a box and no outline yet.
+
+    Such an object is kept in the project (drawn, imported from a mask the importer cannot read or converted
+    from a detection) until "Masks from boxes" (SAM) outlines it; versions and training leave it out, as it
+    has no polygon (:func:`geometry_problem` still reports it as ``no_geometry``).
+
+    Args:
+        task: the project type.
+        label: the label.
+
+    Returns:
+        True for a segmentation label with a box and no polygons.
+    """
+    return task is Task.SEGMENTATION and bool(label.bbox) and not label.polygons
+
+
+def saved_geometry_problem(task: Task, label: Label, keypoints: int | None = None) -> str | None:
+    """The first thing wrong with the shape of a label a project keeps (an edit or an import).
+
+    The same as :func:`geometry_problem`, except that a box to segment (:func:`box_to_segment`) is kept
+    when its box is valid.
+
+    Args:
+        task: the project type.
+        label: the label.
+        keypoints: how many points a pose label must have; None leaves the count unchecked.
+
+    Returns:
+        The problem code, or None when the project can keep the label.
+    """
+    if box_to_segment(task, label):
+        return geometry_problem(Task.DETECTION, label)
+    return geometry_problem(task, label, keypoints)
+
+
 def common_keypoint_count(labels_by_image: dict[str, list[Label]]) -> int | None:
     """The most common number of points among the pose labels (None when there are none).
 
@@ -365,6 +401,7 @@ def validate_labels(
     labels_by_image: dict[str, list[Label]],
     classes: list[str] | None = None,
     keypoints: int | None = None,
+    saved: bool = False,
 ) -> LabelCheck:
     """Check the content of labels against a task (pure: nothing is changed or written).
 
@@ -379,6 +416,8 @@ def validate_labels(
             ``unknown_class``. None or empty skips that check.
         keypoints: the number of points a pose label must have. None: the most common number among the
             pose labels is taken as the expected one, so labels that differ from it are reported.
+        saved: check the labels as the project keeps them (:func:`saved_geometry_problem`: a box to segment
+            is fine) instead of as a version uses them.
 
     Returns:
         The counts and examples per category. For classification ``multiple_classes`` counts the images
@@ -396,7 +435,8 @@ def validate_labels(
     for image_id, items in labels_by_image.items():
         for label in items:
             check.labels += 1
-            problem = geometry_problem(task, label, expected)
+            judge = saved_geometry_problem if saved else geometry_problem
+            problem = judge(task, label, expected)
             if problem:
                 check.add(problem, image_id)
             if known and label.label.lower() not in known:

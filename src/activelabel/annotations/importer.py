@@ -32,10 +32,10 @@ from activelabel.labels.model import (
     Label,
     annotations_lock,
     common_keypoint_count,
-    geometry_problem,
     is_preannotation,
     load_annotations,
     save_annotations,
+    saved_geometry_problem,
 )
 from activelabel.labels.tasks import Task
 from activelabel.workspace.backups import make_backup
@@ -205,7 +205,7 @@ def _drop_unusable(
     for key, items in labels.items():
         kept = []
         for label in items:
-            problem = geometry_problem(task, label, expected)
+            problem = saved_geometry_problem(task, label, expected)
             if problem:
                 dropped[problem] = dropped.get(problem, 0) + 1
             else:

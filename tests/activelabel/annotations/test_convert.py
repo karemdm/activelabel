@@ -25,9 +25,10 @@ def test_possible_pairs():
         (t.DETECTION, t.CLASSIFICATION),
         (t.SEGMENTATION, t.CLASSIFICATION),
         (t.KEYPOINTS, t.CLASSIFICATION),
+        (t.DETECTION, t.SEGMENTATION),
     ]
     assert all(conversion_possible(a, b) for a, b in yes)
-    no = [(t.CLASSIFICATION, t.DETECTION), (t.DETECTION, t.SEGMENTATION), (t.DETECTION, t.KEYPOINTS)]
+    no = [(t.CLASSIFICATION, t.DETECTION), (t.DETECTION, t.KEYPOINTS), (t.KEYPOINTS, t.SEGMENTATION)]
     assert not any(conversion_possible(a, b) for a, b in no)
     assert convert_annotations(AnnotationSet(t.DETECTION, [], {}, {}), t.KEYPOINTS) is None
 
@@ -40,6 +41,21 @@ def test_segmentation_to_detection_keeps_boxes():
     assert all(lb.bbox and lb.polygons is None for v in out.images.values() for lb in v)
     assert len(out.images["a"]) == 2 and out.images["c"] == []
     assert source.images["a"][0].polygons  # the original is untouched
+
+
+def test_detection_to_segmentation_keeps_each_box_as_a_box_to_segment():
+    boxes = {"a": [Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], track=3)], "b": []}
+    out = convert_annotations(AnnotationSet(Task.DETECTION, ["cat"], boxes, {}), Task.SEGMENTATION)
+    assert out is not None and out.task is Task.SEGMENTATION
+    assert out.images == {"a": [Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], track=3)], "b": []}
+
+
+def test_a_detection_file_can_be_converted_into_a_segmentation_project():
+    labels = {"a.png": [Label("cat", bbox=[0.1, 0.1, 0.4, 0.3])]}
+    result = ParseResult(format="yolo", labels=labels, classes=["cat"], files=["a.txt"], images_total=1)
+    report = validate(result, Project(1, "t", "", Task.SEGMENTATION, ["cat"]))
+    assert report.inferred_task == "detection"
+    assert report.options == ["convert_and_import", "change_task_and_import", "discard"]
 
 
 def test_keypoints_to_detection():
