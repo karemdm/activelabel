@@ -84,3 +84,58 @@ def test_a_checkpoint_that_names_autobackend_is_refused(tmp_path: Path) -> None:
         checkpoint_scan.check_weights(path, "best.pt")
     assert caught.value.code == "model_weights_unsafe"
     assert "AutoBackend" in caught.value.params["names"]
+
+
+DETECTION = b"cultralytics.nn.tasks\nDetectionModel\n"
+#: The same class named by ``STACK_GLOBAL`` (protocol 4).
+STACKED = b"\x8c\x14ultralytics.nn.tasks\x8c\x0eDetectionModel\x93"
+#: ``x.yaml`` pushed as a string (the ``cfg`` a crafted file would pass to ``DetectionModel``).
+CFG = b"X\x06\x00\x00\x00x.yaml"
+#: Pickles that use ``DetectionModel`` without calling it, as ``torch.save`` writes a network.
+AS_TORCH_SAVES = {
+    "named, memoized and built empty": b"\x80\x02" + DETECTION + b"q\x00)\x81}b.",
+    "a second object from the memo": b"\x80\x02]q\x00(" + DETECTION + b"q\x01)\x81}bh\x01)\x81}be.",
+    "a string with the same text": b"\x80\x02X#\x00\x00\x00ultralytics.nn.tasks.DetectionModel.",
+}
+#: Pickles that call ``DetectionModel`` (or keep it to call later): never written by ``torch.save``.
+CALLS = {
+    "REDUCE": b"\x80\x02" + DETECTION + CFG + b"\x85R.",
+    "NEWOBJ with arguments": b"\x80\x02" + DETECTION + CFG + b"\x85\x81.",
+    "REDUCE from the memo": b"\x80\x02" + DETECTION + b"q\x00)\x81}bh\x00" + CFG + b"\x85R.",
+    "STACK_GLOBAL then REDUCE": b"\x80\x04" + STACKED + CFG + b"\x85R.",
+    "NEWOBJ_EX": b"\x80\x04" + DETECTION + b")}\x92.",
+    "INST": b"\x80\x02(" + CFG + b"i" + DETECTION[1:] + b".",
+    "kept in a list": b"\x80\x02]" + DETECTION + b"a.",
+    "named last": b"\x80\x02" + DETECTION + b".",
+}
+
+
+@pytest.mark.parametrize("data", AS_TORCH_SAVES.values(), ids=AS_TORCH_SAVES.keys())
+def test_a_network_class_built_empty_is_not_a_call(data: bytes) -> None:
+    assert checkpoint_classes.direct_calls(data, checkpoint_classes.LAYER_CLASSES) == set()
+    assert checkpoint_scan.direct_calls(data, checkpoint_scan.LAYER_CLASSES) == set()
+
+
+@pytest.mark.parametrize("data", CALLS.values(), ids=CALLS.keys())
+def test_a_network_class_called_with_arguments_is_refused_by_both_checks(data: bytes) -> None:
+    expected = {"ultralytics.nn.tasks.DetectionModel"}
+    assert checkpoint_classes.direct_calls(data, checkpoint_classes.LAYER_CLASSES) == expected
+    assert checkpoint_scan.direct_calls(data, checkpoint_scan.LAYER_CLASSES) == expected
+
+
+def test_a_checkpoint_that_calls_detection_model_is_refused_at_import(tmp_path: Path) -> None:
+    """Every name is allowed, but the file calls DetectionModel(cfg): refused (#2133)."""
+    path = tmp_path / "x.pt"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("archive/data.pkl", CALLS["REDUCE"])
+    assert checkpoint_scan.checkpoint_globals(path) <= checkpoint_scan.LAYER_CLASSES
+    with pytest.raises(CodedError) as caught:
+        checkpoint_scan.check_weights(path, "best.pt")
+    assert caught.value.params["names"] == "ultralytics.nn.tasks.DetectionModel(...)"
+
+
+def test_a_checkpoint_that_builds_its_network_empty_is_imported(tmp_path: Path) -> None:
+    path = tmp_path / "x.pt"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("archive/data.pkl", AS_TORCH_SAVES["a second object from the memo"])
+    checkpoint_scan.check_weights(path, "best.pt")

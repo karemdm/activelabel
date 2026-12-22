@@ -14,7 +14,12 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 MIN_LINES = 4
 
 #: ``file:function`` of the copies that stay, each with the reason.
-EXCEPTIONS: set[str] = set()
+EXCEPTIONS: set[str] = {
+    # The app (no torch, ``core``) and the training environment (workers: standard library and torch only,
+    # no ActiveLabel) read the calls of a checkpoint the same way; a test keeps both copies equal (#2133).
+    "core/checkpoint_scan.py:direct_calls",
+    "training/workers/checkpoint_classes.py:direct_calls",
+}
 
 
 def _body(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.stmt]:

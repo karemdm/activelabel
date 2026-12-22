@@ -8,11 +8,14 @@ not a name a checkpoint of ActiveLabel or Ultralytics needs: PyTorch's tensors, 
 numpy's plain values, Ultralytics' settings namespace, the image transforms of a classifier, and the network
 classes of the catalog's YOLO models, listed one by one (:data:`LAYER_CLASSES`): the unpickler may call a
 class it is allowed to build, so a whole module is never allowed (``ultralytics.nn.autobackend.AutoBackend``
-opens other files and addresses when it is built).
+opens other files and addresses when it is built), and even a listed class is refused when the pickle uses
+it in another way than ``torch.save`` writes it (:func:`direct_calls`): ``DetectionModel(cfg)`` would read a
+yaml file or address.
 
 The training environment checks again when it opens the weights (``training/workers/safe_load.py``, with
-``torch.load(weights_only=True)``) and allows the same names (``training/workers/checkpoint_classes.py``,
-kept equal to this list by a test); this check gives the person a clear answer at import time.
+``torch.load(weights_only=True)``) and allows the same names and calls
+(``training/workers/checkpoint_classes.py``, kept equal to this module by a test); this check gives the
+person a clear answer at import time.
 """
 
 from __future__ import annotations
@@ -117,6 +120,11 @@ STRING_OPS = frozenset(
 )
 MEMO_GETS = frozenset({"GET", "BINGET", "LONG_BINGET"})
 MEMO_PUTS = frozenset({"PUT", "BINPUT", "LONG_BINPUT"})
+#: The instructions that copy the top of the stack into the memo (the stack does not change).
+MEMO_WRITES = MEMO_PUTS | {"MEMOIZE"}
+#: What follows a network class in a file written by ``torch.save``: an empty tuple and ``NEWOBJ``
+#: (``cls.__new__(cls)``, no constructor); its attributes come later with ``BUILD``.
+NEW_EMPTY = ("EMPTY_TUPLE", "NEWOBJ")
 #: What a ``STACK_GLOBAL`` whose module and name are not plain strings is called (always refused).
 UNKNOWN = "<computed name>"
 
@@ -158,6 +166,63 @@ def pickle_globals(data: bytes) -> set[str]:
     return names
 
 
+def direct_calls(data: bytes, classes: frozenset[str]) -> set[str]:
+    """The classes a pickle uses in another way than ``torch.save`` writes a network object (#2133).
+
+    ``torch.save`` never calls a network class: every time it names one (``GLOBAL``, ``STACK_GLOBAL`` or a
+    memo read) the next instructions are ``EMPTY_TUPLE`` and ``NEWOBJ``, which create the object empty (only
+    ``__new__`` runs), and its attributes come later with ``BUILD``. Any other use (``REDUCE``, ``NEWOBJ``
+    with arguments, ``NEWOBJ_EX``, ``OBJ``, ``INST``...) can run the constructor with arguments read from the
+    file, and ``DetectionModel(cfg)`` opens a yaml file or address. The pickle is read with
+    :mod:`pickletools`, which never runs anything.
+
+    Args:
+        data: The pickle.
+        classes: ``module.Name`` of the network classes to watch.
+
+    Returns:
+        The classes of ``classes`` used in another way (empty for a file written by ``torch.save``).
+
+    Raises:
+        ValueError: the bytes are not a readable pickle.
+    """
+    refused: set[str] = set()
+    pushed: list[tuple[str, str] | None] = [None, None]  # the last two pushes: ("str"|"class", text) or None
+    memo: dict[object, tuple[str, str] | None] = {}
+    waiting: str | None = None  # the class just named, while its NEW_EMPTY instructions come
+    step = 0
+    for opcode, arg, _ in pickletools.genops(data):
+        name = opcode.name
+        if name in MEMO_WRITES:
+            memo[len(memo) if name == "MEMOIZE" else arg] = pushed[-1]
+            continue
+        if waiting is not None and name == NEW_EMPTY[step]:
+            step += 1
+            waiting = waiting if step < len(NEW_EMPTY) else None
+            pushed = [pushed[-1], None]
+            continue
+        if waiting is not None:
+            refused.add(waiting)
+            waiting = None
+        found: tuple[str, str] | None = None
+        if name == "INST":
+            refused |= {str(arg).replace(" ", ".", 1)} & classes
+        elif name == "GLOBAL":
+            found = ("class", str(arg).replace(" ", ".", 1))
+        elif name == "STACK_GLOBAL":
+            module, attr = pushed
+            if module and attr and module[0] == attr[0] == "str":
+                found = ("class", f"{module[1]}.{attr[1]}")
+        elif name in MEMO_GETS:
+            found = memo.get(arg)
+        elif name in STRING_OPS:
+            found = ("str", str(arg))
+        pushed = [pushed[-1], found]
+        if found and found[0] == "class" and found[1] in classes:
+            waiting, step = found[1], 0
+    return refused
+
+
 def is_allowed(name: str) -> bool:
     """Whether a checkpoint may name this object (see the module docstring).
 
@@ -171,6 +236,28 @@ def is_allowed(name: str) -> bool:
     return name in PLAIN_NAMES or name in LAYER_CLASSES or bool(PLAIN_PATTERN.fullmatch(name))
 
 
+def checkpoint_pickles(path: Path) -> list[bytes]:
+    """The pickles of a PyTorch checkpoint.
+
+    Args:
+        path: The ``.pt`` file.
+
+    Returns:
+        Every ``.pkl`` member of the zip (``data.pkl``, and others when there are).
+
+    Raises:
+        ValueError: the file is not a zip with a ``data.pkl`` (an old-style pickle, or not weights at all).
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = [n for n in archive.namelist() if n.endswith(".pkl")]
+            if not any(n.rsplit("/", 1)[-1] == "data.pkl" for n in members):
+                raise ValueError("no data.pkl")
+            return [archive.read(member) for member in members]
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ValueError(str(exc)) from None
+
+
 def checkpoint_globals(path: Path) -> set[str]:
     """The names the pickles of a PyTorch checkpoint ask for.
 
@@ -178,27 +265,34 @@ def checkpoint_globals(path: Path) -> set[str]:
         path: The ``.pt`` file.
 
     Returns:
-        The names of every ``.pkl`` member of the zip (``data.pkl``, and others when there are).
+        The names of every pickle of :func:`checkpoint_pickles`.
 
     Raises:
-        ValueError: the file is not a zip with a ``data.pkl`` (an old-style pickle, or not weights at all), or
-            a pickle in it cannot be read.
+        ValueError: the file is not a zip with a ``data.pkl``, or a pickle in it cannot be read.
     """
-    try:
-        with zipfile.ZipFile(path) as archive:
-            members = [n for n in archive.namelist() if n.endswith(".pkl")]
-            if not any(n.rsplit("/", 1)[-1] == "data.pkl" for n in members):
-                raise ValueError("no data.pkl")
-            names: set[str] = set()
-            for member in members:
-                names |= pickle_globals(archive.read(member))
-            return names
-    except (zipfile.BadZipFile, OSError) as exc:
-        raise ValueError(str(exc)) from None
+    return set().union(*(pickle_globals(data) for data in checkpoint_pickles(path)))
+
+
+def refused_names(path: Path) -> list[str]:
+    """What a checkpoint asks for that is not allowed.
+
+    Args:
+        path: The ``.pt`` file.
+
+    Returns:
+        The names that are not allowed (:func:`is_allowed`), then the network classes used in another way than
+        ``torch.save`` writes them, as ``module.Name(...)`` (:func:`direct_calls`); empty for a safe file.
+
+    Raises:
+        ValueError: the file is not a zip with a ``data.pkl``, or a pickle in it cannot be read.
+    """
+    called = set().union(*(direct_calls(data, LAYER_CLASSES) for data in checkpoint_pickles(path)))
+    refused = sorted(n for n in checkpoint_globals(path) if not is_allowed(n))
+    return refused + sorted(f"{n}(...)" for n in called)
 
 
 def check_weights(path: Path, label: str) -> None:
-    """Refuse weights that ask for anything but tensors, plain values and the listed network classes.
+    """Refuse weights that ask for anything but tensors, plain values and listed network classes built empty.
 
     Args:
         path: The ``.pt`` file.
@@ -209,7 +303,7 @@ def check_weights(path: Path, label: str) -> None:
             asks for other code, or is not a checkpoint written by ``torch.save``.
     """
     try:
-        refused = sorted(n for n in checkpoint_globals(path) if not is_allowed(n))
+        refused = refused_names(path)
     except ValueError:
         refused = ["(not a PyTorch checkpoint)"]
     if refused:
