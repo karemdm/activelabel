@@ -24,7 +24,7 @@ const isActive = (status) => status === 'queued' || status === 'running';
 
 /** The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
  *  in the order of its place. Returns `[{ id, project_id, project_name, kind, status, position, done, total,
- *  message, cancel }]`, `cancel` being the route to POST to. */
+ *  message, number, version, cancel }]`, `cancel` being the route to POST to. */
 export function rowsFromQueue(snapshot) {
   const items = ((snapshot && snapshot.items) || []).filter((i) => isActive(i.status));
   return items
@@ -37,6 +37,7 @@ function pick(j) {
   return {
     id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '',
     device: j.device || '', created: j.created || '', started: j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
+    number: (j.params && j.params.number) ?? null, version: (j.params && j.params.version) ?? null,   // a training's number and data version
   };
 }
 /* running first, then by place in the queue */

@@ -21,14 +21,23 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 const RUNNING = { id: 'r', project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', device: 'cpu', done: 1, total: 4 };
 const EVENT = { id: 'j1', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00+00:00', project_id: 1, project_name: 'Cats', project_deleted: false, error: 'boom' };
 
+/** What the projects endpoints answer: a page for the picker, one project by id, the brief list for a job's drawer. */
+function projectsAnswer(url) {
+  const cats = { id: 1, name: 'Cats' };
+  const dogs = { id: 2, name: 'Dogs' };
+  if (url.startsWith('/api/projects?brief')) return [cats, dogs];
+  if (url.startsWith('/api/projects?')) return { items: [cats, dogs], total: 2 };
+  if (url.startsWith('/api/projects/')) return Number(url.split('/').pop()) === 2 ? dogs : cats;
+  return null;
+}
+
 async function withApi(queue, body) {
   const calls = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     calls.push(String(url));
     const answer = String(url).startsWith('/api/queue') ? { items: queue }
-      : String(url).startsWith('/api/projects') ? [{ id: 1, name: 'Cats' }, { id: 2, name: 'Dogs' }]
-        : { items: [EVENT], total: 1 };
+      : projectsAnswer(String(url)) || { items: [EVENT], total: 1 };
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await body(calls); } finally { globalThis.fetch = real; document.body.innerHTML = ''; window.history.replaceState(null, '', '/activity'); }
@@ -64,10 +73,12 @@ test('the Running chip lists only live jobs and keeps itself in the address; the
     await settle();
     assert.equal(window.location.search, '?status=running');
     assert.equal(document.querySelectorAll('.act-row').length, 1);
-    const select = document.getElementById('act-project');
-    select.value = '2';
-    select.dispatchEvent(new window.Event('change'));
+    document.getElementById('act-project-btn').click();   // the project filter is a search box over the projects
     await settle();
+    assert.ok(calls.some((u) => u.startsWith('/api/projects?') && u.includes('limit=50') && u.includes('sort=name')));
+    [...document.querySelectorAll('#act-project [role="option"]')].find((o) => o.textContent.includes('Dogs')).click();
+    await settle();
+    assert.equal(document.querySelector('#act-project .ipk-value').textContent, 'Dogs');
     assert.equal(window.location.search, '?status=running&project=2');
     assert.match(document.body.textContent, /Nothing running right now\./);
     document.querySelector('.act-chip[data-status="failed"]').click();
@@ -81,7 +92,7 @@ test('the filter comes back from the address, and an old #running link opens the
     open('/activity?status=done&project=1');
     await settle();
     assert.equal(pressed(), 'done');
-    assert.equal(document.getElementById('act-project').value, '1');
+    assert.equal(document.querySelector('#act-project .ipk-value').textContent, 'Cats');   // the project of the address is named on the filter
     open('/activity#running');
     await settle();
     assert.equal(pressed(), 'running');
@@ -113,7 +124,7 @@ async function withLive(state, body) {
       if (state.hold && offset > 0) await new Promise((r) => { state.release = r; });
       return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
     }
-    const answer = u.startsWith('/api/queue') ? { items: state.queue } : [{ id: 1, name: 'Cats' }];
+    const answer = u.startsWith('/api/queue') ? { items: state.queue } : projectsAnswer(u);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await body(calls); } finally { globalThis.fetch = real; globalThis.setTimeout = realTimeout; document.body.innerHTML = ''; window.history.replaceState(null, '', '/activity'); }
@@ -187,3 +198,21 @@ test('the page and the top bar share one read of the queue: every request is one
 });
 
 test.after(() => { if (topBar) topBar.stop(); });
+
+test('#1958: Cancel waiting shows only where two or more jobs wait, counts the ones of the chosen project and is off for the finished chips', async () => {
+  setMessages({ 'activity.cancel_waiting': 'Cancel waiting ({n})' }, 'en');
+  const waiting = (id, project, position) => ({ ...RUNNING, id, project_id: project, project_name: project === 1 ? 'Cats' : 'Dogs', status: 'queued', position, done: 0, total: 0 });
+  await withApi([RUNNING, waiting('w1', 1, 1), waiting('w2', 1, 2), waiting('w3', 2, 3)], async () => {
+    open('/activity');
+    await settle();
+    const bulk = () => document.querySelector('[data-act="cancel-waiting"]');
+    assert.equal(bulk().hidden, false);
+    assert.equal(bulk().textContent, 'Cancel waiting (3)');   // the running one is not counted
+    open('/activity?project=2');
+    await settle();
+    assert.equal(bulk().hidden, true);   // one waiting job of the project: its own button is enough
+    open('/activity?status=done');
+    await settle();
+    assert.equal(bulk().hidden, true);
+  });
+});

@@ -44,6 +44,13 @@ test('from the global queue: its positions, and Cancel through the one cancel ro
   assert.deepEqual(rows.map((r) => [r.id, r.position, r.cancel]), [['q1', null, '/jobs/q1/cancel'], ['q2', 1, '/jobs/q2/cancel']]);
 });
 
+test('#1958: a training row carries its number and data version from the job params', () => {
+  const [row] = rowsFromQueue({ items: [{ id: 'q', project_id: 1, kind: 'training', status: 'queued', position: 1, params: { number: 101, version: 2 } }] });
+  assert.deepEqual([row.number, row.version], [101, 2]);
+  const [other] = rowsFromQueue({ items: [{ id: 'x', project_id: 1, kind: 'export', status: 'running' }] });
+  assert.deepEqual([other.number, other.version], [null, null]);
+});
+
 test('loadQueue reads the global queue only (no fallback to the activity lists)', async () => {
   const { rows, ended } = await withApi({ '/api/queue': { items: [{ id: 'q', project_id: 1, kind: 'training', status: 'running' }], ended: { 1: 2 } } }, loadQueue);
   assert.deepEqual(rows.map((r) => [r.id, r.cancel]), [['q', '/jobs/q/cancel']]);

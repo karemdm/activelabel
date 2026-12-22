@@ -12,6 +12,8 @@ import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
+import { bulkLabel, cancelWaiting, waitingIds } from './activity_bulk.js';
+import { itemPicker } from '../shell/item_picker.js';
 import { jobName } from '../shell/activity_format.js';
 import { menuItems, moveJob, showJobById } from './activity_running.js';
 import { jobInAddress } from './activity_detail.js';
@@ -23,8 +25,17 @@ const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
 /** The lines of the queue the filters keep. */
 const queueLines = (s) => (s.filters.project ? s.queue.filter((r) => String(r.project_id) === s.filters.project) : s.queue).map(fromQueue);
 
+/** The button that cancels every waiting job the list shows: only where the list shows jobs and 2 or more wait. */
+function drawBulk(s) {
+  const live = s.filters.status === 'all' || s.filters.status === 'running';
+  const waiting = live ? waitingIds(queueLines(s)) : [];
+  s.bulk.hidden = waiting.length < 2;
+  if (!s.bulk.hidden) s.bulk.textContent = bulkLabel(waiting.length);
+}
+
 /** The chips: the chosen one is pressed and Running carries how many jobs run or wait. */
 function drawChips(s) {
+  drawBulk(s);
   const count = s.queue.length;
   [...s.chips.children].forEach((chip) => {
     const key = /** @type {HTMLElement} */ (chip).dataset.status || '';
@@ -135,16 +146,30 @@ async function readLive(s, rows, failed) {
 function choose(s, change) {
   s.filters = { ...s.filters, ...change };
   history.replaceState(null, '', filtersHref(s.filters));
-  s.select.value = s.filters.project;
+  if (!s.filters.project) s.picked = null;
+  s.picker.setValue(s.picked);
   drawChips(s);
   loadEvents(s, false);
   drawList(s);
 }
 
-/** The Project select: all projects, then each by name. */
-function fillProjects(s) {
-  fill(s.select, el('option', { value: '' }, t('activity.f_project_all')), ...s.projects.map((p) => el('option', { value: String(p.id) }, p.name)));
-  s.select.value = s.filters.project;
+/** The project filter: a search box over the projects, read from the server a page at a time (#1958). */
+function projectPicker(s) {
+  return itemPicker({
+    id: 'act-project', label: t('activity.f_project'), allText: t('activity.f_project_all'), hover: true,
+    load: async (query, offset) => {
+      const page = await api('GET', `/projects?${new URLSearchParams({ limit: '50', offset: String(offset), sort: 'name', q: query })}`);
+      return { items: page.items, total: page.total };
+    },
+    text: (p) => p.name, key: (p) => String(p.id), meta: (p) => `#${p.id}`,
+    onPick: (p) => { s.picked = p; choose(s, { project: p ? String(p.id) : '' }); },
+  });
+}
+
+/** The project of the address, named on the picker (a project that is gone leaves the filter as it was typed). */
+async function nameProject(s) {
+  if (!s.filters.project) return;
+  try { s.picked = await api('GET', `/projects/${s.filters.project}`); s.picker.setValue(s.picked); } catch { /* the address keeps the id */ }
 }
 
 /**
@@ -157,20 +182,21 @@ export function initActivity() {
   const filters = readFilters(location.search, location.hash);
   const jobId = jobInAddress(location.href);
   history.replaceState(null, '', filtersHref(filters));
-  const s = { filters, projects: [], queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '',
+  const s = { filters, queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '',
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
-    select: el('select', { id: 'act-project', 'data-filter': 'project' }),
+    picked: null,
+    bulk: el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-waiting', hidden: true }),
     status: el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
     body: el('div', { class: 'act-panel' }) };
   s.chips.append(...STATUSES.map((key) => el('button', { type: 'button', class: 'act-chip', 'data-status': key, onclick: () => choose(s, { status: key }) })));
-  s.select.onchange = () => choose(s, { project: s.select.value });
-  fill(root, el('div', { class: 'act-bar' }, s.chips, el('label', { class: 'act-filter', for: 'act-project' }, el('span', { class: 'muted' }, t('activity.f_project')), s.select)), s.status, s.body);
-  fillProjects(s);
+  s.picker = projectPicker(s);
+  s.bulk.onclick = async () => { if (await cancelWaiting(waitingIds(queueLines(s)), s.picked ? s.picked.name : '')) refreshQueue(); };
+  fill(root, el('div', { class: 'act-bar' }, s.chips, el('div', { class: 'act-filter' }, s.bulk, s.picker.node)), s.status, s.body);
+  nameProject(s);
   drawChips(s);
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
   act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
-  api('GET', '/projects').then((list) => { s.projects = list; fillProjects(s); }, () => {})
-    .then(() => (jobId ? showJobById(jobId, s.projects) : undefined));
+  if (jobId) api('GET', '/projects?brief=true').then((list) => showJobById(jobId, list), () => showJobById(jobId, []));   // the drawer names the project of the job
   loadEvents(s, false);
   followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
 }

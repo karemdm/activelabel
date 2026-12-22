@@ -132,6 +132,42 @@ def test_cancel_a_queued_item_returns_the_whole_queue(tmp_path: Path, lane: thre
     assert next(j for j in listed if j["id"] == a["id"])["status"] == "cancelled"
 
 
+def test_cancel_many_waiting_jobs_in_one_call_leaves_the_running_and_the_gone(
+    tmp_path: Path, lane: threading.Event
+) -> None:
+    client, state = make_client(tmp_path)
+    first = add_project(client, tmp_path, "Cats", 1)
+    blocker = hold_cpu(state, lane, first)
+    owners = [first, add_project(client, tmp_path, "Dogs", 2), add_project(client, tmp_path, "Birds", 3)]
+    waiting = [
+        client.post(f"/api/projects/{owner}/curation/analyze", json={}).json()["id"] for owner in owners
+    ]
+
+    response = client.post(
+        "/api/queue/cancel", json={"ids": [*waiting[:2], blocker.id, "nothing", waiting[0]]}
+    )
+    assert response.status_code == 200
+    answer = response.json()
+    assert (answer["cancelled"], answer["skipped"]) == (
+        2,
+        2,
+    )  # the running job and the unknown id are skipped
+    left = {i["id"]: i for i in answer["items"]}
+    assert set(left) == {blocker.id, waiting[2]} and left[waiting[2]]["position"] == 1
+    listed = {
+        j["id"]: j["status"] for owner in owners for j in client.get(f"/api/projects/{owner}/jobs").json()
+    }
+    assert [listed[w] for w in waiting] == ["cancelled", "cancelled", "queued"]
+    assert listed[blocker.id] == "running"
+
+
+def test_cancel_many_refuses_an_empty_or_unknown_body(tmp_path: Path) -> None:
+    client, _ = make_client(tmp_path)
+    assert client.post("/api/queue/cancel", json={"ids": []}).status_code == 422
+    assert client.post("/api/queue/cancel", json={"ids": ["a"], "all": True}).status_code == 422
+    assert client.post("/api/queue/cancel", json={"ids": ["x"] * 1001}).status_code == 422
+
+
 def test_cancel_an_unknown_id_is_a_404_with_a_code(tmp_path: Path) -> None:
     client, _ = make_client(tmp_path)
     response = client.post("/api/queue/nothing/cancel")

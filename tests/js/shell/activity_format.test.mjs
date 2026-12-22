@@ -70,3 +70,11 @@ test('a job leads to the tab of its project that shows its work, unless it has n
   assert.equal(format.kindHref('training', { project_id: 3, project_deleted: true }), '');
   assert.equal(format.kindHref('import_project', { project_id: 0 }), '');
 });
+
+test('#1958: a training says its number and data version, so hundreds of waiting runs are told apart', () => {
+  setMessages({ 'job.kind.training': 'Training', 'job.kind.analyze': 'Analysis', 'activity.type_other': 'Other' }, 'en');
+  assert.equal(format.jobLabel('training', 'other', { number: 101, version: 2 }), 'Training #101 · v2');
+  assert.equal(format.jobLabel('training', 'other', { number: 101 }), 'Training #101');
+  assert.equal(format.jobLabel('training', 'other', {}), 'Training');   // no number known: the plain name
+  assert.equal(format.jobLabel('analyze', 'other', { number: 5, version: 1 }), 'Analysis');   // only trainings and pre-annotations are numbered
+});

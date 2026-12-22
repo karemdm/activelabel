@@ -7,15 +7,15 @@ import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
-import { jobName, kindHref, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
+import { jobLabel, kindHref, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
 
 /**
  * A row of the queue as a line of the list.
- * @param {{id: string, kind: string, status: string, position: number|null, done: number, total: number, project_id: number, project_name: string, started?: string, created?: string}} row A row of rowsFromQueue.
+ * @param {{id: string, kind: string, status: string, position: number|null, done: number, total: number, project_id: number, project_name: string, started?: string, created?: string, number?: number|null, version?: number|null}} row A row of rowsFromQueue.
  * @returns {object} The line.
  */
 export const fromQueue = (row) => ({
-  ...row, name: jobName(row.kind), when: row.started || row.created || '', project_deleted: !!row.project_id && !row.project_name, error: '',
+  ...row, name: jobLabel(row.kind, 'other', row), when: row.started || row.created || '', project_deleted: !!row.project_id && !row.project_name, error: '',
 });
 
 /**
@@ -23,7 +23,7 @@ export const fromQueue = (row) => ({
  * @param {{id: string, kind: string, type: string, status: string, when: string, project_id: number, project_name: string, project_deleted: boolean, error?: string, result?: object}} event An event of GET /api/activity/history.
  * @returns {object} The line.
  */
-export const fromEvent = (event) => ({ ...event, name: jobName(event.kind, event.type), position: null, done: 0, total: 0 });
+export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number }), position: null, done: 0, total: 0 });
 
 /** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
 function stateCell(item) {

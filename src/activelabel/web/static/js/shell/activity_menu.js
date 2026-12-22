@@ -5,7 +5,7 @@
 import { el, icon } from './dom.js';
 import { num, t } from './i18n.js';
 import { progressBar } from './widgets.js';
-import { eventName, jobName, relativeTime, statusDot, statusWord } from './activity_format.js';
+import { eventName, jobLabel, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -32,12 +32,12 @@ export function projectLabel(row) {
 /**
  * One running or waiting job: its status, what it is, a 4 px progress bar with the percentage (a running job) or its
  * place in the queue (a waiting one), and the cancel button.
- * @param {{id: string, kind: string, status: string, done: number, total: number, position: number|null, project_id: number, project_name: string, cancel: string|null}} row A row of rowsFromQueue.
+ * @param {{id: string, kind: string, status: string, done: number, total: number, position: number|null, project_id: number, project_name: string, cancel: string|null, number?: number|null, version?: number|null}} row A row of rowsFromQueue.
  * @param {(row: object) => void} onCancel Called when the cancel button is pressed.
  * @returns {HTMLElement} The list item.
  */
 export function runningRow(row, onCancel) {
-  const name = jobName(row.kind);
+  const name = jobLabel(row.kind, 'other', row);
   const running = row.status === 'running';
   const pct = row.total > 0 ? Math.min(100, Math.round((row.done / row.total) * 100)) : null;
   const where = row.position ? t('queue.position', { n: num(row.position) }) : t('queue.waiting');

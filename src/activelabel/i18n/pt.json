@@ -4774,5 +4774,14 @@
   "video.invalid_end": "O fim não é válido: digite um número de frame ou um tempo até o último frame, {last}.",
   "video.invalid_order": "O fim não pode vir antes do início.",
   "video.invalid_step_frames": "O intervalo deve ser um número inteiro de frames, 1 ou mais.",
-  "video.invalid_step_seconds": "O intervalo deve ser um número de segundos maior que 0."
+  "video.invalid_step_seconds": "O intervalo deve ser um número de segundos maior que 0.",
+  "activity.cancel_waiting": "Cancelar na fila ({n})",
+  "activity.cancel_waiting_title": "Cancelar as atividades na fila?",
+  "activity.cancel_waiting_text_one": "{n} atividade {scope} que está na fila será cancelada. As que estão rodando continuam.",
+  "activity.cancel_waiting_text_other": "{n} atividades {scope} que estão na fila serão canceladas. As que estão rodando continuam.",
+  "activity.cancel_waiting_of": "do projeto {project}",
+  "activity.cancel_waiting_all": "de todos os projetos",
+  "activity.cancel_waiting_confirm": "Cancelar as da fila",
+  "activity.cancelled_n_one": "{n} atividade cancelada",
+  "activity.cancelled_n_other": "{n} atividades canceladas"
 }

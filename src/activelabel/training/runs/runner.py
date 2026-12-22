@@ -149,8 +149,11 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             number: number of the stored run.
         """
         key = (project_id, number)
+        version: int | None = None
         try:
-            device = str(self.store(project_id).get(number).get("device_choice") or "auto")
+            store = self.store(project_id)
+            device = str(store.get(number).get("device_choice") or "auto")
+            version = store.config(number).dataset  # the queue says which data version the run trains on
         except RunNotFound:
             device = "auto"  # deleted meanwhile: the job ends at once
         with self._lock:
@@ -159,7 +162,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
                 project_id,
                 "training",
                 lambda p: self._execute(key, p),
-                {"number": number},
+                {"number": number, "version": version},
                 device=self._lane(device),
             )
             self._job_ids[key] = job.id
