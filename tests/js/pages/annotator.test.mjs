@@ -16,7 +16,7 @@ const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../..
 setMessages({
   'tasks.job_name': 'Job {n}',
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
@@ -292,8 +292,10 @@ test('#1419: another project type and an empty queue get a message with the way 
   serve({ id: 5, name: 'Values', task: 'regression', classes: ['car'] });
   let root = mount();
   await initAnnotator();
-  assert.match(root.textContent, /Classification, detection, polygon and keypoints only\./);
-  assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
+  assert.match(root.textContent, /Set the values in Images\./);   // #2083: it says where the value is set, not "use this step"
+  assert.equal(root.querySelector('a.btn.primary').getAttribute('href'), '/projects/5#images');
+  assert.equal(root.querySelector('a.btn.primary').textContent, 'Open Images');
+  assert.ok(root.querySelector('.annot-message .ds-empty.card'), 'the same empty state as the app');
   serve(undefined, []);
   root = mount();
   await initAnnotator();

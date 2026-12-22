@@ -59,7 +59,7 @@ test('a regression project has no CVAT panel, even though the project is read af
   page.ctx.project = { id: 1, task: 'regression', classes: ['age'], counts: {} };
   panel.refresh();
   assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, true);
-  assert.deepEqual(hidden, []);
+  assert.deepEqual(hidden, ['annotate'], 'the app annotator does not label values: its tab goes (#2083)');
   assert.equal(panel.node.querySelectorAll('.sync-panels > .sync-panel').length, 3, 'files, CVAT and FiftyOne side by side');
 });
 
@@ -105,7 +105,7 @@ const reportPage = () => ({
   tabsView: (key, label, list) => {
     const node = document.createElement('div');
     list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
-    return { node, select: () => {}, current: () => list[0].id, setCount: () => {} };
+    return { node, select: () => {}, hide: () => {}, current: () => list[0].id, setCount: () => {} };
   },
   isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
   syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),

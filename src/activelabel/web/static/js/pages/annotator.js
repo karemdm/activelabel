@@ -13,6 +13,7 @@ import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
+import { emptyState } from '../shell/widgets.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
@@ -71,11 +72,12 @@ export function scopeName(scope) {
  * Shows a message in place of the annotator (another project type, an empty queue, a failed load).
  * @param {HTMLElement} root The page root.
  * @param {string} text The message.
- * @param {string} back Where "Back" goes.
+ * @param {string} back Where the button goes.
+ * @param {string} [go] The button's name ("Back" by default).
  */
-export function message(root, text, back) {
+export function message(root, text, back, go = t('annotator.back')) {
   root.removeAttribute('aria-busy');
-  fill(root, el('div', { class: 'annot-message' }, el('p', {}, text), el('a', { class: 'btn', href: back }, t('annotator.back'))));
+  fill(root, el('div', { class: 'annot-message' }, emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));
 }
 
 /**
@@ -402,7 +404,9 @@ export async function initAnnotator() {
     const known = TYPES.includes(project.task);
     const items = known ? await loadQueue(projectId, scope) : [];
     if (!known || !items.length) {
-      message(root, t(known ? 'annotator.empty' : 'annotator.only_types'), back);
+      const values = project.task === 'regression';   // the value of each image is set on the Images screen (#2083)
+      if (values) message(root, t('annotator.only_regression'), `/projects/${projectId}#images`, t('annotator.open_images'));
+      else message(root, t(known ? 'annotator.empty' : 'annotator.only_types'), back);
       return null;
     }
     const a = build(root, project, items, scope, back);
