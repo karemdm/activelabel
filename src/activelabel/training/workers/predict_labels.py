@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object
+POINT_THRESHOLD = 0.5  # confidence of a keypoint from which it is marked as visible
 SIGNAL_FLOOR = (
     0.5  # the confidence summary keeps candidate objects down to this share of the minimum confidence
 )
@@ -201,6 +202,23 @@ def semantic_labels(
     return out
 
 
+def _keypoint(point: list[float], width: int, height: int, threshold: float) -> list[float]:
+    """One predicted keypoint as a relative ``[x, y, v]``: visible (2) from ``threshold``, else ``[0, 0, 0]``.
+
+    Args:
+        point: ``[x, y]`` in pixels, with the point's confidence (0 to 1) as a third value when known.
+        width: Image width in pixels.
+        height: Image height in pixels.
+        threshold: Lowest confidence of a visible point.
+
+    Returns:
+        The point relative to the image, or ``[0, 0, 0]`` (not marked) below the threshold.
+    """
+    if len(point) > 2 and float(point[2]) < threshold:
+        return [0, 0, 0]
+    return [round(_clamp(point[0] / width), 6), round(_clamp(point[1] / height), 6), 2]
+
+
 def detection_labels(
     boxes: list[list[float]],
     labels: list[int],
@@ -213,6 +231,7 @@ def detection_labels(
     keypoints: list[list[list[float]]] | None = None,
     masks: list[Any] | None = None,
     polygons: list[list[list[float]]] | None = None,
+    point_threshold: float = POINT_THRESHOLD,
 ) -> list[dict[str, Any]]:
     """Objects at or above ``threshold``: relative box ``[x, y, w, h]``, class name (0 is background).
 
@@ -226,11 +245,13 @@ def detection_labels(
             project does not use.
         threshold: Lowest confidence kept.
         model: Name of the saved model, stored in each label.
-        keypoints: Per detection, a list of ``[x, y, visibility]`` points in pixels (optional).
+        keypoints: Per detection, a list of ``[x, y, confidence]`` points in pixels (optional); a point
+            below ``point_threshold`` is written as not marked (``[0, 0, 0]``), the others as visible.
         masks: One boolean 2-D array per detection, any resolution; adds a ``mask`` to each object
             (optional).
         polygons: Per detection, the ``[x, y]`` corners of its oriented box in pixels; adds them as the
             object's one ring of ``polygons`` (optional).
+        point_threshold: Lowest confidence of a keypoint marked as visible.
 
     Returns:
         A list of labels with ``label``, ``bbox``, ``score``, ``model`` and, when given, ``keypoints``,
@@ -252,14 +273,7 @@ def detection_labels(
             "model": model,
         }
         if keypoints is not None:
-            item["keypoints"] = [
-                [
-                    round(_clamp(p[0] / width), 6),
-                    round(_clamp(p[1] / height), 6),
-                    2 if (p[2] if len(p) > 2 else 1) > 0 else 0,
-                ]
-                for p in keypoints[i]
-            ]
+            item["keypoints"] = [_keypoint(p, width, height, point_threshold) for p in keypoints[i]]
         if masks is not None:
             item["mask"] = encode_mask(masks[i])
         if polygons is not None:

@@ -9,7 +9,7 @@ kept),
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
 run, see ``activelabel/preannotate/run/options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
-``min_size``, ``mask_threshold``, ``margin``, ``tta``, ``tile_size``, ``tile_overlap``,
+``min_size``, ``mask_threshold``, ``point_threshold``, ``margin``, ``tta``, ``tile_size``, ``tile_overlap``,
 ``tile_full_image``; the defaults when absent), ``keep`` (the project
 classes to write; the others are treated like categories the project does not use), ``logits`` (true: a
 classification ``prediction`` event also carries the raw ``logits``, for the label checks) and
@@ -113,6 +113,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 try:
     from activelabel.training.workers.predict_labels import (
         MASK_THRESHOLD,
+        POINT_THRESHOLD,
         SIGNAL_DIGITS,
         SIGNAL_FLOOR,
         classification_labels,
@@ -126,6 +127,7 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     from predict_labels import (  # type: ignore[no-redef]
         MASK_THRESHOLD,
+        POINT_THRESHOLD,
         SIGNAL_DIGITS,
         SIGNAL_FLOOR,
         classification_labels,
@@ -253,14 +255,17 @@ def detect(
         mask_threshold: Probability from which a pixel is inside an instance's mask.
 
     Returns:
-        ``boxes`` (``[x1, y1, x2, y2]``), ``labels`` and ``scores`` lists, ``keypoints`` (per detection, or
-        ``None``) and ``masks`` (boolean arrays of at most ``MAX_MASK_SIDE`` pixels, or ``None``).
+        ``boxes`` (``[x1, y1, x2, y2]``), ``labels`` and ``scores`` lists, ``keypoints`` (per detection, its
+        ``[x, y, confidence]`` points, or ``None``) and ``masks`` (boolean arrays of at most
+        ``MAX_MASK_SIDE`` pixels, or ``None``).
     """
     width, height = image.size
     shown = fitting.fit_image(image, size, policy) if size else image
     out = model([(pil_to_tensor(shown).float() / 255.0).to(device)])[0]
     boxes = out["boxes"].cpu().numpy()
     points = out["keypoints"].cpu().numpy() if task == "keypoints" and "keypoints" in out else None
+    if points is not None and "keypoints_scores" in out:  # the third value becomes each point's confidence
+        points = own_decode.scored_points(points, out["keypoints_scores"].cpu().numpy())
     masks = None
     if size:
         boxes = fitting.unfit_boxes(boxes, width, height, size, policy)
@@ -297,6 +302,7 @@ class Inference:
         mean: per-channel mean of a segmentation network.
         std: per-channel standard deviation of a segmentation network.
         mask_threshold: probability from which a pixel is inside an instance's mask.
+        point_threshold: confidence from which a predicted keypoint is marked as visible.
         flip: whether every photo is also run flipped (test-time augmentation done here).
         pairs: the left/right keypoint pairs (None when not known).
         iou: overlap from which boxes of the two views (or of two tiles) are one object.
@@ -317,6 +323,7 @@ class Inference:
     mean: Any = None
     std: Any = None
     mask_threshold: float = MASK_THRESHOLD
+    point_threshold: float = POINT_THRESHOLD
     flip: bool = False
     pairs: list[list[int]] | None = None
     iou: float = 0.5
@@ -484,6 +491,7 @@ def detection_answer(
         None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
         masks,
         None if found.get("polygons") is None else [found["polygons"][i] for i in picked],
+        run.point_threshold,
     )
     return written, detection_signals(boxes, labels, scores, width, height, classes, threshold, opts)
 
@@ -667,6 +675,7 @@ def _inference(spec: dict[str, Any], loaded: Loaded, device: str, opts: dict[str
         if task in ("classification", "regression"):
             run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
     run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
+    run.point_threshold = float(opts.get("point_threshold", POINT_THRESHOLD))
     if hasattr(engine, "mask_threshold"):  # an own segmentation model draws its masks itself
         engine.mask_threshold = run.mask_threshold
     run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")

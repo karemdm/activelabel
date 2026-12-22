@@ -27,7 +27,10 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
         "class_agnostic_nms",
         "min_size",
     ]
-    assert names("keypoints") == [n for n in names("detection") if not n.startswith("tile_")]  # no tiles
+    # no tiles; the confidence from which a keypoint is visible (#1939)
+    assert names("keypoints") == [n for n in names("detection") if not n.startswith("tile_")] + [
+        "point_threshold"
+    ]
     assert names("instance") == [
         "confidence",
         "mask_threshold",
@@ -90,6 +93,7 @@ def test_resolve_fills_the_defaults_and_keeps_the_values_sent() -> None:
         ("detection", {"nms_iou": math.nan}, "option_not_number"),
         ("detection", {"class_agnostic_nms": 1}, "option_not_bool"),
         ("instance", {"mask_threshold": 0.95}, "option_range"),
+        ("keypoints", {"point_threshold": 1.0}, "option_range"),
         ("semantic", {"tta": "yes"}, "option_not_bool"),
     ],
 )

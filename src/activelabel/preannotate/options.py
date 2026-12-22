@@ -103,6 +103,7 @@ OPTIONS: tuple[OptionSpec, ...] = (
     OptionSpec("max_detections", "int", 100, 1, 1000, 1, DETECTION_KINDS),
     OptionSpec("class_agnostic_nms", "bool", False, kinds=DETECTION_KINDS),
     OptionSpec("min_size", "float", 0.0, 0.0, 0.5, 0.005, DETECTION_KINDS),
+    OptionSpec("point_threshold", "float", 0.5, 0.05, 0.95, 0.05, ("keypoints",)),
     OptionSpec("min_region", "float", 0.0002, 0.0, 0.05, 0.0001, MASK_KINDS),
     OptionSpec("simplify", "float", 0.004, 0.0, 0.05, 0.001, MASK_KINDS),
 )
