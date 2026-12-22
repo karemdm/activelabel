@@ -7,6 +7,7 @@ import { menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { languageSwitch } from '../../shell/language.js';
+import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
 import { scopeControl } from './annotator_scope.js';
@@ -228,11 +229,14 @@ export function bottomBar(go) {
 /**
  * The help: every shortcut that works now and what it does.
  * @param {Array<{label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
+ * @param {{isEnabled: () => boolean, setEnabled: (on: boolean) => void}} keys The shortcuts of the page: the switch of the
+ *   one-key shortcuts at the top of the list turns them on or off (#2058).
  * @returns {HTMLDialogElement} The dialog, not yet open (`openModal` adds its X); it leaves the page when it closes.
  */
-export function helpDialog(rows) {
+export function helpDialog(rows, keys) {
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
+      oneKeySwitch({ id: 'help-one-key', isOn: () => keys.isEnabled(), setOn: (on) => keys.setEnabled(on) }),
       el('dl', { class: 'annot-keys' }, ...rows.flatMap((r) => [el('dt', {}, el('kbd', {}, r.label)), el('dd', {}, r.description)])))));
   dialog.addEventListener('close', () => dialog.remove());
   return dialog;

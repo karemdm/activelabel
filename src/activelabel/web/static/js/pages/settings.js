@@ -8,6 +8,8 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { diagnosticsCard, drawFeatures } from '../shell/features.js';
 import { fmtDate, num, t, tn } from '../shell/i18n.js';
+import { oneKeyEnabled, storeOneKey } from '../shell/hotkeys.js';
+import { oneKeySwitch } from '../shell/hotkeys_switch.js';
 import { LANGUAGE_EVENT, switchLanguage } from '../shell/language.js';
 import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
@@ -41,7 +43,8 @@ function lookSection() {
       el('div', { class: 'field' },
         el('span', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
         segmented('set-theme', 'set-theme-label', THEMES.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), setTheme),
-        el('p', { class: 'hint' }, t('settings.theme_help')))));
+        el('p', { class: 'hint' }, t('settings.theme_help'))),
+      oneKeySwitch({ id: 'set-one-key', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) })));
   /* the header button changes the theme too: the radios follow it while the page is open */
   const follow = () => {
     if (!section.isConnected) { document.removeEventListener(THEME_EVENT, follow); return; }

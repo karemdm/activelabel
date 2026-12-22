@@ -425,7 +425,7 @@ function toggleQueue(a) {
 
 /** Opens the list of shortcuts. */
 function openHelp(a) {
-  const dialog = helpDialog(a.keys.list());
+  const dialog = helpDialog(a.keys.list(), a.keys);
   document.body.append(dialog);
   openModal(dialog);
 }

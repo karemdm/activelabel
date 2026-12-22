@@ -4802,5 +4802,9 @@
   "activity.cancel_waiting_all": "de todos os projetos",
   "activity.cancel_waiting_confirm": "Cancelar as da fila",
   "activity.cancelled_n_one": "{n} atividade cancelada",
-  "activity.cancelled_n_other": "{n} atividades canceladas"
+  "activity.cancelled_n_other": "{n} atividades canceladas",
+  "hotkeys.one_key": "Atalhos de uma tecla",
+  "hotkeys.on": "ligados",
+  "hotkeys.off": "desligados",
+  "hotkeys.one_key_help": "Comandos de uma tecla só (1-9, A, D, F, L, V, B, /, ?). Desligados, só valem os que usam Ctrl ou Command e os botões da tela. Fica guardado neste navegador."
 }
