@@ -237,8 +237,9 @@ function startPage(view) {
   refreshProject(view).then((ok) => {
     if (!ok) return;
     view.pollJobs();
-    view.ctx.panels.datasets.count().then(() => { if (view.ctx.tab === 'training') view.showTab('training'); });
-    view.ctx.panels.training.count();
+    /* the Training gate needs both counts: with runs and no version the runs stay reachable */
+    Promise.all([view.ctx.panels.datasets.count(), view.ctx.panels.training.count()])
+      .then(() => { if (view.ctx.tab === 'training') view.showTab('training'); });
     view.ctx.panels.models.count();
   });
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
