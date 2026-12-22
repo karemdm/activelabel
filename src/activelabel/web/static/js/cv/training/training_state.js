@@ -85,7 +85,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {Map<number, {sig: string, data: object}>} [details] Run number to the results read for the comparison.
  * @property {Map<number, number>} [staleOf] Dataset version to its count of changed images.
  * @property {(r: object) => boolean} [comparableRun] Whether a run can be compared.
- * @property {{start: (ms?: number) => Promise<unknown>}} [poller] Reads the runs while one is active.
+ * @property {{start: (ms?: number) => Promise<unknown>, running: boolean}} [poller] Reads the runs while one is active.
  * @property {(isQuiet?: boolean) => Promise<unknown>} [load] Reads the runs (and keeps reading while one is active).
  * @property {object} [newRunEnv] What the new-run dialog needs.
  * @property {(trigger: HTMLElement, version?: number|null, preset?: object|null) => Promise<void>} [openNew] Opens the new-run dialog.
