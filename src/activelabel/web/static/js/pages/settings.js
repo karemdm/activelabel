@@ -260,5 +260,6 @@ export function initSettings() {
   const hash = location.hash ? location.hash.slice(1) : '';
   const target = hash && (document.getElementById(hash === 'look' ? 'general' : hash));
   if (target) target.scrollIntoView({ block: 'start' });
-  spy.update();
+  if (target) spy.pick(target.id);   // a short section (Licences) opened by the address keeps the mark though the next title is above the line (#2105)
+  else spy.update();
 }

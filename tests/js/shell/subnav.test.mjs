@@ -126,3 +126,18 @@ test('a link followed near the end of the page stays marked while its title is o
   assert.deepEqual(current(nav), ['c'], 'once its title leaves the screen the page decides again');
   destroy();
 });
+
+test('#2105: a short section followed by its link or opened by the address keeps the mark while its title is at the top', () => {
+  Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
+  Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true });
+  place({ a: -300, b: 0, c: 200 });   // c's title is already above the line (345 px) but b is the one scrolled to
+  const { nav, pick, destroy } = subnav(ITEMS, { label: 'S' });
+  assert.deepEqual(current(nav), ['c'], 'without a choice the page decides');
+  pick('b');
+  assert.deepEqual(current(nav), ['b'], 'opened by the address on b');
+  place({ a: -300, b: -250, c: -50 });
+  window.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(current(nav), ['c'], 'once its title has left the top the page decides again');
+  destroy();
+});
