@@ -22,6 +22,8 @@ never a value typed or accepted by a person.
 from __future__ import annotations
 
 import builtins
+import threading
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -31,7 +33,7 @@ import numpy as np
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, now, read_json, write_json
 from activelabel.datasets.plan import common_count
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import QUEUED, RUNNING
@@ -40,10 +42,12 @@ from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
+    annotations_path,
     geometry_problem,
     has_pending,
     is_preannotation,
     load_annotations,
+    load_annotations_readonly,
     save_annotations,
 )
 from activelabel.labels.tasks import Task
@@ -70,6 +74,10 @@ SAME_OBJECT_IOU = 0.5  # a new box over a reviewed box of its class (this much o
 SIMPLIFY = 0.004  # polygon simplification: tolerance as a share of the region's perimeter (min. 1 pixel)
 
 _lock = folder_lock_registry()
+#: :func:`task_counts` per project folder, with the stamps of the files they were counted from (#1810)
+_COUNTS: dict[Path, tuple[tuple[tuple[int, int] | None, ...], builtins.list[dict[str, Any]]]] = {}
+_COUNTS_LOCK = threading.Lock()
+MAX_CACHED_COUNTS = 32  # projects whose counts are kept (the last counted)
 
 
 def image_state(images: dict[str, list[Label]], image_id: str) -> str:
@@ -307,8 +315,31 @@ def targets(project_dir: Path, task_id: int, scope: str) -> list[str]:
     ]
 
 
+def _counts_stamp(project_dir: Path) -> tuple[tuple[int, int] | None, ...] | None:
+    """The stamps of the files :func:`task_counts` reads, or None when one of them was just written.
+
+    Every write of the annotations, of the list of images or of the tasks changes a stamp, so the counts
+    are made again after any change that can move them. A file written in the last two seconds is not
+    trusted (``RACY_NANOSECONDS``: a second write in the same tick of the file clock could keep its stamp).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        ``(mtime in nanoseconds, size)`` of ``annotations.json``, ``images.json`` and ``tasks.json`` (None for
+        a file that does not exist), or None when the counts must not be kept.
+    """
+    files = (annotations_path(project_dir), project_dir / "images.json", project_dir / "tasks.json")
+    stamps = tuple(file_stamp(f) for f in files)
+    recent = time.time_ns() - RACY_NANOSECONDS
+    return None if any(s is not None and s[0] > recent for s in stamps) else stamps
+
+
 def task_counts(project_dir: Path) -> list[dict[str, Any]]:
     """Per task: active images, images without labels and images with only pre-annotations.
+
+    The counts are kept while the annotations, the images and the tasks stay as they are (#1810: the
+    pre-annotation tab asks for them each time it opens); any write to one of them counts them again.
 
     Args:
         project_dir: folder of the project.
@@ -317,8 +348,33 @@ def task_counts(project_dir: Path) -> list[dict[str, Any]]:
         One dict per task with ``id``, ``name``, ``images``, ``unlabeled``, ``unreviewed`` and the
         ``models`` (sorted) that made its pre-annotations.
     """
+    key = project_dir.resolve()
+    stamp = _counts_stamp(project_dir)
+    with _COUNTS_LOCK:
+        hit = _COUNTS.get(key)
+    if stamp is not None and hit is not None and hit[0] == stamp:
+        return [{**c, "models": list(c["models"])} for c in hit[1]]
+    out = _count_tasks(project_dir)
+    if stamp is not None:
+        with _COUNTS_LOCK:
+            _COUNTS.pop(key, None)
+            _COUNTS[key] = (stamp, [{**c, "models": list(c["models"])} for c in out])
+            while len(_COUNTS) > MAX_CACHED_COUNTS:
+                _COUNTS.pop(next(iter(_COUNTS)))
+    return out
+
+
+def _count_tasks(project_dir: Path) -> list[dict[str, Any]]:
+    """The counts of :func:`task_counts`, made from the files.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        One dict per task (see :func:`task_counts`).
+    """
     manifest = Manifest(project_dir).load()
-    annotations = load_annotations(project_dir)
+    annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
     out = []
     for task in TaskStore(project_dir).load():

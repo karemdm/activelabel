@@ -140,6 +140,40 @@ def test_task_counts_and_unreviewed(project_dir):
     assert preannotate.unreviewed_images(project_dir, 1) == ["p1"]
 
 
+def test_task_counts_are_kept_until_a_file_changes(project_dir, monkeypatch):
+    monkeypatch.setattr(preannotate, "RACY_NANOSECONDS", 0)  # trust files written a moment ago
+    monkeypatch.setattr(preannotate, "_count_tasks", counting := _Counting(preannotate._count_tasks))
+    first = preannotate.task_counts(project_dir)
+    first[0]["models"].append("changed by the caller")
+    again = preannotate.task_counts(project_dir)
+    assert counting.calls == 1 and again[0]["models"] == ["m1"]  # kept, and the caller got a copy
+    save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["a", "b"], {"p3": [Label("a")]}, {}))
+    assert preannotate.task_counts(project_dir)[0]["unreviewed"] == 0
+    Manifest(project_dir).set_status(["p4"], EXCLUDED)
+    assert preannotate.task_counts(project_dir)[0]["images"] == 3
+    TaskStore(project_dir).rename(1, "Renamed")
+    assert preannotate.task_counts(project_dir)[0]["name"] == "Renamed"
+    assert counting.calls == 4  # every write to the annotations, images or tasks counts again
+
+
+def test_task_counts_of_files_just_written_are_not_kept(project_dir, monkeypatch):
+    monkeypatch.setattr(preannotate, "_count_tasks", counting := _Counting(preannotate._count_tasks))
+    preannotate.task_counts(project_dir)
+    preannotate.task_counts(project_dir)
+    assert counting.calls == 2  # the fixture wrote the files a moment ago: their stamps are not trusted
+
+
+class _Counting:
+    """Wraps a function and counts its calls."""
+
+    def __init__(self, func):
+        self.func, self.calls = func, 0
+
+    def __call__(self, *args):
+        self.calls += 1
+        return self.func(*args)
+
+
 def test_project_keypoints_counts_the_people_labels(tmp_path):
     assert preannotate.project_keypoints(tmp_path) is None
     points = [[0.1, 0.1, 2], [0.2, 0.2, 2], [0.3, 0.3, 2]]
