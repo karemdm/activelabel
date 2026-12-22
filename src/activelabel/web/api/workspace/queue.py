@@ -72,24 +72,6 @@ def get_queue(project: int | None = Query(None), state: AppState = STATE) -> dic
     return _snapshot(state, project)
 
 
-@router.post("/queue/{job_id}/cancel")
-def cancel_queued(job_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a waiting or running job of any project (as ``POST /jobs/{job_id}/cancel``); answers the queue.
-
-    Args:
-        job_id: Id of the job.
-        state: The shared state of the application.
-
-    Returns:
-        The queue after the request (as :func:`get_queue` for every project).
-    """
-    try:
-        state.cancel_job(job_id)
-    except KeyError:
-        raise ApiError(404, "activity_not_found", JOB_GONE) from None
-    return _snapshot(state)
-
-
 @router.post("/queue/{job_id}/move")
 def move_queued(job_id: str, body: MoveJob, state: AppState = STATE) -> dict[str, Any]:
     """Change the place of a waiting job in its lane (the jobs of the other lanes keep theirs).
