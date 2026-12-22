@@ -154,9 +154,10 @@ function option(s, name) {
   const index = s.classes.indexOf(name);
   const { color, dashed } = chipColour(s, name);
   const count = s.counts[name] ?? 0;
+  const described = tn('picker.option', count, { name });   // "name, 3 images": the number beside the name counts images, not objects (#2111)
   return el('li', {
     class: `picker-option${name === s.active ? ' is-active' : ''}${name === s.current ? ' is-current' : ''}`, role: 'option',
-    id: `${s.uid}-${index}`, 'data-name': name, 'aria-selected': String(name === s.current), 'aria-label': tn('picker.option', count, { name }), title: name,
+    id: `${s.uid}-${index}`, 'data-name': name, 'aria-selected': String(name === s.current), 'aria-label': described, title: described,
   },
   el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, index < KEYED ? String(index + 1) : ''),
   el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }),

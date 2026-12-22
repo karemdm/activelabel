@@ -51,7 +51,7 @@ export function showDetails(item) {
     const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
     if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), lineResult(item) || '—']);
     if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
-    const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? null });
+    const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? (item.kind === 'version' ? (item.result || {}).version : null) ?? null });
     return { title, fields };
   };
   openDetails({ ...describe(), jobId: /^(run|version)-/.test(item.id) ? '' : item.id, describe });

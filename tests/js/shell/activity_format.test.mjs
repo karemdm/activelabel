@@ -78,3 +78,9 @@ test('#1958: a training says its number and data version, so hundreds of waiting
   assert.equal(format.jobLabel('training', 'other', {}), 'Training');   // no number known: the plain name
   assert.equal(format.jobLabel('analyze', 'other', { number: 5, version: 1 }), 'Analysis');   // only trainings and pre-annotations are numbered
 });
+
+test('#2110: a split version job says which version, so two versions of a project are told apart', () => {
+  setMessages({ 'job.kind.version': 'Version', 'activity.type_other': 'Other' }, 'en');
+  assert.equal(format.jobLabel('version', 'other', { version: 2 }), 'Version v2');
+  assert.equal(format.jobLabel('version', 'other', { number: 4 }), 'Version');   // no version known: the plain name
+});
