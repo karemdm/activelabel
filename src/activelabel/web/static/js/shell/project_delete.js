@@ -29,12 +29,13 @@ export function deleteText(name, impact) {
 /**
  * Tells which activity of the project must end first and offers the Activity page, where it can be cancelled.
  * @param {{kind: string}} busy The activity that blocks the deletion.
+ * @param {string} [what] What is being deleted: 'project' (default) or 'task'.
  * @returns {Promise<void>} Done when the dialog is closed.
  */
-async function explainBusy(busy) {
+async function explainBusy(busy, what = 'project') {
   const choice = await choiceDialog({
     title: t('delete.busy_title'),
-    text: t('delete.busy_text', { job: jobName(busy.kind) }),
+    text: t(what === 'task' ? 'delete.busy_task_text' : 'delete.busy_text', { job: jobName(busy.kind) }),
     choices: [{ value: 'activity', label: t('delete.busy_open'), primary: true }],
   });
   if (choice === 'activity') location.href = '/activity';
@@ -54,4 +55,17 @@ export async function confirmDeleteProject(project) {
     title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'), requireText: project.name,
     work: () => api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } }),
   });
+}
+
+/**
+ * Refuses deleting a task while an activity of its project runs: names the activity before anything is asked.
+ * @param {number} projectId The project of the task.
+ * @returns {Promise<boolean>} True when an activity blocks the deletion (the person was told); false when it can go on.
+ */
+export async function refuseTaskWhileBusy(projectId) {
+  let busy = null;
+  try { busy = (await api('GET', `/projects/${projectId}/busy`)).busy; } catch { /* the server refuses it anyway */ }
+  if (!busy) return false;
+  await explainBusy(busy, 'task');
+  return true;
 }

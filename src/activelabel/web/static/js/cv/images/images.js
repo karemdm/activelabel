@@ -19,6 +19,7 @@ import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
+import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
@@ -451,6 +452,7 @@ function versionsQuestion(p) {
 /** @param {ImagesStep} step */
 async function deleteTask(step, task) {
   const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
+  if (await refuseTaskWhileBusy(step.projectId)) return;   // before the question, naming the activity
   /** @type {any} */
   let r = null;
   try {

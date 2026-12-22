@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
 window.HTMLDialogElement.prototype.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { confirmDeleteProject, deleteText } = await import('../../../src/activelabel/web/static/js/shell/project_delete.js');
+const { confirmDeleteProject, deleteText, refuseTaskWhileBusy } = await import('../../../src/activelabel/web/static/js/shell/project_delete.js');
 
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -70,4 +70,20 @@ test('when the numbers cannot be read the plain question still opens', async () 
     dlg.close('cancel');
     assert.equal(await done, false);
   } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
+});
+
+test('a task is refused while an activity runs, naming it, and goes on when the project is idle', async () => {
+  const real = globalThis.fetch;
+  let busy = { kind: 'training' };
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ busy }) });
+  try {
+    const done = refuseTaskWhileBusy(4);
+    await wait();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /"Training" is still running in this project, so the task cannot be deleted/);
+    dlg.querySelector('.form-actions button').click();   // Cancel
+    assert.equal(await done, true);
+    busy = null;
+    assert.equal(await refuseTaskWhileBusy(4), false, 'an idle project asks the usual question');
+  } finally { globalThis.fetch = real; }
 });

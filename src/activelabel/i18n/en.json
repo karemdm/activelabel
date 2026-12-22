@@ -237,6 +237,7 @@
   "delete.n_fiftyone": "the FiftyOne dataset",
   "delete.busy_title": "Wait for the activity to end",
   "delete.busy_text": "\"{job}\" is still running in this project, so it cannot be deleted now. Wait for it to end, or cancel it in Activity and try again.",
+  "delete.busy_task_text": "\"{job}\" is still running in this project, so the task cannot be deleted now. Wait for it to end, or cancel it in Activity and try again.",
   "delete.busy_open": "Open Activity",
   "step.images": "Images",
   "step.explore": "Explore",

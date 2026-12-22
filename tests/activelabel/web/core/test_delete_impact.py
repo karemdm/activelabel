@@ -47,5 +47,13 @@ def test_a_running_job_is_named_so_the_dialog_can_refuse_before_asking_the_name(
     try:
         assert busy_activity(state, 1) == {"kind": "sync_plan"}
         assert client.get("/api/projects/1/delete-impact").json()["busy"] == {"kind": "sync_plan"}
+        assert client.get("/api/projects/1/busy").json() == {"busy": {"kind": "sync_plan"}}
     finally:
         release.set()
+
+
+def test_the_busy_check_of_an_idle_or_unknown_project(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    assert client.get("/api/projects/1/busy").json() == {"busy": None}
+    assert client.get("/api/projects/9/busy").status_code == 404

@@ -237,6 +237,7 @@
   "delete.n_fiftyone": "o dataset do FiftyOne",
   "delete.busy_title": "Espere a atividade terminar",
   "delete.busy_text": "\"{job}\" ainda está rodando neste projeto, então ele não pode ser excluído agora. Espere terminar, ou cancele em Atividade e tente de novo.",
+  "delete.busy_task_text": "\"{job}\" ainda está rodando neste projeto, então a task não pode ser excluída agora. Espere terminar, ou cancele em Atividade e tente de novo.",
   "delete.busy_open": "Abrir Atividade",
   "step.images": "Imagens",
   "step.explore": "Explorar",

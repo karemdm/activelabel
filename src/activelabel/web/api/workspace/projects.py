@@ -20,7 +20,7 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
-from activelabel.web.core.delete_impact import delete_impact
+from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_overview import project_overview
@@ -450,6 +450,21 @@ def project_delete_impact(project_id: int, state: AppState = STATE) -> dict[str,
         The counts, the disk and ``busy``: see :func:`activelabel.web.core.delete_impact.delete_impact`.
     """
     return delete_impact(state, state.project(project_id))
+
+
+@router.get("/projects/{project_id}/busy")
+def project_busy(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """The activity that would refuse deleting a task or images (cheaper than the delete impact).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{busy}``: ``{kind}`` of the first queued or running activity, or None when the project is idle.
+    """
+    state.project(project_id)
+    return {"busy": busy_activity(state, project_id)}
 
 
 @router.delete("/projects/{project_id}")
