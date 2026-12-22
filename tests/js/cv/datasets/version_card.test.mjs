@@ -55,6 +55,21 @@ test('warnText: a warning in its long form, in its short form for the bar, and p
   assert.match(warnText({ code: 'classes_missing', part: 'test', classes: ['cat', 'dog'] }, items), /cat, dog/);
 });
 
+test('warnText: a class in fewer groups than parts is unavoidable because of the groups, not the images (#1935)', () => {
+  const items = [{ key: 'val', label: 'Validation', n: 5 }];
+  const one = { code: 'class_missing', part: 'val', class: 'cat', available: 20, groups: 4, parts: 6, avoidable: false };
+  const groupsText = en['ds.w_unavoidable_groups_other'].replace('{n}', '4').replace('{parts}', '6');
+  assert.ok(warnText(one, items).endsWith(groupsText));
+  assert.ok(warnText({ ...one, groups: 1, available: 1, parts: 3 }, items).endsWith(en['ds.w_unavoidable_one'].replace('{n}', '1')));
+  const many = cleanWarnings([one, { ...one, class: 'dog', groups: 5 }], items);
+  assert.equal(many.length, 1);
+  assert.ok(warnText(many[0], items).endsWith(en['ds.w_unavoidable_all_groups']));
+  const some = cleanWarnings([one, { ...one, class: 'dog', groups: 8, avoidable: true }], items);
+  assert.ok(warnText(some[0], items).endsWith(en['ds.w_unavoidable_some_groups_one'].replace('{n}', '1').replace('{total}', '2')));
+  const old = cleanWarnings([{ ...one, groups: undefined, available: 2 }, { ...one, class: 'dog', groups: undefined, available: 2 }], items);
+  assert.ok(warnText(old[0], items).endsWith(en['ds.w_unavoidable_all']));
+});
+
 test('warnText: the images without a group and the unknown names of a CSV, not as a drift (#976)', () => {
   const items = [{ key: 'train', label: 'Training', n: 5 }];
   assert.equal(warnText({ code: 'group_csv_missing', images: 2 }, items), '2 images are not in the CSV: they have no group.');

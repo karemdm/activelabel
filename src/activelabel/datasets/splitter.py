@@ -78,6 +78,7 @@ class _Attempt:
     split: set[str]
     segment_of: dict[str, tuple[str, int]]
     left_out: list[str] = field(default_factory=list)
+    class_groups: Counter[str] = field(default_factory=Counter)  # class -> groups that have it (#1935)
 
 
 @dataclass
@@ -207,6 +208,7 @@ class _Splitter:
             set(split_ids),
             segment_of,
             left_out,
+            Counter(c for g in groups for c in g.classes),
         )
 
 
@@ -668,6 +670,7 @@ def _part_warnings(
             labels,
             on_images,
             parts_wanted,
+            final.class_groups,
         )
     return warnings
 
