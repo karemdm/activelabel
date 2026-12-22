@@ -22,6 +22,7 @@ import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /**
@@ -241,6 +242,7 @@ function buildSelection(step) {
   step.selActions = el('span', { class: 'sel-actions' });
   step.selBar = el('div', { class: 'sel-bar', id: 'gallery-selection', role: 'region', 'aria-label': t('gal.selection'), hidden: true },
     step.selLead, step.selActions);
+  onLanguage(step.selBar, () => drawSelection(step));   // the count and "Select all (n)" join numbers and words
   /* the class of the selected images (#1415) */
   step.bulk = bulkClassBar({
     projectId: step.projectId, project: () => step.ctx.project, grid: step.grid,

@@ -150,3 +150,23 @@ test('#2032: with images the grid never showed, the server counts the exact numb
   await flush();
   assert.equal(apply.textContent, 'Apply');
 });
+
+test('the preview and the refusal are drawn again when the language changes (they join numbers, names and words)', async () => {
+  const { bar } = makeBar(() => [409, { code: 'bulk_conflicts', params: { count: 3, images: [{ id: 'b', problem: 'labels_changed' }] } }]);
+  document.body.append(bar.node, bar.notice);
+  await choose(bar.node, 'cat');
+  assert.equal(bar.node.querySelector('#bulk-preview').textContent, 'Will change 1 image (1 has another class)');
+  bar.node.querySelector('#bulk-apply').click();
+  await flush();
+  assert.match(bar.notice.textContent, /edited since.*and 2 more/s);
+  setMessages({
+    'bulk.preview_other': 'Vai mudar {n} imagens', 'bulk.preview_one': 'Vai mudar {n} imagem',
+    'bulk.had_other_one': '{n} já tem outra classe', 'bulk.had_other_other': '{n} já têm outra classe',
+    'bulk.problem.labels_changed': 'editada desde então', 'bulk.conflicts_more_other': 'e mais {n}',
+  }, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(bar.node.querySelector('#bulk-preview').textContent, 'Vai mudar 1 imagem (1 já tem outra classe)');
+  assert.match(bar.notice.textContent, /editada desde então.*e mais 2/s);
+  bar.node.remove();
+  bar.notice.remove();
+});
