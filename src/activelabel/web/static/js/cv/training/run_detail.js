@@ -12,6 +12,7 @@ import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durati
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
+import { onLanguage } from '../../shell/language.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { copyText } from '../../shell/features.js';
 import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
@@ -382,6 +383,8 @@ export function openRunDetail(env, number, section = '') {
   const d = { ...env, number, body, live, dlg, data: null, sig: '', part: null, lastLive: '', labels: null, childSel: null, childData: null, refresh: () => {} };
   const poller = poll(() => read(d), { every: 2000, node: dlg });
   d.refresh = () => poller.start();
+  /* the metric names join words ("Accuracy · val") and the numbers carry the separators of the language: drawn again */
+  onLanguage(dlg, () => { d.sig = ''; if (d.data) render(d); });
   dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); d.load(true); });
   document.body.appendChild(dlg);
   openModal(dlg);

@@ -18,6 +18,7 @@ import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
+import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
@@ -59,6 +60,8 @@ export function trainingPanel(page) {
      repeat (#327), with its `number` and `device`, whose values fill the form */
   state.newRunEnv = { ensureCatalog: () => ensureCatalog(state), ctx: state.ctx, get catalog() { return state.catalog; }, projectId: state.projectId, load: state.load, node: state.node };
   assemblePanel(state);
+  /* the numbers of the cards and of the table carry the separators of the language and cannot be swapped in place */
+  onLanguage(state.node, () => { state.statsSig = ''; state.tableSig = ''; state.cmpSig = ''; if (state.info.total) draw(state); });
   return state.panel;
 }
 
