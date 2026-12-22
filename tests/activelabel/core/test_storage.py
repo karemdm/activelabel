@@ -36,6 +36,21 @@ def test_damaged_json_names_the_file(tmp_path):
     assert storage.read_json(tmp_path / "missing.json", 5) == 5
 
 
+def test_json_of_the_wrong_shape_is_a_damaged_file(tmp_path):
+    path = tmp_path / "tasks.json"
+    assert storage.check_shape(path, {"next_id": 1, "tasks": []}, dict, ("next_id", "tasks"))["next_id"] == 1
+    assert storage.check_shape(path, [], list) == []
+    with pytest.raises(
+        storage.DamagedFile, match="tasks.json is damaged.*expected a JSON object, found list"
+    ) as found:
+        storage.check_shape(path, [], dict)
+    assert found.value.file == "tasks.json"
+    with pytest.raises(storage.DamagedFile, match="missing next_id"):
+        storage.check_shape(path, {"tasks": []}, dict, ("next_id", "tasks"))
+    with pytest.raises(storage.DamagedFile, match="expected a JSON list, found dict"):
+        storage.check_shape(tmp_path / "images.json", {"images": []}, list)
+
+
 @dataclass
 class _Box:
     name: str

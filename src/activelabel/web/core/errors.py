@@ -104,7 +104,9 @@ async def api_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
-    """Exception handler: HTTP 500 with the readable text of a damaged data file.
+    """Exception handler: HTTP 409 with the readable text of a damaged data file.
+
+    A state of the data the person can fix (restore a backup), not a failure of the server.
 
     Args:
         request: The request that failed (unused).
@@ -115,7 +117,7 @@ async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
     """
     return JSONResponse(
         {"detail": str(exc), "code": "file_damaged", "params": {"file": getattr(exc, "file", "")}},
-        status_code=500,
+        status_code=409,
     )
 
 

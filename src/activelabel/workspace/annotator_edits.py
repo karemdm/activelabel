@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import DamagedFile, now, read_json, write_json
 from activelabel.workspace.tasks_store import TaskStore
 
 _lock_for = folder_lock_registry()
@@ -14,11 +14,16 @@ _lock_for = folder_lock_registry()
 def record(project_dir: Path, image_id: str) -> None:
     """Notes that the labels of an image were saved just now, on the task that holds the image.
 
+    Nothing is noted while ``tasks.json`` is damaged: the screens that read the tasks report it.
+
     Args:
         project_dir: Folder of the project.
         image_id: The image whose labels were saved.
     """
-    task = TaskStore(project_dir).task_of(image_id)
+    try:
+        task = TaskStore(project_dir).task_of(image_id)
+    except DamagedFile:
+        return
     if task is None:
         return
     path = project_dir / "annotator_edits.json"

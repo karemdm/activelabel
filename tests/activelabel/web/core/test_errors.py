@@ -51,9 +51,9 @@ def test_api_error_answers_with_code_and_params() -> None:
     assert response.json() == {"detail": "Wait.", "code": "busy", "params": {"name": "x"}}
 
 
-def test_damaged_file_answers_500_with_the_file_name() -> None:
+def test_damaged_file_answers_409_with_the_file_name() -> None:
     response = _app().get("/damaged")
-    assert response.status_code == 500
+    assert response.status_code == 409
     assert response.json()["code"] == "file_damaged"
     assert response.json()["params"] == {"file": "projects.json"}
 
@@ -62,7 +62,7 @@ def test_handlers_are_plain_functions_of_the_module() -> None:
     answer = asyncio.run(api_error(None, ApiError(404, "gone", "Gone.")))  # type: ignore[arg-type]
     assert answer.status_code == 404
     assert json.loads(answer.body)["code"] == "gone"
-    assert asyncio.run(damaged_file(None, DamagedFile("x", "a.json"))).status_code == 500  # type: ignore[arg-type]
+    assert asyncio.run(damaged_file(None, DamagedFile("x", "a.json"))).status_code == 409  # type: ignore[arg-type]
 
 
 def test_a_job_already_running_answers_409_with_its_code() -> None:

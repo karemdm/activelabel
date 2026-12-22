@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, stamped, write_json, write_text
+from activelabel.core.storage import check_shape, damaged, now, read_json, stamped, write_json, write_text
 from activelabel.labels.tasks import Task
 
 Point = list[float]  # [x, y]
@@ -546,6 +546,29 @@ def _remember(key: Path, signature: tuple[int, int], found: AnnotationSet | None
             _TEXTS.pop(_CACHE.popitem(last=False)[0], None)
 
 
+def _parsed_set(path: Path, data: Any) -> AnnotationSet | None:
+    """The set a parsed ``annotations.json`` holds, refusing content of another shape.
+
+    Args:
+        path: the file (named in the error).
+        data: its parsed content.
+
+    Returns:
+        The set, or None for an empty object (no labels yet).
+
+    Raises:
+        DamagedFile: the content is not an object with a known ``task`` and labels it can read (read as
+            empty, the file would be written back over the labels it no longer shows).
+    """
+    if data == {}:
+        return None
+    check_shape(path, data, dict, ("task",))
+    try:
+        return AnnotationSet.from_dict(data)
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:  # a task or a label it does not know
+        raise damaged(path, repr(exc)) from exc
+
+
 def _cached(project_dir: Path) -> AnnotationSet | None:
     """The parsed ``annotations.json``, read from disk only when its time or size changed.
 
@@ -554,6 +577,9 @@ def _cached(project_dir: Path) -> AnnotationSet | None:
 
     Returns:
         The shared cached set (callers must not change it), or None when there is no file or it is empty.
+
+    Raises:
+        DamagedFile: the file cannot be read or holds something else than labels.
     """
     path = annotations_path(project_dir)
     key = path.resolve()
@@ -566,8 +592,8 @@ def _cached(project_dir: Path) -> AnnotationSet | None:
         if hit and hit[:2] == signature:
             _CACHE.move_to_end(key)
             return hit[2]
-    data = read_json(path)  # signature taken before reading: a write meanwhile only costs one more read
-    found = AnnotationSet.from_dict(data) if data else None
+    # signature taken before reading: a write meanwhile only costs one more read
+    found = _parsed_set(path, read_json(path))
     _remember(key, signature, found)
     with _CACHE_GUARD:
         _TEXTS.pop(key, None)  # made from lists that are gone

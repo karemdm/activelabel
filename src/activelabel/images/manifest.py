@@ -20,7 +20,7 @@ from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.safe_paths import inside
-from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, read_json, write_json
+from activelabel.core.storage import RACY_NANOSECONDS, check_shape, damaged, file_stamp, read_json, write_json
 
 _lock_for = folder_lock_registry()
 
@@ -202,14 +202,20 @@ class Manifest:
 
         Returns:
             The list as parsed and the index of it (both shared with the cache: do not change them).
+
+        Raises:
+            DamagedFile: ``images.json`` is not a list of images.
         """
         key, stamp = self.path.resolve(), file_stamp(self.path)
         with _PARSED_LOCK:
             cached = _PARSED.get(key)
         if stamp is not None and cached is not None and cached[0] == stamp:
             return cached[1], cached[2]
-        data: list[dict[str, Any]] = read_json(self.path, [])
-        index = _remember(key, stamp, data) if stamp is not None else _index(data)
+        data: list[dict[str, Any]] = check_shape(self.path, read_json(self.path, []), list)
+        try:
+            index = _remember(key, stamp, data) if stamp is not None else _index(data)
+        except (KeyError, TypeError) as exc:  # an item that is not an image
+            raise damaged(self.path, f"an image without its id: {exc!r}") from exc
         return data, index
 
     def _items(self) -> list[dict[str, Any]]:

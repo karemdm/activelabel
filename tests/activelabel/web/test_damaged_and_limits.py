@@ -1,5 +1,6 @@
 import threading
 
+import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
@@ -23,7 +24,7 @@ def test_one_damaged_project_file_does_not_hide_the_others(tmp_path):
     assert "project.json is damaged" in by_id[1]["damaged"] and by_id[1]["counts"]["images"] == 0
     assert "damaged" not in by_id[2]
     detail = client.get("/api/projects/1")
-    assert detail.status_code == 500 and "project.json is damaged" in detail.json()["detail"]
+    assert detail.status_code == 409 and "project.json is damaged" in detail.json()["detail"]
 
 
 def test_damaged_images_file_flags_only_that_project(tmp_path):
@@ -32,6 +33,47 @@ def test_damaged_images_file_flags_only_that_project(tmp_path):
     by_id = {p["id"]: p for p in client.get("/api/projects").json()}
     assert "images.json is damaged" in by_id[2]["damaged"] and by_id[2]["name"] == "P1"
     assert "damaged" not in by_id[1]
+
+
+WRONG_SHAPES = [
+    ("tasks.json", "[]", ("", "/images")),  # the summary does not read the tasks
+    ("tasks.json", '{"zzz": 1}', ("", "/images")),
+    ("tasks.json", '{"next_id": 2, "tasks": [{"name": "no id"}]}', ("", "/images")),
+    ("images.json", '{"images": []}', ("", "/images", "/summary")),  # [] is an empty project, not damage
+    ("images.json", '[{"name": "no id"}]', ("", "/images", "/summary")),
+    ("annotations.json", "[]", ("", "/images", "/summary")),
+    ("annotations.json", '{"zzz": 1}', ("", "/images", "/summary")),
+    ("annotations.json", '{"task": "detection", "images": {"x": [1]}}', ("", "/images", "/summary")),
+]
+
+
+@pytest.mark.parametrize(("name", "content", "routes"), WRONG_SHAPES)
+def test_a_data_file_of_the_wrong_shape_is_damaged_not_empty(tmp_path, name, content, routes):
+    client, state = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat"]})
+    assert created.status_code == 200
+    upload(client, 1, [make_image(tmp_path / "a.png"), make_image(tmp_path / "b.png", seed=1)])
+    image, revision = _label_first_image(client)
+    (state.store.dir(1) / name).write_text(content, encoding="utf-8")
+    for route in routes:
+        found = client.get(f"/api/projects/1{route}")
+        assert found.status_code == 409, (route, found.text)
+        assert found.json()["code"] == "file_damaged" and found.json()["params"] == {"file": name}
+    client.post("/api/projects/1/images/exclude", json={"ids": [image]})
+    client.put(f"/api/projects/1/images/{image}/labels", json={"labels": [], "revision": revision})
+    assert (state.store.dir(1) / name).read_text(encoding="utf-8") == content  # never written over
+
+
+def _label_first_image(client):
+    image = client.get("/api/projects/1/images").json()["items"][0]["id"]
+    path = f"/api/projects/1/images/{image}/labels"
+    body = {
+        "labels": [{"label": "cat", "bbox": [0.5, 0.5, 0.2, 0.2]}],
+        "revision": client.get(path).json()["revision"],
+    }
+    saved = client.put(path, json=body)
+    assert saved.status_code == 200, saved.text
+    return image, saved.json()["revision"]
 
 
 def test_creating_a_project_next_to_a_damaged_one_never_reuses_its_id(tmp_path):
@@ -46,7 +88,7 @@ def test_a_damaged_counter_is_not_a_bad_request(tmp_path):
     client, state = make_projects(tmp_path, 1)
     (state.store.root / "next_id.json").write_text("{", encoding="utf-8")
     response = client.post("/api/projects", json={"name": "New", "task": "detection"})
-    assert response.status_code == 500 and "next_id.json is damaged" in response.json()["detail"]
+    assert response.status_code == 409 and "next_id.json is damaged" in response.json()["detail"]
 
 
 def test_control_characters_and_huge_job_sizes_are_refused(tmp_path):
