@@ -155,6 +155,7 @@ class Recovery(ProcessRunner):
             fields: dict[str, Any] = {}
             if run.get("children"):  # a composite run: its unfinished children were interrupted too
                 fields["children"] = [_interrupted_child(c, now()) for c in run["children"]]
+                store.drop_checkpoints(number)  # it is never resumed: its checkpoints only take disk (#1934)
             store.update(
                 number,
                 status=FAILED,

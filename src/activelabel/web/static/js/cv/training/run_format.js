@@ -86,6 +86,21 @@ export const foldsNote = (hasTest = false, last = false) => (last ? t('tr.folds_
 export const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short', { n: r.dataset }), foldText(r.fold)].filter(Boolean).join(' · '));
 
 /**
+ * Whether a run trains several children: a grid, a random search, replicas or every fold. It is never resumed.
+ * @param {{mode?: string, fold?: number|string|null}} r The run.
+ * @returns {boolean} True for a composite run.
+ */
+export const isComposite = (r) => ['grid', 'random', 'replicas'].includes(r.mode) || r.fold === 'all';
+
+/**
+ * Whether a run can be saved as a model: a finished run, or a composite one cancelled or failed after some of its
+ * trainings finished (the best of them was kept, #1934). The server applies the same rule.
+ * @param {{status?: string, best_child?: string|null}} r The run.
+ * @returns {boolean} True when "Save as model" applies.
+ */
+export const savable = (r) => r.status === 'done' || ((r.status === 'cancelled' || r.status === 'failed') && !!r.best_child);
+
+/**
  * How long a run has trained (so far, while it runs): from its start to its end or to now.
  * @param {{started?: string, finished?: string, phase?: string}} r The run.
  * @returns {number|null} The milliseconds; null before the start and while the environment is prepared (not training yet, #1097).

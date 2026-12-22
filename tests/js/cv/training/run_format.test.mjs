@@ -114,3 +114,11 @@ test('paramValueText: 0 is Off for a setting that 0 switches off, a number for t
   assert.equal(paramValueText('grad_clip', 1.5), '1.5');
   assert.equal(paramValueText('weight_decay', 0), '0');
 });
+
+test('#1934: a composite run is never resumed, and one stopped after some trainings finished can be saved', () => {
+  assert.ok(format.isComposite({ mode: 'grid' }) && format.isComposite({ mode: 'single', fold: 'all' }));
+  assert.ok(!format.isComposite({ mode: 'single', fold: 0 }));
+  assert.ok(format.savable({ status: 'done' }));
+  assert.ok(format.savable({ status: 'cancelled', best_child: 'c1' }) && format.savable({ status: 'failed', best_child: 'c2' }));
+  assert.ok(!format.savable({ status: 'cancelled' }) && !format.savable({ status: 'running', best_child: 'c1' }));
+});

@@ -71,3 +71,15 @@ test('#1772: the detail dialog cancels a run with the same question, which says 
   assert.deepEqual(calls, ['POST /api/projects/5/runs/4/cancel']);
   assert.equal(done, 1);
 });
+
+test('#1934: cancelling a grid says what happens: the finished trainings stay, the run is not resumed', async () => {
+  const calls = await recording(async () => {
+    cancelButton(state, { number: 6, mode: 'grid' }, () => {}).click();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /cannot be resumed/);
+    assert.doesNotMatch(dlg.textContent, /checkpoint is kept/);
+    dlg.querySelector('.form-actions button').click();
+    for (let i = 0; i < 5; i += 1) await tick();
+  });
+  assert.deepEqual(calls, []);
+});

@@ -8,7 +8,7 @@ import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
 import { NO_RUNS } from './runs_list.js';
-import { durationMs } from './run_format.js';
+import { durationMs, isComposite } from './run_format.js';
 
 /** How long the filter field waits after the last key before the runs are read again (ms). */
 const TYPING_PAUSE = 300;
@@ -140,7 +140,7 @@ export function createTrainingState(page, redraw) {
   state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */
-  state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !['grid', 'random', 'replicas'].includes(r.mode) && r.fold !== 'all';
+  state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !isComposite(r);
   // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */
   state.runSort = { key: 'number', dir: 'descending' };

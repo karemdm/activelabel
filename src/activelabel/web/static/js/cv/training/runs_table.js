@@ -31,6 +31,7 @@ export const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(r: object) => (Node|null)} o.notes What is written under a run's row, if anything.
  * @param {(r: object) => Node} o.status The badge of a run (with its progress while it trains).
  * @param {(r: object) => string} o.modelText The model of a run.
+ * @param {number|null} [o.bestNumber] The run the summary names best (`info.best`): its result gets the star.
  * @param {string} o.metricLabel The name of the metric of the best result, empty when the runs have different ones.
  * @param {(r: object) => string} o.metricText The name of the metric of a run, written beside its value when the runs have different ones (#1773).
  * @param {(v: number) => string} o.fmtVal Formats a result.
@@ -113,8 +114,8 @@ function runColumns(o) {
     { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
-    /* a star only when every run has the same metric: values of different metrics do not rank */
-    { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, best: o.metricLabel ? 'max' : undefined, value: best,
+    /* the star marks the run the figure above names best (one rule, #1934): finished, one metric for every run */
+    { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, value: best, starred: (r) => o.bestNumber != null && r.number === o.bestNumber,
       cell: (r) => bestCell(o, r, best(r)) },
     { key: 'duration', label: t('rt.duration'), numeric: true, secondary: true, value: (r) => o.durationMs(r),
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },

@@ -25,7 +25,7 @@ test('#866: the runs table shows name and tags in the order the server sent them
     runs: RUNS, sort: { key: 'best', dir: 'descending' }, onSort: () => {}, chosen, comparable: (r) => r.status === 'done',
     onChoose: (n, on) => (on ? chosen.add(n) : chosen.delete(n)), onOpen: (n) => opened.push(n),
     status: (r) => r.status, modelText: () => 'YOLO', metricLabel: 'mAP', fmtVal: (v) => v.toFixed(2),
-    durationMs: () => 60000, fmtDuration: () => '1m', ...PARTS,
+    durationMs: () => 60000, fmtDuration: () => '1m', bestNumber: 3, ...PARTS,
   });
   assert.deepEqual([...table.querySelectorAll('tbody tr')].map((tr) => tr.dataset.key), ['1', '2', '3']);   // the server sorted them
   assert.equal(table.querySelector('th[data-col="best"]').getAttribute('aria-sort'), 'descending');
@@ -101,4 +101,20 @@ test('#1947: a K-fold run whose folds failed says how many folds its mean counts
   const all = runsTable({ ...PARTS, runs: [run], sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
     status: (r) => r.status, modelText: () => '', metricLabel: 'Accuracy', fmtVal: (v) => v.toFixed(3), durationMs: () => null, fmtDuration: String, foldNote: () => 'mean' });
   assert.equal(all.querySelector('[data-testid="rt-folds-done"]'), null);
+});
+
+test('#1934: the star marks the run the summary names best, never a failed run with a higher value', () => {
+  const runs = [...RUNS, { number: 4, name: '', tags: [], note: '', status: 'failed', best: { value: 0.75 } }];
+  const table = runsTable({
+    runs, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'mAP', fmtVal: String, durationMs: () => null, fmtDuration: String,
+    bestNumber: 3, ...PARTS,
+  });
+  assert.deepEqual([...table.querySelectorAll('.dt-best')].map((s) => s.closest('tr').dataset.key), ['3']);
+  const none = runsTable({
+    runs, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'mAP', fmtVal: String, durationMs: () => null, fmtDuration: String,
+    bestNumber: null, ...PARTS,
+  });
+  assert.equal(none.querySelector('.dt-best'), null);   // no finished run: no star, as the figure shows none
 });

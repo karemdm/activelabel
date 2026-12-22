@@ -1598,6 +1598,7 @@
   "tr.cancel": "Cancelar treino",
   "tr.cancel_title": "Cancelar o treino #{n}?",
   "tr.cancel_text": "O treino para. Se algum epoch já terminou, o checkpoint dele fica salvo e dá para retomar o treino depois pelo menu ⋯.",
+  "tr.cancel_text_composite": "O treino para. Os treinos que já terminaram continuam valendo: o melhor deles pode ser salvo como modelo. O que estava em andamento é descartado, e este treino não pode ser retomado.",
   "tr.keep_back": "Voltar",
   "tr.cancelled": "Treino #{n} cancelado.",
   "tr.reproduce": "Repetir",

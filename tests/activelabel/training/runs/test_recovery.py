@@ -31,6 +31,22 @@ def test_recover_marks_interrupted(setup):
     assert store.get(n)["error_code"] == "server_restarted"
 
 
+def test_recover_drops_the_checkpoints_of_a_grid_it_never_resumes_and_keeps_those_of_a_single_run(setup):
+    """#1934: an interrupted grid kept a 45 MB ``last.pt`` nobody could resume from."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    grid, single = new_run(state), new_run(state)
+    store.update(grid, status="running", children=[{"id": "c1", "status": "running"}])
+    store.update(single, status="running")
+    for folder in (store.path(grid), store.path(grid) / "c1", store.path(single)):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "last.pt").write_bytes(b"x")
+    (store.path(grid) / "best.pt").write_bytes(b"x")
+    runner.recover()
+    assert not list(store.path(grid).rglob("last.pt")) and (store.path(grid) / "best.pt").exists()
+    assert (store.path(single) / "last.pt").exists()  # a single run resumes from it (#1931)
+
+
 def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
     """#812: after a crash the worker kept running and recover() deleted its folder under it."""
     _, state, runner = setup

@@ -89,3 +89,9 @@ def test_slim_keeps_the_details_of_an_active_run_only():
     heavy = {"packages": {"torch": "2"}, "setup": {"amp": False}, "device": {}}
     assert "packages" not in slim(run(1, **heavy)) and slim(run(1, **heavy))["number"] == 1
     assert slim(run(2, "running", **heavy))["setup"] == {"amp": False}
+
+
+def test_best_is_one_rule_a_failed_run_never_wins_and_an_error_ranks_lowest_first():
+    runs = [run(3, "failed", best={"value": 0.99}), run(2, best={"value": 0.6}), run(1, best={"value": 0.4})]
+    assert best_run(runs, lambda r: "accuracy")["number"] == 2  # 0.99 is a failed run (#1934)
+    assert best_run(runs, lambda r: "mae")["number"] == 1

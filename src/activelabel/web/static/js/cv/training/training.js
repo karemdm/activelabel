@@ -13,7 +13,7 @@ import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
-import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './run_format.js';
+import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
@@ -200,7 +200,7 @@ function alertsBlock(state, r) {
  *
  * @param {TrainingState} state The panel's state.
  */
-const noWeights = (state, r) => r.status === 'done' && !r.model_number && (r.has_weights === false || state.ctx.weightless.has(r.number));
+const noWeights = (state, r) => savable(r) && !r.model_number && (r.has_weights === false || state.ctx.weightless.has(r.number));
 /**
  * The notes under a run's row: what it says while it runs, why it failed, its warnings and alerts (null when it has none).
  *
@@ -223,7 +223,7 @@ function runNotes(state, r) {
  * @param {TrainingState} state The panel's state.
  */
 function savedCell(state, r, lead) {
-  if (r.status !== 'done') return null;
+  if (!savable(r)) return null;
   if (r.model_number) return el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('star', 14), t('md.saved_as', { n: r.model_number }));
   return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''}`, 'data-act': 'save', disabled: noWeights(state, r), onclick: () => saveModel(state, r) }, t('md.save'));
 }
@@ -238,7 +238,7 @@ function runMenu(state, r) {
     const again = (change = {}) => repeatRun(state, r, trigger, change);
     return [
       { label: t('tr.details'), onclick: () => state.openDetail(r.number) },
-      ...(r.status === 'done' && !r.model_number ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
+      ...(savable(r) && !r.model_number ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
       ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(state, r) }] : []),
       ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(state, r) }] : []),
       ...(r.config_error ? [] : [{ label: t('tr.reproduce'), onclick: () => again() }]),
@@ -327,6 +327,7 @@ function tableParts(state, shown, metrics, slots, lead) {
       return el('span', { class: 'rt-status' }, badge(state, r),
         pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
     },
+    bestNumber: state.info.best ? state.info.best.number : null,
     modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(r.best.test_value != null, r.best.fold_epoch === 'last')}` : null),

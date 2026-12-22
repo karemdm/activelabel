@@ -350,10 +350,11 @@ class ChildRuns(WorkerTraining):
     ) -> None:
         """Rank the combinations; copy the best child's curves, results and weights to the run.
 
-        Only the best child keeps weights, in the run's folder: those of every child are deleted. Replicas
-        add the mean and 95 % interval of each metric over the seeds (``replicas``, #965). A
-        ``partial`` ranking (a cancelled run, or a grid that stopped early) is marked ``partial`` in
-        ``results.json``; only a closed combination can be its best, and it may have none.
+        Only the best child keeps weights, its ``best.pt`` in the run's folder: those of every child are
+        deleted, and no checkpoint is kept, since a grid is never resumed (#1934). Replicas add the mean and
+        95 % interval of each metric over the seeds (``replicas``, #965). A ``partial`` ranking
+        (a cancelled run, or a grid that stopped early) is marked ``partial`` in ``results.json``; only a
+        closed combination can be its best, and it may have none.
 
         Args:
             store: runs of the project.
@@ -370,7 +371,7 @@ class ChildRuns(WorkerTraining):
         best_id = summary["best_child"]
         if best_id is not None:
             best_dir = run_dir / best_id
-            for name in ("metrics.jsonl", "best.pt", "last.pt"):
+            for name in ("metrics.jsonl", "best.pt"):  # a grid never resumes: no checkpoint (#1934)
                 if (best_dir / name).exists():
                     shutil.copy2(best_dir / name, run_dir / name)
         self._drop_weights(run_dir, entries, set())
