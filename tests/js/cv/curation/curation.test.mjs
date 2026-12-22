@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
@@ -12,6 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 proto.close = function close(value) { this.returnValue = value ?? ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+beforeEach(() => window.history.replaceState(null, '', '/'));   // each test opens the step on a clean address (the step writes its filter there)
 const { curationPanel } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation.js');
 
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
@@ -519,5 +520,50 @@ test('#1743: the map preview reads the images of the chosen problem from the ima
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
+  }
+});
+
+test('#1870: a tile pressed goes into the address, and opening the step on that address presses it again', async () => {
+  setMessages({ 'cur.tile.blurry': 'Blurry', 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images' }, 'en');
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) asked.push(new URL(url, 'http://localhost').searchParams.get('issue'));
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, flagged: 3, thresholds: { dark: 40 } };
+    const body = path.endsWith('/images') ? { total: 3, items: [] } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const open = async () => {
+    const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+    document.body.appendChild(panel.node);
+    await panel.mount();
+    await wait();
+    return panel;
+  };
+  try {
+    window.history.replaceState(null, '', '/projects/6#curation');
+    let panel = await open();
+    assert.equal(window.location.search, '?problem=any', 'the first look (only with issues) is in the address once the grid shows it');
+    panel.node.querySelector('[data-issue="blurry"]').click();
+    await wait();
+    assert.equal(window.location.search, '?problem=blurry');
+    panel.node.remove();
+    asked.length = 0;
+    panel = await open();   // F5 or Back: the same address
+    assert.equal(panel.node.querySelector('[data-issue="blurry"]').getAttribute('aria-checked'), 'true');
+    assert.deepEqual(asked, ['blurry']);
+    panel.node.querySelector('[data-issue=""]').click();
+    await wait();
+    assert.equal(window.location.search, '?problem=none');
+    panel.node.remove();
+    panel = await open();   // "every image" chosen on purpose is not turned into "only with issues" again
+    assert.equal(panel.node.querySelector('[data-issue=""]').getAttribute('aria-checked'), 'true');
+    panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+    window.history.replaceState(null, '', '/');
   }
 });

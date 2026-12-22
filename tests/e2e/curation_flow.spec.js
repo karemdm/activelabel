@@ -65,3 +65,29 @@ for (const { lang, locale, other } of LANGS) {
     });
   });
 }
+
+test('#1870: the tile pressed in Curation is in the address and stays after F5, Back and the language switch', async ({ page, request }) => {
+  const { id } = await makeProject(request, 'Tiles');
+  const ids = await addImages(request, id, 6, 'tl');
+  await labelImages(request, id, ids);
+  expect((await request.post(`/api/projects/${id}/curation/analyze`, { data: { recompute: false } })).ok()).toBeTruthy();
+  await expect
+    .poll(async () => ((await (await request.get(`/api/projects/${id}/curation`)).json()).totals || {}).measured || 0, { timeout: 60_000 })
+    .toBe(6);
+  await page.goto(`/projects/${id}#curation`);
+  const tile = page.locator('.cur-tile[aria-pressed]').first();
+  const key = await tile.getAttribute('data-tile');
+  await tile.click();
+  await expect(tile).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/problem=[a-z_]+/);
+  const pressed = page.locator(`.cur-tile[data-tile="${key}"]`);
+  await page.reload();
+  await expect(pressed).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/');
+  await page.goBack();
+  await expect(pressed).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.lang-switch a[data-lang="en"]').click();
+  await expect(pressed).toHaveAttribute('aria-pressed', 'true');
+  await pressed.click();   // pressing it again shows every image, and the address says so
+  await expect(page).toHaveURL(/problem=none/);
+});
