@@ -489,7 +489,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-form .field { margin: 0; }
 .pre-form select, .pre-form input[type="number"] { width: 100%; }
 .pre-scope { border: 0; padding: 0; min-width: 0; }
-.pre-scope .seg { display: inline-flex; flex-wrap: nowrap; }
+.pre-scope .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
 .pre-scope .seg-opt { white-space: nowrap; }
 .pre-scope .seg-opt .count { margin-left: 0.35rem; }
 .pre-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-top: 0.9rem; }
@@ -501,6 +501,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .pre-history > summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-2); }
 .pre-fail { color: var(--danger-text); }
+.pre-table td:last-child { white-space: nowrap; text-align: right; }
 .pre-wrap { display: block; min-width: 10rem; max-width: 28rem; white-space: normal; padding: var(--space-1) 0; }
 @media (max-width: 1279px) { .pre-table .dt-secondary { display: none; } }
 /* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */

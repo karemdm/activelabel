@@ -420,3 +420,18 @@ test('#1807: hiding the predictions under the threshold is a class of the screen
   second.keys.destroy();
   localStorage.clear();
 });
+
+test('#1809: "Back" returns to the tab the review was opened from, else to Annotations', async () => {
+  serve();
+  mount();
+  history.replaceState(null, '', '/projects/5/annotate?mode=review&task=1&from=annotations%2Fpreannotate');
+  const first = await initReview();
+  await settle();
+  assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations/preannotate');
+  first.keys.destroy();
+  mount();
+  const second = await initReview();
+  await settle();
+  assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations');
+  second.keys.destroy();
+});

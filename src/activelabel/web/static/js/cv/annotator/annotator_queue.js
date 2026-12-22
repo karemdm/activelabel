@@ -25,7 +25,7 @@ function positive(text) {
 }
 
 /** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`). */
-export const BACK_PLACES = ['images/tasks', 'annotations/annotate'];
+export const BACK_PLACES = ['images/tasks', 'annotations/annotate', 'annotations/preannotate'];
 
 /**
  * Where "Back" goes: the screen the annotator was opened from, else the Gallery.

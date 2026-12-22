@@ -123,8 +123,10 @@ export function settingsProblem(block, model) {
 export function summaryParts(block, options, schema, classes, total) {
   const parts = [];
   if (classes != null && classes < total) parts.push(t(tk(block, 'pre.set_classes'), { n: num(classes), total: num(total) }));
+  const noTiles = 'tile_size' in options && Number(options.tile_size) === 0;   // tiles off: their overlap and whole-image pass mean nothing (#1809)
   for (const o of schema) {
-    if (o.name in options && Number(options[o.name]) !== Number(o.default) && !optionError(o, options[o.name])) parts.push(`${optLabel(o.name)} ${fmtValue(o, options[o.name])}`);
+    if (noTiles && (o.name === 'tile_overlap' || o.name === 'tile_full_image')) continue;
+    if (o.name in options && Number(options[o.name]) !== Number(o.default) && !optionError(o, options[o.name])) parts.push(noTiles && o.name === 'tile_size' ? t('pre.set_no_tiles') : `${optLabel(o.name)} ${fmtValue(o, options[o.name])}`);
   }
   return parts.length > 4 ? [...parts.slice(0, 3), `+${parts.length - 3}`] : parts;
 }

@@ -18,7 +18,7 @@ import { num, scoreNum, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { backPath, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
@@ -465,7 +465,7 @@ export async function initReview() {
   const root = document.getElementById('annotator-root');
   if (!root) return null;
   const projectId = Number(root.dataset.projectId);
-  const back = `/projects/${projectId}#annotations`;
+  const back = new URLSearchParams(location.search).get('from') ? backPath(projectId, location.search) : `/projects/${projectId}#annotations`;   // where it was opened from (#1809)
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
