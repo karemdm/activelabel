@@ -74,6 +74,13 @@ function actions(s, row) {
     ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', href: annotatorPath(s.projectId, { image: row.id }) }, t('lcs.open')) : null);
 }
 
+/** The suggested class with the probability the check gives it (#1936), or '—'. */
+export function suggestionCell(row) {
+  if (!row.suggested) return '—';
+  return row.confidence == null ? row.suggested
+    : el('span', null, row.suggested, el('span', { class: 'muted', title: t('lcs.confidence_help') }, ` · ${scoreText(row.confidence)}`));
+}
+
 /** The columns of the table. @param {SuspectsList} s The list. */
 function columns(s) {
   return [
@@ -81,7 +88,7 @@ function columns(s) {
       el('img', { src: `/api/projects/${s.projectId}/images/${row.id}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' }),
       el('span', { class: 'lcs-name', title: row.name }, row.name)) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
-    { key: 'suggested', label: t('lcs.suggested'), cell: (row) => row.suggested || '—' },
+    { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: (row) => scoreText(row.score) },
     { key: 'actions', label: el('span', { class: 'sr-only' }, t('lcs.actions')), cell: (row) => actions(s, row) },
   ];

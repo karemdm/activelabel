@@ -73,7 +73,7 @@ def test_the_estimate_finds_the_mislabelled_image(setup):
     row = done["scores"][ids[0]]
     assert row["issue"] is True and row["suggested"] == "a" and row["mistakenness"] > 0.5
     assert [i for i, r in done["scores"].items() if r["issue"]] == [ids[0]]
-    assert set(row) == {"mistakenness", "missing", "spurious", "hardness", "issue", "suggested"}
+    assert set(row) == {"mistakenness", "missing", "spurious", "hardness", "issue", "suggested", "confidence"}
     assert label_check_job.state_of(runner, state.store.dir(1))["source"] == "estimate"
 
 

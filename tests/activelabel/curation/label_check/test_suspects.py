@@ -24,7 +24,7 @@ def test_a_row_is_suspect_by_its_score_its_issue_or_its_objects(row, expected):
 def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sort_by_score():
     scores = {
         "a": {"mistakenness": 0.6, "suggested": "cat"},
-        "b": {"mistakenness": 0.9, "suggested": "dog"},
+        "b": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.7},
         "c": {"mistakenness": 0.7, "suggested": "cat"},  # accepted: its label is the suggestion now
         "d": {"mistakenness": 0.8},  # kept
         "e": {"mistakenness": 0.95},  # excluded: not among the images
@@ -38,11 +38,13 @@ def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sor
         "id": "b",
         "labels": ["cat"],
         "suggested": "dog",
+        "confidence": 0.7,
         "score": 0.9,
         "missing": 0,
         "spurious": 0,
     }
-    assert rows[2]["suggested"] is None and rows[2]["missing"] == 2
+    assert rows[2]["suggested"] is None and rows[2]["confidence"] is None and rows[2]["missing"] == 2
+    assert rows[1]["confidence"] is None  # a check saved before the confidence
 
 
 def test_a_page_has_the_names_the_class_counts_and_the_class_filter():

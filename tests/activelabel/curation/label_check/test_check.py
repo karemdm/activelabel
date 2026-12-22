@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from activelabel.curation.label_check import check as label_check
+from activelabel.curation.label_check import scores as ls
 from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -31,7 +32,9 @@ def test_a_classification_with_logits_gives_every_number():
     assert rows["i2"]["hardness"] > rows["i1"]["hardness"]  # unsure is harder than sure
     assert all(r["missing"] == 0 and r["spurious"] == 0 for r in rows.values())
     assert rows["i1"]["issue"] is True and rows["i1"]["suggested"] == "b"
-    assert rows["i0"]["issue"] is False
+    expected = float(ls.softmax(np.array([[0.0, 4.0]]))[0, 1])
+    assert rows["i1"]["confidence"] == pytest.approx(expected, abs=1e-4)
+    assert rows["i0"]["issue"] is False and rows["i0"]["suggested"] is None  # the likeliest class is its own
 
 
 def test_a_classification_with_labels_only_has_no_hardness_or_issue():

@@ -4360,6 +4360,7 @@
   "lcs.image": "Image",
   "lcs.label": "Current label",
   "lcs.suggested": "Suggestion",
+  "lcs.confidence_help": "Probability the check gives to the suggested class",
   "lcs.score": "Suspicion",
   "lcs.actions": "Actions",
   "lcs.accept": "Accept",
