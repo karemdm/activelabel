@@ -45,7 +45,7 @@ ISSUES = (DARK, BRIGHT, LOW_CONTRAST, BLURRY, SMALL, ODD_ASPECT, GRAYSCALE, NEAR
 INFORMATIVE = frozenset({SMALL, ODD_ASPECT, GRAYSCALE})
 
 
-#: The pseudo-filter of the exact copies: near duplicates with the same perceptual hash as the image kept.
+#: The pseudo-filter of the visually identical copies: near duplicates with the kept image's perceptual hash.
 EXACT_DUPLICATE = "exact_duplicate"
 
 
@@ -239,9 +239,11 @@ def flagged_duplicates(duplicate_of: dict[str, str], issues_of: Mapping[str, lis
 
 
 def exact_copies(duplicate_of: dict[str, str], records: Iterable[ImageRecord]) -> set[str]:
-    """The near duplicates that are exact copies of the image kept: the same perceptual hash (#1735).
+    """The near duplicates that are visually identical to the image kept: the same perceptual hash (#1735).
 
-    Every exact copy is a near duplicate, so the two counts never contradict each other.
+    A resized or re-compressed copy has the same hash, so it counts (#1937: the interface calls them visually
+    identical copies, not exact ones; byte-for-byte copies are left out on import). Every such copy is a near
+    duplicate, so the two counts never contradict each other.
 
     Args:
         duplicate_of: duplicate image id -> id of the image it repeats (:func:`load_duplicate_of`).

@@ -53,7 +53,7 @@ test('restore sends the selected images of the Excluded tab', async () => {
 test('#1735: the suggestions come by kind, each with its name and its images', () => {
   const kinds = suggestionKinds({ kinds: { exact_duplicate: ['a'], blurry: ['b'] } });
   assert.deepEqual(kinds.map((k) => [k.key, k.n, k.ids]), [['exact_duplicate', 1, ['a']], ['blurry', 1, ['b']]]);
-  assert.equal(kinds[0].label, 'Exact copies');
+  assert.equal(kinds[0].label, 'Visually identical copies');   // the same perceptual hash, not the same bytes (#1937)
   assert.deepEqual(suggestionKinds(null), []);
 });
 

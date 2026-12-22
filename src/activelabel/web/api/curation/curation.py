@@ -34,8 +34,8 @@ from activelabel.workspace.projects import ProjectNotFound
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
-#: An image is *low uniqueness* when its score (0 almost the same as another image, 1 different from all) is
-#: below this: the value the interface suggests for the "below" filter.
+#: An image is *low uniqueness* when its score (relative to the project: low when its three nearest images are
+#: close, 1 for the most isolated) is below this: the value the interface suggests for the "below" filter.
 LOW_UNIQUENESS = 0.3
 
 

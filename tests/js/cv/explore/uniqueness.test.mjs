@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -203,4 +204,13 @@ test('the state is read with the light answer, without the score of each image (
   const asked = await withApi(DONE, () => block.load());
   assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/uniqueness']);
   assert.match(block.node.textContent, /2 images scored\./);
+});
+
+test('#1937: the help says the score is relative to the project and sends near-identical pairs to Similar', () => {
+  for (const lang of ['en', 'pt']) {
+    const m = JSON.parse(readFileSync(new URL(`../../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    for (const key of ['uniq.intro', 'lightbox.uniqueness_help']) assert.ok(m[key].includes(m['explore.tab.similar']), `${lang} ${key}`);
+    for (const key of ['uniq.intro', 'uniq.value_help', 'uniq.below_help', 'lightbox.uniqueness_help']) assert.doesNotMatch(m[key], /almost the same|quase igual/, `${lang} ${key}`);
+    assert.doesNotMatch(m['cur.tile.exact_duplicates'], /exact|exatas/i, lang);
+  }
 });
