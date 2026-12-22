@@ -291,9 +291,8 @@
 .cur-limits .th-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1279px) {
   .cur-split { grid-template-columns: minmax(0, 1fr); }
-  .cur-side { order: -1; display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); align-items: start; position: static; max-height: none; overflow: visible; }
+  .cur-side { order: -1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; position: static; max-height: none; overflow: visible; }
 }
-@media (max-width: 1099px) { .cur-side { grid-template-columns: minmax(0, 1fr); } }   /* the map card takes the whole row: no narrow card with a title in two lines (#2088) */
 .cur-side-head { flex-wrap: wrap; }
 .cur-side-head .btn { white-space: nowrap; }
 @media (max-width: 480px) { .cur-side { grid-template-columns: minmax(0, 1fr); } .cur-side-map { display: none; } }
