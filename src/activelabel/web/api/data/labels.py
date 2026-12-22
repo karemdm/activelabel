@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends
-from pydantic import BaseModel
 
 from activelabel.annotations.edit import image_labels, save_image_labels
 from activelabel.core.errors import CodedError
@@ -20,6 +19,7 @@ from activelabel.labels.tasks import Task
 from activelabel.web.api.data.labels_bulk import router as bulk_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.review import router as review_router
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.annotator_edits import record as record_edit
@@ -33,7 +33,7 @@ CONFLICTS = ("labels_changed", "classes_new")  # answered with HTTP 409; the oth
 log = logging.getLogger(__name__)
 
 
-class LabelIn(BaseModel):
+class LabelIn(Body):
     """One label of the body of PUT ``/labels``: the class and the shape the project type needs.
 
     ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
@@ -52,7 +52,7 @@ class LabelIn(BaseModel):
     attributes: dict[str, str | float | bool] | None = None
 
 
-class LabelsBody(BaseModel):
+class LabelsBody(Body):
     """Body of PUT ``/projects/{id}/images/{image_id}/labels``."""
 
     labels: list[LabelIn]

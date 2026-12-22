@@ -10,13 +10,15 @@ import logging
 from typing import Literal
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from activelabel.web.core.api_common import Body
 
 router = APIRouter(prefix="/api")
 LOG = logging.getLogger("activelabel.web.client")
 
 
-class ClientError(BaseModel):
+class ClientError(Body):
     """Body of POST /client-errors: one unhandled error of the interface."""
 
     kind: Literal["error", "unhandledrejection"]

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
@@ -19,7 +19,7 @@ from activelabel.curation.label_check import suspects
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.map_scope import Scope, scope_image_ids
 from activelabel.web.core.state import AppState
@@ -31,7 +31,7 @@ SCOPE_NAME_MAX = 100  # characters of the name of a scope
 KEEP_MAX = 10_000  # images whose labels one request keeps
 
 
-class KeepBody(BaseModel):
+class KeepBody(Body):
     """Body of POST /projects/{id}/curation/mistakenness/keep: the images whose labels are right."""
 
     ids: list[str] = Field(min_length=1, max_length=KEEP_MAX)

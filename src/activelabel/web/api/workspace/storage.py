@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
 
 from activelabel.training import storage
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.export_jobs import zips_size
 from activelabel.web.core.state import AppState, get_state
@@ -17,7 +17,7 @@ STATE = Depends(get_state)
 MAX_DAYS = 3650
 
 
-class DeleteOldRuns(BaseModel):
+class DeleteOldRuns(Body):
     """Body of POST /projects/{id}/storage/delete-old-runs."""
 
     days: int

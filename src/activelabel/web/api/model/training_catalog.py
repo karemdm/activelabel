@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model, models_for
@@ -17,6 +16,7 @@ from activelabel.training.environment.packages import torch_build_mismatch
 from activelabel.training.environment.processes import EXTRA_PACKAGES
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs.config import MAX_GRID, WARN_GRID
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.features_report import installed_packages, machine_gpus
 from activelabel.web.core.state import AppState, get_state
@@ -172,7 +172,7 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
     return answer
 
 
-class AcceptLicence(BaseModel):
+class AcceptLicence(Body):
     """Body of POST /training/licences/{id}/accept."""
 
     accept: bool = False

@@ -9,12 +9,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.annotate import credentials
 from activelabel.core.errors import CodedError
 from activelabel.sync.contract import TOOLS, ToolError
 from activelabel.web.core.annotation_tools import remote_adapter, tool_adapter, tool_name, tool_settings
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state
 
@@ -23,7 +23,7 @@ STATE = Depends(get_state)
 
 
 # -- bodies -------------------------------------------------------------------
-class ToolBody(BaseModel):
+class ToolBody(Body):
     """Body of PUT /annotation-tools/{tool}. A missing ``secret`` keeps the stored one."""
 
     url: str = ""

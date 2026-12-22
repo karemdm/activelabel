@@ -6,7 +6,6 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
@@ -18,6 +17,7 @@ from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.remote import RemoteProject
 from activelabel.web.core.annotation_tools import remote_adapter, tool_settings
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, tool_failure
 from activelabel.web.core.remote_status import forget_remote
 from activelabel.web.core.state import AppState, get_state
@@ -28,7 +28,7 @@ SYNC_TOOLS = ("cvat",)
 MAX_UNSENT_IDS = 200  # ids listed by the unsent-changes endpoint (the count is always whole)
 
 
-class PlanBody(BaseModel):
+class PlanBody(Body):
     """Body of POST /projects/{id}/sync/{tool}."""
 
     create: bool = False
@@ -39,7 +39,7 @@ class PlanBody(BaseModel):
     job: int | None = None
 
 
-class ApplyBody(BaseModel):
+class ApplyBody(Body):
     """Body of POST /projects/{id}/sync/{tool}/{plan_id}/apply."""
 
     resolutions: dict[str, str] = {}

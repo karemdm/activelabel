@@ -8,7 +8,7 @@ from typing import Annotated, Any
 
 import numpy as np
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.constants import ACTIVE, DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
@@ -20,7 +20,7 @@ from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.video import VideoStore
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import load_annotations
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, need_fiftyone
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.state import AppState
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api")
 Distance = Annotated[float | None, Query(gt=0, le=1)]
 
 
-class Restore(BaseModel):
+class Restore(Body):
     """Body of POST /projects/{id}/curation/video/{video}/restore."""
 
     clip: int | None = Field(None, ge=0)
@@ -38,7 +38,7 @@ class Restore(BaseModel):
     apply: bool = False
 
 
-class OpenVideos(BaseModel):
+class OpenVideos(Body):
     """Body of POST /projects/{id}/curation/video/fiftyone."""
 
     # a saved view of the video dataset (docs/VIDEO.md); None: the whole dataset

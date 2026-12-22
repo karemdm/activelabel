@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.storage import DamagedFile
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import ProjectNotFound
@@ -18,7 +19,7 @@ JOB_GONE = "This activity no longer exists (it already finished or the server re
 NOT_WAITING = "This activity is not waiting in the queue any more."
 
 
-class MoveJob(BaseModel):
+class MoveJob(Body):
     """Body of ``POST /queue/{job_id}/move``."""
 
     position: int = Field(ge=1, description="The new place in the lane of the job, counted from 1.")

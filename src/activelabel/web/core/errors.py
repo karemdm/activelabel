@@ -198,7 +198,8 @@ def _problem(entry: dict[str, Any]) -> dict[str, Any]:
         ``loc`` (where), ``type`` (name of the problem), ``msg`` (English) and the simple ``ctx`` values.
     """
     ctx = {k: v for k, v in (entry.get("ctx") or {}).items() if isinstance(v, _SIMPLE)}
-    return {"loc": list(entry["loc"]), "type": entry["type"], "msg": entry["msg"], "ctx": ctx}
+    msg = "Unknown field" if entry["type"] == "extra_forbidden" else entry["msg"]
+    return {"loc": list(entry["loc"]), "type": entry["type"], "msg": msg, "ctx": ctx}
 
 
 async def validation_error(request: Request, exc: Exception) -> JSONResponse:

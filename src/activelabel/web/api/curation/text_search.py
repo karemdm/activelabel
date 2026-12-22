@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import embedding_models
@@ -21,7 +20,7 @@ from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import apply_predictions, image_state
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, coded_error
 from activelabel.web.core.image_listing import reviewed_classes
 from activelabel.web.core.state import AppState
@@ -31,13 +30,13 @@ router = APIRouter(prefix="/api")
 CONFLICTS = ("similarity_map_needed", "text_model_needed", "text_environment_needed")
 
 
-class SearchBody(BaseModel):
+class SearchBody(Body):
     """Body of POST /projects/{id}/curation/text-search."""
 
     query: str
 
 
-class ZeroShotBody(BaseModel):
+class ZeroShotBody(Body):
     """Body of POST /projects/{id}/curation/zero-shot."""
 
     template: str = text_search.DEFAULT_TEMPLATE

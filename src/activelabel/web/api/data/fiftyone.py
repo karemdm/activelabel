@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.fiftyone_bridge import app, push, views
@@ -17,7 +16,7 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
     load_annotations,
 )
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, need_fiftyone
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
@@ -27,7 +26,7 @@ router = APIRouter(prefix="/api")
 
 
 # -- FiftyOne -------------------------------------------------------------------
-class OpenFiftyOne(BaseModel):
+class OpenFiftyOne(Body):
     """Body of POST /projects/{id}/fiftyone."""
 
     view: str | None = None

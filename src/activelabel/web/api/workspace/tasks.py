@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from pydantic import BaseModel
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
@@ -15,6 +14,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
@@ -40,14 +40,14 @@ STATE = Depends(get_state)
 FILES = Annotated[list[UploadFile], File()]
 
 
-class TaskChanges(BaseModel):
+class TaskChanges(Body):
     """Body of PATCH /projects/{id}/tasks/{tid}: only the given fields change."""
 
     name: str | None = None
     open: bool | None = None
 
 
-class DeleteTask(BaseModel):
+class DeleteTask(Body):
     """Body of DELETE /projects/{id}/tasks/{tid}."""
 
     confirm: bool = False

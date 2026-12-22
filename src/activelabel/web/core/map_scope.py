@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.curation.similarity import scope as map_scope
-from activelabel.web.core.api_common import task_image_ids
+from activelabel.web.core.api_common import Body, task_image_ids
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
 
-class Scope(BaseModel):
+class Scope(Body):
     """A scope of the map: a cluster (``group``, ``-1`` for the images left without one) or a drawn group.
 
     With ``task``, only the images of that task count (the map of a task, #1293). With ``ids``, the scope is a

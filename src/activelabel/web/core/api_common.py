@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, File, UploadFile
+from pydantic import BaseModel, ConfigDict
 
 from activelabel.core.errors import CodedError
 from activelabel.web.core.errors import query_error
@@ -13,6 +14,15 @@ from activelabel.workspace import task_images
 
 STATE = Depends(get_state)
 UPLOADS = Annotated[list[UploadFile], File()]
+
+
+class Body(BaseModel):
+    """The base of every request body of the API: a field the route does not know is a 422, never ignored.
+
+    Without it a misspelled field (``{"trian": 50}``) is dropped and the route answers 200 with the default.
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
 
 def task_image_ids(state: AppState, project_id: int, task: int) -> set[str]:

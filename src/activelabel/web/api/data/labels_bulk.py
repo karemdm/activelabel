@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.annotations import bulk
 from activelabel.core.errors import CodedError
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
@@ -20,7 +20,7 @@ NOT_FOUND = ("undo_not_found",)
 MAX_IMAGES = 100_000
 
 
-class BulkBody(BaseModel):
+class BulkBody(Body):
     """Body of POST ``/projects/{id}/labels/bulk``: the images (ids or a filter), the class and the mode.
 
     Attributes:
@@ -43,7 +43,7 @@ class BulkBody(BaseModel):
     origin: str = Field("", pattern="^(grid|selection|cluster|group)?$")
 
 
-class UndoBody(BaseModel):
+class UndoBody(Body):
     """Body of POST ``/projects/{id}/labels/bulk/undo``."""
 
     token: str

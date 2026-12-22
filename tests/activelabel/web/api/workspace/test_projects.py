@@ -72,6 +72,18 @@ def test_project_lifecycle(tmp_path):
     assert client.get("/api/projects").json() == []
 
 
+def test_a_field_the_route_does_not_know_is_a_422_that_names_it(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    refused = client.patch("/api/projects/1", json={"nmae": "x"})
+    assert refused.status_code == 422 and refused.json()["code"] == "validation_error"
+    assert "nmae" in refused.json()["detail"] and "Unknown field" in refused.json()["detail"]
+    assert client.get("/api/projects/1").json()["name"] == "Cats"
+    typo = client.post("/api/projects/1/datasets", json={"trian": 50, "val": 25, "test": 25})
+    assert typo.status_code == 422 and "trian" in typo.json()["detail"]
+    assert client.get("/api/projects/1/datasets").json()["versions"] == []
+
+
 def _finished_jobs(state, project_id):
     jobs = state.jobs.list(project_id)
     for job in jobs:

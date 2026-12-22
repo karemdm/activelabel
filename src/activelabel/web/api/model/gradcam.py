@@ -6,11 +6,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.training.inference import gradcam
 from activelabel.training.models.store import ModelNotFound
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 
@@ -19,7 +20,7 @@ STATE = Depends(get_state)
 URL = "/projects/{project_id}/gradcam"
 
 
-class StartBody(BaseModel):
+class StartBody(Body):
     """Body of POST /projects/{id}/gradcam.
 
     Attributes:

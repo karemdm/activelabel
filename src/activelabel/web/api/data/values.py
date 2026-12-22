@@ -6,7 +6,6 @@ import math
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.labels.model import (
     AnnotationSet,
@@ -17,6 +16,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class ImageValues(BaseModel):
+class ImageValues(Body):
     """The values to set on one image.
 
     Attributes:

@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.store import ModelStore
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
@@ -22,7 +22,7 @@ PAGE = 500  # images of the review queue per call by default
 MAX_PAGE = 1000  # the most images one call returns
 
 
-class AcceptBody(BaseModel):
+class AcceptBody(Body):
     """Body of POST ``/projects/{id}/review/accept``.
 
     Attributes:
@@ -44,7 +44,7 @@ class AcceptBody(BaseModel):
     dry_run: bool = False
 
 
-class RejectBody(BaseModel):
+class RejectBody(Body):
     """Body of POST ``/projects/{id}/review/reject``.
 
     Attributes:
