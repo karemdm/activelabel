@@ -57,10 +57,13 @@ def _fold_spread(summary: dict[str, Any]) -> dict[str, Any]:
         summary: what :func:`rank_children` returns.
 
     Returns:
-        ``std``, ``test_value`` and ``test_std`` of the best combination (``None`` when unknown).
+        ``std``, ``test_value`` and ``test_std`` of the best combination (``None`` when unknown), and
+        ``folds_done`` of its ``folds`` that the mean counts (#1947: the others failed).
     """
     return {
         "std": summary["best_std"],
+        "folds_done": summary["best_count"],
+        "folds": summary["folds"],
         "test_value": summary["best_test_value"],
         "test_std": summary["best_test_std"],
     }

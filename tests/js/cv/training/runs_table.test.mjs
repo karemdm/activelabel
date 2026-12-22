@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { runsTable, updateRunCells } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
-setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}' }, 'en');
+setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}', 'tr.folds_done': '{n} of {k} folds' }, 'en');
 /** What the step gives the table besides the runs. */
 const PARTS = { foldNote: () => null, metricText: (r) => (r.number === 3 ? 'mIoU' : 'mAP'), saved: () => null, menu: () => document.createElement('span'), notes: () => null };
 const RUNS = [
@@ -85,4 +85,20 @@ test('#1773: a run over the folds shows the mean and sample deviation on validat
   assert.equal(cell.getAttribute('title'), 'mean over the folds');
   assert.equal(cell.children[0].textContent, 'val 0.800 ± 0.112');
   assert.equal(cell.querySelector('.rt-fold-test').textContent, 'test 0.500 ± 0.354');
+});
+
+test('#1947: a K-fold run whose folds failed says how many folds its mean counts, without a deviation', () => {
+  const run = { number: 8, status: 'done', fold: 'all', best: { value: 0.417, std: null, folds_done: 1, folds: 5 } };
+  const table = runsTable({
+    runs: [run], sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'Accuracy', fmtVal: (v) => v.toFixed(3), durationMs: () => null, fmtDuration: String,
+    ...PARTS, foldNote: () => 'mean over the folds',
+  });
+  const cell = table.querySelector('td[data-col="best"] .rt-fold');
+  assert.equal(cell.children[0].textContent, 'val 0.417');
+  assert.equal(cell.querySelector('[data-testid="rt-folds-done"]').textContent, '1 of 5 folds');
+  run.best = { ...run.best, std: 0.01, folds_done: 5 };
+  const all = runsTable({ ...PARTS, runs: [run], sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'Accuracy', fmtVal: (v) => v.toFixed(3), durationMs: () => null, fmtDuration: String, foldNote: () => 'mean' });
+  assert.equal(all.querySelector('[data-testid="rt-folds-done"]'), null);
 });

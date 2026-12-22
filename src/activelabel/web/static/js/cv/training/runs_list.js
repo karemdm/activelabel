@@ -3,7 +3,7 @@
  * them; while a run is active the panel reads only the active runs, and the whole page now and then. Here too: the
  * figures above the table, the tag chips, the count of the runs the filter keeps and the pager, all from that summary. */
 import { metricName } from '../common/names.js';
-import { fmtScore } from './run_format.js';
+import { fmtScore, foldsDoneText } from './run_format.js';
 import { api } from '../../shell/api.js';
 import { fill, el } from '../../shell/dom.js';
 import { fmtDuration } from '../../shell/duration.js';
@@ -203,7 +203,7 @@ export function drawStats(state) {
     el('strong', { class: 'rt-stat-v' }, value), detail ? el('span', { class: 'rt-stat-d muted' }, detail) : null);
   const model = b && (state.modelOf(b.model) || (b.models && b.models.length > 1)) ? state.modelText(b) : '';
   fill(state.statsBox,
-    b && metric ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), model].filter(Boolean).join(' · ')) : null,
+    b && metric ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), model, foldsDoneText(b.best.folds_done, b.best.folds)].filter(Boolean).join(' · ')) : null,
     stat('runs', num(info.total), [c.running ? t('rs.running', { n: c.running }) : '', c.queued ? t('rs.queued', { n: c.queued }) : '', c.failed ? t('rs.failed', { n: c.failed }) : ''].filter(Boolean).join(' · ')),
     time.timed ? stat('time', fmtDuration(time.ms), time.timed > 1 ? t('rs.mean', { time: fmtDuration(time.ms / time.timed) }) : '') : null);
 }

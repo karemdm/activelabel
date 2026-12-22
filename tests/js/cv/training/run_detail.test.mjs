@@ -100,6 +100,14 @@ test('openRunDetail: a K-fold run opens on its folds, validation and test side b
   assert.equal(dialog.querySelector('#trd-curves'), null);
   assert.ok(dialog.querySelector('[data-testid="tr-folds-pick"]'));
   dialog.close();
+  /* #1947: 4 of 5 folds failed: the mean of the one that finished, no deviation, and how many folds it counts */
+  const failed = kids.map((c) => (c.id === 'c2' ? c : { ...c, status: 'failed', error: 'boom' }));
+  const one = { ...row, mean: 0.75, std: null, test_mean: 0, test_std: null, scores: { c2: 0.75 }, test_scores: { c2: 0 } };
+  const partial = await open({ ...run, children: failed, best_child: 'c2', results: { ...run.results, ranking: [one] } });
+  const rows = [...partial.dialog.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  const count = en['tr.folds_done'].replace('{n}', '1').replace('{k}', '5');
+  assert.deepEqual(rows[5], [`${en['tr.folds_mean_one']} (${count})`, '0.750', '0.000']);
+  partial.dialog.close();
 });
 
 test('openRunDetail: has a Log button, and the weights the run downloaded in what it used', async () => {

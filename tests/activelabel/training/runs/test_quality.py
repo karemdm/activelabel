@@ -156,7 +156,7 @@ def test_every_code_is_produced_and_listed():
     )
     seen |= set(codes(quality_alerts(classifier([[5, 5], [0, 10]], {"a": 0.0, "b": 0.9}))))  # class_zero
     seen |= {"only_background", "metric_zero", "class_far_below"}
-    seen |= {"constant_predictions", "stagnant_loss", "single_class_test"}  # tested below
+    seen |= {"constant_predictions", "stagnant_loss", "single_class_test", "failed_trainings"}  # tested below
     assert seen == set(CODES)
 
 
@@ -235,3 +235,12 @@ def test_a_normal_run_of_each_kind_triggers_none_of_the_new_alerts():
     assert quality_alerts(classif, descending(10), val_images=20) == []
     regression = regressor({"age": {"count": 30, "std_true": 10.0, "std_pred": 8.0}})
     assert quality_alerts(regression, descending(10), val_images=30) == []
+
+
+def test_a_run_whose_folds_failed_says_how_many():
+    """#1947: 4 of 5 folds failed and the run still finished: the alert says so, before the others."""
+    results = {**classifier([[5, 0], [0, 5]]), "trainings": 5, "failed": 4}
+    found = quality_alerts(results)
+    assert found[0] == {"code": "failed_trainings", "params": {"failed": 4, "total": 5}}
+    assert "failed_trainings" not in codes(quality_alerts({**results, "failed": 0}))
+    assert "failed_trainings" not in codes(quality_alerts(classifier([[5, 0], [0, 5]])))  # a single run

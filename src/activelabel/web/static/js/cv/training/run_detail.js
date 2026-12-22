@@ -8,7 +8,7 @@ import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -194,8 +194,10 @@ function foldsTable(d, r, row, metric) {
       hasTest ? el('td', { class: 'num' }, value(tests, id)) : null,
       el('td', null, c.status && c.status !== 'queued' ? viewButton(d, r, id, childLabel(d, c)) : null));
   });
+  const count = foldsDoneText(Object.keys(scores).length, (row.children || []).length);   // folds that failed (#1947)
   const total = el('tr', { class: 'tr-folds-mean' },
-    el('th', { scope: 'row' }, t('tr.folds_mean')),
+    el('th', { scope: 'row' }, t(row.std == null ? 'tr.folds_mean_one' : 'tr.folds_mean'),
+      count ? el('span', { class: 'muted', 'data-testid': 'tr-folds-done' }, ` (${count})`) : null),
     el('td', { class: 'num' }, el('strong', null, spreadText(row.mean, row.std))),
     hasTest ? el('td', { class: 'num' }, el('strong', null, spreadText(row.test_mean, row.test_std))) : null,
     el('td'));
@@ -238,7 +240,7 @@ function trainingsBlock(d, r) {
       const pick = ids.filter((id) => id in scores).sort((a, b) => scores[b] - scores[a])[0] || null;
       const entry = kids.find((c) => c.id === (pick || ids[0])) || { values: row.values };
       const failed = ids.map((id) => kids.find((c) => c.id === id)).filter((c) => c && c.status === 'failed');
-      const mean = row.mean == null ? '—' : perCombo > 1 ? `${fmtMetric(row.mean)} ± ${fmtMetric(row.std || 0)}` : fmtMetric(row.mean);
+      const mean = row.mean == null ? '—' : perCombo > 1 ? spreadText(row.mean, row.std) : fmtMetric(row.mean);
       return el('tr', { class: row.combo === res.best_combo ? 'best' : null },
         el('th', { scope: 'row' }, row.mean == null ? '—' : String(row.rank)),
         ...names.map((k) => el('td', null, valueText(d, k, (row.values || {})[k] ?? (k === 'model' ? row.model : undefined)))),

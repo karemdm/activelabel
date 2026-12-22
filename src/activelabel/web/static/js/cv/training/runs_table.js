@@ -6,7 +6,7 @@ import { compareCheck } from '../models/compare.js';
 import { dataTable } from '../../shell/data_table.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtDate, runName, t } from '../../shell/i18n.js';
-import { datasetText } from './run_format.js';
+import { datasetText, foldsDoneText } from './run_format.js';
 
 /** The columns of a training run that change on every read (its progress and the time it has taken): they are
  *  drawn again in their cells instead of the whole table (#1772). */
@@ -82,8 +82,10 @@ function bestCell(o, r, value) {
   if (!note) return unit ? el('span', null, o.fmtVal(value), unit) : o.fmtVal(value);
   const b = r.best || {};
   const spread = (mean, sd) => (sd == null ? o.fmtVal(mean) : `${o.fmtVal(mean)} ± ${o.fmtVal(sd)}`);
+  const count = foldsDoneText(b.folds_done, b.folds);   // the folds that failed are out of the mean (#1947)
   return el('span', { class: 'rt-fold', title: note },
     el('span', null, t('rt.fold_val', { v: spread(value, b.std) }), unit),
+    count ? el('span', { class: 'rt-fold-count muted', 'data-testid': 'rt-folds-done' }, count) : null,
     b.test_value == null ? null : el('span', { class: 'rt-fold-test' }, t('rt.fold_test', { v: spread(b.test_value, b.test_std) })),
     icon('info', 14));
 }
