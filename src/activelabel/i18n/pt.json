@@ -2846,6 +2846,7 @@
   "error.class_name_invalid": "O nome de uma classe não pode ter caracteres de controle.",
   "error.class_name_too_long": "O nome da classe '{name}...' é longo demais (no máximo {max} caracteres).",
   "error.too_many_classes": "Há classes demais ({count}); o máximo é {max}.",
+  "error.too_many_images": "Peça no máximo {limit} imagens por vez.",
   "error.confirm_required": "Esta exclusão não pode ser desfeita: confirme antes.",
   "error.name_mismatch": "O nome não confere; nada foi excluído.",
   "error.busy": "Uma atividade deste projeto ainda está em andamento: espere terminar ou cancele, e tente de novo.",

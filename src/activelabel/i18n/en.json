@@ -2846,6 +2846,7 @@
   "error.class_name_invalid": "Class names cannot contain control characters.",
   "error.class_name_too_long": "The class name '{name}...' is too long (at most {max} characters).",
   "error.too_many_classes": "There are too many classes ({count}); the most allowed is {max}.",
+  "error.too_many_images": "Ask for at most {limit} images at a time.",
   "error.confirm_required": "This deletion cannot be undone: confirm it first.",
   "error.name_mismatch": "The name does not match; nothing was deleted.",
   "error.busy": "An activity of this project is still running: wait for it or cancel it, then try again.",
