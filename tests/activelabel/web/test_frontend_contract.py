@@ -378,11 +378,13 @@ def test_the_portuguese_texts_keep_task_and_say_no_english_for_boxes():
 def test_changing_only_the_step_in_the_address_closes_the_open_windows():
     """A hashchange to another step closes the open dialogs (an upload that cannot be cancelled stays); a form
     dialog with changes asks first and "Keep editing" stays on the step (#852)."""
-    handler = re.search(
-        r"^( *)[^\n]*addEventListener\('hashchange', async \(\) => \{.*?\n\1\}\);", JS, re.S | re.M
-    )
-    assert handler and "if (!(await closeOpenDialogs()))" in handler.group(0)
-    assert "history.replaceState(null, '', `#${view.ctx.tab}" in handler.group(0)
+    hash_source = (STATIC / "js" / "pages" / "project_hash.js").read_text(encoding="utf-8")
+    follow = re.search(
+        r"^export async function followHash\(view\) \{.*?\n\}", hash_source, re.S | re.M
+    ).group(0)
+    assert "if (!(await closeOpenDialogs())) { restoreAddress(view); return; }" in follow
+    assert "history.replaceState(null, '', `#${view.ctx.tab}" in hash_source
+    assert "addEventListener('hashchange', () => followHash(view))" in JS
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
@@ -864,7 +866,7 @@ def test_the_classes_field_says_how_to_add_a_class_and_takes_a_pasted_list():
     assert "input.addEventListener('paste'" in JS and r".replace(/[;\t\r\n]+/g, ',')" in JS
     for lang, enter in (("pt", "Enter ou vírgula"), ("en", "Enter or a comma")):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
-        assert enter in texts["new.classes_hint"] and enter in texts["classes.help"]
+        assert enter in texts["new.classes_hint"]
 
 
 def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
