@@ -24,7 +24,8 @@ first tag exists a build carries version `0.0`, which the CI accepts only while 
    git push origin v0.1.0
    ```
 
-4. **Wait for the `release` workflow** (Actions tab). It builds the wheel and the sdist, checks that their
+4. **Wait for the `release` workflow** (Actions tab). It stops unless the tag is a commit of `main`, runs the
+   whole CI on the tagged commit (a red CI stops it before the build), then builds the wheel and the sdist, checks that their
    version is exactly `0.1.0`, installs the wheel on Linux and Windows and starts the server, then
    waits for your approval of the `release` environment and creates a **draft** release with both files
    and the notes grouped by label (`.github/release.yml`).
