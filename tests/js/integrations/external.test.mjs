@@ -140,7 +140,7 @@ test('#706: "Review before applying" shows the saved choice and saves a change',
 });
 
 test('#706: an applied session can be undone from its card', async () => {
-  setMessages({ 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.undo': 'Undo', 'annotate.undone': 'Apply undone', 'annotate.scope_one': 'One image' }, 'en');
+  setMessages({ 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.undo': 'Undo', 'annotate.undone': 'Apply undone', 'annotate.scope_single_image': 'One image' }, 'en');
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   let refreshed = 0;
   const page = {

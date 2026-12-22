@@ -247,7 +247,7 @@ function runMenu(state, r) {
       ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(state, r) }] : []),
       ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(state, r) }] : []),
       ...(r.config_error ? [] : [{ label: t('tr.reproduce'), onclick: () => again() }]),
-      ...(r.status === 'done' && !r.config_error && r.mode === 'single' ? [{ label: t('tr.replicas_repeat', { count: num(REPLICAS.preset) }), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
+      ...(r.status === 'done' && !r.config_error && r.mode === 'single' ? [{ label: tn('tr.replicas_repeat', REPLICAS.preset), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
       ...(isActiveJob(r) ? [] : [{ separator: true }, { label: t('tr.delete'), onclick: () => removeRun(state, r) }]),
     ];
   }, 'rt-menu');

@@ -22,7 +22,7 @@ function sessionScope(block, s) {
   const taskLabel = (s.scope === 'task' && taskName(block.ctx, s.task)) || `#${s.task}`;
   let scopeText = tr(`annotate.scope.${s.scope}`, s.scope || '');
   if (s.scope === 'issue' && s.issue) scopeText = t('annotate.scope_issue_named', { issue: block.issueName(s.issue) });
-  else if (s.scope === 'selected' && imagesOf(s) === 1) scopeText = t('annotate.scope_one');  // "Edit in FiftyOne" of one image
+  else if (s.scope === 'selected' && imagesOf(s) === 1) scopeText = t('annotate.scope_single_image');  // "Edit in FiftyOne" of one image
   else if (s.scope === 'task' && s.task != null) scopeText = s.job ? t('annotate.scope_job_named', { task: taskLabel, n: s.job }) : t('annotate.scope_task_named', { task: taskLabel });
   return scopeText;
 }

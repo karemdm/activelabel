@@ -47,7 +47,7 @@ function configBlock(d, r) {
       row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelName(m) : c.model),
       row(t('tr.dataset'), datasetText(r)),
       row(t('tr.start'), startName(c.start || r.start)),
-      row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? t('tr.replicas_row', { mode: t('tr.mode_replicas'), count: num(((c.grid || {}).seed || []).length) }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
+      row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? tn('tr.replicas_row', ((c.grid || {}).seed || []).length, { mode: t('tr.mode_replicas') }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
       row(t('tr.select_metric'), metricName(c.metric || (m && m.default_metric) || '')),
       row(t('tr.device'), r.setup && r.setup.device ? '' : deviceOf(r)),   // else in "what the training used"
       row(t('tr.duration'), durationOf(r)),
@@ -197,7 +197,7 @@ function foldsTable(d, r, row, metric) {
   });
   const count = foldsDoneText(Object.keys(scores).length, (row.children || []).length);   // folds that failed (#1947)
   const total = el('tr', { class: 'tr-folds-mean' },
-    el('th', { scope: 'row' }, t(row.std == null ? 'tr.folds_mean_one' : 'tr.folds_mean'),
+    el('th', { scope: 'row' }, t(row.std == null ? 'tr.folds_mean_only' : 'tr.folds_mean'),
       count ? el('span', { class: 'muted', 'data-testid': 'tr-folds-done' }, ` (${count})`) : null),
     el('td', { class: 'num' }, el('strong', null, spreadText(row.mean, row.std))),
     hasTest ? el('td', { class: 'num' }, el('strong', null, spreadText(row.test_mean, row.test_std))) : null,
