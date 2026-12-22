@@ -175,18 +175,3 @@ def _start_video(state: AppState, project: Project, body: StartBody, device: str
         return box_masks.start(
             state.runner, project, project_dir, frames, body.task, body.model, device, video=True
         )
-
-
-@router.post("/projects/{project_id}/box-masks/cancel")
-def cancel(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running job (nothing is written).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The state of the job.
-    """
-    state.project(project_id)
-    return box_masks.cancel(state.runner, project_id, state.store.dir(project_id))

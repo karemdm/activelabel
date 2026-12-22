@@ -96,7 +96,7 @@ test('without the similarity map the button is off and says why', async () => {
 test('starting posts the request, shows progress and Cancel, and cancel posts too', async () => {
   const block = uniquenessBlock({ projectId: 3 });
   block.setMap(true);
-  const asked = await withApi({ status: 'queued' }, async () => {
+  const asked = await withApi({ status: 'queued', job: 'j7' }, async () => {
     button(block.node, 'Compute uniqueness').click();
     await tick(); await tick();
     assert.match(block.node.textContent, /Waiting in the queue/);
@@ -105,7 +105,7 @@ test('starting posts the request, shows progress and Cancel, and cancel posts to
     await tick(); await tick();
   });
   assert.deepEqual(asked[0], ['POST', '/api/projects/3/curation/uniqueness', undefined]);
-  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/uniqueness/cancel'));
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/jobs/j7/cancel'));
 });
 
 test('a refusal of the server is said in plain words', async () => {

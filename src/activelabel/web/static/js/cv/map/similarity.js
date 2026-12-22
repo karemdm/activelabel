@@ -24,6 +24,7 @@ import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 /**
  * What the Curation step gives the block.
@@ -323,7 +324,7 @@ async function regroup(block, button) {
 /** @param {SimilarityBlock} block The block. */
 async function cancelRegroup(block) {
   try {
-    block.cluster = await api('POST', `/projects/${block.projectId}/curation/similarity/clustering/cancel`);
+    await cancelById(block.cluster && block.cluster.job);
     load(block);
   } catch (err) { toastError(err); }
 }
@@ -375,7 +376,7 @@ async function start(block, button) {
 /** @param {SimilarityBlock} block The block. */
 async function cancel(block) {
   try {
-    takeState(block, await api('POST', `/projects/${block.projectId}/curation/similarity/cancel`));
+    await cancelById(block.state && block.state.job);
     load(block);
   } catch (err) { toastError(err); }
 }

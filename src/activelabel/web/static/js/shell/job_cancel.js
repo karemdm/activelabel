@@ -18,3 +18,19 @@ export async function cancelJob(row, what) {
   try { await api('POST', row.cancel); } catch (err) { toastError(err); }
   return true;
 }
+
+/**
+ * Cancels a job by its id through the one cancel route, without asking (the tool's own Cancel button).
+ * A job the queue no longer knows (it ended meanwhile) is not an error: the caller reloads its state.
+ * @param {string|null|undefined} jobId The id of the job (`job` in a tool's state).
+ * @returns {Promise<void>} Resolves when the request is over.
+ * @throws {import('./api.js').ApiFailure} Any other failure of the request.
+ */
+export async function cancelById(jobId) {
+  if (!jobId) return;
+  try {
+    await api('POST', `/jobs/${encodeURIComponent(jobId)}/cancel`);
+  } catch (err) {
+    if (!(err && /** @type {{status?: number}} */ (err).status === 404)) throw err;
+  }
+}

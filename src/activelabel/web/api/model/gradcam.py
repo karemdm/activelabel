@@ -89,21 +89,6 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise ApiError(status, error.code, str(error), **error.params) from None
 
 
-@router.post(URL + "/cancel")
-def cancel(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel the maps being drawn.
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The state.
-    """
-    project = state.project(project_id)
-    return gradcam.cancel(state.runner, project.id, state.store.dir(project.id))
-
-
 @router.get(URL + "/pictures/{name}")
 def picture(project_id: int, name: str, state: AppState = STATE) -> FileResponse:
     """One picture of the last maps.

@@ -96,13 +96,14 @@ test('a finished batch offers the CSV and the delete; another model running is n
   await settle();
   assert.equal(calls.at(-1).method, 'DELETE');
   assert.equal(bx.actions.querySelector('[data-act="csv"]'), null);
-  bx.state = { status: 'running', model: 5, done: 0, total: 3 };
+  bx.state = { status: 'running', model: 5, done: 0, total: 3, job: 'j5' };
   mod.draw(bx);
   assert.match(bx.actions.textContent, /Model 5 is predicting a batch/);
   fakeFetch([[200, { status: 'cancelled', model: 5 }]], calls);
   bx.actions.querySelector('[data-act="cancel"]').click();
   await settle();
-  assert.equal(calls.at(-1).url, '/api/projects/4/batch-predict/cancel');
+  assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/jobs/j5/cancel'));
+  assert.equal(calls.at(-1).url, '/api/projects/4/batch-predict');   // the state is read again
   bx.poller.stop();
   bx.dlg.remove();
 });

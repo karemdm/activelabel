@@ -138,7 +138,7 @@ test('the button is outlined, confirms the download and queues the chosen task a
 });
 
 test('a running job can be stopped and the button waits; without boxes the reason is said', async () => {
-  let job = { status: 'running', phase: 'masks', done: 1, total: 4 };
+  let job = { status: 'running', phase: 'masks', done: 1, total: 4, job: 'j4' };
   const asked = await withApi((url, init) => {
     if (init.method === 'POST') { job = { status: 'cancelled' }; return job; }
     return { models: MODELS, default_model: 'sam2.1-small', tasks: [{ id: 1, name: 'T1', images: 1, boxes: 1 }], job };
@@ -151,7 +151,7 @@ test('a running job can be stopped and the button waits; without boxes the reaso
     await wait();
     assert.match(block.node.textContent, /Stopped/);
   });
-  assert.ok(asked.some((r) => r.method === 'POST' && r.url === '/api/projects/4/box-masks/cancel'));
+  assert.ok(asked.some((r) => r.method === 'POST' && r.url === '/api/jobs/j4/cancel'));
   await withApi(() => ({ models: MODELS, tasks: [{ id: 1, name: 'T1', images: 0, boxes: 0 }], job: {} }), async () => {
     const block = boxMasksBlock({ projectId: 5, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
     await block.load();

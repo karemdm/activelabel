@@ -439,21 +439,6 @@ def _queue_map(
         raise bad_request(exc) from None
 
 
-@router.post("/projects/{project_id}/curation/similarity/cancel")
-def cancel_similarity(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running computation (the previous map stays).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The saved state.
-    """
-    state.project(project_id)
-    return similarity_job.cancel(state.runner, project_id, state.store.dir(project_id))
-
-
 @router.get("/projects/{project_id}/curation/similarity/clustering")
 def clustering_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The regrouping of the map: method asked for and state of the job.
@@ -504,18 +489,3 @@ def start_clustering(project_id: int, body: ClusteringBody, state: AppState = ST
         if exc.code == "similarity_map_needed":
             raise ApiError(409, exc.code, str(exc)) from exc
         raise bad_request(exc) from exc
-
-
-@router.post("/projects/{project_id}/curation/similarity/clustering/cancel")
-def cancel_clustering(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running regrouping (the groups stay as they were).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The ``clustering`` entry.
-    """
-    state.project(project_id)
-    return clustering_job.cancel(state.runner, project_id, state.store.dir(project_id))

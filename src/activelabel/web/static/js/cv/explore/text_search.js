@@ -10,6 +10,7 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 export const COUNTS = [24, 48, 96, 200];           // images a search keeps in the grid
 export const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
@@ -217,7 +218,7 @@ async function recompute(block, button) {
 /** @param {TextSearchBlock} block The block. */
 async function cancel(block, kind) {
   try {
-    await api('POST', `/projects/${block.projectId}/curation/${kind}/cancel`);
+    await cancelById((kind === 'zero-shot' ? block.data.zero_shot : block.data.search).job);
     load(block);
   } catch (err) { toastError(err); }
 }

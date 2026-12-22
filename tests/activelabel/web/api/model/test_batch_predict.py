@@ -1,4 +1,5 @@
 import pytest
+from api_client import cancel_by_job
 from sample_images import make_image
 from training_fakes import saved_model_project, wait_for
 
@@ -89,6 +90,6 @@ def test_a_running_batch_is_left_alone_until_cancelled(project, tmp_path):
     assert client.delete(URL).status_code == 409
     again = client.post(URL, json={"model": 1})
     assert again.status_code == 409 and again.json()["code"] == "batch_prediction_running"
-    assert client.post(URL + "/cancel").status_code == 200
+    cancel_by_job(client, URL)
     wait_for(finished(client))
     assert client.get(URL).json()["status"] == "cancelled"

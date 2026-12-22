@@ -289,14 +289,14 @@ test('#1398: a failed computation shows the error with Try again and a link to t
 
 test('#1398: while it computes without a map, the panel shows where it is and Cancel', async () => {
   const block = similarityBlock({ projectId: 3 });
-  const asked = await withApi({ status: 'running', phase: 'embedding', done: 2, total: 9 }, async () => {
+  const asked = await withApi({ status: 'running', phase: 'embedding', done: 2, total: 9, job: 'j7' }, async () => {
     await block.load();
     assert.match(block.node.textContent, /Reading 2 of 9/);
     assert.equal(button(block.node, 'Compute map'), undefined);
     button(block.node, 'Cancel').click();
     await tick(); await tick();
   });
-  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/similarity/cancel'));
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/jobs/j7/cancel'));
 });
 
 const DONE = {
@@ -343,8 +343,8 @@ test('#667: the regroup button appears with a map, is off while the map computes
     assert.match(regrouping.node.textContent, /Regrouping/);
     button(regrouping.node, 'Cancel regrouping').click();
     await tick(); await tick();
-  }, READY, { status: 'running', method: 'kmeans', groups: 4 });
-  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/similarity/clustering/cancel'));
+  }, READY, { status: 'running', method: 'kmeans', groups: 4, job: 'j8' });
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/jobs/j8/cancel'));
   assert.equal(clusterStatusText({ status: 'queued' }), 'Regrouping queued');
   assert.equal(clusterStatusText({ status: 'failed', error: 'interrupted' }), 'Not regrouped: closed');
   assert.equal(clusterStatusText({ status: 'cancelled' }), 'Regrouping cancelled');

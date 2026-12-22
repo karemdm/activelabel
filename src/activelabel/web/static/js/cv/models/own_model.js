@@ -8,6 +8,7 @@ import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 const OWN_ACCEPT = '.pt,.pth,.ckpt,.safetensors,.onnx,.zip';
 const CHECKPOINT_FAMILIES = ['torchvision', 'timm', 'smp'];
@@ -149,7 +150,7 @@ export async function startCheck(projectId, m) {
 
 /** Cancel a queued or running check. */
 export async function cancelCheck(projectId, m) {
-  try { await api('POST', `/projects/${projectId}/models/${m.number}/check/cancel`); } catch (err) { toastError(err); }
+  try { await cancelById(m.check && m.check.job); } catch (err) { toastError(err); }
 }
 
 /**
