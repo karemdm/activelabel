@@ -49,6 +49,9 @@ EXPORT_KEEP_HOURS = 6
 #: Receives ``(images written, images in all)`` while a zip is written.
 ExportProgress = Callable[[int, int], None]
 _UNSAFE = re.compile(r'[<>:"\\|?*\x00-\x1f]')
+#: Folder names left out of an image name: Ultralytics finds a label by swapping the last ``/images/`` of the
+#: image path for ``/labels/``, so one of them inside the name would send it to a folder that does not exist.
+_LAYOUT_FOLDERS = frozenset({"images", "labels"})
 
 
 @dataclass(frozen=True)
@@ -75,10 +78,12 @@ def _clean(name: str) -> str:
         name: a name as uploaded (``a/b.jpg``).
 
     Returns:
-        The name with ``/`` separators, without ``..`` parts and without characters that Windows refuses.
+        The name with ``/`` separators, without ``..`` parts, without ``images``/``labels`` folders (a YOLO
+        dataset imported with its layout) and without characters that Windows refuses.
     """
     parts = [_UNSAFE.sub("_", p).strip(" .") for p in norm_name(name).split("/")]
-    return "/".join(p for p in parts if p and p != "..")
+    kept = [p for p in parts if p and p != ".."]
+    return "/".join([p for p in kept[:-1] if p.lower() not in _LAYOUT_FOLDERS] + kept[-1:])
 
 
 def _unique(name: str, taken: set[str], keep: str, file: bool = True) -> str:
