@@ -297,6 +297,8 @@ def test_the_steps_are_rows_of_the_sidebar_with_a_short_number():
     assert rule and "position: relative" in rule.group(1)  # holds the .sr-only texts
     assert "flex-direction: column" in rule.group(1)
     assert re.search(r"^\.step-metric \{[^}]*var\(--font-mono\)", CSS, re.M)
+    # #1892: the number of the tinted current row uses the readable shell text, not the muted grey
+    assert re.search(r"^\.step\.current \.step-metric \{[^}]*var\(--shell-text\)", CSS, re.M)
     assert re.search(r"^\.step-title \{[^}]*text-overflow: ellipsis", CSS, re.M)
     assert "el('span', { class: 'sr-only', id: `step-st-${step}` }, status)" in JS
     assert "'aria-describedby': `step-st-${step}`" in JS
