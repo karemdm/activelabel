@@ -1,6 +1,7 @@
 """Tests of ``workers/safe_load.py``: checkpoints are opened without running code from them (#1658)."""
 
 import random
+import zipfile
 from collections import OrderedDict
 
 import numpy as np
@@ -140,3 +141,23 @@ def test_a_catalog_yolo_network_saved_whole_opens(safe_load, tmp_path, config):
     torch.save({"model": model.half(), "ema": None, "train_args": {"imgsz": 64}}, path)
     data = safe_load.load_ultralytics(path)
     assert type(data["model"]) is type(model)
+
+
+def test_a_checkpoint_that_calls_a_listed_network_class_is_refused_before_building_it(
+    safe_load, tmp_path, monkeypatch
+):
+    """DetectionModel is allowed, but a file that calls DetectionModel("x.yaml") never reaches it (#2133)."""
+    tasks = pytest.importorskip("ultralytics.nn.tasks")
+    calls = []
+    monkeypatch.setattr(tasks.DetectionModel, "__init__", lambda self, *args: calls.append(args))
+    path = tmp_path / "best.pt"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "archive/data.pkl",
+            b"\x80\x02cultralytics.nn.tasks\nDetectionModel\nX\x06\x00\x00\x00x.yaml\x85R.",
+        )
+        archive.writestr("archive/version", "3\n")
+    for read in (safe_load.check_globals, safe_load.load_checkpoint):
+        with pytest.raises(ValueError, match=r"DetectionModel\(\.\.\.\)"):
+            read(path)
+    assert calls == []

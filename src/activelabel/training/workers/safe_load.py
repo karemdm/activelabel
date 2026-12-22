@@ -10,6 +10,9 @@ pickle can call any function while it is read, so no checkpoint is opened with `
   plain values of ``checkpoint_classes.PLAIN_GLOBALS`` (Ultralytics' settings namespace, numpy's scalars and
   arrays, as in the random state of ``last.pt``, and the torchvision image transforms an Ultralytics
   classifier keeps) are allowed; any other name refuses the file;
+- a listed network class must appear only as ``torch.save`` writes it, created empty and filled afterwards
+  (``checkpoint_classes.direct_calls``): a file that calls one (``DetectionModel(cfg)`` reads a yaml file or
+  address) is refused before anything is built;
 - the file is then read with ``torch.load(weights_only=True)`` and those names allowed.
 
 A checkpoint written by ActiveLabel's own training (``state_dict``, settings, the state of the optimizer and
@@ -20,6 +23,7 @@ Ultralytics reads by itself afterwards (to export or resume it) is checked with 
 from __future__ import annotations
 
 import importlib
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +31,9 @@ import numpy as np
 import torch
 
 try:
-    from activelabel.training.workers.checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS
+    from activelabel.training.workers.checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS, direct_calls
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    from checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS  # type: ignore[no-redef]
+    from checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS, direct_calls  # type: ignore[no-redef]
 
 #: numpy's dtype classes (``numpy.dtypes.Float64DType``...): a numpy value names ``numpy.dtype``
 #: and the unpickler then meets its class, which ``get_unsafe_globals_in_checkpoint`` does not list.
@@ -64,6 +68,27 @@ def allowed_global(name: str) -> Any:
     return found if isinstance(found, type) and issubclass(found, torch.nn.Module) else None
 
 
+def called_classes(path: Path | str) -> list[str]:
+    """The network classes a checkpoint calls instead of creating them empty (see the module docstring).
+
+    Args:
+        path: the ``.pt`` file.
+
+    Returns:
+        ``module.Name(...)`` of each one, sorted; empty for a file written by ``torch.save``.
+
+    Raises:
+        ValueError: the file is not a zip of readable pickles.
+    """
+    try:
+        with zipfile.ZipFile(path) as archive:
+            pickles = [archive.read(n) for n in archive.namelist() if n.endswith(".pkl")]
+        called = set().union(*(direct_calls(data, LAYER_CLASSES) for data in pickles))
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise ValueError(f"These are not valid model weights: {str(exc).splitlines()[0][:200]}") from None
+    return sorted(f"{name}(...)" for name in called)
+
+
 def check_globals(path: Path | str) -> list[Any]:
     """The objects a checkpoint names, all of them allowed.
 
@@ -74,15 +99,15 @@ def check_globals(path: Path | str) -> list[Any]:
         The allowed objects (to pass to ``torch.serialization.safe_globals``).
 
     Raises:
-        ValueError: the file is not a checkpoint written by ``torch.save``, or names something that is not
-            allowed (see the module docstring).
+        ValueError: the file is not a checkpoint written by ``torch.save``, names something that is not
+            allowed or calls a network class (see the module docstring).
     """
     try:
         names = torch.serialization.get_unsafe_globals_in_checkpoint(str(path))
     except Exception as exc:  # noqa: BLE001 - an old pickle or a damaged file: never unpickled
         raise ValueError(f"These are not valid model weights: {str(exc).splitlines()[0][:200]}") from None
     allowed = {name: allowed_global(name) for name in names}
-    refused = sorted(name for name, found in allowed.items() if found is None)
+    refused = sorted(name for name, found in allowed.items() if found is None) + called_classes(path)
     if refused:
         raise ValueError(f"{REFUSED}: {', '.join(refused[:5])}.")
     return list(allowed.values())
