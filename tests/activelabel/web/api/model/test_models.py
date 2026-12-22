@@ -121,14 +121,31 @@ HEADER = json.dumps({"w": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}
 SAFETENSORS = struct.pack("<Q", len(HEADER)) + HEADER + b"\0\0\0\0"
 
 
+class FakeJob:
+    """Stands for the job of the queue a check is: what the cancel route answers."""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"id": "job-1"}
+
+
 class FakeQueue:
-    """Stands for the queue of the runner: a job is accepted and stays queued."""
+    """Stands for the queue of the runner: a job is accepted and stays queued until it is cancelled."""
+
+    def __init__(self) -> None:
+        self.on_cancel: Any = None
 
     def enqueue_tool(self, *args: Any, **kwargs: Any) -> str:
+        self.on_cancel = kwargs.get("on_cancel")
         return "job-1"
 
+    def cancel_job(self, job_id: str) -> bool:
+        if job_id != "job-1" or self.on_cancel is None:
+            return False
+        self.on_cancel()
+        return True
+
     def tool_job(self, job_id: str) -> object | None:
-        return object() if job_id == "job-1" else None
+        return FakeJob() if job_id == "job-1" else None
 
     def cancel_tool(self, project_id: int, job_id: str, name: str) -> None:
         pass
@@ -146,9 +163,11 @@ def zip_bytes(entries: dict[str, bytes]) -> bytes:
 def own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, AppState, int]:
     """A classification project (class ``cat``) with no image; the check queue is faked."""
     client, state = make_client(tmp_path)
-    monkeypatch.setattr(state.runner, "enqueue_tool", FakeQueue().enqueue_tool)
-    monkeypatch.setattr(state.runner, "tool_job", FakeQueue().tool_job)
-    monkeypatch.setattr(state.runner, "cancel_tool", FakeQueue().cancel_tool)
+    queue = FakeQueue()
+    monkeypatch.setattr(state.runner, "enqueue_tool", queue.enqueue_tool)
+    monkeypatch.setattr(state.runner, "tool_job", queue.tool_job)
+    monkeypatch.setattr(state.runner, "cancel_tool", queue.cancel_tool)
+    monkeypatch.setattr(state.runner, "cancel_job", queue.cancel_job)
     return client, state, state.store.create("Cats", "", "classification", ["cat"]).id
 
 
