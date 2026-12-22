@@ -442,3 +442,11 @@ def test_media_queries_use_only_the_documented_breakpoints():
         if width not in allowed
     }
     assert not found
+
+
+def test_fields_and_secondary_buttons_use_the_control_border():
+    """#2060: input, select, textarea, .btn and .icon-btn draw their edge with ``--border-control`` (3:1)."""
+    for selector in (r"\.btn", r"\.icon-btn", r"textarea", r"select"):
+        rule = re.search(selector + r" \{[^}]*border: 1px solid var\(--border-control\)", CSS)
+        assert rule, selector
+    assert re.search(r"\.btn:hover:not\(:disabled\) \{[^}]*border-color: var\(--border-control-hover\)", CSS)

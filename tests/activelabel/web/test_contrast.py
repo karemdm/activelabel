@@ -170,6 +170,11 @@ def _pairs() -> list[tuple[str, str, float]]:
         ("accent", "bg-surface", 3.0),  # fills, the current step line, selected borders
         ("border-focus", "bg-canvas", 3.0),
         ("border-focus", "bg-surface", 3.0),
+        ("border-control", "bg-canvas", 3.0),  # #2060: the edge of a field, a select and a secondary button
+        ("border-control", "bg-surface", 3.0),
+        ("border-control", "bg-surface-2", 3.0),
+        ("border-control", "bg-sunken", 3.0),
+        ("border-control-hover", "bg-surface-2", 3.0),
         ("text-disabled", "bg-sunken", 3.0),  # #840: a disabled control stays legible
         ("text-disabled", "bg-surface", 3.0),
         ("danger", "bg-surface", 4.5),  # the error line under a field (pages/new.js)
