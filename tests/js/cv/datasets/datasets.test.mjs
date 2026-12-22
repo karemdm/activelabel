@@ -358,3 +358,28 @@ test('#1775: the first and only delete dialog names the finished runs that used 
     panel.node.remove();
   }
 });
+
+test('#2015: the version list is drawn again when the language changes (the labels of the bars name the parts)', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'classification' }, jobs: [], panels: {}, watchers: [], runCount: 0 };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const version = { version: 1, created: '2026-11-28T10:00:00Z', type: 'classification', sizes: { train: 7, val: 2, test: 1 }, options: { split: { train: 70, val: 20, test: 10 } }, stats: {}, warnings: [] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version] }) });
+  try {
+    await panel.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const legend = () => [...panel.node.querySelectorAll('.ds-legend, .ds-parts-legend, #ds-v1')].map((n) => n.textContent).join(' ');
+  assert.match(legend(), /Validation/);
+  setMessages(pt, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.match(legend(), /Validação/);
+  assert.doesNotMatch(legend(), /Validation/);
+  panel.node.remove();
+  setMessages(en, 'en');
+});

@@ -274,7 +274,7 @@ function buildDialog(state) {
         el('details', { class: 'ds-adv field' }, el('summary', null, t('ds.advanced')),
           field(t('ds.seed'), state.seed), el('p', { class: 'muted ds-help' }, t('ds.seed_help')),
           state.videoOpts),
-        el('div', { class: 'field' }, el('label', { for: 'ds-note' }, `${t('ds.note')} `, el('span', { class: 'muted' }, `(${t('step.optional')})`)), state.note)),
+        el('div', { class: 'field' }, el('label', { for: 'ds-note' }, `${t('ds.note')} `, el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), state.note)),
       el('aside', { class: 'ds-side', 'aria-label': t('ds.preview') }, state.previewBox)),
     el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => state.dlg.close() }, t('common.cancel')), state.create));
   state.dlg = el('dialog', { class: 'dialog wide ds-dialog', 'aria-label': t('ds.new_title') }, state.form);

@@ -6,15 +6,18 @@ import { countText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { foldCount, paramName } from './run_format.js';
 import { api } from '../../shell/api.js';
 import { returnFocus, openModal } from '../../shell/dialogs.js';
+import { fill } from '../../shell/dom.js';
 import { lower, num, t, tn, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast } from '../../shell/toast.js';
 import { scheduleClash } from './new_run_rules.js';
 import { drawReplicas, readReplicas } from './new_run_replicas.js';
-import { readParam, syncAug } from './new_run_params.js';
+import { drawParams, readParam, relocalize, syncAug } from './new_run_params.js';
 import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
-import { applyPreset, drawModel } from './new_run_model.js';
+import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
 import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, showReview } from './new_run_plan.js';
+import { reviewNodes } from './review_step.js';
 import { createState } from './new_run_state.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
@@ -74,6 +77,12 @@ function wireDialog(state) {
   loadSizes(state);
   drawModel(state);
   if (state.presetModel) applyPreset(state);
+  onLanguage(state.dlg, (language) => {   // the lists typed in the fields, the family with its reason and the review join numbers and words
+    relocalize(state, language === 'pt' ? 'en' : 'pt-BR');
+    drawFamilies(state);
+    drawParams(state);
+    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review));
+  });
   document.body.appendChild(state.dlg);
   openModal(state.dlg);
   state.datasetSel.focus();

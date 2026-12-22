@@ -228,11 +228,11 @@ test('#1987: the language switch draws the names of the lines and the drawer tha
     document.querySelector('.act-row[data-job="r"] .btn.small, .act-row[data-job="r"] .menu-wrap > button').click();
     [...document.querySelectorAll('.menu-item')].find((b) => b.textContent.includes('Details')).click();
     assert.equal(document.querySelector('.act-drawer h2').textContent, 'Training');
-    setMessages({ 'activity.details': 'Detalhes', 'activity.col_status': 'Situação', 'activity.type_map': 'Mapa', 'job.kind.training': 'Treino', 'activity.chip_all': 'Todos', 'activity.chip_running': 'Rodando' }, 'pt-BR');
+    setMessages({ 'activity.details': 'Detalhes', 'activity.col_status': 'Situação', 'activity.type_map': 'Mapa', 'job.kind.training': 'Treinamento', 'activity.chip_all': 'Todos', 'activity.chip_running': 'Rodando' }, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
-    assert.deepEqual([...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent), ['Treino', 'Mapa']);
+    assert.deepEqual([...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent), ['Treinamento', 'Mapa']);
     assert.equal(document.querySelector('.act-chip[data-status="all"]').textContent, 'Todos');
-    assert.equal(document.querySelector('.act-drawer h2').textContent, 'Treino');
+    assert.equal(document.querySelector('.act-drawer h2').textContent, 'Treinamento');
     assert.equal(document.querySelector('.act-drawer dt').textContent, 'Situação');
     setMessages({}, 'en');
     document.querySelector('.act-drawer').close();

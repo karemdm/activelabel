@@ -26,6 +26,7 @@ export async function showReview(state) {
   try {
     const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
+    state.review = plan.review;
     fill(state.reviewBox, ...reviewNodes(plan.review));
     state.reviewing = true;
     state.formMain.hidden = true;

@@ -6,7 +6,8 @@ import { drawPreview } from './new_run_aug_preview.js';
 import { listExample, listWithoutSeparator } from './new_run_rules.js';
 import { choiceName, paramName, plain } from './run_format.js';
 import { el, fill } from '../../shell/dom.js';
-import { decimalSign, listSeparator, parseNumber, splitNumbers, num, t, tr } from '../../shell/i18n.js';
+import { LOCALE, decimalSign, listSeparator, parseNumber, splitNumbers, num, t, tr } from '../../shell/i18n.js';
+import { renumber } from '../../shell/retranslate.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
@@ -300,6 +301,22 @@ export function carryValues(state, prev) {
   }
   if (kept.length) notes.push(t('tr.chg_kept', { list: kept.join(', ') }));
   return notes;
+}
+
+/**
+ * After the language changed: the lists typed in the fields of a grid or of a random search take the decimal sign and
+ * the separator of the new language ("0,01; 0,001" becomes "0.01, 0.001"), so they are still read as the same values.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {string} from The locale the values were typed in (`pt-BR` or `en`).
+ * @returns {void}
+ */
+export function relocalize(state, from) {
+  if (state.st.mode !== 'grid' && state.st.mode !== 'random') return;
+  const separators = from === 'en' ? /[,;]/ : /;|,\s+/;
+  for (const [name, value] of Object.entries(state.st.vals)) {
+    const tokens = typeof value === 'string' ? value.split(separators).map((s) => s.trim()).filter(Boolean) : [];
+    if (tokens.length && tokens.every((tok) => /^\d[\d.,]*$/.test(tok))) state.st.vals[name] = tokens.map((tok) => renumber(tok, from, LOCALE)).join(listSeparator());
+  }
 }
 
 /**

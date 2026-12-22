@@ -98,6 +98,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {(id: string, ...opts: Node[]) => HTMLSelectElement} [sel] Makes a select.
  * @property {HTMLButtonElement} [create] The submit button.
  * @property {HTMLElement} [reviewBox] The review of the run.
+ * @property {object|null} [review] The plan the review shows (drawn again when the language changes).
  * @property {HTMLButtonElement} [back] The button that leaves the review.
  * @property {HTMLElement} [formError] The error of the form.
  * @property {HTMLElement} [blockedWhy] Why "Start" is off.
