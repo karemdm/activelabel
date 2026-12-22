@@ -4,10 +4,12 @@ A ``best.pt`` may come from someone else: a model package or a project package i
 pickle can call any function while it is read, so no checkpoint is opened with ``weights_only=False``:
 
 - the names the file asks to load are listed first (``torch.serialization.get_unsafe_globals_in_checkpoint``);
-- only network layer classes of ``ultralytics.nn`` and ``torch.nn`` (subclasses of ``torch.nn.Module``) and
-  the plain values of :data:`PLAIN_GLOBALS` (Ultralytics' settings namespace, numpy's scalars and arrays, as
-  in the random state of ``last.pt``, and the torchvision image transforms an Ultralytics classifier keeps)
-  are allowed; any other name refuses the file;
+- only the network classes listed in ``checkpoint_classes.LAYER_CLASSES`` (the layers and networks of the
+  catalog's YOLO models, each a subclass of ``torch.nn.Module``; never a whole module, so nothing like
+  ``ultralytics.nn.autobackend.AutoBackend``, whose constructor opens other files and addresses) and the
+  plain values of ``checkpoint_classes.PLAIN_GLOBALS`` (Ultralytics' settings namespace, numpy's scalars and
+  arrays, as in the random state of ``last.pt``, and the torchvision image transforms an Ultralytics
+  classifier keeps) are allowed; any other name refuses the file;
 - the file is then read with ``torch.load(weights_only=True)`` and those names allowed.
 
 A checkpoint written by ActiveLabel's own training (``state_dict``, settings, the state of the optimizer and
@@ -24,26 +26,11 @@ from typing import Any
 import numpy as np
 import torch
 
-#: Prefixes of the modules whose network layer classes a checkpoint may name.
-LAYER_MODULES = ("ultralytics.nn.", "torch.nn.")
-#: Other names a checkpoint may name: Ultralytics' settings namespace, numpy's scalars, types and arrays, and
-#: the torchvision transforms an Ultralytics classifier keeps in ``model.transforms`` (classes whose
-#: unpickling only sets their settings).
-PLAIN_GLOBALS = (
-    "ultralytics.utils.IterableSimpleNamespace",
-    "numpy.core.multiarray.scalar",
-    "numpy._core.multiarray.scalar",
-    "numpy.core.multiarray._reconstruct",
-    "numpy._core.multiarray._reconstruct",
-    "numpy.ndarray",
-    "numpy.dtype",
-    "torchvision.transforms.transforms.Compose",
-    "torchvision.transforms.transforms.Resize",
-    "torchvision.transforms.transforms.CenterCrop",
-    "torchvision.transforms.transforms.ToTensor",
-    "torchvision.transforms.transforms.Normalize",
-    "torchvision.transforms.functional.InterpolationMode",
-)
+try:
+    from activelabel.training.workers.checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS  # type: ignore[no-redef]
+
 #: numpy's dtype classes (``numpy.dtypes.Float64DType``...): a numpy value names ``numpy.dtype``
 #: and the unpickler then meets its class, which ``get_unsafe_globals_in_checkpoint`` does not list.
 NUMPY_DTYPES = sorted({type(np.dtype(code)) for code in np.typecodes["All"]}, key=str)
@@ -58,13 +45,13 @@ def allowed_global(name: str) -> Any:
         name: ``module.Name`` as listed by ``torch.serialization.get_unsafe_globals_in_checkpoint``.
 
     Returns:
-        A network layer class (a ``torch.nn.Module`` subclass) of ``ultralytics.nn`` or ``torch.nn``, a numpy
-        dtype class (``numpy.dtypes.*DType``) or one of ``PLAIN_GLOBALS``; ``None`` for anything else (a
-        function, another module...).
+        A network class of ``LAYER_CLASSES`` (when it is a ``torch.nn.Module`` subclass), a numpy dtype class
+        (``numpy.dtypes.*DType``) or one of ``PLAIN_GLOBALS``; ``None`` for anything else (a function, another
+        class of the same modules such as ``ultralytics.nn.autobackend.AutoBackend``...).
     """
     module_name, _, attribute = name.rpartition(".")
     dtype_class = module_name == "numpy.dtypes" and attribute.endswith("DType")
-    if not module_name or not (name in PLAIN_GLOBALS or dtype_class or name.startswith(LAYER_MODULES)):
+    if not module_name or not (name in PLAIN_GLOBALS or dtype_class or name in LAYER_CLASSES):
         return None
     try:
         found = getattr(importlib.import_module(module_name), attribute, None)
@@ -127,7 +114,7 @@ def load_checkpoint(path: Path | str) -> Any:
 
 
 def load_ultralytics(path: Path) -> dict[str, Any]:
-    """Read an Ultralytics checkpoint, allowing only network layer classes (see the module docstring).
+    """Read an Ultralytics checkpoint, allowing only the listed network classes (see the module docstring).
 
     Args:
         path: the ``.pt`` file.

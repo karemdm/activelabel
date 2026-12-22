@@ -98,3 +98,45 @@ def test_only_the_classifier_transforms_of_torchvision_are_allowed(safe_load):
         "torchvision.ops.nms",
     ):
         assert safe_load.allowed_global(name) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ultralytics.nn.autobackend.AutoBackend",  # opens other weights and addresses when it is built
+        "ultralytics.nn.modules.block.TorchVision",  # loads a torchvision backbone when it is built
+        "ultralytics.nn.modules.block.NotALayer",
+        "torch.nn.modules.rnn.LSTM",  # a layer, but no catalog model uses it
+    ],
+)
+def test_only_the_listed_network_classes_are_allowed(safe_load, name):
+    assert safe_load.allowed_global(name) is None
+
+
+def test_every_listed_network_class_is_a_module_of_ultralytics_or_torch(safe_load):
+    pytest.importorskip("ultralytics", reason="the listed classes are checked where Ultralytics is installed")
+    for name in sorted(safe_load.LAYER_CLASSES):
+        found = safe_load.allowed_global(name)
+        assert isinstance(found, type) and issubclass(found, torch.nn.Module), name
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "yolo26n.yaml",
+        "yolo26n-seg.yaml",
+        "yolo26n-pose.yaml",
+        "yolo26n-cls.yaml",
+        "yolov8n-seg.yaml",
+        "yolov8n-pose.yaml",
+    ],
+)
+def test_a_catalog_yolo_network_saved_whole_opens(safe_load, tmp_path, config):
+    """A network built as Ultralytics builds the catalog models, saved whole as its checkpoints are."""
+    tasks = pytest.importorskip("ultralytics.nn.tasks")
+    kind = {"seg": tasks.SegmentationModel, "pose": tasks.PoseModel, "cls": tasks.ClassificationModel}
+    model = kind.get(config.split("-")[-1].removesuffix(".yaml"), tasks.DetectionModel)(config, verbose=False)
+    path = tmp_path / "best.pt"
+    torch.save({"model": model.half(), "ema": None, "train_args": {"imgsz": 64}}, path)
+    data = safe_load.load_ultralytics(path)
+    assert type(data["model"]) is type(model)

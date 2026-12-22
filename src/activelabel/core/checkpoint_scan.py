@@ -4,11 +4,15 @@ A ``best.pt`` of a model package or of a project package was written by someone 
 is a zip whose ``data.pkl`` is a pickle, and a pickle can call any function it names while it is read. The
 application has no PyTorch, so it reads the names the pickle asks for (its ``GLOBAL``, ``STACK_GLOBAL`` and
 ``INST`` instructions, with :mod:`pickletools`, which never runs anything) and refuses the file when one is
-not a name a checkpoint of ActiveLabel or Ultralytics needs: PyTorch's tensors, storages, data types and
-network layer classes, Ultralytics' network layer classes and settings namespace, and numpy's plain values.
+not a name a checkpoint of ActiveLabel or Ultralytics needs: PyTorch's tensors, storages and data types,
+numpy's plain values, Ultralytics' settings namespace, the image transforms of a classifier, and the network
+classes of the catalog's YOLO models, listed one by one (:data:`LAYER_CLASSES`): the unpickler may call a
+class it is allowed to build, so a whole module is never allowed (``ultralytics.nn.autobackend.AutoBackend``
+opens other files and addresses when it is built).
 
 The training environment checks again when it opens the weights (``training/workers/safe_load.py``, with
-``torch.load(weights_only=True)``); this check gives the person a clear answer at import time.
+``torch.load(weights_only=True)``) and allows the same names (``training/workers/checkpoint_classes.py``,
+kept equal to this list by a test); this check gives the person a clear answer at import time.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ PLAIN_NAMES = frozenset(
         "builtins.bytearray",
         "builtins.complex",
         "builtins.set",
+        "__builtin__.set",
         "collections.Counter",
         "collections.OrderedDict",
         "torch.Size",
@@ -46,6 +51,12 @@ PLAIN_NAMES = frozenset(
         "numpy._core.multiarray._reconstruct",
         "numpy.ndarray",
         "numpy.dtype",
+        "torchvision.transforms.transforms.Compose",
+        "torchvision.transforms.transforms.Resize",
+        "torchvision.transforms.transforms.CenterCrop",
+        "torchvision.transforms.transforms.ToTensor",
+        "torchvision.transforms.transforms.Normalize",
+        "torchvision.transforms.functional.InterpolationMode",
     }
 )
 #: Tensor rebuilders, storage and tensor types, data types and quantisation schemes of PyTorch, numpy dtypes.
@@ -56,8 +67,50 @@ PLAIN_PATTERN = re.compile(
     r"|torch\.per_(tensor|channel)_\w+"
     r"|numpy\.dtypes\.\w+DType"
 )
-#: Modules whose classes (names that start with a capital) are network layers.
-LAYER_MODULES = ("torch.nn.modules.", "ultralytics.nn.")
+#: The network classes of the catalog's YOLO models (YOLO26, YOLO11, YOLOv8; detection, segmentation,
+#: keypoints, classification): the same list as ``training/workers/checkpoint_classes.LAYER_CLASSES``.
+LAYER_CLASSES = frozenset(
+    {
+        "torch.nn.modules.activation.SiLU",
+        "torch.nn.modules.activation.Tanh",
+        "torch.nn.modules.batchnorm.BatchNorm2d",
+        "torch.nn.modules.container.ModuleList",
+        "torch.nn.modules.container.Sequential",
+        "torch.nn.modules.conv.Conv2d",
+        "torch.nn.modules.conv.ConvTranspose2d",
+        "torch.nn.modules.dropout.Dropout",
+        "torch.nn.modules.linear.Identity",
+        "torch.nn.modules.linear.Linear",
+        "torch.nn.modules.pooling.AdaptiveAvgPool2d",
+        "torch.nn.modules.pooling.MaxPool2d",
+        "torch.nn.modules.upsampling.Upsample",
+        "ultralytics.nn.modules.block.Attention",
+        "ultralytics.nn.modules.block.Bottleneck",
+        "ultralytics.nn.modules.block.C2PSA",
+        "ultralytics.nn.modules.block.C2f",
+        "ultralytics.nn.modules.block.C3k",
+        "ultralytics.nn.modules.block.C3k2",
+        "ultralytics.nn.modules.block.DFL",
+        "ultralytics.nn.modules.block.PSABlock",
+        "ultralytics.nn.modules.block.Proto",
+        "ultralytics.nn.modules.block.Proto26",
+        "ultralytics.nn.modules.block.RealNVP",
+        "ultralytics.nn.modules.block.SPPF",
+        "ultralytics.nn.modules.conv.Concat",
+        "ultralytics.nn.modules.conv.Conv",
+        "ultralytics.nn.modules.conv.DWConv",
+        "ultralytics.nn.modules.head.Classify",
+        "ultralytics.nn.modules.head.Detect",
+        "ultralytics.nn.modules.head.Pose",
+        "ultralytics.nn.modules.head.Pose26",
+        "ultralytics.nn.modules.head.Segment",
+        "ultralytics.nn.modules.head.Segment26",
+        "ultralytics.nn.tasks.ClassificationModel",
+        "ultralytics.nn.tasks.DetectionModel",
+        "ultralytics.nn.tasks.PoseModel",
+        "ultralytics.nn.tasks.SegmentationModel",
+    }
+)
 #: The pickle instructions that push a string (the module and the name of a ``STACK_GLOBAL``).
 STRING_OPS = frozenset(
     {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
@@ -112,13 +165,10 @@ def is_allowed(name: str) -> bool:
         name: ``module.name``.
 
     Returns:
-        True for a plain value of :data:`PLAIN_NAMES` or :data:`PLAIN_PATTERN`, or a class (a name that
-        starts with a capital) of a module of :data:`LAYER_MODULES`.
+        True for a plain value of :data:`PLAIN_NAMES` or :data:`PLAIN_PATTERN`, or a network class of
+        :data:`LAYER_CLASSES`.
     """
-    if name in PLAIN_NAMES or PLAIN_PATTERN.fullmatch(name):
-        return True
-    module, _, attr = name.rpartition(".")
-    return f"{module}.".startswith(LAYER_MODULES) and attr[:1].isupper()
+    return name in PLAIN_NAMES or name in LAYER_CLASSES or bool(PLAIN_PATTERN.fullmatch(name))
 
 
 def checkpoint_globals(path: Path) -> set[str]:
@@ -148,7 +198,7 @@ def checkpoint_globals(path: Path) -> set[str]:
 
 
 def check_weights(path: Path, label: str) -> None:
-    """Refuse weights that ask for anything but tensors, plain values and network layers.
+    """Refuse weights that ask for anything but tensors, plain values and the listed network classes.
 
     Args:
         path: The ``.pt`` file.
