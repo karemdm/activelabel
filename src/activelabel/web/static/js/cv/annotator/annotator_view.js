@@ -24,6 +24,20 @@ export function saveText(state) {
 }
 
 /**
+ * The "⋯" control of the top bar: nothing without items, the one action itself when there is only one (a menu of one
+ * item is a click more for the same thing), a menu otherwise.
+ * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[])|undefined} menu The items, read when it opens.
+ * @returns {HTMLElement|null} The control, or null when there is nothing to offer.
+ */
+function moreControl(menu) {
+  const items = menu?.() ?? [];
+  if (items.length === 0) return null;
+  if (items.length > 1) return menuButton('more', t('annotator.more'), menu, 'annot-more');
+  const [only] = items;
+  return el('button', { type: 'button', class: 'btn small annot-more', disabled: Boolean(only.disabled), title: only.reason || null, onclick: () => only.onclick() }, only.label);
+}
+
+/**
  * The top bar.
  * @param {{back: string, compare: string, project: string, projectId: number,
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
@@ -68,7 +82,7 @@ export function topBar(o) {
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
-    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), o.menu?.().length ? menuButton('more', t('annotator.more'), o.menu, 'annot-more') : null));
+    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
   let pendingNow = o.pending ?? 0;
   return {
     element,

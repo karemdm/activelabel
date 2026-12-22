@@ -250,7 +250,7 @@ function draw(state, focus = null) {
           el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => lightbox.close() }, icon('close'))),
         el('p', { class: 'muted lb-where' },
           el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(state.start, state.i, state.items.length, state.count))),
-          img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
+          img.task && img.task.name ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
         actionsOf(state, img),
         typeof img.distance === 'number' && img.distance > 0
           ? el('p', { class: 'muted small' }, t('lightbox.distance', { d: nf1.format(img.distance * 100) }))
