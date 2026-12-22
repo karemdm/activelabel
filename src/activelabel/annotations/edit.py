@@ -13,6 +13,7 @@ conflict, even when the change is smaller than the comparison's tolerance.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -33,6 +34,7 @@ from activelabel.labels.model import (
     annotations_lock,
     is_preannotation,
     load_annotations,
+    load_annotations_readonly,
     save_annotations,
     saved_geometry_problem,
 )
@@ -105,7 +107,7 @@ def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str,
         see :meth:`activelabel.workspace.projects.Project.keypoint_schema`;
         ``attributes``: the project's label attributes, #702; ``tags``: the image's own tags).
     """
-    annotations = load_annotations(project_dir)
+    annotations = load_annotations_readonly(project_dir)  # only read: no copy of the whole set (#1957)
     labels = annotations.images.get(image_id, []) if annotations else []
     return {
         "labels": [lb.as_dict() for lb in labels],
@@ -344,6 +346,25 @@ def _put(annotations: AnnotationSet, project: Project, image_id: str, labels: li
     return saved
 
 
+def _for_one_image(project_dir: Any) -> AnnotationSet | None:
+    """The labels of a project, ready to have one image replaced, without copying every label (#1957).
+
+    The image dict and the source are new; the labels are the shared, cached ones. :func:`_put` replaces the
+    list of the image instead of changing a label, and :func:`save_annotations` writes copies, so the cache
+    is never changed.
+
+    Args:
+        project_dir: the project folder.
+
+    Returns:
+        The set, or None when the project has no labels yet.
+    """
+    shared = load_annotations_readonly(project_dir)
+    if shared is None:
+        return None
+    return AnnotationSet(shared.task, list(shared.classes), dict(shared.images), copy.deepcopy(shared.source))
+
+
 def save_image_labels(
     store: ProjectStore,
     project_id: int,
@@ -381,7 +402,7 @@ def save_image_labels(
     project_dir = store.dir(project_id)
     with annotations_lock(project_dir):
         project = store.get(project_id)
-        annotations = load_annotations(project_dir)
+        annotations = _for_one_image(project_dir)
         if annotations is None:
             annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
         points = expected_points(annotations.images, image_id, labels)

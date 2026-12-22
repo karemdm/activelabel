@@ -256,3 +256,17 @@ def test_a_save_marks_the_image_in_the_links(tmp_path):
     saved = put(store, project.id, ids, 0, [Label("cat", bbox=BOX)])
     entry = links.get_link(folder, "cvat")["items"][ids[0]]
     assert entry["edited"] == links.label_hash(saved.labels)
+
+
+def test_reading_and_saving_one_image_never_copy_every_label(tmp_path, monkeypatch):
+    """#1957: one image is read and saved without copying the whole set; the cache stays as it was."""
+    store, project, ids = make(tmp_path)
+    put(store, project.id, ids, 0, [Label("cat", bbox=BOX)])
+    put(store, project.id, ids, 1, [Label("dog", bbox=BOX)])
+    monkeypatch.setattr(edit, "load_annotations", None)  # a full copy would fail here
+    folder = store.dir(project.id)
+    assert edit.image_labels(project, folder, ids[0])["labels"] == [{"label": "cat", "bbox": BOX}]
+    put(store, project.id, ids, 0, [Label("dog", bbox=[0.2, 0.2, 0.3, 0.3])])
+    shown = edit.image_labels(project, folder, ids[0])["labels"]
+    assert shown == [{"label": "dog", "bbox": [0.2, 0.2, 0.3, 0.3]}]
+    assert edit.image_labels(project, folder, ids[1])["labels"] == [{"label": "dog", "bbox": BOX}]
