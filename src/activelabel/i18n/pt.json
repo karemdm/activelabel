@@ -2471,7 +2471,7 @@
   "pre.task_unlabeled_other": "{n} imagens sem anotação",
   "pre.start_one": "Pré-anotar {n} imagem",
   "pre.start_other": "Pré-anotar {n} imagens",
-  "pre.start_none": "Nenhuma imagem corresponde a esta escolha. Escolha outra task, outro job ou outro conjunto de imagens.",
+  "pre.start_none": "Nada para pré-anotar aqui: todas as imagens desta escolha já têm anotações ou sugestões esperando revisão. Escolha outra task, outro job ou outro conjunto de imagens.",
   "pre.started": "Pré-anotação na fila.",
   "pre.queued": "Aguardando na fila de processamento",
   "pre.running": "Pré-anotando {done} de {total}",
