@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
@@ -190,7 +190,7 @@ def _task(project_dir: Path, task_id: int) -> ImageTask:
     """
     task = next((t for t in TaskStore(project_dir).load() if t.id == task_id), None)
     if task is None:
-        raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+        raise NotFoundError("task_not_found", "This task does not exist.", task=task_id)
     return task
 
 

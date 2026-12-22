@@ -203,7 +203,7 @@ def test_api_validation_and_cancel(pre):
     assert post(threshold=0).status_code == 400 and post(threshold=1).status_code == 400
     assert post(scope="all").status_code == 400
     assert post(scope="unreviewed").json()["detail"] == "No image of this task matches this choice."
-    assert client.post("/api/projects/1/preannotations", json={"model": 1, "task": 99}).status_code == 400
+    assert client.post("/api/projects/1/preannotations", json={"model": 1, "task": 99}).status_code == 404
     assert client.post("/api/projects/1/preannotations/5/cancel").status_code == 404
     store = preannotate.PreannotationStore(state.store.dir(1))
     queued = store.create(model=1, task=task_id, scope="unlabeled", threshold=0.5)

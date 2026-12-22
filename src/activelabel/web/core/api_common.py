@@ -8,7 +8,7 @@ from fastapi import Depends, File, UploadFile
 from pydantic import BaseModel, ConfigDict
 
 from activelabel.core.errors import CodedError
-from activelabel.web.core.errors import query_error
+from activelabel.web.core.errors import coded_error
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace import task_images
 
@@ -42,4 +42,4 @@ def task_image_ids(state: AppState, project_id: int, task: int) -> set[str]:
     try:
         return task_images.task_image_ids(state.store.dir(project_id), task)
     except CodedError as error:
-        raise query_error(error) from None
+        raise coded_error(error) from None

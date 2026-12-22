@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations
@@ -77,13 +77,13 @@ def _task_images(manifest: Manifest, task: int | None, job: int | None) -> set[s
     try:
         found = TaskStore(manifest.project_dir).get(task)
     except TaskNotFound:
-        raise CodedError("task_not_found", "This task does not exist.", task=task) from None
+        raise NotFoundError("task_not_found", "This task does not exist.", task=task) from None
     if job is None:
         return set(found.images)
     for item in jobs(found):
         if item.n == job:
             return set(item.image_ids)
-    raise CodedError("job_not_found", "This job does not exist.", task=task, job=job)
+    raise NotFoundError("job_not_found", "This job does not exist.", task=task, job=job)
 
 
 def select_images(

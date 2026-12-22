@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord, Manifest
@@ -192,12 +192,12 @@ def similar(project_dir: Path, image_id: str, count: int) -> dict[str, float]:
     """
     saved = similarity.SimilarityStore(project_dir).load_map_vectors()
     if saved is None:
-        raise CodedError("similarity_map_needed", "Compute the similarity map first.")
+        raise ConflictError("similarity_map_needed", "Compute the similarity map first.")
     ids, vectors, _ = saved
     try:
         near = similarity.similar_to(ids, vectors, image_id, count)
     except KeyError:
-        raise CodedError("image_not_on_map", "This image is not on the similarity map.") from None
+        raise NotFoundError("image_not_on_map", "This image is not on the similarity map.") from None
     return {image_id: 0.0, **dict(near)}
 
 

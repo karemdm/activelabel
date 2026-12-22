@@ -16,7 +16,7 @@ from typing import Any
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.curation.uniqueness import scores as uniqueness
@@ -64,7 +64,7 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[s
         JobRunning: ``uniqueness_running`` when a scoring is already queued or running.
     """
     if similarity.SimilarityStore(project_dir).load_map_vectors() is None:
-        raise CodedError(
+        raise ConflictError(
             "similarity_map_needed", "Compute the similarity map first: uniqueness uses its embeddings."
         )
     enqueue = partial(
@@ -105,7 +105,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
     try:
         saved = similarity.SimilarityStore(project_dir).load_map_vectors()
         if saved is None:
-            raise CodedError("similarity_map_needed", "Compute the similarity map first.")
+            raise ConflictError("similarity_map_needed", "Compute the similarity map first.")
         ids, vectors, backbone = saved
         manifest = Manifest(project_dir)
         active = {r.id for r in manifest.active()}

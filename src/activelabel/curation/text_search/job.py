@@ -26,7 +26,7 @@ import numpy as np
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.text_search import fiftyone as text_search_fiftyone
@@ -86,10 +86,10 @@ def map_model(project_dir: Path) -> MapModel:
     """
     saved = similarity.SimilarityStore(project_dir).load_map_vectors()
     if saved is None:
-        raise CodedError("similarity_map_needed", "Compute the similarity map first.")
+        raise ConflictError("similarity_map_needed", "Compute the similarity map first.")
     ids, vectors, backbone = saved
     if not embedding_models.reads_text(backbone):
-        raise CodedError(
+        raise ConflictError(
             "text_model_needed",
             "Compute the similarity map with an image-text model (OpenCLIP or SigLIP) first.",
             model=backbone,
@@ -111,7 +111,7 @@ def check_environment(environment: TrainingEnvironment, backbone: str) -> None:
     needed = list(embedding_models.packages(backbone))
     missing = environment.missing(needed)  # all of them when the environment does not exist
     if missing:
-        raise CodedError(
+        raise ConflictError(
             "text_environment_needed",
             "The training environment lacks packages of the image-text model: compute the similarity map "
             "again to install them.",

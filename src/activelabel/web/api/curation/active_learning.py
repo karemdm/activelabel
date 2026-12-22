@@ -16,8 +16,6 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-#: Codes of :func:`activelabel.active_learning.suggest.suggest` that are not a bad input.
-STATUS = {"al_run_not_found": 404, "similarity_map_needed": 409}
 
 
 class SuggestBody(Body):
@@ -134,8 +132,6 @@ def suggest_images(project_id: int, body: SuggestBody, state: AppState = STATE) 
             project_dir, body.run, strategy, method, body.count, empty_share=body.empty_share
         )
     except CodedError as error:
-        if error.code in STATUS:
-            raise ApiError(STATUS[error.code], error.code, str(error), **error.params) from None
         raise bad_request(error) from None
     names = {r.id: r.name for r in state.manifest(project_id).all()}
     for item in result["items"]:

@@ -141,5 +141,6 @@ def cancel_by_job(client: TestClient, url: str, key: str | None = None) -> dict[
     """
     job = tool_state(client, url, key).get("job")
     if job:
-        assert client.post(f"/api/jobs/{job}/cancel").status_code == 200
+        answer = client.post(f"/api/jobs/{job}/cancel")
+        assert answer.status_code == 200, answer.text
     return tool_state(client, url, key)

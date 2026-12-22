@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from activelabel.core.constants import CANCELLED, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 
 ACTIVE = (QUEUED, RUNNING)
@@ -68,7 +68,7 @@ class Store(Protocol):
         """
 
 
-class JobRunning(CodedError):
+class JobRunning(ConflictError):
     """A start refused because the same job is already queued or running (HTTP 409 at the web layer)."""
 
 

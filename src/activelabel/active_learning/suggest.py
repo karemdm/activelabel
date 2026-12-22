@@ -24,7 +24,7 @@ import numpy as np
 
 from activelabel.active_learning import diversity, uncertainty
 from activelabel.core.constants import DONE
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.similarity_index import NOISE, SimilarityStore
@@ -355,19 +355,21 @@ def suggest(
         if any(r["number"] == run for r in runs(project_dir, todo)):
             kept = signals.load(project_dir, run)
         if kept is None:
-            raise CodedError(
+            raise NotFoundError(
                 "al_run_not_found", "This pre-annotation run has no confidences to rank.", run=run
             )
         kind = str(kept.get("kind") or "")
     check_choice(kind, strategy, method, count, empty_share)
     loaded = embeddings(project_dir) if method != "none" else None
     if method != "none" and loaded is None:
-        raise CodedError(
+        raise ConflictError(
             "similarity_map_needed", "Compute the similarity map first: this uses its embeddings."
         )
     groups = map_groups(project_dir) if method == "typical" else None
     if method == "typical" and groups is None:
-        raise CodedError("similarity_map_needed", "Compute the similarity map first: this uses its clusters.")
+        raise ConflictError(
+            "similarity_map_needed", "Compute the similarity map first: this uses its clusters."
+        )
     vectors = None if loaded is None else dict(zip(loaded[0], loaded[1], strict=True))
     scores = None if kept is None or kind is None else run_scores(kept, kind, strategy, todo)
     if scores is not None:

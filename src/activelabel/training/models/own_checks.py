@@ -29,7 +29,7 @@ from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
-from activelabel.jobs.tool_job import ToolJob, cancel_tool, tool_state
+from activelabel.jobs.tool_job import JobRunning, ToolJob, cancel_tool, tool_state
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
 from activelabel.training.models.store import ModelStore
@@ -162,8 +162,9 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
 
     Raises:
         ModelNotFound: unknown model.
-        CodedError: ``own_model_not_own`` (another kind of model), ``own_check_running``,
-            ``own_check_no_images`` (the project has no image to run it on).
+        JobRunning: ``own_check_running``.
+        CodedError: ``own_model_not_own`` (another kind of model), ``own_check_no_images`` (the project
+            has no image to run it on).
         RunnerError: a model whose kind does not fit the project (see ``TrainingRunner.predictor``).
     """
     store = ModelStore(project_dir)
@@ -171,7 +172,7 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
     if card.get("source") != "own":
         raise CodedError("own_model_not_own", "Only a model sent as a file or Hub id is checked this way.")
     if state_of(runner, project_dir, number).get("status") in ACTIVE:
-        raise CodedError("own_check_running", "This model is being checked.")
+        raise JobRunning("own_check_running", "This model is being checked.")
     runner.predictor(project.id, number, checking=True)  # refused now rather than in the queue
     if not sample(project_dir, 1):
         raise CodedError(

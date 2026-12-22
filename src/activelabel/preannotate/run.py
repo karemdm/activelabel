@@ -31,7 +31,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, now, read_json, write_json
 from activelabel.datasets.plan import common_count
@@ -334,12 +334,12 @@ def targets(
     else:
         task = next((t for t in tasks if t.id == task_id), None)
         if task is None:
-            raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+            raise NotFoundError("task_not_found", "This task does not exist.", task=task_id)
         ordered = task.images
         if job is not None:
             chosen = next((j for j in task_jobs(task) if j.n == job), None)
             if chosen is None:
-                raise CodedError("job_not_found", "This job does not exist.", job=job)
+                raise NotFoundError("job_not_found", "This job does not exist.", job=job)
             ordered = chosen.image_ids
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
