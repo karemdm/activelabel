@@ -1,4 +1,4 @@
-"""Decoding the raw outputs of an own model: YOLO rows and masks, semantic maps and the input array."""
+"""Decoding an own model: its input array, YOLO rows and masks, keypoint confidences and semantic maps."""
 
 from __future__ import annotations
 
@@ -108,6 +108,24 @@ def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any,
         )
     keep = (scores >= threshold) & (labels >= 0) & (labels < count)
     return four[keep], labels[keep], scores[keep], rest[keep], centred
+
+
+def scored_points(points: Any, logits: Any) -> Any:
+    """Keypoints whose third value is their confidence: the sigmoid of torchvision's ``keypoints_scores``.
+
+    Keypoint R-CNN writes 1 as the third value of every point and gives each point's confidence apart, as the
+    logit of its heatmap peak; the sigmoid puts it on the 0 to 1 scale of a YOLO pose model's points.
+
+    Args:
+        points: ``(K, P, 3)`` keypoints (``x``, ``y``, visibility).
+        logits: ``(K, P)`` keypoint scores.
+
+    Returns:
+        A float copy of ``points`` with the confidence of each point as its third value.
+    """
+    out = np.array(points, dtype=np.float64, copy=True)
+    out[..., 2] = 1.0 / (1.0 + np.exp(-np.asarray(logits, dtype=np.float64)))
+    return out
 
 
 def corners_of(four: Any) -> Any:

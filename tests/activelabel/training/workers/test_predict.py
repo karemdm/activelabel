@@ -49,6 +49,19 @@ def test_oriented_boxes_are_written_as_one_polygon_each(module):
     assert module.flips(True, "obb", None, None) is False  # never mirrored
 
 
+def test_keypoints_below_the_point_confidence_are_left_unmarked(module):
+    """#1939: a point is visible from ``point_threshold``; below it, or not seen, it is ``[0, 0, 0]``."""
+    points = [[[50, 20, 0.9], [10, 10, 0.2], [30, 40]]]  # confident, unsure, no confidence given
+    out = module.detection_labels(
+        [[0, 0, 80, 80]], [1], [0.9], 100, 100, ["person"], 0.5, "m1", keypoints=points
+    )
+    assert out[0]["keypoints"] == [[0.5, 0.2, 2], [0, 0, 0], [0.3, 0.4, 2]]
+    strict = module.detection_labels(
+        [[0, 0, 80, 80]], [1], [0.9], 100, 100, ["person"], 0.5, "m1", keypoints=points, point_threshold=0.95
+    )
+    assert [p[2] for p in strict[0]["keypoints"]] == [0, 0, 2]
+
+
 def test_mask_step(module):
     assert module.mask_step(10, 10) == 1
     assert module.mask_step(module.MAX_MASK_SIDE * 3, 5) == 3
@@ -81,6 +94,30 @@ def test_detect_takes_a_letterbox_prediction_back_to_the_photo(module):
     assert legacy["masks"][0].shape == (200, 400)
     boxed = module.detect(model, Image.new("RGB", (400, 200)), "instance", "cpu", 100, "letterbox")
     assert boxed["masks"][0].shape == (200, 400) and boxed["masks"][0].all()
+
+
+class _ScoredKeypointDetector:
+    """Keypoint R-CNN's answer: 1 as every point's third value, each point's confidence in its logits."""
+
+    def __call__(self, images):
+        return [
+            {
+                "boxes": torch.tensor([[10.0, 10.0, 60.0, 60.0]]),
+                "labels": torch.tensor([1]),
+                "scores": torch.tensor([0.9]),
+                "keypoints": torch.tensor([[[20.0, 20.0, 1.0], [40.0, 40.0, 1.0]]]),
+                "keypoints_scores": torch.tensor([[4.0, -2.0]]),
+            }
+        ]
+
+
+def test_detect_gives_each_keypoint_the_confidence_of_its_score(module):
+    """#1939: torchvision's ``keypoints_scores`` (logits) become the points' confidence, 0 to 1."""
+    found = module.detect(_ScoredKeypointDetector(), Image.new("RGB", (100, 100)), "keypoints", "cpu")
+    assert [p[2] for p in found["keypoints"][0]] == pytest.approx([0.982, 0.1192], abs=1e-3)
+    run = module.Inference("keypoints", _ScoredKeypointDetector(), None, "cpu", 0, "")
+    written, _ = module.detection_answer(run, Image.new("RGB", (100, 100)), ["person"], 0.5, "m1", {})
+    assert written[0]["keypoints"] == [[0.2, 0.2, 2], [0, 0, 0]]
 
 
 class Head:

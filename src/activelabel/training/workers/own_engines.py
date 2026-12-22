@@ -25,6 +25,7 @@ try:
         find_protos,
         first_tensor,
         oriented_corners,
+        scored_points,
         semantic_of,
         softmax_scores,
         to_array,
@@ -41,6 +42,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         find_protos,
         first_tensor,
         oriented_corners,
+        scored_points,
         semantic_of,
         softmax_scores,
         to_array,
@@ -50,7 +52,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     )
 
 #: Output names of a torchvision-style detector exported to ONNX (``export_onnx.OUTPUTS``).
-BOX_ROLES = ("boxes", "labels", "scores", "masks", "keypoints")
+BOX_ROLES = ("boxes", "labels", "scores", "masks", "keypoints", "keypoints_scores")
 #: The ONNX layouts ActiveLabel reads (:func:`onnx_layout`) and the kind of task each tells first (an
 #: Ultralytics export: the task of its metadata).
 ONNX_LAYOUTS = {
@@ -239,7 +241,8 @@ class BoxesEngine:
     """A torchvision-style detector exported to ONNX: ``boxes``, ``labels`` (from 1) and ``scores`` outputs.
 
     Instance models add ``masks`` ``(K, 1, H, W)`` probabilities, keypoint models ``keypoints``
-    ``(K, P, 3)``; boxes and points are in pixels of the square input (see ``export_onnx.py``).
+    ``(K, P, 3)`` and their ``keypoints_scores`` ``(K, P)``; boxes and points are in pixels of the square
+    input (see ``export_onnx.py``).
 
     Attributes:
         mask_threshold: probability from which a pixel is inside an instance's mask.
@@ -252,7 +255,8 @@ class BoxesEngine:
 
         Args:
             session: the onnxruntime session.
-            roles: position of each output (``boxes``, ``labels``, ``scores``, ``masks``, ``keypoints``).
+            roles: position of each output (``boxes``, ``labels``, ``scores``, ``masks``, ``keypoints``,
+                ``keypoints_scores``).
             kind: ``detection``, ``instance`` or ``keypoints``.
             settings: ``size``, ``mean``, ``std`` and ``resize``.
             threshold: lowest score kept.
@@ -290,6 +294,8 @@ class BoxesEngine:
         }
         if self.kind == "keypoints" and "keypoints" in self.roles:
             points = as_numpy(outs[self.roles["keypoints"]])[keep]
+            if "keypoints_scores" in self.roles:  # each point's confidence, as the PyTorch model gives it
+                points = scored_points(points, as_numpy(outs[self.roles["keypoints_scores"]])[keep])
             found["keypoints"] = fitting.unfit_points(points, width, height, size, policy).tolist()
         if self.kind == "instance" and "masks" in self.roles:
             probabilities = torch.from_numpy(as_numpy(outs[self.roles["masks"]])[keep].astype("float32"))

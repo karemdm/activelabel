@@ -883,6 +883,7 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
             "class_agnostic_nms",
             "min_size",
             "mask_threshold",
+            "point_threshold",
         ):
             assert texts[f"pre.opt.{name}"] and texts[f"pre.opt_hint.{name}"], (lang, name)
         assert "{min}" in texts["pre.opt_range"] and "{max}" in texts["pre.opt_range"]
