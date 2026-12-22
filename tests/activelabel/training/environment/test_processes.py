@@ -11,7 +11,9 @@ from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.processes import (
     RunnerError,
     download_env,
+    native_crash,
     short_tmp,
+    stopped_error,
     tool_line,
     worker_key,
     worker_script,
@@ -99,3 +101,14 @@ def test_run_process_names_this_server_to_the_worker(tmp_path):
         lambda text, log: seen.append(text),
     )
     assert seen == [str(os.getpid())]
+
+
+def test_a_native_crash_gets_a_translated_code_and_an_ordinary_exit_keeps_its_number():
+    assert native_crash(3221225477) == "0xC0000005" and native_crash(0xC00000FD) == "0xC00000FD"
+    assert native_crash(-11) == "SIGSEGV" and native_crash(-200) == "signal 200"
+    assert native_crash(1) is None and native_crash(0) is None
+    crashed = stopped_error("export", 3221225477, " Last output: x")
+    assert (crashed.code, crashed.params) == ("process_crashed", {"code": "0xC0000005"})
+    assert str(crashed).startswith("The export process crashed (0xC0000005)") and str(crashed).endswith("x")
+    plain = stopped_error("training", 2)
+    assert (str(plain), plain.code) == ("The training process stopped with code 2.", "")

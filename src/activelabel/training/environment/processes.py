@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import queue
+import signal
 import subprocess
 import threading
 from collections.abc import Callable
@@ -61,6 +62,56 @@ class RunnerError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.params = dict(params or {})
+
+
+#: Windows reports a process ended by the system (access violation, stack overflow, fail-fast...) with an
+#: NTSTATUS error value: 0xC0000000 and above.
+NTSTATUS_ERROR = 0xC0000000
+
+
+def native_crash(code: int) -> str | None:
+    """How a process that ended without an error message of its own crashed, when its exit code says so.
+
+    Args:
+        code: the exit code of the process.
+
+    Returns:
+        The NTSTATUS value in hexadecimal (``0xC0000005``) on Windows, the signal (``SIGSEGV``) elsewhere, or
+        None for an ordinary exit code.
+    """
+    if code >= NTSTATUS_ERROR:
+        return f"0x{code:08X}"
+    if code < 0:
+        try:
+            return signal.Signals(-code).name
+        except ValueError:
+            return f"signal {-code}"
+    return None
+
+
+def stopped_error(what: str, code: int, detail: str = "") -> RunnerError:
+    """The error of a process that stopped with a non-zero code and no error event of its own.
+
+    A native crash (the process killed by the system: memory, a library of the training environment) gets the
+    translated ``process_crashed`` message instead of a bare number such as 3221225477.
+
+    Args:
+        what: what the process does (``training``, ``export``...), for the English message.
+        code: its exit code.
+        detail: text added to the English message (the last lines of output).
+
+    Returns:
+        The error to raise.
+    """
+    crash = native_crash(code)
+    if crash is None:
+        return RunnerError(f"The {what} process stopped with code {code}.{detail}")
+    return RunnerError(
+        f"The {what} process crashed ({crash}): often too little memory or a fault in a native library."
+        f"{detail}",
+        "process_crashed",
+        {"code": crash},
+    )
 
 
 def worker_key(model: ModelSpec) -> str:
@@ -283,10 +334,12 @@ class ProcessRunner:
         finally:
             with self._lock:
                 self._export_procs.pop(key, None)
-        if code != 0 or state["error"] or state["results"] is None:
+        if code != 0 and not state["error"]:
             detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
+            raise stopped_error(what, code, detail)
+        if code != 0 or state["error"] or state["results"] is None:
             raise RunnerError(
-                state["error"] or f"The {what} process stopped with code {code}.{detail}",
+                state["error"] or f"The {what} process ended without results.",
                 state.get("error_code", ""),
                 state.get("error_params"),
             )

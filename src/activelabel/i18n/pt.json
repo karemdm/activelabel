@@ -3216,6 +3216,7 @@
   "error.device_invalid": "O dispositivo deve ser automático, CPU, uma GPU (cuda:N) ou MPS.",
   "error.device_unavailable": "O dispositivo {device} não está disponível neste computador.",
   "error.out_of_memory": "Nem um batch de 1 imagem cabe na memória da GPU: diminua o tamanho da imagem ou treine na CPU.",
+  "error.process_crashed": "O processo parou de repente com uma falha do sistema ({code}), sem mensagem de erro. Costuma ser falta de memória ou uma falha numa biblioteca nativa: feche outros programas pesados e tente de novo (num treino, um batch size menor também ajuda).",
   "error.single_image_batch": "O último batch de treino ficou com uma única imagem, e a batch norm precisa de pelo menos duas: inclua imagens na parte de treino ou mude o batch size.",
   "error.path_too_long": "O caminho de uma pasta é longo demais para o Windows. Mova o workspace para um caminho mais curto (por exemplo C:\\activelabel) ou ative os caminhos longos no Windows e tente de novo. Ajuda: docs/TROUBLESHOOTING.md",
   "error.train_env_no_space": "Não há espaço livre em disco para instalar os pacotes de treino: são necessários cerca de {need} MB e há {free} MB livres. Libere espaço ou mova o workspace para outro disco. Ajuda: docs/TROUBLESHOOTING.md",

@@ -52,6 +52,8 @@ FAKE_WORKER = textwrap.dedent(
         if gate:
             while not Path(gate).exists():
                 time.sleep(0.05)
+    if fake == "crash":  # killed by the system, without an error event: an access violation / SIGSEGV
+        os._exit(-1073741819) if os.name == "nt" else os.kill(os.getpid(), 11)
     if fake == "fail":
         code = spec["params"].get("code")
         error = {"event": "error", "message": "boom", **({"code": code} if code else {})}
