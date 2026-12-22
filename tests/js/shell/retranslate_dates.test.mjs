@@ -28,3 +28,11 @@ test('a mark around an interface text stays, the text changes', () => {
   assert.equal(translate('Unknown ▾'), null);
   assert.match(translate('22 Dec 2026'), /dez/);
 });
+
+test('#1987: the date of a table ("22/12 10:34", with the year when it is not this one) follows the language; a fraction is not a date', () => {
+  assert.equal(redate('22/12 10:34', 'pt-BR', 'en'), '12/22 10:34');
+  assert.equal(redate('12/22 10:34', 'en', 'pt-BR'), '22/12 10:34');
+  assert.equal(redate('05/03/2025 09:05', 'pt-BR', 'en'), '03/05/2025 09:05');
+  assert.equal(redate('3/4', 'pt-BR', 'en'), null);
+  assert.equal(redate('45/13 10:00', 'pt-BR', 'en'), null);
+});
