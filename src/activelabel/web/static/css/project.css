@@ -114,7 +114,7 @@
 .ps-name-input:focus { border-color: var(--accent); background: var(--bg-surface); }
 .ps-color { position: relative; display: inline-block; }
 .ps-swatch { width: 22px; height: 22px; padding: 0; border-radius: var(--radius-xs); border: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px var(--class-ring); }
-.ps-swatch.is-dashed { background: transparent; border: 1px dashed var(--c); box-shadow: none; }
+.ps-swatch.is-dashed { border-radius: 50%; }
 .ps-swatch[aria-pressed="true"] { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .ps-palette { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: grid; grid-template-columns: repeat(6, 22px); gap: var(--space-2); padding: var(--space-3); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }
 .ps-palette[hidden] { display: none; }

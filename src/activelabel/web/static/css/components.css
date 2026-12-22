@@ -120,7 +120,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .picker-option.is-current { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .picker-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); text-align: center; }
 .picker-chip { width: 10px; height: 10px; border-radius: 2px; background: var(--c); box-shadow: inset 0 0 0 1px var(--class-ring); }
-.picker-chip.is-dashed { background: transparent; border: 1px dashed var(--c); box-shadow: none; }
+.picker-chip.is-dashed { border-radius: 50%; }   /* the colour repeats from the 13th class: a round chip instead of a faint dashed edge (#2082) */
 .picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .picker-count { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--text-secondary); text-align: right; }
 .picker-empty { padding: var(--space-3) var(--space-2); }

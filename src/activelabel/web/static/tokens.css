@@ -233,7 +233,7 @@
   --group-9: var(--cat-9); --group-10: var(--cat-10); --group-11: var(--cat-11); --group-12: var(--cat-12);   /* clusters only (#1739) */
   --group-none: var(--text-tertiary);   /* images the map left without a group (HDBSCAN noise): neutral */
   /* classes of a project (cv/viewer_labels.js): the 12 colours of the palette by place in the class list; the
-     13th class reuses the first and its chip gets a dashed edge. --class-ring is the inner edge of a chip. */
+     13th class reuses the first and its chip turns round. --class-ring is the inner edge of a chip. */
   --cls-1: var(--cat-1);
   --cls-2: var(--cat-2);
   --cls-3: var(--cat-3);
