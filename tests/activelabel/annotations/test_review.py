@@ -8,7 +8,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state, unreviewed_images
-from activelabel.workspace.backups import list_backups
+from activelabel.workspace.backups import list_backups, restore_backup
 from activelabel.workspace.projects import ProjectStore
 
 BOX = [0.1, 0.1, 0.3, 0.3]
@@ -192,7 +192,7 @@ def test_rejecting_removes_only_the_predictions_and_an_image_left_with_nothing_l
         and ids[0] not in load_annotations(store.dir(project.id)).images
     )
     assert [lb.label for lb in labels_of(store, project.id, ids[1])] == ["dog"]  # a person's label stays
-    assert [b["reason"] for b in list_backups(store.dir(project.id))] == ["review"]
+    assert [b["reason"] for b in list_backups(store.dir(project.id))] == ["reject"]
 
 
 def test_rejecting_one_target_keeps_the_other_predictions(tmp_path):
@@ -210,7 +210,7 @@ def test_reject_below_removes_only_the_predictions_under_the_score(tmp_path):
     seed(store, project.id, ids[0], [guess("cat", 0.9), guess("dog", 0.4), Label("dog", bbox=BOX)])
     seed(store, project.id, ids[1], [guess("cat", 0.2)])
     result = review.reject_below(store, project.id, ids, 0.5)
-    assert (result.images, result.labels, result.skipped) == (2, 2, []) and result.backup
+    assert (result.images, result.labels, result.skipped) == (2, 2, []) and ".reject." in result.backup
     assert [(lb.label, lb.score) for lb in labels_of(store, project.id, ids[0])] == [
         ("cat", 0.9),
         ("dog", None),
@@ -238,3 +238,18 @@ def test_a_dry_run_counts_and_writes_nothing(tmp_path):
     assert (below.images, below.labels, below.backup) == (1, 1, "")
     assert [lb.score for lb in labels_of(store, project.id, ids[0])] == [0.9, 0.95]
     assert list_backups(store.dir(project.id)) == []
+
+
+def test_a_bulk_accept_can_be_undone_from_its_backup(tmp_path):
+    """#1810: every batch accept copies the file first, and restoring the copy brings the suggestions back."""
+    store, project, ids = make(tmp_path, "classification", 2)
+    seed(store, project.id, ids[0], [Label("cat", score=0.9, model="m1")])
+    seed(store, project.id, ids[1], [Label("dog", score=0.3, model="m1")])
+    above = review.accept_above(store, project.id, ids, 0.5)
+    rest = review.accept_preannotations(store, project.id, ids)
+    assert above.backup and rest.backup and above.backup != rest.backup
+    restore_backup(store, project.id, above.backup)
+    assert [(lb.score, lb.model) for i in ids for lb in labels_of(store, project.id, i)] == [
+        (0.9, "m1"),
+        (0.3, "m1"),
+    ]

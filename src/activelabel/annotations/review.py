@@ -209,8 +209,8 @@ def reject_below(
 ) -> AcceptResult:
     """Remove every pre-annotation with a score under ``max_score`` in some images (#1807).
 
-    The labels a person made or accepted stay. Same safety copy and write as :func:`accept_above`; an image
-    left with no label at all is saved with none.
+    The labels a person made or accepted stay. Same write as :func:`accept_above`, after a safety copy with
+    the reason ``reject``; an image left with no label at all is saved with none.
 
     Args:
         store: the project store.
@@ -282,7 +282,7 @@ def _by_score(
             return result
         if not plan:
             return result
-        result.backup = make_backup(project_dir, "review")
+        result.backup = make_backup(project_dir, "review" if accept else "reject")
         changes = {image_id: (labels, expected) for image_id, (expected, labels, _) in plan.items()}
         saved, result.skipped = edit.save_many_image_labels(store, project_id, changes)
     result.images = len(saved)
@@ -317,8 +317,8 @@ def reject_preannotations(
     """Remove the pre-annotations of some images; the labels a person made or accepted stay.
 
     An image left with no label at all leaves the annotations, as if it had never been pre-annotated
-    (it is not an image reviewed as empty). Same safety copy, write and edit mark as :func:`accept_above`
-    (#1812).
+    (it is not an image reviewed as empty). Same write and edit mark as :func:`accept_above`, after a safety
+    copy with the reason ``reject`` (#1812).
 
     Args:
         store: the project store.
@@ -372,7 +372,7 @@ def _review(
             result.labels += sum(taken)
         if not plan:
             return result
-        result.backup = make_backup(project_dir, "review")
+        result.backup = make_backup(project_dir, "review" if accept else "reject")
         for image_id, labels in plan.items():
             if labels:
                 found.images[image_id] = labels

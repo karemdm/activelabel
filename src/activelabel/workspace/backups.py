@@ -32,6 +32,7 @@ REASONS = (
     "add",
     "restore",
     "review",
+    "reject",
     "neighbours",
 )
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made

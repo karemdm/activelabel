@@ -386,11 +386,12 @@ def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         state: The shared state of the application.
 
     Returns:
-        ``{accepted}``: how many images changed.
+        ``{accepted, backup}``: how many images changed and the safety copy made before (restored from
+        Annotations > Summary; "" when nothing changed).
     """
     images = _reviewed(state, project_id, body)
     result = review.accept_preannotations(state.store, project_id, images, body.classes)
-    return {"accepted": result.images}
+    return {"accepted": result.images, "backup": result.backup}
 
 
 @router.post("/projects/{project_id}/preannotations/reject")
@@ -403,8 +404,9 @@ def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         state: The shared state of the application.
 
     Returns:
-        ``{rejected}``: how many images changed.
+        ``{rejected, backup}``: how many images changed and the safety copy made before ("" when nothing
+        changed).
     """
     images = _reviewed(state, project_id, body)
     result = review.reject_preannotations(state.store, project_id, images, body.classes)
-    return {"rejected": result.images}
+    return {"rejected": result.images, "backup": result.backup}

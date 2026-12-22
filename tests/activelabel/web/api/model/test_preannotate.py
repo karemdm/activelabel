@@ -57,7 +57,7 @@ def test_accept_on_a_project_without_pre_annotations_accepts_nothing(env: tuple[
     client, pid = env
     response = client.post(f"/api/projects/{pid}/preannotations/accept", json={})
     assert response.status_code == 200, response.text
-    assert response.json()["accepted"] == 0
+    assert response.json() == {"accepted": 0, "backup": ""}  # nothing changed: no safety copy
 
 
 class FakeModels:
