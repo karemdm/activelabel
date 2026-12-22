@@ -40,6 +40,7 @@ function chart(title, rows, note) {
  * @property {boolean} classification Whether the project is a classification one (images per class, not objects).
  * @property {{name: string, images: number, objects: number}[]} classes The classes, as the endpoint lists them.
  * @property {boolean} all Whether every class is shown, not the first {@link SHOWN}.
+ * @property {((name: string) => string)|undefined} colourOf The colour of a class, when the caller has the project.
  * @property {HTMLElement} classBox Where the class chart is drawn.
  * @property {HTMLButtonElement} more The button that shows all the classes or fewer.
  * @property {{label: string, value: number}[]} perImage The rows of "objects per image".
@@ -49,11 +50,12 @@ function chart(title, rows, note) {
 /**
  * The Curation block "Distribution of the annotations".
  * @param {object|null} data The answer of the distributions endpoint.
+ * @param {(name: string) => string} [colourOf] The colour of a class (the one it has on every screen); the accent when not given.
  * @returns {HTMLElement|null} The block, or null when there is nothing to show (no images or no annotations).
  */
-export function distributionsBlock(data) {
+export function distributionsBlock(data, colourOf) {
   if (!data || !data.images || !(data.annotated > 0)) return null;
-  const block = /** @type {DistributionsBlock} */ ({ data });
+  const block = /** @type {DistributionsBlock} */ ({ data, colourOf });
   fillBars(block);
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
@@ -83,6 +85,7 @@ function fillBars(block) {
 function paint(block) {
   const rows = block.classes.map((c) => ({
     label: c.name,
+    colour: block.colourOf ? block.colourOf(c.name) : undefined,
     value: block.classification ? c.images : c.objects,
     text: block.classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
     title: tn('dist.class_title', c.images, { name: c.name, objects: num(c.objects) }),

@@ -12,6 +12,7 @@ import { ISSUES, issueName } from '../common/names.js';
 import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
+import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
@@ -279,7 +280,7 @@ async function loadDistributions(state) {
   } catch {
     state.dists = null;
   }
-  fill(state.distBox, distributionPanel(state.dists, () => state.page.showTab('annotations', true)));
+  fill(state.distBox, distributionPanel(state.dists, () => state.page.showTab('annotations', true), (name) => classColour(state.ctx.project, name).color));
 }
 /** @param {CurationState} state The step. */
 async function load(state) {

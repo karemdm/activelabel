@@ -78,3 +78,10 @@ test('#1104: a rare class that rounds to 0% reads "<1%" with a sliver of bar; a 
   assert.equal(fills[3], '0%');   // absent
   assert.equal(chart.querySelectorAll('.dist-balance-cell')[2].title, 'rare <1% of Train');
 });
+
+test('#2080: a class bar takes the colour of its class when the caller gives it', () => {
+  const data = { task: 'classification', images: 3, annotated: 3, without_annotations: 0, classes: [{ name: 'cat', objects: 2, images: 2 }, { name: 'dog', objects: 1, images: 1 }], objects_per_image: [] };
+  const fills = [...distributionsBlock(data, (name) => (name === 'cat' ? 'red' : 'blue')).querySelectorAll('.bar-fill')];
+  assert.deepEqual(fills.map((f) => f.style.background), ['red', 'blue']);
+  assert.equal(distributionsBlock(data).querySelector('.bar-fill').style.background, '', 'without colours the accent paints it');
+});
