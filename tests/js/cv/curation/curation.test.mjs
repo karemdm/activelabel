@@ -567,3 +567,29 @@ test('#1870: a tile pressed goes into the address, and opening the step on that 
     window.history.replaceState(null, '', '/');
   }
 });
+
+test('#2053: coming back to the step reads the counts once and does not reopen the step (no request loop)', async () => {
+  const ctx = { project: { id: 6, counts: { active: 2, excluded: 0 } }, jobs: [], panels: {}, watchers: [] };
+  const calls = { project: 0, counts: 0 };
+  let panel = null;
+  const page = {
+    ctx, projectId: 6, renderStepper: () => {}, jobStarted: async () => {}, kindActive: () => false, tabsView,
+    /* the real refreshProject ends with showTab(), which calls panel.show() again of the step that is open */
+    refreshProject: async () => { calls.project += 1; if (calls.project < 50) await panel.show(); return true; },
+    refreshCounts: async () => { calls.counts += 1; },
+  };
+  panel = curationPanel(page);
+  document.body.appendChild(panel.node);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(url.includes('/images') ? { total: 0, items: [] } : {}) });
+  try {
+    await panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await panel.show();
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+  assert.equal(calls.project, 0, 'show() must not call refreshProject');
+  assert.equal(calls.counts, 1);
+});
