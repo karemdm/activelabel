@@ -44,7 +44,7 @@ test('#1420: "Annotate here" of a task and of a job opens the annotator on that 
 test('#1420: the tab lists the tasks with the progress of confirmed labels, and the jobs of a task with several', async () => {
   const node = await mount({ task: 'classification', counts: { active: 13, preannotated: 5 } });
   assert.equal(node.querySelector('#annotate-open').getAttribute('href'), '/projects/7/annotate?from=annotations%2Fannotate');
-  assert.equal(node.querySelector('#annotate-open').textContent, 'Open annotator');
+  assert.equal(node.querySelector('#annotate-open').textContent, 'Open the annotator');
   const rows = [...node.querySelectorAll('tbody tr[data-key]')];
   assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2'], 'a task without images is left out');
   assert.match(rows[0].textContent, /4\/10/);
