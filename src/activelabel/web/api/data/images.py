@@ -9,13 +9,13 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest, active_among
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
-from activelabel.web.core.api_common import STATE, UPLOADS
+from activelabel.web.core.api_common import STATE, UPLOADS, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
@@ -26,13 +26,13 @@ mimetypes.add_type("image/webp", ".webp")  # a system without the type would ser
 router = APIRouter(prefix="/api")
 
 
-class FolderImport(BaseModel):
+class FolderImport(Body):
     """Body of POST /projects/{id}/images/folder."""
 
     path: str
 
 
-class ImageIds(BaseModel):
+class ImageIds(Body):
     """Body of the exclude / restore / delete calls."""
 
     ids: list[str] = Field(max_length=100_000)

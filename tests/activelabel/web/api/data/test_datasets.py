@@ -428,7 +428,9 @@ def test_a_csv_of_groups_is_read_from_text_and_kept_as_pairs_in_the_version(tmp_
     }
     codes = {w["code"] for w in version["warnings"]}
     assert {"group_csv_unknown", "group_csv_missing"} <= codes and version["leaks"]["groups"]["count"] == 0
-    from_it = {**version["options"], "group_csv_version": version["version"]}
+    # "group_csv_images" is a summary of the version, not an option
+    from_it = {k: v for k, v in version["options"].items() if k != "group_csv_images"}
+    from_it["group_csv_version"] = version["version"]
     again = client.post(BASE + "/preview", json=from_it)  # a saved version's pairs are read by the server
     assert again.status_code == 200 and again.json()["options"]["group_csv_images"] == 1
     gone = client.post(BASE + "/preview", json={**from_it, "group_csv_version": 9})

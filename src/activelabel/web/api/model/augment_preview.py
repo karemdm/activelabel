@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs import augment_preview
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class PreviewBody(BaseModel):
+class PreviewBody(Body):
     """Body of POST /projects/{id}/training/augmentation-preview.
 
     Attributes:

@@ -8,13 +8,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel
 
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import QUEUED, RUNNING, RunBusy, RunNotFound
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.web.core.training_runs import run_store, run_summary, start_run
@@ -26,7 +26,7 @@ STATE = Depends(get_state)
 RUN_LABELS = ("name", "note", "tags")
 
 
-class DeleteRun(BaseModel):
+class DeleteRun(Body):
     """Body of DELETE /projects/{id}/runs/{n}."""
 
     confirm: bool = False

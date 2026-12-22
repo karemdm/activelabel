@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
 
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
@@ -17,6 +16,7 @@ from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.web.api.model.run_detail import tail_lines
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -26,7 +26,7 @@ RUNS_SHOWN = 50  # runs of the history returned by default, newest first
 MAX_RUNS = 500  # the most runs one call returns
 
 
-class StartBody(BaseModel):
+class StartBody(Body):
     """Body of POST /projects/{id}/preannotations."""
 
     model: int
@@ -42,7 +42,7 @@ class StartBody(BaseModel):
     prompts: dict[str, str | list[str]] | None = None
 
 
-class ReviewBody(BaseModel):
+class ReviewBody(Body):
     """Body of POST /projects/{id}/preannotations/accept and /reject.
 
     Attributes:

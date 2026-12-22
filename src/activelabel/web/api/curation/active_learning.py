@@ -5,14 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.active_learning import diversity, rounds, suggest, uncertainty
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ACTIVE
 from activelabel.training.catalog.types import lower_is_better
 from activelabel.training.models.store import ModelNotFound, ModelStore
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
@@ -21,7 +20,7 @@ router = APIRouter(prefix="/api")
 STATUS = {"al_run_not_found": 404, "similarity_map_needed": 409}
 
 
-class SuggestBody(BaseModel):
+class SuggestBody(Body):
     """Body of POST /projects/{id}/active-learning/suggest.
 
     Attributes:
@@ -40,7 +39,7 @@ class SuggestBody(BaseModel):
     empty_share: float = 0.0
 
 
-class RoundBody(BaseModel):
+class RoundBody(Body):
     """Body of POST /projects/{id}/active-learning/rounds: the images chosen and how.
 
     Attributes:

@@ -7,7 +7,6 @@ from types import ModuleType
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.annotate import credentials
 from activelabel.importing import cvat_import
@@ -17,6 +16,7 @@ from activelabel.sync import remote_import
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, need_fiftyone, tool_failure
 from activelabel.web.core.state import AppState, get_state
 
@@ -26,7 +26,7 @@ IMPORTERS: dict[str, ModuleType] = {"cvat": cvat_import}
 KINDS = {"cvat": ("project", "task")}
 
 
-class ImportBody(BaseModel):
+class ImportBody(Body):
     """Body of POST /import."""
 
     tool: str

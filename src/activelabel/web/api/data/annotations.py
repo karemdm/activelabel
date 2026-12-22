@@ -6,7 +6,6 @@ from collections import Counter
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form
-from pydantic import BaseModel
 
 from activelabel import annotations as ann
 from activelabel.labels.attributes import as_text, effective_values
@@ -16,7 +15,7 @@ from activelabel.labels.model import (
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state
 from activelabel.web.core.annotation_check import check_staged
-from activelabel.web.core.api_common import STATE, UPLOADS
+from activelabel.web.core.api_common import STATE, UPLOADS, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
@@ -24,7 +23,7 @@ router = APIRouter(prefix="/api")
 
 
 # -- annotations ----------------------------------------------------------------
-class ApplyAnnotations(BaseModel):
+class ApplyAnnotations(Body):
     """Body of POST /projects/{id}/annotations/{token}/apply."""
 
     action: str
@@ -156,7 +155,7 @@ def apply_annotations(
         raise bad_request(exc) from exc
 
 
-class PreviewAnnotations(BaseModel):
+class PreviewAnnotations(Body):
     """Body of POST /projects/{id}/annotations/{token}/previews."""
 
     targets: dict[str, str] = {}  # regression: {target of the file: target of the project}

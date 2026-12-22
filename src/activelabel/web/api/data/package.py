@@ -10,12 +10,12 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.exporting.version import drop_old_exports, exports_dir
 from activelabel.jobs.jobs import Progress
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.body_limit import DISK_RESERVE_BYTES, free_bytes
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.export_jobs import export_zip
@@ -30,7 +30,7 @@ EXPORT_KIND = "project_export"
 PACKAGE = Annotated[UploadFile, File()]
 
 
-class PackageBody(BaseModel):
+class PackageBody(Body):
     """Body of POST /projects/{id}/package."""
 
     models: bool = False

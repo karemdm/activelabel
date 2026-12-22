@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
@@ -16,6 +16,7 @@ from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.inference import box_masks
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import Project
@@ -24,7 +25,7 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class StartBody(BaseModel):
+class StartBody(Body):
     """Body of POST /projects/{id}/box-masks.
 
     Attributes:

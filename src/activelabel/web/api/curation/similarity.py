@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks import similar
@@ -19,7 +18,7 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
-from activelabel.web.core.api_common import STATE, task_image_ids
+from activelabel.web.core.api_common import STATE, Body, task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.features_report import installed_packages
 from activelabel.web.core.state import AppState
@@ -28,7 +27,7 @@ from activelabel.workspace.projects import Project
 router = APIRouter(prefix="/api")
 
 
-class ClusteringBody(BaseModel):
+class ClusteringBody(Body):
     """Body of POST /projects/{id}/curation/similarity/clustering."""
 
     method: str = "auto"
@@ -36,7 +35,7 @@ class ClusteringBody(BaseModel):
     min_size: int = 5
 
 
-class StartBody(BaseModel):
+class StartBody(Body):
     """Body of POST /projects/{id}/curation/similarity."""
 
     device: str = "auto"

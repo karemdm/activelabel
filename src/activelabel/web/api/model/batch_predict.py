@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.i18n import pick_language
@@ -14,7 +14,7 @@ from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict
 from activelabel.training.models.store import ModelNotFound
-from activelabel.web.core.api_common import UPLOADS
+from activelabel.web.core.api_common import UPLOADS, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
@@ -24,7 +24,7 @@ STATE = Depends(get_state)
 URL = "/projects/{project_id}/batch-predict"
 
 
-class StartBody(BaseModel):
+class StartBody(Body):
     """Body of POST /projects/{id}/batch-predict.
 
     Attributes:

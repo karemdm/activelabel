@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
 from activelabel.images.ingest import ingest_frames
 from activelabel.images.manifest import Manifest
@@ -27,6 +27,7 @@ from activelabel.images.video import (
 )
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.web.core.task_view import task_for_ui
@@ -38,7 +39,7 @@ STATE = Depends(get_state)
 CHUNK = 1024 * 1024
 
 
-class Selection(BaseModel):
+class Selection(Body):
     """Frames of a video: range, and a step in frames or an interval in seconds."""
 
     start: int = 0

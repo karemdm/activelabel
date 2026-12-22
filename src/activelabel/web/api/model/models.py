@@ -9,7 +9,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict
 from starlette.background import BackgroundTask
 
 from activelabel.core.errors import CodedError
@@ -31,6 +30,7 @@ from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.store import RunNotFound
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -40,14 +40,14 @@ DOWNLOADS = {"pytorch": WEIGHTS, **EXPORT_FILES}
 MAX_NOTE = 500  # characters of a model note
 
 
-class SaveModel(BaseModel):
+class SaveModel(Body):
     """Body of POST /projects/{id}/models."""
 
     run: int
     note: str = ""
 
 
-class PublicModelBody(BaseModel):
+class PublicModelBody(Body):
     """Body of POST /projects/{id}/models/public."""
 
     public: str
@@ -55,28 +55,26 @@ class PublicModelBody(BaseModel):
     note: str = ""
 
 
-class ChangeModel(BaseModel):
+class ChangeModel(Body):
     """Body of PATCH /projects/{id}/models/{n}: only the fields given change; unknown fields are refused."""
-
-    model_config = ConfigDict(extra="forbid")
 
     note: str | None = None
     current: bool | None = None
 
 
-class DeleteModel(BaseModel):
+class DeleteModel(Body):
     """Body of DELETE /projects/{id}/models/{n}."""
 
     confirm: bool = False
 
 
-class ExportModel(BaseModel):
+class ExportModel(Body):
     """Body of POST /projects/{id}/models/{n}/export."""
 
     format: str = "onnx"
 
 
-class OwnSettings(BaseModel):
+class OwnSettings(Body):
     """Body of PATCH /projects/{id}/models/{n}/own: only the fields given change."""
 
     label: str | None = None

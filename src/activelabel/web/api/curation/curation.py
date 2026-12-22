@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import summary as curation_summary
@@ -27,7 +26,7 @@ from activelabel.labels.model import (
     load_annotations,
     load_annotations_readonly,
 )
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import ProjectNotFound
@@ -40,13 +39,13 @@ LOW_UNIQUENESS = 0.3
 
 
 # -- curation -------------------------------------------------------------------
-class Analyze(BaseModel):
+class Analyze(Body):
     """Body of POST /projects/{id}/curation/analyze."""
 
     recompute: bool = False
 
 
-class Keep(BaseModel):
+class Keep(Body):
     """Body of POST /projects/{id}/curation/keep."""
 
     image: str

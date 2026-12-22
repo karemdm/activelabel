@@ -9,10 +9,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import remove_tree
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.features_report import (
     features_report,
@@ -41,7 +41,7 @@ def features(state: AppState = STATE) -> dict[str, Any]:
     return features_report(state)
 
 
-class RemoveEnvironment(BaseModel):
+class RemoveEnvironment(Body):
     """Body of DELETE /training/environment."""
 
     confirm: bool = False

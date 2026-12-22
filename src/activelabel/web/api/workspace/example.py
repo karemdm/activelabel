@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.importing.example_project import create_example_project
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState
@@ -17,7 +17,7 @@ from activelabel.web.core.state import AppState
 router = APIRouter(prefix="/api")
 
 
-class NewExample(BaseModel):
+class NewExample(Body):
     """Body of POST /projects/example."""
 
     name: str = Field(max_length=200)

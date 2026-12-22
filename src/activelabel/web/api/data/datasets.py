@@ -9,7 +9,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
@@ -23,6 +22,7 @@ from activelabel.exporting.version import check_export, drop_old_exports, export
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.training.models.store import ModelStore
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.dataset_usage import runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.export_jobs import export_zip
@@ -34,7 +34,7 @@ STATE = Depends(get_state)
 EXPORT_KIND = "dataset_export"
 
 
-class DatasetBody(BaseModel):
+class DatasetBody(Body):
     """Body of the preview and create endpoints (the options of docs/DATASETS.md, plus a note)."""
 
     tasks: list[int] | None = None
@@ -56,19 +56,19 @@ class DatasetBody(BaseModel):
     allow_empty: bool = False
 
 
-class GroupCsvBody(BaseModel):
+class GroupCsvBody(Body):
     """Body of POST /projects/{id}/datasets/group-csv: the text of the CSV of groups."""
 
     text: str
 
 
-class DatasetNote(BaseModel):
+class DatasetNote(Body):
     """Body of PATCH /projects/{id}/datasets/{n}: the new note of the version."""
 
     note: str = ""
 
 
-class DeleteDataset(BaseModel):
+class DeleteDataset(Body):
     """Body of DELETE /projects/{id}/datasets/{n}."""
 
     confirm: bool = False
@@ -405,7 +405,7 @@ def check_dataset_export(
     return _check(state.store.dir(project_id), number, format, images)
 
 
-class ExportBody(BaseModel):
+class ExportBody(Body):
     """Body of the export endpoint."""
 
     format: str

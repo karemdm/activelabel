@@ -8,21 +8,20 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
-from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as map_summary
 from activelabel.labels.model import load_annotations_readonly
-from activelabel.web.core.api_common import STATE, task_image_ids
+from activelabel.web.core.api_common import STATE, Body, task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
 
 
-class GroupBody(BaseModel):
+class GroupBody(Body):
     """Body of POST /projects/{id}/curation/groups."""
 
     name: str
@@ -31,7 +30,7 @@ class GroupBody(BaseModel):
     ids: list[str] = []
 
 
-class GroupChange(BaseModel):
+class GroupChange(Body):
     """Body of PATCH /projects/{id}/curation/groups/{group_id}: only the fields sent change."""
 
     name: str | None = None
@@ -39,7 +38,7 @@ class GroupChange(BaseModel):
     polygon: list[list[float]] | None = None
 
 
-class SelectionBody(BaseModel):
+class SelectionBody(Body):
     """Body of POST /projects/{id}/curation/selection/summary: the images picked on the map (#1739)."""
 
     ids: list[str] = []

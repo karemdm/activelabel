@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 
 from activelabel.training.environment import weights_cache
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.features_report import refuse_while_environment_in_use
 from activelabel.web.core.state import AppState, get_state
@@ -16,13 +16,13 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class CacheSetting(BaseModel):
+class CacheSetting(Body):
     """Body of PUT /training/weights-cache."""
 
     enabled: bool
 
 
-class ClearCache(BaseModel):
+class ClearCache(Body):
     """Body of DELETE /training/weights-cache."""
 
     confirm: bool = False

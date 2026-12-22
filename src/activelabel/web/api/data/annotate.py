@@ -7,7 +7,6 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
 
 from activelabel.annotate import credentials, edited
 from activelabel.annotate import session_flow as flow
@@ -27,6 +26,7 @@ from activelabel.web.core.annotation_tools import (
     tool_name,
     tool_settings,
 )
+from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import Project
@@ -37,13 +37,13 @@ STATE = Depends(get_state)
 log = logging.getLogger(__name__)
 
 
-class PrefsBody(BaseModel):
+class PrefsBody(Body):
     """Body of PUT /projects/{id}/annotate/prefs."""
 
     review_first: bool = False
 
 
-class SendBody(BaseModel):
+class SendBody(Body):
     """Body of POST /projects/{id}/annotate."""
 
     tool: str

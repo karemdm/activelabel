@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from activelabel.annotations.project_changes import DecisionRequired, change_project
 from activelabel.core.errors import CodedError
@@ -19,7 +19,7 @@ from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
@@ -43,7 +43,7 @@ DROP_DATASET = "drop_dataset"
 
 
 # -- bodies -------------------------------------------------------------------
-class NewProject(BaseModel):
+class NewProject(Body):
     """Body of POST /projects."""
 
     name: str
@@ -57,7 +57,7 @@ class NewProject(BaseModel):
     segmentation_mode: str | None = None  # instance (default) or semantic, segmentation projects only (#986)
 
 
-class ProjectChanges(BaseModel):
+class ProjectChanges(Body):
     """Body of PATCH /projects/{id}; only the given fields change."""
 
     name: str | None = None
@@ -78,21 +78,21 @@ class ProjectChanges(BaseModel):
     classes_action: Literal["remove_annotations"] | None = None  # when removed classes are still in use
 
 
-class ClassRename(BaseModel):
+class ClassRename(Body):
     """Body of POST /projects/{id}/classes/rename."""
 
     old: str
     new: str
 
 
-class ClassMerge(BaseModel):
+class ClassMerge(Body):
     """Body of POST /projects/{id}/classes/merge."""
 
     source: str
     target: str
 
 
-class DeleteProject(BaseModel):
+class DeleteProject(Body):
     """Body of DELETE /projects/{id}: the project name, typed again."""
 
     confirm_name: str
