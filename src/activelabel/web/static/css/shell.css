@@ -53,6 +53,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--accent); color: var(--text-on-accent); padding: var(--space-2) var(--space-4); z-index: 100; }
 .skip-link:focus { left: 0; }
+#main:focus { outline: none; }   /* the skip link lands here: the whole page is not a control to ring (#2062) */
 
 /* ---- app shell: the sidebar (always dark) and the column with the top bar and the page (#860) ---- */
 .app { min-height: 100vh; padding-left: var(--sidebar-w); }

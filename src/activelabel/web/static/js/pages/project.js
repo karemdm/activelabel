@@ -19,6 +19,7 @@ import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages } from '../cv/project/package_export.js';
 import { overviewPanel } from '../cv/project/overview.js';
 import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from '../cv/project/stepper.js';
+import { syncPageTitle } from '../cv/project/page_title.js';
 import { settingsPanel } from '../cv/project/project_settings.js';
 import { trainingPanel } from '../cv/training/training.js';
 import { loadFeatures } from '../shell/features.js';
@@ -278,7 +279,7 @@ async function refreshProject(view) {
     return false;
   }
   view.loadingLine.remove();
-  document.title = `${view.ctx.project.name} · ${t('app.name')}`;
+  syncPageTitle(view.ctx);
   rememberProject(view.ctx.project.id);
   await links;
   await map;

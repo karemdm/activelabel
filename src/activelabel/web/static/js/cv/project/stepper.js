@@ -9,6 +9,7 @@ import { onLanguage } from '../../shell/language.js';
 import { blockedState } from '../../shell/widgets.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { markOverflow } from './tab_overflow.js';
+import { syncPageTitle } from './page_title.js';
 
 /** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
@@ -262,6 +263,8 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
     node: el('div', { class: 'tabs-view' }, list, ...panes),
     select: (id, focus, address) => select(bar, id, focus, address),
     current: () => bar.current,
+    /** the visible name of the open tab (without its count) */
+    currentLabel: () => { const part = bar.parts.get(bar.current || ''); return part ? [...part.button.childNodes].filter((n) => n !== part.count).map((n) => n.textContent).join('').trim() : ''; },
     /** the step was just opened for the first time: the open tab reads what it shows (it did not before, #1891) */
     activate: () => showCurrent(bar),
     /** true when the tab came from the person's last visit */
@@ -298,6 +301,7 @@ function select(bar, id, focus = false, address = false) {
   if (focus) bar.parts.get(id).button.focus();
   bar.shown = false;
   showCurrent(bar);
+  if (bar.steps.ctx.tab === bar.key && bar.steps.ctx.shown && bar.view) syncPageTitle(bar.steps.ctx, address || focus);
 }
 /** Runs the `onShow` of the open tab, once the step is mounted: a step nobody opened reads nothing (#1891).
  *  @param {StepTabs} bar */
@@ -337,6 +341,7 @@ function showTab(steps, step, scrollToPanel = false) {
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
   if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
+  const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);
   /* the counts are read after the project: until they arrive (or fail) Training is loading, not empty (#1955) */
@@ -354,6 +359,7 @@ function showTab(steps, step, scrollToPanel = false) {
   renderStepper(steps);
   setCrumbs(crumbsFor('project', { projectId: steps.projectId, project: steps.ctx.project, step, steps: [OVERVIEW, ...steps.STEPS, SETTINGS] }));
   if (steps.ctx.renderHeader) steps.ctx.renderHeader();  // the title of the header is the step
+  syncPageTitle(steps.ctx, !first);  // the page title names the step; the change is said once
   if (gated) return;
   const panel = steps.ctx.panels[step];
   if (!panel.mounted) {
