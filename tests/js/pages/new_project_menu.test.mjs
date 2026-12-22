@@ -52,3 +52,10 @@ test('#1457: the example is made by the backend, which numbers a taken name', as
   assert.equal(calls[0][1].method, 'POST');
   assert.deepEqual(JSON.parse(calls[0][1].body), { name: 'Example project', description: 'd' });
 });
+
+test('#2064: the glyph of the menu button is hidden from screen readers, so the name is the text alone', () => {
+  const trigger = newProjectMenu(() => {}).querySelector('button');
+  const glyph = trigger.querySelector('[aria-hidden="true"]');
+  assert.equal(glyph.textContent.trim(), '▾');
+  assert.equal(trigger.textContent.replace(glyph.textContent, '').trim(), 'New project');
+});

@@ -62,3 +62,16 @@ test('#868: an error of a call that reached no server raises no toast while the 
   setConnected(true);
   clear();
 });
+
+test('#2064: the toast box is not a live region (each toast is one), and a hovered toast keeps its timer paused', async () => {
+  const { toast } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
+  document.body.innerHTML = '<div id="toasts" class="toasts"></div>';
+  assert.equal(document.getElementById('toasts').getAttribute('aria-live'), null);
+  const node = toast('Read me', 'info', 30);
+  node.dispatchEvent(new window.Event('mouseenter'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(node.isConnected, true, 'paused while hovered');
+  node.dispatchEvent(new window.Event('mouseleave'));
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(node.isConnected, false, 'it goes after the pointer leaves');
+});

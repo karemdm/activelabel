@@ -86,7 +86,7 @@ def test_destructive_dialogs_start_on_cancel():
 
 def test_steps_are_history_entries_and_errors_have_no_prefix():
     assert "history[steps.ctx.shown ? 'pushState' : 'replaceState']" in JS
-    assert "toast(String(err && err.message ? err.message : err), 'error', 10000)" in JS
+    assert "toast(String(err && err.message ? err.message : err), 'error', 15000)" in JS
     assert "t('common.error')} ${err" not in JS
 
 

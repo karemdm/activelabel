@@ -198,7 +198,7 @@ function buildPanel(state) {
     { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => state.scopeRow.picker(true) },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');
   fill(state.node,
-    el('h2', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
+    el('span', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
     el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
   onLanguage(state.node, () => { drawToolbar(state); drawSimilar(state); });   // the names on the buttons depend on the language and on the count

@@ -76,7 +76,7 @@ function buildPanel(state) {
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'ds-new', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'));
   add(state.node,
     el('div', { class: 'ds-head' },
-      el('div', null, el('h2', { id: 'h-datasets', class: 'sr-only' }, t('step.datasets')), el('p', { class: 'muted' }, t('ds.intro'))),
+      el('div', null, el('span', { id: 'h-datasets', class: 'sr-only' }, t('step.datasets')), el('p', { class: 'muted' }, t('ds.intro'))),
       state.newBtn),
     state.listBox);
   state.panel.mount = () => load(state);

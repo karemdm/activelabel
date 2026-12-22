@@ -18,6 +18,7 @@ test('#1423: the tool column lists the tools with their key, marks the one in us
   assert.equal(buttons.length, 2);
   assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
   assert.equal(buttons[0].title, 'Select (V)');
+  assert.equal(buttons[0].getAttribute('aria-label'), 'V Select', 'the visible letter starts the accessible name (#2064)');
   buttons[1].click();
   bar.setCurrent('other');
   assert.deepEqual(picked, ['other']);

@@ -21,7 +21,7 @@ const VIDEO_EXT = /\.(mp4|avi|mov|mkv|webm|m4v)$/i;
  *  @param {NewTaskDialog} dialog */
 export function buildVideoForm(dialog) {
   dialog.vid = { busy: false, xhr: null, video: null, taskMade: false, plan: null, seq: 0, timer: null, unit: 'frames', jobId: null, pollFails: 0 };
-  dialog.vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
+  dialog.vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', 'aria-label': t('video.choose'), accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
   dialog.vDrop = dropZone({ id: 'video-dropzone', iconName: 'video', title: t('video.drop_title'), help: t('video.drop_help') },
     dropEntries((entries) => pickVideo(dialog, entries.length ? entries[0].file : null)),
     el('button', { type: 'button', class: 'btn', onclick: () => dialog.vFile.click() }, t('video.choose')));

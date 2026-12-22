@@ -121,7 +121,7 @@ let closeOpenMenu = null;  // the menu that is open, closed when another one ope
  *  `{separator: true}`: a disabled item stays in the list (and in the keyboard
  *  order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
  *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it.
- *  `opts.text` makes it a button with that text instead of the icon; `opts.head()`, read when it opens, is a line
+ *  `opts.text` makes it a button with that text instead of the icon (a trailing "▾" is drawn hidden from screen readers); `opts.head()`, read when it opens, is a line
  *  written above the items. */
 export function menuButton(iconName, label, getItems, extraClass = '', opts = {}) {
   const text = opts.text || '';
@@ -145,8 +145,9 @@ export function menuButton(iconName, label, getItems, extraClass = '', opts = {}
  *  @returns {HTMLElement} The button. */
 function buildTrigger({ iconName, label, extraClass, text }) {
   const extra = extraClass ? ` ${extraClass}` : '';
+  const caret = text.match(/^(.*?)(\s*▾)$/su);   // the glyph is decoration: the name of the button is its text alone (#2064)
   return text
-    ? el('button', { type: 'button', class: `btn small${extra}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, text)
+    ? el('button', { type: 'button', class: `btn small${extra}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, ...(caret ? [caret[1], el('span', { 'aria-hidden': 'true' }, caret[2])] : [text]))
     : el('button', { type: 'button', class: `icon-btn small${extra}`, 'aria-label': label, title: label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(iconName, 16));
 }
 

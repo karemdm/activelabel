@@ -107,8 +107,8 @@ function buildForm(dialog) {
   dialog.showTab = dialog.page.showTab;
   dialog.uploading = false;
   dialog.controller = null;
-  dialog.fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'file-input', accept: 'image/*,.zip,application/zip', tabindex: '-1' });
-  dialog.folderInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'folder-input', tabindex: '-1' });
+  dialog.fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'file-input', 'aria-label': t('images.choose_files'), accept: 'image/*,.zip,application/zip', tabindex: '-1' });
+  dialog.folderInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'folder-input', 'aria-label': t('images.choose_folder'), tabindex: '-1' });
   dialog.folderInput.setAttribute('webkitdirectory', '');
   dialog.folderInput.setAttribute('directory', '');
   dialog.progressBox = el('div', { class: 'upload-progress', hidden: true });
