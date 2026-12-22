@@ -193,6 +193,7 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
+    await settle(80);   // the question comes after the check that no activity runs (#1826)
     const confirm = document.querySelector('dialog[aria-label="tasks.delete_title"]');
     texts.push(confirm.querySelector('p').textContent);
     confirm.remove();
