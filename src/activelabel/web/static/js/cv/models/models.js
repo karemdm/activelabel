@@ -289,7 +289,8 @@ function modelDetail(state, m) {
   return el('div', { class: `md-detail${evaluated ? ' has-eval' : ''}`, id },
     isOwn(m) ? ownMeta(m) : isPublic(m)
       ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
-      : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start), fmtDateTime(m.created)] : [t(m.dataset_deleted ? 'md.dataset_deleted' : 'tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)]).join(' · ')),
+      : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start)] : [t(m.dataset_deleted ? 'md.dataset_deleted' : 'tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run })]).join(' · '),
+        el('span', { class: 'md-phone-only' }, ` · ${fmtDateTime(m.created)}`)),   // the Created column has it, except on a phone (#2087)
     isOwn(m) ? checkLine(m) : null,
     isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
     m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('md.cannot_predict')}`) : null,
@@ -306,7 +307,7 @@ function modelDetail(state, m) {
         isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null, res.fold_epoch === 'last'), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
         replicaText(res.replicas, m.metric) ? el('span', { class: 'muted', 'data-testid': 'md-replicas' }, ` · ${replicaText(res.replicas, m.metric)}`) : null,
         test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
-        el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`),
+        el('span', { class: 'muted md-phone-only' }, ` · ${fmtBytes(m.size || 0)}`),   // the Size column has it, except on a phone (#2087)
         m.sha256 ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
     el('p', { class: 'md-note' },

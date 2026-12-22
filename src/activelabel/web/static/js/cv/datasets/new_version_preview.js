@@ -9,7 +9,7 @@ import { pixelPanel } from './pixel_stats.js';
 import { targetPanel } from './target_stats.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { lower, num, t, tn } from '../../shell/i18n.js';
-import { barLabel, cleanWarnings, legend, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
+import { barLabel, cleanWarnings, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
 
 /**
  * What the dialog gives the report: only the fields it reads (the dialog's state has them).
@@ -85,7 +85,8 @@ function paintTable(table) {
     table.classRows.length ? el('tr', { class: 'sub' }, el('th', { scope: 'colgroup', colspan: String(table.items.length + 1) }, table.cls ? t('ds.images_per_class') : t('ds.objects_per_class'))) : null,
     ...rows);
   const chart = partBalance(table.items, table.per, table.classList.slice(0, rows.length));
-  fill(table.balanceBox, chart ? el('h4', { class: 'section-title' }, t('dist.balance_title')) : null, chart ? el('p', { class: 'muted ds-help' }, t('dist.balance_help')) : null, chart);
+  /* the table has the numbers: the chart is one click away, not a second copy under it (#2087) */
+  fill(table.balanceBox, chart ? el('details', { class: 'ds-more' }, el('summary', null, t('dist.balance_title')), el('p', { class: 'muted ds-help' }, t('dist.balance_help')), chart) : null);
   table.more.hidden = table.classRows.length <= SHOWN;
   table.more.textContent = table.all ? t('ds.show_less') : t('ds.show_all', { n: num(table.classRows.length) });
   table.more.setAttribute('aria-expanded', String(table.all));
@@ -188,7 +189,6 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),
     partsBar(items, barLabel(items)),
-    legend(items),
     el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, head), table.body)),
     table.more,
     table.balanceBox,

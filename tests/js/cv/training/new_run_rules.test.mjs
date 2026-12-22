@@ -58,13 +58,12 @@ test('effectiveBatch says the batch of each optimizer step only when batches are
   assert.equal(effectiveBatch(null), '');
 });
 
-test('reproducibilityRows names the seed, the mode, the dataset and the software (#327)', () => {
+test('reproducibilityRows names the seed, the mode and the software; the dataset is in the configuration (#327, #2087)', () => {
   setMessages({ 'tr.p.seed': 'Seed', 'tr.p.deterministic': 'Deterministic', 'tr.opt.on': 'on', 'tr.opt.off': 'off', 'tr.dataset': 'Dataset',
     'tr.dataset_short': 'v{n}', 'tr.repro_software': 'Software', 'tr.repro_platform': 'System' }, 'en');
-  const rows = reproducibilityRows({ seed: 7, deterministic: false, python: '3.12.1', torch: '2.5.0', cuda: null, numpy: '2.1', platform: 'Linux' },
-    { dataset: 2, dataset_fingerprint: 'abcdef0123456789' });
-  assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Dataset', 'v2 · abcdef012345'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
-  assert.deepEqual(reproducibilityRows(undefined, { dataset: 1 }), [['Dataset', 'v1']], 'a run made before the record');
+  const rows = reproducibilityRows({ seed: 7, deterministic: false, python: '3.12.1', torch: '2.5.0', cuda: null, numpy: '2.1', platform: 'Linux' });
+  assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
+  assert.deepEqual(reproducibilityRows(undefined), [], 'a run made before the record');
 });
 
 test('tilingText says the tiles a training was cut into, and nothing for whole images (#331)', () => {

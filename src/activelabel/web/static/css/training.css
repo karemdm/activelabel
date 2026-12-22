@@ -80,12 +80,15 @@ table.dt td.dt-menu { overflow: visible; }
 table.dt tr.dt-detail:hover { background: transparent; }
 table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
 @media (max-width: 767px) { .dt .dt-secondary { display: none; } }
+.md-phone-only { display: none; }   /* a value the table's own column shows, kept in the detail for the phone (#2087) */
+@media (max-width: 767px) { .md-phone-only { display: inline; } }
 @media (max-width: 767px) {   /* a phone: the runs keep number, status, result and the menu; name, tags and the progress bar are in the details */
   table.rt-table th, table.rt-table td { padding: 0 4px; }
   .rt-table .rt-progress { display: none; }
 }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
+dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review share one height: the dialog does not jump between them (#2087) */
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
 @media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }

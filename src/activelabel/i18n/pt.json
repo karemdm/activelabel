@@ -1376,6 +1376,7 @@
   "ds.group_none": "Só vídeos e quase duplicatas",
   "ds.group_task": "Imagens da mesma Task",
   "ds.group_cluster": "Imagens do mesmo grupo do mapa de semelhança",
+  "ds.group_more": "Como o agrupamento funciona",
   "ds.group_help": "Frames de um vídeo e quase duplicatas sempre ficam juntos. Agrupar por Task, grupo do mapa, pasta ou CSV deixa cada grupo inteiro em uma parte, e assim a validação e o teste medem imagens diferentes das do treino; as proporções e o equilíbrio das classes seguem o pedido o quanto os grupos permitem, e os vídeos não são cortados.",
   "ds.balance_map": "Distribuir os grupos do mapa de semelhança entre as partes",
   "ds.balance_map_help": "Cada grupo do mapa (um tipo de cena) recebe sua parcela em todas as partes, como as classes.",

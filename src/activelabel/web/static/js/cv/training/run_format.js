@@ -215,21 +215,17 @@ export function effectiveBatch(setup) {
   return t('tr.setup_effective_value', { n: num(n), batch: num(batch), k: num(Math.round(n / batch)) });
 }
 
-/** What a repeated training needs to know (#327), from the worker's `setup.reproducibility` and the run's
- *  configuration: [label, value] pairs for the seed, the deterministic mode, the dataset version (and its
- *  fingerprint) and the software. A run made before the record has only the dataset line.
+/** What a repeated training needs to know (#327), from the worker's `setup.reproducibility`: [label, value] pairs
+ *  for the seed, the deterministic mode and the software. The dataset version (and its fingerprint) is in the
+ *  configuration (#2087).
  *  @param {object|null|undefined} record The `setup.reproducibility` of the run.
- *  @param {object|null|undefined} config The configuration of the run.
  *  @returns {Array<string[]>} The `[label, value]` rows that have a value. */
-export function reproducibilityRows(record, config) {
+export function reproducibilityRows(record) {
   const rec = record || {};
-  const c = config || {};
   const software = [rec.python && `Python ${rec.python}`, rec.torch && `PyTorch ${rec.torch}`, rec.cuda && `CUDA ${rec.cuda}`, rec.cudnn && `cuDNN ${rec.cudnn}`, rec.numpy && `NumPy ${rec.numpy}`].filter(Boolean).join(' · ');
-  const dataset = c.dataset == null ? '' : [t('tr.dataset_short', { n: c.dataset }), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ');
   return [
     [t('tr.p.seed'), rec.seed == null ? '' : String(rec.seed)],
     [t('tr.p.deterministic'), rec.deterministic == null ? '' : t(rec.deterministic ? 'tr.opt.on' : 'tr.opt.off')],
-    [t('tr.dataset'), dataset],
     [t('tr.repro_software'), software],
     [t('tr.repro_platform'), rec.platform || ''],
   ].filter(([, value]) => value);
