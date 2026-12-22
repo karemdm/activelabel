@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 
 const { SEARCH_FROM, classesSection, isTaken, takenBy } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_classes.js');
 
-setMessages({ 'ps.classes_heading_one': '{n} class', 'ps.classes_heading_other': '{n} classes', 'ps.new_class': 'New class', 'ps.add': 'Add', 'ps.search': 'Search', 'ps.none': 'None', 'ps.no_match': 'No match',
+setMessages({ 'ps.classes_heading_one': '{n} class', 'ps.classes_heading_other': '{n} classes', 'ps.new_class': 'New class', 'ps.add': 'Add', 'ps.search': 'Search', 'ps.none': 'None', 'ps.no_match': 'No match', 'ps.showing': 'Showing {n} of {total}', 'ps.show_more': 'Show more',
   'ps.exists': '{name} exists', 'ps.classes_title': 'Classes', 'ps.color_of': 'Color of {name}', 'ps.name_of': 'Name {name}', 'ps.handle': 'H {name}', 'ps.menu': 'M {name}' }, 'en');
 
 test('a name is taken when another class has it, letter case ignored', () => {
@@ -86,4 +86,26 @@ test('a refused rename is said beside the name, with the typed text kept, and go
     input.dispatchEvent(new window.Event('input'));
     assert.equal(note.hidden, true);
   } finally { globalThis.fetch = real; }
+});
+
+test('#1890: a project with many classes shows the first page, says how many, and Show more adds a page', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) });
+  try {
+    const classes = Array.from({ length: 250 }, (_, i) => `k${i}`);
+    const section = classesSection({ ctx: { project: { id: 1, classes, class_colors: {} }, panels: {} }, refreshProject: async () => true }, 'settings/classes');
+    document.body.replaceChildren(section.node);
+    await section.load();
+    assert.equal(section.node.querySelectorAll('tbody tr').length, 100);
+    assert.equal(section.node.querySelector('.ps-more span').textContent, 'Showing 100 of 250');
+    section.node.querySelector('.ps-more button').click();
+    assert.equal(section.node.querySelectorAll('tbody tr').length, 200);
+    const search = section.node.querySelector('.ps-search');
+    search.value = 'k24';
+    search.dispatchEvent(new window.Event('input'));
+    assert.equal(section.node.querySelectorAll('tbody tr').length, 11);   // k24 and k240..k249, found in the whole list
+    assert.equal(section.node.querySelector('.ps-more'), null);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

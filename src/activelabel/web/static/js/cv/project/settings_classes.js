@@ -5,7 +5,7 @@
  * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class. */
 import { materialised } from '../common/class_colors.js';
 import { mergeDialog } from './class_merge.js';
-import { classTable, moved } from './class_table.js';
+import { ROWS_PAGE, classTable, matching, moved } from './class_table.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
@@ -84,7 +84,7 @@ async function readCounts(projectId) {
  */
 export function classesSection(page, id) {
   const { ctx } = page;
-  const state = { counts: null, query: '' };
+  const state = { counts: null, query: '', limit: ROWS_PAGE };
   const title = el('h2', { id: `${id}-title` });
   const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'ps-new-class', maxlength: '100', placeholder: t('ps.new_class'), 'aria-label': t('ps.new_class') }));
   const inputError = fieldError(input, 'ps-new-class-error', input);
@@ -141,15 +141,20 @@ export function classesSection(page, id) {
     if (search.hidden) state.query = '';
     const counts = state.counts && { images: state.counts.images_per_class || {}, objects: state.counts.labels_per_class || {} };
     const table = names.length
-      ? classTable({ classes: names, colors: colors(), counts, query: state.query, on })
+      ? classTable({ classes: names, colors: colors(), counts, query: state.query, limit: state.limit, on })
       : el('p', { class: 'muted' }, t('ps.none'));
-    fill(body, table, names.length && !table.querySelector('tbody tr') ? el('p', { class: 'muted', role: 'status' }, t('ps.no_match')) : null);
+    const found = names.length ? matching(names, state.query).length : 0;
+    const drawn = Math.min(found, state.limit);
+    fill(body, table, names.length && !found ? el('p', { class: 'muted', role: 'status' }, t('ps.no_match')) : null,
+      found > drawn ? el('div', { class: 'ps-more' },
+        el('span', { class: 'muted', role: 'status' }, t('ps.showing', { n: num(drawn), total: num(found) })),
+        el('button', { type: 'button', class: 'btn small', onclick: () => { state.limit += ROWS_PAGE; draw(); } }, t('ps.show_more'))) : null);
   };
   const load = async () => {
     state.counts = await readCounts(ctx.project.id);
     draw();
   };
-  search.addEventListener('input', () => { state.query = search.value; draw(); });
+  search.addEventListener('input', () => { state.query = search.value; state.limit = ROWS_PAGE; draw(); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = input.value.trim();

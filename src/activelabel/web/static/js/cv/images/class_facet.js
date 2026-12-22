@@ -13,10 +13,11 @@ export const SEARCH_FROM = 8;
 
 /**
  * The state of the list that outlives a redraw of the panel.
- * @returns {{query: string, shown: number, zeroOpen: boolean}} Nothing typed, the first page, the empty classes folded.
+
+ * @returns {{query: string, shown: number, zeroOpen: boolean, zeroShown: number}} Nothing typed, the first page, the empty classes folded (and their first page).
  */
 export function freshClassUi() {
-  return { query: '', shown: PAGE, zeroOpen: false };
+  return { query: '', shown: PAGE, zeroOpen: false, zeroShown: PAGE };
 }
 
 /**
@@ -38,6 +39,25 @@ export function splitClasses(classes, count, checked, query) {
 }
 
 /**
+ * The classes without images, folded: their rows are drawn only once the fold is opened, a page at a time (#1890).
+ * @param {Parameters<typeof classFacet>[0]} o The facet's options.
+ * @param {string[]} empty The classes without images.
+ * @param {() => void} paint Draws the list again.
+ * @returns {HTMLElement} The fold.
+ */
+function foldedEmpty(o, empty, paint) {
+  const box = el('details', { class: 'gf-empty', open: o.ui.zeroOpen, ontoggle: (e) => { if (o.ui.zeroOpen !== e.target.open) { o.ui.zeroOpen = e.target.open; paint(); } } },
+    el('summary', null, tn('gal.classes_empty', empty.length, { n: num(empty.length) })));
+  if (!o.ui.zeroOpen) return box;
+  const shown = empty.slice(0, o.ui.zeroShown);
+  const more = empty.length - shown.length;
+  const place = new Map(o.classes.map((c, i) => [c, i]));
+  box.append(...shown.map((c) => o.row(c, /** @type {number} */ (place.get(c)))));
+  if (more > 0) box.append(el('button', { type: 'button', class: 'btn small gf-more', onclick: () => { o.ui.zeroShown += PAGE; paint(); } }, tn('gal.classes_more', more, { n: num(more) })));
+  return box;
+}
+
+/**
  * The body of the Classes group.
  * @param {{classes: string[], count: (name: string) => number|null, checked: (name: string) => boolean,
  *   row: (name: string, index: number) => HTMLElement, ui: ReturnType<typeof freshClassUi>}} o The classes, their counts,
@@ -48,15 +68,13 @@ export function classFacet(o) {
   const list = el('div', { class: 'gf-classes' });
   const paint = () => {
     const { used, empty } = splitClasses(o.classes, o.count, o.checked, o.ui.query);
-    const rows = used.slice(0, o.ui.shown).map((c) => o.row(c, o.classes.indexOf(c)));
+    const place = new Map(o.classes.map((c, i) => [c, i]));
+    const rows = used.slice(0, o.ui.shown).map((c) => o.row(c, /** @type {number} */ (place.get(c))));
     const more = used.length - rows.length;
-    const folded = empty.length
-      ? el('details', { class: 'gf-empty', open: o.ui.zeroOpen, ontoggle: (e) => { o.ui.zeroOpen = e.target.open; } },
-        el('summary', null, tn('gal.classes_empty', empty.length, { n: num(empty.length) })),
-        ...empty.map((c) => o.row(c, o.classes.indexOf(c))))
-      : null;
+    const folded = empty.length ? foldedEmpty(o, empty, paint) : null;
     fill(list,
       ...rows,
+      more > 0 ? el('p', { class: 'muted gf-shown', role: 'status' }, t('gal.classes_shown', { n: num(rows.length), total: num(used.length) })) : null,
       more > 0 ? el('button', { type: 'button', class: 'btn small gf-more', onclick: () => { o.ui.shown += PAGE; paint(); } }, tn('gal.classes_more', more, { n: num(more) })) : null,
       folded,
       !rows.length && !empty.length ? el('p', { class: 'muted gf-none' }, t('gal.classes_none', { name: o.ui.query })) : null);
