@@ -156,6 +156,8 @@ export function integrityRow(project, report) {
  * @property {HTMLElement} status The progress of the check.
  * @property {HTMLElement} result The table of the projects.
  * @property {HTMLButtonElement} button Check integrity.
+ * @property {HTMLButtonElement} stop Stops the check after the project under way (shown while it runs, #1954).
+ * @property {AbortController|null} reading The project being read, aborted by Stop.
  */
 
 /** The integrity card: "Check integrity" reads every project's report, one at a time, into a table. */
@@ -165,21 +167,32 @@ export function integrityCard() {
     status: el('p', { class: 'muted small', 'aria-live': 'polite' }),
     result: el('div', { class: 'settings-integrity' }),
     button: el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run(card) }, icon('refresh', 16), t('settings.integrity_check')),
+    stop: el('button', { type: 'button', class: 'btn', id: 'set-integrity-stop', hidden: true, onclick: () => stopCheck(card) }, t('settings.integrity_stop')),
+    reading: null,
   };
   return {
     run: () => run(card),
     node: el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-integrity' },
       el('div', { class: 'feature-head' }, el('h3', { id: 'set-integrity' }, icon('check', 20), t('settings.integrity_title'))),
       el('p', { class: 'muted' }, t('settings.integrity_help')),
-      el('div', { class: 'form-actions' }, card.button),
+      el('div', { class: 'form-actions' }, card.button, card.stop),
       card.status,
       card.result),
   };
 }
 
+/** Stop: the project being read is dropped and no other one is asked for.
+ *  @param {IntegrityCard} card */
+function stopCheck(card) {
+  if (card.reading) card.reading.abort();
+  card.reading = null;
+}
+
 /** @param {IntegrityCard} card */
 async function run(card) {
   card.button.disabled = true;
+  card.stop.hidden = false;
+  card.reading = new AbortController();
   fill(card.result);
   try {
     const list = await api('GET', '/projects');
@@ -195,8 +208,17 @@ async function run(card) {
       body));
     for (const [i, project] of projects.entries()) {
       card.status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
+      const signal = card.reading ? card.reading.signal : null;
+      if (!signal || signal.aborted) {
+        card.status.textContent = t('settings.integrity_stopped', { done: num(i), total: num(projects.length) });
+        return;
+      }
       let report = null;
-      try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`); } catch (err) { report = null; }
+      try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`, { signal }); } catch (err) { report = null; }
+      if (signal.aborted) {
+        card.status.textContent = t('settings.integrity_stopped', { done: num(i), total: num(projects.length) });
+        return;
+      }
       body.appendChild(integrityRow(project, report));
     }
     card.status.textContent = tn('settings.integrity_done', projects.length);
@@ -205,6 +227,8 @@ async function run(card) {
     toastError(err);
   } finally {
     card.button.disabled = false;
+    card.stop.hidden = true;
+    card.reading = null;
   }
 }
 

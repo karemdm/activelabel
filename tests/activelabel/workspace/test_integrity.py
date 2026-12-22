@@ -2,6 +2,7 @@
 
 import io
 import threading
+from dataclasses import replace
 
 import pytest
 from sample_images import make_image
@@ -99,6 +100,20 @@ def test_missing_file_ids_lists_only_the_images_without_file(project):
     folder, manifest, ids = project
     manifest.file_path(manifest.get(ids[2])).unlink()
     assert missing_file_ids(folder) == [ids[2]]
+
+
+def test_files_are_listed_once_and_a_file_outside_images_is_looked_up(project):
+    """#1954: images/ is listed once; a file elsewhere, and a path leaving the folder, still count."""
+    folder, manifest, ids = project
+    moved = folder / "frames" / "kept.png"
+    moved.parent.mkdir()
+    manifest.file_path(manifest.get(ids[0])).rename(moved)
+    records = manifest.load()
+    stored = {ids[0]: "frames/kept.png", ids[1]: "frames/gone.png", ids[2]: "../x.png"}
+    manifest.save({i: replace(r, file=stored.get(i, r.file)) for i, r in records.items()})
+    assert missing_file_ids(folder) == [ids[1], ids[2]]
+    report = check_project(folder)
+    assert len(report.orphan_files) == 2  # the files of ids[1] and ids[2] stay in images/ without a record
 
 
 def test_rebuild_thumbnails_keeps_the_good_ones_and_reports_what_it_did(project):

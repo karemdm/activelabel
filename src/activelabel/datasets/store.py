@@ -368,6 +368,23 @@ class DatasetStore:
         """
         return self._file(number).exists()
 
+    def id_set(self, number: int) -> frozenset[str]:
+        """The image ids of a version as a set, kept while its file does not change (no parse per call).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            Its image ids.
+
+        Raises:
+            DatasetNotFound: unknown number.
+        """
+        found = cached_read(self._file(number), _summary_in)
+        if found is None:
+            raise DatasetNotFound(number)
+        return found[1]
+
     def read_kept(self, number: int) -> dict[str, Any]:
         """The parts of a version, also of a deleted one (``deleted`` then holds when it was deleted).
 
