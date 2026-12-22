@@ -41,6 +41,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('.step[data-step="datasets"]').click();
       await page.getByRole('button', { name: tr(lang, 'ds.train_with') }).first().click();
       await expect(page).toHaveURL(/#training/);
+      await page.locator('dialog[open] .tr-adv summary').click();   // the hyperparameters are folded
       await page.locator('#tr-p-epochs').fill('2');
       await page.locator('dialog[open] button[type="submit"]').click();
       await page.getByRole('button', { name: tr(lang, 'tr.start_run') }).click();
