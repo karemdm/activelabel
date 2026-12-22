@@ -21,7 +21,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // a new version of the split, from the Data split step
       await page.goto(`/projects/${id}#datasets`);
-      await page.locator('#ds-new').click();
+      await page.getByRole('button', { name: tr(lang, 'ds.new') }).first().click();
       await page.locator('dialog[open] button[type="submit"]').click();
       await expect(page.locator('#panel-datasets')).toContainText('v1');
       await page.reload();

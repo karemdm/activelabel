@@ -55,6 +55,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // back to the gallery: every image is annotated, the filter finds them all and F5 keeps the step and tab
       await page.locator('.step[data-step="images"]').click();
+      await page.locator('#tab-images-gallery').click();
       await page.locator('#gf-annotated-yes').check();
       await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
       await page.locator('#gf-annotated-no').check();
