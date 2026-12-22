@@ -293,6 +293,26 @@ def regression_strata(
     return strata, warnings
 
 
+def usable_items(task: Task, items: list[Label], keypoints: int | None) -> list[Label]:
+    """The labels of one image a task can train on (the per-image rule of :func:`usable_labels`).
+
+    Args:
+        task: the kind of task (project type).
+        items: the labels of the image.
+        keypoints: points a pose must have (None: no rule on the count).
+
+    Returns:
+        The usable labels: with the shape the task needs, only the first for classification, the first
+        value of each target for regression.
+    """
+    good = [lb for lb in items if geometry_problem(task, lb, keypoints) is None]
+    if task is Task.CLASSIFICATION:
+        return good[:1]
+    if task is Task.REGRESSION:
+        return [lb for n, lb in enumerate(good) if all(o.label != lb.label for o in good[:n])]
+    return good
+
+
 def usable_labels(
     task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
 ) -> tuple[dict[str, list[Label]], dict[str, Any]]:
@@ -323,11 +343,7 @@ def usable_labels(
     check = validate_labels(task, labels, None, expected)
     kept: dict[str, list[Label]] = {}
     for image_id, items in labels.items():
-        good = [lb for lb in items if geometry_problem(task, lb, expected) is None]
-        if task is Task.CLASSIFICATION:
-            good = good[:1]
-        if task is Task.REGRESSION:
-            good = [lb for n, lb in enumerate(good) if all(o.label != lb.label for o in good[:n])]
+        good = usable_items(task, items, expected)
         if good:
             kept[image_id] = good
     shape = (NO_GEOMETRY, BOX_INVALID, POLYGON_TOO_FEW_POINTS)

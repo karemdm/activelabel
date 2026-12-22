@@ -137,7 +137,7 @@ def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
     events = []
     try:
         runs = RunStore(folder).list()
-        versions = DatasetStore(folder).versions()
+        versions = DatasetStore(folder).versions(stale=False)  # only the dates: no label counts (#1953)
     except DamagedFile:
         return []
     for run in runs:

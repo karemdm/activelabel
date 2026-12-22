@@ -58,7 +58,7 @@ def delete_impact(state: AppState, project: Project) -> dict[str, Any]:
         "labels": counts["labels"],
         "tasks": counts["tasks"],
         "videos": len(VideoStore(folder).list()),
-        "versions": len(DatasetStore(folder).versions()),
+        "versions": DatasetStore(folder).total(),
         "runs": len(RunStore(folder).list()),
         "models": len(ModelStore(folder).list()),
         "exports": len(project_zips(state, project.id)),

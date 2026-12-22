@@ -55,7 +55,7 @@ def versions_using_images(state: AppState, project_id: int, image_ids: set[str])
     affected: set[str] = set()
     active: list[int] = []
     finished: list[int] = []
-    for card in reversed(store.versions()):
+    for card in reversed(store.versions(stale=False)):
         try:
             hit = image_ids.intersection(store.image_ids(card["version"]))
         except (DatasetNotFound, CodedError):
