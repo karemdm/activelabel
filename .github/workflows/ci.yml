@@ -191,7 +191,16 @@ jobs:
           HF_HUB_OFFLINE: "1"
           TRANSFORMERS_OFFLINE: "1"
         run: |
-          files=$(git grep -lE 'importorskip\("(torch|torchvision|timm|sklearn|ultralytics|transformers|onnx|onnxruntime|segmentation_models_pytorch)|worker_loader' -- 'tests/activelabel/training')
+          pkgs='torch|torchvision|timm|sklearn|ultralytics|transformers|onnx|onnxruntime|segmentation_models_pytorch'
+          files=$(git grep -lE "importorskip\\(\"($pkgs)|worker_loader" -- 'tests/activelabel/training')
+          [ -n "$files" ] || { echo "no worker test selected" >&2; exit 1; }
+          # a test outside tests/activelabel/training that needs one of these packages would run nowhere with them
+          stray=$(git grep -lE "importorskip\\(\"($pkgs)|^\\s*(import|from) ($pkgs)\\b" -- 'tests/activelabel' ':!tests/activelabel/training' || true)
+          if [ -n "$stray" ]; then
+            echo "these tests need a worker package but are outside tests/activelabel/training, so no job runs them with it:" >&2
+            echo "$stray" >&2
+            exit 1
+          fi
           echo "$files"
           set -o pipefail
           python -m pytest -q -rs -m "not integration" $files | tee "$RUNNER_TEMP/pytest.log"
@@ -227,8 +236,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Type check (tsc on the files marked @ts-check)
         run: npm run typecheck
-      - name: Unit tests (node:test + jsdom)
-        run: npm run test:js
+      - name: Unit tests with coverage of the interface scripts (node:test + jsdom; floors in package.json)
+        run: npm run test:js:coverage
       - name: Smoke tests (Playwright on the runner's Google Chrome, real server on port 8107)
         env:
           PW_CHANNEL: chrome  # preinstalled on GitHub's Ubuntu runners: no browser download (that step hung)
