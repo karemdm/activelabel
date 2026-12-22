@@ -6,6 +6,7 @@
  * answer to an older search is dropped. The caller says how to read a page and how to name an item. */
 import { el, fill, icon } from './dom.js';
 import { num, t } from './i18n.js';
+import { onLanguage } from './language.js';
 import { readItem, writeItem } from './storage.js';
 
 /** How many items the picker keeps as the ones used last. */
@@ -92,6 +93,11 @@ export function itemPicker(o) {
   p.input.addEventListener('keydown', (e) => onKey(p, e));
   p.list.addEventListener('scroll', () => { if (p.list.scrollTop + p.list.clientHeight >= p.list.scrollHeight - 40) loadMore(p); });
   p.outside = (e) => { if (!p.node.contains(e.target)) close(p, false); };
+  onLanguage(p.node, () => {   // "Search tasks" joins the name of what is picked, which is a text of its own
+    const what = (p.button.querySelector('.ipk-label')?.textContent || '').toLowerCase();
+    p.input.setAttribute('aria-label', t('item_picker.search', { what }));
+    if (!o.placeholder) p.input.setAttribute('placeholder', t('item_picker.search', { what }));
+  });
   return {
     node: p.node,
     setValue: (item) => show(p, item),

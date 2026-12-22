@@ -11,6 +11,7 @@ import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, nf1, num, t, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toastError } from '../../shell/toast.js';
 
 let lightbox = null;  // one lightbox dialog, reused
@@ -82,7 +83,9 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
     document.body.appendChild(lightbox);
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
+    onLanguage(lightbox, () => { if (openState && lightbox.open) draw(openState); });   // its labels, numbers and tags join names and counts
   }
+  openState = state;
   draw(state);
   if (!lightbox.open) {
     lightbox.showModal();
@@ -92,6 +95,9 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   }
   bindDialog(state);
 }
+
+/** The state of the window that is open: it is drawn again when the language changes. @type {LightboxState|null} */
+let openState = null;
 
 /** closing tells where the window was; the arrows turn the images and 0, + and - zoom
  *  @param {LightboxState} state */

@@ -122,3 +122,16 @@ test('#1701: an answer to an older search is dropped', async () => {
   assert.deepEqual([...picker.node.querySelectorAll('[role=option]')].map((o) => o.textContent), ['new']);
   picker.close();
 });
+
+test('#2016: the label of the search box follows the language (the name of what is picked is a text of its own)', () => {
+  const { node } = make({ label: 'Project' });
+  document.body.append(node);
+  const box = node.querySelector('.ipk-search');
+  assert.equal(box.getAttribute('aria-label'), 'Search project');
+  setMessages({ 'item_picker.search': 'Buscar {what}' }, 'pt-BR');
+  node.querySelector('.ipk-label').textContent = 'Projeto';   // the swap of the page has changed it already
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(box.getAttribute('aria-label'), 'Buscar projeto');
+  assert.equal(box.getAttribute('placeholder'), 'Buscar projeto');
+  setMessages({ 'item_picker.search': 'Search {what}' }, 'en');
+});
