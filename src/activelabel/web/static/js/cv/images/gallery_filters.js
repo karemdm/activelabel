@@ -180,15 +180,17 @@ function splitGroup(s) {
  * @param {{scope: string}} f The filters in use.
  * @param {import('../map/cluster_scope.js').ScopeInfo} info The sizes on the map.
  * @param {(scope: string) => void} choose Picks a scope (the gallery reloads).
+ * @param {(scope: string) => number|null} counted The images the gallery shows for a scope (the server counts the active
+ *   images the other filters keep); null until it says, then the size on the map.
  * @returns {HTMLElement} The group.
  */
-function scopeGroupBox(f, info, choose) {
+function scopeGroupBox(f, info, choose, counted) {
   const id = (value) => `gf-scope-${value.replace(':', '-')}`;
   const dot = (value) => (value === NONE ? el('span', { class: 'gf-dot is-hollow', 'aria-hidden': 'true' })
     : drawnOf(value, info) ? scopeSwatch(value, info) : null);
   return group('gf-h-scope', t('scope.label'), f.scope !== ALL, () => choose(ALL), [
     el('div', { class: 'gf-scroll' }, ...scopeChoices(info).map((c) => option({
-      type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, count: c.count, dot: dot(c.value),
+      type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, count: counted(c.value) ?? c.count, dot: dot(c.value),
       colour: c.kind === 'cluster' ? groupColour(scopeCluster(c.value) ?? 0) : undefined, onchange: () => choose(c.value),
     }))),
   ]);
@@ -341,7 +343,7 @@ function draw(filters) {
       : null,
     filters.o.split && filters.o.split.version() ? splitGroup(filters.o.split) : null,
   ];
-  if (filters.map) groups.splice(2, 0, scopeGroupBox(filters.f, filters.map, (scope) => change(filters, { ...filters.f, scope })));   // after the classes
+  if (filters.map) groups.splice(2, 0, scopeGroupBox(filters.f, filters.map, (scope) => change(filters, { ...filters.f, scope }), (scope) => counted(filters, 'scope', scope)));   // after the classes
   const focused = document.activeElement && filters.panel.contains(document.activeElement) ? document.activeElement.id : null;
   fill(filters.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(filters, false); filters.toggle.focus(); } }, icon('close', 16)), filters.search.panel, ...groups);
   filters.search.sync();

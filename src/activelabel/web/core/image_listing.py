@@ -74,6 +74,9 @@ class ImageQuery:
             a box of any of them.
         facets: Also answer ``facets``: images per value of each of these four filters, among the images
             the other filters keep.
+            ``facets.scope`` has the images per scope of the similarity map (``all``, ``cluster:N``, ``none``,
+            ``group:ID``) among the images the other filters keep, the scope in use left aside; it is empty
+            without a map or drawn groups.
         ids_only: Answer only ``{total, ids}``: the ids of every image the filters keep, in their order, with
             no page (``offset`` and ``limit`` are left aside). "Select all" of a filter asks this once (#855).
         offset: Items to skip.
@@ -140,7 +143,14 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
             records = sorted(
                 (r for r in records if r.id in keep), key=lambda r: -float(suggested[r.id]["confidence"])
             )
-        return _ranked(state, project_id, query, wanted, records, images_query.Ranks(scores, suggested))
+        return _ranked(
+            state,
+            project_id,
+            query,
+            wanted,
+            (_in_scope(project_dir, records, query), records),
+            images_query.Ranks(scores, suggested),
+        )
     except CodedError as error:
         raise query_error(error) from None
 
@@ -222,11 +232,24 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
             curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active()
         )
         records = [r for r in records if r.id in copies]
-    records = images_query.named(records, query.name)
-    if query.group is not None or query.drawn:
-        keep = set(scope.scope_ids(project_dir, [r.id for r in records], query.group, query.drawn))
-        records = [r for r in records if r.id in keep]
-    return records
+    return images_query.named(records, query.name)
+
+
+def _in_scope(project_dir: Path, records: list[ImageRecord], query: ImageQuery) -> list[ImageRecord]:
+    """The images of the scope of the similarity map a query names (every image without one).
+
+    Args:
+        project_dir: Folder of the project.
+        records: The images the other filters keep.
+        query: The query (``group`` and ``drawn``).
+
+    Returns:
+        The images of the scope, in the order given.
+    """
+    if query.group is None and not query.drawn:
+        return records
+    keep = set(scope.scope_ids(project_dir, [r.id for r in records], query.group, query.drawn))
+    return [r for r in records if r.id in keep]
 
 
 def _ranked(
@@ -234,7 +257,7 @@ def _ranked(
     project_id: int,
     query: ImageQuery,
     wanted: filters.ImageFilter,
-    records: list[ImageRecord],
+    scoped: tuple[list[ImageRecord], list[ImageRecord]],
     ranks: images_query.Ranks,
 ) -> dict[str, Any]:
     """Apply the label filters and the order, then answer the ids or the requested page.
@@ -244,22 +267,28 @@ def _ranked(
         project_id: Id of the project.
         query: The query.
         wanted: The label filters.
-        records: The images the scope filters keep.
+        scoped: The images the scope filters keep, and the same before the scope of the similarity map (its
+            facet counts the images of every scope).
         ranks: The scores and suggestions to show.
 
     Returns:
         The answer of :func:`list_images`.
     """
+    records, unscoped = scoped
     project_dir = state.store.dir(project_id)
     annotations = load_annotations_readonly(project_dir)
     facts: dict[str, filters.Facts] = {}
     if (
         wanted.active or query.facets or query.sort == "objects"
     ):  # one pass over the labels of the images kept
-        facts = filters.facts_for(annotations, (r.id for r in records))  # worked out once per version (#1009)
+        # worked out once per version (#1009); with facets, also for the images of the other scopes
+        facts = filters.facts_for(annotations, (r.id for r in (unscoped if query.facets else records)))
     counted = None
     if query.facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
+        counted["scope"] = scope.scope_sizes(
+            project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
+        )
     if wanted.active:
         records = [r for r in records if filters.keeps(wanted, facts[r.id])]
     if query.similar_to:  # the order of the similarity map wins over the query.sort

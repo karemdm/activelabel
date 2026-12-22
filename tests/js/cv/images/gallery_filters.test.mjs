@@ -201,3 +201,15 @@ test('#1870: restore puts the filters of an address in the panel without asking 
   assert.deepEqual(side.query().classes, ['bus']);
   side.panel.remove();
 });
+
+test('the sizes of the scope group are the images the gallery shows, not the sizes on the map (an excluded image is not counted)', () => {
+  setMessages({ 'scope.all': 'All', 'scope.cluster': 'Cluster {n}' }, 'en');
+  const side = galleryFilters({ task: () => 'classification', classes: () => ['car'], onChange: () => {} });
+  document.body.append(side.panel);
+  side.setMap({ total: 10, clusters: [{ group: 0, size: 6 }, { group: 1, size: 4 }], noise: 0, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 3, status: 'ok' }] });
+  const sizes = () => [...side.panel.querySelectorAll('.gf-scroll .gf-opt')].map((r) => `${r.querySelector('.gf-label').textContent} ${r.querySelector('.gf-count').textContent}`);
+  assert.deepEqual(sizes(), ['All 10', 'Cluster 1 6', 'Cluster 2 4', 'Night 3']);   // before the grid answers: the map's sizes
+  side.setFacets({ scope: { all: 7, 'cluster:0': 5, 'cluster:1': 0, 'group:g1': 2 } }, 7);
+  assert.deepEqual(sizes(), ['All 7', 'Cluster 1 5', 'Cluster 2 0', 'Night 2']);
+  side.panel.remove();
+});

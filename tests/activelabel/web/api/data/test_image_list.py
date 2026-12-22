@@ -71,6 +71,43 @@ def test_images_filter_by_group_of_the_map(tmp_path):
     assert client.get(f"{url}?group=-2").status_code == 422
 
 
+def test_the_scope_facet_counts_what_the_gallery_shows_for_each_scope(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(5)]
+    assert upload(client, 1, paths).status_code == 200
+    ids = [r.id for r in state.manifest(1).active()]
+    points = {"ids": ids, "xy": [[0, 0]] * 5, "group": [0, 0, 1, -1, -1]}
+    similarity.SimilarityStore(state.store.dir(1)).update(points=points)
+    url = "/api/projects/1/images"
+    assert client.post(f"{url}/exclude", json={"ids": [ids[0], ids[3]], "reason": ""}).status_code == 200
+    scope = client.get(url, params={"facets": 1}).json()["facets"]["scope"]
+    assert scope == {
+        "all": 3,
+        "cluster:0": 1,
+        "cluster:1": 1,
+        "none": 1,
+    }  # the excluded images are not counted
+    for key, count in scope.items():
+        group = {"all": None, "none": -1}.get(key, key.removeprefix("cluster:"))
+        params = {} if group is None else {"group": group}
+        assert client.get(url, params=params).json()["total"] == count  # what the gallery shows for it
+    one = client.get(url, params={"facets": 1, "group": 0}).json()
+    assert (
+        one["total"] == 1 and one["facets"]["scope"] == scope
+    )  # the scope in use does not narrow its own list
+
+
+def test_the_scope_facet_follows_the_other_filters_and_is_empty_without_a_map(tmp_path):
+    client, (a, b, c, d) = _filtered_project(tmp_path)
+    url = "/api/projects/1/images"
+    assert client.get(url, params={"facets": 1}).json()["facets"]["scope"] == {}
+    points = {"ids": [a, b, c, d], "xy": [[0, 0]] * 4, "group": [0, 0, 1, 1]}
+    similarity.SimilarityStore(client.app.state.activelabel.store.dir(1)).update(points=points)
+    found = client.get(url, params={"facets": 1, "classes": "cat"}).json()["facets"]["scope"]
+    assert found == {"all": 2, "cluster:0": 2, "cluster:1": 0, "none": 0}
+
+
 def test_the_images_most_similar_to_one_come_nearest_first(tmp_path):
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat"]})
