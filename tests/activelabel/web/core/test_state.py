@@ -44,8 +44,8 @@ def test_manifest_with_images_tells_excluded_images_from_no_images(state: AppSta
 
 def test_busy_is_quiet_for_an_idle_project(state: AppState) -> None:
     project = state.store.create("Cats", "", "classification", ["cat"])
-    state.busy(project.id)
-    state.busy(project.id, training=True)
+    assert state.busy(project.id) is None
+    assert state.busy(project.id, training=True) is None
 
 
 def test_busy_refuses_while_a_job_runs(state: AppState) -> None:
