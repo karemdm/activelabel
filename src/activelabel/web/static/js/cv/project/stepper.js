@@ -7,6 +7,7 @@ import { add, el, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { blockedState } from '../../shell/widgets.js';
+import { scrollToNode } from '../../shell/motion.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { markOverflow } from './tab_overflow.js';
 import { syncPageTitle } from './page_title.js';
@@ -372,5 +373,5 @@ function showTab(steps, step, scrollToPanel = false) {
       reading.then(done, done);
     }
   } else if (panel.show) panel.show();
-  if (scrollToPanel) panel.node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scrollToPanel) scrollToNode(panel.node);
 }

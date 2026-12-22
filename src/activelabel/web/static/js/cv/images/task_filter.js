@@ -5,6 +5,7 @@
 import { jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { partName } from '../common/names.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { scrollToNode } from '../../shell/motion.js';
 import { t } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
@@ -62,7 +63,7 @@ export function setFilter(step, task, job, { reveal = false, dataset = null, tas
   if (task != null && !step.chosenTask) resolveTask(step, task);
   if (reveal) {
     step.imageTabs.select('gallery', false, true);
-    step.gridTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToNode(step.gridTitle);
     step.gridTitle.focus({ preventScroll: true });
   }
 }

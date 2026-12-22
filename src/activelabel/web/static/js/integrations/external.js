@@ -9,6 +9,7 @@ import { SESSION_TOOLS, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
+import { scrollToNode } from '../shell/motion.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 import { cvatDraw, drawCvatDirection, drawCvatScope, drawCvatSend, readCvatTask } from './external_cvat.js';
@@ -383,6 +384,6 @@ function reveal(block, sessionId) {
   if (sessionId === 'sync') { block.sync.reveal(); return; }
   const target = card || document.getElementById('annotate-sessions');
   if (!target) return;
-  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollToNode(target);
   if (card) { card.focus({ preventScroll: true }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 2500); }
 }

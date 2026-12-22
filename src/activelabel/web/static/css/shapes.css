@@ -8,7 +8,7 @@
 .shape-box.is-prediction { border-style: dashed; }
 .shape-box.is-dim { opacity: 0.55; }
 .shape-box.is-selected { border-width: calc(3px / var(--shape-zoom, 1)); box-shadow: 0 0 0 calc(1.5px / var(--shape-zoom, 1)) var(--mark-edge); }
-.shape-box:focus-visible { box-shadow: 0 0 0 calc(3px / var(--shape-zoom, 1)) var(--border-focus); }
+.shape-box:focus-visible { box-shadow: 0 0 0 calc(3px / var(--shape-zoom, 1)) var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
 .shape-box:not([tabindex]) { pointer-events: none; cursor: default; }
 .shape-tag { position: absolute; left: -2px; bottom: 100%; padding: 0 var(--space-1); background: var(--c); color: var(--mark-ink); font-size: var(--text-xs); white-space: nowrap; transform: scale(calc(1 / var(--shape-zoom, 1))); transform-origin: 0 100%; pointer-events: none; }
 .names-off .shape-tag { display: none; }   /* names hidden with L (many boxes, #1957): the selected or pointed box keeps its name */
@@ -50,8 +50,8 @@
 .shape-point:not([tabindex]) { pointer-events: none; cursor: default; }
 .shape-point.is-hidden { background: transparent; border-color: var(--c); box-shadow: 0 0 0 1px var(--mark-edge); }
 .shape-point.is-prediction { border-style: dashed; }
-.shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); }
-.shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); }
+.shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); outline: 2px solid transparent; }
+.shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
 .shape-status { position: absolute; left: var(--space-3); top: var(--space-3); margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); pointer-events: none; }
 .is-placing-point { cursor: crosshair; }
 .is-placing-point .shape-point { cursor: crosshair; }
@@ -68,8 +68,8 @@
 .shape-vertex, .shape-midpoint { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); outline: 0; }
 .shape-vertex { width: 12px; height: 12px; background: var(--mark-edge); border: 1.5px solid var(--mark-ink); cursor: grab; }
 .shape-vertex::before, .shape-midpoint::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
-.shape-vertex.is-selected { width: 16px; height: 16px; background: var(--accent); box-shadow: 0 0 0 2px var(--mark-edge); }
-.shape-vertex:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); }
+.shape-vertex.is-selected { width: 16px; height: 16px; background: var(--accent); box-shadow: 0 0 0 2px var(--mark-edge); outline: 2px solid transparent; }
+.shape-vertex:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
 .shape-midpoint { width: 8px; height: 8px; background: transparent; border: 1.5px solid var(--mark-edge); box-shadow: 0 0 0 1px var(--mark-ink); cursor: copy; opacity: 0.8; }
 .shape-midpoint:hover { background: var(--mark-edge); opacity: 1; }
 .shape-draft-line { fill: color-mix(in srgb, var(--mark-edge) 12%, transparent); stroke: var(--mark-edge); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }

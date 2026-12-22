@@ -7,6 +7,7 @@ import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { scrollToNode } from '../../shell/motion.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { onLanguage } from '../../shell/language.js';
@@ -356,7 +357,7 @@ function repeatRun(block, r) {
   draw(block, true);
   block.live.textContent = t('pre.repeat_done', { n: r.number });
   const target = document.getElementById('pre-h-form');
-  if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (target) scrollToNode(target);
 }
 /** @param {PreannotateState} block */
 function lastOutcome(block) {
