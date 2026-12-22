@@ -29,7 +29,6 @@ router.include_router(bulk_router)
 router.include_router(review_router)
 router.include_router(neighbours_router)
 STATE = Depends(get_state)
-CONFLICTS = ("labels_changed", "classes_new")  # answered with HTTP 409; the other refusals are 400
 MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
 log = logging.getLogger(__name__)
 
@@ -169,8 +168,6 @@ def put_labels(
                 state.store, project_id, image_id, labels, body.revision, body.add_classes
             )
         except CodedError as exc:
-            if exc.code in CONFLICTS:
-                raise ApiError(409, exc.code, str(exc), **exc.params) from None
             raise bad_request(exc) from None
         project_dir = state.store.dir(project_id)
         background.add_task(refresh_fiftyone, project_dir, project_id, image_id, project.task, saved.labels)
