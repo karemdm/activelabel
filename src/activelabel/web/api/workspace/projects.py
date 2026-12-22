@@ -20,6 +20,7 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
+from activelabel.web.core.delete_impact import delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_overview import project_overview
@@ -435,6 +436,20 @@ def merge_classes(project_id: int, body: ClassMerge, state: AppState = STATE) ->
     state.busy(project_id, training=True)
     result = merge_project_classes(state.store, project_id, body.source, body.target)
     return {**project_overview(state, state.project(project_id)), "merge": result}
+
+
+@router.get("/projects/{project_id}/delete-impact")
+def project_delete_impact(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """What deleting the project takes with it, and the activity that would refuse it (#1826).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The counts, the disk and ``busy``: see :func:`activelabel.web.core.delete_impact.delete_impact`.
+    """
+    return delete_impact(state, state.project(project_id))
 
 
 @router.delete("/projects/{project_id}")

@@ -21,7 +21,7 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 test('the section is a danger panel with the button; nothing is sent until the name is typed', async () => {
   const real = globalThis.fetch;
   const sent = [];
-  globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`); return { ok: true, status: 200, text: async () => '{}' }; };
+  globalThis.fetch = async (url, init = {}) => { if (init.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body || ''}`); /* the read of what goes with the project is not a change */ return { ok: true, status: 200, text: async () => '{}' }; };
   try {
     const section = deleteSection({ ctx: { project: { name: 'Birds' } }, projectId: 5 }, 'settings/delete');
     document.body.replaceChildren(section);
@@ -49,7 +49,7 @@ test('the section is a danger panel with the button; nothing is sent until the n
 test('the exact name sends one DELETE with the name', async () => {
   const real = globalThis.fetch;
   const sent = [];
-  globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`); return { ok: true, status: 200, text: async () => '{}' }; };
+  globalThis.fetch = async (url, init = {}) => { if (init.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body || ''}`); /* the read of what goes with the project is not a change */ return { ok: true, status: 200, text: async () => '{}' }; };
   try {
     const section = deleteSection({ ctx: { project: { name: 'Birds' } }, projectId: 5 }, 'settings/delete');
     document.body.replaceChildren(section);

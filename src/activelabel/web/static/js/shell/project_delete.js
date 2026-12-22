@@ -1,0 +1,57 @@
+// @ts-check
+/* Deleting a project (#1826), from the list of projects and from its settings: first what goes with it and
+ * whether an activity blocks it, then the name to type, then the request inside the dialog. */
+import { api } from './api.js';
+import { jobName } from './activity_format.js';
+import { choiceDialog, confirmDialog } from './dialogs.js';
+import { fmtBytes, t, tn } from './i18n.js';
+
+/** The kinds of things a project holds that the question counts: [field of the impact, plural text]. */
+const ITEMS = [
+  ['images', 'delete.n_images'], ['labels', 'delete.n_labels'], ['tasks', 'delete.n_tasks'], ['videos', 'delete.n_videos'],
+  ['versions', 'delete.n_versions'], ['runs', 'delete.n_runs'], ['models', 'delete.n_models'], ['exports', 'delete.n_exports'],
+];
+
+/**
+ * The question of the dialog: what the project holds (counted) and the disk it frees.
+ * @param {string} name The name of the project.
+ * @param {Record<string, any>|null} impact GET /projects/<id>/delete-impact, or null when it could not be read.
+ * @returns {string} The text.
+ */
+export function deleteText(name, impact) {
+  if (!impact) return t('delete.text', { name });
+  const items = ITEMS.filter(([field]) => impact[field] > 0).map(([field, key]) => tn(key, impact[field]));
+  if (impact.fiftyone) items.push(t('delete.n_fiftyone'));
+  if (!items.length) return t('delete.text_empty', { name });
+  return t('delete.text_impact', { name, items: items.join(', '), size: fmtBytes(impact.bytes || 0) });
+}
+
+/**
+ * Tells which activity of the project must end first and offers the Activity page, where it can be cancelled.
+ * @param {{kind: string}} busy The activity that blocks the deletion.
+ * @returns {Promise<void>} Done when the dialog is closed.
+ */
+async function explainBusy(busy) {
+  const choice = await choiceDialog({
+    title: t('delete.busy_title'),
+    text: t('delete.busy_text', { job: jobName(busy.kind) }),
+    choices: [{ value: 'activity', label: t('delete.busy_open'), primary: true }],
+  });
+  if (choice === 'activity') location.href = '/activity';
+}
+
+/**
+ * Asks to delete a project and deletes it: a project with an activity running is refused before its name is
+ * asked; otherwise the dialog counts what goes with it and the request runs inside it.
+ * @param {{id: number, name: string}} project The project.
+ * @returns {Promise<boolean>} True when the project was deleted; false when it was not (cancelled or busy).
+ */
+export async function confirmDeleteProject(project) {
+  let impact = null;
+  try { impact = await api('GET', `/projects/${project.id}/delete-impact`); } catch { /* the plain question still works */ }
+  if (impact && impact.busy) { await explainBusy(impact.busy); return false; }
+  return confirmDialog({
+    title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'), requireText: project.name,
+    work: () => api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } }),
+  });
+}

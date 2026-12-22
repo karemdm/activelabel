@@ -22,6 +22,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
+from activelabel.training.models.store import ModelStore
 from activelabel.web.core.dataset_usage import runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.export_jobs import export_zip
@@ -295,17 +296,25 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
         state: The shared state of the application.
 
     Returns:
-        ``{active, finished}``: each ``{runs, count}``, the first :data:`SHOWN_RUNS` run numbers and how many
-        there are; ``active`` are the queued or running runs (they block the deletion).
+        ``{active, finished, models}``: the first two are ``{runs, count}``, the first :data:`SHOWN_RUNS` run
+        numbers and how many there are; ``active`` are the queued or running runs (they block the deletion);
+        ``models`` is ``{models, count}`` for the saved models trained on the version (they stay
+        and keep working).
     """
     try:
         _store(state, project_id).read(number)
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     active, finished = runs_using(state, project_id, number)
+    saved = [
+        m["number"]
+        for m in reversed(ModelStore(state.store.dir(project_id)).list())
+        if m.get("run") in finished
+    ]
     return {
         "active": {"runs": active[:SHOWN_RUNS], "count": len(active)},
         "finished": {"runs": finished[:SHOWN_RUNS], "count": len(finished)},
+        "models": {"models": saved[:SHOWN_RUNS], "count": len(saved)},
     }
 
 
