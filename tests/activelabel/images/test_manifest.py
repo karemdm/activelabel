@@ -20,6 +20,31 @@ def test_add_skips_known_ids(tmp_path):
     assert [r.id for r in manifest.all()] == ["a", "b", "c"]
 
 
+def test_add_appends_to_the_list_without_rebuilding_every_record(tmp_path, monkeypatch):
+    """#1950: each batch of an import added its images by rebuilding every record of the project."""
+    manifest = Manifest(tmp_path)
+    manifest.add([record("a"), record("b", "b.jpg")])
+    before = json.loads(manifest.path.read_text(encoding="utf-8"))
+    monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was rebuilt"))
+    assert [r.id for r in manifest.add([record("b"), record("c", "c.jpg"), record("c", "d.jpg")])] == [
+        "c",
+        "c",
+    ]
+    after = json.loads(manifest.path.read_text(encoding="utf-8"))
+    assert after[:2] == before[:2] and len(after) == 3 and after[2]["name"] == "d.jpg"  # the last one wins
+    monkeypatch.undo()
+    assert [r.name for r in Manifest(tmp_path).all()] == ["a.jpg", "b.jpg", "d.jpg"]
+
+
+def test_the_readonly_lists_by_status_are_the_shared_records(tmp_path):
+    manifest = Manifest(tmp_path)
+    manifest.add([record("a"), record("b")])
+    manifest.set_status(["a"], EXCLUDED, "blurry")
+    shared = manifest.all_readonly()
+    assert manifest.active_readonly() == [shared[1]] and manifest.active_readonly()[0] is shared[1]
+    assert manifest.excluded_readonly()[0] is shared[0]
+
+
 def test_exclude_restore_and_delete(tmp_path):
     manifest = Manifest(tmp_path)
     manifest.add([record("a"), record("b")])

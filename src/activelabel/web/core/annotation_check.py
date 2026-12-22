@@ -8,7 +8,7 @@ from fastapi import UploadFile
 
 from activelabel import annotations as ann
 from activelabel.core.errors import CodedError
-from activelabel.labels.model import load_annotations
+from activelabel.labels.model import load_annotations_readonly
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
@@ -112,7 +112,11 @@ def check_staged(
         ann.set_target(project_dir, token, {"task": target.task, "class_name": target.class_name})
     try:
         result = ann.parse(
-            staged, fmt, target.images() if target else manifest.active(), target, manifest.excluded()
+            staged,
+            fmt,
+            target.images() if target else manifest.active_readonly(),
+            target,
+            manifest.excluded_readonly(),
         )
         report = ann.validate(result, project)
     except (ValueError, ArithmeticError) as exc:  # a parser tripping on a malformed file
@@ -120,7 +124,7 @@ def check_staged(
         raise _unreadable(str(exc)) from exc
     if not report.can_import:  # the only option left is to discard: nothing to keep aside
         ann.discard_staged(project_dir, token)
-    existing = load_annotations(project_dir)
+    existing = load_annotations_readonly(project_dir)  # only read (#1950)
     out = {
         **report.as_dict(),
         "token": token,

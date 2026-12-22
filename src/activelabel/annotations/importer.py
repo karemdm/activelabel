@@ -33,7 +33,7 @@ from activelabel.labels.model import (
     annotations_lock,
     common_keypoint_count,
     is_preannotation,
-    load_annotations,
+    load_annotations_readonly,
     save_annotations,
     saved_geometry_problem,
 )
@@ -184,7 +184,7 @@ def mapped_previews(
     project = store.get(project_id)
     staged = _read_staged(project_dir, manifest, token, project, IMPORT)
     labels = preview_labels(project, staged.result, staged.report, targets)
-    return mode_previews(load_annotations(project_dir), labels)
+    return mode_previews(load_annotations_readonly(project_dir), labels)
 
 
 def _drop_unusable(
@@ -389,7 +389,7 @@ def apply(
 
     # read, merge and write under one lock: a review, sync or pre-annotation saved meanwhile is kept
     with annotations_lock(project_dir):
-        existing = load_annotations(project_dir)
+        existing = load_annotations_readonly(project_dir)  # only read: the merge makes new lists (#1950)
         if mode in ("merge", "add") and existing is not None:
             merged = _completed(mode, task, labels, existing)
             # only classes of the labels that were added: a skipped image must not add its class
@@ -401,7 +401,9 @@ def apply(
             merged = _replaced(task, labels, existing, staged.target, manifest)
         backup = make_backup(project_dir, mode) if mode != "merge" else ""
         source = {"format": staged.fmt, "files": result.files, "imported": now(), "mode": mode}
-        save_annotations(project_dir, AnnotationSet(task, new_classes, merged.final, source))
+        # handed over: an image the import leaves alone keeps its text from the last save (#1950)
+        final = AnnotationSet(task, new_classes, merged.final, source)
+        save_annotations(project_dir, final, handed_over=True)
         changes: dict[str, Any] = {}
         if task != project.task:
             changes["task"] = task
@@ -482,7 +484,8 @@ def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Pro
         target = build_target(
             project_dir, manifest, saved_target.get("task"), str(saved_target.get("class_name") or "")
         )
-    result = parse(files, fmt, target.images() if target else manifest.active(), target, manifest.excluded())
+    images = target.images() if target else manifest.active_readonly()
+    result = parse(files, fmt, images, target, manifest.excluded_readonly())
     report = validate(result, project)
     if action not in report.options:
         raise CodedError(
