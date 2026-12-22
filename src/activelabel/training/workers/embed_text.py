@@ -24,21 +24,14 @@ import numpy as np
 import torch
 
 try:
-    from activelabel.training.workers import image_text, options, parent_watch
+    from activelabel.training.workers import common, image_text, options, parent_watch
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import common  # type: ignore[no-redef]
     import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
 
-
-def emit(event: str, **fields: Any) -> None:
-    """One JSON line for ActiveLabel.
-
-    Args:
-        event: Event name (``progress``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
+emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
 
 
 def embed_texts(spec: dict[str, Any]) -> dict[str, Any]:

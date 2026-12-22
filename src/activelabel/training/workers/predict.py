@@ -80,6 +80,7 @@ from torchvision.transforms.functional import pil_to_tensor
 
 try:
     from activelabel.training.workers import (
+        common,
         open_vocab,
         options,
         own_model,
@@ -90,6 +91,7 @@ try:
     )
     from activelabel.training.workers.scores import DETECTION_KINDS
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import common  # type: ignore[no-redef]
     import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
@@ -98,6 +100,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
     from scores import DETECTION_KINDS  # type: ignore[no-redef]
+
+emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
 
 try:
     from activelabel.training.workers import own_decode
@@ -144,16 +148,6 @@ MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
 #: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
 mask_step = tiles.mask_step
 TILE_OVERLAP = 0.2  # overlap of the tiles when the run does not say (the option's default)
-
-
-def emit(event: str, **fields: Any) -> None:
-    """One JSON line for ActiveLabel.
-
-    Args:
-        event: Event name (``progress``, ``prediction``, ``skipped``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def tune_detector(model: Any, threshold: float, opts: dict[str, Any] | None = None) -> None:

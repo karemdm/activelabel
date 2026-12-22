@@ -117,6 +117,8 @@ class ServerError(Exception):
     """The ActiveLabel server could not be reached, or it refused the call."""
 
 
+# Not shared with ``activelabel_annotate.texts``: FiftyOne installs and loads each plugin on its own, so a
+# plugin cannot import another one (the same ``say`` lives in both, with the texts of each).
 def say(key: str, **values: Any) -> str:
     """A text of the plugin in the language of ActiveLabel (``ACTIVELABEL_LANG``; English by default).
 
@@ -359,6 +361,21 @@ def session_choice(found: list[dict[str, Any]], preferred: str | None) -> tuple[
     return group, (preferred if preferred and preferred in ids else ids[0])
 
 
+class OneClickOperator(foo.Operator):
+    """An operator with no dialog: the click runs it."""
+
+    def resolve_input(self, ctx: Any) -> Any:
+        """No dialog.
+
+        Args:
+            ctx: the operator context.
+
+        Returns:
+            None.
+        """
+        return None
+
+
 class SendToActiveLabel(foo.Operator):
     """Read the edits of the open edit session back into ActiveLabel and open its review."""
 
@@ -481,7 +498,7 @@ class SendToActiveLabel(foo.Operator):
         return types.Property(outputs)
 
 
-class SendFromImage(SendToActiveLabel):
+class SendFromImage(OneClickOperator, SendToActiveLabel):
     """The same as :class:`SendToActiveLabel`, as a button of the image window that runs at once (no dialog).
 
     After editing a box the person is in the image window: this is the one click that takes the edit to the
@@ -510,19 +527,8 @@ class SendFromImage(SendToActiveLabel):
             return None  # a keypoints project has no edit session: its button is "Editar no ActiveLabel"
         return types.Placement(types.Places.SAMPLES_VIEWER_ACTIONS, types.Button(label=say("label")))
 
-    def resolve_input(self, ctx: Any) -> Any:
-        """No dialog.
 
-        Args:
-            ctx: the operator context.
-
-        Returns:
-            None.
-        """
-        return None
-
-
-class EditInActiveLabel(foo.Operator):
+class EditInActiveLabel(OneClickOperator):
     """Open the image of the image window in ActiveLabel's point editor (keypoints projects only, #807).
 
     The App cannot edit keypoints. This button of the image window opens the same image in ActiveLabel with
@@ -552,17 +558,6 @@ class EditInActiveLabel(foo.Operator):
         if not edits_points(dict(ctx.dataset.info or {})):
             return None
         return types.Placement(types.Places.SAMPLES_VIEWER_ACTIONS, types.Button(label=say("edit_label")))
-
-    def resolve_input(self, ctx: Any) -> Any:
-        """No dialog.
-
-        Args:
-            ctx: the operator context.
-
-        Returns:
-            None.
-        """
-        return None
 
     def execute(self, ctx: Any) -> dict[str, Any]:
         """Open the ActiveLabel page of the image shown in the image window.

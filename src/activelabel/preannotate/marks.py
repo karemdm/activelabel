@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import read_json_object, write_json
 from activelabel.labels.model import Label, has_pending
 
 FILE = "preannotations/marks.json"
@@ -54,8 +54,7 @@ def _read(project_dir: Path) -> dict[str, list[Any]]:
     Returns:
         Image id -> ``[signature, found]`` (empty when none was kept yet).
     """
-    data = read_json(project_dir / FILE, {})
-    return data if isinstance(data, dict) else {}
+    return read_json_object(project_dir / FILE)
 
 
 def record(project_dir: Path, sig: str, predictions: dict[str, list[Label]]) -> None:

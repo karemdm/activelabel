@@ -14,6 +14,8 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import metric_ci  # type: ignore[no-redef]
 
+ratio = metric_ci.ratio  # one definition, in the module both evaluations already import
+
 
 def confusion_matrix(truth: list[int], predicted: list[int], n: int) -> list[list[int]]:
     """``matrix[true][predicted]`` counts.
@@ -30,19 +32,6 @@ def confusion_matrix(truth: list[int], predicted: list[int], n: int) -> list[lis
     for t, p in zip(truth, predicted, strict=True):
         matrix[t][p] += 1
     return matrix
-
-
-def ratio(a: float, b: float) -> float:
-    """``a / b``, or 0.0 when ``b`` is zero.
-
-    Args:
-        a: Numerator.
-        b: Denominator.
-
-    Returns:
-        The quotient, or 0.0.
-    """
-    return a / b if b else 0.0
 
 
 def per_class(matrix: list[list[int]], classes: list[str]) -> dict[str, dict[str, float]]:

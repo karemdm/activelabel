@@ -36,31 +36,24 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import hf_models, options, parent_watch, predict_labels, tiles
+    from activelabel.training.workers import common, hf_models, options, parent_watch, predict_labels, tiles
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import common  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
     import predict_labels  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
 
+read_image = common.read_image
+emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
+
 #: Most boxes sent through the network at once (the image is encoded again for the next ones).
 BOXES_PER_PASS = 64
 #: Past frames whose memory a video keeps for each object (SAM 2.1 looks back 7 frames, its pointers 16).
 VIDEO_MEMORY = 16
-
-
-def emit(event: str, **fields: Any) -> None:
-    """One JSON line for ActiveLabel.
-
-    Args:
-        event: Event name (``progress``, ``masks``, ``skipped``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def load_sam(checkpoint: str) -> tuple[Any, Any]:
@@ -99,19 +92,6 @@ def load_sam_video(checkpoint: str) -> tuple[Any, Any]:
             "SAM 2 video needs the 'transformers' package (with Sam2VideoModel) in the training environment."
         )
     return tf.Sam2VideoModel.from_pretrained(checkpoint), tf.Sam2VideoProcessor.from_pretrained(checkpoint)
-
-
-def read_image(path: str) -> Any:
-    """An image file as RGB, turned as it is shown (EXIF rotation applied, as the labels are).
-
-    Args:
-        path: The image file.
-
-    Returns:
-        The PIL image in RGB.
-    """
-    with Image.open(path) as opened:
-        return (ImageOps.exif_transpose(opened) or opened).convert("RGB")
 
 
 def pixel_box(bbox: list[float], width: int, height: int) -> list[float]:

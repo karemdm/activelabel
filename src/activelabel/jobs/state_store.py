@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import read_json_object, write_json
 
 _lock = folder_lock_registry()
 
@@ -33,8 +33,7 @@ class StateStore:
         Returns:
             The saved state; ``{}`` when it was never computed.
         """
-        data = read_json(self.path, {})
-        return data if isinstance(data, dict) else {}
+        return read_json_object(self.path)
 
     def update(self, **fields: Any) -> dict[str, Any]:
         """Change some fields of the state and save it.

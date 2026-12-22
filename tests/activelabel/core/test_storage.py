@@ -183,3 +183,12 @@ def test_cached_build_builds_again_when_any_of_its_files_changed(tmp_path):
     _written_long_ago(first)
     assert storage.cached_build((first, second), build, "n") == 5
     assert storage.cached_build((second, first), build, "n") == 6  # other files, other value
+
+
+def test_read_json_object_gives_an_empty_object_for_no_file_or_another_shape(tmp_path):
+    path = tmp_path / "o.json"
+    assert storage.read_json_object(path) == {}
+    path.write_text("[1, 2]", encoding="utf-8")
+    assert storage.read_json_object(path) == {}
+    path.write_text('{"a": 1}', encoding="utf-8")
+    assert storage.read_json_object(path) == {"a": 1}

@@ -17,11 +17,13 @@ from typing import Any
 
 import numpy
 import torch
+from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import parent_watch, run_failures
+    from activelabel.training.workers import parent_watch, resuming, run_failures
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import parent_watch  # type: ignore[no-redef]
+    import resuming  # type: ignore[no-redef]
     import run_failures  # type: ignore[no-redef]
 
 
@@ -169,3 +171,46 @@ def run(
         return 1
     emit("done", results=results)
     return 0
+
+
+def save_last(
+    spec: dict[str, Any], model: Any, meta: dict[str, Any], state: dict[str, Any], loop: tuple[Any, ...]
+) -> None:
+    """Write ``last.pt``: the weights of the epoch and what a resumed training needs to go on.
+
+    Args:
+        spec: The checked job spec.
+        model: The model.
+        meta: What the checkpoint records about its model.
+        state: ``epoch``, ``best``, ``since_best`` and ``batch``.
+        loop: Optimizer, schedule, precision, generator and EMA (None without it).
+    """
+    resume = resuming.resume_state(*loop, **state, digest=str(spec.get("digest") or ""))
+    save_checkpoint(Path(spec["output_dir"]) / "last.pt", model, {**meta, "resume": resume}, state["epoch"])
+
+
+def train_mode(model: Any, head: Any, spec: dict[str, Any]) -> None:
+    """Put the model in training mode; with a frozen backbone, only its head.
+
+    Args:
+        model: The model.
+        head: Its last layer.
+        spec: The checked job spec.
+    """
+    model.train()
+    if spec["start"] == "transfer":
+        model.eval()  # frozen backbone: no batch-norm statistics or dropout changes
+        head.train()
+
+
+def read_image(path: str) -> Any:
+    """An image file as RGB, turned as it is shown (EXIF rotation applied, as the labels are).
+
+    Args:
+        path: The image file.
+
+    Returns:
+        The PIL image in RGB.
+    """
+    with Image.open(path) as opened:
+        return (ImageOps.exif_transpose(opened) or opened).convert("RGB")

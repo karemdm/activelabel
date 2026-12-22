@@ -309,3 +309,16 @@ def add_detection_ci(out: Path, test: dict[str, Any]) -> None:
     ci = detection_ci(hits)
     if ci:
         test["ci"] = ci
+
+
+def ratio(a: float, b: float) -> float:
+    """``a / b``, or 0.0 when ``b`` is zero.
+
+    Args:
+        a: Numerator.
+        b: Denominator.
+
+    Returns:
+        The quotient, or 0.0.
+    """
+    return a / b if b else 0.0

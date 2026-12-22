@@ -160,6 +160,19 @@ def write_text(path: Path, text: str) -> None:
         raise
 
 
+def read_json_object(path: Path) -> dict[str, Any]:
+    """Read a JSON file that holds an object.
+
+    Args:
+        path: file to read.
+
+    Returns:
+        The object (see :func:`read_json`); ``{}`` when there is no file or it holds something else.
+    """
+    data = read_json(path, {})
+    return data if isinstance(data, dict) else {}
+
+
 def read_json(path: Path, default: Any = None) -> Any:
     """Read a JSON file, or ``default`` when it does not exist (``format_version`` left out).
 
