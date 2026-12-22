@@ -43,7 +43,7 @@ test('without images the data steps show the card that sends the person to step 
   parts.showTab('curation');
   assert.equal(parts.gateNode.hidden, false);
   assert.equal(parts.gateNode.querySelector('.blocked-title').textContent, 'Curation');   // the step's title (#868)
-  assert.equal(parts.gateNode.querySelector('.blocked-callout p').textContent, 'Add images first');
+  assert.equal(parts.gateNode.querySelector('.ds-empty p').textContent, 'Add images first');
   assert.equal(parts.gateNode.querySelector('.btn.primary').textContent, 'Go to Images');
   assert.equal(ctx.panels.curation.node.hidden, true);
   assert.equal(ctx.panels.curation.mounted, false);
@@ -304,7 +304,7 @@ test('#1955: the "split the data first" card shows only once the counts confirm 
   const { ctx, stepper, parts } = makeStepper({ active: 3 });
   ctx.datasetCount = 0; ctx.runCount = 0; ctx.countsRead = true;
   parts.showTab('training');
-  assert.equal(parts.gateDatasetNode.querySelector('.blocked-callout p').textContent, 'Split the data first');
+  assert.equal(parts.gateDatasetNode.querySelector('.ds-empty p').textContent, 'Split the data first');
   assert.equal(parts.gateDatasetNode.querySelector('.btn.primary').textContent, 'Go to Data split');
   ctx.datasetCount = null; ctx.runCount = null;   // a read that failed leaves the counts empty: the page says it tried
   parts.showTab('training');

@@ -25,7 +25,7 @@
 .explore-card { align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .explore-card .icon { margin-top: 0; }
 .explore-card .btn { margin-left: auto; }
-/* the blocked state (#868): the step's title, then the callout with what is missing and the way there */
+/* the blocked state (#868) is the empty state of the app (#2084); the callout classes stay for the CVAT panel */
 .blocked-title { margin: 0; }
 .blocked-callout { margin-top: var(--space-3); }
 .blocked-callout > .icon { flex: none; }

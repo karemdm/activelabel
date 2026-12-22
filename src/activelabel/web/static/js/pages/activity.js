@@ -67,7 +67,7 @@ function drawList(s) {
     return;
   }
   if (pending) { lone(el('p', { class: 'muted act-note' }, t('common.loading'))); return; }
-  if (!live.length && !done.length) { lone(emptyState('check', { text: t(`activity.empty_${status}`), compact: true })); return; }
+  if (!live.length && !done.length) { lone(emptyState('check', { title: t(`activity.empty_${status}`), text: t('activity.empty_hint'), level: 3 })); return; }
   const lines = [...live, ...done.map(fromEvent)];
   s.byId = new Map(lines.map((line) => [line.id, line]));
   if (!s.list) { s.list = newList(); fill(s.body, s.list, moreRow(s)); }

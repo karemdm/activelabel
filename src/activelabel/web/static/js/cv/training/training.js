@@ -356,7 +356,7 @@ function draw(state) {
   if (!state.info.total) {
     state.tableSig = '';
     fill(state.pagerBox);
-    fill(state.tableBox, emptyState('chart', t('tr.empty'),
+    fill(state.tableBox, emptyState('chart', { title: t('tr.empty_title'), text: t('tr.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'))));
     fill(state.cmpBarBox);
     fill(state.cmpBox);

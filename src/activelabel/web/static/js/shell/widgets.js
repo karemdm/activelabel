@@ -162,6 +162,7 @@ export function progressBar(done, total, label) {
 }
 
 /* An empty list says what is missing and puts the action in the same place; the header button is hidden then.
+ * The one pattern of every screen (#2084): icon, title, one sentence, one primary action, a minimum height.
  * `content` is the text, or { text, title, level, card, compact }: a heading (level 1-6, default 2), a card around
  * it, or the compact note (icon beside the text) for a small panel. */
 export function emptyState(iconName, content, ...actions) {
@@ -173,21 +174,20 @@ export function emptyState(iconName, content, ...actions) {
 }
 
 /**
- * The one "do this first" state (#868): the title of the step, then a callout with an icon, the sentence that
- * says what is missing and the way there. The same in every step that cannot start yet (Training without a
- * dataset version, Pre-annotate without a model, CVAT without a connection, an annotations summary with nothing).
+ * The one "do this first" state (#868, #2084): the same empty state as an empty list (icon, title, one sentence, the
+ * way there), used in every step that cannot start yet (Training without a dataset version, Pre-annotate without a
+ * model, an annotations summary with nothing).
  * @param {{title: string, text: string, icon?: string, level?: number}} o The title of the step, the sentence,
  *   the icon (info by default) and the level of the title (2 by default).
  * @param {...(Node|null)} actions The way there first (the step's one primary button), then any other way.
  * @returns {HTMLElement} The state.
  */
 export function blockedState(o, ...actions) {
-  const ways = actions.filter(Boolean);
-  return el('div', { class: 'blocked-state' },
-    el(`h${o.level || 2}`, { class: 'blocked-title' }, o.title),
-    el('div', { class: 'callout blocked-callout' }, icon(o.icon || 'info', 20),
-      el('div', { class: 'blocked-body' }, el('p', null, o.text),
-        ways.length ? el('div', { class: 'blocked-actions' }, ...ways) : null)));
+  const node = emptyState(o.icon || 'info', { title: o.title, text: o.text, level: o.level || 2 }, ...actions.filter(Boolean));
+  node.classList.add('blocked-state');
+  const heading = node.querySelector('.ds-empty-title');
+  if (heading) heading.classList.add('blocked-title');
+  return node;
 }
 
 /**

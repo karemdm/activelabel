@@ -515,7 +515,7 @@ function draw(state) {
   state.toolbar.hidden = state.models.length < SEARCH_FROM && !state.view.query;
   if (!state.models.length) {
     state.mdActions.hidden = true;  // the ways to get a model are offered in the empty state instead
-    fill(state.box, emptyState('star', state.publicAvailable === false ? t('md.empty_no_public') : t('md.empty'),
+    fill(state.box, emptyState('star', { title: t('md.empty_title'), text: state.publicAvailable === false ? t('md.empty_no_public') : t('md.empty') },
       addModelMenu(state.addWays),
       el('a', { class: 'btn', href: '#training' }, t('md.go_training'))));
     return;
