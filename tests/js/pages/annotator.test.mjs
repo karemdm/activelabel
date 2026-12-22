@@ -17,7 +17,7 @@ const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../..
 setMessages({
   'tasks.job_name': 'Job {n}',
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
@@ -383,5 +383,21 @@ test('#1485: the count of "Review (N)" is read again after each save in label mo
   await settle();
   assert.equal(reads(), before + 1);
   assert.equal(root.querySelectorAll('.annot-mode-opt')[1].textContent, 'Review (1)');
+  screen.keys.destroy();
+});
+
+test('#2108: with "go to the next" on, a refused save names its own image, not the one on screen', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'on');
+  const server = serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const first = new URL(location.href).searchParams.get('image') || 'a';   // earlier tests may have left an image in the address
+  server.labels[first] = { labels: [{ label: 'cat' }], revision: 'other' };
+  press('Digit2');
+  await settle();
+  assert.equal(root.querySelector('.annot-notice').hidden, false);
+  assert.equal(root.querySelector('.annot-notice-text').textContent, `${first}.png changed elsewhere and was not saved.`);
+  localStorage.setItem(ADVANCE_KEY, 'off');
   screen.keys.destroy();
 });

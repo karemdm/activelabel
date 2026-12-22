@@ -215,7 +215,7 @@ export function sidePanel(o) {
  */
 export function conflictNotice(onReload) {
   return el('div', { class: 'annot-notice', role: 'alert', hidden: true },
-    icon('warning', 16), el('span', {}, t('annotator.conflict')),
+    icon('warning', 16), el('span', { class: 'annot-notice-text' }, t('annotator.conflict')),
     el('button', { type: 'button', class: 'btn small annot-reload', onclick: onReload }, t('annotator.reload')));
 }
 

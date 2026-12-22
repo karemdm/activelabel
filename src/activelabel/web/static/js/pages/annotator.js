@@ -90,7 +90,7 @@ export function message(root, text, back, go = t('annotator.back')) {
  * @returns {object} The state of the screen.
  */
 function build(root, project, items, scope, back) {
-  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', localStorage.getItem(NAMES_KEY) === 'off');
@@ -283,6 +283,7 @@ function pick(a, name) {
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); return; }
   showClass(a, name);
   if (!(a.advance && a.at < a.items.length - 1)) a.announce.textContent = t('annotator.announce_class', { name });   // moving on, the next image says it
+  if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused
   item.classes = [name];
   a.session.save(item.id, classLabels(name));
   if (a.advance && a.at < a.items.length - 1) go(a, a.at + 1);
@@ -298,6 +299,7 @@ function onSaved(a, id, data) {
     item.labels = data.labels.length - item.suggestions;
   }
   a.failed.delete(id);
+  a.prior.delete(id);
   refreshUnsent(a);
   refreshPending(a);
   if (a.items[a.at]?.id === id && a.session.queued() <= 1) showLabels(a, a.items[a.at], data.labels); // not over a newer change still being saved
@@ -310,7 +312,17 @@ function onState(a, state, id) {
   a.top.setSave(state);
   a.notice.hidden = state !== 'conflict';
   a.conflictId = state === 'conflict' ? id : null;
+  if (state === 'conflict') showConflict(a, id);
   if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
+}
+
+/** A conflict: the notice names the image that was refused (the screen may already show the next one) and the queue stops counting it as labeled. */
+function showConflict(a, id) {
+  const item = a.items.find((i) => i.id === id);
+  const text = a.notice.querySelector('.annot-notice-text');
+  if (item && text) text.textContent = t('annotator.conflict_named', { name: item.name });
+  if (item && a.prior.has(id)) { item.classes = a.prior.get(id); a.prior.delete(id); }
+  drawQueue(a);
 }
 
 /** Reads again the image of a conflict, shows it and its labels as they are now. */
