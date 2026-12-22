@@ -355,7 +355,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
 
 @router.post("/projects/{project_id}/preannotations/{number}/cancel")
 def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running pre-annotation (nothing is written).
+    """Cancel a queued or running pre-annotation (the labels it already made stay, with their counts).
 
     Args:
         project_id: Id of the project.
