@@ -77,7 +77,9 @@ def ready(env: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch) -> tuple
     model = {"number": 1, "missing": False, "supported": True, "label": "ResNet"}
     monkeypatch.setattr(preannotate_api, "ModelStore", FakeModels)
     monkeypatch.setattr(preannotate_api, "_models", lambda state, project_id: [model])
-    monkeypatch.setattr(preannotate_api.preannotate, "targets", lambda project_dir, task, scope: ["x"])
+    monkeypatch.setattr(
+        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None: ["x"]
+    )
     monkeypatch.setattr(TrainingEnvironment, "gpu_count", lambda self: 1)
     monkeypatch.setattr(TrainingEnvironment, "mps_hint", staticmethod(lambda: False))
     return client, pid
@@ -223,7 +225,9 @@ def open_vocab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestCli
     pid = state.store.create("Street", "", "detection", ["cat", "traffic light"]).id
     models = ModelStore(state.store.dir(pid))
     models.add_public("owlvit_base_patch32", {}, ["cat", "traffic light"])
-    monkeypatch.setattr(preannotate_api.preannotate, "targets", lambda project_dir, task, scope: ["x"])
+    monkeypatch.setattr(
+        preannotate_api.preannotate, "targets", lambda project_dir, task, scope, job=None: ["x"]
+    )
     return client, pid, models
 
 
@@ -275,3 +279,18 @@ def test_a_model_that_is_not_open_vocabulary_records_no_texts(ready: tuple[TestC
     client, pid = ready
     response = _start(client, pid, prompts={"cat": "a cat"})
     assert response.status_code == 200 and "prompts" not in response.json(), response.text
+
+
+def test_a_run_of_one_job_or_of_every_task_is_stored_and_does_not_clash_with_another_job(
+    ready: tuple[TestClient, int],
+) -> None:
+    """#1809: the run keeps its job; another job of the task and the whole task are told apart."""
+    client, pid = ready
+    first = _start(client, pid, job=1)
+    assert first.status_code == 200, first.text
+    assert (first.json()["task"], first.json()["job"]) == (1, 1)
+    assert _start(client, pid, job=2).status_code == 200  # another job: other images
+    assert _start(client, pid, job=1).status_code == 409  # the same job again
+    assert _start(client, pid).status_code == 409  # the whole task holds job 1
+    everything = client.post(f"/api/projects/{pid}/preannotations", json={"model": 1})
+    assert (everything.status_code, everything.json()["code"]) == (409, "preannotation_running")

@@ -30,7 +30,8 @@ class StartBody(BaseModel):
     """Body of POST /projects/{id}/preannotations."""
 
     model: int
-    task: int
+    task: int | None = None  # None: every task (#1809)
+    job: int | None = None  # a job (1-based) of the task; None: the whole task
     scope: str = "unlabeled"
     threshold: float | None = None  # the minimum confidence of older clients: ``options.confidence`` wins
     device: str = "auto"
@@ -274,13 +275,34 @@ def _resolved(
     return options, classes, prompts
 
 
+def _overlaps(run: dict[str, Any], body: StartBody) -> bool:
+    """Whether a queued or running pre-annotation already covers images this request would take.
+
+    Args:
+        run: A stored run.
+        body: The request.
+
+    Returns:
+        True when the run is going, has the same scope, and its task and job overlap the request's (every
+        task overlaps any task; a whole task overlaps each of its jobs).
+    """
+    if run["status"] not in ("queued", "running") or run["scope"] != body.scope:
+        return False
+    if None in (run["task"], body.task):
+        return True
+    if run["task"] != body.task:
+        return False
+    return run.get("job") is None or body.job is None or run.get("job") == body.job
+
+
 @router.post("/projects/{project_id}/preannotations")
 def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue a pre-annotation of one task's images with a saved model.
 
     Args:
         project_id: Id of the project.
-        body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
+        body: The task (none: every task), optionally one of its ``job``, the model, the device
+            (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
             (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
             ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
             project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
@@ -299,27 +321,25 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise bad_request(error) from None
     options, classes, prompts = _resolved(state, project_id, body, card, info)
     try:
-        images = preannotate.targets(project_dir, body.task, body.scope)
+        images = preannotate.targets(project_dir, body.task, body.scope, body.job)
     except ValueError as error:
         raise bad_request(error) from None
     if not images:
         raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
     with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
         runs = preannotate.PreannotationStore(project_dir)
-        if any(
-            r["status"] in ("queued", "running") and r["task"] == body.task and r["scope"] == body.scope
-            for r in runs.list()
-        ):
+        if any(_overlaps(r, body) for r in runs.list()):
             raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
         if prompts is not None:  # the next run of this model starts from these texts
             ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
         task_name = next(
             (t["name"] for t in preannotate.task_counts(project_dir) if t["id"] == body.task), ""
-        )
+        )  # empty for every task
         run = runs.create(
             model=body.model,
             model_label=info["label"],
             task=body.task,
+            job=body.job,
             task_name=task_name,
             scope=body.scope,
             threshold=options.get("confidence"),  # a regression model has none

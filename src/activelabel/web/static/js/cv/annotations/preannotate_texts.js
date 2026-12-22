@@ -80,3 +80,25 @@ export function unavailableNotes(models) {
   if (gone.length > WHY_SHOWN) notes.push(t('pre.why.more', { n: num(gone.length - WHY_SHOWN) }));
   return notes;
 }
+
+/** The value of the task choice that means every task (#1809). */
+export const allTasks = 'all';
+
+/** The job of a task as a choice: its number and the positions of its images.
+ *  @param {{n: number, first: number, last: number}} job A job of a task.
+ *  @returns {string} For example "Job 2 (images 101-200)". */
+export const jobLabel = (job) => t('pre.job_range', { n: job.n, first: num(job.first), last: num(job.last) });
+
+/** The counts of what the form points at: a job, a task, or every task together (#1809).
+ *  @param {{data: *, form: {task: number|string|null, job: number|null}}} block The state of the tab.
+ *  @returns {{unlabeled: number, unreviewed: number, job?: boolean}|null} Null when there is no task to point at. */
+export function focusOf(block) {
+  const tasks = (block.data && block.data.tasks) || [];
+  if (block.form.task === allTasks) {
+    return { unlabeled: tasks.reduce((sum, x) => sum + x.unlabeled, 0), unreviewed: tasks.reduce((sum, x) => sum + x.unreviewed, 0) };
+  }
+  const task = tasks.find((x) => x.id === block.form.task);
+  if (!task) return null;
+  const job = block.form.job && (task.jobs || []).find((j) => j.n === block.form.job);
+  return job ? { ...job, job: true } : task;
+}

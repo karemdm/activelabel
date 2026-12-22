@@ -14,7 +14,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
 import { showRunLog } from './preannotate_log.js';
-import { regression, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
+import { allTasks, focusOf, jobLabel, regression, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
 
 export { promptProblem, splitPrompts } from './preannotate_settings.js';
 export { textKey } from './preannotate_texts.js';
@@ -40,8 +40,9 @@ export function modelOptionText(m) {
  * @property {number} projectId The project.
  * @property {HTMLElement} node The tab.
  * @property {HTMLElement} live The polite live region that says a run started or was set up again.
- * @property {{model: number|null, task: number|null, scope: string, device: string, open: boolean, more: boolean,
- *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `scopeSeen`: the scope was
+ * @property {{model: number|null, task: number|string|null, job: number|null, scope: string, device: string, open: boolean, more: boolean,
+ *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and `job` a job
+ *   of the task (#1809); `scopeSeen`: the scope was
  *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
  * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
  * @property {boolean} pending Whether a drawing waits for the press to end.
@@ -76,7 +77,7 @@ export function preannotateBlock(page, hooks) {
     page, hooks, node,
     projectId: page.projectId,
     live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
-    form: { model: null, task: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
+    form: { model: null, task: null, job: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
     pressing: false,
     pending: false,
     queued: false,
@@ -171,31 +172,34 @@ function pickDefaults(block) {
   const models = (block.data.models || []).filter((m) => m.supported);
   if (!models.some((m) => m.number === block.form.model)) block.form.model = ((models.find((m) => m.current) || models[0]) || {}).number || null;
   const tasks = block.data.tasks || [];
-  if (!tasks.some((x) => x.id === block.form.task)) { block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
+  if (block.form.task === allTasks && tasks.length < 2) block.form.task = null;   // every task is offered when there are several
+  if (block.form.task !== allTasks && !tasks.some((x) => x.id === block.form.task)) { block.form.job = null; block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
   const running = (block.data.runs || []).find(isActiveJob);
-  if (running && running.number !== block.form.syncedRun && tasks.some((x) => x.id === running.task)) {
+  const runTask = running && running.task == null ? allTasks : running && running.task;
+  if (running && running.number !== block.form.syncedRun && (runTask === allTasks || tasks.some((x) => x.id === running.task))) {
     block.form.syncedRun = running.number;
-    Object.assign(block.form, { task: running.task, scope: running.scope, scopeSeen: true });
+    Object.assign(block.form, { task: runTask, job: running.job || null, scope: running.scope, scopeSeen: true });
     if (models.some((m) => m.number === running.model)) block.form.model = running.model;
   }
-  const task = tasks.find((x) => x.id === block.form.task);
-  if (task && !block.form.scopeSeen) {
+  const focus = focusOf(block);
+  if (block.form.job && !(focus && focus.job)) block.form.job = null;   // the job is gone (the task changed)
+  if (focus && !block.form.scopeSeen) {
     block.form.scopeSeen = true;
-    if (!task[block.form.scope] && task[block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled']) block.form.scope = block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled';
+    if (!focus[block.form.scope] && focus[block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled']) block.form.scope = block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled';
   }
 }
 /** @param {PreannotateState} block */
 async function start(block, button) {
-  const task = (block.data.tasks || []).find((x) => x.id === block.form.task);
-  if (block.form.scope === 'unreviewed' && task && task.unreviewed > 0) {   // the suggestions there are replaced (#1808)
-    const ok = await confirmDialog({ title: t('pre.replace_title'), text: tn(tk(block, 'pre.replace_text'), task.unreviewed), confirmLabel: t('pre.replace_confirm'), danger: true });
+  const focus = focusOf(block);
+  if (block.form.scope === 'unreviewed' && focus && focus.unreviewed > 0) {   // the suggestions there are replaced (#1808)
+    const ok = await confirmDialog({ title: t('pre.replace_title'), text: tn(tk(block, 'pre.replace_text'), focus.unreviewed), confirmLabel: t('pre.replace_confirm'), danger: true });
     if (!ok) return;
   }
   button.disabled = true;
   try {
     const model = (block.data.models || []).find((m) => m.number === block.form.model);
     const s = model ? settingsOf(block, model) : { options: {}, classes: null };
-    const json = { model: block.form.model, task: block.form.task, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
+    const json = { model: block.form.model, task: block.form.task === allTasks ? null : block.form.task, job: block.form.job, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
     if (s.classes) json.classes = s.classes;
     if (model && model.open_vocabulary) json.prompts = Object.fromEntries(chosenClasses(block, model).map((c) => [c, promptOf(block, model, c)]));
     await api('POST', `/projects/${block.projectId}/preannotations`, { json });
@@ -237,8 +241,9 @@ function formBlock(block) {
   const models = (block.data.models || []).filter((m) => m.supported);
   const tasks = block.data.tasks || [];
   const task = tasks.find((x) => x.id === block.form.task);
+  const focus = focusOf(block);
   const model = models.find((m) => m.number === block.form.model);
-  const n = task ? task[block.form.scope] || 0 : 0;
+  const n = focus ? focus[block.form.scope] || 0 : 0;
   const running = (block.data.runs || []).find(isActiveJob);
   /* a saved model that cannot pre-annotate this project is listed, disabled, and says why (#1809) */
   const gone = (block.data.models || []).filter((m) => m.why_not);
@@ -247,8 +252,14 @@ function formBlock(block) {
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
   const why = unavailableNotes(gone);
-  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = Number(e.target.value); block.form.scopeSeen = false; draw(block, true); } },
-    ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn(tk(block, 'pre.task_unlabeled'), x.unlabeled)}`)));
+  const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { block.form.task = e.target.value === allTasks ? allTasks : Number(e.target.value); block.form.job = null; block.form.scopeSeen = false; draw(block, true); } },
+    ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === block.form.task }, `${x.name} · ${tn(tk(block, 'pre.task_unlabeled'), x.unlabeled)}`)),
+    ...(tasks.length > 1 ? [el('option', { value: allTasks, selected: block.form.task === allTasks }, `${t('pre.all_tasks')} · ${tn(tk(block, 'pre.task_unlabeled'), tasks.reduce((sum, x) => sum + x.unlabeled, 0))}`)] : []));
+  /* a task of several jobs lets a run take one of them (#1809) */
+  const jobSel = task && (task.jobs || []).length ? el('div', { class: 'field' }, el('label', { for: 'pre-job' }, t('pre.job')),
+    el('select', { id: 'pre-job', class: 'tr-select', onchange: (e) => { block.form.job = e.target.value ? Number(e.target.value) : null; block.form.scopeSeen = false; draw(block, true); } },
+      el('option', { value: '', selected: !block.form.job }, t('pre.job_whole')),
+      ...task.jobs.map((j) => el('option', { value: String(j.n), selected: j.n === block.form.job }, `${jobLabel(j)} · ${tn(tk(block, 'pre.task_unlabeled'), j.unlabeled)}`)))) : null;
   const scopeOpt = (scope, label, count) => {
     const id = `pre-scope-${scope}`;
     const input = el('input', { type: 'radio', name: 'pre-scope', id, class: 'sr-only', checked: block.form.scope === scope, disabled: !count, onchange: () => { block.form.scope = scope; draw(block, true); } });
@@ -267,9 +278,9 @@ function formBlock(block) {
         /* what a public model downloads and installs the first time, before it starts (#1809) */
         ...weightsNotes(model, block.environment).map((note, i) => el('p', { class: 'hint', id: `pre-model-weights-${i}` }, note)),
         gone.length ? el('div', { id: 'pre-model-hint' }, el('p', { class: 'hint' }, t('pre.model_missing_hint')), ...why.map((note) => el('p', { class: 'hint' }, note))) : null),
-      el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel),
+      el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel, jobSel),
       el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),
-        el('div', { class: 'seg' }, scopeOpt('unlabeled', t(tk(block, 'pre.scope_unlabeled')), task ? task.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), task ? task.unreviewed : 0))),
+        el('div', { class: 'seg' }, scopeOpt('unlabeled', t(tk(block, 'pre.scope_unlabeled')), focus ? focus.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), focus ? focus.unreviewed : 0))),
       el('div', { class: 'field' }, el('label', { for: 'pre-device' }, t('tr.device_label')),
         el('select', { id: 'pre-device', class: 'tr-select', 'aria-describedby': 'pre-device-hint', onchange: (e) => { block.form.device = e.target.value; } },
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
@@ -301,7 +312,7 @@ function repeatRun(block, r) {
   block.settings[model.number] = { options, classes: classes && classes.length < usable.length ? classes : null };
   if (r.prompts) block.settings[model.number].prompts = Object.fromEntries(Object.entries(r.prompts).map(([c, texts]) => [c, texts.join(', ')]));
   remember(block);
-  Object.assign(block.form, { model: model.number, task: r.task, scope: r.scope, open: true });
+  Object.assign(block.form, { model: model.number, task: r.task == null ? allTasks : r.task, job: r.job || null, scope: r.scope, open: true });
   draw(block, true);
   block.live.textContent = t('pre.repeat_done', { n: r.number });
   const target = document.getElementById('pre-h-form');
@@ -408,7 +419,7 @@ function historyBlock(block) {
       columns: [
         { key: 'number', label: '#', numeric: true, value: (r) => r.number },
         { key: 'model', label: t('pre.model'), secondary: true, cell: (r) => `m${r.model} · ${r.model_label || ''}` },
-        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
+        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.task == null ? t('pre.all_tasks') : r.task_name || r.task}${r.job ? ` · ${t('pre.job_n', { n: r.job })}` : ''} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
         { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(block, r)) },
         { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
         { key: 'duration', label: t('tr.duration'), numeric: true, value: (r) => runMs(r), cell: (r) => (runMs(r) == null ? '—' : fmtDuration(runMs(r))) },

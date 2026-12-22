@@ -253,7 +253,12 @@ class Predictions(ProcessRunner):
         try:
             predictor = self.predictor(project_id, int(run["model"]))
             project, kind, removed = predictor.project, predictor.kind, predictor.removed
-            image_ids = preannotate.targets(project_dir, int(run["task"]), str(run["scope"]))
+            image_ids = preannotate.targets(
+                project_dir,
+                None if run["task"] is None else int(run["task"]),
+                str(run["scope"]),
+                run.get("job"),
+            )
             if not image_ids:
                 raise RunnerError("No image of this task needs pre-annotation now.")
             items = _readable_items(project_dir, image_ids)
