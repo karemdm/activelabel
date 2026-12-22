@@ -7,10 +7,10 @@ import threading
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -144,6 +144,23 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
     response.headers["Cache-Control"] = "no-store"  # going back must ask the server, not reuse an old page
     if query and query.lower() in SUPPORTED:
         response.set_cookie(LANG_COOKIE, lang, max_age=ONE_YEAR, samesite="lax")
+    return response
+
+
+@router.get("/api/i18n/{lang}")
+def interface_texts(lang: Literal["pt", "en"]) -> JSONResponse:
+    """The texts of the interface in one language, so the page can change language without reloading.
+
+    The language is remembered (cookie) like a visit with ``?lang=``, so a refresh keeps it.
+
+    Args:
+        lang: ``pt`` or ``en`` (anything else is the error ``invalid_request``).
+
+    Returns:
+        The map of text key to text.
+    """
+    response = JSONResponse(messages(lang), headers={"Cache-Control": "no-store"})
+    response.set_cookie(LANG_COOKIE, lang, max_age=ONE_YEAR, samesite="lax")
     return response
 
 

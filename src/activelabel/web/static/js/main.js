@@ -7,6 +7,7 @@ import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initSearch } from './shell/search.js';
 import { initCollapse, initSidebar } from './shell/sidebar.js';
 import { initTheme } from './shell/theme.js';
+import { initLanguage } from './shell/language.js';
 import { initConnection } from './shell/connection.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
@@ -42,6 +43,7 @@ nameErrorParams({
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  initLanguage();
   if (document.body.dataset.page === 'annotate') { (isReviewMode(location.search) ? initReview : initAnnotator)(); return; }  // full screen: no sidebar, top bar or search (#1419, #1422)
   initSidebar();
   initCollapse();

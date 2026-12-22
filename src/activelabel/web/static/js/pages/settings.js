@@ -8,6 +8,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { diagnosticsCard, drawFeatures } from '../shell/features.js';
 import { fmtDate, num, t, tn } from '../shell/i18n.js';
+import { LANGUAGE_EVENT, switchLanguage } from '../shell/language.js';
 import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { subnav } from '../shell/subnav.js';
@@ -30,7 +31,7 @@ function segmented(name, labelId, options, current, onPick) {
 /** The language and theme section. */
 function lookSection() {
   const lang = document.documentElement.lang || 'en';
-  const goLanguage = (code) => { location.href = `${location.pathname}?lang=${code}${location.hash}`; };
+  const goLanguage = (code) => { switchLanguage(code); };
   const section = el('section', { class: 'card settings-section', id: 'general', 'aria-labelledby': 'look-title' },
     el('h2', { id: 'look-title' }, t('settings.look_title')),
     el('div', { class: 'settings-fields' },
@@ -48,6 +49,13 @@ function lookSection() {
     if (radio) radio.checked = true;
   };
   document.addEventListener(THEME_EVENT, follow);
+  /* the header switch changes the language too: the radios follow it while the page is open */
+  const followLanguage = () => {
+    if (!section.isConnected) { document.removeEventListener(LANGUAGE_EVENT, followLanguage); return; }
+    const radio = /** @type {HTMLInputElement|null} */ (section.querySelector(`input[name="set-lang"][value="${document.documentElement.lang}"]`));
+    if (radio) radio.checked = true;
+  };
+  document.addEventListener(LANGUAGE_EVENT, followLanguage);
   return section;
 }
 
