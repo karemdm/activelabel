@@ -9,6 +9,7 @@ import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { fmtDuration } from '../../shell/duration.js';
+import { onLanguage } from '../../shell/language.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
@@ -101,6 +102,7 @@ export function preannotateBlock(page, hooks) {
     setTimeout(() => { block.queued = false; draw(block, true); }, 0);
   };
   watchPress(block);
+  onLanguage(node, () => block.redraw());   // the hints join two texts ("hint · default 5"): drawn again, not swapped
   /* when a read fails the error is shown, and a run that may still be going is asked again */
   block.poller = poll(() => read(block), { every: 2000, retry: 5000, tries: Infinity, node, onError: (err) => { toastError(err); return block.wasActive ? undefined : false; } });
   return { node, load: () => load(block), choose: (number) => choose(block, number) };
