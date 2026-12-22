@@ -220,7 +220,7 @@
 .cur-callout-line { align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); }
 .cur-callout-line .btn { margin-left: auto; }
 .cur-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0 var(--space-3); }
-.cur-reset { margin-left: auto; }
+.cur-step-actions { justify-content: flex-end; }
 .hists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 .hist { margin: 0; padding: 0.6rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .hist svg { display: block; height: 60px; }

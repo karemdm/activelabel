@@ -70,6 +70,8 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {boolean} [linked] Whether a task is linked with CVAT.
  * @property {Map<number, *>} [jobsOf] The jobs read so far of each unfolded task.
  * @property {HTMLElement} [tasksHead] The head of the Tasks and jobs tab.
+ * @property {HTMLElement} [newTaskBtn] The New task button, at the right of the tab row.
+ * @property {HTMLElement} [addBtn] The Add images button of the Gallery, at the right of the tab row.
  * @property {HTMLElement} [tasksToolbar] Its search bar.
  * @property {HTMLElement} [tasksBody] Its table and pager.
  * @property {*} thumbs The labels of the thumbnails.
@@ -258,13 +260,13 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     remove: (task) => deleteTask(step, task), changed: (err) => reloadIfChanged(step, err),
   };
   initTasksTab(step);
+  step.addBtn = el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => step.openNewTask(undefined, 'images.add') }, icon('plus', 16), t('images.add'));
   step.imageTabs = step.tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
-    { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
-      el('div', { class: 'grid-head-actions' }, step.filterBox,
-        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => step.openNewTask(undefined, 'images.add') }, icon('plus', 16), t('images.add')))), step.excludedNote, step.exploreCard.node,
+    { id: 'gallery', label: t('images.tab_gallery'), primary: [step.addBtn], nodes: [el('div', { class: 'grid-head' },
+      el('div', { class: 'grid-head-actions' }, step.filterBox)), step.excludedNote, step.exploreCard.node,
       step.taskTabs, el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.grid.node, step.bulk.notice, step.selBar))] },
-    { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox] },
+    { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox], primary: [step.newTaskBtn] },
   ], 'gallery');
   add(step.node,
     step.gridTitle,

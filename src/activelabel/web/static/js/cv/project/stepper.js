@@ -3,7 +3,7 @@
  * number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from '../common/names.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
-import { add, el, icon, redraw } from '../../shell/dom.js';
+import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { blockedState } from '../../shell/widgets.js';
@@ -153,9 +153,10 @@ export function stepStatus(step, ctx) {
  * @typedef {object} StepTabs
  * @property {Stepper} steps The step bar.
  * @property {string} key The step.
- * @property {Array<{id: string, label: *, nodes: Node[], group?: string, onShow?: () => void}>} tabs The tabs.
+ * @property {Array<{id: string, label: *, nodes: Node[], group?: string, onShow?: () => void, primary?: Node[]}>} tabs The tabs (`primary`: the one main action of the tab, shown at the right of the tab row, #2086).
  * @property {string} store Where the last tab is remembered.
  * @property {string|null} current The open tab.
+ * @property {HTMLElement} actions The box at the right of the tab row, with the open tab's primary action.
  * @property {boolean} shown Whether the `onShow` of the open tab already ran (it waits until the step is opened).
  * @property {Map<string, {button: HTMLButtonElement, pane: HTMLElement, count: HTMLElement}>} parts The button, pane and count of each tab.
  * @property {*} view What the step uses of the tabs (`node`, `select`, `current`, `hide`, `setCount`, ...).
@@ -232,7 +233,7 @@ function renderStepper(steps) {
  *  @param {Stepper} steps */
 function tabsView(steps, key, label, tabs, initial, groups = null) {
   /** @type {StepTabs} */
-  const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, shown: false, parts: new Map(), view: null };
+  const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, actions: el('div', { class: 'step-tabs-actions', hidden: true }), shown: false, parts: new Map(), view: null };
   const [hashStep, hashTab] = hashParts(); // a link or a reload of "#images/tasks" opens that tab (#1054)
   const saved = readItem(bar.store);
   const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
@@ -261,7 +262,7 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
   const start = named ? (bar.parts.has(hashTab) ? hashTab : bar.tabs[0].id) : bar.parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || bar.tabs[0].id;
   select(bar, start);
   bar.view = {
-    node: el('div', { class: 'tabs-view' }, list, ...panes),
+    node: el('div', { class: 'tabs-view' }, el('div', { class: 'step-tabs-row' }, list, bar.actions), ...panes),
     select: (id, focus, address) => select(bar, id, focus, address),
     current: () => bar.current,
     /** the visible name of the open tab (without its count) */
@@ -298,6 +299,9 @@ function select(bar, id, focus = false, address = false) {
     part.button.tabIndex = on ? 0 : -1;
     part.pane.hidden = !on;
   }
+  const open = bar.tabs.find((x) => x.id === id);
+  fill(bar.actions, ...((open && open.primary) || []));   // the step's one primary action, always at the same corner (#2086)
+  bar.actions.hidden = !(open && open.primary && open.primary.length);
   writeItem(bar.store, id);
   if (focus) bar.parts.get(id).button.focus();
   bar.shown = false;

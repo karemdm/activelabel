@@ -457,6 +457,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   .ov-check-act { flex-basis: 100%; padding-left: 36px; }
   .ov-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.step-tabs-row { display: flex; align-items: flex-start; gap: var(--space-3); border-bottom: 1px solid var(--border-default); margin: var(--space-1) 0 var(--space-4); }
+.step-tabs-row > .step-tabs { flex: 1; min-width: 0; margin: 0; border-bottom: 0; }
+.step-tabs-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding-bottom: var(--space-2); }
 .step-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border-default); margin: var(--space-1) 0 var(--space-4); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .tasks-head:has(.tasks-title.sr-only) { justify-content: flex-end; }
 .step-tab { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--control-h-lg); padding: 0 var(--space-3); margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; cursor: pointer; }

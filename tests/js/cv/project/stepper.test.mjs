@@ -326,3 +326,15 @@ test('#2055: switching the language writes the numbers of the sidebar again in t
   setLocale({}, 'en');
   stepper.remove();
 });
+
+test('#2086: the primary action of the open tab sits at the right of the tab row and follows the tab', () => {
+  const { parts } = makeStepper({ active: 3 });
+  const add = document.createElement('button');
+  const view = parts.tabsView('prim', 'Prim', [{ id: 'a', label: 'A', nodes: [], primary: [add] }, { id: 'b', label: 'B', nodes: [] }], 'a');
+  const box = view.node.querySelector('.step-tabs-row > .step-tabs-actions');
+  assert.ok(box.contains(add) && !box.hidden);
+  view.select('b');
+  assert.ok(box.hidden && !box.contains(add), 'a tab with no primary leaves the corner empty');
+  view.select('a');
+  assert.ok(box.contains(add));
+});
