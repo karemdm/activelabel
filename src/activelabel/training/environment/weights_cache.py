@@ -24,7 +24,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import read_json, write_json, write_text
 from activelabel.training.environment.downloads import WEIGHT_SUFFIXES
 
 SETTINGS_FILE = "settings.json"
@@ -204,7 +204,7 @@ def _remember(tmp: Path, cache: Path) -> None:
         return
     names = [p.relative_to(cache).as_posix() for p in weight_files(cache)]
     try:
-        marker.write_text(json.dumps(names), encoding="utf-8")
+        write_text(marker, json.dumps(names))
     except OSError:
         pass  # the report of the job then counts what the cache has as new: only the number is less exact
 

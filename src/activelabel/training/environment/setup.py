@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import write_text
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 from activelabel.training.environment.packages import (
@@ -150,7 +151,7 @@ class TrainingEnvironment:
         """Record a folder that is not the default one, so it stays the same when the rule changes."""
         if self.path != self.training_dir / "env":
             self.training_dir.mkdir(parents=True, exist_ok=True)
-            self.record.write_text(json.dumps({"path": str(self.path)}), encoding="utf-8")
+            write_text(self.record, json.dumps({"path": str(self.path)}))
 
     def python(self) -> Path:
         """Python executable of the environment (may not exist yet).

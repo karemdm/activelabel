@@ -16,7 +16,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, retry, write_json
+from activelabel.core.storage import now, read_json, retry, write_json, write_text
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.runs.config import RunConfig
 
@@ -258,7 +258,7 @@ class RunStore:
             number = max([counter, *[n + 1 for n in self.numbers()]])
             folder = self.path(number)
             folder.mkdir(parents=True)
-            (folder / "config.yaml").write_text(config.to_yaml(), encoding="utf-8", newline="\n")
+            write_text(folder / "config.yaml", config.to_yaml())
             run = {
                 "number": number,
                 "status": QUEUED,

@@ -14,6 +14,7 @@ from typing import IO, Any, BinaryIO
 
 from activelabel.annotations.folders import folder_classes
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_text
 
 STAGING = "staging"
 #: ``staging/<token>.report.json``: the report of a check, beside the folder (no upload can clash).
@@ -273,7 +274,7 @@ def set_target(project_dir: Path, token: str, target: dict[str, Any]) -> None:
         token: the staging token.
         target: the video task as ``{"task": id, "class_name": ...}``.
     """
-    _target_file(project_dir, token).write_text(json.dumps(target), encoding="utf-8")
+    write_text(_target_file(project_dir, token), json.dumps(target))
 
 
 def get_target(project_dir: Path, token: str) -> dict[str, Any] | None:
@@ -306,7 +307,7 @@ def set_report(project_dir: Path, token: str, report: dict[str, Any]) -> None:
         report: the report, as the check returns it (JSON-serialisable, with its ``token``).
     """
     _check_token(token)
-    (project_dir / STAGING / f"{token}{REPORT_SUFFIX}").write_text(json.dumps(report), encoding="utf-8")
+    write_text(project_dir / STAGING / f"{token}{REPORT_SUFFIX}", json.dumps(report))
 
 
 def _mtime(path: Path) -> float:

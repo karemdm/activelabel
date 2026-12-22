@@ -22,7 +22,7 @@ from typing import IO, Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, NotFoundError
-from activelabel.core.storage import now
+from activelabel.core.storage import now, write_text
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
@@ -203,7 +203,7 @@ def add_files(
             _keep(folder, index, name, stream, rejected)
         else:
             rejected.append(name)
-    (folder / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    write_text(folder / "index.json", json.dumps(index))
     store(project_dir).update(uploading=True, waiting=len(index))
     return {"files": len(index), "rejected": rejected[:MAX_REJECTED]}
 
@@ -537,7 +537,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             "targets": targets,
             "rows": collector.rows,
         }
-        result_file(project_dir).write_text(json.dumps(result), encoding="utf-8")
+        write_text(result_file(project_dir), json.dumps(result))
         state.update(
             status=DONE, finished=now(), rows=len(collector.rows), unreadable=collector.unreadable, message=""
         )

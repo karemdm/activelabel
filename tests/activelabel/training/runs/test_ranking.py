@@ -1,13 +1,14 @@
 """ranking"""
 
 import math
+import os
 
 import pytest
 from runner_cases import Reports
 
 from activelabel.training.runs import ranking as runs_ranking
 from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.ranking import EpochClock, child_entry, rank_children
+from activelabel.training.runs.ranking import EpochClock, child_entry, drop_metrics_after, rank_children
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
@@ -129,3 +130,28 @@ def test_folds_that_failed_leave_the_mean_and_the_deviation_of_those_that_finish
     assert summary["best_count"] == 1 and summary["trainings"] == 5 and summary["failed"] == 4
     two = rank_children(entries, {**results, "c4": {"val": {"accuracy": 0.517}}}, "accuracy", 5)
     assert two["best_count"] == 2 and two["best_std"] == pytest.approx(math.sqrt(0.005))
+
+
+def _replace_fails(*_args: object) -> None:
+    raise OSError("disk gone")
+
+
+def test_drop_metrics_after_keeps_the_earlier_epochs(tmp_path):
+    path = tmp_path / "metrics.jsonl"
+    path.write_text('{"epoch": 1}\n{"epoch": 2}\nnot json\n{"epoch": 3}\n', encoding="utf-8")
+    drop_metrics_after(path, 2)
+    assert path.read_text(encoding="utf-8") == '{"epoch": 1}\n{"epoch": 2}\n'
+    drop_metrics_after(tmp_path / "missing.jsonl", 1)  # nothing to do
+    assert not (tmp_path / "missing.jsonl").exists()
+
+
+def test_drop_metrics_after_keeps_the_old_file_when_the_write_fails(tmp_path, monkeypatch):
+    path = tmp_path / "metrics.jsonl"
+    old = '{"epoch": 1}\n{"epoch": 2}\n'
+    path.write_text(old, encoding="utf-8")
+
+    monkeypatch.setattr(os, "replace", _replace_fails)  # a crash between the write and the rename
+    with pytest.raises(OSError):
+        drop_metrics_after(path, 1)
+    assert path.read_text(encoding="utf-8") == old
+    assert [p.name for p in tmp_path.iterdir()] == ["metrics.jsonl"]  # no temporary file left behind
