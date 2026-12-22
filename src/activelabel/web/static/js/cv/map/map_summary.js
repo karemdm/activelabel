@@ -11,6 +11,7 @@ import { mixNote } from './map_rank.js';
 import { api } from '../../shell/api.js';
 import { el, fill } from '../../shell/dom.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toastError } from '../../shell/toast.js';
 
 /**
@@ -30,8 +31,13 @@ import { toastError } from '../../shell/toast.js';
  *   Box or the Lasso (read again only when the scope, the images picked or the version of the map changes).
  */
 export function summaryPanel(o) {
-  const sm = { o, key: '', picked: /** @type {Set<string>|null} */ (null), node: el('section', { class: 'sim-panel', 'aria-labelledby': 'sim-sum-title', 'aria-live': 'polite' }) };
-  return { node: sm.node, show: (scope, info, version, picked = null) => (picked ? showPicked(sm, picked, info, version) : show(sm, scope, info, version)) };
+  const sm = { o, key: '', picked: /** @type {Set<string>|null} */ (null), last: /** @type {any[]|null} */ (null), node: el('section', { class: 'sim-panel', 'aria-labelledby': 'sim-sum-title', 'aria-live': 'polite' }) };
+  const showAs = (scope, info, version, picked = null) => {
+    sm.last = [scope, info, version, picked];
+    return picked ? showPicked(sm, picked, info, version) : show(sm, scope, info, version);
+  };
+  onLanguage(sm.node, () => { if (sm.last) { sm.key = ''; sm.picked = null; showAs(...sm.last); } });   // its numbers and dates are written in the language
+  return { node: sm.node, show: showAs };
 }
 
 /** The key of what the panel shows: a group changes when renamed, coloured or drawn again. */

@@ -184,3 +184,15 @@ test('#1739: the noise of HDBSCAN is "no cluster", the atypical images of the ot
   assert.equal(scopeName(NONE, kmeans), 'No group');
   assert.equal(scopeName(NONE), 'No group');
 });
+
+test('#2013: the scope line names its options again in the new language', () => {
+  const row = scopeRow({ id: 'cur-scope-l', onChange: () => {} });
+  document.body.append(row.node);
+  row.draw(INFO, ALL);
+  assert.match(row.node.querySelector('option').textContent, /^All \(/);
+  setMessages({ 'scope.all': 'Todas', 'scope.label': 'Cluster', 'scope.cluster': 'Cluster {n}' }, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.match(row.node.querySelector('option').textContent, /^Todas \(/);
+  row.node.remove();
+  setMessages({ 'scope.all': 'All' }, 'en');
+});

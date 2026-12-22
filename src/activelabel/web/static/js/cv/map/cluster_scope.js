@@ -6,6 +6,7 @@
 import { NO_GROUP, groupColour } from './map_canvas.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 
 /** Every image of the map. */
 export const ALL = 'all';
@@ -274,6 +275,7 @@ export function scopeRow(o) {
     status: el('span', { class: 'scope-total', role: 'status' }),
     node: el('div', { class: o.bar ? 'sim-tools' : 'cur-scope', hidden: true }),
   };
+  onLanguage(state.node, () => drawRow(state));   // the names of the scopes and the count joined to them are built from the language
   return {
     node: state.node,
     draw: (info, scope) => { state.info = info; state.scope = scope; drawRow(state); },

@@ -23,6 +23,7 @@ import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 
@@ -209,6 +210,7 @@ function buildPanel(state) {
     state.nextBox,
     state.tilesBox,
     state.sections.node);
+  onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
   /** The Images step sends the person here when every image is excluded. */
   state.panel.showExcluded = () => showExcluded(state);
   /** "Check labels" on a scope of the map (#1291): Explore sends it here. */

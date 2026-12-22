@@ -48,3 +48,9 @@ test('#1987: a text of two sentences joined by the page changes sentence by sent
   assert.equal(toPt('Something else. Another thing.'), null);   // no sentence is an interface text
   assert.equal(toPt('Size 3 of 4'), 'Tamanho 3 de 4');
 });
+
+test('#2013: "{n} de {total}" only takes numbers: a name with a "de" (a project) stays as it is', () => {
+  const toEn = makeTranslator({ position: '{n} de {total}' }, { position: '{n} of {total}' }, 'pt-BR', 'en');
+  assert.equal(toEn('3 de 40'), '3 of 40');
+  assert.equal(toEn('Mapa de teste 885226'), null);
+});

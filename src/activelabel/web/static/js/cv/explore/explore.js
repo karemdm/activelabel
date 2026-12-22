@@ -22,6 +22,7 @@ import { videoClipsBlock } from './video_clips.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
@@ -199,6 +200,7 @@ function buildPanel(state) {
     el('h2', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
     el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
+  onLanguage(state.node, () => { drawToolbar(state); drawSimilar(state); });   // the names on the buttons depend on the language and on the count
   state.panel = {
     node: state.node,
     mounted: false,
