@@ -54,6 +54,7 @@ from activelabel.labels.tasks import Task
 from activelabel.preannotate import signals
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import jobs as task_jobs
 
 SCOPES = ("unlabeled", "unreviewed")
 #: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;
@@ -283,34 +284,47 @@ def fits(kind: str, project_task: Task) -> bool:
     return KIND_TASK.get(kind) is project_task
 
 
-def targets(project_dir: Path, task_id: int, scope: str) -> list[str]:
-    """Active images of a task that a pre-annotation with ``scope`` would fill.
+def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None = None) -> list[str]:
+    """Active images a pre-annotation with ``scope`` fills: of a task, of one job of it, or of every task.
 
     Args:
         project_dir: folder of the project.
-        task_id: id of the task.
+        task_id: id of the task; ``None`` for every task (#1809).
         scope: ``unlabeled`` (images without labels) or ``unreviewed`` (images with only pre-annotations).
+        job: number (1-based) of a job of the task, ``None`` for the whole task.
 
     Returns:
-        The image ids, in the task's order.
+        The image ids, in the task's order (the tasks' order for every task, each image once).
 
     Raises:
-        CodedError: ``scope_invalid`` or ``task_not_found``.
+        CodedError: ``scope_invalid``, ``task_not_found``, ``job_not_found`` or ``task_required``.
     """
     if scope not in SCOPES:
         raise CodedError(
             "scope_invalid", f"The images must be one of: {', '.join(SCOPES)}.", scopes=list(SCOPES)
         )
-    task = next((t for t in TaskStore(project_dir).load() if t.id == task_id), None)
-    if task is None:
-        raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+    tasks = TaskStore(project_dir).load()
+    if task_id is None:
+        if job is not None:
+            raise CodedError("task_required", "Give the task of the job.")
+        ordered = list(dict.fromkeys(i for t in tasks for i in t.images))
+    else:
+        task = next((t for t in tasks if t.id == task_id), None)
+        if task is None:
+            raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+        ordered = task.images
+        if job is not None:
+            chosen = next((j for j in task_jobs(task) if j.n == job), None)
+            if chosen is None:
+                raise CodedError("job_not_found", "This job does not exist.", job=job)
+            ordered = chosen.image_ids
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
     images = annotations.images if annotations else {}
     wanted = "none" if scope == "unlabeled" else "pre"
     return [
         i
-        for i in task.images
+        for i in ordered
         if i in manifest and manifest[i].status == ACTIVE and image_state(images, i) == wanted
     ]
 
@@ -345,8 +359,9 @@ def task_counts(project_dir: Path) -> list[dict[str, Any]]:
         project_dir: folder of the project.
 
     Returns:
-        One dict per task with ``id``, ``name``, ``images``, ``unlabeled``, ``unreviewed`` and the
-        ``models`` (sorted) that made its pre-annotations.
+        One dict per task with ``id``, ``name``, ``images``, ``unlabeled``, ``unreviewed``, the
+        ``models`` (sorted) that made its pre-annotations and, for a task of several jobs, its ``jobs``
+        (``n``, ``first``, ``last`` and the same counts).
     """
     key = project_dir.resolve()
     stamp = _counts_stamp(project_dir)
@@ -383,17 +398,41 @@ def _count_tasks(project_dir: Path) -> list[dict[str, Any]]:
         models = sorted(
             {lb.model for i in active for lb in images.get(i, []) if is_preannotation(lb) and lb.model}
         )
-        out.append(
-            {
-                "id": task.id,
-                "name": task.name,
-                "images": len(active),
-                "unlabeled": states.count("none"),
-                "unreviewed": states.count("pre"),
-                "models": models,
-            }
-        )
+        entry = {
+            "id": task.id,
+            "name": task.name,
+            "images": len(active),
+            "unlabeled": states.count("none"),
+            "unreviewed": states.count("pre"),
+            "models": models,
+        }
+        chunks = task_jobs(task)
+        if len(chunks) > 1:  # a task in several jobs lets a run take one of them (#1809)
+            state_of = dict(zip(active, states, strict=True))
+            entry["jobs"] = [_job_counts(job, state_of) for job in chunks]
+        out.append(entry)
     return out
+
+
+def _job_counts(job: Any, state_of: dict[str, str]) -> dict[str, int]:
+    """The counts of one job of a task.
+
+    Args:
+        job: the job (:class:`activelabel.workspace.tasks_store.TaskJob`).
+        state_of: active image id -> its state (``none``, ``pre`` or reviewed).
+
+    Returns:
+        ``{n, first, last, images, unlabeled, unreviewed}``, counting only the active images.
+    """
+    states = [state_of[i] for i in job.image_ids if i in state_of]
+    return {
+        "n": job.n,
+        "first": job.first,
+        "last": job.last,
+        "images": len(states),
+        "unlabeled": states.count("none"),
+        "unreviewed": states.count("pre"),
+    }
 
 
 def covered(task: Task, label: Label, reviewed: list[Label]) -> bool:

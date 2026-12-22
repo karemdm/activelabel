@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 from sample_images import make_image
@@ -130,6 +132,36 @@ def test_targets_errors(project_dir):
     with pytest.raises(CodedError) as no_task:
         preannotate.targets(project_dir, 99, "unlabeled")
     assert no_task.value.code == "task_not_found"
+
+
+def _in_jobs_of_two(project_dir):
+    """Task 1 of the fixture split in jobs of two images."""
+    file = project_dir / "tasks.json"
+    data = json.loads(file.read_text(encoding="utf-8"))
+    data["tasks"][0]["job_size"] = 2
+    file.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_targets_of_one_job_or_of_every_task(project_dir):
+    """#1809: a run can take one job of a task, or the images of every task, each once."""
+    _in_jobs_of_two(project_dir)
+    assert preannotate.targets(project_dir, 1, "unlabeled", 1) == []
+    assert preannotate.targets(project_dir, 1, "unlabeled", 2) == ["p3", "p4"]
+    assert preannotate.targets(project_dir, 1, "unreviewed", 1) == ["p1"]
+    assert preannotate.targets(project_dir, None, "unlabeled") == ["p3", "p4"]
+    for task, job, code in ((1, 9, "job_not_found"), (None, 1, "task_required")):
+        with pytest.raises(CodedError) as error:
+            preannotate.targets(project_dir, task, "unlabeled", job)
+        assert error.value.code == code
+
+
+def test_task_counts_say_what_each_job_holds(project_dir):
+    _in_jobs_of_two(project_dir)
+    counts = next(c for c in preannotate.task_counts(project_dir) if c["id"] == 1)
+    assert counts["jobs"] == [
+        {"n": 1, "first": 1, "last": 2, "images": 2, "unlabeled": 0, "unreviewed": 1},
+        {"n": 2, "first": 3, "last": 4, "images": 2, "unlabeled": 2, "unreviewed": 0},
+    ]
 
 
 def test_task_counts_and_unreviewed(project_dir):

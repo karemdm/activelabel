@@ -532,3 +532,44 @@ test('#1809: the "changed" badge follows the chosen model: its own defaults, kep
   localStorage?.removeItem?.('al-pre-settings');
   pre.node.remove();
 });
+
+test('#1809: a run can take one job of a task or every task, the counts follow the choice and the request says which', async () => {
+  setMessages({ 'pre.all_tasks': 'All tasks', 'pre.job': 'Job', 'pre.job_whole': 'Every job', 'pre.job_range': 'Job {n} ({first}-{last})', 'pre.task_unlabeled_one': '{n} to do', 'pre.task_unlabeled_other': '{n} to do', 'pre.start_one': 'Pre-annotate {n}', 'pre.start_other': 'Pre-annotate {n}' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const tasks = [
+    { id: 1, name: 'T1', unlabeled: 5, unreviewed: 1, jobs: [{ n: 1, first: 1, last: 3, images: 3, unlabeled: 1, unreviewed: 1 }, { n: 2, first: 4, last: 6, images: 3, unlabeled: 4, unreviewed: 0 }] },
+    { id: 2, name: 'T2', unlabeled: 2, unreviewed: 0 },
+  ];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  const choose = async (id, value) => { const sel = pre.node.querySelector(id); sel.value = value; sel.dispatchEvent(new window.Event('change')); await settle(); };
+  const count = () => pre.node.querySelector('#pre-scope-unlabeled + *, label[for="pre-scope-unlabeled"] .count').textContent;
+  try {
+    await pre.load();
+    assert.equal(pre.node.querySelector('#pre-task').value, '2');   // the last task with images to do
+    assert.equal(pre.node.querySelector('#pre-job'), null);         // a task of one job has no job choice
+    await choose('#pre-task', 'all');
+    assert.equal(count(), '7');
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual([sent[0].task, sent[0].job], [null, null]);
+    await choose('#pre-task', '1');
+    assert.equal(pre.node.querySelector('#pre-job').options.length, 3);
+    await choose('#pre-job', '2');
+    assert.equal(count(), '4');
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual([sent[1].task, sent[1].job], [1, 2]);
+    await choose('#pre-task', '2');
+    assert.equal(pre.node.querySelector('#pre-job'), null);   // the job goes with its task
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
