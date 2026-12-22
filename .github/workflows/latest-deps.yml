@@ -14,8 +14,12 @@ permissions:
 
 jobs:
   latest:
-    name: tests with the newest dependencies
-    runs-on: ubuntu-latest
+    name: tests with the newest dependencies (Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]  # the oldest and the newest Python the README promises
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
       contents: read
@@ -32,7 +36,7 @@ jobs:
           fetch-depth: 0  # the version comes from the git tags
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Install without the constraints file
         run: |
           python -m pip install --upgrade pip
@@ -71,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="The weekly run with the newest dependencies failed"
+          title="The weekly run with the newest dependencies failed"  # one issue for both Python versions
           body="$(printf 'Run: %s\n\n%s\n\nRun the tests with the same install (`pip install -e ".[dev]"` without the constraints file) to see the failure; then either fix the code or add an upper bound in pyproject.toml for the release that broke it.' "$RUN_URL" "$(cat "$RUNNER_TEMP/changed.md" 2>/dev/null)")"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
