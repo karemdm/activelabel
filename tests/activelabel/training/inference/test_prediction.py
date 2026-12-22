@@ -238,15 +238,21 @@ def test_review_fixes(pre):
     client, state, runner, empty = pre
     project_dir, project = state.store.dir(1), state.project(1)
     task_id = TaskStore(project_dir).load()[0].id
-    # a person reviewed an image and found nothing: it is not "without annotations" any more
+    # an image listed with no objects is "Not annotated" in the Gallery, so "unlabeled" fills it too (#1908)
     annotations = load_annotations(project_dir)
     annotations.images[empty[0]] = []
     save_annotations(project_dir, annotations)
-    assert empty[0] not in preannotate.targets(project_dir, task_id, "unlabeled")
+    assert empty[0] in preannotate.targets(project_dir, task_id, "unlabeled")
+    counts = preannotate.apply_predictions(project_dir, project, {empty[0]: []}, "unlabeled")
+    still_listed = load_annotations(project_dir).images[empty[0]] == []
+    assert counts["empty"] == 1 and still_listed
     counts = preannotate.apply_predictions(
         project_dir, project, {empty[0]: [Label("a", score=0.9, model="m1")]}, "unlabeled"
     )
-    assert counts["skipped"] == 1 and load_annotations(project_dir).images[empty[0]] == []
+    assert counts["images"] == 1
+    annotations = load_annotations(project_dir)
+    annotations.images[empty[0]] = []
+    save_annotations(project_dir, annotations)
     # an image deleted while the run went is skipped
     state.manifest(1).delete([empty[1]])
     counts = preannotate.apply_predictions(

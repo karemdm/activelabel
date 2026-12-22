@@ -101,6 +101,26 @@ def image_state(images: dict[str, list[Label]], image_id: str) -> str:
     return "pre" if has_pending(images[image_id]) else "human"
 
 
+def fillable(images: dict[str, list[Label]], image_id: str, scope: str) -> bool:
+    """Whether a pre-annotation with ``scope`` may fill the image.
+
+    ``unlabeled`` fills what the Gallery calls "Not annotated": an image that is not in the annotations and an
+    image listed with no objects (an empty entry of an import), both with nothing to review (#1908).
+    ``unreviewed`` fills the images that only have suggestions.
+
+    Args:
+        images: image id -> its labels (the annotations of the project).
+        image_id: the image to look up.
+        scope: ``unlabeled`` or ``unreviewed``.
+
+    Returns:
+        True when the scope may write labels on the image.
+    """
+    if scope == "unreviewed":
+        return image_state(images, image_id) == "pre"
+    return image_id not in images or not images[image_id]
+
+
 def annotated_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
     """Ids (among ``ids``) of the images with at least one reviewed label: what "annotated" means everywhere.
 
@@ -276,7 +296,8 @@ def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None 
     Args:
         project_dir: folder of the project.
         task_id: id of the task; ``None`` for every task (#1809).
-        scope: ``unlabeled`` (images without labels) or ``unreviewed`` (images with only pre-annotations).
+        scope: ``unlabeled`` (images without reviewed labels or suggestions, see :func:`fillable`) or
+            ``unreviewed`` (images with only pre-annotations).
         job: number (1-based) of a job of the task, ``None`` for the whole task.
 
     Returns:
@@ -307,11 +328,8 @@ def targets(project_dir: Path, task_id: int | None, scope: str, job: int | None 
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
     images = annotations.images if annotations else {}
-    wanted = "none" if scope == "unlabeled" else "pre"
     return [
-        i
-        for i in ordered
-        if i in manifest and manifest[i].status == ACTIVE and image_state(images, i) == wanted
+        i for i in ordered if i in manifest and manifest[i].status == ACTIVE and fillable(images, i, scope)
     ]
 
 
@@ -380,7 +398,7 @@ def _count_tasks(project_dir: Path) -> list[dict[str, Any]]:
     out = []
     for task in TaskStore(project_dir).load():
         active = [i for i in task.images if i in manifest and manifest[i].status == ACTIVE]
-        states = [image_state(images, i) for i in active]
+        states = ["none" if fillable(images, i, "unlabeled") else image_state(images, i) for i in active]
         models = sorted(
             {lb.model for i in active for lb in images.get(i, []) if is_preannotation(lb) and lb.model}
         )
@@ -523,11 +541,10 @@ def apply_predictions(
             "kept_reviewed": 0,
             "replaced": 0,
         }
-        wanted = "none" if scope == "unlabeled" else "pre"
         order = {name: i for i, name in enumerate(project.classes)}
         for image_id, labels in predictions.items():
             gone = image_id not in manifest or manifest[image_id].status != ACTIVE
-            if gone or image_state(annotations.images, image_id) != wanted:
+            if gone or not fillable(annotations.images, image_id, scope):
                 counts["skipped"] += 1
                 continue
             # an image waiting for review can hold labels a person already accepted: they stay
@@ -556,8 +573,9 @@ def apply_predictions(
                 counts["images"] += 1
                 counts["objects"] += len(kept)
             else:
-                if reviewed:
-                    annotations.images[image_id] = reviewed  # the old predicted values go
+                if reviewed or (image_id in annotations.images and not before):
+                    # the old predicted values go; an image listed with no objects stays listed
+                    annotations.images[image_id] = reviewed
                 else:
                     annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
                 counts["empty"] += 1
