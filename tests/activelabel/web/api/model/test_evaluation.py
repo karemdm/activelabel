@@ -1,4 +1,5 @@
 import pytest
+from api_client import cancel_by_job
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.core import optional
@@ -48,7 +49,6 @@ def test_nothing_evaluated_yet(client):
     assert test_client.get("/api/projects/9/models/1/evaluation").status_code == 404
     assert test_client.post("/api/projects/9/models/1/evaluation").status_code == 404
     assert code(test_client.post("/api/projects/1/models/9/evaluation"), 404) == "model_not_found"
-    assert code(test_client.post("/api/projects/1/models/9/evaluation/cancel"), 404) == "model_not_found"
 
 
 def test_the_evaluation_runs_and_its_result_is_shown(client):
@@ -150,8 +150,7 @@ def test_one_evaluation_at_a_time_and_cancel(client):
     assert test_client.post(URL, json={}).json()["status"] == "queued"
     again = test_client.post(URL, json={})
     assert code(again, 409) == "evaluation_running" and again.json()["params"] == {"model": 1}
-    cancelled = test_client.post(f"{URL}/cancel")
-    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert cancel_by_job(test_client, URL)["status"] == "cancelled"
     gate.append(True)
     assert test_client.get(URL).json()["status"] == "cancelled"
     assert test_client.post(URL, json={}).status_code == 200  # a new one may start

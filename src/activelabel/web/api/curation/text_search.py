@@ -215,24 +215,6 @@ def start_text_search(project_id: int, body: SearchBody, state: AppState = STATE
     return _search_shown(saved)
 
 
-@router.post("/projects/{project_id}/curation/text-search/cancel")
-def cancel_text_search(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running search (the previous one stays).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The state of the search.
-    """
-    state.project(project_id)
-    data = text_search_job.cancel(
-        state.runner, project_id, state.store.dir(project_id), text_search_job.SEARCH
-    )
-    return _search_shown(data)
-
-
 @router.post("/projects/{project_id}/curation/zero-shot")
 def start_zero_shot(
     project_id: int, body: ZeroShotBody | None = None, state: AppState = STATE
@@ -299,21 +281,3 @@ def zero_shot_preannotate(project_id: int, state: AppState = STATE) -> dict[str,
         raise ApiError(409, "zero_shot_needed", "Run the zero-shot classification first.")
     predictions = {i: [Label(str(s["label"]), score=float(s["confidence"]))] for i, s in suggested.items()}
     return apply_predictions(project_dir, project, predictions, "unlabeled")
-
-
-@router.post("/projects/{project_id}/curation/zero-shot/cancel")
-def cancel_zero_shot(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running classification (the previous suggestions stay).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The state of the classification.
-    """
-    state.project(project_id)
-    data = text_search_job.cancel(
-        state.runner, project_id, state.store.dir(project_id), text_search_job.ZERO_SHOT
-    )
-    return _zero_shot_shown(data)

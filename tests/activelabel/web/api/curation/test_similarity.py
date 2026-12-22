@@ -6,7 +6,7 @@ import uuid
 import fiftyone as fo
 import numpy as np
 import pytest
-from api_client import make_client, upload
+from api_client import cancel_by_job, make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv
 from training_fakes import wait_for as poll
@@ -95,7 +95,7 @@ def test_one_computation_at_a_time_and_cancel(client, monkeypatch):
     second = test_client.post(URL, json={})
     assert second.status_code == 409 and second.json()["code"] == "similarity_running"
     wait_for(lambda: test_client.get(URL).json().get("phase") == "embedding")
-    test_client.post(f"{URL}/cancel")
+    cancel_by_job(test_client, URL)
     assert wait_for(finished(test_client))["status"] == "cancelled"
 
 
@@ -156,7 +156,6 @@ def test_clustering_without_a_map(client):
     assert response.status_code == 409 and response.json()["code"] == "similarity_map_needed"
     assert test_client.get("/api/projects/9/curation/similarity/clustering").status_code == 404
     assert test_client.post("/api/projects/9/curation/similarity/clustering", json={}).status_code == 404
-    assert test_client.post("/api/projects/9/curation/similarity/clustering/cancel").status_code == 404
 
 
 def test_the_map_is_regrouped(mapped):
@@ -211,7 +210,7 @@ def test_one_regrouping_at_a_time_and_cancel(mapped):
     assert second.status_code == 409 and second.json()["code"] == "clustering_running"
     new_map = test_client.post(URL, json={})  # a new map waits for the regrouping
     assert new_map.status_code == 409 and new_map.json()["code"] == "clustering_running"
-    assert test_client.post(f"{CLUSTERING}/cancel").json()["status"] == "cancelled"
+    assert cancel_by_job(test_client, CLUSTERING)["status"] == "cancelled"
     gate.append(True)
     assert test_client.get(CLUSTERING).json()["status"] == "cancelled"
     assert test_client.post(URL, json={}).status_code == 200  # nothing regroups any more
@@ -249,7 +248,7 @@ def test_no_regrouping_while_the_map_is_computed(client, monkeypatch):
     assert test_client.post(URL, json={"device": "slow"}).json()["status"] == "queued"
     response = test_client.post(CLUSTERING, json={"method": "kmeans", "groups": 2})
     assert response.status_code == 409 and response.json()["code"] == "similarity_running"
-    test_client.post(f"{URL}/cancel")
+    cancel_by_job(test_client, URL)
     assert wait_for(finished(test_client))["status"] == "cancelled"
 
 

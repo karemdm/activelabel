@@ -7,6 +7,7 @@ import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 /** Files sent per request (the server takes them in chunks). */
 export const CHUNK = 20;
@@ -132,7 +133,8 @@ export async function send(bx) {
  * @returns {Promise<void>} Resolves when drawn.
  */
 export async function cancel(bx) {
-  bx.state = await api('POST', `${bx.path}/cancel`);
+  await cancelById(bx.state && bx.state.job);
+  bx.state = await api('GET', bx.path);
   draw(bx);
 }
 

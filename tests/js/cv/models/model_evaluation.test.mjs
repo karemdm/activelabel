@@ -171,7 +171,7 @@ test('a model that is not found is left without a state', async () => {
   assert.deepEqual(store.get(9), {});
 });
 
-test('starting posts the request, marks the model active and redraws; cancelling posts the cancel', async () => {
+test('starting posts the request, marks the model active and redraws; cancelling cancels its job and reads the state', async () => {
   let changes = 0;
   const store = ev.evaluationStore(5, () => { changes += 1; });
   let asked = await withApi(() => ({ status: 'queued', job: 'j', active: 1 }), () => store.start(1));
@@ -180,7 +180,7 @@ test('starting posts the request, marks the model active and redraws; cancelling
   assert.equal(store.active(), 1);
   assert.equal(changes, 1);
   asked = await withApi(() => ({ status: 'cancelled', active: null }), () => store.cancel(1));
-  assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/projects/5/models/1/evaluation/cancel']);
+  assert.deepEqual(asked.map((a) => a.slice(0, 2)), [['POST', '/api/jobs/j/cancel'], ['GET', '/api/projects/5/models/1/evaluation']]);
   assert.equal(store.get(1).status, 'cancelled');
   assert.equal(store.active(), null);
   assert.equal(changes, 2);
@@ -194,7 +194,7 @@ test('a refused start shows the error and reads the state again', async () => {
 });
 
 test('the card offers Evaluate, then Evaluate again, and the progress with Cancel while it runs', async () => {
-  const states = { 1: { active: 3 }, 2: { status: 'done', result: DETECTION, active: 3 }, 3: { status: 'running', phase: 'predicting', done: 1, total: 4, active: 3 } };
+  const states = { 1: { active: 3 }, 2: { status: 'done', result: DETECTION, active: 3 }, 3: { status: 'running', phase: 'predicting', done: 1, total: 4, active: 3, job: 'j3' } };
   const store = ev.evaluationStore(5, () => {});
   await withApi((m, url) => states[url.match(/models\/(\d+)/)[1]], () => store.sync([1, 2, 3]));
   assert.equal(store.active(), 3);
@@ -207,7 +207,7 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   assert.match(busy.textContent, /Evaluating 1 of 4/);
   assert.equal(busy.getAttribute('role'), 'status');
   const asked = await withApi(() => ({ status: 'cancelled', active: null }), async () => { busy.querySelector('[data-act="eval-cancel"]').click(); await tick(); });
-  assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/projects/5/models/3/evaluation/cancel']);
+  assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/jobs/j3/cancel']);
   const free = ev.evaluateControl({ number: 1 }, store);
   assert.equal(free.disabled, false);
   assert.equal(free.title, 'Run it on a part');

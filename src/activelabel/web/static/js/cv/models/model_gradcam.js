@@ -8,6 +8,7 @@ import { openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 /** Parts of the dataset version the images come from. */
 export const PARTS = ['val', 'test'];
@@ -202,7 +203,8 @@ export async function start(gx) {
  */
 export async function cancel(gx) {
   try {
-    gx.state = await api('POST', `${gx.path}/cancel`);
+    await cancelById(gx.state && gx.state.job);
+    gx.state = await api('GET', gx.path);
   } catch (err) {
     gx.error = String((err && err.message) || '');
   }

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from api_client import make_client, upload
+from api_client import cancel_by_job, make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
 
@@ -114,7 +114,7 @@ def test_a_search_filters_the_gallery_best_first(client):
     test_client.post(URL, json={"query": "slow"})  # a newer search runs: the finished one is still shown
     wait_for(lambda: test_client.get(URL).json()["search"].get("status") == "running")
     assert test_client.get(IMAGES, params={"text_query": "photo of 1"}).json()["total"] == 6
-    test_client.post(f"{URL}/cancel")
+    cancel_by_job(test_client, URL, "search")
     wait_for(finished(test_client, "search"))
 
 
@@ -160,10 +160,10 @@ def test_one_at_a_time_and_cancel(client):
     wait_for(lambda: test_client.get(URL).json()["search"].get("status") == "running")
     again = test_client.post(URL, json={"query": "x"})
     assert again.status_code == 409 and again.json()["code"] == "text_search_running"
-    cancelled = test_client.post(f"{URL}/cancel").json()
+    cancelled = cancel_by_job(test_client, URL, "search")
     assert "scores" not in cancelled
     assert wait_for(finished(test_client, "search"))["status"] == "cancelled"
-    assert test_client.post(f"{ZS}/cancel").json() == {}
+    assert cancel_by_job(test_client, URL, "zero_shot") == {}
 
 
 def test_while_the_map_is_computed_nothing_starts(client):

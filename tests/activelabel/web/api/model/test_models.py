@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from api_client import make_client, upload
+from api_client import cancel_by_job, make_client, upload
 from fastapi.testclient import TestClient
 from sample_images import make_image
 
@@ -397,8 +397,7 @@ def test_a_check_is_queued_once_and_can_be_cancelled(
     assert queued.json()["check"]["status"] == "queued"
     again = client.post(f"/api/projects/{pid}/models/{number}/check")
     assert (again.status_code, again.json()["code"]) == (409, "own_check_running")
-    cancelled = client.post(f"/api/projects/{pid}/models/{number}/check/cancel")
-    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert cancel_by_job(client, f"/api/projects/{pid}/models/{number}", "check")["status"] == "cancelled"
 
 
 def test_checking_a_model_that_is_not_own_or_unknown_is_refused(
@@ -408,8 +407,7 @@ def test_checking_a_model_that_is_not_own_or_unknown_is_refused(
     ModelStore(state.store.dir(pid)).add_own({"source": "trained", "model": "resnet18"}, None)
     other = client.post(f"/api/projects/{pid}/models/1/check")
     assert (other.status_code, other.json()["code"]) == (400, "own_model_not_own")
-    for url in (f"/api/projects/{pid}/models/9/check", f"/api/projects/{pid}/models/9/check/cancel"):
-        assert client.post(url).status_code == 404
+    assert client.post(f"/api/projects/{pid}/models/9/check").status_code == 404
 
 
 class ToolState:

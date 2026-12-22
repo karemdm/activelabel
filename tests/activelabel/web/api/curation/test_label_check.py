@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from api_client import cancel_by_job
 from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
@@ -42,7 +43,6 @@ def test_nothing_checked_yet(client):
     assert test_client.get(URL).json() == {}
     assert test_client.get("/api/projects/9/curation/mistakenness").status_code == 404
     assert test_client.post("/api/projects/9/curation/mistakenness", json={"model": 1}).status_code == 404
-    assert test_client.post("/api/projects/9/curation/mistakenness/cancel").status_code == 404
 
 
 def test_the_check_runs_and_its_scores_are_shown(client):
@@ -134,8 +134,7 @@ def test_one_check_at_a_time_and_cancel(client):
     state.runner.enqueue_tool(1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30))
     assert test_client.post(URL, json={"model": 1}).json()["status"] == "queued"
     assert code(test_client.post(URL, json={"model": 1}), 409) == "mistakenness_running"
-    cancelled = test_client.post(f"{URL}/cancel")
-    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert cancel_by_job(test_client, URL)["status"] == "cancelled"
     gate.append(True)
     assert test_client.get(URL).json()["status"] == "cancelled"
     assert test_client.post(URL, json={"model": 1}).status_code == 200  # a new one may start

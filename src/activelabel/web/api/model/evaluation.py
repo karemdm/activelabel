@@ -136,23 +136,3 @@ def start_evaluation(
         raise ApiError(400, error.code or "evaluation_model_unusable", str(error), **error.params) from None
     except CodedError as error:
         raise ApiError(400 if error.code in ASKED else 409, error.code, str(error), **error.params) from None
-
-
-@router.post("/projects/{project_id}/models/{model}/evaluation/cancel")
-def cancel_evaluation(project_id: int, model: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running evaluation (the previous result stays).
-
-    Args:
-        project_id: Id of the project.
-        model: Number of the saved model.
-        state: The shared state of the application.
-
-    Returns:
-        The saved entry.
-
-    Raises:
-        ApiError: 404 ``model_not_found``.
-    """
-    project_dir = _model_dir(state, project_id, model)
-    evaluation_job.cancel(state.runner, project_id, project_dir, model)
-    return evaluation_job.state_of(state.runner, project_dir, model)

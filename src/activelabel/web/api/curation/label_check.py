@@ -164,21 +164,6 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
         raise ApiError(409, error.code, str(error), **error.params) from None
 
 
-@router.post("/projects/{project_id}/curation/mistakenness/cancel")
-def cancel_label_check(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running label check (the previous results stay).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The saved state.
-    """
-    state.project(project_id)
-    return label_job.cancel(state.runner, project_id, state.store.dir(project_id))
-
-
 @router.get("/projects/{project_id}/curation/mistakenness/suspects")
 def label_check_suspects(
     project_id: int,

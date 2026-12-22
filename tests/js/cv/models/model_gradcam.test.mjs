@@ -163,14 +163,14 @@ test('the maps open in the grid, one image or all of them; a failed read is show
   failed.dlg.close();
 });
 
-test('cancel posts to the cancel route', async () => {
+test('cancel cancels the job by its id and reads the state again', async () => {
   const calls = [];
-  fakeFetch([[200, { status: 'running', model: 2 }], [200, { status: 'cancelled', model: 2 }]], calls);
+  fakeFetch([[200, { status: 'running', model: 2, job: 'j2' }], [200, { id: 'j2', status: 'cancelled' }], [200, { status: 'cancelled', model: 2 }]], calls);
   const gx = mod.openGradcam({ projectId: 1, model: { number: 2 } });
   await settle();
   gx.actions.querySelector('[data-act="cancel"]').click();
   await settle();
-  assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/projects/1/gradcam/cancel'));
+  assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/jobs/j2/cancel'));
   assert.equal(gx.status.textContent, en['gc.cancelled']);
   gx.dlg.close();
 });

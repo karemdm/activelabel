@@ -1,5 +1,5 @@
 import pytest
-from api_client import make_client, upload
+from api_client import cancel_by_job, make_client, upload
 from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -91,11 +91,11 @@ def test_a_project_of_another_type_is_refused(client):
     assert test_client.post("/api/projects/2/box-masks", json={"task": 1}).status_code == 400
 
 
-def test_cancel_answers_the_state(client):
+def test_cancel_with_nothing_running_leaves_the_state(client):
     test_client, state, _, _ = client
-    assert test_client.post(f"{URL}/cancel").json() == {}
+    assert cancel_by_job(test_client, URL, "job") == {}
     box_masks.store(state.store.dir(1)).update(status="done")
-    assert test_client.post(f"{URL}/cancel").json()["status"] == "done"
+    assert cancel_by_job(test_client, URL, "job")["status"] == "done"
 
 
 def test_a_video_task_queues_the_frames_of_its_range(client):

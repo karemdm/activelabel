@@ -8,6 +8,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 /**
  * What the block keeps: the page's fields, its nodes, the answer of the server and what is chosen.
@@ -128,7 +129,7 @@ async function start(block, button) {
 /** @param {UniquenessBlock} block The block. */
 async function cancel(block) {
   try {
-    block.state = await api('POST', `/projects/${block.projectId}/curation/uniqueness/cancel`);
+    await cancelById(block.state && block.state.job);
     load(block);
   } catch (err) { toastError(err); }
 }

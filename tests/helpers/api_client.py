@@ -1,6 +1,7 @@
 """A test client for the API alone (no pages), on a temporary workspace."""
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -110,3 +111,35 @@ def upload(client: TestClient, project_id: int, paths: list[Path], names: list[s
         for name, path in zip(names or [p.name for p in paths], paths, strict=True)
     ]
     return client.post(f"/api/projects/{project_id}/images", files=files)
+
+
+def tool_state(client: TestClient, url: str, key: str | None = None) -> dict[str, Any]:
+    """The state of a tool, or one entry of it.
+
+    Args:
+        client: The test client.
+        url: The address of the tool's state (``GET``), under ``/api``.
+        key: The entry to keep, when the state has several (``search``...).
+
+    Returns:
+        The state, or that entry (``{}`` when it is missing).
+    """
+    data = client.get(url).json()
+    return dict(data.get(key) or {}) if key else data
+
+
+def cancel_by_job(client: TestClient, url: str, key: str | None = None) -> dict[str, Any]:
+    """Cancel a tool's job as its Cancel button does: by its job id, through the one cancel route.
+
+    Args:
+        client: The test client.
+        url: The address of the tool's state (``GET``), under ``/api``.
+        key: The entry of the state that holds the job, when the state has several (``search``...).
+
+    Returns:
+        The tool's state (or that entry) read again after the cancel.
+    """
+    job = tool_state(client, url, key).get("job")
+    if job:
+        assert client.post(f"/api/jobs/{job}/cancel").status_code == 200
+    return tool_state(client, url, key)

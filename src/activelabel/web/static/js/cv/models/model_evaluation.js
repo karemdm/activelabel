@@ -15,6 +15,7 @@ import { confusionGrid } from '../training/confusion_grid.js';
 import { partName } from '../common/names.js';
 import { openEvaluate } from './model_evaluate_dialog.js';
 import { isImported } from './model_package.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 
@@ -226,7 +227,7 @@ export function worstTable(r, thumb) {
  * @typedef {object} EvaluationCache
  * @property {number|string} projectId The project.
  * @property {() => void} onChange Redraws.
- * @property {Map<number, {status?: string, active?: number|null, result?: object, error?: string}>} states The evaluation of each model number.
+ * @property {Map<number, {status?: string, job?: string, active?: number|null, result?: object, error?: string}>} states The evaluation of each model number.
  * @property {number|null} activeModel The model being evaluated now.
  * @property {((n: number) => Promise<void>)|null} loadOneFn Reads the evaluation of one model (set once the store exists).
  */
@@ -261,19 +262,22 @@ export function evaluationStore(projectId, onChange) {
       cache.onChange();
     },
     async cancel(n) {
-      try { keep(cache, n, await api('POST', url(cache, n, '/cancel'))); } catch (err) { toastError(err); }
+      try { await cancelById((cache.states.get(n) || {}).job); } catch (err) { toastError(err); }
+      await loadOne(cache, n);
       cache.onChange();
     },
   };
 }
 
 /**
- * The address of a model's evaluation, or of one of its actions (`tail`).
+ * The address of a model's evaluation.
  *
  * @param {EvaluationCache} cache The store's state.
+ * @param {number} n The number of the model.
+ * @returns {string} The address, under /api.
  */
-function url(cache, n, tail = '') {
-  return `/projects/${cache.projectId}/models/${n}/evaluation${tail}`;
+function url(cache, n) {
+  return `/projects/${cache.projectId}/models/${n}/evaluation`;
 }
 /**
  * Keeps the state an answer gave for a model; every answer says which model is being evaluated now.

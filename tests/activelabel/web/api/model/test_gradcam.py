@@ -1,4 +1,5 @@
 import pytest
+from api_client import cancel_by_job
 from training_fakes import FAKE_GRADCAM, saved_model_project, wait_for
 
 from activelabel.training.inference import gradcam
@@ -56,7 +57,7 @@ def test_maps_being_drawn_answer_409_until_cancelled(project):
     wait_for(lambda: client.get(URL).json().get("done") == 1)
     busy = client.post(URL, json={"model": 1})
     assert busy.status_code == 409 and busy.json()["code"] == "gradcam_running"
-    assert client.post(URL + "/cancel").status_code == 200
+    cancel_by_job(client, URL)
     wait_for(lambda: client.get(URL).json().get("status") == "cancelled")
 
 

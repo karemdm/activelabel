@@ -11,6 +11,7 @@ import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 
 /** The line that says where the last job is (empty when there is nothing to say). */
@@ -117,7 +118,7 @@ async function start(block, button) {
 }
 /** @param {BoxMasksState} block */
 async function cancel(block) {
-  try { block.data.job = await api('POST', `/projects/${block.projectId}/box-masks/cancel`); } catch (err) { toastError(err); }
+  try { await cancelById(block.data.job && block.data.job.job); } catch (err) { toastError(err); }
   await load(block);
 }
 /** @param {BoxMasksState} block */

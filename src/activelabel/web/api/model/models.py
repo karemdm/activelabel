@@ -498,25 +498,6 @@ def check_own_model(project_id: int, number: int, state: AppState = STATE) -> di
         raise ApiError(400, "own_check_refused", str(error), detail=str(error)) from None
 
 
-@router.post("/projects/{project_id}/models/{number}/check/cancel")
-def cancel_own_check(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel the queued or running check of an own model.
-
-    Args:
-        project_id: Id of the project.
-        number: Number of the model.
-        state: The shared state of the application.
-
-    Returns:
-        The model's ``check``.
-    """
-    state.project(project_id)
-    try:
-        return own_checks.cancel(state.runner, project_id, state.store.dir(project_id), number)
-    except ModelNotFound:
-        raise _missing() from None
-
-
 @router.post("/projects/{project_id}/models")
 def save_model(project_id: int, body: SaveModel, state: AppState = STATE) -> dict[str, Any]:
     """Save the best weights of a finished training run as the next model.

@@ -85,18 +85,3 @@ def start_uniqueness(project_id: int, state: AppState = STATE) -> dict[str, Any]
             return uniqueness_job.start(state.runner, project, project_dir)
     except CodedError as exc:
         raise ApiError(409, exc.code, str(exc)) from exc
-
-
-@router.post("/projects/{project_id}/curation/uniqueness/cancel")
-def cancel_uniqueness(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a queued or running scoring (the previous scores stay).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        The saved state.
-    """
-    state.project(project_id)
-    return uniqueness_job.cancel(state.runner, project_id, state.store.dir(project_id))

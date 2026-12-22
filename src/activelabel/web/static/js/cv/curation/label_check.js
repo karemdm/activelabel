@@ -12,6 +12,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { cancelById } from '../../shell/job_cancel.js';
 
 /** The line that says where the check is. */
 export function statusText(state) {
@@ -110,7 +111,7 @@ async function start(lc, button, scope = null) {
 /** Cancels a queued or running check. */
 async function cancel(lc) {
   try {
-    lc.state = await api('POST', `/projects/${lc.projectId}/curation/mistakenness/cancel`);
+    await cancelById(lc.state && lc.state.job);
     lc.poller.start();
   } catch (err) { toastError(err); }
 }
