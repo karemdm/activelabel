@@ -247,6 +247,7 @@ button.link-btn:hover { background: var(--accent-soft); }
 .lang-switch a { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 0.65rem; text-decoration: none; color: var(--text-primary); font-weight: 600; font-size: var(--text-sm); }
 .lang-switch a[aria-current] { background: var(--bg-sunken); color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--text-primary); }
 
-.page { max-width: var(--page-max); margin: 0 auto; padding: 1.25rem var(--gutter) 4rem; }
+.page { padding: 1.25rem var(--gutter) 4rem; }
+.page p { max-width: 80ch; }   /* a line of text never runs across a wide screen (#2080) */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
 .page-head h1 { margin: 0; }

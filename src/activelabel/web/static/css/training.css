@@ -413,6 +413,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-check-link { font-size: var(--text-sm); }
 .ov-cards:empty { display: none; }
 .ov-cards { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
+.ov-cards:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }   /* one card (no training yet): it takes the row, not 3/5 of it (#2080) */
 .ov-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ov-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .ov-card-t { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }

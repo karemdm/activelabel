@@ -82,7 +82,7 @@
 .ann-attrs { margin-top: var(--space-4); display: grid; gap: var(--space-3); }
 @media (min-width: 961px) { .ann-attrs { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); } .ann-attrs > h4 { grid-column: 1 / -1; } }
 .ann-attrs > h4 { margin: 0; font-size: 1rem; }
-.bars { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: 0.4rem; }
+.bars { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: 0.4rem; max-width: 44rem; }   /* the number stays near its name on a wide screen (#2080) */
 .bars li { display: grid; grid-template-columns: minmax(70px, 160px) 1fr 4rem; gap: 0.6rem; align-items: center; }
 .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { background: var(--bg-sunken); border-radius: 4px; height: 14px; overflow: hidden; border: 1px solid var(--border-default); }

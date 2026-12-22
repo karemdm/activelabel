@@ -126,7 +126,6 @@
   --topbar-h: 52px;
 
   /* ---------- layout ---------- */
-  --page-max: 1840px;
   --gutter: clamp(0.75rem, 2.2vw, 2.5rem);
 
   /* ---------- motion ---------- */
