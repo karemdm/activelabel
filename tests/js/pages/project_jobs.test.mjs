@@ -130,7 +130,7 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
   const jobsBox = document.createElement('section');
   document.body.appendChild(jobsBox);
   const ctx = { jobs: [], jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map() };
-  createActivities({ ctx, jobsBox, projectId: 861, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {} });
+  const { pollJobs } = createActivities({ ctx, jobsBox, projectId: 861, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {} });
   let seen = 0;
   ctx.watchers.push(() => { seen += 1; });
   const job = { id: 'quick', kind: 'rebuild_thumbnails', status: 'done', created: '2026-12-06T10:00:00' };
@@ -140,17 +140,28 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
     if (String(url).includes('/projects/861/')) reads += 1;
     return { ok: true, status: 200, json: async () => [job], text: async () => JSON.stringify([job]) };
   };
+  const realNow = Date.now;
   try {
-    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // no row: the job never queued here
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // before the page's own first read (#1891)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(reads, 0);
+    await pollJobs();   // the page reads the jobs when it opens
+    assert.equal(reads, 1);
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // right after it: nothing new to ask (#1891)
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(reads, 1);
+    Date.now = () => realNow() + 60000;   // a minute later
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // no row: the job never queued here
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(reads, 2);
     assert.deepEqual(ctx.jobs.map((j) => j.id), ['quick']);
     assert.ok(seen >= 1);   // the overview's watcher redraws its activity card
     document.body.replaceChildren();   // the page was left
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(reads, 1);   // no read once the strip is gone
+    assert.equal(reads, 2);   // no read once the strip is gone
   } finally {
+    Date.now = realNow;
     globalThis.fetch = real;
   }
 });

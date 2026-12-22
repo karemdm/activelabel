@@ -247,3 +247,21 @@ test('#1392: the old address of the Integrity tab opens its section of the setti
   assert.deepEqual(hashParts(), ['settings', 'integrity']);
   assert.equal(location.hash, '#settings/integrity');
 });
+
+test('the open tab of a step reads its data only once the step is opened (#1891)', () => {
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  const shown = [];
+  const tabs = parts.tabsView('curation', 'Sections', [
+    { id: 'a', label: 'A', nodes: [], onShow: () => shown.push('a') },
+    { id: 'b', label: 'B', nodes: [], onShow: () => shown.push('b') },
+  ], 'a');
+  assert.deepEqual(shown, []);   // built with the page, nothing read yet
+  tabs.select('b');
+  assert.deepEqual(shown, []);   // a tab chosen on a step nobody opened waits too
+  parts.showTab('curation');
+  assert.deepEqual(shown, ['b']);   // opened: the tab that is open reads once
+  tabs.select('a');
+  assert.deepEqual(shown, ['b', 'a']);   // later choices read at once
+  assert.equal(ctx.panels.curation.mounted, true);
+  stepper.remove();
+});
