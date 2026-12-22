@@ -573,7 +573,13 @@ def _trained_model(spec: dict[str, Any]) -> Loaded:
     worker = importlib.import_module("classification" if task == "regression" else spec["worker"])
     # never weights_only=False: best.pt may come from an imported package (#1658)
     checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
-    build = {**spec["build"], "num_keypoints": checkpoint.get("num_keypoints") or 0}
+    # a transformers detector trained before ``imagenet_input`` was recorded had ImageNet-normalised input
+    imagenet = checkpoint.get("imagenet_input", True)
+    build = {
+        **spec["build"],
+        "num_keypoints": checkpoint.get("num_keypoints") or 0,
+        "imagenet_input": imagenet,
+    }
     built = worker.build_model(build, False)
     model = built[0] if isinstance(built, tuple) else built
     result = model.load_state_dict(checkpoint["state_dict"], strict=False)

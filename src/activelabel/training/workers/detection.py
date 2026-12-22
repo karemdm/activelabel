@@ -211,10 +211,11 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> Any:
 
     A ``transformers`` model (``<architecture>:<checkpoint>``: DETR, RT-DETR, Mask2Former) is wrapped by
     ``hf_models.HfDetector`` so that it trains and evaluates like torchvision's; its whole encoder trains in
-    fine-tuning.
+    fine-tuning. Its input is normalised as ``imagenet_input`` says (a trained model's checkpoint records it).
 
     Args:
-        spec: The job spec (``model``, ``classes``, ``start``, ``params`` and ``num_keypoints``).
+        spec: The job spec (``model``, ``classes``, ``start``, ``params``, ``num_keypoints`` and, when the
+            model is rebuilt from a checkpoint, ``imagenet_input``).
         pretrained: Start from COCO weights (downloads them when needed) instead of random ones.
 
     Returns:
@@ -230,7 +231,8 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> Any:
             net = hf_models.build_network(str(model_id), len(spec["classes"]), pretrained)
         except (ImportError, ValueError) as exc:
             raise SpecError(str(exc)) from None
-        return hf_models.HfDetector(net, arch, float(p.get("score_thresh", 0.05)))
+        thresh = float(p.get("score_thresh", 0.05))
+        return hf_models.HfDetector(net, arch, thresh, imagenet=spec.get("imagenet_input"))
     builder = getattr(torchvision.models.detection, model_id, None)
     if builder is None:
         raise SpecError(f"torchvision has no detection model '{model_id}'.")
@@ -462,9 +464,14 @@ def _meta(spec: dict[str, Any]) -> dict[str, Any]:
         spec: The checked job spec.
 
     Returns:
-        Classes, model, family, task, keypoints, image size and resize policy.
+        Classes, model, family, task, keypoints, image size and resize policy; for a transformers model,
+        whether its input is normalised with the ImageNet mean and deviation (``imagenet_input``).
     """
     p = spec["params"]
+    hf: dict[str, Any] = {}
+    if spec["family"] == "transformers":
+        arch, _ = hf_models.split_id(str(spec["model"]))
+        hf["imagenet_input"] = hf_models.imagenet_input(arch, spec.get("imagenet_input"))
     return {
         "classes": spec["classes"],
         "model": spec["model"],
@@ -473,6 +480,7 @@ def _meta(spec: dict[str, Any]) -> dict[str, Any]:
         "num_keypoints": int(spec.get("num_keypoints") or 0),
         "image_size": int(p["image_size"]),
         "resize": str(p["resize"]),
+        **hf,
     }
 
 
