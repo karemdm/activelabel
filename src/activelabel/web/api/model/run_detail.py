@@ -17,7 +17,7 @@ from activelabel.training.runs.store import QUEUED, RUNNING, RunBusy, RunNotFoun
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
-from activelabel.web.core.training_runs import run_store, run_summary, start_run
+from activelabel.web.core.training_runs import run_store, run_summary, start_run, with_queue_place
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
@@ -119,7 +119,7 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
     """
     store = run_store(state, project_id)
     try:
-        run = store.get(number)
+        run = with_queue_place(store.get(number), state.runner.queue_positions(project_id))
         metrics = store.metrics(number)
         current = run.get("current")
         if not metrics and current:  # a grid or all-folds run shows the child that is training

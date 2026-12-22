@@ -173,13 +173,13 @@ def test_one_at_a_time_and_queue_position(setup, tmp_path):
         runner.enqueue(1, n)
     store = RunStore(state.store.dir(1))
     wait_for(lambda: store.get(first)["status"] == "running" and store.metrics(first))
-    assert store.get(second)["status"] == "queued" and store.get(second)["queue_position"] == 1
-    assert store.get(third)["queue_position"] == 2
+    assert store.get(second)["status"] == "queued" and runner.queue_positions(1) == {second: 1, third: 2}
     runner.cancel(1, third)  # a queued run is cancelled without starting
     assert store.get(third)["status"] == "cancelled"
     gate.write_text("go")
     wait_for(lambda: store.get(second)["status"] == "done")
-    assert store.get(first)["status"] == "done" and store.get(second)["queue_position"] is None
+    assert store.get(first)["status"] == "done" and runner.queue_positions(1) == {}
+    assert store.get(second)["queue_position"] is None  # never written while it waited
     t1 = json.loads((store.path(first) / "times.json").read_text())
     t2 = json.loads((store.path(second) / "times.json").read_text())
     assert t1[1] <= t2[1] and not (store.path(third) / "env.json").exists()
@@ -341,13 +341,13 @@ def test_the_queue_position_is_counted_inside_the_lane_of_the_run(setup, tmp_pat
     g2, c2, g3 = (new_run_on(state, d, gate=str(gate)) for d in ("cuda:0", "cpu", "cuda:0"))
     for n in (g2, c2, g3):
         runner.enqueue(1, n)
-    assert [store.get(n)["queue_position"] for n in (g2, c2, g3)] == [1, 1, 2]
+    assert runner.queue_positions(1) == {g2: 1, c2: 1, g3: 2}
     runner.cancel(1, g2)  # the one behind it moves up
-    wait_for(lambda: store.get(g3)["queue_position"] == 1)
+    assert runner.queue_positions(1) == {c2: 1, g3: 1} and runner.queue_positions(2) == {}
     gate.write_text("go")
     for n in (g1, c1, c2, g3):
         wait_for(finished(store, n))
-    assert store.get(g3)["queue_position"] is None
+    assert runner.queue_positions(1) == {} and store.get(g3)["queue_position"] is None
 
 
 def test_auto_is_the_lane_of_the_first_gpu_else_the_cpu(fresh):

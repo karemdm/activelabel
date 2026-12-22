@@ -855,7 +855,8 @@ recorded as `interrupted` only once the lock is held, so a job being queued is n
 Running items come first, then the waiting ones in queue order. `kind` is `training`, `preannotate`,
 `export`, `similarity`, `uniqueness`, `mistakenness`, `evaluation`, `clustering`, `text_search`, `zero_shot`, `analyze`, `video_task` or a light kind (`import_folder`, `sync_apply`...); `params` says what
 it is about (`{"number": 3}` for a run or pre-annotation, `{"number", "format"}` for an export). The
-`queue_position` of a waiting run (`run.json`) is its `position` in its lane.
+`queue_position` the runs API gives for a waiting run is its `position` in its lane, read from the queue (it is not
+stored in `run.json`).
 
 ## Tasks and jobs
 

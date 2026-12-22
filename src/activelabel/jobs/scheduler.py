@@ -264,7 +264,7 @@ class Scheduler:
         return False
 
     def listen(self, listener: Callable[[], None]) -> None:
-        """Call a function after every change of the queue (for example to write queue positions).
+        """Call a function after every change of the queue.
 
         Args:
             listener: called without arguments, outside the queue's lock.
@@ -318,6 +318,21 @@ class Scheduler:
             if job.id == job_id:
                 return [j.id for j in waiting if j.device == job.device].index(job_id) + 1
         return None
+
+    def positions(self) -> dict[str, int]:
+        """Place of every waiting job in its lane, in one pass.
+
+        Returns:
+            The place by job id: 1 for the next job of its lane, 2 for the one after it...
+        """
+        with self._lock:
+            waiting = [j for j, _ in self._waiting]
+        seen: dict[str, int] = {}
+        places: dict[str, int] = {}
+        for job in waiting:
+            seen[job.device] = seen.get(job.device, 0) + 1
+            places[job.id] = seen[job.device]
+        return places
 
     def snapshot(self, project_id: int | None = None) -> dict[str, Any]:
         """The queue as the interface shows it.

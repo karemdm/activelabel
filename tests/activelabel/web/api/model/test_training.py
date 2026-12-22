@@ -39,6 +39,18 @@ def test_create_list_get_delete(tmp_path):
     assert client.get(f"{RUNS}/1").status_code == 404
 
 
+def test_the_place_in_the_queue_comes_from_the_runner_not_from_the_run_file(tmp_path):
+    """Cancelling many queued runs wrote every waiting run again: the place is now kept in memory."""
+    client, state = training_project(tmp_path)
+    assert client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}).status_code == 200
+    RunStore(state.store.dir(1)).update(1, queue_position=9)  # written by an older version
+    state.runner.queue_positions = lambda project_id: {1: 3}
+    assert client.get(RUNS).json()["runs"][0]["queue_position"] == 3
+    assert client.get(f"{RUNS}/1").json()["queue_position"] == 3
+    state.runner.queue_positions = lambda project_id: {}
+    assert client.get(f"{RUNS}/1").json()["queue_position"] is None
+
+
 def test_readable_errors(tmp_path):
     client, _ = training_project(tmp_path)
     cases = [

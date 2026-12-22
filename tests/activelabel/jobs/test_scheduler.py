@@ -247,6 +247,7 @@ def test_position_counts_inside_the_lane_of_the_job():
     assert scheduler.position("a") is None and scheduler.position("nothing") is None
     probe.add(FakeJob("c"))
     assert scheduler.position("c") == 2
+    assert scheduler.positions() == {"b": 1, "h": 1, "c": 2}  # every waiting job in one pass
     probe.release("a", "g", "b", "h", "c")
 
 
