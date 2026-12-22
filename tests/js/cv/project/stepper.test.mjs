@@ -281,3 +281,32 @@ test('the open tab of a step reads its data only once the step is opened (#1891)
   assert.equal(ctx.panels.curation.mounted, true);
   stepper.remove();
 });
+
+test('#1955: Training shows loading, not "split the data first", until the counts are read', () => {
+  setMessages({ 'common.loading': 'Loading…', 'gate.need_dataset': 'Split the data first', 'gate.go_datasets': 'Go to Data split', 'step.training': 'Training' }, 'en');
+  const { ctx, stepper, mounted, parts } = makeStepper({ active: 3 });
+  ctx.datasetCount = null; ctx.runCount = null; ctx.countsRead = false;
+  parts.showTab('training');
+  assert.equal(parts.gateDatasetNode.hidden, false);
+  assert.equal(parts.gateDatasetNode.textContent, 'Loading…');
+  assert.equal(parts.gateDatasetNode.querySelector('.btn'), null);
+  assert.deepEqual(mounted, []);
+  ctx.datasetCount = 5; ctx.runCount = 0; ctx.countsRead = true;   // the counts arrived: the step opens
+  parts.showTab('training');
+  assert.equal(parts.gateDatasetNode.hidden, true);
+  assert.deepEqual(mounted, ['training']);
+  stepper.remove();
+});
+
+test('#1955: the "split the data first" card shows only once the counts confirm no versions and no runs', () => {
+  setMessages({ 'common.loading': 'Loading…', 'gate.need_dataset': 'Split the data first', 'gate.go_datasets': 'Go to Data split', 'step.training': 'Training' }, 'en');
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  ctx.datasetCount = 0; ctx.runCount = 0; ctx.countsRead = true;
+  parts.showTab('training');
+  assert.equal(parts.gateDatasetNode.querySelector('.blocked-callout p').textContent, 'Split the data first');
+  assert.equal(parts.gateDatasetNode.querySelector('.btn.primary').textContent, 'Go to Data split');
+  ctx.datasetCount = null; ctx.runCount = null;   // a read that failed leaves the counts empty: the page says it tried
+  parts.showTab('training');
+  assert.equal(parts.gateDatasetNode.querySelector('.blocked-title').textContent, 'Training');
+  stepper.remove();
+});

@@ -95,6 +95,8 @@ export interface Ctx {
   shown: boolean;
   /** The jobs poll is failing (project_jobs.js writes; shell/connection.js reads). */
   pollFailing: boolean;
+  /** Whether the version and run counts were asked, even if one failed (project.js writes; stepper reads). */
+  countsRead: boolean;
   /** Number of runs, null until read (training.js writes; stepper, datasets read). */
   runCount: number | null;
   /** Number of runs queued or running (training.js writes; stepper reads). */
