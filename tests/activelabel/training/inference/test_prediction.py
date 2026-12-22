@@ -219,6 +219,20 @@ def test_api_validation_and_cancel(pre):
     )
 
 
+def test_a_cancelled_run_keeps_the_predictions_it_made(pre):
+    """#1810: the labels are written in chunks, and a cancel writes the chunk that was waiting."""
+    client, state, runner, empty = pre
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    store = preannotate.PreannotationStore(state.store.dir(1))
+    n = store.create(model=1, task=task_id, scope="unlabeled", threshold=0.5, device="slow")["number"]
+    runner.enqueue_preannotation(1, n)
+    wait_for(lambda: store.get(n).get("done") == 1)  # the fake model made one prediction, then waits
+    runner.cancel_preannotation(1, n)
+    run = store.get(n)
+    assert run["status"] == "cancelled" and run["counts"]["empty"] == 1  # the first image: nothing found
+    assert run["counts"]["images"] == 0 and run["counts"]["max_detections"] is None
+
+
 def test_review_fixes(pre):
     """Regressions found in review: empty reviews, deleted images, project type, duplicates, counts."""
     client, state, runner, empty = pre

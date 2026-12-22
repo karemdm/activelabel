@@ -23,6 +23,7 @@ from activelabel.labels.model import Label
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.preannotate import signals
+from activelabel.preannotate.chunks import ChunkWriter
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
@@ -57,6 +58,7 @@ class _PredictionEvents:
         total: int,
         min_region: float = preannotate.MIN_REGION,
         simplify: float = preannotate.SIMPLIFY,
+        writer: ChunkWriter | None = None,
     ) -> None:
         """Start collecting events of one pre-annotation run.
 
@@ -67,7 +69,10 @@ class _PredictionEvents:
             total: number of images sent to the process (used until it reports its own total).
             min_region: smallest mask region kept, as a share of the image.
             simplify: outline simplification of the masks, as a share of the perimeter.
+            writer: writes the labels in chunks while the run goes (#1810); None keeps them in
+                ``predictions``.
         """
+        self.writer = writer
         self.predictions: dict[str, list[Label]] = {}
         self.signals: dict[str, dict[str, Any]] = {}  # the confidence summary of each image (active learning)
         self.min_region = min_region
@@ -87,9 +92,11 @@ class _PredictionEvents:
         """
         kind = event.get("event")
         if kind == "prediction":
-            self.predictions[str(event["id"])] = preannotate.mask_labels(
-                event.get("labels") or [], self.min_region, self.simplify
-            )
+            labels = preannotate.mask_labels(event.get("labels") or [], self.min_region, self.simplify)
+            if self.writer is None:
+                self.predictions[str(event["id"])] = labels
+            elif self.writer.add(str(event["id"]), labels):
+                self._runs.update(self._number, counts=self.writer.totals())
             if isinstance(event.get("signals"), dict):
                 self.signals[str(event["id"])] = event["signals"]
         elif kind == "skipped":
@@ -140,6 +147,53 @@ def _check_unchanged(before: Any, now_project: Any) -> None:
             "The project's type or classes changed while the pre-annotation was running: "
             "nothing was written. Run it again."
         )
+
+
+def _unchanged_project(before: Any, load: Callable[[], Any]) -> Any:
+    """The project now, before a chunk of a run is written.
+
+    Args:
+        before: the project when the run started.
+        load: reads the project as it is now.
+
+    Returns:
+        The project as it is now.
+
+    Raises:
+        RunnerError: its type or classes changed while the model ran (see :func:`_check_unchanged`).
+    """
+    now_project = load()
+    _check_unchanged(before, now_project)
+    return now_project
+
+
+def _keep_written(
+    runs: preannotate.PreannotationStore,
+    number: int,
+    events: _PredictionEvents | None,
+    status: str,
+    error: str = "",
+) -> None:
+    """End a cancelled or failed run, writing first the predictions it made (#1810: a stop loses little).
+
+    Args:
+        runs: store of the pre-annotation runs.
+        number: number of the run.
+        events: the events of the run (None when it stopped before the model ran).
+        status: ``cancelled`` or ``failed``.
+        error: the message of a failure.
+    """
+    counts: dict[str, Any] = {}
+    if events is not None and events.writer is not None:
+        try:
+            events.writer.flush()
+        except Exception:  # noqa: BLE001 - the project changed meanwhile: the waiting chunk is not written
+            pass
+        counts = events.writer.totals()
+    fields: dict[str, Any] = {"counts": counts} if counts else {}
+    runs.update(
+        number, status=status, finished=now(), phase="", **fields, **({"error": error} if error else {})
+    )
 
 
 @dataclass(frozen=True)
@@ -196,7 +250,7 @@ class Predictions(ProcessRunner):
             self._pre_jobs[(project_id, number)] = job.id
 
     def cancel_preannotation(self, project_id: int, number: int) -> None:
-        """Cancel a queued or running pre-annotation (nothing is written for a cancelled run).
+        """Cancel a queued or running pre-annotation (the chunks already written stay, #1810).
 
         Args:
             project_id: id of the project.
@@ -230,8 +284,10 @@ class Predictions(ProcessRunner):
 
         The confidence summary of each image is kept for active learning
         (:mod:`activelabel.preannotate.signals`).
-        Nothing is written when the project's type or classes changed meanwhile. The outcome (done with
-        counts, cancelled or failed with a readable error) is written on the pre-annotation run.
+        The labels are written in chunks while the model goes (:class:`ChunkWriter`, #1810); a cancel or a
+        failure writes the waiting chunk first. Nothing more is written once the project's type or classes
+        changed. The outcome (done with counts, cancelled or failed with a readable error, with the counts of
+        what was written) is written on the pre-annotation run.
 
         Args:
             project_id: id of the project.
@@ -250,6 +306,7 @@ class Predictions(ProcessRunner):
             return
         runs.update(number, status=RUNNING, started=now(), phase="environment")
         tmp: Path | None = None
+        events: _PredictionEvents | None = None
         try:
             predictor = self.predictor(project_id, int(run["model"]))
             project, kind, removed = predictor.project, predictor.kind, predictor.removed
@@ -281,6 +338,13 @@ class Predictions(ProcessRunner):
             spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
             spec_file = tmp / "spec.json"
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
+            writer = ChunkWriter(
+                project_dir,
+                partial(_unchanged_project, project, partial(self._project, project_id)),
+                str(run["scope"]),
+                keep,
+                options.get("max_detections"),
+            )
             events = _PredictionEvents(
                 runs,
                 number,
@@ -288,6 +352,7 @@ class Predictions(ProcessRunner):
                 len(items),
                 float(options.get("min_region", preannotate.MIN_REGION)),
                 float(options.get("simplify", preannotate.SIMPLIFY)),
+                writer,
             )
             script = self._scripts(kind).parent / PREDICT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
@@ -296,19 +361,9 @@ class Predictions(ProcessRunner):
             self._run_export(
                 project_id, number, "predict", cmd, tmp, log_file, progress, events, "pre-annotation"
             )
-            now_project = self._project(project_id)  # it may have been edited while the model ran
-            _check_unchanged(project, now_project)
-            counts: dict[str, Any] = dict(
-                preannotate.apply_predictions(
-                    project_dir, now_project, events.predictions, str(run["scope"]), keep
-                )
-            )
+            writer.flush(last=True)
+            counts: dict[str, Any] = writer.totals()
             counts["unreadable"] = len(events.unreadable)
-            limit = options.get("max_detections")
-            counts["at_limit"] = preannotate.at_limit(
-                events.predictions, limit
-            )  # images the limit may have cut
-            counts["max_detections"] = limit
             counts["removed_classes"] = removed  # classes of the model the project does not have
             signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
             runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
@@ -316,14 +371,15 @@ class Predictions(ProcessRunner):
                 key = weights_cache.public_key(predictor.public.id)
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
-            runs.update(number, status=CANCELLED, finished=now(), phase="")
+            _keep_written(runs, number, events, CANCELLED)
         except ModelNotFound:
             runs.update(number, status=FAILED, error="This model was deleted.", finished=now(), phase="")
         except FileNotFoundError:
             message = "A file of this model is missing (best.pt): save the training run as a model again."
             runs.update(number, status=FAILED, error=message, finished=now(), phase="")
         except Exception as exc:  # noqa: BLE001 - shown to the person
-            runs.update(number, status=FAILED, error=str(exc) or type(exc).__name__, finished=now(), phase="")
+            error = str(exc) or type(exc).__name__
+            _keep_written(runs, number, events, FAILED, error)
         finally:
             with self._lock:
                 self._pre_jobs.pop((project_id, number), None)
