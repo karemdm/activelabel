@@ -17,6 +17,7 @@ import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explor
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
 import { analyzed, flaggedCount } from './curation_summary.js';
+import { curationFromSearch, curationToUrl } from './curation_address.js';
 import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
@@ -167,7 +168,7 @@ function buildPanel(state) {
     selectable: true,
     query: () => ({ uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
-    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); },
+    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); curationToUrl({ issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad }); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
     onValue: () => state.refreshProject(),
@@ -212,7 +213,11 @@ function buildPanel(state) {
   state.panel.showExcluded = () => showExcluded(state);
   /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
   state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
-  state.panel.mount = () => Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state)]); // a skeleton shows meanwhile (#1103)
+  state.panel.mount = () => {
+    const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the tile pressed (the problem, low uniqueness or Excluded)
+    if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, firstLoad: false }); state.selLine.draw(); }
+    return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state)]);   // a skeleton shows meanwhile (#1103)
+  };
   /** Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid. */
   state.panel.show = async () => {
     const before = excludedCount(state);
