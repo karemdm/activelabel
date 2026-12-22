@@ -76,29 +76,29 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
         raise ApiError(
             404, "image_not_found", f"{len(missing)} images are not in the project.", ids=missing[:20]
         )
-    state.busy(project_id)
-    try:
-        result = bulk.bulk_set_class(
-            state.store,
-            project_id,
-            ids,
-            body.label.strip(),
-            body.mode,
-            body.revisions,
-            body.add_classes,
-            body.origin,
-        )
-    except CodedError as exc:
-        raise _api_error(exc) from None
-    return {
-        "changed": result.changed,
-        "unchanged": result.unchanged,
-        "revisions": result.revisions,
-        "classes_added": result.classes_added,
-        "backup": result.backup,
-        "undo": result.undo,
-        "classes": list(state.project(project_id).classes),
-    }
+    with state.idle(project_id):
+        try:
+            result = bulk.bulk_set_class(
+                state.store,
+                project_id,
+                ids,
+                body.label.strip(),
+                body.mode,
+                body.revisions,
+                body.add_classes,
+                body.origin,
+            )
+        except CodedError as exc:
+            raise _api_error(exc) from None
+        return {
+            "changed": result.changed,
+            "unchanged": result.unchanged,
+            "revisions": result.revisions,
+            "classes_added": result.classes_added,
+            "backup": result.backup,
+            "undo": result.undo,
+            "classes": list(state.project(project_id).classes),
+        }
 
 
 @router.post("/projects/{project_id}/labels/bulk/undo")
@@ -117,11 +117,11 @@ def post_undo(project_id: int, body: UndoBody, state: AppState = STATE) -> dict[
         ApiError: 404 ``undo_not_found``, 409 ``bulk_conflicts`` (nothing written).
     """
     state.project(project_id)
-    state.busy(project_id)
-    try:
-        return bulk.undo_bulk(state.store, project_id, body.token)
-    except CodedError as exc:
-        raise _api_error(exc) from None
+    with state.idle(project_id):
+        try:
+            return bulk.undo_bulk(state.store, project_id, body.token)
+        except CodedError as exc:
+            raise _api_error(exc) from None
 
 
 def _api_error(exc: CodedError) -> Exception:

@@ -98,9 +98,10 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
     except devices.DeviceError as error:
         raise bad_request(error) from None
     try:
-        return batch_predict.start(
-            state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
-        )
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return batch_predict.start(
+                state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
+            )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:

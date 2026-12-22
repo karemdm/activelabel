@@ -348,9 +348,11 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
         or (body.classes is not None and clean_classes(body.classes) != project.classes)
         or _mode_changes(project, body)
     )
-    state.busy(project_id, training=changes_labels)  # a run or pre-annotation reads the type and classes
-    _check_mode_change(state, project, body)
-    return _update_project_locked(project_id, body, state)
+    with state.idle(
+        project_id, training=changes_labels
+    ):  # a run or pre-annotation reads the type and classes
+        _check_mode_change(state, project, body)
+        return _update_project_locked(project_id, body, state)
 
 
 def _mode_changes(project: Project, body: ProjectChanges) -> bool:
@@ -482,8 +484,8 @@ def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) ->
             409, "class_exists", f"A class named '{taken[0][:30]}' already exists.", name=taken[0][:30]
         )
     if new != body.old:
-        state.busy(project_id, training=True)
-        rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
+        with state.idle(project_id, training=True):
+            rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
     return project_overview(state, state.project(project_id))
 
 
@@ -512,9 +514,9 @@ def merge_classes(project_id: int, body: ClassMerge, state: AppState = STATE) ->
             raise ApiError(404, "class_not_found", f"The class '{name[:30]}' does not exist.", name=name[:30])
     if body.source == body.target:
         raise ApiError(400, "class_merge_same", "Choose another class to merge with.")
-    state.busy(project_id, training=True)
-    result = merge_project_classes(state.store, project_id, body.source, body.target)
-    return {**project_overview(state, state.project(project_id)), "merge": result}
+    with state.idle(project_id, training=True):
+        result = merge_project_classes(state.store, project_id, body.source, body.target)
+        return {**project_overview(state, state.project(project_id)), "merge": result}
 
 
 @router.get("/projects/{project_id}/delete-impact")

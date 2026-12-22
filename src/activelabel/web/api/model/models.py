@@ -425,7 +425,8 @@ def add_own_model(
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     try:
-        own_checks.start(state.runner, project, state.store.dir(project_id), card["number"])
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            own_checks.start(state.runner, project, state.store.dir(project_id), card["number"])
     except (CodedError, RunnerError):
         pass  # no image yet, or a kind that does not fit: the card says it and the check can run later
     return store.get(card["number"])
@@ -486,7 +487,8 @@ def check_own_model(project_id: int, number: int, state: AppState = STATE) -> di
     """
     project = state.project(project_id)
     try:
-        return own_checks.start(state.runner, project, state.store.dir(project_id), number)
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return own_checks.start(state.runner, project, state.store.dir(project_id), number)
     except ModelNotFound:
         raise _missing() from None
     except CodedError as error:

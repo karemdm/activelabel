@@ -426,14 +426,15 @@ def _queue_map(
         )
     try:
         device = devices.check_here(body.device if body else "auto", state.settings.workspace)
-        return similarity_job.start(
-            state.runner,
-            project,
-            project_dir,
-            device,
-            body.model if body else embedding_models.DEFAULT,
-            body.grouping.model_dump() if body and body.grouping else None,
-        )
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return similarity_job.start(
+                state.runner,
+                project,
+                project_dir,
+                device,
+                body.model if body else embedding_models.DEFAULT,
+                body.grouping.model_dump() if body and body.grouping else None,
+            )
     except (devices.DeviceError, CodedError) as exc:
         raise bad_request(exc) from None
 
@@ -490,7 +491,11 @@ def start_clustering(project_id: int, body: ClusteringBody, state: AppState = ST
     project_dir = state.store.dir(project_id)
     active = _active_ids(state, project_id)
     try:
-        with similarity.SimilarityStore(project_dir).lock:  # checked and queued at once (#1744)
+        # the admission lock before the map's lock, as every write of the project takes it first
+        with (
+            state.starting(project.id),
+            similarity.SimilarityStore(project_dir).lock,
+        ):  # checked and queued at once (#1744)
             _refuse_running(state, project_dir, active)
             return clustering_job.start(
                 state.runner, project, project_dir, body.method, body.groups, body.min_size

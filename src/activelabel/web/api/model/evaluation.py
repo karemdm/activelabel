@@ -116,9 +116,18 @@ def start_evaluation(
     except devices.DeviceError as error:
         raise bad_request(error) from None
     try:
-        return evaluation_job.start(
-            state.runner, project, project_dir, model, device, body.version, body.part, body.fold, body.tta
-        )
+        with state.starting(project.id):  # a write of the project waits or is waited for
+            return evaluation_job.start(
+                state.runner,
+                project,
+                project_dir,
+                model,
+                device,
+                body.version,
+                body.part,
+                body.fold,
+                body.tta,
+            )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except DatasetNotFound:

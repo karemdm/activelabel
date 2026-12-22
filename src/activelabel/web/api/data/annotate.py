@@ -472,14 +472,14 @@ def close_session(project_id: int, session_id: str, state: AppState = STATE) -> 
         ``{closed: true}``.
     """
     session = _session(state, project_id, session_id)
-    state.busy(project_id)
-    if session["tool"] in SESSION_TOOLS:
-        settings = credentials.load_settings(state.settings.workspace, session["tool"])
-        try:
-            tool_adapter(session["tool"]).close(
-                open_dataset(state.project(project_id), state), settings, session.get("ref", {})
-            )
-        except ToolError as exc:
-            raise tool_failure(exc, session["tool"]) from exc
-    sessions.close(state.store.dir(project_id), session_id)
-    return {"closed": True}
+    with state.idle(project_id):
+        if session["tool"] in SESSION_TOOLS:
+            settings = credentials.load_settings(state.settings.workspace, session["tool"])
+            try:
+                tool_adapter(session["tool"]).close(
+                    open_dataset(state.project(project_id), state), settings, session.get("ref", {})
+                )
+            except ToolError as exc:
+                raise tool_failure(exc, session["tool"]) from exc
+        sessions.close(state.store.dir(project_id), session_id)
+        return {"closed": True}

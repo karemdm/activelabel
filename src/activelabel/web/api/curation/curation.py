@@ -208,8 +208,8 @@ def reset_curation(project_id: int, state: AppState = STATE) -> dict[str, int]:
         ``{reset}``: how many images were reset.
     """
     manifest = state.manifest(project_id)
-    state.busy(project_id)
-    return {"reset": issues.reset_curation(manifest)}
+    with state.idle(project_id):
+        return {"reset": issues.reset_curation(manifest)}
 
 
 @router.get("/projects/{project_id}/curation")

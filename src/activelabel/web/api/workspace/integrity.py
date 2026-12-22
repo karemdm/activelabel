@@ -62,34 +62,34 @@ def remove_missing(project_id: int, body: RemoveMissing, state: AppState = STATE
     state.manifest(project_id)  # 404 for an unknown project
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Removing images cannot be undone: confirm it first.")
-    state.busy(project_id, training=True)
-    project_dir = state.store.dir(project_id)
-    ids = missing_file_ids(project_dir)
-    used = versions_using_images(state, project_id, set(ids))
-    if used["versions"] and not body.delete_versions:
-        raise ApiError(
-            409,
-            "missing_used_by_versions",
-            f"Data split version(s) {', '.join(f'v{n}' for n in used['versions'])} use {used['images']} of "
-            "these images: removing them would break those versions. Remove them together with the versions "
-            "to go on.",
-            versions=used["versions"],
-            images=used["images"],
-            details=used["details"],
-            runs=used["runs"],
-            models=used["models"],
-        )
-    if used["active_runs"]:
-        raise ApiError(
-            409,
-            "dataset_in_use",
-            "Training runs use these versions and have not finished: cancel them first.",
-            runs=used["active_runs"],
-        )
-    datasets = DatasetStore(project_dir)
-    for number in used["versions"]:
-        datasets.delete(number)
-    return {"deleted": delete_image_files(state, project_id, ids), "versions": used["versions"]}
+    with state.idle(project_id, training=True):
+        project_dir = state.store.dir(project_id)
+        ids = missing_file_ids(project_dir)
+        used = versions_using_images(state, project_id, set(ids))
+        if used["versions"] and not body.delete_versions:
+            raise ApiError(
+                409,
+                "missing_used_by_versions",
+                f"Data split version(s) {', '.join(f'v{n}' for n in used['versions'])} use "
+                f"{used['images']} of these images: removing them would break those versions. Remove them "
+                "together with the versions to go on.",
+                versions=used["versions"],
+                images=used["images"],
+                details=used["details"],
+                runs=used["runs"],
+                models=used["models"],
+            )
+        if used["active_runs"]:
+            raise ApiError(
+                409,
+                "dataset_in_use",
+                "Training runs use these versions and have not finished: cancel them first.",
+                runs=used["active_runs"],
+            )
+        datasets = DatasetStore(project_dir)
+        for number in used["versions"]:
+            datasets.delete(number)
+        return {"deleted": delete_image_files(state, project_id, ids), "versions": used["versions"]}
 
 
 @router.post("/projects/{project_id}/integrity/thumbnails")
