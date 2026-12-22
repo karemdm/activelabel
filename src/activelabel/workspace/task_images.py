@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.images.manifest import ImageRecord
 from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 from activelabel.workspace.tasks_store import jobs as task_jobs
@@ -27,7 +27,7 @@ def task_image_ids(project_dir: Path, task: int) -> set[str]:
     try:
         return set(TaskStore(project_dir).get(task).images)
     except TaskNotFound:
-        raise CodedError("task_not_found", "This task does not exist.") from None
+        raise NotFoundError("task_not_found", "This task does not exist.") from None
 
 
 def in_task(
@@ -54,12 +54,12 @@ def in_task(
     try:
         chosen = TaskStore(project_dir).get(task)
     except TaskNotFound:
-        raise CodedError("task_not_found", "This task does not exist.") from None
+        raise NotFoundError("task_not_found", "This task does not exist.") from None
     order = chosen.images
     if job is not None:
         found = [j for j in task_jobs(chosen) if j.n == job]
         if not found:
-            raise CodedError("job_not_found", "This job does not exist.")
+            raise NotFoundError("job_not_found", "This job does not exist.")
         order = found[0].image_ids
     by_id = {r.id: r for r in records}
     return [by_id[i] for i in order if i in by_id]

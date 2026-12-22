@@ -84,9 +84,6 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
-    except CodedError as error:
-        status = 409 if error.code == "gradcam_running" else 400
-        raise ApiError(status, error.code, str(error), **error.params) from None
 
 
 @router.get(URL + "/pictures/{name}")

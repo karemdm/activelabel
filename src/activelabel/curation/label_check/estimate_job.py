@@ -20,7 +20,7 @@ import numpy as np
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.label_check import estimate
 from activelabel.curation.label_check import job as label_check_job
@@ -78,7 +78,9 @@ def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, 
         )
     saved = SimilarityStore(project_dir).load_map_vectors()
     if saved is None:
-        raise CodedError("similarity_map_needed", "Compute the similarity map first: the estimate uses it.")
+        raise ConflictError(
+            "similarity_map_needed", "Compute the similarity map first: the estimate uses it."
+        )
     ids, vectors, _ = saved
     annotations = load_annotations(project_dir)
     images = annotations.images if annotations else {}

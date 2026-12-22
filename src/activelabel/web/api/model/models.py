@@ -491,9 +491,6 @@ def check_own_model(project_id: int, number: int, state: AppState = STATE) -> di
             return own_checks.start(state.runner, project, state.store.dir(project_id), number)
     except ModelNotFound:
         raise _missing() from None
-    except CodedError as error:
-        status = 409 if error.code == "own_check_running" else 400
-        raise ApiError(status, error.code, message_of(error), **error.params) from None
     except RunnerError as error:
         raise ApiError(400, "own_check_refused", str(error), detail=str(error)) from None
 

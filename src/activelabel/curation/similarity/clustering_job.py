@@ -18,7 +18,7 @@ from typing import Any
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.curation.similarity import job as similarity_job
@@ -107,7 +107,7 @@ def start(
     """
     store = similarity.SimilarityStore(project_dir)
     if store.read().get("points") is None or store.load_map_vectors() is None:
-        raise CodedError(
+        raise ConflictError(
             "similarity_map_needed", "Compute the similarity map first: the groups are made on it."
         )
     similarity.check_grouping(method, groups, min_size)
@@ -192,7 +192,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         data = store.read()
         points = data.get("points")
         if saved is None or not isinstance(points, dict):
-            raise CodedError("similarity_map_needed", "Compute the similarity map first.")
+            raise ConflictError("similarity_map_needed", "Compute the similarity map first.")
         ids, vectors, _ = saved
         version = data.get("points_version")
         row_of = {image_id: row for row, image_id in enumerate(ids)}

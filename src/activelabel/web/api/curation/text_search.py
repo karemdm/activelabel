@@ -26,8 +26,6 @@ from activelabel.web.core.image_listing import reviewed_classes
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-#: Coded errors that are a conflict with the state of the project (the others are bad input: 400).
-CONFLICTS = ("similarity_map_needed", "text_model_needed", "text_environment_needed")
 
 
 class SearchBody(Body):
@@ -40,20 +38,6 @@ class ZeroShotBody(Body):
     """Body of POST /projects/{id}/curation/zero-shot."""
 
     template: str = text_search.DEFAULT_TEMPLATE
-
-
-def _coded(exc: CodedError) -> ApiError:
-    """The HTTP error of a refused request: 409 for a conflict with the project or a running job, else 400.
-
-    Args:
-        exc: The coded error.
-
-    Returns:
-        The API error, with the code and params of ``exc``.
-    """
-    if exc.code in CONFLICTS:
-        return ApiError(409, exc.code, str(exc), **exc.params)
-    return coded_error(exc)
 
 
 def _available(state: AppState, project_id: int) -> dict[str, Any]:
@@ -211,7 +195,7 @@ def start_text_search(project_id: int, body: SearchBody, state: AppState = STATE
                 state.runner, project, state.store.dir(project_id), body.query
             )
     except CodedError as exc:
-        raise _coded(exc) from None
+        raise coded_error(exc) from None
     return _search_shown(saved)
 
 
@@ -246,7 +230,7 @@ def start_zero_shot(
                 state.runner, project, state.store.dir(project_id), template
             )
     except CodedError as exc:
-        raise _coded(exc) from None
+        raise coded_error(exc) from None
     return _zero_shot_shown(saved)
 
 

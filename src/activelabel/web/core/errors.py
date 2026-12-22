@@ -17,12 +17,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.optional import FeatureMissing, require_fiftyone
 from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.jobs import database_failure
-from activelabel.jobs.tool_job import JobRunning
 from activelabel.sync.contract import ToolError
 
 
@@ -43,10 +42,25 @@ class ApiError(HTTPException):
         self.params = params
 
 
-def coded_error(exc: CodedError) -> ApiError:
-    """The API error of a rejected input: HTTP 400, or 409 for a job already queued or running.
+def status_of(exc: CodedError) -> int:
+    """The HTTP status of a coded error, from its kind: the only place that decides it.
 
-    This is the only place that decides the 409 of :class:`~activelabel.jobs.tool_job.JobRunning`.
+    Args:
+        exc: The coded error.
+
+    Returns:
+        404 for :class:`~activelabel.core.errors.NotFoundError`, 409 for
+        :class:`~activelabel.core.errors.ConflictError` (a job already queued or running is one), else 400.
+    """
+    if isinstance(exc, NotFoundError):
+        return 404
+    if isinstance(exc, ConflictError):
+        return 409
+    return 400
+
+
+def coded_error(exc: CodedError) -> ApiError:
+    """The API error of a coded error, with the status of its kind (see :func:`status_of`).
 
     Args:
         exc: The coded error.
@@ -54,47 +68,21 @@ def coded_error(exc: CodedError) -> ApiError:
     Returns:
         The API error, with the code and params of ``exc``.
     """
-    return ApiError(409 if isinstance(exc, JobRunning) else 400, exc.code, message_of(exc), **exc.params)
+    return ApiError(status_of(exc), exc.code, message_of(exc), **exc.params)
 
 
 def bad_request(exc: Exception) -> HTTPException:
-    """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.core.errors.CodedError`).
-
-    A job that is already queued or running (:class:`~activelabel.jobs.tool_job.JobRunning`) is a
-    conflict: HTTP 409.
+    """The API error of a rejected input; a coded error keeps its code and the status of its kind.
 
     Args:
         exc: The error that rejected the input.
 
     Returns:
-        A coded API error (HTTP 400, or 409 for a running job) when ``exc`` has a code, else a plain HTTP 400.
+        A coded API error (see :func:`status_of`) when ``exc`` has a code, else a plain HTTP 400.
     """
     if isinstance(exc, CodedError):
         return coded_error(exc)
     return HTTPException(400, message_of(exc))
-
-
-#: The HTTP status of the codes the image queries raise (:class:`~activelabel.core.errors.CodedError`); any
-#: other code is a rejected input (400).
-_QUERY_STATUS = {
-    "task_not_found": 404,
-    "job_not_found": 404,
-    "image_not_on_map": 404,
-    "similarity_map_needed": 409,
-    "text_search_needed": 409,
-}
-
-
-def query_error(exc: CodedError) -> ApiError:
-    """The API error of an image query that failed (task, job, similarity map or text search).
-
-    Args:
-        exc: The error the query raised.
-
-    Returns:
-        The coded API error: HTTP 404 or 409 for the codes of :data:`_QUERY_STATUS`, else 400.
-    """
-    return ApiError(_QUERY_STATUS.get(exc.code, 400), exc.code, message_of(exc), **exc.params)
 
 
 async def api_error(request: Request, exc: Exception) -> JSONResponse:
@@ -131,17 +119,17 @@ async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def job_running(request: Request, exc: Exception) -> JSONResponse:
-    """Exception handler: HTTP 409 for a job that is already queued or running, left uncaught by a route.
+async def coded(request: Request, exc: Exception) -> JSONResponse:
+    """Exception handler: a coded error a route left uncaught, with the status of its kind.
 
     Args:
         request: The request that failed.
-        exc: The :class:`~activelabel.jobs.tool_job.JobRunning` raised.
+        exc: The :class:`~activelabel.core.errors.CodedError` raised.
 
     Returns:
-        The JSON response with the code of the job (``uniqueness_running``...).
+        The JSON response with the code and params of the error (see :func:`status_of`).
     """
-    assert isinstance(exc, JobRunning)
+    assert isinstance(exc, CodedError)
     return await api_error(request, coded_error(exc))
 
 
@@ -283,5 +271,5 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(ApiError, api_error)
     app.add_exception_handler(DamagedFile, damaged_file)
-    app.add_exception_handler(JobRunning, job_running)
+    app.add_exception_handler(CodedError, coded)
     app.add_exception_handler(Exception, unexpected_error)

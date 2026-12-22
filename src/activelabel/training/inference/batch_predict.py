@@ -21,13 +21,13 @@ from pathlib import Path
 from typing import IO, Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import now
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ACTIVE, ToolJob, tell_message
+from activelabel.jobs.tool_job import ACTIVE, JobRunning, ToolJob, tell_message
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate.run import decode_mask
 from activelabel.training.environment.shell import remove_tree
@@ -110,10 +110,10 @@ def _refuse_active(project_dir: Path, runner: TrainingRunner) -> None:
         runner: The training runner.
 
     Raises:
-        CodedError: ``batch_prediction_running``.
+        JobRunning: ``batch_prediction_running``.
     """
     if lifecycle(project_dir).state(runner).get("status") in ACTIVE:
-        raise CodedError("batch_prediction_running", "A batch is being predicted: wait for it or cancel it.")
+        raise JobRunning("batch_prediction_running", "A batch is being predicted: wait for it or cancel it.")
 
 
 def _keep(
@@ -584,7 +584,7 @@ def csv_bytes(project_dir: Path, lang: str) -> bytes:
     """
     path = result_file(project_dir)
     if not path.exists():
-        raise CodedError("batch_prediction_no_result", "No batch prediction has finished.")
+        raise NotFoundError("batch_prediction_no_result", "No batch prediction has finished.")
     result = json.loads(path.read_text(encoding="utf-8"))
     keys = columns(result)
     fixed = set(BOX_COLUMNS) | set(CLASS_COLUMNS) | set(PIXEL_COLUMNS)

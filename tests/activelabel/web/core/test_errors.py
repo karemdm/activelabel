@@ -10,18 +10,19 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from activelabel.core import optional
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import DamagedFile
 from activelabel.jobs.tool_job import JobRunning
 from activelabel.web.core.errors import (
     ApiError,
     api_error,
     bad_request,
+    coded,
     coded_error,
     damaged_file,
     install_error_handlers,
-    job_running,
     need_fiftyone,
+    status_of,
 )
 
 
@@ -158,9 +159,24 @@ def test_need_fiftyone_passes_when_installed_and_answers_501_when_not(monkeypatc
     assert caught.value.params == {"install": optional.FIFTYONE_INSTALL}
 
 
-def test_the_409_of_a_running_job_is_decided_in_one_place() -> None:
-    error = coded_error(JobRunning("x_running", "Already queued."))
-    assert (error.status_code, error.code) == (409, "x_running")
-    assert coded_error(CodedError("some_code", "Readable.")).status_code == 400
-    answer = asyncio.run(job_running(None, JobRunning("x_running", "Already queued.")))  # type: ignore[arg-type]
-    assert answer.status_code == 409 and json.loads(answer.body)["code"] == "x_running"
+def test_the_status_of_a_coded_error_comes_from_its_kind_in_one_place() -> None:
+    assert status_of(CodedError("some_code", "Readable.")) == 400
+    assert status_of(NotFoundError("task_not_found", "Gone.")) == 404
+    assert status_of(ConflictError("similarity_map_needed", "Map first.")) == 409
+    assert status_of(JobRunning("x_running", "Already queued.")) == 409
+    error = coded_error(NotFoundError("task_not_found", "Gone.", task=3))
+    assert (error.status_code, error.code, error.params) == (404, "task_not_found", {"task": 3})
+
+
+@pytest.mark.parametrize(
+    ("exc", "status"),
+    [
+        (CodedError("some_code", "Readable."), 400),
+        (NotFoundError("task_not_found", "Gone."), 404),
+        (ConflictError("similarity_map_needed", "Map first."), 409),
+        (JobRunning("x_running", "Already queued."), 409),
+    ],
+)
+def test_a_coded_error_a_route_leaves_uncaught_answers_the_status_of_its_kind(exc, status) -> None:
+    answer = asyncio.run(coded(None, exc))  # type: ignore[arg-type]
+    assert answer.status_code == status and json.loads(answer.body)["code"] == exc.code

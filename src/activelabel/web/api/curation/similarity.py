@@ -486,6 +486,4 @@ def start_clustering(project_id: int, body: ClusteringBody, state: AppState = ST
                 state.runner, project, project_dir, body.method, body.groups, body.min_size
             )
     except CodedError as exc:
-        if exc.code == "similarity_map_needed":
-            raise ApiError(409, exc.code, str(exc)) from exc
         raise bad_request(exc) from exc

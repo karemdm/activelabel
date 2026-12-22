@@ -25,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import cached_read, read_json, write_json
 from activelabel.jobs.state_store import StateStore
 
@@ -292,7 +292,7 @@ def matches(project_dir: Path, query: str, kept: set[str], count: int) -> dict[s
     """
     searched, scores = cached_read(search_store(project_dir).path, _scores_in)
     if scores is None or searched != " ".join(query.split()):
-        raise CodedError("text_search_needed", "Search for this description first.")
+        raise ConflictError("text_search_needed", "Search for this description first.")
     found = [(image_id, score) for image_id, score in scores if image_id in kept]
     return dict(found[:count])
 

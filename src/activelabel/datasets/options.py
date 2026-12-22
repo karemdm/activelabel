@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.datasets.group_csv import MAX_FOLDER_LEVEL, check_size, parse_group_csv
 
 PARTS = ("train", "val", "test")
@@ -230,7 +230,7 @@ def _parse_tasks(data: dict[str, Any], existing_tasks: list[int]) -> list[int]:
     tasks = [_whole(t, "A task id") for t in tasks]
     missing = [t for t in tasks if t not in existing_tasks]
     if missing:
-        raise CodedError("task_not_found", f"Task {missing[0]} does not exist.", task=missing[0])
+        raise NotFoundError("task_not_found", f"Task {missing[0]} does not exist.", task=missing[0])
     return list(dict.fromkeys(tasks))
 
 

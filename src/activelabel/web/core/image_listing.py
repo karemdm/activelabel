@@ -22,7 +22,7 @@ from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
-from activelabel.web.core.errors import ApiError, bad_request, query_error
+from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.state import AppState
 from activelabel.workspace import task_images
 
@@ -152,7 +152,7 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
             images_query.Ranks(scores, suggested),
         )
     except CodedError as error:
-        raise query_error(error) from None
+        raise coded_error(error) from None
 
 
 def _zero_shot_kept(project_dir: Path, suggested: dict[str, dict[str, Any]], query: ImageQuery) -> set[str]:

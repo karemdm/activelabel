@@ -163,12 +163,7 @@ def _start_video(state: AppState, project: Project, body: StartBody, device: str
     project_dir = state.store.dir(project.id)
     if body.task is None:
         raise ApiError(400, "task_not_video", "Choose the task made from a video.")
-    try:
-        frames = box_masks.video_frames(project_dir, body.task, body.first, body.frames)
-    except CodedError as exc:
-        raise ApiError(
-            404 if exc.code == "task_not_found" else 400, exc.code, str(exc), **exc.params
-        ) from None
+    frames = box_masks.video_frames(project_dir, body.task, body.first, body.frames)
     if not box_masks.video_items(project_dir, frames):
         raise ApiError(400, "no_boxes_to_segment", "No frame of the range has a box without a mask.")
     with state.starting(project.id):  # a write of the project waits or is waited for

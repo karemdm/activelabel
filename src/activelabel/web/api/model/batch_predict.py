@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import Field
 
-from activelabel.core.errors import CodedError
 from activelabel.i18n import pick_language
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
@@ -68,12 +67,9 @@ def add_files(project_id: int, files: UPLOADS, state: AppState = STATE) -> dict[
         ApiError: 409 while a batch is queued or running.
     """
     project_dir = state.store.dir(state.project(project_id).id)
-    try:
-        return batch_predict.add_files(
-            project_dir, state.runner, [(f.filename or "image", f.file) for f in files]
-        )
-    except CodedError as error:
-        raise ApiError(409, error.code, str(error)) from None
+    return batch_predict.add_files(
+        project_dir, state.runner, [(f.filename or "image", f.file) for f in files]
+    )
 
 
 @router.post(URL)
@@ -108,9 +104,6 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise ApiError(
             400, error.code or "batch_prediction_model_unusable", str(error), **error.params
         ) from None
-    except CodedError as error:
-        status = 409 if error.code == "batch_prediction_running" else 400
-        raise ApiError(status, error.code, str(error), **error.params) from None
 
 
 @router.delete(URL)
@@ -128,10 +121,7 @@ def discard(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         ApiError: 409 while a batch runs.
     """
     project_dir = state.store.dir(state.project(project_id).id)
-    try:
-        return batch_predict.discard(project_dir, state.runner)
-    except CodedError as error:
-        raise ApiError(409, error.code, str(error)) from None
+    return batch_predict.discard(project_dir, state.runner)
 
 
 @router.get(URL + "/csv")
@@ -152,10 +142,7 @@ def csv(project_id: int, request: Request, lang: str | None = None, state: AppSt
     """
     project_dir = state.store.dir(state.project(project_id).id)
     language = pick_language(lang, request.cookies.get(LANG_COOKIE), request.headers.get("accept-language"))
-    try:
-        content = batch_predict.csv_bytes(project_dir, language)
-    except CodedError as error:
-        raise ApiError(404, error.code, str(error)) from None
+    content = batch_predict.csv_bytes(project_dir, language)
     return Response(
         content,
         media_type="text/csv; charset=utf-8",
