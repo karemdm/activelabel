@@ -7,6 +7,7 @@ import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { classPicker, readClassCounts } from '../../shell/class_picker.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** How long the toast with "Undo" stays (ms). */
@@ -123,7 +124,16 @@ export function bulkClassBar(o) {
     onPick: () => update(bar),
   });
   bar.apply.addEventListener('click', () => applyClass(bar));
-  return { node: el('span', { class: 'bulk-class' }, bar.pick.node, bar.apply, bar.preview), notice: bar.notice, update: () => update(bar) };
+  const node = el('span', { class: 'bulk-class' }, bar.pick.node, bar.apply, bar.preview);
+  onLanguage(node, () => redrawText(bar));
+  return { node, notice: bar.notice, update: () => update(bar) };
+}
+
+/** Draws the preview and the refusal again after the language changed: both join numbers, names and words, which the
+ *  swap of the page cannot match. */
+function redrawText(bar) {
+  update(bar);
+  if (bar.conflict && !bar.notice.hidden) fill(bar.notice, conflictNotice(bar.conflict, (id) => bar.names.get(id) || id, () => hideNotice(bar)));
 }
 
 /** Remembers what the grid shows now: the preview and the names in a refusal are worked out from it. */
@@ -165,6 +175,7 @@ async function exactPreview(bar, ids, name) {
 }
 
 function hideNotice(bar) {
+  bar.conflict = null;
   bar.notice.hidden = true;
   fill(bar.notice);
 }
@@ -172,6 +183,7 @@ function hideNotice(bar) {
 /** Lists the images a refusal names, above the bar. */
 function showConflicts(bar, err) {
   const nameOf = (id) => bar.names.get(id) || id;
+  bar.conflict = err;
   fill(bar.notice, conflictNotice(err, nameOf, () => hideNotice(bar)));
   bar.notice.hidden = false;
   if (bar.notice.scrollIntoView) bar.notice.scrollIntoView({ block: 'nearest' });

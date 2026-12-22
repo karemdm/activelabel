@@ -6,6 +6,7 @@ import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toastError } from '../../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
 import { classColour } from '../common/class_colors.js';
@@ -308,6 +309,7 @@ function buildGrid(grid) {
   grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
   grid.pager = el('nav', { class: 'pager', 'aria-label': t('grid.pages') });
   grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
+  onLanguage(grid.node, () => { drawInfo(grid); renderPager(grid); });   // the total and the page numbers are joined with words: drawn again, not swapped
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
   grid.size = SIZES[0];
   const savedSize = Number(readItem('al-page-size'));
@@ -427,6 +429,14 @@ function card(grid, img, index) {
         : null));
   return li;
 }
+/** The line over the grid ("1–60 of 1,100"), in the language and number format of the page.
+ *  @param {ImageGrid} grid */
+function drawInfo(grid) {
+  const from = grid.page * grid.size + 1;
+  grid.info.textContent = grid.items.length
+    ? t('grid.range', { from: num(from), to: num(from + grid.items.length - 1), total: num(grid.total) })
+    : (grid.query().emptyText || t('grid.empty'));
+}
 /** @param {ImageGrid} grid */
 function renderPager(grid) {
   const pages = Math.max(1, Math.ceil(grid.total / grid.size));
@@ -482,10 +492,7 @@ async function load(grid, reset, page = 0) {
     if (mine === grid.token) toastError(err);
     return;
   }
-  const from = grid.page * grid.size + 1;
-  grid.info.textContent = grid.items.length
-    ? t('grid.range', { from: num(from), to: num(from + grid.items.length - 1), total: num(grid.total) })
-    : (grid.query().emptyText || t('grid.empty'));
+  drawInfo(grid);
   renderPager(grid);
   if (grid.onLoad) grid.onLoad(grid.total, grid.facets);
 }

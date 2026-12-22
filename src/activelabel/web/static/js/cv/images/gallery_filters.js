@@ -12,6 +12,7 @@ import { partName } from '../common/names.js';
 import { classColour } from '../common/class_colors.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 
 /** The object sizes the server knows, smallest first (``AREA_BUCKETS``). */
 export const SIZES = ['tiny', 'small', 'medium', 'large'];
@@ -273,6 +274,7 @@ function buildFilters(filters) {
   filters.count = el('span', { class: 'gf-results muted', role: 'status' });
   filters.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
   filters.bar = el('div', { class: 'gf-bar' }, filters.toggle, filters.search.bar, filters.chips, filters.count, filters.clearAll, filters.o.tools || null);
+  onLanguage(filters.bar, () => draw(filters));   // the count of results joins a number and words
   filters.toggle.addEventListener('click', () => setOpen(filters, filters.toggle.getAttribute('aria-expanded') !== 'true'));
   /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
   filters.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && filters.panel.classList.contains('is-open')) { setOpen(filters, false); filters.toggle.focus(); } });

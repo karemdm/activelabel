@@ -213,3 +213,17 @@ test('the sizes of the scope group are the images the gallery shows, not the siz
   assert.deepEqual(sizes(), ['All 7', 'Cluster 1 5', 'Cluster 2 0', 'Night 2']);
   side.panel.remove();
 });
+
+test('the count of results is written again in the number format of the new language', () => {
+  setMessages({ 'gal.results_one': '{n} image', 'gal.results_other': '{n} images', 'gal.filters': 'Filters' }, 'en');
+  const side = galleryFilters({ task: () => 'detection', classes: () => ['car'], onChange: () => {} });
+  document.body.append(side.panel, side.bar);
+  side.restore({ ...noFilters(), classes: ['car'] });
+  side.setFacets({ classes: { car: 1234 } }, 1234);
+  assert.equal(side.bar.querySelector('.gf-results').textContent, '1,234 images');
+  setMessages({ 'gal.results_other': '{n} imagens', 'gal.results_one': '{n} imagem' }, 'pt-BR');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(side.bar.querySelector('.gf-results').textContent, '1.234 imagens');
+  side.bar.remove();
+  side.panel.remove();
+});
