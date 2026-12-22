@@ -410,6 +410,8 @@ function historyBlock(block) {
       return parts.filter(Boolean).join(' · ');
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : r.error}`;
+    const kept = r.counts || {};
+    if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: num(kept.images), objects: num(kept.objects || 0) });   // what a stopped run wrote stays (#1810)
     return t('tr.st_cancelled');
   };
   return el('details', { class: 'pre-section pre-history' },
@@ -472,6 +474,7 @@ function layoutSig(block) {
 function drawProgress(block) {
   const running = (block.data.runs || []).find(isActiveJob);
   if (!running || !updateLive(block, running)) return false;
+  if (running.status === 'running' && block.live.textContent === t('pre.started')) block.live.textContent = '';   // no longer queued: the announcement would be stale
   const old = /** @type {HTMLDetailsElement|null} */ (block.node.querySelector('.pre-history'));
   if (old && !old.contains(document.activeElement)) {
     const fresh = /** @type {HTMLDetailsElement|null} */ (historyBlock(block));

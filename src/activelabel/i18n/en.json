@@ -2616,6 +2616,8 @@
   "pre.rejected_one": "Suggestions removed from {n} image.",
   "pre.rejected_other": "Suggestions removed from {n} images.",
   "pre.result_values": "Images: {images}, values: {objects}",
+  "pre.result_cancelled": "Cancelled, kept: images {images}, labels {objects}",
+  "pre.result_cancelled_values": "Cancelled, kept: images {images}, values {objects}",
   "pre.result_done_values": "Pre-annotation done (images: {images}, values: {objects}): review them below.",
   "status.to_review_one": "{n} to review",
   "status.to_review_other": "{n} to review",

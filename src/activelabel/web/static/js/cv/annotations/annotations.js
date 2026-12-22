@@ -151,7 +151,11 @@ function wirePanel(view) {
   /* from step 1, after a zip with annotation files: open "Load files" on the report the server kept for them */
   view.panel.openFiles = () => { view.annTabs.select('sync', true); loadPending(view, true); };
   /* a finished activity opens the tab it belongs to, then its card */
-  view.panel.preannotateWith = (number) => { view.pre.choose(number); view.annTabs.select('preannotate'); };
+  view.panel.preannotateWith = (number) => {
+    view.pre.choose(number);
+    view.annTabs.select('preannotate');
+    history.replaceState(null, '', '#annotations/preannotate');   // the step was opened on the tab left before: the address names this one
+  };
   view.panel.reveal = (sessionId) => { view.annTabs.select('sync'); view.annotate.reveal(sessionId); };
 }
 
