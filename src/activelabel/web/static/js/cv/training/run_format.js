@@ -2,7 +2,7 @@
 /* The Training step, the pure formatters of a run: its duration, device, phase and progress, and the names of its
  * hyperparameters, choices, folds and dataset. */
 import { fmtDuration } from '../../shell/duration.js';
-import { fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
+import { fmtBytes, fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
 
 /**
  * The name of a hyperparameter, translated (the key with spaces when it has no text).
@@ -220,4 +220,18 @@ export function replicaText(rep, metric) {
   const s = rep && rep.val ? rep.val[metric] : null;
   if (!s || s.mean == null || s.low == null) return '';
   return t('md.replicas_value', { v: fmtMetric(s.mean), half: fmtMetric((s.high - s.low) / 2), seeds: num(s.n) });
+}
+
+/**
+ * What a run downloaded, as one line (the pretrained weights, their size, and whether they were kept).
+ * @param {{files?: {name: string, bytes: number, kept?: boolean}[], deleted?: boolean}|null|undefined} downloads The `downloads` the run recorded.
+ * @returns {string} The text, empty when the run recorded nothing.
+ */
+export function downloadsText(downloads) {
+  if (!downloads) return '';
+  const files = downloads.files || [];
+  if (!files.length) return t('tr.downloads_none');
+  const list = files.map((f) => `${f.name.split('/').pop()} (${fmtBytes(f.bytes || 0)})`).join(', ');
+  const kept = files.some((f) => f.kept);
+  return `${list} · ${t(kept ? 'tr.downloads_kept' : 'tr.downloads_removed')}`;
 }

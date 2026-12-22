@@ -3,11 +3,12 @@
  * their ranking, the curves, the results by part, what the training used and its configuration. The dialog keeps
  * its state in one object (`d`) that each function receives; the step gives it what it cannot do alone. */
 import { lineChart } from './line_chart.js';
+import { showRunLog } from './run_log.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { appliedParams, choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -67,7 +68,7 @@ function configBlock(d, r) {
    the CPU): recorded by the worker as `setup` (#529) */
 function setupBlock(r) {
   const su = r.setup || {};
-  if (!Object.keys(su).length && !r.resize && !r.tiling) return null;
+  if (!Object.keys(su).length && !r.resize && !r.tiling && !r.downloads) return null;
   const asked = ((r.config || {}).params || {}).batch_size;
   const device = !su.device ? '' : su.device.startsWith('cuda') ? t('tr.device_gpu', { n: su.device.split(':')[1] || '0' })
     : su.device === 'mps' ? t('tr.device_mps') : su.device === 'cpu' ? t('tr.device_cpu') : su.device;
@@ -85,21 +86,27 @@ function setupBlock(r) {
       row(paramName('grad_clip'), su.grad_clip ? plain(su.grad_clip) : ''),
       row(t('tr.setup_sampling'), su.sampling && su.sampling !== 'uniform' ? choiceName(su.sampling) : ''),
       row(paramName('resize'), r.resize ? choiceName(r.resize) : ''),
-      row(t('tr.setup_tiles'), tilingText(r.tiling))),
+      row(t('tr.setup_tiles'), tilingText(r.tiling)),
+      row(t('tr.downloads'), downloadsText(r.downloads))),
     el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')),
     el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
+}
+
+/** The button that opens the log of the run (it is read while the run goes). */
+function logButton(d, r) {
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget) }, t('tr.log'));
 }
 
 /* "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from the
    table (#1106, #1772) */
 function actionsBlock(d, r) {
   const done = r.status === 'done';
-  if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r));
-  if (!done && r.config_error) return null;
+  if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), logButton(d, r));
+  if (!done && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
   const save = !done ? null : r.model_number
     ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
     : el('button', { type: 'button', class: 'btn small', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'));
-  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r));
+  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
 }
 
 function progressBlock(d, r) {

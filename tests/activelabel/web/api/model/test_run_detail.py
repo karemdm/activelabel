@@ -102,3 +102,17 @@ def test_the_detail_tells_when_the_run_was_saved_as_a_model(tmp_path):
     assert client.post("/api/projects/1/models", json={"run": 1, "note": ""}).status_code == 200
     after = client.get(f"{RUNS}/1").json()
     assert (after["model_number"], after["has_weights"]) == (1, False)
+
+
+def test_the_log_is_read_by_its_end_and_downloaded_whole(tmp_path):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    store = RunStore(state.store.dir(1))
+    assert client.get(f"{RUNS}/1/log").json() == {"lines": []}
+    empty = client.get(f"{RUNS}/1/log.txt")
+    assert (empty.status_code, empty.content) == (200, b"")
+    assert "run-1-log.txt" in empty.headers["content-disposition"]
+    (store.path(1) / "log.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
+    assert client.get(f"{RUNS}/1/log?lines=2").json() == {"lines": ["two", "three"]}
+    assert client.get(f"{RUNS}/1/log.txt").text == "one\ntwo\nthree\n"
+    assert client.get(f"{RUNS}/9/log.txt").status_code == 404
