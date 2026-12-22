@@ -179,13 +179,56 @@ def read_json(path: Path, default: Any = None) -> Any:
     try:
         data = json.loads(retry(lambda: path.read_text(encoding="utf-8")))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise DamagedFile(
-            f"The file {path.name} is damaged and cannot be read ({exc}). "
-            f"Restore it from a backup or remove it: {path}",
-            path.name,
-        ) from exc
+        raise damaged(path, str(exc)) from exc
     if isinstance(data, dict):
         data.pop(FORMAT_KEY, None)
+    return data
+
+
+def damaged(path: Path, problem: str) -> DamagedFile:
+    """The error for a data file that cannot be used, with the readable text every reader gives.
+
+    Args:
+        path: the file.
+        problem: what is wrong with it (technical, for the log and the ``detail``).
+
+    Returns:
+        The error to raise (names the file and how to recover it).
+    """
+    return DamagedFile(
+        f"The file {path.name} is damaged and cannot be read ({problem}). "
+        f"Restore it from a backup or remove it: {path}",
+        path.name,
+    )
+
+
+def check_shape[T: (dict[str, Any], list[Any])](
+    path: Path, data: Any, kind: type[T], keys: Sequence[str] = ()
+) -> T:
+    """The parsed content of a data file, when it has the shape its reader expects.
+
+    Valid JSON of the wrong shape (a list where an object is kept, an object without its keys) is a damaged
+    file too: read as empty, it would be written back over the data it no longer shows.
+
+    Args:
+        path: the file the data was read from.
+        data: the parsed content.
+        kind: ``dict`` or ``list``.
+        keys: the keys an object must have.
+
+    Returns:
+        ``data`` itself.
+
+    Raises:
+        DamagedFile: the content is not a ``kind`` or lacks one of ``keys``.
+    """
+    if not isinstance(data, kind):
+        raise damaged(
+            path, f"expected a JSON {'object' if kind is dict else 'list'}, found {type(data).__name__}"
+        )
+    missing = [key for key in keys if key not in data]
+    if missing:
+        raise damaged(path, f"missing {', '.join(missing)}")
     return data
 
 

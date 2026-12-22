@@ -17,7 +17,15 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import cached_read, known_fields, now, read_json, write_json
+from activelabel.core.storage import (
+    cached_read,
+    check_shape,
+    damaged,
+    known_fields,
+    now,
+    read_json,
+    write_json,
+)
 from activelabel.core.textcheck import has_control_characters
 from activelabel.images.manifest import Manifest
 
@@ -274,6 +282,9 @@ class TaskStore:
 
         Returns:
             The id the next task gets, and the tasks.
+
+        Raises:
+            DamagedFile: ``tasks.json`` is not an object with ``next_id`` and the list of tasks.
         """
         data = cached_read(self.path, read_json)  # parsed again only when the file changed (#902)
         if data is None:
@@ -283,10 +294,11 @@ class TaskStore:
             tasks = [ImageTask(1, "Task 1", now(), None, [r.id for r in records])]
             self._write(2, tasks)
             return 2, tasks
-        next_id, tasks = (
-            int(data["next_id"]),
-            [_task(t) for t in data["tasks"]],
-        )
+        check_shape(self.path, data, dict, ("next_id", "tasks"))
+        try:
+            next_id, tasks = int(data["next_id"]), [_task(t) for t in data["tasks"]]
+        except (KeyError, TypeError, ValueError) as exc:  # a task without its fields, a next_id not a number
+            raise damaged(self.path, repr(exc)) from exc
         placed = {i for t in tasks for i in t.images} | set(registering)
         orphans = [i for i in Manifest(self.project_dir).ids() if i not in placed]
         if orphans:  # images added by code that does not know about tasks
