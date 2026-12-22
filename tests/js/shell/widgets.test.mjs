@@ -182,17 +182,18 @@ test('dropZone builds the one drop zone, marks a drag over it and hands the drop
   assert.ok(!bare.hasAttribute('id') && !bare.querySelector('.muted') && !bare.querySelector('.drop-actions'));
 });
 
-test('the blocked state has the step title, a callout with the sentence and the way there (#868)', () => {
+test('the blocked state is the empty state: the step title, the sentence and the way there (#868, #2084)', () => {
   const go = document.createElement('button');
   go.className = 'btn primary';
   const node = blockedState({ title: 'Training', text: 'Make a dataset version first.' }, go, null);
   assert.equal(node.querySelector('h2.blocked-title').textContent, 'Training');
-  assert.equal(node.querySelector('.callout.blocked-callout p').textContent, 'Make a dataset version first.');
-  assert.equal(node.querySelector('.blocked-actions').children.length, 1);   // a null way is left out
-  assert.ok(node.querySelector('.blocked-callout > svg, .blocked-callout > .icon'));
+  assert.ok(node.classList.contains('ds-empty'));
+  assert.equal(node.querySelector('p').textContent, 'Make a dataset version first.');
+  assert.equal(node.querySelector('.ds-empty-actions').children.length, 1);   // a null way is left out
+  assert.ok(node.querySelector(':scope > svg, :scope > .icon'));
   const small = blockedState({ title: 'CVAT', text: 'Connect CVAT.', level: 4 });
   assert.ok(small.querySelector('h4.blocked-title'));
-  assert.equal(small.querySelector('.blocked-actions'), null);
+  assert.equal(small.querySelector('.ds-empty-actions'), null);
 });
 
 test('chipsInput refuses a name longer than the server accepts and says so, like for a repeated one (#1053)', () => {

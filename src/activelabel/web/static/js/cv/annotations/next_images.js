@@ -12,6 +12,7 @@ import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/
 import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { emptyState } from '../../shell/widgets.js';
 
 /** The text of a run in the list: its number, model and task.
  *  @param {{number: number, model: number, model_label: string, task_name: string}} r A run with confidences.
@@ -242,9 +243,15 @@ function missingPrerequisite(block) {
 function prerequisiteNode(block) {
   return el('div', { class: 'al-missing', id: 'al-missing' },
     el('p', null, t('al.missing')),
-    el('div', { class: 'pre-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
-      el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate'))));
+    el('div', { class: 'pre-actions' }, ...prerequisiteButtons(block)));
+}
+/** The two ways to fix it: compute the map (the primary one) or pre-annotate.
+ *  @param {NextImagesState} block */
+function prerequisiteButtons(block) {
+  return [
+    el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
+    el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate')),
+  ];
 }
 /** @param {NextImagesState} block */
 function formNode(block) {
@@ -309,13 +316,12 @@ function resultNode(block) {
 }
 /** @param {NextImagesState} block */
 function reviewNode(block) {
+  if (!block.data.review) return null;   // nothing waits: no section with only "none" (#2084)
   return el('section', { class: 'pre-section', 'aria-labelledby': 'al-review-h' },
     el('h3', { id: 'al-review-h' }, t('al.review_title')),
-    block.data.review
-      ? el('div', { class: 'cur-actions' },
-        el('span', null, tn('al.review_text', block.data.review)),
-        el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: () => review(block) }, t('al.review_open')))
-      : el('p', { class: 'muted' }, t('al.review_none')));
+    el('div', { class: 'cur-actions' },
+      el('span', null, tn('al.review_text', block.data.review)),
+      el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: () => review(block) }, t('al.review_open'))));
 }
 function metricText(metric, value) {
   return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
@@ -350,7 +356,7 @@ function roundsTable(block, list) {
 /** @param {NextImagesState} block */
 function roundsNode(block) {
   const list = block.data.rounds || [];
-  if (!list.length) return el('section', { class: 'pre-section' }, el('h3', null, t('al.rounds_title')), el('p', { class: 'muted' }, t('al.rounds_none')));
+  if (!list.length) return null;   // no round yet: the Next round form above says how to start one (#2084)
   return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
     el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
     el('p', { class: 'muted' }, t('al.rounds_intro')),
@@ -359,6 +365,11 @@ function roundsNode(block) {
 /** @param {NextImagesState} block */
 function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
+  if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
+    /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
+    fill(block.node, emptyState('star', { title: t('al.title'), text: t('al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
+    return;
+  }
   fill(block.node,
     el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
       el('h3', { id: 'al-h' }, t('al.title')),

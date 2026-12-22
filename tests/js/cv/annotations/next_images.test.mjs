@@ -119,7 +119,7 @@ test('with a run but no map the diversity is off for the methods that need the m
   const methods = [...made.node.querySelectorAll('#al-diversity option')];
   assert.equal(made.node.querySelector('#al-diversity').value, 'none');
   assert.ok(methods.find((o) => o.value === 'kcenter').disabled);
-  assert.ok(made.node.textContent.includes(EN['al.rounds_none']));
+  assert.equal(made.node.querySelector('#al-rounds-h'), null);   // no round yet: no empty section (#2084)
   made.node.remove();
 });
 
@@ -279,4 +279,16 @@ test('"View on map" sends the suggested images, or those of a round, to the map;
   assert.equal(bare.node.querySelector('#al-on-map'), null);
   assert.equal(byText(bare.node, EN['al.on_map']), undefined);
   bare.node.remove();
+});
+
+test('with nothing to review, no round and no way to rank the images, the tab is one empty state with the primary action (#2084)', async () => {
+  const opened = [];
+  const made = block(opened);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, rounds: [], review: 0 } }, () => made.load());
+  assert.equal(made.node.querySelectorAll('.ds-empty').length, 1);
+  assert.equal(made.node.querySelector('.ds-empty-title').textContent, EN['al.title']);
+  assert.equal(made.node.querySelector('#al-review-h'), null);
+  assert.equal(made.node.querySelector('#al-rounds-h'), null);
+  assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
+  made.node.remove();
 });

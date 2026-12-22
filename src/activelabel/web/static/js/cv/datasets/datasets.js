@@ -115,7 +115,7 @@ function draw(state) {
       toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); },
       onSort: (sort) => { state.sort = sort; draw(state); },
     })
-    : emptyState('images', t('ds.empty'),
+    : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'))));
 }
 
