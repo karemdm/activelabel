@@ -12,7 +12,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { bulkClassBar, conflictNotice, previewCounts, previewText, problemText } = await import('../../../../src/activelabel/web/static/js/cv/images/bulk_class.js');
 
 setMessages({
-  'bulk.pick': 'Class...', 'bulk.apply': 'Apply', 'bulk.undo': 'Undo', 'bulk.class': 'Class',
+  'bulk.pick': 'Class...', 'bulk.apply': 'Apply', 'bulk.applying': 'Applying…', 'bulk.undo': 'Undo', 'bulk.class': 'Class',
   'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images',
   'bulk.preview_upto_other': 'Will change up to {n} images', 'bulk.preview_upto_one': 'Will change up to {n} image',
   'bulk.had_other_one': '{n} has another class', 'bulk.had_other_other': '{n} have another class',
@@ -133,4 +133,20 @@ test('a refusal changes nothing and lists the images; the selection stays', asyn
   assert.deepEqual(events, []);
   bar.notice.querySelector('#bulk-conflicts-close').click();
   assert.equal(bar.notice.hidden, true);
+});
+
+test('#2032: with images the grid never showed, the server counts the exact number before applying', async () => {
+  const { bar, calls, selected } = makeBar(() => [200, { changed: 2, unchanged: 1 }]);
+  selected.add('z');   // selected with "Select all", never shown on the grid
+  await choose(bar.node, 'cat');
+  await flush();
+  const dry = calls.filter((c) => c.body && c.body.dry_run);
+  assert.equal(dry.length, 1);
+  assert.deepEqual(dry[0].body, { ids: ['a', 'b', 'z'], label: 'cat', mode: 'replace', dry_run: true });
+  assert.equal(bar.node.querySelector('#bulk-preview').textContent, 'Will change 2 images');
+  const apply = bar.node.querySelector('#bulk-apply');
+  apply.click();
+  assert.equal(apply.textContent, 'Applying…');   // while the server writes
+  await flush();
+  assert.equal(apply.textContent, 'Apply');
 });

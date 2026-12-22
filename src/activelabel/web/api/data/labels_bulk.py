@@ -30,6 +30,7 @@ class BulkBody(Body):
         revisions: the revision of each image as read, by image id (optional).
         add_classes: add the class to the project when it is not there.
         origin: where the images came from (``grid``, ``selection``, ``cluster``, ``group``), kept for undo.
+        dry_run: only count the images that would change, to say the exact number before applying.
     """
 
     ids: list[str] | None = Field(None, max_length=MAX_IMAGES)
@@ -39,6 +40,7 @@ class BulkBody(Body):
     revisions: dict[str, str] = {}
     add_classes: bool = False
     origin: str = Field("", pattern="^(grid|selection|cluster|group)?$")
+    dry_run: bool = False
 
 
 class UndoBody(Body):
@@ -57,7 +59,8 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
         state: The shared state of the application.
 
     Returns:
-        ``{changed, unchanged, revisions, classes_added, backup, undo, classes}``.
+        ``{changed, unchanged, revisions, classes_added, backup, undo, classes}``; a dry run answers only
+        ``{changed, unchanged}`` and writes nothing (it does not wait for the jobs of the project).
 
     Raises:
         ApiError: 400 ``bulk_ids_or_filter`` (give one of them), 404 ``image_not_found`` (an id is not in the
@@ -74,6 +77,14 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
         raise ApiError(
             404, "image_not_found", f"{len(missing)} images are not in the project.", ids=missing[:20]
         )
+    if body.dry_run:
+        try:
+            counted = bulk.bulk_set_class(
+                state.store, project_id, ids, body.label.strip(), body.mode, body.revisions, dry_run=True
+            )
+        except CodedError as exc:
+            raise bad_request(exc) from None
+        return {"changed": counted.changed, "unchanged": counted.unchanged}
     with state.idle(project_id):
         try:
             result = bulk.bulk_set_class(

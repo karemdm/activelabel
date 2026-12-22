@@ -487,8 +487,8 @@ def save_many_image_labels(
     with annotations_lock(project_dir):
         project = store.get(project_id)
         annotations = load_annotations(project_dir)
-        if annotations is None:
-            return saved_ids, [{"id": i, "problem": "labels_changed"} for i in changes]
+        if annotations is None:  # the first labels of the project
+            annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
         edited: dict[str, list[Label]] = {}
         common = expected_points(annotations.images, "", [])  # once for the batch, not once per image
         for image_id, (labels, expected) in changes.items():
@@ -504,6 +504,7 @@ def save_many_image_labels(
             edited[image_id] = _put(annotations, project, image_id, labels)
             saved_ids.append(image_id)
         if edited:
+            annotations.task, annotations.classes = project.task, list(project.classes)
             save_annotations(project_dir, annotations)
             links.mark_edited_many(project_dir, edited)
     return saved_ids, skipped

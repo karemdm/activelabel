@@ -131,3 +131,45 @@ def test_the_origin_of_the_images_is_kept_with_the_undo(tmp_path):
     seed(store, project.id, ids[0], [Label("cat", bbox=BOX)])
     bulk.bulk_set_class(store, project.id, ids, "dog", "replace", origin="cluster")
     assert read_json(store.dir(project.id) / bulk.UNDO_FILE)["origin"] == "cluster"
+
+
+def test_many_images_are_saved_with_one_write_of_the_annotations(tmp_path, monkeypatch):
+    store, project, ids = make(tmp_path, task="classification", count=6)
+    writes = []
+    original = edit.save_annotations
+    monkeypatch.setattr(edit, "save_annotations", lambda *a, **kw: writes.append(1) or original(*a, **kw))
+    result = bulk.bulk_set_class(store, project.id, ids, "Dog", "replace")  # the project spells it "dog"
+    assert writes == [1] and result.changed == 6
+    assert {lb.label for i in ids for lb in labels_of(store, project.id, i)} == {"dog"}
+    assert result.revisions == {i: edit.revision(labels_of(store, project.id, i)) for i in ids}
+    bulk.undo_bulk(store, project.id, result.undo)
+    assert writes == [1, 1] and all(labels_of(store, project.id, i) == [] for i in ids)
+
+
+def test_a_new_class_is_added_once_before_the_write(tmp_path):
+    store, project, ids = make(tmp_path, task="classification", count=3)
+    result = bulk.bulk_set_class(store, project.id, ids, "bird", "replace", add_classes=True)
+    assert result.classes_added == ["bird"] and result.changed == 3
+    assert store.get(project.id).classes == ["cat", "dog", "bird"]
+
+
+def test_a_dry_run_counts_the_images_and_writes_nothing(tmp_path):
+    store, project, ids = make(tmp_path, task="classification", count=3)
+    seed(store, project.id, ids[0], [Label("dog")])
+    counted = bulk.bulk_set_class(store, project.id, ids, "dog", "replace", dry_run=True)
+    assert (counted.changed, counted.unchanged, counted.undo) == (2, 1, "")
+    assert labels_of(store, project.id, ids[1]) == [] and not list_backups(store.dir(project.id))
+
+
+def test_a_failed_write_puts_the_labels_back(tmp_path, monkeypatch):
+    store, project, ids = make(tmp_path, task="classification", count=3)
+    seed(store, project.id, ids[0], [Label("cat")])
+    monkeypatch.setattr(edit.links, "mark_edited_many", _links_fail)  # labels written, links not
+    with pytest.raises(OSError):
+        bulk.bulk_set_class(store, project.id, ids, "dog", "replace")
+    assert [lb.label for lb in labels_of(store, project.id, ids[0])] == ["cat"]
+    assert labels_of(store, project.id, ids[1]) == []
+
+
+def _links_fail(*_args):
+    raise OSError("disk full")
