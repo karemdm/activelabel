@@ -48,6 +48,7 @@ export function exploreQuery(o) {
  * @typedef {object} Tabs The tabs of a step.
  * @property {HTMLElement} node The tab bar and its panels.
  * @property {(id: string, count: number|null) => void} setCount Shows a count on a tab.
+ * @property {() => string|null} current The open tab.
  * @property {(id: string, focus?: boolean, address?: boolean) => void} select Opens a tab; `address` writes it to the address too.
  */
 
@@ -94,6 +95,7 @@ export function exploreQuery(o) {
  * @property {ReturnType<typeof textSearchBlock>} txt The text search block.
  * @property {ReturnType<typeof similarityBlock>} sim The similarity map block.
  * @property {ReturnType<typeof classPairsBlock>} pairs The class pairs block.
+ * @property {HTMLElement} [browse] The box of the grid and its lines under the tabs.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
  * @property {Tabs} sections The tabs.
  * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls.
@@ -155,6 +157,7 @@ function buildBlocks(state) {
     onFilter: (q) => {
       state.textFilter = q;
       if (q) { state.similar = null; drawSimilar(state); }
+      syncBrowse(state);
       state.grid.reload();
     },
   });
@@ -192,15 +195,15 @@ function buildPanel(state) {
   });
   clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
   state.sections = state.page.tabsView('explore', t('explore.sections'), [
-    { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node], onShow: () => state.scopeRow.picker(false) },   // the bar of the map has the select (#1741)
-    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => state.scopeRow.picker(true) },
-    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => state.scopeRow.picker(true) },
-    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => state.scopeRow.picker(true) },   // the sorting and filter by uniqueness only here (#1741)
+    { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node], onShow: () => { state.scopeRow.picker(false); syncBrowse(state); } },   // the bar of the map has the select (#1741)
+    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },
+    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },
+    { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');
   fill(state.node,
     el('span', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
-    el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
+    state.browse = el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
   onLanguage(state.node, () => { drawToolbar(state); drawSimilar(state); });   // the names on the buttons depend on the language and on the count
   state.panel = {
     node: state.node,
@@ -376,9 +379,18 @@ export function similarText(similar) {
   if (similar.group) return tn('similar.group_shown', similar.group.length, { n: num(similar.group.length) });
   return t('cur.similar_to', { name: similar.name });
 }
+/** The grid under the tabs: Search and Similar are forms until they have something to show, so the grid waits for
+ *  a search or a chosen image instead of repeating the whole project under an empty form (#2088).
+ *  @param {ExploreState} state The step. */
+function syncBrowse(state) {
+  if (!state.browse || !state.sections) return;
+  const tab = state.sections.current();
+  state.browse.hidden = (tab === 'search' && !state.textFilter) || (tab === 'similar' && !state.similar);
+}
 /** @param {ExploreState} state The step. */
 function drawSimilar(state) {
   state.similarBox.hidden = !state.similar;
+  syncBrowse(state);
   const clear = () => { state.similar = null; drawSimilar(state); state.grid.reload(); };
   if (state.similar && state.similar.pair) { fill(state.similarBox, borderChip(state.similar.pair, clear), el('span', { class: 'muted' }, similarText(state.similar))); return; }
   fill(state.similarBox, state.similar

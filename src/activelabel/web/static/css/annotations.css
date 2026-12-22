@@ -143,3 +143,5 @@
   .annot-table .task-progress-text { display: none; }
 }
 .target-map .field { margin: 0 0 var(--space-3); max-width: 28rem; }
+.fo-prefs { margin: var(--space-2) 0; }
+.fo-prefs-help { margin: 0.2rem 0 0 1.6rem; max-width: 60ch; }   /* the help of the checkbox on its own line (#2088) */
