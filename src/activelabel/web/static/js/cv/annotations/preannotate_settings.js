@@ -146,7 +146,7 @@ function optionField(block, model, o) {
   const isChanged = changed(o, s) || (o.name in s.options && optionError(o, s.options[o.name]));
   const error = o.name in s.options ? optionError(o, s.options[o.name]) : null;
   const hintId = `${id}-hint`;
-  const reset = isChanged ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.opt_reset_one', { name: optLabel(o.name) }), onclick: () => setOption(block, model, o, undefined) }, t('pre.opt_reset')) : null;
+  const reset = isChanged ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.opt_reset_named', { name: optLabel(o.name) }), onclick: () => setOption(block, model, o, undefined) }, t('pre.opt_reset')) : null;
   const hint = el('p', { class: `hint${error ? ' pre-opt-error' : ''}`, id: hintId }, error || `${optHint(model, o.name)} ${t(defaultKey(o), { v: fmtValue(o, o.default) })}`.trim());
   if (o.type === 'bool') {
     return el('div', { class: `field pre-opt${isChanged ? ' is-changed' : ''}` },
@@ -191,7 +191,7 @@ function promptField(block, model, name, i) {
   const edited = promptEdited(block, model, name);
   return el('div', { class: `field pre-opt${edited ? ' is-changed' : ''}` },
     el('div', { class: 'pre-opt-head' }, el('label', { for: id }, name),
-      edited ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.prompt_reset_one', { name }), onclick: () => setPrompt(block, model, name, name) }, t('pre.prompt_reset')) : null),
+      edited ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.prompt_reset_named', { name }), onclick: () => setPrompt(block, model, name, name) }, t('pre.prompt_reset')) : null),
     el('textarea', { id, rows: '2', 'aria-describedby': problem ? hintId : null, 'aria-invalid': problem ? 'true' : null,
       oninput: (e) => setPrompt(block, model, name, e.target.value, false), onchange: (e) => setPrompt(block, model, name, e.target.value) }, text),
     problem ? el('p', { class: 'hint pre-opt-error', id: hintId }, t(problem, { max: num(problem === 'pre.prompt_long' ? PROMPT_MAX : PROMPTS_PER_CLASS) })) : null);

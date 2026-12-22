@@ -3,7 +3,7 @@
  * the colour of their class (a prediction dashed, dimmed under the review threshold), the handles of the selected one
  * (its vertices and a dot on each edge) and the status line. */
 import { el, fill } from '../../../shell/dom.js';
-import { t } from '../../../shell/i18n.js';
+import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
 
@@ -126,7 +126,7 @@ export function status(s) {
   const label = s.selected === null ? null : s.labels[s.selected];
   let text = '';
   if (!s.editable) text = '';
-  else if (s.tool === 'polygon') text = s.drawer.active() ? t('shapes.poly_drawing', { n: s.drawer.count() }) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
+  else if (s.tool === 'polygon') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
   else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: label.polygons[s.vertex.ring].length });
   s.status.textContent = text;
   s.status.hidden = !text;

@@ -106,7 +106,7 @@ test('openRunDetail: a K-fold run opens on its folds, validation and test side b
   const partial = await open({ ...run, children: failed, best_child: 'c2', results: { ...run.results, ranking: [one] } });
   const rows = [...partial.dialog.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
   const count = en['tr.folds_done'].replace('{n}', '1').replace('{k}', '5');
-  assert.deepEqual(rows[5], [`${en['tr.folds_mean_one']} (${count})`, '0.750', '0.000']);
+  assert.deepEqual(rows[5], [`${en['tr.folds_mean_only']} (${count})`, '0.750', '0.000']);
   partial.dialog.close();
 });
 

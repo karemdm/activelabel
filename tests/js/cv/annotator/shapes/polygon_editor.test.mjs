@@ -12,7 +12,7 @@ const { NUDGE_WAIT } = await import('../../../../../src/activelabel/web/static/j
 
 setMessages({
   'shapes.polygon': '{label}, polygon {n}', 'shapes.region': '{label}, region {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.read_only': 'Read only here',
-  'shapes.poly_start': 'Start a {label}', 'shapes.poly_drawing': '{n} vertices', 'shapes.poly_vertex': 'Vertex {n} of {total}',
+  'shapes.poly_start': 'Start a {label}', 'shapes.poly_drawing_one': '{n} vertex', 'shapes.poly_drawing_other': '{n} vertices', 'shapes.poly_vertex': 'Vertex {n} of {total}',
 }, 'en');
 
 /** A stand-in canvas: the image is 200 × 100 px on screen. */
@@ -189,6 +189,7 @@ test('#1426: the Polygon tool draws a new polygon of the current class (a click 
   editor.setTool('polygon');
   assert.equal(editor.status.textContent, 'Start a dog');
   pointer('pointerdown', canvas.element, 20, 10);
+  assert.equal(editor.status.textContent, '1 vertex');
   pointer('pointerdown', canvas.element, 100, 10);
   assert.equal(editor.status.textContent, '2 vertices');
   pointer('pointerdown', canvas.element, 60, 80);

@@ -5,7 +5,7 @@ import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once, openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
-import { num, t, tr } from '../../shell/i18n.js';
+import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isComposite } from './run_format.js';
 
@@ -83,7 +83,7 @@ export function repeatButton(state, r) {
 export function replicasButton(state, r) {
   if (r.status !== 'done' || r.config_error || r.mode !== 'single') return null;
   const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'replicas', title: t('tr.replicas_repeat_help'),
-    onclick: once(() => repeatRun(state, r, button, { mode: 'replicas', replicas: REPLICAS.preset })) }, t('tr.replicas_repeat', { count: num(REPLICAS.preset) }));
+    onclick: once(() => repeatRun(state, r, button, { mode: 'replicas', replicas: REPLICAS.preset })) }, tn('tr.replicas_repeat', REPLICAS.preset));
   return button;
 }
 
