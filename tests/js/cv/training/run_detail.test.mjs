@@ -101,3 +101,12 @@ test('openRunDetail: a K-fold run opens on its folds, validation and test side b
   assert.ok(dialog.querySelector('[data-testid="tr-folds-pick"]'));
   dialog.close();
 });
+
+test('openRunDetail: has a Log button, and the weights the run downloaded in what it used', async () => {
+  const downloads = { files: [{ name: 'torch/hub/resnet18.pth', bytes: 46830571, kept: true }], bytes: 46830571, deleted: true };
+  const { dialog } = await open({ ...RUN, setup: { device: 'cpu' }, downloads });
+  assert.ok(dialog.querySelector('.tr-detail-actions [data-act="log"]'));
+  assert.match(dialog.textContent, /Weights download/);
+  assert.match(dialog.textContent, /resnet18\.pth \(44\.7 MB\) · kept in the weights cache/);
+  dialog.querySelector('[data-act="close"]').click();
+});

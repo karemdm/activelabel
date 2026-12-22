@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from activelabel.core.storage import now
@@ -51,6 +52,31 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
     count = max(1, min(int(lines), 2000))
     return {"lines": tail_lines(folder / "log.txt", count)}
+
+
+@router.get("/projects/{project_id}/runs/{number}/log.txt")
+def download_log(project_id: int, number: int, state: AppState = STATE) -> Response:
+    """The whole log of a run, as a text file to download.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the run.
+        state: The shared state of the application.
+
+    Returns:
+        ``log.txt`` as an attachment named ``run-<number>-log.txt`` (an empty file when the run wrote none).
+    """
+    store = run_store(state, project_id)
+    try:
+        path = store.require(number) / "log.txt"
+    except RunNotFound:
+        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    name = f"run-{number}-log.txt"
+    if not path.exists():
+        return Response(
+            b"", media_type="text/plain", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+        )
+    return FileResponse(path, media_type="text/plain; charset=utf-8", filename=name)
 
 
 def tail_lines(path: Path, count: int, chunk: int = 64 * 1024) -> list[str]:
