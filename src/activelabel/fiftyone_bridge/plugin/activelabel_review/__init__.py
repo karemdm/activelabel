@@ -364,7 +364,11 @@ class SendToActiveLabel(foo.Operator):
 
     @property
     def config(self) -> Any:
-        """Operator settings."""
+        """Operator settings.
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="send_to_activelabel", label=say("label"), dynamic=True)
 
     def resolve_placement(self, ctx: Any) -> Any:
@@ -486,7 +490,11 @@ class SendFromImage(SendToActiveLabel):
 
     @property
     def config(self) -> Any:
-        """Operator settings (no dialog: one click)."""
+        """Operator settings (no dialog: one click).
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="send_from_image", label=say("label"), unlisted=True)
 
     def resolve_placement(self, ctx: Any) -> Any:
@@ -525,7 +533,11 @@ class EditInActiveLabel(foo.Operator):
 
     @property
     def config(self) -> Any:
-        """Operator settings (no dialog: one click)."""
+        """Operator settings (no dialog: one click).
+
+        Returns:
+            The FiftyOne operator configuration (name, label and how the dialog behaves).
+        """
         return foo.OperatorConfig(name="edit_in_activelabel", label=say("edit_label"), unlisted=True)
 
     def resolve_placement(self, ctx: Any) -> Any:

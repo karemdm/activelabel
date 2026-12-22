@@ -241,7 +241,11 @@ class APAccumulator:
 
     @property
     def images(self) -> int:
-        """Number of images added."""
+        """Number of images added.
+
+        Returns:
+            How many images were added.
+        """
         return len(self._image_gt)
 
     def summary(self, names: list[str]) -> dict[str, Any]:

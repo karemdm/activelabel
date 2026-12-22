@@ -68,8 +68,9 @@ class IngestReport:
         duplicates: names of images already in the project (or repeated in the upload).
         duplicate_of: for each name of ``duplicates``, the name of the image it repeats (empty when unknown).
         rejected: ``{"name": ..., "reason": ...}`` for files that were not stored
-            (``empty``, ``empty archive``, ``corrupt``, ``too small``, ``too large``, ``unsupported``,
-            ``video``, ``nested archive``, ``unsafe path``, ...).
+            a code, never a phrase: ``empty``, ``empty_archive``, ``corrupt``, ``too_small``, ``too_large``,
+            ``unsupported``, ``video``, ``nested_archive``, ``unsafe_path``, ``invalid_name``, ...; the screen
+            translates ``reason.<code>``).
         other_files: names of annotation files (json, txt, xml, yaml) sent with the images or inside archives.
         ids: ids of the images stored by this import, in order (not part of :meth:`as_dict`).
         per_file: for every file handled at the top level (not the entries of a zip), in order: the id of
@@ -174,6 +175,18 @@ def _is_annotation_file(name: str, stream: IO[bytes]) -> bool:
     return True
 
 
+def _is_bare_extension(name: str) -> bool:
+    """Whether a file is named only by an image extension (``.png``): no name, and it would pass as hidden.
+
+    Args:
+        name: the cleaned relative name (``/`` separators).
+
+    Returns:
+        True when the last part is an image extension with nothing before the dot.
+    """
+    return name.rsplit("/", 1)[-1].lower() in IMAGE_EXTENSIONS
+
+
 def _is_hidden(name: str) -> bool:
     """Whether a file is one the system adds and people did not (``.hidden``, ``__MACOSX``, ``Thumbs.db``).
 
@@ -200,7 +213,7 @@ def read_image(path: Path) -> tuple[int, int, str]:
 
     Raises:
         ValueError: the file is not a readable image of a supported kind (the message is the rejection
-            reason: ``corrupt``, ``too large``, ``unsupported``, ``high bit depth``, ``too small``).
+            reason: ``corrupt``, ``too_large``, ``unsupported``, ``high_bit_depth``, ``too_small``).
     """
     try:
         with Image.open(path) as probe:
@@ -212,17 +225,17 @@ def read_image(path: Path) -> tuple[int, int, str]:
             extension = FORMAT_EXTENSIONS.get(image.format or "")
             mode = image.mode
     except Image.DecompressionBombError as exc:
-        raise ValueError("too large") from exc
+        raise ValueError("too_large") from exc
     except Exception as exc:  # noqa: BLE001 - Pillow raises many kinds of errors for bad files
         raise ValueError("corrupt") from exc
     if extension is None:
         raise ValueError("unsupported")
     if mode in HIGH_DEPTH_MODES:  # 16-bit grey or 32-bit: turned into RGB as is, it would become all white
-        raise ValueError("high bit depth")
+        raise ValueError("high_bit_depth")
     if orientation in (5, 6, 7, 8):
         width, height = height, width
     if min(width, height) < MIN_SIDE:
-        raise ValueError("too small")
+        raise ValueError("too_small")
     return width, height, extension
 
 
@@ -276,7 +289,7 @@ class _Ingester:
 
         Args:
             name: the file.
-            reason: ``corrupt``, ``too small``, ``unsupported``, ``video``...
+            reason: a code the screen translates (``reason.<code>``): ``corrupt``, ``too_small``, ``video``...
         """
         self.report.rejected.append({"name": name, "reason": reason})
 
@@ -304,7 +317,10 @@ class _Ingester:
         self.done += 1
         clean = _clean_name(name)
         if clean is None:
-            self.reject(name, "unsafe path")
+            self.reject(name, "unsafe_path")
+            return
+        if _is_bare_extension(clean):
+            self.reject(clean, "invalid_name")
             return
         if _is_hidden(clean):
             return
@@ -425,13 +441,13 @@ class _Ingester:
         with archive:
             infos = archive.infolist()
             if len(infos) > MAX_ZIP_ENTRIES:
-                self.reject(archive_name, f"too many entries (more than {MAX_ZIP_ENTRIES})")
+                self.reject(archive_name, "too_many_entries")
                 return
             if sum(i.file_size for i in infos) > MAX_ZIP_BYTES:
-                self.reject(archive_name, "archive is too large when expanded")
+                self.reject(archive_name, "archive_too_large")
                 return
             if all(i.is_dir() for i in infos):
-                self.reject(archive_name, "empty archive")
+                self.reject(archive_name, "empty_archive")
                 return
             self.total += len(infos)
             remaining = MAX_ZIP_BYTES
@@ -443,7 +459,7 @@ class _Ingester:
                 try:
                     remaining -= self._zip_entry(archive, info, remaining)
                 except _ZipTooLarge:
-                    self.reject(archive_name, "archive is too large when expanded")
+                    self.reject(archive_name, "archive_too_large")
                     return
 
     def _zip_entry(self, archive: zipfile.ZipFile, info: zipfile.ZipInfo, remaining: int) -> int:
@@ -462,7 +478,10 @@ class _Ingester:
         """
         clean = _clean_name(info.filename)
         if clean is None:
-            self.reject(info.filename, "unsafe path")
+            self.reject(info.filename, "unsafe_path")
+            return 0
+        if _is_bare_extension(clean):
+            self.reject(clean, "invalid_name")
             return 0
         if _is_hidden(clean):
             return 0
@@ -481,7 +500,7 @@ class _Ingester:
                 else:
                     self.reject(clean, "not_image_or_annotation")
         elif ext == ".zip":
-            self.reject(clean, "nested archive")
+            self.reject(clean, "nested_archive")
         elif ext in VIDEO_EXTENSIONS:
             self.reject(clean, "video")
         else:
@@ -650,7 +669,7 @@ def ingest_folder(
             name = path.relative_to(target).as_posix()
             if path.is_symlink() and root not in path.resolve().parents:
                 ingester.done += 1
-                ingester.reject(name, "unsafe path")
+                ingester.reject(name, "unsafe_path")
                 continue
             with path.open("rb") as stream:
                 ingester.handle(name, stream)

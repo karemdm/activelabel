@@ -138,6 +138,9 @@ class TrainingEnvironment:
         """Folder of the environment; stable once chosen (recorded in ``env.json`` when it is made).
 
         The record is written only for a folder that is not the default one; reading the path never writes.
+
+        Returns:
+            The folder of the environment.
         """
         try:
             recorded = json.loads(self.record.read_text(encoding="utf-8")).get("path")

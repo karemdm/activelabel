@@ -157,7 +157,11 @@ class ParseResult:
 
     @property
     def images_matched(self) -> int:
-        """Images that got an entry (possibly empty)."""
+        """Images that got an entry (possibly empty).
+
+        Returns:
+            How many images have an entry.
+        """
         return len(self.labels)
 
     def all_labels(self) -> list[Label]:

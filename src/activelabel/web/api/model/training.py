@@ -31,6 +31,7 @@ from activelabel.training.runs.config import (
 from activelabel.training.runs.csv import metrics_csv, run_row, runs_csv
 from activelabel.training.runs.listing import MAX_PAGE, RunQuery, page_of, slim, summary
 from activelabel.training.runs.store import RunNotFound
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
@@ -103,7 +104,7 @@ def _metric_of(run: dict[str, Any]) -> str:
     return spec.default_metric() if spec is not None else ""
 
 
-@router.get("/projects/{project_id}/runs")
+@router.get("/projects/{project_id}/runs", dependencies=[QUERY_ONLY_KNOWN])
 def list_runs(  # noqa: PLR0913 - the filters of the list are query parameters
     project_id: int,
     q: str = "",

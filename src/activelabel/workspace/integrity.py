@@ -93,7 +93,11 @@ class IntegrityReport:
 
     @property
     def ok(self) -> bool:
-        """True when nothing points to a missing image or file (stray thumbnails do not count: only cache)."""
+        """True when nothing points to a missing image or file (stray thumbnails do not count: only cache).
+
+        Returns:
+            Whether the project has no missing or orphan file.
+        """
         found = (
             self.missing_files,
             self.versions,

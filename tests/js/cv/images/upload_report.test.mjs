@@ -16,12 +16,12 @@ setMessages({
   'images.duplicates_one': '{n} repeated', 'images.duplicates_other': '{n} repeated', 'images.duplicates_note_one': 'it repeats one', 'images.duplicates_note_other': 'they repeat others', 'images.copy_of': 'copy of {name}',
   'images.annotations_found': 'Annotation files found', 'images.annotations_found_n_other': '{n} files', 'images.annotations_found_n_one': '{n} file',
   'images.go_annotations': 'Go to annotations', 'images.incomplete': 'Stopped before the end',
-  'reason.not_an_image': 'not an image',
+  'reason.not_an_image': 'not an image', 'reason.invalid_name': 'no name, only an extension',
 }, 'en');
 
 test('mergeReport adds the chunks: counts, lists and the number of items it was not told about', () => {
   const acc = emptyReport();
-  mergeReport(acc, { added: 2, duplicates: ['a.png'], duplicates_count: 1, rejected: [{ name: 'x.txt', reason: 'Not an image' }] });
+  mergeReport(acc, { added: 2, duplicates: ['a.png'], duplicates_count: 1, rejected: [{ name: 'x.txt', reason: 'not_an_image' }] });
   mergeReport(acc, { added: '3', other_files: ['l.json'], other_files_count: 4 });
   assert.equal(acc.added, 5);
   assert.deepEqual(acc.duplicates, ['a.png']);
@@ -32,7 +32,7 @@ test('mergeReport adds the chunks: counts, lists and the number of items it was 
 });
 
 test('reportCard says what was added, repeated and rejected (with the reason in words) and why it stopped', () => {
-  const report = { ...emptyReport(), added: 2, duplicates: ['a.png'], duplicates_count: 1, rejected: [{ name: 'x.txt', reason: 'Not an image' }], rejected_count: 1 };
+  const report = { ...emptyReport(), added: 2, duplicates: ['a.png'], duplicates_count: 1, rejected: [{ name: 'x.txt', reason: 'not_an_image' }], rejected_count: 1 };
   const card = reportCard(report, true, new Error('server down'), () => {});
   const text = card.textContent;
   assert.match(text, /2 images added/);
@@ -94,4 +94,11 @@ test('#1685: a repeated image says which image it repeats, in the singular or th
   mergeReport(acc, { duplicates: ['y.png'], duplicate_of: ['a.png'], duplicates_count: 1 });
   assert.deepEqual(acc.duplicate_of, ['', 'a.png']);
   assert.match(reportCard(acc, false, null, () => {}).textContent, /2 repeated: they repeat others/);
+});
+
+test('a reason is the code of the server: its text, or the code itself when the page does not know it', () => {
+  const rejected = [{ name: '.png', reason: 'invalid_name' }, { name: 'z.bin', reason: 'brand_new_code' }];
+  const text = reportCard({ ...emptyReport(), rejected, rejected_count: 2 }, false, null, () => {}).textContent;
+  assert.match(text, /no name, only an extension/);
+  assert.match(text, /brand_new_code/);
 });
