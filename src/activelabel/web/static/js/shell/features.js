@@ -52,6 +52,9 @@ const commandBox = (command) => el('div', { class: 'cmd-box' },
   el('button', { type: 'button', class: 'btn small', onclick: async () => toast(t((await copyText(command)) ? 'features.copied' : 'features.copy_failed'), 'info', 2500) },
     icon('copy', 14), t('features.copy')));
 
+/** Every how many ms the page asks again while the size of the training environment is being measured. */
+const SIZE_POLL_MS = 1500;
+
 /** Where the settings page shows the installed parts. */
 const SETTINGS_PARTS = '/settings#parts';
 
@@ -129,18 +132,20 @@ function fiftyoneCard(fo) {
 function environmentCard(env, redraw) {
   const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const packages = Object.entries(env.packages || {});
+  const size = env.size_pending ? null : fmtBytes(env.bytes || 0);   // null while the server still measures the folder
   const remove = el('button', { type: 'button', class: 'btn danger-outline', id: 'feat-env-remove', onclick: async () => {
-    const ok = await confirmDialog({
-      title: t('features.env_remove_title'),
-      text: t('features.env_remove_text', { size: fmtBytes(env.bytes || 0) }),
-      confirmLabel: t('features.env_remove'),
-    });
-    if (!ok) return;
+    error.hidden = true;
     remove.disabled = true;
     try {
-      const after = await api('DELETE', '/training/environment', { json: { confirm: true } });
-      setFeatures(after);
-      toast(t('features.env_removed', { size: fmtBytes(env.bytes || 0) }), 'success', 5000);
+      /* the dialog stays open, "Working…", until the folder is gone (it can take tens of seconds) */
+      const done = await confirmDialog({
+        title: t('features.env_remove_title'),
+        text: size ? t('features.env_remove_text', { size }) : t('features.env_remove_text_pending'),
+        confirmLabel: t('features.env_remove'),
+        work: async () => setFeatures(await api('DELETE', '/training/environment', { json: { confirm: true } })),
+      });
+      if (!done) { remove.disabled = false; return; }
+      toast(size ? t('features.env_removed', { size }) : t('features.env_removed_plain'), 'success', 5000);
       redraw();
     } catch (err) {
       remove.disabled = false;
@@ -152,7 +157,7 @@ function environmentCard(env, redraw) {
     el('div', { class: 'feature-head' },
       el('h3', { id: 'feat-env' }, icon('chart', 20), t('features.env_title')),
       el('span', { class: `sbadge${env.exists ? ' sbadge-applied' : ''}` }, icon(env.exists ? 'check' : 'info', 14),
-        env.exists ? t('features.env_size', { size: fmtBytes(env.bytes || 0) }) : t('features.not_installed'))),
+        env.exists ? (size ? t('features.env_size', { size }) : t('features.env_size_pending')) : t('features.not_installed'))),
     el('p', { class: 'muted' }, t(env.exists ? 'features.env_help' : 'features.env_none')),
     env.exists ? el('dl', { class: 'facts' },
       el('div', null, el('dt', null, t('features.env_path')), el('dd', null, el('code', null, env.path || ''))),
@@ -180,6 +185,10 @@ export async function drawFeatures(body) {
   const draw = (f) => {
     if (!f) { fill(body, errorState(t('common.load_failed'))); return; }
     fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, () => draw(features())));
+    /* the size of the environment is measured in the background: ask again until it is known */
+    if (f.training_environment && f.training_environment.size_pending) {
+      setTimeout(async () => { if (body.isConnected) draw(await loadFeatures(true)); }, SIZE_POLL_MS);
+    }
   };
   draw(await loadFeatures(true));
 }

@@ -151,7 +151,7 @@ export function curationPanel(page) {
  * @param {CurationState} state The step.
  */
 function buildParts(state) {
-  state.selLine = selectionLine({ scope: () => scopeLabel('', ALL, null) }); // above the grid (#1293)
+  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : scopeLabel('', ALL, null)) }); // above the grid (#1293)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || state.ctx.project.task === 'classification',
     task: () => (state.ctx.project ? state.ctx.project.task : 'classification'),
@@ -213,6 +213,13 @@ function buildPanel(state) {
   /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
   state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
   state.panel.mount = () => Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state)]); // a skeleton shows meanwhile (#1103)
+  /** Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid. */
+  state.panel.show = async () => {
+    const before = excludedCount(state);
+    await state.refreshProject();
+    if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
+    else drawTabs(state);
+  };
   state.panel.refresh = () => { load(state); state.labelCheck.load(); loadMap(state); };
 }
 
@@ -446,6 +453,7 @@ function sideMarked(state) {
 /** Opens the Active or the Excluded tab (the other filters of the step are left). @param {CurationState} state The step. */
 function openView(state, v) {
   state.view = v;
+  state.selLine.draw();   // its scope names the view: the images excluded, or every image
   draw(state);
   state.grid.reload();
 }
@@ -457,9 +465,11 @@ function showExcluded(state) {
   bring();
   setTimeout(() => { if (state.view === 'excluded') bring(); }, SETTLE_MS);   // the blocks above the tabs grow as they load
 }
+/** How many images of the project are excluded, as the project says now. @param {CurationState} state The step. @returns {number} The count. */
+function excludedCount(state) { return ((state.ctx.project || {}).counts || {}).excluded || 0; }
 /** @param {CurationState} state The step. */
 function drawTabs(state) {
-  const excluded = ((state.ctx.project || {}).counts || {}).excluded || 0;
+  const excluded = excludedCount(state);
   redraw(state.tabs,
     ...['active', 'excluded'].map((v) =>
       el('button', {

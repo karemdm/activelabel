@@ -310,7 +310,7 @@ test('#1095, #1735: the exact-duplicates tile has its own filter, a part of the 
 });
 
 test('#1049: the toast after excluding offers "View excluded", which opens the Excluded tab', async () => {
-  setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'cur.exclude_suggested': 'Exclude suggested ({n})' }, 'en');
+  setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'cur.exclude_suggested': 'Exclude suggested ({n})', 'sel.scope': 'Scope: {scope}.', 'sel.excluded': 'the excluded images', 'sel.everything': 'every image' }, 'en');
   window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() { this.dataset.scrolled = 'yes'; };
   const toasts = document.createElement('div');
   toasts.id = 'toasts';
@@ -349,6 +349,10 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     assert.equal(SECTIONS.selected.at(-1), 'problems');
     assert.equal(panel.node.querySelector('.tabs').dataset.scrolled, 'yes');
     assert.equal(statuses.at(-1), 'excluded');
+    assert.match(panel.node.querySelector('.sel-line').textContent, /Scope: the excluded images/, '#1829: the scope names the view, not every image');
+    panel.node.querySelector('[data-view="active"]').click();
+    await wait();
+    assert.match(panel.node.querySelector('.sel-line').textContent, /Scope: every image/);
     panel.showExcluded();   // what the Images step calls: the same, from outside
   } finally {
     globalThis.fetch = real;

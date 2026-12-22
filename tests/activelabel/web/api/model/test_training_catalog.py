@@ -3,6 +3,7 @@ from training_api_cases import fake_gpus, pose_project
 
 from activelabel.training.environment import setup as environment
 from activelabel.training.environment.packages import GpuInfo
+from activelabel.web.core import features_report
 
 
 def test_catalog(tmp_path):
@@ -46,9 +47,10 @@ def test_the_environment_says_when_a_cpu_torch_has_a_gpu_to_use(tmp_path, monkey
     )
     monkeypatch.setattr(environment.TrainingEnvironment, "gpu_count", lambda self: 1)
     monkeypatch.setattr(environment.sys, "platform", "linux")
-    client, _ = make_client(tmp_path)
+    client, state = make_client(tmp_path)
     assert client.get("/api/training/environment").json()["build_mismatch"] is True
     monkeypatch.setattr(environment.TrainingEnvironment, "installed", lambda self: {"torch": "2.14.1+cu126"})
+    features_report.forget_environment(environment.TrainingEnvironment(state.settings.workspace).path)
     assert client.get("/api/training/environment").json()["build_mismatch"] is False
 
 
@@ -69,8 +71,10 @@ def test_the_environment_lists_the_devices(tmp_path, monkeypatch):
     client, _ = make_client(tmp_path)
     fake_gpus(monkeypatch, count=2, mps=False)
     assert client.get("/api/training/environment").json()["devices"] == ["auto", "cpu", "cuda:0", "cuda:1"]
+    features_report.forget_gpus()
     fake_gpus(monkeypatch, count=0, mps=True)
     assert client.get("/api/training/environment").json()["devices"] == ["auto", "cpu", "mps"]
+    features_report.forget_gpus()
     fake_gpus(monkeypatch)
     assert client.get("/api/training/environment").json()["devices"] == ["auto", "cpu"]
 
@@ -145,3 +149,24 @@ def test_catalog_hides_instance_models_for_a_semantic_project(tmp_path):
     assert bad.status_code == 400 and bad.json()["code"] == "segmentation_mode_invalid"
     other = client.get("/api/training/catalog", params={"type": "detection", "segmentation_mode": "semantic"})
     assert other.json()["models"] and other.status_code == 200
+
+
+def test_the_environment_is_read_once_and_the_gpus_once_a_minute(tmp_path, monkeypatch):
+    """#1829: the tab asks every time it opens; the packages and nvidia-smi are not run again each time."""
+    reads = {"installed": 0, "gpu": 0}
+
+    def installed(self):
+        reads["installed"] += 1
+        return {"torch": "2.14.1+cpu"}
+
+    def gpu(self):
+        reads["gpu"] += 1
+
+    monkeypatch.setattr(environment.TrainingEnvironment, "exists", lambda self: True)
+    monkeypatch.setattr(environment.TrainingEnvironment, "installed", installed)
+    monkeypatch.setattr(environment.TrainingEnvironment, "gpu", gpu)
+    monkeypatch.setattr(environment.TrainingEnvironment, "gpu_count", lambda self: 0)
+    client, _ = make_client(tmp_path)
+    answers = [client.get("/api/training/environment").json() for _ in range(3)]
+    assert answers[0] == answers[2] and answers[0]["exists"] is True
+    assert reads == {"installed": 1, "gpu": 1}
