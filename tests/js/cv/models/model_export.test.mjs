@@ -47,7 +47,7 @@ test('exportBlocks: a queued export says its place in the queue and has Cancel, 
   cancel.click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(calls[0], ['POST', '/api/projects/5/models/2/export/onnx/cancel']);
-  assert.equal(state.announcer.textContent, 'ONNX export cancelled');
+  assert.equal(state.announcer.textContent, 'ONNX export canceled');
   const [running] = exportBlocks(state, { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'queued' } } });
   assert.match(running.textContent, /^ONNX export queued/);
 });
@@ -61,11 +61,11 @@ test('exportBlocks: a running export says at once that it is being cancelled, wi
   holder.append(...exportBlocks(state, m));
   holder.querySelector('[data-act="export-cancel-onnx"]').click();
   const shown = holder.querySelector('[data-cancelling="true"]');
-  assert.equal(shown.textContent, 'Cancelling the ONNX export…');
+  assert.equal(shown.textContent, 'Canceling the ONNX export…');
   assert.equal(shown.getAttribute('role'), 'status');
   assert.equal(holder.querySelector('button'), null);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(state.announcer.textContent, 'Cancelling the ONNX export…');
+  assert.equal(state.announcer.textContent, 'Canceling the ONNX export…');
   const [later] = exportBlocks(state, { ...m, ...card, export_formats: ['onnx'] });
   assert.equal(later.dataset.cancelling, 'true');
   assert.equal(later.querySelector('button'), null);

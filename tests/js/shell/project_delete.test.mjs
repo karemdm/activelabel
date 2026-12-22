@@ -19,7 +19,7 @@ const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, v
 
 test('the text counts what goes with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);
-  assert.match(text, /"Birds" with what it holds: 120 images, 340 annotations, 1 task, 2 data split versions, 4 training runs, 2 saved models, 1 export, the FiftyOne dataset\. It frees 1\.4 GB/);
+  assert.match(text, /"Birds" with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, 1 export, the FiftyOne dataset\. It frees 1\.4 GB/);
   assert.doesNotMatch(text, /video/, 'what is not there is not listed');
   assert.match(deleteText('Empty', { ...IMPACT, images: 0, labels: 0, tasks: 0, versions: 0, runs: 0, models: 0, exports: 0, fiftyone: false }), /no images yet/);
   assert.match(deleteText('Birds', null), /Type the project name/, 'without the numbers the plain question stays');

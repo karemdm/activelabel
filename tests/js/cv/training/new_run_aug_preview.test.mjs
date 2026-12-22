@@ -48,7 +48,7 @@ test('a model that augments with its own library has no preview; without a model
   const box = mod.drawPreview(dialog({ model: MODELS[1].id }), () => ENTRIES);
   assert.equal(box.querySelector('[data-testid="tr-augp-draw"]'), null);
   assert.match(box.textContent, /own code/);
-  assert.match(mod.drawPreview(dialog({ model: 'gone' }), () => ENTRIES).textContent, /Choose a dataset version/);
+  assert.match(mod.drawPreview(dialog({ model: 'gone' }), () => ENTRIES).textContent, /Choose a split version/);
 });
 
 test('without the training environment the button says so and cannot be pressed', () => {
