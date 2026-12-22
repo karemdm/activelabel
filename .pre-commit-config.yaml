@@ -30,6 +30,14 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+      - id: tsc
+        # the most frequent CI failure: a type error in a script marked @ts-check; runs only when a script,
+        # a declaration or jsconfig.json is part of the commit (needs `npm ci` once)
+        name: tsc (type check of the interface scripts)
+        entry: npm run typecheck --silent
+        language: system
+        pass_filenames: false
+        files: '(\.js|\.d\.ts|^jsconfig\.json)$'
       - id: pytest
         # on request only: `pre-commit run pytest --hook-stage manual` runs the tests
         # that mirror the changed files (the CI runs the whole suite on every PR);
