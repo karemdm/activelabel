@@ -37,7 +37,7 @@ from activelabel.images.curation_record import (
     load_thresholds,
     save_duplicate_of,
 )
-from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
@@ -215,7 +215,7 @@ def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
         :data:`MANUAL`. Empty before the first analysis.
     """
     project_dir = manifest.project_dir
-    active = {r.id: r for r in manifest.active()}
+    active = {r.id: r for r in manifest.all_readonly() if r.status == ACTIVE}  # only read (#1959)
     members: dict[str, list[str]] = {}
     for image_id, kept in load_duplicate_of(project_dir).items():
         if image_id in active and kept in active:

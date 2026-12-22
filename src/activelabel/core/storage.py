@@ -14,9 +14,10 @@ import os
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import fields, is_dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -27,12 +28,12 @@ FORMAT_VERSION = 3  # version of the stored data this code writes (see activelab
 # Read by older code as ``cls(**data)`` (project.json) or as a map whose every key is data (links.json, the
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
 UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})
-MAX_CACHED_READS = 64  # results of :func:`cached_read` kept (the last used)
+MAX_CACHED_READS = 64  # results of :func:`cached_read` and :func:`cached_build` kept (the last used)
 #: A file changed less than this long before it is read is not kept by :func:`cached_read`: two writes in the
 #: same tick of the file clock, of the same size, would look unchanged.
 RACY_NANOSECONDS = 2_000_000_000
 _READS_LOCK = threading.Lock()
-_READS: dict[tuple[Path, str], tuple[tuple[int, int], Any]] = {}
+_READS: dict[tuple[tuple[Path, ...], str], tuple[tuple[tuple[int, int] | None, ...], Any]] = {}
 
 
 class DamagedFile(ValueError):
@@ -239,20 +240,39 @@ def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:
     Returns:
         The value.
     """
-    stamp = file_stamp(path)
-    if stamp is None:
-        return build(path)
-    key = (path.resolve(), name or getattr(build, "__qualname__", repr(build)))
+    return cached_build((path,), partial(build, path), name or getattr(build, "__qualname__", repr(build)))
+
+
+def cached_build[T](paths: Sequence[Path], build: Callable[[], T], name: str) -> T:
+    """What ``build`` makes of several files, made again only when one of them changed (#1959).
+
+    Same rules as :func:`cached_read`: the answer is shared and read-only, nothing is kept while none of the
+    files exists or while one of them changed in the last two seconds. A file that does not exist counts as
+    a state of its own (made again once it appears).
+
+    Args:
+        paths: the files ``build`` reads.
+        build: makes the value.
+        name: what the value is, to tell apart two values made from the same files.
+
+    Returns:
+        The value.
+    """
+    stamps = tuple(file_stamp(path) for path in paths)
+    present = [stamp for stamp in stamps if stamp is not None]
+    if not present:
+        return build()
+    key = (tuple(path.resolve() for path in paths), name)
     with _READS_LOCK:
         cached = _READS.get(key)
-    if cached is not None and cached[0] == stamp:
+    if cached is not None and cached[0] == stamps:
         return cached[1]
-    value = build(path)
-    if time.time_ns() - stamp[0] < RACY_NANOSECONDS:
+    value = build()
+    if time.time_ns() - max(stamp[0] for stamp in present) < RACY_NANOSECONDS:
         return value
     with _READS_LOCK:
         _READS.pop(key, None)
-        _READS[key] = (stamp, value)
+        _READS[key] = (stamps, value)
         while len(_READS) > MAX_CACHED_READS:
             _READS.pop(next(iter(_READS)))
     return value

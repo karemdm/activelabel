@@ -1,5 +1,6 @@
 """Tests of the curation endpoints (``activelabel.web.api.curation.curation``)."""
 
+import os
 import threading
 import time
 
@@ -213,6 +214,30 @@ def test_the_project_summary_answers_the_totals_of_the_health_cards(tmp_path):
     assert found["totals"]["active"] == 2 and found["annotated"] == 1 and found["coverage"] == 0.5
     assert [c["name"] for c in found["classes"]] == ["cat"] and "issue_ids" not in found
     assert client.get("/api/projects/9/summary").status_code == 404
+
+
+def test_the_summary_and_the_distributions_are_kept_until_the_labels_change(tmp_path):
+    """#1959: read again only when ``project.json``, ``images.json`` or the annotations change."""
+    client, state = setup_project(tmp_path)
+    first = state.manifest(1).all()[0].id
+    project_dir = state.store.dir(1)
+    save_annotations(project_dir, AnnotationSet(Task.DETECTION, ["cat"], {}, {}))
+    _settle(project_dir)
+    for url in ("/api/projects/1/summary", "/api/projects/1/curation/distributions"):
+        assert client.get(url).json() == client.get(url).json()
+    assert curation_api.project_summary(1, state=state) is curation_api.project_summary(1, state=state)
+    labels = {first: [Label("cat", bbox=[0, 0, 0.1, 0.1])]}
+    save_annotations(project_dir, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    assert client.get("/api/projects/1/summary").json()["annotated"] == 1
+    _settle(project_dir)
+    assert client.get("/api/projects/1/summary").json()["annotated"] == 1
+
+
+def _settle(project_dir):
+    """Date the files of a project a minute back (the cache keeps only files that settled)."""
+    then = time.time() - 60
+    for path in project_dir.glob("*.json"):
+        os.utime(path, (then, then))
 
 
 def duplicate_project(tmp_path):
