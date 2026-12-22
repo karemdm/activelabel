@@ -83,7 +83,10 @@ for (const { lang, locale, other } of LANGS) {
       await page.getByRole('button', { name: tr(lang, 'annotator.prev'), exact: true }).click();
       await expect(page.locator('.shape-box')).toHaveCount(1);
 
-      // F5 draws the box again; Delete removes it and undo puts it back
+      // F5 draws the box again (once the server has it); Delete removes it and undo puts it back
+      await expect
+        .poll(async () => (await (await request.get(`/api/projects/${id}`)).json()).counts.annotated)
+        .toBe(1);
       await page.reload();
       await expect(page.locator('.shape-box')).toHaveCount(1);
       await page.locator('.shape-box').click();
