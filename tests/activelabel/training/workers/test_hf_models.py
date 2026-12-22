@@ -90,6 +90,36 @@ def test_a_detector_trains_and_detects_like_torchvision(hf, arch):
     assert model.backbone is hf.backbone_of(model.net, arch)
 
 
+def test_rtdetr_gets_its_images_only_rescaled_as_its_processor_does(hf):
+    torch = hf.torch
+    assert [hf.imagenet_input(a) for a in ("detr", "rtdetr", "mask2former")] == [True, False, True]
+    assert hf.imagenet_input("rtdetr", True) is True and hf.imagenet_input("detr", False) is False
+    image = torch.full((3, 32, 32), 0.5)
+    assert float(hf.batch_images([image], imagenet=False)[0][0, 0, 0, 0]) == 0.5
+    seen = []
+    model = hf.HfDetector(tiny_rtdetr(hf), "rtdetr", score_thresh=0.0).eval()
+    model.net.register_forward_pre_hook(lambda m, a, kw: seen.append(kw["pixel_values"]), with_kwargs=True)
+    with torch.no_grad():
+        model([image])
+    assert float(seen[0][0, :, :32, :32].min()) == float(seen[0][0, :, :32, :32].max()) == 0.5
+    assert hf.HfDetector(tiny_rtdetr(hf), "rtdetr", imagenet=True).imagenet
+    assert hf.HfDetector(tiny_detr(hf), "detr").imagenet
+
+
+def test_a_transformers_detector_records_its_input_and_is_rebuilt_with_it(hf, monkeypatch):
+    worker = load_worker("detection")
+    monkeypatch.setattr(worker.hf_models, "build_network", lambda model_id, n, pretrained: tiny_rtdetr(hf, n))
+    params = {"image_size": 64, "resize": "stretch", "score_thresh": 0.05}
+    spec = {"model": "rtdetr:PekingU/x", "family": "transformers", "classes": ["a"], "task": "detection"}
+    spec["params"] = params
+    assert worker._meta(spec)["imagenet_input"] is False
+    assert worker.build_model(spec, False).imagenet is False
+    # a model trained before the input was recorded is rebuilt with ImageNet input, as it was trained
+    assert worker.build_model({**spec, "imagenet_input": True}, False).imagenet is True
+    torchvision = {**spec, "model": "fasterrcnn_mobilenet_v3_large_fpn", "family": "torchvision"}
+    assert "imagenet_input" not in worker._meta(torchvision)
+
+
 def test_segformer_answers_at_the_input_size(hf):
     torch = hf.torch
     model = hf.HfSemantic(tiny_segformer(hf))

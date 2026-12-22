@@ -320,7 +320,8 @@ def test_torchvision_detectors_export_with_and_without_objects(module, det, ort,
 def test_transformers_detectors_export_with_and_without_objects(module, hf, ort, tmp_path, arch, task, build):
     torch = hf.torch
     torch.manual_seed(0)
-    model = hf.HfDetector(build(hf), arch).eval()
+    # ImageNet input (RT-DETR's own is 0..1) spreads the scores of a tiny random network enough to split them
+    model = hf.HfDetector(build(hf), arch, imagenet=True).eval()
     # Mask2Former's masks of a plain grey image sit on the 0.5 border, where float rounding moves its boxes
     busy, empty = split_threshold(model, model, torch, plain=arch != "mask2former")
     check_exports(module, ort, tmp_path, model, task, [busy, empty], torch)

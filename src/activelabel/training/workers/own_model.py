@@ -305,7 +305,15 @@ def open_checkpoint(own: dict[str, Any]) -> Opened:
     if opened.needs:
         return opened
     worker = importlib.import_module(own["worker"])
-    build = {**own["build"], "classes": categories, "num_keypoints": int(points or 0)}
+    # a checkpoint of ActiveLabel (it records its family) made before ``imagenet_input`` had ImageNet input;
+    # any other one is taken as its architecture's processor makes it
+    imagenet = meta.get("imagenet_input", True if meta.get("family") else None)
+    build = {
+        **own["build"],
+        "classes": categories,
+        "num_keypoints": int(points or 0),
+        "imagenet_input": imagenet,
+    }
     built = worker.build_model(build, False)
     network = built[0] if isinstance(built, tuple) else built
     unlike = f"The weights do not match {own['build']['model']} with {len(categories)} categories"

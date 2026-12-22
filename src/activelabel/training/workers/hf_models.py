@@ -13,9 +13,9 @@ torchvision's models:
 
 A ``model`` id is ``<architecture>:<checkpoint>``, for example ``detr:facebook/detr-resnet-50``: the
 checkpoint on the Hugging Face Hub gives the pretrained weights, or only the configuration for a start from
-scratch. Images are normalised with the ImageNet mean and standard deviation, as the processors of these
-checkpoints do, and padded (bottom and right) to a common side that is a multiple of ``PAD_TO``;
-``pixel_mask`` marks the padding.
+scratch. Images are normalised as the processor of the architecture does: with the ImageNet mean and standard
+deviation, except RT-DETR, whose processor only rescales them to 0..1 (``do_normalize`` is False). They are
+padded (bottom and right) to a common side that is a multiple of ``PAD_TO``; ``pixel_mask`` marks the padding.
 
 Standalone like the workers: it runs in the training environment, which has no ActiveLabel.
 """
@@ -48,6 +48,8 @@ CLASSES = {
     "mask2former": "Mask2FormerForUniversalSegmentation",
 }
 SEMANTIC = ("segformer",)
+#: Architectures whose image processor only rescales to 0..1 (``RTDetrImageProcessor.do_normalize`` is False).
+RESCALE_ONLY = ("rtdetr",)
 
 
 def split_id(model_id: str) -> tuple[str, str]:
@@ -96,6 +98,19 @@ def build_network(model_id: str, num_labels: int, pretrained: bool) -> Any:
     return cls.from_config(config) if hasattr(cls, "from_config") else cls(config)
 
 
+def imagenet_input(arch: str, recorded: bool | None = None) -> bool:
+    """Whether a detector of the architecture gets its images normalised with the ImageNet mean and deviation.
+
+    Args:
+        arch: the architecture.
+        recorded: what the checkpoint of a trained model says (``None``: a new model, use the processor's).
+
+    Returns:
+        ``recorded`` when given, else whether the processor of the architecture normalises.
+    """
+    return arch not in RESCALE_ONLY if recorded is None else bool(recorded)
+
+
 def normalise(images: Any) -> Any:
     """Images 0..1 normalised with the ImageNet mean and standard deviation.
 
@@ -110,14 +125,15 @@ def normalise(images: Any) -> Any:
     return (images - mean) / std
 
 
-def batch_images(images: list[Any]) -> tuple[Any, Any, tuple[int, int]]:
+def batch_images(images: list[Any], imagenet: bool = True) -> tuple[Any, Any, tuple[int, int]]:
     """Pad a list of images to one batch.
 
     Args:
         images: ``(3, h, w)`` tensors with values 0..1.
+        imagenet: normalise them with the ImageNet mean and deviation (else they stay 0..1).
 
     Returns:
-        ``(pixel_values, pixel_mask, (H, W))``: the normalised batch, 1 where an image is and 0 in the
+        ``(pixel_values, pixel_mask, (H, W))``: the batch, 1 where an image is and 0 in the
         padding, and the padded size (a multiple of ``PAD_TO``).
     """
     height = -(-max(int(i.shape[-2]) for i in images) // PAD_TO) * PAD_TO
@@ -127,7 +143,7 @@ def batch_images(images: list[Any]) -> tuple[Any, Any, tuple[int, int]]:
     mask = torch.zeros(len(images), height, width, device=first.device, dtype=torch.long)
     for k, image in enumerate(images):
         h, w = int(image.shape[-2]), int(image.shape[-1])
-        pixels[k, :, :h, :w] = normalise(image.unsqueeze(0))[0]
+        pixels[k, :, :h, :w] = normalise(image.unsqueeze(0))[0] if imagenet else image
         mask[k, :h, :w] = 1
     return pixels, mask, (height, width)
 
@@ -246,10 +262,17 @@ class HfDetector(torch.nn.Module):
         backbone: the image encoder (frozen in ``transfer``).
         score_thresh: lowest score an evaluated detection needs.
         detections_per_img: most detections per image.
+        imagenet: whether the images are normalised with the ImageNet mean and deviation (see
+            :func:`imagenet_input`).
     """
 
     def __init__(
-        self, net: Any, arch: str, score_thresh: float = 0.05, detections_per_img: int = 100
+        self,
+        net: Any,
+        arch: str,
+        score_thresh: float = 0.05,
+        detections_per_img: int = 100,
+        imagenet: bool | None = None,
     ) -> None:
         """Wrap the network.
 
@@ -258,6 +281,8 @@ class HfDetector(torch.nn.Module):
             arch: its architecture.
             score_thresh: lowest score an evaluated detection needs.
             detections_per_img: most detections per image.
+            imagenet: normalise the images with the ImageNet mean and deviation (``None``: as the processor
+                of the architecture does).
         """
         super().__init__()
         self.net = net
@@ -265,6 +290,7 @@ class HfDetector(torch.nn.Module):
         self.backbone = backbone_of(net, arch)
         self.score_thresh = score_thresh
         self.detections_per_img = detections_per_img
+        self.imagenet = imagenet_input(arch, imagenet)
 
     def forward(self, images: list[Any], targets: list[dict[str, Any]] | None = None) -> Any:
         """Losses in training (with targets), detections otherwise.
@@ -277,7 +303,7 @@ class HfDetector(torch.nn.Module):
         Returns:
             ``{"loss": tensor}`` in training; else one dict per image (see :meth:`detections`).
         """
-        pixels, pixel_mask, (height, width) = batch_images(images)
+        pixels, pixel_mask, (height, width) = batch_images(images, self.imagenet)
         if self.training and targets is not None:
             if self.arch == "mask2former":
                 masks = []
