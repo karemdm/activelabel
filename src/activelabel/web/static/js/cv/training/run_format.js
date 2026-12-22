@@ -154,9 +154,28 @@ export function phaseText(r) {
     if (r.phase === 'evaluating') return t('tr.ph_evaluating');
     return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
   }
+  const lost = failedChildren(r);
+  if (r.status === 'done' && lost) {
+    const kids = r.children || [];
+    const folds = kids.every((c) => c.fold != null && !Object.keys(c.values || {}).length);
+    return t(folds ? 'tr.st_done_failed_folds' : 'tr.st_done_failed', { ok: kids.length - lost, n: kids.length });
+  }
   const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled'), skipped: t('tr.st_skipped') };
   return names[r.status] || String(r.status);
 }
+/**
+ * How many trainings of a grid or all-folds run failed (#1947).
+ * @param {object} r The run.
+ * @returns {number} The children whose status is failed; 0 for a single run.
+ */
+export const failedChildren = (r) => (r.children || []).filter((c) => c.status === 'failed').length;
+/**
+ * How many folds a K-fold mean counts, when some of them did not finish (#1947).
+ * @param {number|null|undefined} done The folds the mean counts.
+ * @param {number|null|undefined} folds The folds of the run.
+ * @returns {string} For example "1 of 5 folds"; empty when every fold counts or the numbers are unknown.
+ */
+export const foldsDoneText = (done, folds) => (done != null && folds != null && done < folds ? t('tr.folds_done', { n: done, k: folds }) : '');
 /**
  * How far a training run is, across its epochs (and across the trainings of a grid).
  * @param {object} r The run.

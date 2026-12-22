@@ -113,4 +113,19 @@ def test_a_k_fold_run_gives_the_test_mean_and_the_sample_deviation():
         0.1118034
     )
     alone = rank_children(entries[:1], {"c1": {"val": {"accuracy": 0.7}}}, "accuracy", 1)
-    assert alone["ranking"][0]["std"] == 0.0 and alone["best_test_value"] is None
+    assert alone["ranking"][0]["std"] is None and alone["best_test_value"] is None
+
+
+def test_folds_that_failed_leave_the_mean_and_the_deviation_of_those_that_finished():
+    """#1947: 4 of 5 folds failed; the mean is the one fold's value, with no deviation and the count."""
+    entries = [{"id": f"c{i}", "combo": 1, "fold": i - 1, "status": "failed"} for i in range(1, 6)]
+    entries[1]["status"] = "done"
+    results = {"c2": {"val": {"accuracy": 0.417}, "test": {"accuracy": 0.455}}}
+    summary = rank_children(entries, results, "accuracy", 5)
+    row = summary["ranking"][0]
+    assert row["mean"] == pytest.approx(0.417) and row["std"] is None and row["test_std"] is None
+    assert row["finished"] == 1 and row["failed"] == 4 and not row["complete"] and row["closed"]
+    assert summary["best_value"] == pytest.approx(0.417) and summary["best_std"] is None
+    assert summary["best_count"] == 1 and summary["trainings"] == 5 and summary["failed"] == 4
+    two = rank_children(entries, {**results, "c4": {"val": {"accuracy": 0.517}}}, "accuracy", 5)
+    assert two["best_count"] == 2 and two["best_std"] == pytest.approx(math.sqrt(0.005))

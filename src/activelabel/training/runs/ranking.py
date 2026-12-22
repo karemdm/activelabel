@@ -289,24 +289,25 @@ def rank_children(
         n_folds: folds per combination (1 without K-fold).
 
     Returns:
-        ``{"ranking", "best_combo", "best_child", "best_value", "best_std", "best_fold_value",
-        "best_test_value", "best_test_std", "folds", "selection"}`` (``best_value`` is the mean over the
-        folds of ``metric`` and ``best_std`` its sample standard deviation, ``best_fold_value`` its value
-        for ``best_child``, ``best_test_value`` and ``best_test_std`` the same mean and deviation of
-        ``metric`` on the test part, #1773). The combinations are ranked by ``selection``: the
-        ``selection`` the workers wrote
-        in their results (a regression with several targets ranks by the normalised error, #885), else
-        ``metric``; the ranking rows hold that value.
+        ``{"ranking", "best_combo", "best_child", "best_value", "best_std", "best_count", "best_fold_value",
+        "best_test_value", "best_test_std", "folds", "trainings", "failed", "selection"}`` (``best_value`` is
+        the mean over the folds of ``metric``, ``best_std`` its sample standard deviation and ``best_count``
+        how many folds it averages, #1947; ``best_fold_value`` its value for ``best_child``,
+        ``best_test_value`` and ``best_test_std`` the same mean and deviation of ``metric`` on the test part,
+        #1773; ``trainings`` counts the children and ``failed`` those that failed). The combinations are
+        ranked by ``selection``: the ``selection`` the workers wrote in their results (a regression with
+        several targets ranks by the normalised error, #885), else ``metric``; the ranking rows hold that
+        value.
         A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
         child recorded before the model was kept, or a size the catalogue does not know), ``children``,
-        ``scores`` (per finished child), ``mean``,
-        ``std`` (the sample standard deviation, 0 for one value), ``test_scores``, ``test_mean`` and
-        ``test_std`` (the same of ``metric`` on the test part, empty and ``None`` without one),
-        ``complete`` and ``closed`` (every child done or failed: not cancelled, skipped or still
-        to train; an entry without ``status`` counts as done); closed then complete combinations come
-        first. A value that is not a finite number counts as missing, so a combination without any finite
-        value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best combination, which
-        must be closed (``None`` when no closed combination has a value).
+        ``scores`` (per finished child), ``finished`` (how many have a score) and ``failed`` (how many
+        failed), ``mean``, ``std`` (the sample standard deviation, ``None`` for fewer than two values),
+        ``test_scores``, ``test_mean`` and ``test_std`` (the same of ``metric`` on the test part, empty and
+        ``None`` without one), ``complete`` and ``closed`` (every child done or failed: not cancelled,
+        skipped or still to train; an entry without ``status`` counts as done); closed then complete
+        combinations come first. A value that is not a finite number counts as missing, so a combination
+        without any finite value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best
+        combination, which must be closed (``None`` when no closed combination has a value).
     """
     key = next((str(r["selection"]) for r in results.values() if r and r.get("selection")), metric)
     combos: dict[int, list[dict[str, Any]]] = {}
@@ -332,6 +333,8 @@ def rank_children(
                 "test_scores": tests,
                 "test_mean": statistics.fmean(tests.values()) if tests else None,
                 "test_std": sample_std(list(tests.values())),
+                "finished": len(values),
+                "failed": sum(e.get("status") == FAILED for e in members),
                 "complete": len(values) == len(members),
                 "closed": all(e.get("status", DONE) in (DONE, FAILED) for e in members),
             }
@@ -360,10 +363,13 @@ def rank_children(
         "best_child": best_child,
         "best_value": statistics.fmean(real.values()) if real else None,
         "best_std": sample_std(list(real.values())),
+        "best_count": len(real),
         "best_fold_value": real.get(best_child) if best_child else None,
         "best_test_value": top["test_mean"] if top else None,
         "best_test_std": top["test_std"] if top else None,
         "folds": n_folds,
+        "trainings": len(entries),
+        "failed": sum(e.get("status") == FAILED for e in entries),
         "selection": key,
     }
 
@@ -375,11 +381,10 @@ def sample_std(values: list[float]) -> float | None:
         values: The values.
 
     Returns:
-        The deviation with ``n - 1`` in the denominator; 0 for one value, ``None`` for none.
+        The deviation with ``n - 1`` in the denominator; ``None`` for fewer than two values, where it does
+        not exist (#1947: one fold that finished is no spread of 0).
     """
-    if not values:
-        return None
-    return statistics.stdev(values) if len(values) > 1 else 0.0
+    return statistics.stdev(values) if len(values) > 1 else None
 
 
 def _child_scores(

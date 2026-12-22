@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, paramValueText, plain, foldCount, foldsNote, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, paramValueText, plain, foldCount, foldsNote, foldsDoneText, failedChildren, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -45,6 +45,20 @@ test('phaseText and percentOf: queue place, epoch of a running run, a child of a
   assert.equal(percentOf({ status: 'done' }), null);
   assert.equal(percentOf({ status: 'running', phase: 'training', epoch: 2, epochs: 4, step: 5, steps: 10 }), 38);
   assert.equal(percentOf({ ...grid, phase: 'training', step: 0 }), 63);
+});
+
+test('a K-fold run whose folds failed: done with failures, and the folds its mean counts (#1947)', () => {
+  const kids = [1, 2, 3, 4, 5].map((i) => ({ id: `c${i}`, fold: i - 1, values: {}, status: i === 2 ? 'done' : 'failed' }));
+  const run = { status: 'done', children: kids };
+  assert.equal(failedChildren(run), 4);
+  assert.equal(phaseText(run), en['tr.st_done_failed_folds'].replace('{ok}', '1').replace('{n}', '5'));
+  const grid = { status: 'done', children: [{ id: 'c1', values: { lr: 0.1 }, status: 'failed' }, { id: 'c2', values: { lr: 0.01 }, status: 'done' }] };
+  assert.equal(phaseText(grid), en['tr.st_done_failed'].replace('{ok}', '1').replace('{n}', '2'));
+  assert.equal(phaseText({ status: 'done', children: kids.map((c) => ({ ...c, status: 'done' })) }), en['tr.st_done']);
+  assert.equal(failedChildren({ status: 'done' }), 0);
+  assert.equal(foldsDoneText(1, 5), en['tr.folds_done'].replace('{n}', '1').replace('{k}', '5'));
+  assert.equal(foldsDoneText(5, 5), '');
+  assert.equal(foldsDoneText(undefined, 5), '');
 });
 
 test('names and values: parameters, choices, numbers, folds and datasets', () => {

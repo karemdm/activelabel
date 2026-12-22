@@ -13,7 +13,7 @@ import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
-import { fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './run_format.js';
+import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once } from '../../shell/dialogs.js';
@@ -126,8 +126,9 @@ async function ensureCatalog(state) {
  * @param {TrainingState} state The panel's state.
  */
 function badge(state, r) {
-  const glyph = r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon('close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
-  return el('span', { class: `tr-badge ${r.status}` }, glyph, phaseText(r));
+  const partial = r.status === 'done' && failedChildren(r) > 0;   // some folds or trainings failed (#1947)
+  const glyph = partial ? icon('warning', 14) : r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon('close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
+  return el('span', { class: `tr-badge ${partial ? 'alert' : r.status}` }, glyph, phaseText(r));
 }
 /**
  * keeps the keyboard focus on the same button when a card or the detail is redrawn

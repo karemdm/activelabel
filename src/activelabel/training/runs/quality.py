@@ -5,7 +5,7 @@ The alerts never block anything: the run can still be saved as a model. Each ale
 The logic is pure: it reads what the workers already write (``results.json`` and ``metrics.jsonl``);
 a regression run made before the workers wrote the spread of each target uses its sample of points.
 For a grid or all-folds run the alerts are those of the best child, whose results and curves are the
-run's own (see ``Runner._finish_children``).
+run's own (see ``Runner._finish_children``), plus ``failed_trainings`` when some of its children failed.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Any
 
 #: Alert codes, in the order they are reported.
 CODES = (
+    "failed_trainings",
     "only_background",
     "metric_zero",
     "single_class",
@@ -332,6 +333,22 @@ def _single_class_test(results: dict[str, Any]) -> dict[str, Any] | None:
     return {"class": present[0]}
 
 
+def _failed_trainings(results: dict[str, Any]) -> dict[str, Any] | None:
+    """The trainings of a grid or all-folds run that failed, while the run itself finished (#1947).
+
+    Args:
+        results: ``results.json`` of the run (``trainings`` and ``failed`` from the ranking of its children).
+
+    Returns:
+        ``{"failed", "total"}`` when at least one training failed; else ``None`` (also for a single run).
+    """
+    failed = _number(results.get("failed")) or 0
+    total = _number(results.get("trainings")) or 0
+    if failed <= 0 or total <= 0:
+        return None
+    return {"failed": int(failed), "total": int(total)}
+
+
 def quality_alerts(
     results: dict[str, Any] | None,
     metrics: list[dict[str, Any]] | None = None,
@@ -341,7 +358,7 @@ def quality_alerts(
 
     Args:
         results: ``results.json`` of the run (``metric``, ``best_epoch``, ``val`` with the scores and
-            ``test``); ``None`` gives no alert.
+            ``test``; ``trainings`` and ``failed`` for a grid or all-folds run); ``None`` gives no alert.
         metrics: the rows of ``metrics.jsonl`` (``epoch``, ``train_loss``, ``val_loss``), or ``None``.
             They give ``val_worse_than_train`` and ``stagnant_loss``.
         val_images: images of the validation part, when known (without it only a classifier's
@@ -353,7 +370,9 @@ def quality_alerts(
     val = results.get("val") if isinstance(results, dict) else None
     if not isinstance(results, dict) or not isinstance(val, dict):
         return []
-    alerts = [_main_metric_alert(results, val)]
+    broken = _failed_trainings(results)
+    alerts = [{"code": "failed_trainings", "params": broken} if broken else None]
+    alerts.append(_main_metric_alert(results, val))
     single = _single_class(val)
     alerts.append({"code": "single_class", "params": single} if single else None)
     flat = _constant_predictions(val)

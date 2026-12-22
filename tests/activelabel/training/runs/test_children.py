@@ -36,7 +36,7 @@ def test_grid_search_ranks_and_keeps_best_weights(setup):
     )
     results = store.results(n)
     assert [r["combo"] for r in results["ranking"]] == [2, 3, 1] and results["best_combo"] == 2
-    assert results["ranking"][0]["rank"] == 1 and results["ranking"][0]["std"] == 0.0
+    assert results["ranking"][0]["rank"] == 1 and results["ranking"][0]["std"] is None
     assert (
         results["val"] == {"accuracy": 0.9} and results["metric"] == "accuracy" and "replicas" not in results
     )
@@ -73,6 +73,7 @@ def test_all_folds_with_grid_mean_and_std(setup):
     assert top["mean"] == pytest.approx(0.805) and top["std"] == pytest.approx(0.00707107)
     assert run["best_child"] == "c2" and run["best"]["value"] == pytest.approx(0.805)
     assert run["best"]["std"] == pytest.approx(0.00707107) and "test_value" in run["best"]
+    assert run["best"]["folds_done"] == 2 and run["best"]["folds"] == 2  # #1947
     folded = composite(state, dataset=2, fold="all")
     runner.enqueue(1, folded)
     run = wait_for(finished(store, folded))
@@ -87,6 +88,7 @@ def test_grid_child_failure(setup):
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "done" and run["best_child"] == "c2"
+    assert run["alerts"][0] == {"code": "failed_trainings", "params": {"failed": 1, "total": 2}}  # #1947
     assert run["children"][0]["status"] == "failed" and run["children"][0]["error"] == "boom"
     assert store.results(n)["ranking"][-1]["mean"] is None
     n = composite(state, mode="grid", grid={"fake": ["fail"], "epochs": [1, 2]})
