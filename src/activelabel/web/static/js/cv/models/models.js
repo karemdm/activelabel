@@ -22,6 +22,7 @@ import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
@@ -133,6 +134,8 @@ function assemblePanel(state) {
     state.announcer,
     state.toolbar = modelsSearch((query) => { state.view = { query, page: 0 }; shown(state); }),
     state.box);
+  /* the metric names and the numbers of the table carry the language and cannot be swapped in place: drawn again */
+  onLanguage(state.node, () => { state.sig = ''; if (state.models.length) draw(state); });
   state.panel.mount = () => load(state);
   state.panel.show = () => load(state, true);
   /** The project changed (its task type may have): model names come from the new catalogue. */

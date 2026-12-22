@@ -585,3 +585,30 @@ test('#1827: a model whose data split version was deleted says so on its card', 
     panel.node.remove();
   }
 });
+
+test('#1987: the language switch draws the models again, so the metric names and the numbers take the new language', async () => {
+  setMessages({ 'tr.metric.accuracy': 'Accuracy', 'md.result': 'Result ({metric})' }, 'en');
+  const ctx = { project: { id: 6, task: 'classification' }, jobs: [], watchers: [], weightless: new Set(), panels: {} };
+  const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const model = { number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'accuracy', value: 0.5, size: 10, current: true, results: { val: { accuracy: 0.5 }, test: null }, evaluation: {}, classes: ['a'] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    const body = path.endsWith('/models') ? { models: [model], current: 1 } : path.includes('/datasets') ? { versions: [] } : { models: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.match(panel.node.querySelector('#model-1').textContent, /0\.500/);
+    setMessages({}, 'pt-BR');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    assert.match(panel.node.querySelector('#model-1').textContent, /0,500/);
+    assert.doesNotMatch(panel.node.querySelector('#model-1').textContent, /0\.500/);
+  } finally {
+    setMessages({}, 'en');
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
