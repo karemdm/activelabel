@@ -11,6 +11,8 @@
 .shape-box:focus-visible { box-shadow: 0 0 0 calc(3px / var(--shape-zoom, 1)) var(--border-focus); }
 .shape-box:not([tabindex]) { pointer-events: none; cursor: default; }
 .shape-tag { position: absolute; left: -2px; bottom: 100%; padding: 0 var(--space-1); background: var(--c); color: var(--mark-ink); font-size: var(--text-xs); white-space: nowrap; transform: scale(calc(1 / var(--shape-zoom, 1))); transform-origin: 0 100%; pointer-events: none; }
+.names-off .shape-tag { display: none; }   /* names hidden with L (many boxes, #1957): the selected or pointed box keeps its name */
+.names-off .shape-box.is-selected > .shape-tag, .names-off .shape-box:hover > .shape-tag { display: block; }
 .shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: var(--mark-edge); border: 1px solid var(--mark-ink); pointer-events: auto; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); touch-action: none; }
 .shape-handle.is-nw, .shape-handle.is-se { cursor: nwse-resize; }
 .shape-handle.is-ne, .shape-handle.is-sw { cursor: nesw-resize; }

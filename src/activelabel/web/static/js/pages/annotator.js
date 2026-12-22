@@ -16,7 +16,7 @@ import { el, fill } from '../shell/dom.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { t } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
-import { toastError } from '../shell/toast.js';
+import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, isPrediction, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
@@ -36,6 +36,9 @@ export const TYPES = ANNOTATOR_TYPES;
 
 /** Where the "go to the next image after a class" choice is kept (on unless turned off). */
 export const ADVANCE_KEY = 'al-annotator-advance';
+
+/** Where the "names of the shapes hidden" choice is kept (shown unless turned off, #1957). */
+export const NAMES_KEY = 'al-annotator-names';
 
 /**
  * Every image of the queue, page by page.
@@ -88,6 +91,7 @@ function build(root, project, items, scope, back) {
   const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
+  a.canvas.element.classList.toggle('names-off', localStorage.getItem(NAMES_KEY) === 'off');
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
@@ -320,6 +324,13 @@ function toggleQueue(a) {
   a.top.setQueueOpen(open);
 }
 
+/** Hides or shows the class names over the shapes (an image with many boxes, #1957); the selected shape keeps its name. */
+function toggleNames(a) {
+  const off = a.canvas.element.classList.toggle('names-off');
+  localStorage.setItem(NAMES_KEY, off ? 'off' : 'on');
+  toast(t(off ? 'annotator.names_off' : 'annotator.names_on'), 'info', 2500);
+}
+
 /** Opens the list of shortcuts. */
 function openHelp(a) {
   const dialog = helpDialog(a.keys.list());
@@ -346,6 +357,7 @@ export function annotatorKeys(a) {
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),

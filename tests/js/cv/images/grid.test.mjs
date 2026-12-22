@@ -12,11 +12,11 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { imageGrid, neighbour } = await import('../../../../src/activelabel/web/static/js/cv/images/grid.js');
+const { MAX_DOTS, imageGrid, neighbour } = await import('../../../../src/activelabel/web/static/js/cv/images/grid.js');
 const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js');
 
 setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'issue.dark': 'Dark', 'grid.finding_one': 'Finding: {names}', 'grid.finding_other': 'Findings: {names}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
-  'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.' }, 'en');
+  'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.', 'gal.more_classes': '+{n}' }, 'en');
 
 const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
 
@@ -116,6 +116,25 @@ test('#863: Shift+click marks the cards from the one marked last; space marks th
     assert.equal(grid.node.querySelector('.thumb-grid').classList.contains('selecting'), false);
     grid.node.remove();
   });
+});
+
+test('#1957: a card of an image with many classes shows the first dots and "+N", in one line', async () => {
+  const real = globalThis.fetch;
+  const names = Array.from({ length: MAX_DOTS + 5 }, (_, i) => `c${i}`);
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 160, classes: names }, { id: 'b', name: 'b.png', issues: [], labels: 2, classes: names.slice(0, MAX_DOTS) }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), classes: () => names });
+    await grid.reload();
+    const [crowded, full] = [...grid.node.querySelectorAll('.thumb')];
+    assert.equal(crowded.querySelectorAll('.gf-dot').length, MAX_DOTS);
+    const more = crowded.querySelector('.thumb-more');
+    assert.equal(more.textContent, '+5');
+    assert.equal(more.getAttribute('title'), names.slice(MAX_DOTS).join(', '));
+    assert.equal(crowded.querySelector('.sr-only').textContent, names.join(', '));   // a screen reader hears every class
+    assert.equal(full.querySelectorAll('.gf-dot').length, MAX_DOTS);
+    assert.equal(full.querySelector('.thumb-more'), null);
+  } finally { globalThis.fetch = real; }
 });
 
 test('#863: given the classes, a card shows its labels, a dot per class and a flag for a curation issue', async () => {
