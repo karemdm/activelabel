@@ -53,3 +53,25 @@ test('the switcher shows the name, a skeleton while it is read, and opens a popo
   node.querySelector('input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(node.querySelector('.switch-panel').hidden, true, 'Esc closes it');
 });
+
+test('#2054: drawing the header again does not add listeners to the document, and a click outside still closes the one on the page', () => {
+  const added = [];
+  const real = document.addEventListener;
+  document.addEventListener = function spy(type, ...rest) { added.push(type); return real.call(this, type, ...rest); };
+  let live = null;
+  try {
+    for (let i = 0; i < 20; i += 1) {
+      live?.remove();
+      live = projectSwitcher({ projectId: '1', name: 'Cats', step: null, steps: [] });
+      document.body.append(live);
+    }
+  } finally {
+    document.addEventListener = real;
+  }
+  assert.ok(added.length <= 2, `the document got ${added.length} listeners from 20 redraws`);
+  live.querySelector('.crumb-switch-btn').click();
+  assert.equal(live.querySelector('.switch-panel').hidden, false, 'the popover opens');
+  document.body.click();
+  assert.equal(live.querySelector('.switch-panel').hidden, true, 'a click outside closes it');
+  live.remove();
+});

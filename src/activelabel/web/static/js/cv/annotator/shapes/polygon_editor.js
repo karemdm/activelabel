@@ -345,7 +345,11 @@ function listen(s) {
   }, true);
   element.addEventListener('pointermove', (/** @type {PointerEvent} */ event) => { if (drawing()) s.drawer.move(event); });
   element.addEventListener('dblclick', (/** @type {Event} */ event) => { if (drawing() && s.drawer.finish()) { event.preventDefault(); status(s); } });
-  window.addEventListener('keydown', (event) => onKey(s, event), true);
+  const onWindowKey = (/** @type {KeyboardEvent} */ event) => {
+    if (!element.isConnected) window.removeEventListener('keydown', onWindowKey, true);   // the canvas left the page: the editor goes with it
+    else onKey(s, event);
+  };
+  window.addEventListener('keydown', onWindowKey, true);
   element.addEventListener('pointerdown', (/** @type {PointerEvent} */ event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (/** @type {MouseEvent} */ event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;

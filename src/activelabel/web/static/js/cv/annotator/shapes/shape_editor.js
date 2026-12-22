@@ -327,9 +327,11 @@ function listen(s) {
   element.addEventListener('pointermove', (event) => s.drawer.move(event));
   element.addEventListener('pointerup', (event) => s.drawer.up(event));
   element.addEventListener('pointercancel', () => s.drawer.cancel());
-  window.addEventListener('keydown', (event) => {  // Esc lets the box in progress go, before anything else takes it
-    if (event.key === 'Escape' && s.drawer.cancel()) { event.stopImmediatePropagation(); event.preventDefault(); }
-  }, true);
+  const onWindowKey = (event) => {  // Esc lets the box in progress go, before anything else takes it
+    if (!element.isConnected) window.removeEventListener('keydown', onWindowKey, true);   // the canvas left the page: the editor goes with it
+    else if (event.key === 'Escape' && s.drawer.cancel()) { event.stopImmediatePropagation(); event.preventDefault(); }
+  };
+  window.addEventListener('keydown', onWindowKey, true);
   element.addEventListener('pointerdown', (event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;

@@ -105,9 +105,35 @@ export function projectSwitcher(o) {
   switcher.input.addEventListener('keydown', (e) => keys(switcher, e));
   switcher.node = el('span', { class: 'proj-switch' }, switcher.button, switcher.panel);
   switcher.node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !switcher.panel.hidden) { e.stopPropagation(); close(switcher, true); } });
-  document.addEventListener('click', (e) => { if (!switcher.panel.hidden && !switcher.node.contains(/** @type {Node} */ (e.target))) close(switcher, false); });
-  document.addEventListener(PANEL_OPEN, (e) => { if (/** @type {CustomEvent} */ (e).detail.panel !== 'switcher') close(switcher, false); });
+  watch(switcher);
   return switcher.node;
+}
+
+/** The switchers on the page: the header is drawn again often, so the two listeners of the document are shared. */
+const LIVE = /** @type {Set<SwitcherState>} */ (new Set());
+let wired = /** @type {Document|null} */ (null);
+/** Drops the switchers whose header was drawn again and left the page. @param {SwitcherState} [keep] A switcher not on the page yet. */
+function prune(keep) {
+  for (const old of LIVE) if (old !== keep && !old.node.isConnected) LIVE.delete(old);
+}
+/** A click outside a switcher closes it. @param {MouseEvent} e The click. */
+function onDocumentClick(e) {
+  prune();
+  for (const s of LIVE) if (!s.panel.hidden && !s.node.contains(/** @type {Node} */ (e.target))) close(s, false);
+}
+/** Another popover opening closes the switchers. @param {Event} e The shell:panel-open event. */
+function onOtherPanel(e) {
+  prune();
+  if (/** @type {CustomEvent} */ (e).detail.panel !== 'switcher') for (const s of LIVE) close(s, false);
+}
+/** @param {SwitcherState} switcher The one made now. */
+function watch(switcher) {
+  prune(switcher);
+  LIVE.add(switcher);
+  if (wired === document) return;
+  wired = document;
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener(PANEL_OPEN, onOtherPanel);
 }
 
 /** @param {SwitcherState} switcher */
