@@ -218,7 +218,7 @@ def test_phone_segmented_controls_stack_and_scrollers_show_their_hidden_side():
     """#337 items 1-3: .seg stacks below 480 px; scrollers show an edge shadow; first column sticks."""
     block = CSS[CSS.index("/* #337: parts that did not fit a phone */") :]
     assert re.search(r"\.seg, [^{]*\{ display: flex; flex-direction: column", block)
-    assert re.search(r"\.step-tabs, \.tr-table-wrap, [^{]*\{[^}]*no-repeat local", block)
+    assert re.search(r"\.tr-table-wrap, \.ds-table-wrap, [^{]*\{[^}]*no-repeat local", block)
     assert re.search(r"\.tr-table-wrap th:first-child, [^{]*\{ position: sticky; left: 0", block)
     # #636: the split table scrolls sideways instead of squeezing its first column to one letter per line
     assert ".ds-table { width: max-content; min-width: 100%; }" in block

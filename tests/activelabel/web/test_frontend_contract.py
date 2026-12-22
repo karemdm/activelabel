@@ -682,7 +682,7 @@ def test_on_a_phone_the_review_table_fits_and_the_scrolling_tabs_show_their_edge
     """#422: the class table shrinks its columns on small screens; the tab bar fades where it can scroll."""
     small = "".join(re.findall(r"@media \(max-width: 480px\) \{(.*?)\n\}", CSS, re.S))  # every phone block
     assert re.search(r"\.diff-table th, \.diff-table td \{[^}]*padding", small)
-    assert re.search(r"\.step-tabs, [^{]*\{[^}]*background:[^}]*local", CSS), "scroll shadows on the tab bar"
+    assert re.search(r"\.step-tabs\[data-more~=\"end\"\] \{ mask-image", CSS), "tab bar fade"
 
 
 def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():

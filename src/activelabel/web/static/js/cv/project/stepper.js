@@ -7,6 +7,7 @@ import { add, el, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { blockedState } from '../../shell/widgets.js';
 import { readItem, writeItem } from '../../shell/storage.js';
+import { markOverflow } from './tab_overflow.js';
 
 /** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
@@ -230,6 +231,7 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
   const [hashStep, hashTab] = hashParts(); // a link or a reload of "#images/tasks" opens that tab (#1054)
   const saved = readItem(bar.store);
   const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
+  markOverflow(list);
   const boxes = new Map((groups || []).map(([gid, glabel]) => {
     const labelId = `tabs-${bar.key}-g-${gid}`;
     const box = el('div', { class: 'step-tab-group', role: 'none', 'data-group': gid },
