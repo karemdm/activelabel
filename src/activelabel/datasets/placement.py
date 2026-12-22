@@ -105,8 +105,9 @@ class _Placement:
             The chosen part.
         """
         names = sorted(g.classes, key=lambda c: (self.totals[c], c))
-        best = max(self.score(p, names) for p in candidates)
-        return self.rng.choice([p for p in candidates if self.score(p, names) == best])
+        scores = [self.score(p, names) for p in candidates]  # once per part: 20 000 groups (#1951)
+        best = max(scores)
+        return self.rng.choice([p for p, score in zip(candidates, scores, strict=True) if score == best])
 
     def put(self, g: Group, p: str) -> None:
         """Give group ``g`` to part ``p``.

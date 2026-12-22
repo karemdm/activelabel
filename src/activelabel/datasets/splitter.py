@@ -31,7 +31,7 @@ from activelabel.datasets.video_gaps import (
 )
 from activelabel.images.curation_record import curation_path, load_duplicate_of
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
-from activelabel.labels.model import Label, load_annotations, reviewed_images
+from activelabel.labels.model import Label, load_annotations_readonly, reviewed_images
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
@@ -419,7 +419,7 @@ def _candidates(
     Raises:
         CodedError: nothing to place (``no_usable_labels``, ``all_images_excluded`` or ``nothing_to_split``).
     """
-    annotations = load_annotations(project_dir)
+    annotations = load_annotations_readonly(project_dir)  # only read: no copy of every label (#1951)
     every = annotations.images if annotations else {}
     people = reviewed_images(every)  # an image with a pending suggestion is not ground truth yet (#1806)
     chosen: list[str] = list(
