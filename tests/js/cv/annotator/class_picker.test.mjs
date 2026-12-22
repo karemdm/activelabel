@@ -150,3 +150,10 @@ test('the recent classes are kept per project, newest first, at most three, and 
   localStorage.setItem('al-recent-classes:9', '{"a": 1}');
   assert.deepEqual(readRecent('9'), []);
 });
+
+test('#2111: the tooltip of a row says what the number beside the name counts, the same words as its label', () => {
+  const { picker } = make(['cat', 'dog'], { counts: { cat: 1, dog: 4 } });
+  const row = picker.element.querySelector('.picker-option[data-name="dog"]');
+  assert.equal(row.getAttribute('title'), 'dog, 4 labels');
+  assert.equal(row.getAttribute('title'), row.getAttribute('aria-label'));
+});

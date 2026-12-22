@@ -98,11 +98,13 @@ const NUMBERED = new Set(['training', 'preannotate']);
  * trainings are then a hundred different lines (#1958).
  * @param {string} kind The kind of the job.
  * @param {string} type The type of the event (`other` when unknown).
- * @param {{number?: number|null, version?: number|null}} [which] Its number and data version, when known.
+ * @param {{number?: number|null, version?: number|null}} [which] Its number and data version, when known (a split
+ *   version job is named by its own version).
  * @returns {string} The name; without a number, the plain name.
  */
 export function jobLabel(kind, type, { number = null, version = null } = {}) {
   const name = jobName(kind, type);
+  if (kind === 'version') return version == null ? name : `${name} v${version}`;   // a split version is named by its version, as a training by its number (#2110)
   if (number == null || !NUMBERED.has(kind)) return name;
   return version == null ? `${name} #${number}` : `${name} #${number} · v${version}`;
 }
