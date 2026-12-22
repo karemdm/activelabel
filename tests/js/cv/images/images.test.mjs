@@ -237,6 +237,7 @@ test('deleting a task used by data split versions names them and deletes only af
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
+    await settle(80);   // the question comes after the check that no activity runs (#1826)
     submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
     await new Promise((resolve) => setTimeout(resolve, 30));
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
