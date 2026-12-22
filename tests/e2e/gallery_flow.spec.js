@@ -64,10 +64,14 @@ for (const { lang, locale, other } of LANGS) {
       await page.reload();
       await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
 
-      // the language switch keeps the step and the images
+      // the language switch keeps the step and the filter in the address (still "not annotated": no card), and the
+      // images come back when the filter is cleared
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
       await expect(page.locator('#crumbs')).toContainText(name);
+      await expect(page.locator('#gf-annotated-no')).toBeChecked();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(0);
+      await page.locator('#gf-annotated-no').uncheck();
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
     });
 
