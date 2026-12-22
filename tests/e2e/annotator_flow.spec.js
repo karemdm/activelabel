@@ -92,6 +92,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('.shape-box').click();
       await page.keyboard.press('Delete');
       await expect(page.locator('.shape-box')).toHaveCount(0);
+      await expect(page.locator('.annot-save')).toHaveText(tr(lang, 'annotator.save_saved'));
       await page.keyboard.press('Control+z');
       await expect(page.locator('.shape-box')).toHaveCount(1);
     });
