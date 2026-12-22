@@ -31,7 +31,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, readable_error
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.shell import remove_tree
@@ -208,18 +208,8 @@ def state(
     return {**data, "outdated": similarity.is_outdated(data, active_ids, model)}
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel a queued or running computation (the previous map, if any, stays).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel a queued or running computation (the previous map, if any, stays).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def run(
@@ -262,7 +252,9 @@ def run(
         ]  # no file: not read, like unreadable
         if not items:
             raise ValueError("The project has no image to map.")
-        runner.environment.ensure(embedding_models.packages(model), progress.check, partial(_tell, store))
+        runner.environment.ensure(
+            embedding_models.packages(model), progress.check, partial(tell_message, store)
+        )
         progress.check()
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=weights_cache.SIMILARITY_PREFIX, dir=runner.tmp_root))
@@ -354,16 +346,6 @@ def refresh_duplicates(manifest: Manifest) -> None:
         issues.flag_issues(manifest)
     except Exception:  # noqa: BLE001 - the map stays usable; the next analysis flags them
         LOG.warning("The near duplicates could not be flagged again after the map", exc_info=True)
-
-
-def _tell(store: similarity.SimilarityStore, message: str) -> None:
-    """Show what the environment set-up is doing.
-
-    Args:
-        store: The similarity files of the project.
-        message: The step being done (a code the interface translates, such as ``train_env_install:torch``).
-    """
-    store.update(message=message)
 
 
 def _publish(project: Project, manifest: Manifest, project_dir: Path, result: dict[str, Any]) -> str:

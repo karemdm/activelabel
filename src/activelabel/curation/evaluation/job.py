@@ -38,7 +38,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool
 from activelabel.labels.model import Label, image_values, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
@@ -89,16 +89,8 @@ def object_threshold(card: dict[str, Any]) -> tuple[float, str]:
     return suggested, "validation"
 
 
-def store(project_dir: Path) -> StateStore:
-    """The evaluations file of a project.
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The store of ``evaluations.json``.
-    """
-    return StateStore(project_dir, STATE_FILE)
+#: The evaluations file of a project.
+store = partial(StateStore, file_name=STATE_FILE)
 
 
 def entry_of(project_dir: Path, model: int) -> dict[str, Any]:
@@ -445,19 +437,8 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
     return {**entry, "active": active_model(project_dir)}
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, model: int) -> dict[str, Any]:
-    """Cancel a queued or running evaluation (its worker is killed; the previous result stays).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-        model: Number of the saved model.
-
-    Returns:
-        The saved entry.
-    """
-    return lifecycle(project_dir, model).cancel(runner, project_id)
+#: Cancel a queued or running evaluation (its worker is killed; the previous result stays).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int, progress: Progress) -> None:

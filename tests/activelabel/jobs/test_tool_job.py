@@ -5,7 +5,7 @@ import pytest
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import JobRunning, ToolJob
+from activelabel.jobs.tool_job import JobRunning, ToolJob, cancel_tool, tell_message, tool_state
 
 
 class FakeRunner:
@@ -131,3 +131,23 @@ def test_cancel_of_an_ended_or_lost_job_cancels_nothing(tmp_path):
     assert job.cancel(runner, 7) == {}
     job.write(status=RUNNING, job="gone")
     assert job.cancel(runner, 7)["status"] == FAILED and runner.cancelled == []
+
+
+def _lifecycle(project_dir, *key):
+    return ToolJob.of(StateStore(project_dir, "x.json"), "worker", "x_running")
+
+
+def test_tool_state_and_cancel_tool_use_the_lifecycle_made_for_the_project(tmp_path):
+    runner = FakeRunner()
+    assert tool_state(_lifecycle, runner, tmp_path) == {}
+    _lifecycle(tmp_path).start(runner, runner.enqueue)
+    queued = tool_state(_lifecycle, runner, tmp_path, "any key")
+    assert queued["status"] == QUEUED
+    cancelled = cancel_tool(_lifecycle, runner, 7, tmp_path, "any key")
+    assert cancelled["status"] == CANCELLED and runner.cancelled == [(7, "j1", "worker")]
+
+
+def test_tell_message_keeps_the_step_in_the_state_file(tmp_path):
+    store = StateStore(tmp_path, "x.json")
+    tell_message(store, "train_env_install:torch")
+    assert store.read() == {"message": "train_env_install:torch"}

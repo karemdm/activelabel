@@ -25,7 +25,7 @@ from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.scheduler import CPU
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tool_state
 from activelabel.labels.model import load_annotations
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
@@ -81,31 +81,12 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[s
     )
 
 
-def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
-    """The state as the interface shows it (one left queued or running by a previous start is interrupted).
-
-    Args:
-        runner: The training runner.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state (``{}`` before the first scoring).
-    """
-    return lifecycle(project_dir).state(runner)
+#: The state as the interface shows it (one left queued or running by a previous start is interrupted).
+state = partial(tool_state, lifecycle)
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel a queued or running scoring (the previous scores, if any, stay).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel a queued or running scoring (the previous scores, if any, stay).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def run(project: Project, project_dir: Path, progress: Progress) -> None:

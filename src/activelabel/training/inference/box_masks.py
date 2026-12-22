@@ -42,7 +42,7 @@ from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message, tool_state
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate
@@ -117,16 +117,8 @@ def listing() -> list[dict[str, Any]]:
     return [asdict(m) for m in MODELS]
 
 
-def store(project_dir: Path) -> StateStore:
-    """The state file of the masks job of a project.
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The store of ``box_masks.json``.
-    """
-    return StateStore(project_dir, STATE_FILE)
+#: The state file of the masks job of a project.
+store = partial(StateStore, file_name=STATE_FILE)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
@@ -523,31 +515,12 @@ def start(
     )
 
 
-def current(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
-    """The state of the last masks job; one left queued or running by a previous start of the app fails.
-
-    Args:
-        runner: The training runner.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state (``{}`` when the job was never asked for).
-    """
-    return lifecycle(project_dir).state(runner)
+#: The state of the last masks job; one left queued or running by a previous start of the app fails.
+current = partial(tool_state, lifecycle)
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel a queued or running masks job (nothing is written).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel a queued or running masks job (nothing is written).
+cancel = partial(cancel_tool, lifecycle)
 
 
 class _Events:
@@ -617,7 +590,7 @@ def run(
         items = video_items(project_dir, images) if video else worker_items(project_dir, images)
         if not items:
             raise ValueError("None of the chosen images has a box to segment.")
-        runner.environment.ensure(PACKAGES, progress.check, partial(_tell, state))
+        runner.environment.ensure(PACKAGES, progress.check, partial(tell_message, state))
         progress.check()
         state.update(phase="masks", message="", total=len(items), done=0)
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
@@ -648,13 +621,3 @@ def run(
     finally:
         if tmp is not None:
             remove_tree(tmp)
-
-
-def _tell(state: StateStore, message: str) -> None:
-    """Show what the environment set-up is doing.
-
-    Args:
-        state: The state file of the job.
-        message: The step being done (a code the interface translates, such as ``train_env_install:torch``).
-    """
-    state.update(message=message)
