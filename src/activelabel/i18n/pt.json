@@ -1538,6 +1538,7 @@
   "ds.note_help": "Só a nota muda: as imagens e as partes da versão continuam as mesmas. Deixe em branco para remover.",
   "ds.note_saved": "Nota da v{n} salva.",
   "ds.create": "Criar versão",
+  "ds.creating": "Criando…",
   "ds.preview": "Prévia",
   "ds.previewing": "Calculando…",
   "ds.images": "Imagens",
