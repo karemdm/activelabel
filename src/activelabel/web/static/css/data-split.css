@@ -12,7 +12,7 @@
 .versions-table td .ds-badge { white-space: nowrap; }
 .ds-note-cell { display: block; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
 .ds-detail { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
-@media (max-width: 1279px) { .versions-table .dt-secondary { display: none; } }
+@media (max-width: 1439px) { .versions-table .dt-secondary { display: none; } }   /* a laptop with the side menu open: the table needs no sideways scroll (#1902) */
 @media (max-width: 767px) {   /* a phone: version, images, checks, a button with its icon only and the menu fit */
   .versions-table th, .versions-table td { padding: 0 8px; }
   .versions-table th:nth-child(2), .versions-table td:nth-child(2) { display: none; }

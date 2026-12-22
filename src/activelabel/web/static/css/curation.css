@@ -201,7 +201,7 @@
 .filter-chip .sim-swatch { width: 10px; height: 10px; }
 @media (max-width: 767px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; } } /* the select of the map takes the whole width (#1363) */
 @media (max-width: 480px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; } }
-@media (max-width: 1279px) {
+@media (max-width: 1439px) {   /* with the side menu open a laptop has no room for three columns: the map on top, the clusters and the summary side by side (#1902) */
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: 640px; margin-inline: auto; }
   .sim-stage .sim-mapbox { max-height: none; }

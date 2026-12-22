@@ -95,9 +95,9 @@
 }
 @media (max-width: 1439px) {  /* the model stays, the steps go and the date loses its time; the name keeps 240 px or more */
   .pt-table th:nth-child(7), .pt-table td:nth-child(7), .pt-time { display: none; }
-  .pt-table th:nth-child(3) { width: 130px; }
-  .pt-table th:nth-child(5) { width: 96px; }
-  .pt-table th:nth-child(6) { width: 100px; }
+  .pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: none; }   /* the classes are in the project; their room goes to "Current model" and "3,000 · 100%" whole (#1902) */
+  .pt-table th:nth-child(5) { width: 124px; }
+  .pt-table th:nth-child(6) { width: 128px; }
   .pt-table th:nth-child(8) { width: 110px; }
 }
 .pt-table th:nth-child(9), .pt-table td:nth-child(9) { width: 44px; padding: 0; text-align: center; }
@@ -121,10 +121,6 @@
 .pt-menu { vertical-align: middle; }
 @media (max-width: 1279px) {
   .pt-table th:nth-child(6), .pt-table td:nth-child(6), .pt-table th:nth-child(5), .pt-table td:nth-child(5) { display: none; }   /* the model and the annotated share go: the name keeps its room (#1687) */
-  .pt-table th:nth-child(3) { width: 150px; }
-}
-@media (max-width: 960px) {
-  .pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: none; }
 }
 @media (max-width: 767px) {
   .pt-table th:nth-child(n+4):not(:last-child), .pt-table td:nth-child(n+4):not(:last-child), .pt-table th:nth-child(3), .pt-table td:nth-child(3), .pt-table thead { display: none; }

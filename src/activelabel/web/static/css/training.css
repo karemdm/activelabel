@@ -294,7 +294,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 /* below a wide screen the version and the date fold away; on a laptop with the side menu open the other secondary
    columns (name, duration, note) too, as in the other tables, while the model stays (#1772) */
 @media (max-width: 1439px) { .rt-table :is(th, td):is([data-col="version"], [data-col="created"]) { display: none; } }
-@media (max-width: 1279px) { .rt-table .dt-secondary { display: none; } }
+@media (max-width: 1439px) { .rt-table .dt-secondary { display: none; } }   /* (#1902) a status such as "Treinando, epoch 1/10" must not widen the table */
 /* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
