@@ -58,7 +58,7 @@ def summary(manifest: Manifest) -> dict[str, Any]:
         informative check alone is not one, see :func:`has_problem`); the ids of an issue are read from the
         image list (``issue`` with ``ids_only``), not sent here (#1743).
     """
-    records = manifest.all()
+    records = manifest.all_readonly()  # only read (#1959)
     active = [r for r in records if r.status == "active"]
     counts: dict[str, int] = dict.fromkeys(ISSUES, 0)
     for record in active:

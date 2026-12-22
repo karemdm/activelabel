@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import cached_build
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
@@ -22,10 +24,7 @@ from activelabel.images import curation_record
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
-from activelabel.labels.model import (
-    load_annotations,
-    load_annotations_readonly,
-)
+from activelabel.labels.model import annotations_path, load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
@@ -99,7 +98,7 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
-    records = manifest.active()
+    records = [r for r in manifest.all_readonly() if r.status == ACTIVE]  # only read (#1959)
     active = {r.id for r in records}
     summary = curation_summary.summary(manifest)
     exact = sorted(curation_record.exact_copies(curation_record.load_duplicate_of(project_dir), records))
@@ -272,11 +271,7 @@ def project_summary(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         See :func:`activelabel.curation.summary.project_summary`.
     """
-    project = state.project(project_id)
-    annotations = load_annotations_readonly(state.store.dir(project_id))
-    return curation_summary.project_summary(
-        annotations, state.manifest(project_id), project.classes, project.task
-    )
+    return cached_build(_health_files(state, project_id), partial(_summary, state, project_id), "summary")
 
 
 @router.get("/projects/{project_id}/curation/distributions")
@@ -302,7 +297,7 @@ def curation_distributions(
     Returns:
         The distributions (see :func:`activelabel.curation.checks.distributions.distributions`).
     """
-    project = state.project(project_id)
+    state.project(project_id)  # 404 for a project that does not exist
     project_dir = state.store.dir(project_id)
     if (part is not None or fold is not None) and dataset is None:
         raise ApiError(400, "dataset_required", "Give the dataset version of the part or fold.")
@@ -314,9 +309,60 @@ def curation_distributions(
             raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
         except ValueError as error:
             raise bad_request(error) from None
-    return distributions(
-        load_annotations(project_dir), state.manifest(project_id), project.classes, project.task, members
+    if members is not None:
+        return _distributions(state, project_id, members)
+    return cached_build(
+        _health_files(state, project_id), partial(_distributions, state, project_id), "distributions"
     )
+
+
+def _health_files(state: AppState, project_id: int) -> tuple[Path, ...]:
+    """The files the summary and the distributions are made of: kept until one changes (#1959).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        ``project.json`` (classes and task), ``images.json`` and the annotations.
+    """
+    project_dir = state.store.dir(project_id)
+    return project_dir / "project.json", Manifest(project_dir).path, annotations_path(project_dir)
+
+
+def _summary(state: AppState, project_id: int) -> dict[str, Any]:
+    """The totals of :func:`project_summary`, read from the files.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        See :func:`activelabel.curation.summary.project_summary`.
+    """
+    project = state.project(project_id)
+    annotations = load_annotations_readonly(state.store.dir(project_id))
+    return curation_summary.project_summary(
+        annotations, state.manifest(project_id), project.classes, project.task
+    )
+
+
+def _distributions(
+    state: AppState, project_id: int, members: Collection[str] | None = None
+) -> dict[str, Any]:
+    """The distributions of :func:`curation_distributions`, read from the files.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        members: Only these images (of a dataset version), or every active image.
+
+    Returns:
+        See :func:`activelabel.curation.checks.distributions.distributions`.
+    """
+    project = state.project(project_id)
+    annotations = load_annotations_readonly(state.store.dir(project_id))
+    return distributions(annotations, state.manifest(project_id), project.classes, project.task, members)
 
 
 @router.put("/projects/{project_id}/curation/thresholds")

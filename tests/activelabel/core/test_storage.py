@@ -148,3 +148,23 @@ def test_write_text_is_atomic_and_leaves_no_temporary_file(tmp_path, monkeypatch
         storage.write_text(path, "new")
     assert path.read_text(encoding="utf-8") == '{"é": 1}'  # the old file stays whole
     assert [p.name for p in path.parent.iterdir()] == ["a.json"]
+
+
+def test_cached_build_builds_again_when_any_of_its_files_changed(tmp_path):
+    """#1959: a value made of several files is kept until one of them changes, appears or is just written."""
+    first, second = tmp_path / "a.json", tmp_path / "b.json"
+    runs = []
+    build = lambda: runs.append(1) or len(runs)  # noqa: E731
+    assert storage.cached_build((first, second), build, "n") == 1  # no file: nothing kept
+    storage.write_json(first, {"a": 1})
+    assert storage.cached_build((first, second), build, "n") == 2  # just written: not kept
+    _written_long_ago(first)
+    assert storage.cached_build((first, second), build, "n") == 3
+    assert storage.cached_build((first, second), build, "n") == 3  # kept
+    storage.write_json(second, {"b": 1})
+    _written_long_ago(second)
+    assert storage.cached_build((first, second), build, "n") == 4  # the missing file appeared
+    storage.write_json(first, {"a": 22})
+    _written_long_ago(first)
+    assert storage.cached_build((first, second), build, "n") == 5
+    assert storage.cached_build((second, first), build, "n") == 6  # other files, other value

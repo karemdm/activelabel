@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+from functools import partial
+from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import cached_build
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels.model import is_preannotation, load_annotations
+from activelabel.labels.model import annotations_path, is_preannotation, load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids
 from activelabel.web.core.state import AppState
 from activelabel.workspace.tasks_store import ImageTask, jobs
 
 
 def task_view(
-    task: ImageTask, active: set[str], annotated: set[str], waiting: set[str] | None = None
+    task: ImageTask,
+    active: frozenset[str] | set[str],
+    annotated: frozenset[str] | set[str],
+    waiting: frozenset[str] | set[str] | None = None,
 ) -> dict[str, Any]:
     """A task for the interface: counts, ``job_count`` and its jobs (``first``/``last``: 1-based positions).
 
@@ -25,7 +31,7 @@ def task_view(
     Returns:
         The task with its counts and jobs (``waiting``: its images with a pre-annotation to review, #1807).
     """
-    waiting = waiting or set()
+    waiting = waiting or frozenset()
     ids = set(task.images)
     task_jobs = jobs(task)
     return {
@@ -56,8 +62,10 @@ def task_view(
     }
 
 
-def task_sets(state: AppState, project_id: int) -> tuple[set[str], set[str], set[str]]:
+def task_sets(state: AppState, project_id: int) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """Ids of active images, of images with a reviewed label (pre-annotations wait) and of those that wait.
+
+    Kept until ``images.json`` or the annotations change (#1959): every page of tasks and jobs reads them.
 
     Args:
         state: The shared state of the application.
@@ -67,11 +75,24 @@ def task_sets(state: AppState, project_id: int) -> tuple[set[str], set[str], set
         ``(active image ids, annotated image ids, active images with a pre-annotation to review)``.
     """
     project_dir = state.store.dir(project_id)
-    active = {r.id for r in Manifest(project_dir).all() if r.status == ACTIVE}
-    annotations = load_annotations(project_dir)
+    paths = (Manifest(project_dir).path, annotations_path(project_dir))
+    return cached_build(paths, partial(_sets, project_dir), "task_sets")
+
+
+def _sets(project_dir: Path) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """The three sets of :func:`task_sets`, read from the files.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        ``(active image ids, annotated image ids, active images with a pre-annotation to review)``.
+    """
+    active = frozenset(r.id for r in Manifest(project_dir).all() if r.status == ACTIVE)
+    annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
-    waiting = {i for i in active if any(is_preannotation(lb) for lb in images.get(i, []))}
-    return active, annotated_ids(images, active), waiting
+    waiting = frozenset(i for i in active if any(is_preannotation(lb) for lb in images.get(i, [])))
+    return active, frozenset(annotated_ids(images, active)), waiting
 
 
 def task_for_ui(state: AppState, project_id: int, task: ImageTask) -> dict[str, Any]:

@@ -1,9 +1,12 @@
 """Tests of the task as the interface shows it (``activelabel.web.core.task_view``)."""
 
+import os
+import time
+
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.web.core.task_view import task_for_ui
+from activelabel.web.core.task_view import task_for_ui, task_sets
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -30,3 +33,29 @@ def test_a_task_and_its_jobs_count_the_images_that_wait_for_review(tmp_path):
     shown = task_for_ui(state, 1, task)
     assert shown["waiting"] == 1 and sum(j["waiting"] for j in shown["jobs"]) == 1
     assert client.get("/api/projects/1/tasks").json()["tasks"][0]["waiting"] == 1
+
+
+def test_the_sets_of_a_project_are_kept_until_its_images_or_labels_change(tmp_path):
+    """#1959: every page of tasks and jobs reuses the sets; a saved label is counted at once."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    project_dir = state.store.dir(1)
+    _settle(project_dir)
+    kept = task_sets(state, 1)
+    assert task_sets(state, 1) is kept and len(kept[0]) == 2 and not kept[1]
+    image = sorted(kept[0])[0]
+    url = f"/api/projects/1/images/{image}/labels"
+    labels = [{"label": "cat", "bbox": [0.1, 0.1, 0.3, 0.3]}]
+    revision = client.get(url).json()["revision"]
+    assert client.put(url, json={"labels": labels, "revision": revision}).status_code == 200
+    assert task_sets(state, 1)[1] == {image}  # just saved: made again
+    _settle(project_dir)
+    assert task_sets(state, 1) is task_sets(state, 1)
+
+
+def _settle(project_dir):
+    """Date the files of a project a minute back (the cache keeps only files that settled)."""
+    then = time.time() - 60
+    for path in project_dir.glob("*.json"):
+        os.utime(path, (then, then))
