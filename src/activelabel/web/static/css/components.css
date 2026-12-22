@@ -6,14 +6,14 @@
    that stays red on hover; disabled is the sunken surface with a legible text (>= 3:1, test_contrast.py) */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border-default);
+  min-height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--border-control);
   background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium);
   line-height: var(--leading-tight); cursor: pointer; text-decoration: none; box-shadow: var(--shadow-xs);
   transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 /* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
 .btn.is-unavailable { opacity: 0.6; cursor: help; }
-.btn:hover:not(:disabled) { background: var(--bg-surface-2); border-color: var(--border-strong); }
+.btn:hover:not(:disabled) { background: var(--bg-surface-2); border-color: var(--border-control-hover); }
 .btn:active:not(:disabled) { transform: translateY(0.5px); }
 .btn:disabled, .btn.primary:disabled, .btn.danger:disabled, a.btn[aria-disabled="true"] { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
 a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoration: none; cursor: not-allowed; }   /* a saved address that is not http(s), #903 */
@@ -26,7 +26,7 @@ a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoratio
 .btn.danger-outline:disabled { color: var(--text-disabled); border-color: var(--border-subtle); }   /* off looks off: the red outline went on after .btn:disabled (#1689) */
 .btn.big { min-height: var(--control-h-lg); font-size: var(--text-md); padding: 0 var(--space-5); }
 .btn.small { min-height: var(--control-h); padding: 0 10px; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); border: 1px solid var(--border-default); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-sm); cursor: pointer; padding: 0; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); border: 1px solid var(--border-control); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-sm); cursor: pointer; padding: 0; }
 .icon-btn:hover { background: var(--bg-hover); }
 .icon { display: inline-flex; flex: none; }
 
@@ -40,22 +40,22 @@ a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoratio
 .seg-mode-note { color: var(--warning-text); }
 .req { color: var(--danger-text); }
 input[type="text"], input[type="number"], input[type="password"], input[type="url"], input[type="search"], textarea {
-  width: 100%; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-default);
+  width: 100%; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-control);
   border-radius: var(--radius-sm); padding: 0 10px; min-height: var(--control-h);
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 textarea { padding: var(--space-2) 10px; line-height: var(--leading-normal); }
-input[type="text"]:hover, input[type="number"]:hover, input[type="password"]:hover, input[type="url"]:hover, input[type="search"]:hover, textarea:hover, select:hover { border-color: var(--border-strong); }
+input[type="text"]:hover, input[type="number"]:hover, input[type="password"]:hover, input[type="url"]:hover, input[type="search"]:hover, textarea:hover, select:hover { border-color: var(--border-control-hover); }
 input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, input[type="url"]:focus, input[type="search"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background-color: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); cursor: not-allowed; }
 /* checkbox and radio: the native control in the accent, at one size */
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; cursor: pointer; }
 /* a file field: its button looks like a secondary button */
 input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--text-secondary); max-width: 100%; }
-input[type="file"]::file-selector-button { min-height: var(--control-h); margin-right: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
-input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); border-color: var(--border-strong); }
+input[type="file"]::file-selector-button { min-height: var(--control-h); margin-right: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); border-color: var(--border-control-hover); }
 /* a switch (a checkbox with role="switch" and class="switch"): a track and a thumb */
-input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-strong); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
+input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-control); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-on-accent); box-shadow: var(--shadow-xs); transition: transform var(--dur-base) var(--ease-out); }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(12px); }
@@ -67,7 +67,7 @@ input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; bor
 :where(details) > summary::before { content: ""; display: inline-block; flex: none; width: 0.45em; height: 0.45em; margin: 0 0.55em 0.12em 0.1em; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); transition: transform var(--dur-fast) var(--ease-out); }
 :where(details[open]) > summary::before { transform: rotate(45deg); }
 /* every select looks like the other fields (the more specific rules below only change its size) */
-select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0 28px 0 10px; appearance: none;
+select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-control); border-radius: var(--radius-sm); padding: 0 28px 0 10px; appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-tertiary) 50%), linear-gradient(135deg, var(--text-tertiary) 50%, transparent 50%);
   background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
 .ann-task select { width: 100%; max-width: 28rem; }

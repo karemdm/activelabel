@@ -256,8 +256,10 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `--border-subtle` | `#e4e7ee` | `#1f232d` | card and tile edges, dividers |
-| `--border-default` | `#d9dde6` | `#2a2f3b` | controls, cards that need a firmer edge |
-| `--border-strong` | `#c2c8d4` | `#3a4050` | hover of a control, switch track |
+| `--border-default` | `#d9dde6` | `#2a2f3b` | cards that need a firmer edge |
+| `--border-strong` | `#c2c8d4` | `#3a4050` | strong dividers |
+| `--border-control` | `#80879a` | `#6b7387` | edge of an input, select, secondary button and switch track (3:1 on every ground) |
+| `--border-control-hover` | `#6a7185` | `#8a91a4` | hover of those controls |
 | `--border-focus` | `#4744d9` | `#9ea4ff` | the 3 px focus ring of every control |
 
 **Text**

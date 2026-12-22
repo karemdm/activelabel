@@ -152,6 +152,8 @@
   --border-subtle: light-dark(var(--gray-150), #1f232d);
   --border-default: light-dark(var(--gray-200), #2a2f3b);
   --border-strong: light-dark(var(--gray-300), #3a4050);
+  --border-control: light-dark(#80879a, #6b7387);                 /* the edge of a field and of a secondary button: >= 3:1 on every ground (WCAG 1.4.11) */
+  --border-control-hover: light-dark(var(--gray-500), #8a91a4);
   --border-focus: light-dark(var(--iris-600), var(--iris-300));   /* the focus ring of every control */
 
   --text-primary: light-dark(var(--gray-900), #eceef3);
