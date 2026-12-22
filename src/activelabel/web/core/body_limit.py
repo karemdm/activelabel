@@ -160,7 +160,28 @@ class BodyLimit:
                 return
             await self.app(scope, receive, send)
             return
+        if code == "request_too_large":
+            await self.read_first(scope, receive, send, limit)
+            return
         await self.counted(scope, receive, send, limit, code)
+
+    async def read_first(self, scope: Scope, receive: Receive, send: Send, limit: int) -> None:
+        """Read a JSON body without ``Content-Length`` before the route, refusing it past the limit.
+
+        The route's own reader would turn the refusal raised while it reads into "error parsing the body"
+        (HTTP 400), so the body is read here; it is small enough to hold.
+
+        Args:
+            scope: The ASGI scope.
+            receive: The ASGI receive channel.
+            send: The ASGI send channel.
+            limit: The largest body accepted.
+        """
+        messages = await read_body(receive, limit)
+        if messages is None:
+            await too_large(limit, "request_too_large")(scope, receive, send)
+            return
+        await self.app(scope, Replay(messages, receive), send)
 
     async def counted(self, scope: Scope, receive: Receive, send: Send, limit: int, code: str) -> None:
         """Run a request without ``Content-Length``, stopping it when its body goes past the limit.
@@ -227,6 +248,57 @@ class Meter:
         """
         self.started = self.started or message["type"] == "http.response.start"
         await self._send(message)
+
+
+async def read_body(receive: Receive, limit: int) -> list[Message] | None:
+    """Read the whole body of a request, up to a limit.
+
+    Args:
+        receive: The ASGI receive channel.
+        limit: The most bytes to read.
+
+    Returns:
+        The messages read, in order, or None as soon as the body passes ``limit``.
+    """
+    messages: list[Message] = []
+    size = 0
+    while True:
+        message = await receive()
+        messages.append(message)
+        if message["type"] != "http.request":
+            return messages
+        size += len(message.get("body", b""))
+        if size > limit:
+            return None
+        if not message.get("more_body", False):
+            return messages
+
+
+class Replay:
+    """A receive channel that hands out the messages already read, then those of the live channel.
+
+    Attributes:
+        pending: The messages read by :func:`read_body` and not handed out yet.
+        receive: The live channel (for the disconnect after the body).
+    """
+
+    def __init__(self, messages: list[Message], receive: Receive) -> None:
+        """Keep the messages.
+
+        Args:
+            messages: The messages already read.
+            receive: The live channel.
+        """
+        self.pending = list(messages)
+        self.receive = receive
+
+    async def __call__(self) -> Message:
+        """Give the next message.
+
+        Returns:
+            The next message read before, else the next one of the live channel.
+        """
+        return self.pending.pop(0) if self.pending else await self.receive()
 
 
 def upload_folders(workspace: Path) -> tuple[Path, ...]:

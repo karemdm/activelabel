@@ -116,3 +116,14 @@ def test_the_app_refuses_a_huge_json_body_without_reading_it(tmp_path: Path) -> 
     assert response.status_code == 413
     assert response.json()["code"] == "request_too_large"
     assert response.json()["params"] == {"max_mb": JSON_MAX_BYTES // MB}
+
+
+def test_the_app_refuses_a_huge_chunked_json_body_with_413_not_400(tmp_path: Path) -> None:
+    client = TestClient(create_app(Settings(workspace=tmp_path / "ws")), base_url=BASE)
+    response = client.post("/api/projects", content=chunks(JSON_MAX_BYTES + MB, MB), headers=JSON)
+    assert response.status_code == 413
+    assert response.json()["code"] == "request_too_large"
+    body = b'{"name": "P", "task": "classification", "classes": ["a", "b"]}'
+    response = client.post("/api/projects", content=iter([body[:20], body[20:]]), headers=JSON)
+    assert response.status_code == 200  # a small chunked body is read whole and given to the route
+    assert response.json()["name"] == "P"
