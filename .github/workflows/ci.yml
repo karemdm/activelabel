@@ -10,9 +10,12 @@ on:
 permissions:
   contents: read
 
-# a pull request cancels its own older run; every commit on main gets a full run (the group is keyed on the sha)
+# A pull request cancels its own older run. Pushes to main share ONE group without cancelling: a run that is
+# already running always finishes, and while it runs only the newest waiting run is kept (GitHub replaces the
+# older waiting ones), so a burst of merges does not pile up runners and starve the pull requests; the run
+# that follows tests the newest commit of the burst. Other runs (manual, tag) have a group of their own commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'main' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -291,3 +294,37 @@ jobs:
           status=${PIPESTATUS[0]}
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  main-status:
+    # Alert: a red main opens ONE issue (or comments on the one still open) with the failing jobs and the run;
+    # the next green run of main comments on it and closes it. No pull request, no bot besides this job.
+    name: main status (alert)
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, fiftyone, package, training-workers, ui]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RED: ${{ contains(needs.*.result, 'failure') }}
+      NEEDS: ${{ toJSON(needs) }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Open, update or close the issue about main
+        run: |
+          title="CI is red on main"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$RED" = "true" ]; then
+            failed=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result == "failure") | "- " + .key')
+            body="$(printf 'Commit %s: the run failed.\n\nFailing jobs:\n%s\n\nRun: %s' "$SHA" "$failed" "$RUN_URL")"
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          elif [ -n "$open" ] && [ "${{ contains(needs.*.result, 'cancelled') }}" != "true" ]; then
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "Green again at $SHA: $RUN_URL"
+          fi
