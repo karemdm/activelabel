@@ -30,6 +30,7 @@ from activelabel.training.environment.shell import kill_tree
 from activelabel.training.inference import tiling
 from activelabel.training.inference.export import ModelExports
 from activelabel.training.inference.prediction import Predictions
+from activelabel.training.models.store import ModelNotFound
 from activelabel.training.runs.children import ChildRuns
 from activelabel.training.runs.quality import quality_alerts
 from activelabel.training.runs.ranking import EpochClock, Target, finished_or_gone, report_step, run_models
@@ -329,8 +330,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
     def cancel_job(self, job_id: str) -> bool:
         """Cancel one of the runner's jobs by its id (the global queue's cancel button).
 
-        A training run, a pre-annotation or a tool queued with ``on_cancel`` (the similarity map) is cancelled
-        as from its own page (its process is killed and its state updated); an export is asked to stop.
+        Every kind is cancelled as from its own page: a training run, a pre-annotation or a tool queued with
+        ``on_cancel`` (the similarity map...) has its process killed and its state updated, and an export is
+        recorded cancelled on its model card (a running one stops at its next check).
 
         Args:
             job_id: id of the job.
@@ -349,11 +351,25 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             self.cancel(job.project_id, number)
         elif job.kind == "preannotate":
             self.cancel_preannotation(job.project_id, number)
+        elif job.kind == "export":
+            self._cancel_export_card(job, number)
         elif on_cancel is not None:
             on_cancel()  # a tool (the similarity map...): its owner kills the worker and records it
         else:
             self._jobs.cancel(job_id)
         return True
+
+    def _cancel_export_card(self, job: Job, number: int) -> None:
+        """Cancel an export through its model card, so the card says cancelled (see :meth:`cancel_export`).
+
+        Args:
+            job: the export's job.
+            number: number of the saved model; when its card is gone the job is only asked to stop.
+        """
+        try:
+            self.cancel_export(job.project_id, number, str(job.params.get("format", "")))
+        except ModelNotFound:
+            self._jobs.cancel(job.id)
 
     def shutdown(self) -> None:
         """Stop the running processes and the queue; what was running is recorded as interrupted."""

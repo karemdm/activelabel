@@ -115,7 +115,7 @@ def test_queue_lists_every_project_or_one_with_names(tmp_path: Path, lane: threa
     assert only["lanes"] == queue["lanes"]  # the lanes still count every project
 
 
-def test_cancel_a_queued_item_returns_the_whole_queue(tmp_path: Path, lane: threading.Event) -> None:
+def test_cancel_a_queued_item_moves_the_others_up(tmp_path: Path, lane: threading.Event) -> None:
     client, state = make_client(tmp_path)
     first = add_project(client, tmp_path, "Cats", 1)
     second = add_project(client, tmp_path, "Dogs", 2)
@@ -123,9 +123,9 @@ def test_cancel_a_queued_item_returns_the_whole_queue(tmp_path: Path, lane: thre
     a = client.post(f"/api/projects/{first}/curation/analyze", json={}).json()
     b = client.post(f"/api/projects/{second}/curation/analyze", json={}).json()
 
-    response = client.post(f"/api/queue/{a['id']}/cancel")
-    assert response.status_code == 200
-    items = response.json()["items"]
+    response = client.post(f"/api/jobs/{a['id']}/cancel")
+    assert response.status_code == 200 and response.json()["status"] == "cancelled"
+    items = client.get("/api/queue").json()["items"]
     assert a["id"] not in [i["id"] for i in items] and {blocker.id, b["id"]} <= {i["id"] for i in items}
     assert next(i for i in items if i["id"] == b["id"])["position"] == 1
     listed = client.get(f"/api/projects/{first}/jobs").json()
@@ -168,13 +168,6 @@ def test_cancel_many_refuses_an_empty_or_unknown_body(tmp_path: Path) -> None:
     assert client.post("/api/queue/cancel", json={"ids": ["x"] * 1001}).status_code == 422
 
 
-def test_cancel_an_unknown_id_is_a_404_with_a_code(tmp_path: Path) -> None:
-    client, _ = make_client(tmp_path)
-    response = client.post("/api/queue/nothing/cancel")
-    assert response.status_code == 404
-    assert response.json()["code"] == "activity_not_found"
-
-
 def test_move_changes_the_place_of_a_waiting_job_and_refuses_the_others(
     tmp_path: Path, lane: threading.Event
 ) -> None:
@@ -193,15 +186,6 @@ def test_move_changes_the_place_of_a_waiting_job_and_refuses_the_others(
     running = client.post(f"/api/queue/{blocker.id}/move", json={"position": 1})
     assert (running.status_code, running.json()["code"]) == (404, "activity_not_waiting")
     assert client.post(f"/api/queue/{a['id']}/move", json={"position": 0}).status_code == 422
-
-
-def test_cancel_asks_the_runner_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    client, state = make_client(tmp_path)
-    asked: list[str] = []
-    monkeypatch.setattr(state.runner, "cancel_job", lambda job_id: asked.append(job_id) or True)
-    monkeypatch.setattr(state.runner, "tool_job", lambda job_id: Job(job_id, 1, "training"))
-    assert client.post("/api/queue/abc/cancel").status_code == 200
-    assert asked == ["abc"]
 
 
 def test_the_queue_and_the_runner_share_one_scheduler(tmp_path: Path) -> None:

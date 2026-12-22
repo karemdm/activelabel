@@ -430,6 +430,25 @@ def test_cancel_job_of_a_queued_preannotation_and_export(setup):
     hold.release.set()
 
 
+def test_cancel_job_of_a_queued_export_marks_its_model_card_cancelled(setup):
+    """#1914: the global cancel of an export does what the model page's cancel does."""
+    _, state, runner = setup
+    hold = Hold()
+    runner._jobs.submit(1, "hold", hold, device="cpu")
+    assert hold.started.wait(2)
+    store = ModelStore(state.store.dir(1))
+    number = store.add_own(new_card({"format": "checkpoint", "file": "w.pt", "model": "resnet18"}, {}), None)[
+        "number"
+    ]
+    store.set_export(number, "onnx", status="queued")
+    runner._submit_export(1, number, "onnx")
+    (export_job,) = [j for j in runner._jobs.list(1) if j.kind == "export"]
+    assert runner.cancel_job(export_job.id) is True
+    assert export_job.status == CANCELLED
+    assert store.get(number)["exports"]["onnx"]["status"] == "cancelled"
+    hold.release.set()
+
+
 def test_cancel_job_of_an_unknown_job_is_false(setup):
     _, _, runner = setup
     assert runner.cancel_job("nothing") is False
