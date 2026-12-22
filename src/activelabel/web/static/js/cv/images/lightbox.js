@@ -225,6 +225,7 @@ function factsOf(img, metrics) {
  *  @param {LightboxState} state */
 function draw(state, focus = null) {
   const img = state.items[state.i];
+  lightbox.setAttribute('aria-label', `${t('lightbox.title')}: ${img.name}`);   // the name of the image shown (#2064)
   const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
   const photo = el('img', { src: `/api/projects/${state.projectId}/images/${img.id}/file`, alt: img.name });
   const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)

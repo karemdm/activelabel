@@ -12,7 +12,7 @@ export function toastBox() {
   if (!dialog) return document.getElementById('toasts');
   let box = dialog.querySelector(':scope > .toasts');
   if (!box) {
-    box = el('div', { class: 'toasts', 'aria-live': 'polite' });
+    box = el('div', { class: 'toasts' });   // not a live region: each toast is one (role status or alert), so nothing is read twice (#2064)
     dialog.appendChild(box);
   }
   return box;
@@ -39,7 +39,15 @@ export function toast(message, kind = 'info', ms = 7000) {
     el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => node.remove() }, icon('close', 16)),
   );
   box.appendChild(node);
-  if (ms) node.timer = setTimeout(() => node.remove(), ms);
+  if (ms) {
+    const start = () => { node.timer = setTimeout(() => node.remove(), ms); };
+    const pause = () => clearTimeout(node.timer);   // hovering or focusing a toast gives time to read it
+    node.addEventListener('mouseenter', pause);
+    node.addEventListener('focusin', pause);
+    node.addEventListener('mouseleave', start);
+    node.addEventListener('focusout', start);
+    start();
+  }
   return node;
 }
 
@@ -47,5 +55,5 @@ export function toast(message, kind = 'info', ms = 7000) {
    that reached no server raises none while the connection warning is up (shell/connection.js says it once) */
 export function toastError(err) {
   if (err && err.offline && !isConnected()) return;
-  toast(String(err && err.message ? err.message : err), 'error', 10000);
+  toast(String(err && err.message ? err.message : err), 'error', 15000);
 }

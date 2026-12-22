@@ -40,7 +40,7 @@ export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tas
  */
 export function toolBar({ current, onPick, tools = TOOLS }) {
   const buttons = tools.map((tool) => el('button', {
-    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
+    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': `${tool.label} ${t(tool.text)}`, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
     onclick: () => onPick(tool.id),
   }, el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label), el('span', { class: 'sr-only' }, t(tool.text))));
   return {

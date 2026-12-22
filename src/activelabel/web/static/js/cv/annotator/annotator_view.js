@@ -81,6 +81,7 @@ export function topBar(o) {
   drawMode(o.pending ?? 0);
   mode.hidden = !o.modeHref;
   const element = el('header', { class: 'annot-top' },
+    el('h1', { class: 'sr-only' }, `${t('annotator.title')}: ${o.project}`),   // the screen has no visible title; one heading names it (#2064)
     el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,

@@ -72,7 +72,7 @@ function createParts(view) {
   view.tabsView = view.page.tabsView;
   view.node = el('section', { class: 'panel', id: 'panel-annotations', hidden: true, 'aria-labelledby': 'h-annotations' });
   view.panel = { node: view.node, mounted: false };
-  view.fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'ann-input', tabindex: '-1' });
+  view.fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'ann-input', 'aria-label': t('ann.choose'), tabindex: '-1' });
   view.reportBox = el('div', { class: 'ann-report', 'aria-live': 'polite' });
   view.gtBox = el('section', { class: 'annot-section gt-box', 'aria-label': t('ann.current') });
   view.backupsBox = el('section', { class: 'annot-section backups-box', 'aria-label': t('ann.backups_title') });
@@ -131,7 +131,7 @@ function buildTabs(view) {
     { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(view)] },
   ], 'rounds');
   add(view.node,
-    el('h2', { id: 'h-annotations', class: 'sr-only' }, t('step.annotations')),
+    el('span', { id: 'h-annotations', class: 'sr-only' }, t('step.annotations')),
     view.annTabs.node);
 }
 

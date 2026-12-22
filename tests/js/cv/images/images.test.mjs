@@ -654,7 +654,7 @@ test('#1395: the gallery has one title (the panel heading is for screen readers)
   const { panel, done } = await openStep({ items: PHOTOS });
   try {
     assert.equal(panel.node.querySelector('h3#h-images-grid'), null, 'no second title over the grid');
-    const heading = panel.node.querySelector('h2#h-images');
+    const heading = panel.node.querySelector('#h-images');
     assert.ok(heading.classList.contains('sr-only'));
     const range = panel.node.querySelector('#gallery-cols');
     assert.deepEqual([range.min, range.max], ['4', '12']);

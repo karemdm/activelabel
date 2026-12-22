@@ -187,3 +187,11 @@ test('#2061: the save state is not a live region; only a failure or a conflict i
   bar.setSave('saved');
   assert.equal(alert.textContent, '', 'the alert goes away with the failure');
 });
+
+test('#2064: the annotator has one heading that names the screen and the project', () => {
+  setMessages({ 'annotator.title': 'Annotator' }, 'en');
+  const bar = v.topBar({ back: '/', compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+  const headings = bar.element.querySelectorAll('h1');
+  assert.equal(headings.length, 1);
+  assert.equal(headings[0].textContent, 'Annotator: Cats');
+});

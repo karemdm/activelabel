@@ -208,7 +208,7 @@ function buildPanel(state) {
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [state.distBox] },
   ], 'problems');
   add(state.node,
-    el('h2', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
+    el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
     state.actionsBar,
     state.nextBox,
     state.tilesBox,

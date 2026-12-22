@@ -138,7 +138,7 @@ export function overviewPanel(page) {
     const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
     fill(node,
       el('div', { class: 'ov-head' },
-        el('h2', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
+        el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
         p.description ? el('p', { class: 'ov-desc', title: p.description }, p.description) : null,
         action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
           action.label, icon('chevron', 14)) : null),

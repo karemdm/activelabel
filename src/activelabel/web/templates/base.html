@@ -117,7 +117,7 @@
   </main>
   </div>
   </div>
-  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="toasts" class="toasts"></div>
   <script>window.I18N = {{ messages|tojson }}; window.AL = {{ vl|tojson }};</script>
   <script type="importmap">{{ import_map|tojson }}</script>
   {% for address in import_map.imports.values() %}<link rel="modulepreload" href="{{ address }}">{% endfor %}

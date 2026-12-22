@@ -123,7 +123,7 @@ function createParts(step) {
   step.tabsView = step.page.tabsView;
   step.node = el('section', { class: 'panel', id: 'panel-images', 'aria-labelledby': 'h-images' });
   /* the one visible title of the step is the h1 of the page; this heading names the panel for screen readers and takes the focus when the selection bar goes away */
-  step.gridTitle = el('h2', { id: 'h-images', class: 'sr-only', tabindex: '-1' }, t('step.images'));
+  step.gridTitle = el('span', { id: 'h-images', class: 'sr-only', tabindex: '-1' }, t('step.images'));
   step.panel = { node: step.node, mounted: false };
   /* the dialog that makes a task from files or a video; after a task was made the page redraws itself here */
   step.newTask = newTaskDialog(step.page, {

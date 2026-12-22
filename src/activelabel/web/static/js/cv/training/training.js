@@ -81,7 +81,7 @@ function assemblePanel(state) {
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));
   add(state.node,
     el('div', { class: 'ds-head' },
-      el('div', null, el('h2', { id: 'h-training', class: 'sr-only' }, t('step.training')), el('p', { class: 'muted' }, t('tr.intro'))),
+      el('div', null, el('span', { id: 'h-training', class: 'sr-only' }, t('step.training')), el('p', { class: 'muted' }, t('tr.intro'))),
       state.newBtn),
     state.announcer,
     state.statsBox,
