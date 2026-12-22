@@ -319,10 +319,12 @@ test('#1956: a long list is read a page at a time with its range and pager, and 
   const rows = () => [...root.querySelectorAll('.pt-table tbody .pt-link')].map((a) => a.textContent);
   assert.equal(rows().length, 50);   // 120 projects, but only a page of rows
   assert.ok(calls.find((c) => c.startsWith('/api/projects?')).includes('limit=50&offset=0'));
-  assert.equal(root.querySelector('.pl-status').textContent, '120 of 120 projects');
   assert.ok(root.querySelector('#pl-pager'));
+  assert.equal(root.querySelector('.pl-status').hidden, true, '#2057: with the pager there is one count on the page, the pager\'s');
+  const entries = window.history.length;
   root.querySelector('#pl-pager [aria-label]:last-child').click();   // next page
   await settle();
+  assert.equal(window.history.length, entries + 1, '#2057: turning the page is a stop for Back');
   assert.equal(rows()[0], 'Projeto 70');   // the newest first: 120 down to 71 on page 1
   assert.equal(window.location.search, '?page=2');
   assert.ok(calls.some((c) => c.includes('offset=50')));
@@ -332,6 +334,8 @@ test('#1956: a long list is read a page at a time with its range and pager, and 
   search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
   await settle();
   assert.deepEqual(rows(), ['Projeto 119']);
+  assert.equal(window.history.length, entries + 1, '#2057: a search replaces the entry, it adds none');
+  assert.equal(root.querySelector('.pl-status').hidden, false, 'one page: the count line shows');
   assert.equal(window.location.search, '?q=projeto+119');
   assert.equal(root.querySelector('#pl-pager'), null);   // one page: no pager
   root.remove();

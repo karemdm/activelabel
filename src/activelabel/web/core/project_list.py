@@ -65,7 +65,7 @@ def matches(base: dict[str, Any], query: str, task: str) -> bool:
 def ordered(
     bases: list[dict[str, Any]], sort: Sort, descending: bool, counts: Callable[[dict[str, Any]], int]
 ) -> list[dict[str, Any]]:
-    """The projects in the chosen order (ties by id, whatever the direction).
+    """The projects in the chosen order (ties by id, in the same direction).
 
     Args:
         bases: The projects.
@@ -83,7 +83,8 @@ def ordered(
         "images": counts,
         "annotated": counts,
     }
-    by_id = sorted(bases, key=lambda b: b["id"])
+    # a stable sort keeps the id order among ties, in the direction asked
+    by_id = sorted(bases, key=lambda b: b["id"], reverse=descending)
     return sorted(by_id, key=keys[sort], reverse=descending)
 
 

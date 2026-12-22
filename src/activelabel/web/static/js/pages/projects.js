@@ -72,7 +72,7 @@ function projectList(host, state, first) {
   const grid = el('ul', { class: 'project-grid' });
   const pagerBox = el('div', { class: 'pl-pager' });
   const cache = detailsCache();
-  const run = { seq: 0, stop: () => {}, answer: /** @type {any} */ (first) };
+  const run = { seq: 0, push: false, stop: () => {}, answer: /** @type {any} */ (first) };
   /* a page that is empty because it lies past the end (projects deleted, a narrower search, an old address) */
   const pastTheEnd = (answer) => !answer.items.length && answer.total > 0 && state.page > lastPage(answer.total);
   const load = async () => {
@@ -112,13 +112,22 @@ function projectList(host, state, first) {
     }
     toolbar.node.classList.toggle('is-list', asList);
     status.textContent = t('projects.shown', { n: num(answer.total), total: num(answer.all) });
+    status.hidden = answer.total > PAGE_SIZE;   // the pager says "1–50 of 252": one count on the page, not two
     none.hidden = answer.total > 0;
     const focused = pagerBox.contains(document.activeElement);   // the pager is drawn again: the keyboard stays on the page number
-    fill(pagerBox, answer.total > PAGE_SIZE ? pager({ page: state.page, size: PAGE_SIZE, total: answer.total, onGo: go, id: 'pl-pager' }) : null);
+    fill(pagerBox, answer.total > PAGE_SIZE ? pager({ page: state.page, size: PAGE_SIZE, total: answer.total, onGo: turn, id: 'pl-pager' }) : null);
     if (focused) /** @type {HTMLElement|null} */ (pagerBox.querySelector('[aria-current="page"]'))?.focus();
-    history.replaceState(history.state, '', `${location.pathname}${writeAddress(location.search, state)}${location.hash}`);
+    const address = `${location.pathname}${writeAddress(location.search, state)}${location.hash}`;
+    if (address !== `${location.pathname}${location.search}${location.hash}`) history[run.push ? 'pushState' : 'replaceState'](history.state, '', address);   // a page the person turns to is a Back stop; typing and filtering are not
+    run.push = false;
   };
   const go = (page) => { state.page = page; load().then(() => window.scrollTo({ top: 0 })); };
+  const turn = (page) => { run.push = true; go(page); };
+  /* Back and Forward between pages: the address is the choice, so the list is read again from it */
+  window.addEventListener('popstate', () => {
+    const asked = readAddress(location.search);
+    if (asked.page !== state.page || asked.query !== state.query.trim() || asked.task !== state.task) location.reload();
+  });
   const toolbar = projectToolbar({ tasks: first.tasks, all: first.all, state, onChange: (refetch) => (refetch ? load() : paint(run.answer)) });
   if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', () => paint(run.answer));
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
