@@ -67,3 +67,18 @@ def test_a_file_that_is_not_a_package_is_refused_with_a_code(tmp_path):
     sent = client.post("/api/projects/import-package", files={"file": ("p.zip", b"nope", "application/zip")})
     assert sent.status_code == 400 and sent.json()["code"] == "package_invalid"
     assert client.get("/api/projects").json() == []
+
+
+def test_a_package_with_a_drive_in_the_middle_of_a_path_is_refused_with_a_code(tmp_path):
+    """``project/images/Q:probe.txt`` would be written outside the project on Windows: 400, not 500."""
+    client, state = _client(tmp_path)
+    client.post("/api/projects", json={"name": "A", "task": "detection", "classes": ["a"]})
+    job = client.post("/api/projects/1/package", json={}).json()
+    wait_for(lambda: state.jobs.get(job["id"]).status == "done")
+    package = tmp_path / "p.zip"
+    package.write_bytes(client.get(f"/api/projects/1/package/{job['id']}").content)
+    with zipfile.ZipFile(package, "a") as archive:
+        archive.writestr("project/images/Q:probe.txt", b"x")
+    sent = client.post("/api/projects/import-package", files={"file": ("p.zip", package.read_bytes())})
+    assert sent.status_code == 400 and sent.json()["code"] == "package_path_unsafe"
+    assert len(client.get("/api/projects").json()) == 1

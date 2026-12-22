@@ -60,6 +60,18 @@ def test_stage_zip_slip_refused(tmp_path):
         stage(folder, [("../x.json", io.BytesIO(b"[]"))])
     with pytest.raises(ValueError, match="No annotation"):
         stage(folder, [("photo.jpg", io.BytesIO(b"x"))])
+
+
+@pytest.mark.parametrize("name", ["labels/Q:x.txt", "labels\\Q:x.txt", "labels/a.txt:stream"])
+def test_stage_refuses_a_colon_anywhere_in_a_loose_file_or_a_zip_member(tmp_path, name):
+    """A drive in the middle of a path (``Q:x``) would be written outside the project on Windows."""
+    folder = tmp_path / "p"
+    loose = [(name, io.BytesIO(b"0 0.5 0.5 1 1"))]
+    for files in (loose, [("set.zip", zip_bytes({"ok.json": "[]", name: "x"}))]):
+        with pytest.raises(CodedError) as info:
+            stage(folder, files)
+        assert info.value.code == "annotation_path_unsafe"
+    assert list((folder / "staging").iterdir()) == []
     with pytest.raises(ValueError, match="token"):
         load_staged(folder, "../..")
 

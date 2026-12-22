@@ -149,7 +149,10 @@ def test_extract_hf_zip_refuses_a_damaged_zip(tmp_path: Path) -> None:
     assert code_of(own_files.extract_hf_zip, tmp_path / "m.zip", tmp_path / "out") == "own_model_unreadable"
 
 
-@pytest.mark.parametrize("name", ["../x.json", "a/../../x.json", "/abs/x.json", "C:/x.json"])
+@pytest.mark.parametrize(
+    "name",
+    ["../x.json", "a/../../x.json", "/abs/x.json", "C:/x.json", "m/Q:x.json", "m\\Q:x.json", "x.json:s"],
+)
 def test_extract_hf_zip_refuses_unsafe_paths_before_writing_anything(tmp_path: Path, name: str) -> None:
     make_zip(tmp_path / "m.zip", {**hf_entries(), name: b"{}"})
     assert code_of(own_files.extract_hf_zip, tmp_path / "m.zip", tmp_path / "out") == "own_model_zip_unsafe"

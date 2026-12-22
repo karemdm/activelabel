@@ -358,6 +358,7 @@ def test_upload_errors_of_the_staging_have_codes(tmp_path):
     assert code([("files", ("notes.docx", b"nothing useful"))]) == "annotation_files_missing"
     assert code([("files", ("data.zip", b"this is not a zip"))]) == "annotation_zip_invalid"
     assert code([("files", ("../up.json", b"{}"))]) == "annotation_path_unsafe"
+    assert code([("files", ("labels/Q:probe.txt", b"cat"))]) == "annotation_path_unsafe"
     assert client.delete("/api/projects/1/annotations/not-a-token").json()["code"] == "staging_token_invalid"
     assert staged(state) == []
 
