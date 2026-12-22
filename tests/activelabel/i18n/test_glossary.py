@@ -21,7 +21,7 @@ GLOSSARY = {
     "Running": "Em andamento",
     "Done": "Concluído",
     "Failed": "Falhou",
-    "Cancelled": "Cancelado",
+    "Canceled": "Cancelado",
     "Waiting in the queue…": "Aguardando na fila…",
     "Search": "Buscar",
     "Settings": "Configurações",
