@@ -337,12 +337,17 @@ function showTab(steps, step, scrollToPanel = false) {
   if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);
-  const noDataset = step === 'training' && !noImages && !steps.ctx.datasetCount && !steps.ctx.runCount;   // old runs stay reachable after every version is deleted
-  const gated = noImages || noDataset;
+  /* the counts are read after the project: until they arrive (or fail) Training is loading, not empty (#1955) */
+  const c = steps.ctx;
+  const emptyOrUnknown = step === 'training' && !noImages && !c.datasetCount && !c.runCount;   // old runs stay reachable after every version is deleted
+  const loadingCounts = emptyOrUnknown && !c.countsRead && (c.datasetCount == null || c.runCount == null);
+  const noDataset = emptyOrUnknown && !loadingCounts;
+  const gated = noImages || emptyOrUnknown;
   for (const s of Object.keys(steps.ctx.panels)) steps.ctx.panels[s].node.hidden = gated || s !== step;
   steps.gateNode.hidden = !noImages;
-  steps.gateDatasetNode.hidden = !noDataset;
+  steps.gateDatasetNode.hidden = !emptyOrUnknown;
   if (noImages) drawGate(steps, steps.gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
+  if (loadingCounts) redraw(steps.gateDatasetNode, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
   if (noDataset) drawGate(steps, steps.gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
   renderStepper(steps);
   setCrumbs(crumbsFor('project', { projectId: steps.projectId, project: steps.ctx.project, step, steps: [OVERVIEW, ...steps.STEPS, SETTINGS] }));

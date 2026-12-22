@@ -159,6 +159,7 @@ function newContext(projectId) {
     shown: false,
     pollFailing: false,
     runCount: null,
+    countsRead: false,  // the version and run counts were asked (the Training gate waits for them, #1955)
     runActive: 0,
     runs: null,
     modelCount: null,
@@ -239,7 +240,7 @@ function startPage(view) {
     view.pollJobs();
     /* the Training gate needs both counts: with runs and no version the runs stay reachable */
     Promise.all([view.ctx.panels.datasets.count(), view.ctx.panels.training.count()])
-      .then(() => { if (view.ctx.tab === 'training') view.showTab('training'); });
+      .then(() => { view.ctx.countsRead = true; if (view.ctx.tab === 'training') view.showTab('training'); });
     view.ctx.panels.models.count();
   });
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
