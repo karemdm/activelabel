@@ -5,6 +5,7 @@ import { annotationStatus } from '../common/names.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { add, el, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { blockedState } from '../../shell/widgets.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { markOverflow } from './tab_overflow.js';
@@ -171,6 +172,7 @@ export function createStepper(page) {
     /* Training needs a dataset version: without one it sends the person to Datasets */
     gateDatasetNode: el('section', { class: 'card gate', hidden: true }),
   };
+  onLanguage(steps.stepper, () => renderStepper(steps));   // the numbers beside the steps are written in the language
   return {
     gateDatasetNode: steps.gateDatasetNode,
     gateNode: steps.gateNode,
