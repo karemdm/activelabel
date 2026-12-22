@@ -14,6 +14,7 @@ from typing import IO, Any, BinaryIO
 
 from activelabel.annotations.folders import folder_classes
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.core.storage import write_text
 
 STAGING = "staging"
@@ -37,13 +38,13 @@ def _safe_rel(name: str) -> PurePosixPath:
         The relative path without empty or ``.`` parts.
 
     Raises:
-        CodedError: absolute, drive or ``..`` paths (``annotation_path_unsafe``).
+        CodedError: absolute paths, a ``:`` anywhere (a drive or a stream) or ``..``
+            (``annotation_path_unsafe``).
     """
-    n = name.replace("\\", "/")
-    parts = [p for p in n.split("/") if p not in ("", ".")]
-    if n.startswith("/") or (len(n) > 1 and n[1] == ":") or ".." in parts or not parts:
+    plain = normalise_relative(name)
+    if plain is None:
         raise CodedError("annotation_path_unsafe", f"Unsafe file path in upload: {name}", name=name[:100])
-    return PurePosixPath(*parts)
+    return PurePosixPath(plain)
 
 
 def _copy(src: IO[bytes], dest: Path, budget: list[int]) -> None:

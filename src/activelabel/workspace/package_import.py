@@ -34,6 +34,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.progress import ignore_progress
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.core.storage import FORMAT_KEY, read_json, write_json
 from activelabel.workspace import migrations
 from activelabel.workspace.package_export import FORMAT_FILE, PACKAGE_FILE, PACKAGE_KIND, ROOT
@@ -122,10 +123,10 @@ def _target(name: str) -> PurePosixPath | None:
     Raises:
         CodedError: ``package_path_unsafe`` for a name that could leave the project folder.
     """
-    text = name.replace("\\", "/")
-    parts = [p for p in text.split("/") if p not in ("", ".")]
-    if text.startswith("/") or (len(text) > 1 and text[1] == ":") or ".." in parts:
+    plain = normalise_relative(name)
+    if plain is None:
         raise CodedError("package_path_unsafe", f"Unsafe path in the package: {name[:100]}", name=name[:100])
+    parts = plain.split("/")
     if parts[:1] != [ROOT]:
         if len(parts) == 1 and parts[0] in (FORMAT_FILE, PACKAGE_FILE):
             return None

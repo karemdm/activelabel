@@ -118,7 +118,17 @@ def test_an_older_package_is_migrated_before_it_becomes_a_project(tmp_path, monk
 
 @pytest.mark.parametrize(
     "name",
-    ["project/../../evil.txt", "/abs.txt", "C:/x.txt", "project/a/../../../b", "other/file.txt", "..\\x"],
+    [
+        "project/../../evil.txt",
+        "/abs.txt",
+        "C:/x.txt",
+        "project/a/../../../b",
+        "other/file.txt",
+        "..\\x",
+        "project/images/Q:x.txt",  # a drive in the middle: Windows writes it to the drive's current folder
+        "project\\images\\Q:x.txt",
+        "project/images/a.png:stream",  # an alternate data stream
+    ],
 )
 def test_a_path_that_leaves_the_project_folder_is_refused(tmp_path, name):
     package = _rewrite(_package(tmp_path), {name: b"bad"})

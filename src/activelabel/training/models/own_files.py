@@ -22,6 +22,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.training.models.own_models import HF_KINDS, MAX_SIZE, MIN_SIZE, OwnModelError
 
 #: File name of the weights inside the model's folder, per kind of upload.
@@ -194,10 +195,10 @@ def _zip_member(info: zipfile.ZipInfo) -> PurePosixPath:
             ``own_model_zip_file_type`` for a file that is not JSON, text or safetensors.
     """
     name = info.filename.replace("\\", "/")
-    path = PurePosixPath(name)
-    is_link = stat.S_ISLNK(info.external_attr >> 16)
-    if name.startswith("/") or ":" in name or ".." in path.parts or is_link:
+    plain = normalise_relative(name)
+    if plain is None or stat.S_ISLNK(info.external_attr >> 16):
         raise OwnModelError("own_model_zip_unsafe", "The zip has an unsafe path.", name=name)
+    path = PurePosixPath(plain)
     if not info.is_dir() and path.suffix.lower() not in HF_SUFFIXES:
         raise OwnModelError(
             "own_model_zip_file_type",
