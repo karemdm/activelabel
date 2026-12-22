@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Images · App</title></head><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, Node: dom.window.Node, localStorage: dom.window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { switchLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
+const i18n = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+
+const EN = { save: 'Save', images: 'Images', selected_one: '{n} selected', selected_other: '{n} selected', size: 'Size {a} of {b}', same: 'OK', search: 'Search' };
+const PT = { save: 'Salvar', images: 'Imagens', selected_one: '{n} selecionada', selected_other: '{n} selecionadas', size: 'Tamanho {a} de {b}', same: 'OK', search: 'Buscar' };
+
+test('the switch changes the screen in place: same nodes, filter and selection kept, no reload', async () => {
+  i18n.setMessages(EN, 'en');
+  document.body.innerHTML = `<div class="lang-switch"><a data-lang="en" aria-current="true" href="?lang=en">EN</a><a data-lang="pt" href="?lang=pt">PT</a></div>
+    <input id="filter" value="cat"><button id="chip" aria-pressed="true">Images</button><a id="csv" href="/x.csv?lang=en&a=1">csv</a>`;
+  const input = document.getElementById('filter');
+  const chip = document.getElementById('chip');
+  input.focus();
+  let asked = '';
+  window.fetch = async (url) => (asked = url, { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => PT, text: async () => JSON.stringify(PT) });
+  globalThis.fetch = window.fetch;
+  globalThis.location = window.location;
+  globalThis.history = window.history;
+  globalThis.CustomEvent = window.CustomEvent;
+  let heard = '';
+  document.addEventListener(LANGUAGE_EVENT, (e) => { heard = e.detail.language; });
+  await switchLanguage('pt');
+  assert.equal(document.getElementById('filter'), input);
+  assert.equal(input.value, 'cat');
+  assert.equal(document.activeElement, input);
+  assert.equal(chip.textContent, 'Imagens');
+  assert.equal(chip.getAttribute('aria-pressed'), 'true');
+  assert.equal(document.documentElement.lang, 'pt');
+  assert.equal(i18n.t('save'), 'Salvar');
+  assert.equal(document.getElementById('csv').getAttribute('href'), '/x.csv?lang=pt&a=1');
+  assert.equal(document.querySelector('[data-lang="pt"]').getAttribute('aria-current'), 'true');
+  assert.equal(document.querySelector('[data-lang="en"]').hasAttribute('aria-current'), false);
+  assert.equal(asked, '/api/i18n/pt');
+  assert.equal(heard, 'pt');
+  assert.equal(Object.keys(i18n.I18N).length, 7);
+});
