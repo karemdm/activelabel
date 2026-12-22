@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
+from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import QUEUED, RUNNING, RunBusy, RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
@@ -87,7 +88,8 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
         state: The shared state of the application.
 
     Returns:
-        The run with its configuration, metrics and results.
+        The run with its configuration, metrics and results, and, as the list gives them, ``model_number``
+        (``None`` if the run is not saved as a model) and ``has_weights``.
     """
     store = run_store(state, project_id)
     try:
@@ -100,11 +102,14 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
             except RunNotFound:
                 metrics = []
         summary = run_summary(store, run)
+        saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
         return {
             **summary,
             "config": None if "config_error" in summary else store.config(number).to_dict(),
             "metrics": metrics,
             "results": store.results(number),
+            "model_number": saved.get(number),
+            "has_weights": (store.path(number) / WEIGHTS).exists(),
         }
     except RunNotFound:
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
