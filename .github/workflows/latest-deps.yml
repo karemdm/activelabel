@@ -65,9 +65,12 @@ jobs:
           print("Packages whose version differs from requirements-constraints.txt:")
           print("\n".join(changed) if changed else "- none")
           PY
+      # both steps always run, so a type error does not hide whether a test breaks with the new versions
       - name: Types
+        if: ${{ !cancelled() }}
         run: python -m mypy
       - name: Tests (all, FiftyOne included)
+        if: ${{ !cancelled() }}
         run: python -m pytest -q
       - name: Open an issue when the run failed
         if: failure()

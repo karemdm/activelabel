@@ -335,7 +335,7 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
         images = [i.to(device) for i in images]
         targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
         with amp.autocast():
-            loss = sum(model(images, targets).values())
+            loss: Any = sum(model(images, targets).values())  # a torch tensor (sum starts from the int 0)
         stepper(loss, step, steps)
         total += float(loss.detach())
         count += 1
