@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,32 @@ from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 MIN_SPLIT_FRAMES = 4  # a video with fewer frames always stays whole
+
+
+class SplitStopped(Exception):
+    """The split was stopped on the way: nobody waits for it (a preview the screen gave up, #1951)."""
+
+
+def _never() -> bool:
+    """The default of ``plan_split``'s ``stop``: a split that is never stopped.
+
+    Returns:
+        False.
+    """
+    return False
+
+
+def _go_on(stop: Callable[[], bool]) -> None:
+    """Stop the split here when ``stop`` says so.
+
+    Args:
+        stop: tells whether the split is still wanted.
+
+    Raises:
+        SplitStopped: it is not.
+    """
+    if stop():
+        raise SplitStopped
 
 
 def _too_few(slots: list[tuple[dict[str, Any], list[str], float]], total: int) -> bool:
@@ -212,13 +239,16 @@ class _Splitter:
         )
 
 
-def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> Plan:
+def plan_split(
+    project_dir: Path, project: Project, options: DatasetOptions, stop: Callable[[], bool] = _never
+) -> Plan:
     """Compute a split (nothing is saved).
 
     Args:
         project_dir: folder of the project.
         project: the project (its type and classes).
         options: the validated options of the version.
+        stop: asked between the steps; True stops the split (``SplitStopped``).
 
     Returns:
         The plan: parts, folds, labels, statistics and warnings.
@@ -229,11 +259,13 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
             parts) need, or the groups of the similarity map asked for without a map.
         ValueError: the split attempt failed and no other way of splitting is left to try (a
             ``CodedError`` such as ``split_too_few_groups`` or ``kfold_too_few_groups`` is one too).
+        SplitStopped: ``stop`` said so.
     """
     tasks = TaskStore(project_dir).load()
     wanted = set(options.tasks) if options.tasks else {t.id for t in tasks}
     manifest = Manifest(project_dir).load()
     chosen, labels, problems, candidates = _candidates(project_dir, project, options, tasks, wanted, manifest)
+    _go_on(stop)
     total = len(candidates)
     position = {i: n for n, i in enumerate(candidates)}
     classes_of = {i: {lb.label for lb in labels.get(i, [])} for i in candidates}
@@ -276,6 +308,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     )  # whole videos: a group, or the parts of a version
     final = _best_attempt(splitter, options, grouped, strata, frames_of, _targets(options, shares, total))
     split = final.split
+    _go_on(stop)
 
     gap, gaps = _gap(final, frames_of, manifest, fps, duplicate_of, options.gap_seconds)
     dropped = set().union(*gap.values())
@@ -294,6 +327,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     )
     warnings += video_warnings
     analysed = _curation_warnings(project_dir, candidates, on_map, uses_map, warnings)
+    _go_on(stop)
     leaks = _leaks(project_dir, manifest, parts, folds, bonds, warnings)
     unused = [c for c in project.classes if c not in found]
     if unused:  # a class of the project that no image of the split has: the model cannot learn it (#636)
@@ -302,11 +336,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     if any(v["split"] for v in videos):
         stats["gap"] = len(dropped)
     used = {i for ids in parts.values() for i in ids} | {i for f in folds or [] for i in f}
-    inherit: dict[str, Any] | None = None
-    if base is not None:  # what came from the previous version, and what left it (#975)
-        slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
-        inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, set(chosen))
-        warnings += inherited
+    inherit = _inherited(base, parts, folds, final, manifest, set(chosen), warnings)
     plan = Plan(
         options=options,
         type=project.task.value,
@@ -329,6 +359,37 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     if base is not None and base.fingerprint == plan.fingerprint():  # nothing new: the same version again
         plan.warnings.append({"code": "inherit_identical", "version": base.version})
     return plan
+
+
+def _inherited(
+    base: Base | None,
+    parts: dict[str, list[str]],
+    folds: list[list[str]] | None,
+    final: _Attempt,
+    manifest: dict[str, ImageRecord],
+    chosen: set[str],
+    warnings: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """What came from the previous version, and what left it (#975).
+
+    Args:
+        base: the version the new one starts from, or None.
+        parts: the parts of the new version.
+        folds: its folds (None without K-fold).
+        final: the attempt kept.
+        manifest: the images of the project by id.
+        chosen: the images chosen for the split.
+        warnings: the warnings of the plan; the inheritance warnings are added to it.
+
+    Returns:
+        The inheritance report, or None without a previous version.
+    """
+    if base is None:
+        return None
+    slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
+    inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, chosen)
+    warnings += inherited
+    return inherit
 
 
 def _candidates(

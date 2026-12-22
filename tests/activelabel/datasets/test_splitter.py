@@ -11,6 +11,8 @@ from dataset_cases import (
 )
 
 from activelabel.core.errors import CodedError
+from activelabel.datasets.options import parse_options
+from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label
 from activelabel.workspace.projects import ProjectStore
@@ -198,3 +200,28 @@ def test_images_with_suggestions_are_neither_trained_on_nor_background(tmp_path)
     assert not placed & {"half", "pre"} and not set(p.labels) & {"half", "pre"}
     assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 2}
     assert "unlabelled_left_out" not in codes(p)
+
+
+def _stop_after(steps: int, asked: list[int]):
+    """A ``stop`` that lets ``steps`` steps through, then stops.
+
+    Args:
+        steps: how many times it answers False.
+        asked: gets one entry per question.
+
+    Returns:
+        The function.
+    """
+    return lambda: asked.append(1) or len(asked) > steps
+
+
+def test_a_split_nobody_waits_for_stops_at_its_next_step(tmp_path):
+    """A preview the screen gave up does not run to its end on the server (#1951)."""
+    pdir, project = build(tmp_path, balanced())
+    options = parse_options({}, [])
+    for steps in range(3):  # the steps of plan_split that ask
+        asked: list[int] = []
+        with pytest.raises(SplitStopped):
+            plan_split(pdir, project, options, _stop_after(steps, asked))
+        assert len(asked) == steps + 1, "stopped at the first step that saw the request gone"
+    assert plan_split(pdir, project, options, lambda: False).parts == plan(pdir, project).parts
