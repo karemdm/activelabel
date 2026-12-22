@@ -68,10 +68,10 @@ by hand from the Actions tab, with a CVAT version to choose) against a real CVAT
 need `ACTIVELABEL_CVAT_LIVE_URL`, `ACTIVELABEL_CVAT_LIVE_USER` and `ACTIVELABEL_CVAT_LIVE_PASSWORD`, and
 must never point at a CVAT someone uses.
 
-The tests marked `perf` (`tests/activelabel/web/test_images_api_perf.py`) build a synthetic project of
+The tests marked `perf` (`tests/activelabel/web/api/data/test_images_perf.py`) build a synthetic project of
 50 000 images and print the CPU time of a page of the image list, a filtered page with facets, a thumbnail,
 a save of one label and the uniqueness poll. They are skipped unless `ACTIVELABEL_PERF=1`; run them with
-`ACTIVELABEL_PERF=1 python -m pytest -q -s -m perf tests/activelabel/web/test_images_api_perf.py`.
+`ACTIVELABEL_PERF=1 python -m pytest -q -s -m perf tests/activelabel/web/api/data/test_images_perf.py`.
 
 Training and pre-annotation tests use fake workers and a fake environment, so PyTorch is not needed to
 run them. Do not start real trainings from tests.
@@ -306,7 +306,7 @@ npx playwright install chromium     # Linux CI also needs --with-deps
   `// @ts-check` (every module: a new one must start with it, and a test checks that). The shapes shared by the modules (`Ctx`,
   `Project`, `Job`, `Panel`) are in `static/js/shell/types.d.ts`, and what the page template puts on `window` in
   `globals.d.ts`.
-- **Unit tests** (`npm run test:js`): the built-in `node:test` runner, files `tests/js/**/*.test.mjs`. The
+- **Unit tests** (`npm run test:js`; `npm run test:js:coverage` adds the coverage of `static/js` with floors of 90 % of lines, 80 % of branches and 80 % of functions, as CI runs it): the built-in `node:test` runner, files `tests/js/**/*.test.mjs`. The
   interface is made of native ES modules under `static/js/` (`<script type="module">`, no bundler): `main.js`
   and the folders `shell/` (texts, DOM, dialogs, API), `integrations/` (CVAT and FiftyOne), `cv/` (the project
   steps) and `pages/`. Each module has its mirror test, `tests/js/<same path>.test.mjs`, that imports it directly;

@@ -1,0 +1,45 @@
+'use strict';
+const { test, expect, LANGS, tr, makeProject, addImages } = require('./flow');
+
+// The main path on a phone (#2095): 390 x 844 px with touch, in both languages. Below 960 px the steps are in a
+// drawer opened by the menu button; the gallery must show its cards, switch steps through the drawer and never
+// scroll sideways.
+
+const GALLERY = '#tab-images-gallery-pane';
+
+for (const { lang, locale } of LANGS) {
+  test.describe(`phone viewport (${lang})`, () => {
+    test.use({ locale, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('home, menu drawer and gallery fit in 390 px and the steps open from the drawer', async ({ page, request }) => {
+      const { id, name } = await makeProject(request, `Phone ${lang}`);
+      await addImages(request, id, 3, 'phone');
+
+      await page.goto('/');
+      await expect(page.getByRole('heading', { level: 1, name: tr(lang, 'projects.title'), exact: true })).toBeVisible();
+      await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+      await page.goto(`/projects/${id}#images`);
+      await expect(page.locator('#crumbs')).toContainText(name);
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+      await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+
+      // the steps live in the drawer: closed until the menu button is tapped
+      const menu = page.locator('#menu-toggle');
+      await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      await menu.tap();
+      await expect(menu).toHaveAttribute('aria-expanded', 'true');
+      await page.locator('.step[data-step="explore"]').tap();
+      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
+      await expect(page).toHaveURL(/#explore/);
+
+      // back to the images through the drawer: the three cards are still there
+      await menu.tap();
+      await page.locator('.step[data-step="images"]').tap();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+
+      const widths = await page.evaluate(() => ({ window: window.innerWidth, page: document.documentElement.scrollWidth }));
+      expect(widths.page, `page is wider than the window: ${JSON.stringify(widths)}`).toBeLessThanOrEqual(widths.window);
+    });
+  });
+}
