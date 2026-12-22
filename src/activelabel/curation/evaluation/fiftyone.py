@@ -19,7 +19,7 @@ from __future__ import annotations
 from importlib.util import find_spec
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.optional import F, fo
 from activelabel.curation.evaluation import keypoints, regression, semantic
 from activelabel.curation.evaluation import objects as object_metrics
@@ -322,7 +322,7 @@ def evaluate(
             dataset, model, predictions, {i: lbs for i, lbs in (truth or {}).items() if i in present}
         )
     if not values:
-        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+        raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, field)
     if task is Task.CLASSIFICATION:  # the type cannot be inferred when the model made no prediction at all
         dataset.add_sample_field(field, fo.EmbeddedDocumentField, embedded_doc_type=fo.Classification)
@@ -402,7 +402,7 @@ def _regression(
     errors = {i: regression.image_errors(real, guessed.get(i, {})) for i, real in truth.items()}
     errors = {i: found for i, found in errors.items() if found}
     if not errors:
-        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+        raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
     spread = regression.spreads({i: truth[i] for i in errors})
     scores = {i: regression.image_score(found, spread) for i, found in errors.items()}
     _clean(dataset, key, field)
@@ -454,7 +454,7 @@ def _keypoints(
     key = key_of(model)
     scores, metrics = keypoints.evaluate_poses({i: truth[i] for i in predictions if i in truth}, predictions)
     if not scores:
-        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+        raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, key)
     dataset.add_sample_field(key, fo.FloatField)
     dataset.set_values(key, scores, key_field="image_id")
@@ -495,7 +495,7 @@ def _semantic(
     key, field = key_of(model), f"{key_of(model)}_pred"
     scores = {i: score for i, score in pixels.scores.items() if i in values}
     if not scores:
-        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+        raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, field)
     dataset.add_sample_field(field, fo.EmbeddedDocumentField, embedded_doc_type=fo.Polylines)
     dataset.add_sample_field(key, fo.FloatField)

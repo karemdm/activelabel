@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.annotations import edit
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.labels.model import Label, annotations_lock, load_annotations
 from activelabel.labels.tasks import Task
@@ -94,7 +94,7 @@ def _refuse(conflicts: list[dict[str, Any]]) -> CodedError:
     Returns:
         ``bulk_conflicts`` with ``count`` and the first :data:`edit.MAX_LISTED` entries as ``images``.
     """
-    return CodedError(
+    return ConflictError(
         "bulk_conflicts",
         f"{len(conflicts)} images cannot be changed; nothing was written.",
         count=len(conflicts),
@@ -168,7 +168,7 @@ def bulk_set_class(
         if not plan:
             return BulkResult(0, len(before), {}, [], "", "")
         if name.lower() not in {c.lower() for c in project.classes} and not add_classes:
-            raise CodedError(
+            raise ConflictError(
                 "classes_new",
                 f"This class is not in the project: {name}. Add it, or pick another class.",
                 classes=[name],
@@ -254,7 +254,7 @@ def undo_bulk(store: ProjectStore, project_id: int, token: str) -> dict[str, Any
     with annotations_lock(project_dir):
         record = read_json(project_dir / UNDO_FILE)
         if not isinstance(record, dict) or not secrets.compare_digest(str(record.get("token", "")), token):
-            raise CodedError("undo_not_found", "There is no bulk change to undo with this token.")
+            raise NotFoundError("undo_not_found", "There is no bulk change to undo with this token.")
         found = load_annotations(project_dir)
         items: dict[str, Any] = record["images"]
         conflicts = []

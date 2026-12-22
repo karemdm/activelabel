@@ -26,7 +26,7 @@ from typing import Any
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
@@ -38,7 +38,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob, cancel_tool
+from activelabel.jobs.tool_job import JobRunning, ToolJob, cancel_tool
 from activelabel.labels.model import Label, image_values, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
@@ -219,7 +219,7 @@ def target(
     if number is None:
         versions: list[int] = [v["version"] for v in datasets.versions(stale=False)]
         if not versions:
-            raise CodedError(
+            raise ConflictError(
                 "no_dataset_version", "Create a data split first (step 4): it holds the test part."
             )
         number = versions[0]
@@ -228,7 +228,7 @@ def target(
     trained = trained_fold(project_dir, card) if folds is not None and number == own else None
     if isinstance(trained, int):  # it learned from every image but those of its own fold's validation part
         if part not in (None, "val") or fold not in (None, trained):
-            raise CodedError(
+            raise ConflictError(
                 "evaluation_fold_only_own",
                 f"A model of fold {trained} is evaluated only on the validation part of that fold.",
                 fold=trained,
@@ -236,7 +236,7 @@ def target(
         part, fold = "val", trained
     elif trained == "all":  # it learned from every fold: only the test part is new to it
         if not ids_of(number, "test") or part not in (None, "test"):
-            raise CodedError(
+            raise ConflictError(
                 "evaluation_needs_test_part",
                 "This model learned from every fold: it can be evaluated only on a test part, "
                 "and this version has none.",
@@ -373,7 +373,7 @@ def start(
     version, part, fold, ids, left_out = target(project_dir, card, version, part, fold)
     images = len(evaluable(project_dir, project.task, ids))
     if not images:
-        raise CodedError(
+        raise ConflictError(
             "no_images_in_part",
             "No image of this part has labels a person reviewed.",
             version=version,
@@ -383,7 +383,7 @@ def start(
     with state.lock:  # the job starts only after its id is saved (it reads the state first)
         busy = active_model(project_dir)
         if busy is not None:
-            raise CodedError("evaluation_running", "Another model is being evaluated.", model=busy)
+            raise JobRunning("evaluation_running", "Another model is being evaluated.", model=busy)
         enqueue = partial(
             runner.enqueue_tool,
             project.id,
@@ -463,7 +463,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         ids, left_out = parts.part_ids(DatasetStore(project_dir), predictor.card, version, part, fold)
         items = evaluable(project_dir, project.task, ids)
         if not items:
-            raise CodedError("no_images_in_part", "No image of this part has labels a person reviewed.")
+            raise ConflictError("no_images_in_part", "No image of this part has labels a person reviewed.")
         events = _Events(project_dir, model, progress, _pixel_scores(project, project_dir, predictor.kind))
         tta = bool(entry.get("tta"))
         given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation

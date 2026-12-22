@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import ConflictError
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 
 
@@ -33,7 +33,7 @@ def own_version(datasets: DatasetStore, card: dict[str, Any]) -> int | None:
     try:
         datasets.read_kept(trained)
     except DatasetNotFound:
-        raise CodedError(
+        raise ConflictError(
             "evaluation_version_deleted",
             f"The data split version {trained} this model learned from was deleted, and with it the list of "
             "the images it saw: no part can be checked against them. Train the model again on an existing "
@@ -89,7 +89,7 @@ def part_ids(
     learned = learned_ids(datasets, card)
     kept = [i for i in ids if i not in learned]
     if ids and not kept:
-        raise CodedError(
+        raise ConflictError(
             "evaluation_all_learned",
             f"This model learned from every image of this part of version {version}: choose a part with new "
             "images.",

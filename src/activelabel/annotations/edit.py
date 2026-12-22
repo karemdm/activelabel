@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.annotations import links
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import (
     BOX_INVALID,
@@ -334,7 +334,7 @@ def _checked(
     """
     current = annotations.images.get(image_id, [])
     if revision(current) != expected:
-        raise CodedError(
+        raise ConflictError(
             "labels_changed",
             "The labels of this image changed since you opened it: reload them and edit again.",
             revision=revision(current),
@@ -443,7 +443,7 @@ def save_image_labels(
         _checked(project.task, annotations, image_id, labels, expected, points)
         added = _new_classes(project, labels)
         if added and not add_classes:
-            raise CodedError(
+            raise ConflictError(
                 "classes_new",
                 f"These classes are not in the project: {', '.join(added)}. Add them, or pick another class.",
                 classes=added,

@@ -17,15 +17,6 @@ from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-#: Codes of an evaluation that cannot start because of what was asked (HTTP 400); the others are 409.
-ASKED = {
-    "evaluation_task_unsupported",
-    "evaluation_needs_shapely",
-    "part_unknown",
-    "fold_required",
-    "fold_not_found",
-    "version_has_no_folds",
-}
 
 
 class StartBody(Body):
@@ -135,4 +126,4 @@ def start_evaluation(
     except RunnerError as error:
         raise ApiError(400, error.code or "evaluation_model_unusable", str(error), **error.params) from None
     except CodedError as error:
-        raise ApiError(400 if error.code in ASKED else 409, error.code, str(error), **error.params) from None
+        raise bad_request(error) from None

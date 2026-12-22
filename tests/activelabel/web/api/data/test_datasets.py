@@ -98,15 +98,15 @@ def test_sizes_of_a_version_come_from_the_manifest_and_its_boxes(tmp_path):
 
 def test_validation_errors_are_readable(tmp_path):
     client, _, _ = _setup(tmp_path)
-    for body in (
-        {"split": {"train": 50, "val": 20, "test": 10}},
-        {"kfold": 1},
-        {"tasks": [9]},
-        {"split": {"train": 0, "val": 50, "test": 50}},
+    for body, status in (
+        ({"split": {"train": 50, "val": 20, "test": 10}}, 400),
+        ({"kfold": 1}, 400),
+        ({"tasks": [9]}, 404),  # an unknown task is not found
+        ({"split": {"train": 0, "val": 50, "test": 50}}, 400),
     ):
         for url in (BASE + "/preview", BASE):
             response = client.post(url, json=body)
-            assert response.status_code == 400 and response.json()["detail"], body
+            assert response.status_code == status and response.json()["detail"], body
     assert client.get(BASE).json() == {"versions": [], "total": 0}
     client.post("/api/projects", json={"name": "Empty", "task": "detection"})
     empty = client.post("/api/projects/2/datasets/preview", json={})

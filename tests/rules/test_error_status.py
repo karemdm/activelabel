@@ -9,11 +9,8 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2] / "src" / "activelabel" / "web"
-#: Status picked from the code in routes still to move to the kinds; the list only shrinks.
+#: Status picked from the code of an error that is not a coded error (runner, annotation tool); only shrinks.
 PENDING = {
-    Path("api") / "data" / "labels.py",
-    Path("api") / "data" / "labels_bulk.py",
-    Path("api") / "model" / "evaluation.py",
     Path("api") / "model" / "run_detail.py",
     Path("core") / "annotation_tools.py",
 }

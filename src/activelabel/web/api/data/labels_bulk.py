@@ -15,8 +15,6 @@ from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
-CONFLICTS = ("bulk_conflicts", "classes_new", "undo_not_found")  # HTTP 409 / 404; the other refusals are 400
-NOT_FOUND = ("undo_not_found",)
 MAX_IMAGES = 100_000
 
 
@@ -89,7 +87,7 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
                 body.origin,
             )
         except CodedError as exc:
-            raise _api_error(exc) from None
+            raise bad_request(exc) from None
         return {
             "changed": result.changed,
             "unchanged": result.unchanged,
@@ -121,20 +119,4 @@ def post_undo(project_id: int, body: UndoBody, state: AppState = STATE) -> dict[
         try:
             return bulk.undo_bulk(state.store, project_id, body.token)
         except CodedError as exc:
-            raise _api_error(exc) from None
-
-
-def _api_error(exc: CodedError) -> Exception:
-    """The HTTP error of a refusal: 404 for a spent token, 409 for a conflict, 400 for the rest.
-
-    Args:
-        exc: the refusal.
-
-    Returns:
-        The error to raise.
-    """
-    if exc.code in NOT_FOUND:
-        return ApiError(404, exc.code, str(exc), **exc.params)
-    if exc.code in CONFLICTS:
-        return ApiError(409, exc.code, str(exc), **exc.params)
-    return bad_request(exc)
+            raise bad_request(exc) from None
