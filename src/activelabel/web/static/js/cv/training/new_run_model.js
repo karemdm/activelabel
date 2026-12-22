@@ -32,7 +32,7 @@ export function drawFamilies(state) {
       drawFamilies(state);
       chooseFamily(state, f);
       state.familySel.focus();
-    }) }, t('tr.licence_open', { name: state.licenceOf(f).name }))));
+    }) }, t('tr.licence_open', { family: tr(`tr.family.${f}`, f), name: state.licenceOf(f).name }))));
 }
 
 /**
@@ -112,7 +112,8 @@ export function drawModelNote(state, m) {
   const need = m.packages || [];
   const have = state.st.env && state.st.env.exists ? Object.keys(state.st.env.packages || {}).map((n) => n.toLowerCase().replace(/[-_.]+/g, '-')) : null;
   const missing = have ? need.filter((p) => !have.includes(p.toLowerCase().replace(/[-_.]+/g, '-'))) : need;
-  const pkgs = !need.length ? '' : have && !missing.length ? t('tr.packages_ready', { list: need.join(', ') })
+  /* until the environment answered nothing is claimed: "still needs" would read as an install to come (#1903) */
+  const pkgs = !need.length ? '' : !state.st.env ? t('tr.packages_checking') : have && !missing.length ? t('tr.packages_ready', { list: need.join(', ') })
     : t('tr.packages_note', { list: missing.join(', ') });
   state.modelNote.textContent = [tr(`tr.note.${m.family}`, ''), pkgs, state.st.env && state.st.env.build_mismatch ? t('tr.build_mismatch') : ''].filter(Boolean).join(' ');
 }
