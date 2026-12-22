@@ -573,3 +573,20 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
     pre.node.remove();
   }
 });
+
+test('#1810: a cancelled run says what it kept, and says only "Cancelled" when it kept nothing', async () => {
+  setMessages({
+    'pre.history': 'History', 'pre.none_supported': 'No model', 'tr.st_cancelled': 'Cancelled',
+    'pre.result_cancelled': 'Cancelled, kept: images {images}, labels {objects}',
+  }, 'en');
+  const base = { model: 3, model_label: 'SSD', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'cancelled', options: {} };
+  const runs = [{ ...base, number: 2, counts: { images: 4, objects: 9 } }, { ...base, number: 1, counts: {} }];
+  const model = { number: 3, supported: false, label: 'SSD', task_kind: 'detection', options: [], classes: [] };
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], tasks: [], runs }, () => pre.load());
+  const text = pre.node.textContent;
+  assert.match(text, /Cancelled, kept: images 4, labels 9/);
+  assert.equal((text.match(/Cancelled(?!,)/g) || []).length, 1, 'the run that kept nothing says only Cancelled');
+  pre.node.remove();
+});

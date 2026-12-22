@@ -20,6 +20,7 @@ const VALUE_TEXTS = {
   'pre.reject_title': 'pre.reject_title_values',
   'pre.replace_text': 'pre.replace_text_values',
   'pre.result': 'pre.result_values',
+  'pre.result_cancelled': 'pre.result_cancelled_values',
   'pre.result_done': 'pre.result_done_values',
   'pre.review_help': 'pre.review_help_values',
   'pre.scope_unlabeled': 'pre.scope_unlabeled_values',

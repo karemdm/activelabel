@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
-  window, document: window.document, Node: window.Node, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
+  window, document: window.document, history: window.history, location: window.location, Node: window.Node, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
@@ -36,6 +36,7 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
   assert.equal(tabs.indexOf('rounds'), 0, 'Rounds comes first');
   panel.preannotateWith(3);
   assert.ok(tabs.includes('selected:preannotate'));
+  assert.equal(location.hash, '#annotations/preannotate', 'the address names the tab, not the one left before');
 });
 
 test('a regression project has no CVAT panel, even though the project is read after the panel is built (#619)', () => {
