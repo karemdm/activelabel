@@ -1538,6 +1538,7 @@
   "ds.note_help": "Only the note changes: the images and parts of the version stay the same. Leave it empty to remove it.",
   "ds.note_saved": "Note of v{n} saved.",
   "ds.create": "Create version",
+  "ds.creating": "Creating…",
   "ds.preview": "Preview",
   "ds.previewing": "Calculating…",
   "ds.images": "Images",

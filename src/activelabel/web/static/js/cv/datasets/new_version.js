@@ -298,6 +298,7 @@ function buildDialog(state) {
     const opts = options(state);
     if (opts.error) return;
     state.create.disabled = true;
+    state.create.textContent = t('ds.creating');   // a large project takes some seconds (#1951)
     try {
       /** @type {Record<string, any>} */
       const body = { ...opts.body, note: state.note.value.trim() };
@@ -308,6 +309,7 @@ function buildDialog(state) {
       await state.step.reload();
     } catch (err) {
       state.create.disabled = false;
+      state.create.textContent = t('ds.create');
       toastError(err);
     }
   });
