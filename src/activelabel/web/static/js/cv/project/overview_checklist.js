@@ -4,6 +4,7 @@
  * row not done is the current one and holds the only primary action; the done ones show a check and what they
  * produced. It shows while the project has no images or no annotation, and nothing else of the overview needs a
  * "Continue" then (the current row is the way on). */
+import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotationStatus } from '../common/names.js';
 import { stepStatus } from './stepper.js';
 import { el, icon } from '../../shell/dom.js';
@@ -30,7 +31,7 @@ export function checklistRows(ctx) {
     { key: 'images', step: 'images', href: '#images', done: c.active > 0, result: stepStatus('images', ctx), secondary: null },
     { key: 'explore', step: 'explore', href: '#explore/map', done: !!(ctx.map && ctx.map.ready), result: stepStatus('explore', ctx), secondary: null },
     { key: 'annotate', step: 'annotations', href: '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, result: annotationStatus(c),
-      secondary: { href: '#annotations/annotate', label: t('overview.act_annotate_app') } },
+      secondary: ANNOTATOR_TYPES.includes(ctx.project && ctx.project.task) ? { href: '#annotations/annotate', label: t('overview.act_annotate_app') } : null },
   ];
 }
 

@@ -4603,6 +4603,8 @@
   "shapes.poly_drawing_other": "{n} vértices: clique para pôr mais; Enter ou duplo clique fecha, Backspace volta um, Esc cancela",
   "shapes.poly_vertex": "Vértice {n} de {total}: arraste ou use as setas; I põe um depois dele, Del tira",
   "shapes.key_insert": "Pôr um vértice depois do selecionado",
+  "annotator.only_regression": "Em projetos de regressão, o valor de cada imagem se informa na etapa Imagens.",
+  "annotator.open_images": "Abrir Imagens",
   "annotator.only_types": "Esta tela rotula projetos de classificação, detecção, polígonos e pontos-chave. Use a etapa Anotar neste projeto.",
   "ann.tab_annotate": "Anotar no app",
   "annot_tab.open": "Abrir anotador",

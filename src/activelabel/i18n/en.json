@@ -4603,6 +4603,8 @@
   "shapes.poly_drawing_other": "{n} vertices: click to add more; Enter or a double click closes it, Backspace takes one back, Esc cancels",
   "shapes.poly_vertex": "Vertex {n} of {total}: drag or use the arrows; I adds one after it, Del takes it away",
   "shapes.key_insert": "Add a vertex after the selected one",
+  "annotator.only_regression": "In a regression project, set the value of each image in the Images step.",
+  "annotator.open_images": "Open Images",
   "annotator.only_types": "This screen labels classification, detection, polygon and keypoints projects. Use the Annotate step for this project.",
   "ann.tab_annotate": "Annotate in the app",
   "annot_tab.open": "Open the annotator",

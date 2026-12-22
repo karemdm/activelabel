@@ -39,6 +39,11 @@ test('#1393: the rows lead to the real tabs and the first one not done is the cu
   assert.equal(node.querySelector('[data-item="annotate"] .ov-check-link').getAttribute('href'), '#annotations/annotate');
 });
 
+test('#2083: a regression project has no link to the app annotator', () => {
+  const rows = checklistRows({ ...ctx({ active: 5 }), project: { task: 'regression', counts: { active: 5 } } });
+  assert.equal(rows.find((r) => r.key === 'annotate').secondary, null);
+});
+
 test('#1393: a project without images has Add images as its primary', () => {
   const node = checklistPanel(ctx({}));
   assert.equal(node.querySelector('.is-current').getAttribute('data-item'), 'images');

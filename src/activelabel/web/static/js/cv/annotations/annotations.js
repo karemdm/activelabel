@@ -11,6 +11,7 @@ import { preannotateBlock } from './preannotate.js';
 import { modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classColour } from '../common/class_colors.js';
+import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotateBlock } from '../../integrations/external.js';
 import { toolName } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
@@ -463,7 +464,14 @@ function attributeBars(view, counts) {
       classBars(Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
 }
 /** @param {AnnotationsView} view */
-function placeTabs(view) { view.cvatPanel.hidden = isRegression(view); }
+function placeTabs(view) {
+  view.cvatPanel.hidden = isRegression(view);
+  const project = view.ctx.project;
+  if (project && !ANNOTATOR_TYPES.includes(project.task)) {   // the app annotator does not label this type: no tab that only says so (#2083)
+    view.annTabs.hide('annotate');
+    if (location.hash === '#annotations/annotate') history.replaceState(null, '', `#annotations/${view.annTabs.current()}`);
+  }
+}
 /** The three ways to bring annotations in, side by side (#1401): files, CVAT and FiftyOne, each with its own title.
  *  @param {AnnotationsView} view */
 function syncPanels(view) {
