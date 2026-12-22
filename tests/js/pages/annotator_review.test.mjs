@@ -17,7 +17,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide',
-  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.none_above': 'None at {score} or more.', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -240,7 +240,7 @@ test('#1540: while the next image reads its labels the panel shows none of the i
   screen.keys.destroy();
 });
 
-test('#1807: Enter with nothing selected accepts only the predictions above the threshold, then says when none is left', async () => {
+test('#1807: Enter with nothing selected accepts only the predictions above the threshold, then, with none above it, accepts the one left (#1921)', async () => {
   localStorage.setItem('al-review-threshold:5', '0.8');
   const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.3), guess('dog', 0.85)], revision: 'r0' } });
   const root = mount();
@@ -249,12 +249,11 @@ test('#1807: Enter with nothing selected accepts only the predictions above the 
   press('Enter');
   await settle();
   assert.deepEqual(server.labels.a.labels.map((l) => [l.label, l.model ?? null]), [['cat', null], ['dog', 'm1'], ['dog', null]]);
-  const puts = server.calls.filter((c) => c.startsWith('PUT ')).length;
+  assert.equal(root.querySelector('.review-end').hidden, true);
   press('Enter');
   await settle();
-  assert.equal(server.calls.filter((c) => c.startsWith('PUT ')).length, puts, 'nothing under the threshold is accepted');
-  assert.match(document.getElementById('toasts').textContent, /None at 0\.80 or more/);
-  assert.equal(root.querySelector('.review-end').hidden, true);
+  assert.deepEqual(server.labels.a.labels.map((l) => [l.label, l.model ?? null]), [['cat', null], ['dog', null], ['dog', null]], 'an explicit accept works below the minimum');
+  assert.equal(root.querySelector('.review-end').hidden, false);
   screen.keys.destroy();
 });
 

@@ -4502,7 +4502,6 @@
   "review.panel": "Sugestões desta imagem",
   "review.predictions": "Sugestões",
   "review.none": "Esta imagem não tem rótulos.",
-  "review.none_above": "Nenhuma sugestão desta imagem tem confiança {score} ou mais. Selecione uma para aceitá-la.",
   "review.accepted": "aceita",
   "review.change_title": "Escolha a nova classe",
   "review.end": "Nada mais para revisar nesta fila.",
