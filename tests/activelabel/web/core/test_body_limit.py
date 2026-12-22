@@ -13,7 +13,7 @@ from starlette.routing import Route
 from activelabel.core.config import Settings
 from activelabel.web.core import body_limit
 from activelabel.web.core.app import create_app
-from activelabel.web.core.body_limit import MB, BodyLimit, free_bytes, upload_folders
+from activelabel.web.core.body_limit import JSON_MAX_BYTES, MB, BodyLimit, free_bytes, upload_folders
 
 BASE = "http://127.0.0.1:8090"
 LIMIT = 1000
@@ -24,10 +24,10 @@ async def echo(request: Request) -> JSONResponse:
     return JSONResponse({"size": len(await request.body())})
 
 
-def gated(tmp_path: Path) -> TestClient:
+def gated(tmp_path: Path, json_max_bytes: int = JSON_MAX_BYTES) -> TestClient:
     """A tiny app behind the limit, with all the disk free."""
     app = Starlette(routes=[Route("/up", echo, methods=["POST"])])
-    app.add_middleware(BodyLimit, max_bytes=LIMIT, folders=(tmp_path,))
+    app.add_middleware(BodyLimit, max_bytes=LIMIT, folders=(tmp_path,), json_max_bytes=json_max_bytes)
     return TestClient(app, base_url=BASE)
 
 
@@ -87,3 +87,32 @@ def test_the_app_refuses_an_upload_above_its_setting(tmp_path: Path) -> None:
     assert response.status_code == 413
     assert response.json()["code"] == "body_too_large"
     assert response.json()["params"] == {"max_mb": 1}
+
+
+JSON = {"content-type": "application/json"}
+
+
+def test_a_json_body_has_its_own_smaller_limit(tmp_path: Path) -> None:
+    client = gated(tmp_path, json_max_bytes=400)
+    assert client.post("/up", content=b"x" * 400, headers=JSON).json() == {"size": 400}
+    response = client.post("/up", content=b"x" * 401, headers=JSON)
+    assert response.status_code == 413
+    assert response.json()["code"] == "request_too_large"
+    response = client.post("/up", content=chunks(600), headers=JSON)
+    assert response.status_code == 413
+    assert response.json()["code"] == "request_too_large"
+
+
+def test_an_upload_of_files_keeps_the_upload_limit(tmp_path: Path) -> None:
+    client = gated(tmp_path, json_max_bytes=400)
+    response = client.post("/up", files={"file": ("a.bin", b"x" * 600)})
+    assert response.status_code == 200
+    assert response.json()["size"] > 600
+
+
+def test_the_app_refuses_a_huge_json_body_without_reading_it(tmp_path: Path) -> None:
+    client = TestClient(create_app(Settings(workspace=tmp_path / "ws")), base_url=BASE)
+    response = client.post("/api/projects", content=b" " * (JSON_MAX_BYTES + 1), headers=JSON)
+    assert response.status_code == 413
+    assert response.json()["code"] == "request_too_large"
+    assert response.json()["params"] == {"max_mb": JSON_MAX_BYTES // MB}

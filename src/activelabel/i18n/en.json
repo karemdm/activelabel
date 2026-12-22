@@ -2966,6 +2966,7 @@
   "error.method_not_allowed": "This operation is not accepted at this address.",
   "error.token_required": "This server listens on the network and asks for the access token printed where it was started. Open the address shown there, with its ?token=.",
   "error.body_too_large": "The upload is larger than the limit of this server ({max_mb} MB).",
+  "error.request_too_large": "The request is larger than the limit of this server ({max_mb} MB).",
   "error.image_filter_annotated": "Unknown value in the annotation filter: {value}.",
   "error.image_filter_range": "The fewest objects ({min}) is above the most objects ({max}).",
   "error.image_filter_size": "Unknown object size {value}: use {sizes}.",

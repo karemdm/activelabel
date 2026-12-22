@@ -7,6 +7,9 @@ before any check of the content runs. :class:`BodyLimit` answers before the body
 * ``body_too_large`` (HTTP 413): a ``Content-Length`` above ``ACTIVELABEL_MAX_UPLOAD_MB``
   (:attr:`activelabel.core.config.Settings.max_upload_mb`), or a body without ``Content-Length`` (chunked)
   that goes past it while it is read;
+* ``request_too_large`` (HTTP 413): a body that is not an upload of files (not ``multipart/form-data``,
+  so JSON) above :data:`JSON_MAX_BYTES`; the route would read it whole into memory, so the large upload
+  limit does not apply to it (#2036);
 * ``not_enough_disk`` (HTTP 507): a ``Content-Length`` larger than the free space of the workspace or of the
   temporary folder, minus :data:`DISK_RESERVE_BYTES` kept free for the rest of the system.
 
@@ -25,6 +28,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MB = 1024**2
 DISK_RESERVE_BYTES = 512 * MB
+JSON_MAX_BYTES = 96 * MB  # above the masks of one image in base64, the largest real JSON body
+MULTIPART = "multipart/form-data"
 
 
 class BodyTooLarge(Exception):
@@ -46,20 +51,36 @@ def free_bytes(folder: Path) -> int:
     return disk_usage(path).free
 
 
-def too_large(max_bytes: int) -> JSONResponse:
+def too_large(max_bytes: int, code: str = "body_too_large") -> JSONResponse:
     """The coded answer for a body above the limit.
 
     Args:
         max_bytes: The limit.
+        code: ``body_too_large`` for the upload limit, ``request_too_large`` for the JSON one.
 
     Returns:
-        HTTP 413 ``body_too_large``.
+        HTTP 413 with that code.
     """
     max_mb = max_bytes // MB
-    detail = f"The upload is larger than the limit of this server ({max_mb} MB, ACTIVELABEL_MAX_UPLOAD_MB)."
-    return JSONResponse(
-        {"detail": detail, "code": "body_too_large", "params": {"max_mb": max_mb}}, status_code=413
-    )
+    what, setting = ("upload", ", ACTIVELABEL_MAX_UPLOAD_MB") if code == "body_too_large" else ("request", "")
+    detail = f"The {what} is larger than the limit of this server ({max_mb} MB{setting})."
+    return JSONResponse({"detail": detail, "code": code, "params": {"max_mb": max_mb}}, status_code=413)
+
+
+def body_cap(headers: Headers, max_bytes: int, json_max_bytes: int) -> tuple[int, str]:
+    """The limit of one request body and the code of its refusal.
+
+    Args:
+        headers: The request headers.
+        max_bytes: The upload limit.
+        json_max_bytes: The limit of a body that is not an upload of files.
+
+    Returns:
+        The limit in bytes, and ``body_too_large`` or ``request_too_large``.
+    """
+    if headers.get("content-type", "").lower().startswith(MULTIPART) or max_bytes <= json_max_bytes:
+        return max_bytes, "body_too_large"
+    return json_max_bytes, "request_too_large"
 
 
 def no_room(needed: int, free: int) -> JSONResponse:
@@ -85,21 +106,26 @@ class BodyLimit:
 
     Attributes:
         app: The application it protects.
-        max_bytes: The largest body accepted.
+        max_bytes: The largest upload of files accepted.
         folders: Folders the body will be written to (the workspace and the temporary folder).
+        json_max_bytes: The largest body accepted that is not an upload of files.
     """
 
-    def __init__(self, app: ASGIApp, max_bytes: int, folders: tuple[Path, ...]) -> None:
+    def __init__(
+        self, app: ASGIApp, max_bytes: int, folders: tuple[Path, ...], json_max_bytes: int = JSON_MAX_BYTES
+    ) -> None:
         """Wrap the application.
 
         Args:
             app: The application to protect.
-            max_bytes: The largest body accepted.
+            max_bytes: The largest upload of files accepted.
             folders: Folders the body will be written to.
+            json_max_bytes: The largest body accepted that is not an upload of files.
         """
         self.app = app
         self.max_bytes = max_bytes
         self.folders = folders
+        self.json_max_bytes = json_max_bytes
 
     def free(self) -> int:
         """Free bytes on the fullest of the folders, minus the reserve.
@@ -120,11 +146,13 @@ class BodyLimit:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        length = Headers(scope=scope).get("content-length", "")
+        headers = Headers(scope=scope)
+        limit, code = body_cap(headers, self.max_bytes, self.json_max_bytes)
+        length = headers.get("content-length", "")
         if length.isdigit():
             size = int(length)
-            if size > self.max_bytes:
-                await too_large(self.max_bytes)(scope, receive, send)
+            if size > limit:
+                await too_large(limit, code)(scope, receive, send)
                 return
             free = self.free() if size else 0
             if size > free:
@@ -132,23 +160,25 @@ class BodyLimit:
                 return
             await self.app(scope, receive, send)
             return
-        await self.counted(scope, receive, send)
+        await self.counted(scope, receive, send, limit, code)
 
-    async def counted(self, scope: Scope, receive: Receive, send: Send) -> None:
+    async def counted(self, scope: Scope, receive: Receive, send: Send, limit: int, code: str) -> None:
         """Run a request without ``Content-Length``, stopping it when its body goes past the limit.
 
         Args:
             scope: The ASGI scope.
             receive: The ASGI receive channel.
             send: The ASGI send channel.
+            limit: The largest body accepted for this request.
+            code: The code of the refusal.
         """
-        meter = Meter(receive, send, self.max_bytes)
+        meter = Meter(receive, send, limit)
         try:
             await self.app(scope, meter.receive, meter.send)
         except BodyTooLarge:
             if meter.started:
                 raise
-            await too_large(self.max_bytes)(scope, receive, send)
+            await too_large(limit, code)(scope, receive, send)
 
 
 class Meter:
