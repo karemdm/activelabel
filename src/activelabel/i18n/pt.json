@@ -4509,6 +4509,7 @@
   "annotator.tab_info": "Info",
   "annotator.panel": "Classes e dados da imagem",
   "annotator.conflict": "Esta imagem mudou em outro lugar.",
+  "annotator.conflict_named": "\"{name}\" mudou em outro lugar e não foi salva.",
   "annotator.reload": "Recarregar a imagem",
   "annotator.canvas": "Imagem",
   "annotator.info_name": "Arquivo",

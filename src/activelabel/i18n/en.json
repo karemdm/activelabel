@@ -4509,6 +4509,7 @@
   "annotator.tab_info": "Info",
   "annotator.panel": "Classes and image facts",
   "annotator.conflict": "This image changed somewhere else.",
+  "annotator.conflict_named": "\"{name}\" changed somewhere else and was not saved.",
   "annotator.reload": "Reload the image",
   "annotator.canvas": "Image",
   "annotator.info_name": "File",
