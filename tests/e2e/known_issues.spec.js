@@ -23,3 +23,14 @@ test.fixme('#1870: the class filter and the page are in the address and survive 
   await page.reload();
   await expect(page.locator('#gf-class-0')).toBeChecked();
 });
+
+test.fixme('#1917: the language switch keeps the job opened from Tasks and jobs', async ({ page, request }) => {
+  const { id } = await makeProject(request, 'Lang job');
+  await addTask(request, id, 'Jobs task', 5, 2);
+  await page.goto(`/projects/${id}#images/tasks`);
+  await page.locator('#tab-images-tasks-pane tbody tr').filter({ hasText: 'Jobs task' }).first().locator('button[aria-expanded]').first().click();
+  await page.locator('#tab-images-tasks-pane .task-jobs button[aria-label*="2"]').first().click();
+  await expect(page).toHaveURL(/task=\d+&job=2/);
+  await page.locator('.lang-switch a[data-lang="en"]').click();
+  await expect(page).toHaveURL(/task=\d+&job=2/);
+});
