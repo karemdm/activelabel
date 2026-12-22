@@ -217,7 +217,7 @@ def target(
     own = parts.own_version(datasets, card)
     number = own if version is None else version
     if number is None:
-        versions: list[int] = [v["version"] for v in datasets.versions()]
+        versions: list[int] = [v["version"] for v in datasets.versions(stale=False)]
         if not versions:
             raise CodedError(
                 "no_dataset_version", "Create a data split first (step 4): it holds the test part."

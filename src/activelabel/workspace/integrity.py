@@ -135,7 +135,7 @@ def _version_problems(project_dir: Path, known: set[str], missing: set[str]) -> 
     """
     store = DatasetStore(project_dir)
     out = []
-    for summary in reversed(store.versions()):
+    for summary in reversed(store.versions(stale=False)):
         try:
             ids = list(dict.fromkeys(store.image_ids(summary["version"])))
         except DatasetNotFound:  # deleted while the check ran

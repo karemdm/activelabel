@@ -1,0 +1,90 @@
+"""The ``stale`` counts of the dataset versions, kept between requests (#1953)."""
+
+import pytest
+from dataset_cases import balanced, build, plan
+
+from activelabel.core import storage
+from activelabel.datasets import stale
+from activelabel.datasets.store import DatasetStore
+from activelabel.images.manifest import Manifest
+from activelabel.labels.model import Label, load_annotations, save_annotations
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """Count the recounts of a version, with files old enough to be trusted by their stamp.
+
+    Args:
+        monkeypatch: pytest's monkeypatch.
+
+    Returns:
+        A list that gets one entry per recount.
+    """
+    monkeypatch.setattr(stale, "RACY_NANOSECONDS", 0)
+    monkeypatch.setattr(storage, "RACY_NANOSECONDS", 0)
+    calls = []
+    real = stale._count
+    monkeypatch.setattr(stale, "_count", lambda *args: calls.append(1) or real(*args))
+    return calls
+
+
+def test_the_counts_are_kept_until_the_labels_or_the_images_change(tmp_path, counted):
+    pdir, project = build(tmp_path, balanced(30), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    store.create(plan(pdir, project, seed=3))
+    assert [v["stale"]["changed_images"] for v in store.versions()] == [0, 0]
+    assert len(counted) == 2
+    store.versions()
+    store.get(1)
+    assert len(counted) == 2, "nothing changed: no recount"
+    annotations = load_annotations(pdir)
+    annotations.images["i000"] = [Label("rare", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert [v["stale"]["changed_images"] for v in store.versions()] == [1, 1]
+    assert len(counted) == 4
+    Manifest(pdir).set_status(["i001"], "excluded")
+    assert [v["stale"]["excluded"] for v in store.versions()] == [1, 1]
+    store.set_note(2, "edited")
+    assert [v["note"] for v in store.versions()] == ["edited", ""]
+    assert len(counted) == 7, "a new note reads that version again, the other keeps its counts"
+
+
+def test_a_just_written_file_is_counted_again_every_time(tmp_path, monkeypatch):
+    """A file changed in the last two seconds may change again with the same stamp: it is not trusted."""
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    calls = []
+    real = stale._count
+    monkeypatch.setattr(stale, "_count", lambda *args: calls.append(1) or real(*args))
+    store.versions()
+    store.versions()
+    assert len(calls) == 2
+
+
+def test_the_list_without_counts_does_not_count(tmp_path, counted):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    listed = store.versions(stale=False)
+    assert [(v["version"], v["stale"], v["incomplete"]) for v in listed] == [(1, None, False)]
+    assert counted == []
+
+
+def test_the_shared_summary_is_not_changed_by_a_caller(tmp_path, counted):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project), "note")
+    store.versions()[0]["stats"]["changed"] = True
+    assert "changed" not in store.versions()[0]["stats"]
+
+
+def test_a_deleted_version_leaves_the_list(tmp_path, counted):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    store.create(plan(pdir, project))
+    store.versions()
+    store.delete(2)
+    assert [v["version"] for v in store.versions()] == [1]

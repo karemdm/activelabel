@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
+import copy
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import cached_read, now, read_json, write_json
 from activelabel.datasets.options import PARTS, summary_options
-from activelabel.datasets.plan import Plan, usable_labels
+from activelabel.datasets.plan import Plan
+from activelabel.datasets.stale import FRESH, version_ids, versions_stale
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels.model import Label, annotations_path, is_preannotation, load_annotations
-from activelabel.labels.tasks import Task
 
 MAX_NOTE = 1000
 #: Folder of ``datasets/`` that keeps the parts of deleted versions: a model trained on one is still evaluated
@@ -22,68 +20,11 @@ MAX_NOTE = 1000
 KEPT_DIR = "deleted"
 #: Fields of a deleted version that are kept.
 KEPT_FIELDS = ("version", "created", "type", "parts", "folds")
-_STALE_CACHE: dict[tuple[Path, int], tuple[tuple[int, ...], dict[str, int]]] = {}
-FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
 _lock_for = folder_lock_registry()
 
 
 class DatasetNotFound(KeyError):
     """No dataset version with this number."""
-
-
-def _label_hash(items: list[dict[str, Any]] | None) -> str:
-    """Hash of the labels of one image.
-
-    Args:
-        items: The labels of the image as dicts, or None.
-
-    Returns:
-        The hex SHA-256 of the labels, or an empty string for an image without labels.
-    """
-    if not items:
-        return ""
-    return hashlib.sha256(
-        json.dumps(items, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-
-
-def stale_counts(
-    data: dict[str, Any], people: dict[str, list[Label]], status: dict[str, str] | None = None
-) -> dict[str, int]:
-    """How the images and current labels of a version differ from what it froze.
-
-    The labels compared are the usable ones (the same rule the split uses), per image, by hash. With
-    ``status``, the images left out or put back since the version was made count too.
-
-    Args:
-        data: The stored version, with its label copy (and ``excluded_at_creation`` when it has one).
-        people: The current human labels per image id.
-        status: ``active`` / ``excluded`` per image id of the project now; None to compare labels only.
-
-    Returns:
-        ``{changed_images, added, removed, excluded, restored}``: images whose labels changed, that had no
-        labels in the version and have some now, that had labels and have none now; images of the version
-        that are excluded now, and images that were excluded when the version was made and are active now.
-        Images that left the project are not counted here: they make the version ``incomplete``.
-    """
-    folds = data.get("folds")
-    ids = {i for v in data["parts"].values() for i in v} | {i for f in folds or [] for i in f}
-    counts = dict(FRESH)
-    if status is not None:
-        gone_or_out = {i for i in ids if status.get(i) != ACTIVE}
-        counts["excluded"] = sum(1 for i in gone_or_out if i in status)
-        counts["restored"] = sum(1 for i in data.get("excluded_at_creation") or [] if status.get(i) == ACTIVE)
-        ids -= gone_or_out
-    points = len((data.get("keypoints") or {}).get("names") or []) or None  # the split's rule (#992)
-    current, _ = usable_labels(Task(data["type"]), {i: people[i] for i in ids if people.get(i)}, points)
-    frozen = data.get("labels") or {}
-    for image_id in ids:
-        before = _label_hash(frozen.get(image_id))
-        after = _label_hash([lb.as_dict() for lb in current.get(image_id, [])])
-        if before == after:
-            continue
-        counts["added" if not before else "removed" if not after else "changed_images"] += 1
-    return counts
 
 
 def sizes_of(data: dict[str, Any]) -> dict[str, Any]:
@@ -101,13 +42,13 @@ def sizes_of(data: dict[str, Any]) -> dict[str, Any]:
     return {p: len(data["parts"].get(p, [])) for p in PARTS}
 
 
-def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]) -> dict[str, Any]:
+def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> dict[str, Any]:
     """Summary of a stored version (without parts and labels).
 
     Args:
         data: the stored file of the version.
-        manifest_ids: ids of the images the project has now.
-        stale: the version's ``stale`` counts (see ``stale_counts``).
+        known: ids of the images the project has now.
+        stale: the version's ``stale`` counts (see :func:`versions_stale`).
 
     Returns:
         The summary; ``incomplete`` is true when some image of the version is no longer in the project;
@@ -115,9 +56,6 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         ``inherit`` says what came from the version it started from (None without one, #975). The options
         count the images of a CSV of groups instead of listing them (see :func:`summary_options`).
     """
-    folds = data.get("folds")
-    sizes = sizes_of(data)
-    ids = {i for v in data["parts"].values() for i in v} | {i for f in folds or [] for i in f}
     return {
         "version": data["version"],
         "created": data["created"],
@@ -125,15 +63,34 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         "type": data["type"],
         "classes": data["classes"],
         "options": summary_options(data["options"]),
-        "sizes": sizes,
+        "sizes": sizes_of(data),
         "stats": data["stats"],
         "warnings": data["warnings"],
         "videos": data.get("videos", []),
         "leaks": data.get("leaks"),
         "inherit": data.get("inherit"),
-        "incomplete": bool(ids - manifest_ids),
+        "incomplete": bool(version_ids(data) - known),
         "stale": stale,
     }
+
+
+def _summary_in(path: Path) -> tuple[dict[str, Any], frozenset[str]] | None:
+    """What the list of versions shows of a version file, kept while the file does not change.
+
+    Args:
+        path: the version file.
+
+    Returns:
+        Its summary without ``incomplete`` and ``stale`` (shared: copy it before changing it) and its image
+        ids; None when the file is gone or empty.
+    """
+    data = read_json(path)
+    if not data:
+        return None
+    summary = _summary(data, set(), dict(FRESH))
+    for key in ("incomplete", "stale"):
+        summary.pop(key)
+    return summary, frozenset(version_ids(data))
 
 
 def _checked_note(note: str) -> str:
@@ -230,7 +187,7 @@ class DatasetStore:
         Returns:
             The ids in the manifest (excluded images included).
         """
-        return set(Manifest(self.project_dir).load())
+        return set(Manifest(self.project_dir).ids())
 
     def create(self, plan: Plan, note: str = "") -> dict[str, Any]:
         """Save a plan as the next version (a number is never reused).
@@ -295,7 +252,7 @@ class DatasetStore:
             data = self.read(number)
             data["note"] = note
             write_json(self._file(number), data)
-        return _summary(data, self._manifest_ids(), self._stale(number, data))
+        return _summary(data, self._manifest_ids(), self._stale(number))
 
     def total(self) -> int:
         """How many versions the project has.
@@ -305,12 +262,16 @@ class DatasetStore:
         """
         return len(self._numbers())
 
-    def versions(self, offset: int = 0, limit: int | None = None) -> list[dict[str, Any]]:
+    def versions(self, offset: int = 0, limit: int | None = None, stale: bool = True) -> list[dict[str, Any]]:
         """Summaries of the versions, newest first; only the files of the asked page are read.
+
+        A version file is read once while it does not change, and the ``stale`` counts are kept until the
+        labels, the images or the version change (see :func:`versions_stale`).
 
         Args:
             offset: how many of the newest versions to skip.
             limit: the most versions to return (None: all of them).
+            stale: False leaves the ``stale`` counts out (None), for callers that only list the versions.
 
         Returns:
             One summary per readable version file of the page.
@@ -318,45 +279,30 @@ class DatasetStore:
         numbers = list(reversed(self._numbers()))[offset:]
         if limit is not None:
             numbers = numbers[:limit]
-        ids = self._manifest_ids() if numbers else set()
+        known = self._manifest_ids() if numbers else set()
+        counts = (
+            versions_stale(self.project_dir, {n: self._file(n) for n in numbers}) if stale and numbers else {}
+        )
         out = []
         for n in numbers:
-            data = read_json(self._file(n))
-            if data:
-                out.append(_summary(data, ids, self._stale(n, data)))
+            found = cached_read(self._file(n), _summary_in)
+            if found is not None:
+                summary, ids = found
+                out.append(
+                    {**copy.deepcopy(summary), "incomplete": bool(ids - known), "stale": counts.get(n)}
+                )
         return out
 
-    def _stale(self, number: int, data: dict[str, Any]) -> dict[str, int]:
-        """The ``stale`` counts of a version, recomputed only when ``annotations.json`` or the images changed.
+    def _stale(self, number: int) -> dict[str, int]:
+        """The ``stale`` counts of a version (see :func:`versions_stale`).
 
         Args:
             number: the version number.
-            data: the stored file of the version.
 
         Returns:
-            ``{changed_images, added, removed, excluded, restored}`` (see ``stale_counts``).
+            ``{changed_images, added, removed, excluded, restored}``; all zero when the file just went away.
         """
-        manifest = Manifest(self.project_dir)
-        stamp: tuple[int, ...] = ()
-        for path in (annotations_path(self.project_dir), manifest.path):
-            try:
-                info = path.stat()
-                stamp += (info.st_mtime_ns, info.st_size)
-            except OSError:
-                stamp += (0, 0)
-        key = (self.project_dir, number)
-        cached = _STALE_CACHE.get(key)
-        if cached and cached[0] == stamp:
-            return dict(cached[1])
-        annotations = load_annotations(self.project_dir)
-        people = {
-            k: [lb for lb in v if not is_preannotation(lb)]
-            for k, v in (annotations.images if annotations else {}).items()
-        }
-        status = {i: r.status for i, r in manifest.load().items()}
-        counts = stale_counts(data, people, status)
-        _STALE_CACHE[key] = (stamp, counts)
-        return dict(counts)
+        return versions_stale(self.project_dir, {number: self._file(number)}).get(number, dict(FRESH))
 
     def read(self, number: int) -> dict[str, Any]:
         """The stored file of a version, with the label copy.
@@ -388,7 +334,7 @@ class DatasetStore:
             DatasetNotFound: unknown number.
         """
         data = self.read(number)
-        stale = self._stale(number, data)
+        stale = self._stale(number)
         data.pop("labels", None)
         return {**data, **_summary(data, self._manifest_ids(), stale)}
 
@@ -410,7 +356,6 @@ class DatasetStore:
             kept = {key: data[key] for key in KEPT_FIELDS if key in data}
             write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
             self._file(number).unlink()
-            _STALE_CACHE.pop((self.project_dir, number), None)
 
     def exists(self, number: int) -> bool:
         """Whether a version exists (a deleted one does not, even with its parts kept).
