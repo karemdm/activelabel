@@ -269,7 +269,7 @@ function goBy(a, where) {
 
 /**
  * Accepts or rejects predictions of the image now: the ones given, else the selected one, else every one that waits
- * (an accept without a class takes only those at or above the threshold, #1807). The image is saved at once; when
+ * (an accept without a class takes those at or above the threshold, #1807, and every one that waits when none reaches it, #1921). The image is saved at once; when
  * nothing waits in it any more the screen goes on to the next image that waits.
  * @param {object} a The state.
  * @param {'accept'|'reject'} kind What to do.
@@ -282,8 +282,9 @@ async function decide(a, kind, { places, label = null } = {}) {
   if (!item || !a.labels.length) return;
   const waiting = pendingIndexes(a.labels);
   const all = a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting;
-  const chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
-  if (!chosen.length) { if (waiting.length) toast(t('review.none_above', { score: scoreNum(a.threshold) })); return; }
+  let chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
+  if (!chosen.length && kind === 'accept' && !places) chosen = all;   // an explicit accept of this image works below the minimum confidence too (#1921): only the batch obeys it
+  if (!chosen.length) return;
   const single = a.project.task === 'classification';
   const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
   if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }

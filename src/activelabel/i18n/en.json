@@ -4502,7 +4502,6 @@
   "review.panel": "Suggestions of this image",
   "review.predictions": "Suggestions",
   "review.none": "This image has no labels.",
-  "review.none_above": "No suggestion of this image has a confidence of {score} or more. Select one to accept it.",
   "review.accepted": "accepted",
   "review.change_title": "Pick the new class",
   "review.end": "Nothing more to review in this queue.",
