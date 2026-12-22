@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import now, write_json
+from activelabel.core.storage import now, write_json, write_text
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment.processes import RunnerError
@@ -45,7 +45,7 @@ def _open_child(child_dir: Path, log_file: Path, child: RunConfig, entry: dict[s
         entry: the child in ``run.json``.
     """
     child_dir.mkdir(parents=True, exist_ok=True)
-    (child_dir / "config.yaml").write_text(child.to_yaml(), encoding="utf-8", newline="\n")
+    write_text(child_dir / "config.yaml", child.to_yaml())
     with log_file.open("a", encoding="utf-8") as log:
         log.write(f"== {entry['id']}: {describe(entry)} ==\n")
 

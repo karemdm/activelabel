@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import write_text
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec, lower_is_better
@@ -124,7 +125,7 @@ def drop_metrics_after(path: Path, epoch: int) -> None:
             continue
         if isinstance(row, dict) and int(row.get("epoch") or 0) <= epoch:
             kept.append(line)
-    path.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8", newline="\n")
+    write_text(path, "".join(f"{line}\n" for line in kept))
 
 
 def finished_or_gone(job: Job | None) -> bool:

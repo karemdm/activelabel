@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import tempfile
 import threading
 from pathlib import Path
 from typing import Any, Protocol
 
-from activelabel.core.storage import retry
+from activelabel.core.storage import write_text
 
 LOG = logging.getLogger(__name__)
 
@@ -149,12 +147,4 @@ class JobHistory:
         """
         for job_id in list(entries)[: len(entries) - self._keep]:
             del entries[job_id]
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-                handle.writelines(json.dumps(e, ensure_ascii=False) + "\n" for e in entries.values())
-            retry(lambda: os.replace(tmp, self.path))
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        write_text(self.path, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries.values()))

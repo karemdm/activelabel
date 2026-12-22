@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel import __version__
-from activelabel.core.storage import now
+from activelabel.core.storage import now, write_text
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progress
@@ -489,7 +489,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             version = DatasetStore(project_dir).read(config.dataset)
         except DatasetNotFound:
             raise RunnerError("The data split version of this run was deleted.") from None
-        (run_dir / ENVIRONMENT_FILE).write_text(environment_text(installed), encoding="utf-8")
+        write_text(run_dir / ENVIRONMENT_FILE, environment_text(installed))
         store.update(
             number,
             device=env.device_info(),

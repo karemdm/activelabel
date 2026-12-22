@@ -27,6 +27,8 @@ from typing import Any
 
 import psutil
 
+from activelabel.core.storage import write_text
+
 LOG = logging.getLogger(__name__)
 
 #: Marker of the worker of a temporary folder: ``{"pid", "started", "server": {"pid", "started"}}``. Start
@@ -50,7 +52,7 @@ def record_worker(proc: subprocess.Popen[str], folder: Path) -> None:
         started = psutil.Process(proc.pid).create_time()
         server = {"pid": os.getpid(), "started": psutil.Process().create_time()}
         marker = {"pid": proc.pid, "started": started, "server": server}
-        (folder / MARKER).write_text(json.dumps(marker), encoding="utf-8")
+        write_text(folder / MARKER, json.dumps(marker))
     except (psutil.Error, OSError):
         LOG.warning("Could not record the worker of %s", folder, exc_info=True)
 
