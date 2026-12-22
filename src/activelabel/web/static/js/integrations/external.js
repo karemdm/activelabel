@@ -145,9 +145,9 @@ function createState(page) {
   const foOpenBox = el('div', { class: 'fo-open' });
   const editedBox = el('div', { class: 'fo-edited-box' });
   const reviewFirst = el('input', { type: 'checkbox', id: 'annotate-review-first' });
-  const prefsBox = el('p', { class: 'fo-prefs' },
+  const prefsBox = el('div', { class: 'fo-prefs' },
     el('label', { for: 'annotate-review-first' }, reviewFirst, ' ', t('annotate.review_first')),
-    el('span', { class: 'muted small', id: 'annotate-review-first-help' }, ' ', t('annotate.review_first_help')));
+    el('p', { class: 'muted small fo-prefs-help', id: 'annotate-review-first-help' }, t('annotate.review_first_help')));   // the help on its own line (#2088)
   reviewFirst.setAttribute('aria-describedby', 'annotate-review-first-help');
   const scopeBox = el('div', { class: 'scope-wrap' });
   const chooseBox = el('details', { class: 'choose-images', id: 'annotate-choose' },

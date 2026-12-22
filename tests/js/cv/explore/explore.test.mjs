@@ -288,3 +288,17 @@ test('#1541: when the map is computed again the groups of similar images are rea
     panel.node.remove();
   }
 });
+
+test('#2088: Search and Similar are forms: the grid under them waits for a search or a chosen image', () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  let open = 'map';
+  let tabs = [];
+  const view = (key, label, list) => { tabs = list; const node = document.createElement('div'); list.forEach((x) => node.append(...x.nodes)); return { node, select: () => {}, setCount: () => {}, hide: () => {}, current: () => open }; };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView: view });
+  const browse = panel.node.querySelector('.exp-browse');
+  const show = (id) => { open = id; tabs.find((x) => x.id === id).onShow(); return !browse.hidden; };
+  assert.equal(show('map'), true);
+  assert.equal(show('uniqueness'), true, 'its controls sort the grid');
+  assert.equal(show('search'), false);
+  assert.equal(show('similar'), false);
+});
