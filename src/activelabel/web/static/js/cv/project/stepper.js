@@ -325,7 +325,7 @@ function showTab(steps, step, scrollToPanel = false) {
   if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);
-  const noDataset = step === 'training' && !noImages && !steps.ctx.datasetCount;
+  const noDataset = step === 'training' && !noImages && !steps.ctx.datasetCount && !steps.ctx.runCount;   // old runs stay reachable after every version is deleted
   const gated = noImages || noDataset;
   for (const s of Object.keys(steps.ctx.panels)) steps.ctx.panels[s].node.hidden = gated || s !== step;
   steps.gateNode.hidden = !noImages;
