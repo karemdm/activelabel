@@ -63,7 +63,7 @@ function serve(task = 'detection', start = null) {
     else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
     else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
     else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked: false, count: 0 };
-    else if (url.endsWith('/labels')) {
+    else if (url.split('?')[0].endsWith('/labels')) {
       const id = url.split('/')[5];
       if (method === 'PUT') {
         const sent = JSON.parse(options.body);

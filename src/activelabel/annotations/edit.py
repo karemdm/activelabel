@@ -92,32 +92,65 @@ def revision(labels: list[Label]) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
 
 
-def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str, Any]:
-    """The labels of one image with the project's classes and colours, keypoint schema, revision and tags.
+def project_schema(project: Project) -> dict[str, Any]:
+    """What a reader needs to draw the labels of a project: classes, colours, keypoints and attributes.
+
+    Args:
+        project: the project.
+
+    Returns:
+        ``{classes, class_colors, keypoints, attributes}`` (``class_colors``: the colour of each class,
+        #1503; ``keypoints``: names, flip pairs and skeleton, see
+        :meth:`activelabel.workspace.projects.Project.keypoint_schema`; ``attributes``: the label
+        attributes, #702).
+    """
+    return {
+        "classes": list(project.classes),
+        "class_colors": dict(project.class_colors),
+        "keypoints": project.keypoint_schema(),
+        "attributes": [dict(a) for a in project.attributes],
+    }
+
+
+def image_labels(project: Project, project_dir: Any, image_id: str, schema: bool = True) -> dict[str, Any]:
+    """The labels of one image with its revision and tags, and the project's schema unless the caller has it.
 
     Args:
         project: the project (its classes and keypoint schema).
         project_dir: the project folder.
         image_id: id of the image (an image without labels gives an empty list).
+        schema: add :func:`project_schema` (False: a caller that already has the classes, such as the
+            annotator, gets only the labels, #1957).
 
     Returns:
-        ``{labels, classes, class_colors, keypoints, attributes, revision, tags}`` (``class_colors``: the
-        colour of each class, #1503; ``keypoints``: names, flip pairs and
-        skeleton of the project,
-        see :meth:`activelabel.workspace.projects.Project.keypoint_schema`;
-        ``attributes``: the project's label attributes, #702; ``tags``: the image's own tags).
+        ``{labels, revision, tags}`` (``tags``: the image's own tags), with the keys of
+        :func:`project_schema` when ``schema`` is True.
     """
     annotations = load_annotations_readonly(project_dir)  # only read: no copy of the whole set (#1957)
     labels = annotations.images.get(image_id, []) if annotations else []
-    return {
+    found = {
         "labels": [lb.as_dict() for lb in labels],
-        "classes": list(project.classes),
-        "class_colors": dict(project.class_colors),
-        "keypoints": project.keypoint_schema(),
-        "attributes": [dict(a) for a in project.attributes],
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }
+    return {**found, **project_schema(project)} if schema else found
+
+
+def labels_of_images(project: Project, project_dir: Any, image_ids: list[str]) -> dict[str, Any]:
+    """The labels of several images in one answer, with the project's schema once (a gallery page, #1957).
+
+    Args:
+        project: the project.
+        project_dir: the project folder.
+        image_ids: the images (an image without labels, or not in the project, gives an empty list).
+
+    Returns:
+        ``{images: {image id: labels}}`` with the keys of :func:`project_schema`.
+    """
+    annotations = load_annotations_readonly(project_dir)
+    stored = annotations.images if annotations else {}
+    images = {i: [lb.as_dict() for lb in stored.get(i, [])] for i in image_ids}
+    return {"images": images, **project_schema(project)}
 
 
 def _numbers(value: Any, size: int | None = None) -> bool:
