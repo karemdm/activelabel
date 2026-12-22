@@ -8,7 +8,7 @@ import { TASKS, taskBadge, taskName } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
+import { confirmDeleteProject } from '../shell/project_delete.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
@@ -104,10 +104,7 @@ function once(work) {
 async function deleteProject(p) {
   try {
     /* the dialog stays open, buttons off, until the project is gone; then the page is built again: nothing of the project stays in its reads */
-    const ok = await confirmDialog({
-      title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name,
-      work: () => api('DELETE', `/projects/${p.id}`, { json: { confirm_name: p.name } }),
-    });
+    const ok = await confirmDeleteProject(p);
     if (ok) location.reload();
   } catch (err) {
     toastError(err);

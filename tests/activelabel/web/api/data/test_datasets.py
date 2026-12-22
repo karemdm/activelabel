@@ -7,9 +7,11 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import wait_for
 
+from activelabel.core.storage import write_json
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.data import datasets as datasets_api
@@ -268,8 +270,27 @@ def test_a_version_used_by_many_runs_names_a_few_and_counts_them_all(tmp_path):
     assert len(reply.json()["params"]["runs"]) == 5
     assert ", …" in reply.json()["detail"]
     usage = client.get(BASE + "/1/runs").json()  # what the first dialog names
-    assert usage == {"active": {"runs": [], "count": 0}, "finished": {"runs": [1, 2, 3, 4, 5], "count": 7}}
+    assert usage == {
+        "active": {"runs": [], "count": 0},
+        "finished": {"runs": [1, 2, 3, 4, 5], "count": 7},
+        "models": {"models": [], "count": 0},
+    }
     assert client.get(BASE + "/9/runs").status_code == 404
+
+
+def test_the_delete_question_names_the_saved_models_trained_on_the_version(tmp_path):
+    """#1826: the models trained on a version stay, and the dialog says which ones."""
+    client, state, _ = _setup(tmp_path)
+    assert client.post(BASE, json={"seed": 1}).status_code == 200
+    runs = RunStore(state.store.dir(1))
+    for _ in range(2):
+        number = runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}))["number"]
+        runs.update(number, status="done")
+    models = ModelStore(state.store.dir(1))
+    models.path(1).mkdir(parents=True)
+    write_json(models.path(1) / "model.json", {"number": 1, "created": "t", "run": 2})
+    usage = client.get(BASE + "/1/runs").json()
+    assert usage["models"] == {"models": [1], "count": 1}
 
 
 def _export(client, number=1, **body):

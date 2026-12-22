@@ -1,8 +1,7 @@
 // @ts-check
 /* The Delete section of the project settings (#1392): a panel with a danger border and the button that deletes the
  * project; the confirmation asks to type the name of the project, and only that name sends the request. */
-import { api } from '../../shell/api.js';
-import { confirmDialog } from '../../shell/dialogs.js';
+import { confirmDeleteProject } from '../../shell/project_delete.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
@@ -16,10 +15,7 @@ import { toastError } from '../../shell/toast.js';
 export async function deleteProject(page, opener) {
   const p = page.ctx.project;
   try {
-    const ok = await confirmDialog({
-      title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name,
-      work: () => api('DELETE', `/projects/${page.projectId}`, { json: { confirm_name: p.name } }),
-    });
+    const ok = await confirmDeleteProject({ id: page.projectId, name: p.name });
     if (!ok) { opener.focus(); return; }
     location.href = '/';
   } catch (err) {

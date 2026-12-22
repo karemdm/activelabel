@@ -147,11 +147,12 @@ async function load(state) {
 async function remove(state, v) {
   const base = `/projects/${state.projectId}/datasets/${v.version}`;
   try {
-    const { active, finished } = await api('GET', `${base}/runs`);
+    const { active, finished, models } = await api('GET', `${base}/runs`);
     if (active.count) { toast(t('error.dataset_in_use', errorParams(active)), 'error', 10000); return; }
     const ok = await confirmDialog({
       title: t('ds.delete_title', { n: v.version }),
-      text: [t('ds.delete_text'), finished.count ? tn('ds.delete_used_text', finished.count, { runs: errorParams(finished).runs }) : ''].filter(Boolean).join(' '),
+      text: [t('ds.delete_text'), finished.count ? tn('ds.delete_used_text', finished.count, { runs: errorParams(finished).runs }) : '',
+        models && models.count ? tn('ds.delete_models_stay', models.count, { models: errorParams(models).models }) : ''].filter(Boolean).join(' '),
       confirmLabel: t(finished.count ? 'ds.delete_used_confirm' : 'ds.delete'),
       work: () => api('DELETE', base, { json: { confirm: true, confirm_runs: finished.count > 0 } }),
     });
