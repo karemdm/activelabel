@@ -60,7 +60,7 @@ export function setFilter(step, task, job, { reveal = false, dataset = null, tas
   step.grid.reload();
   if (task != null && !step.chosenTask) resolveTask(step, task);
   if (reveal) {
-    step.imageTabs.select('gallery');
+    step.imageTabs.select('gallery', false, true);
     step.gridTitle.scrollIntoView({ behavior: 'smooth', block: 'start' });
     step.gridTitle.focus({ preventScroll: true });
   }
