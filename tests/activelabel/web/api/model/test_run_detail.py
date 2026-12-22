@@ -112,7 +112,7 @@ def test_the_log_is_read_by_its_end_and_downloaded_whole(tmp_path):
     empty = client.get(f"{RUNS}/1/log.txt")
     assert (empty.status_code, empty.content) == (200, b"")
     assert "run-1-log.txt" in empty.headers["content-disposition"]
-    (store.path(1) / "log.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
+    (store.path(1) / "log.txt").write_bytes(b"one\ntwo\nthree\n")
     assert client.get(f"{RUNS}/1/log?lines=2").json() == {"lines": ["two", "three"]}
-    assert client.get(f"{RUNS}/1/log.txt").text == "one\ntwo\nthree\n"
+    assert client.get(f"{RUNS}/1/log.txt").content == b"one\ntwo\nthree\n"
     assert client.get(f"{RUNS}/9/log.txt").status_code == 404
