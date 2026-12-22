@@ -28,6 +28,7 @@ export function initTasksTab(step) {
   step.linked = false;
   step.jobsOf = new Map();
   step.tasksHead = el('div', { class: 'tasks-head' });
+  step.newTaskBtn = el('button', { type: 'button', class: 'btn primary', id: 'tasks-new', hidden: true, onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'));   // in the tab row (#2086)
   step.tasksToolbar = taskToolbar(step.taskQuery, (change) => changeQuery(step, { ...change, page: 0 }));
   step.tasksBody = el('div', { class: 'tasks-body' });
   fill(step.tasksBox, step.tasksHead, step.tasksToolbar, step.tasksBody);
@@ -152,7 +153,7 @@ async function refreshTasks(step) {
   toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
 }
 
-/** The New task button. */
+/** The New task button of the empty state (the tab row has the one of a list). */
 const newTaskButton = (step) => el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'));
 
 /**
@@ -163,11 +164,10 @@ export function drawTasks(step) {
   const any = step.taskCount > 0;
   fill(step.tasksHead,
     el('h3', { class: 'tasks-title sr-only' }, t('tasks.title'), any ? el('span', { class: 'count-badge' }, num(step.taskCount)) : null),   // the tab already names and counts them
-    any ? el('div', { class: 'tasks-head-actions' },
-      step.linked   // only tasks linked to CVAT have job states to read again
-        ? el('button', { type: 'button', class: 'btn', id: 'tasks-refresh', title: t('tasks.refresh_help'), onclick: () => refreshTasks(step) }, icon('refresh', 16), t('tasks.refresh'))
-        : null,
-      newTaskButton(step)) : null);
+    any && step.linked   // only tasks linked to CVAT have job states to read again
+      ? el('div', { class: 'tasks-head-actions' }, el('button', { type: 'button', class: 'btn', id: 'tasks-refresh', title: t('tasks.refresh_help'), onclick: () => refreshTasks(step) }, icon('refresh', 16), t('tasks.refresh')))
+      : null);
+  step.newTaskBtn.hidden = !any;   // with no task the empty state has the button
   step.tasksToolbar.hidden = step.taskCount < 2 && !step.taskQuery.q && !step.taskQuery.progress;   // one task needs no search
   if (!any) {
     fill(step.tasksBody, dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
