@@ -46,7 +46,7 @@ test('statusText: queued, running, installing, failed, interrupted, cancelled', 
   assert.equal(mod.statusText({ status: 'queued' }), en['gc.queued']);
   assert.equal(mod.statusText({ status: 'running', done: 2, total: 8 }), 'Making the maps… 2 of 8');
   assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
-  assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The maps failed: boom');
+  assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The maps failed. Try again; if it keeps failing, see the activity log. Detail: boom');
   assert.equal(mod.statusText({ status: 'failed', error: 'interrupted' }), en['gc.interrupted']);
   const gone = { status: 'failed', error: 'The data split version 2 of this model was deleted', error_code: 'gradcam_version_deleted', error_params: { version: 2 } };
   assert.equal(mod.statusText(gone), `The maps failed: ${en['error.gradcam_version_deleted'].replace('{version}', '2')}`); // #1827
