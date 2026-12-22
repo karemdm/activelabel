@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from activelabel.annotations import edit, links
@@ -79,10 +79,7 @@ def accepted(labels: list[Label], taken: list[bool]) -> list[Label]:
     Returns:
         The new list (same order; a label not taken is kept as it is).
     """
-    return [
-        Label(**{**lb.__dict__, "model": None, "score": None}) if yes else lb
-        for lb, yes in zip(labels, taken, strict=True)
-    ]
+    return [replace(lb, model=None, score=None) if yes else lb for lb, yes in zip(labels, taken, strict=True)]
 
 
 def score_bucket(score: float) -> int:
