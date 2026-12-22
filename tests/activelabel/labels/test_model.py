@@ -266,3 +266,58 @@ def test_annotations_are_saved_compact_and_an_indented_file_still_loads(tmp_path
     annotations_path(tmp_path).write_text(json.dumps(json.loads(text), indent=1), encoding="utf-8")
     loaded = load_annotations(tmp_path)
     assert loaded is not None and loaded.images["a"][0].label == "cat"
+
+
+def _many(n: int) -> dict[str, list[Label]]:
+    return {f"i{k}.jpg": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], tags=["é"])] * (k % 3) for k in range(n)}
+
+
+def test_a_handed_over_save_writes_the_same_text_and_reuses_the_text_of_unchanged_images(tmp_path):
+    """#1957: saving one image of a big project serialises only that image; the file is the same."""
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat", "ação"], _many(30), {"format": "x"}))
+    shared = load_annotations_readonly(tmp_path)
+    save_annotations(  # the first one after a read from disk makes every text
+        tmp_path, AnnotationSet(shared.task, list(shared.classes), dict(shared.images), {}), handed_over=True
+    )
+    shared = load_annotations_readonly(tmp_path)
+    mine = AnnotationSet(shared.task, list(shared.classes), dict(shared.images), dict(shared.source))
+    mine.images["i4.jpg"] = [Label("ação", bbox=[0.3, 0.3, 0.1, 0.1])]
+    mine.images["new.jpg"] = []
+    made = []
+    real = Label.as_dict
+    with mock.patch.object(Label, "as_dict", lambda self: made.append(self.label) or real(self)):
+        save_annotations(tmp_path, mine, handed_over=True)
+    assert made == ["ação"]  # only the changed image
+    text = annotations_path(tmp_path).read_text(encoding="utf-8")
+    labels.invalidate_annotations(tmp_path)
+    again = load_annotations_readonly(tmp_path)
+    assert again == mine and again is not mine
+    assert text == json.dumps(labels.stamped(annotations_path(tmp_path), mine.as_dict()), ensure_ascii=False)
+    assert load_annotations_readonly(tmp_path).images["i5.jpg"] == shared.images["i5.jpg"]
+
+
+def test_a_handed_over_set_is_kept_as_the_cache_and_a_second_save_reuses_its_texts(tmp_path):
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat"], _many(10), {}))
+    for n in range(2):
+        shared = load_annotations_readonly(tmp_path)
+        mine = AnnotationSet(shared.task, list(shared.classes), dict(shared.images), dict(shared.source))
+        mine.images[f"i{n}.jpg"] = [Label("cat", bbox=[0.5, 0.5, 0.1, 0.1])]
+        with mock.patch.object(labels, "read_json", side_effect=AssertionError("read again")):
+            with mock.patch.object(Label, "as_dict", autospec=True, side_effect=Label.as_dict) as made:
+                save_annotations(tmp_path, mine, handed_over=True)
+            assert load_annotations_readonly(tmp_path) is mine
+        assert made.call_count == 1 or n == 0  # the first save after a read from disk makes every text once
+    labels.invalidate_annotations(tmp_path)
+    got = load_annotations_readonly(tmp_path)
+    assert got.images["i0.jpg"] == got.images["i1.jpg"] == [Label("cat", bbox=[0.5, 0.5, 0.1, 0.1])]
+    assert got.images["i2.jpg"] == _many(10)["i2.jpg"]
+
+
+def test_a_save_kept_by_the_caller_never_reuses_a_text(tmp_path):
+    """A set the caller may still change is serialised in full; a later handed-over save does not trust it."""
+    mine = AnnotationSet(Task.DETECTION, ["cat"], _many(5), {})
+    save_annotations(tmp_path, mine)
+    assert labels._TEXTS[annotations_path(tmp_path).resolve()] == {}
+    mine.images["i1.jpg"][0].bbox[0] = 0.7  # allowed: the caller kept its set
+    labels.invalidate_annotations(tmp_path)
+    assert load_annotations_readonly(tmp_path).images["i1.jpg"][0].bbox[0] == 0.1
