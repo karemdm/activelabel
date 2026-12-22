@@ -2,7 +2,37 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+
 from activelabel.labels.model import Label
+
+
+def points_box(points: Iterable[Sequence[float]]) -> list[float]:
+    """Bounding box of some points.
+
+    Args:
+        points: ``[x, y, ...]`` points (at least one).
+
+    Returns:
+        The box ``[x, y, width, height]`` that encloses every point.
+    """
+    xs, ys = [], []
+    for point in points:
+        xs.append(point[0])
+        ys.append(point[1])
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def rings_box(rings: Iterable[Iterable[Sequence[float]]]) -> list[float]:
+    """Bounding box of some polygon rings.
+
+    Args:
+        rings: rings of ``[x, y]`` points (at least one point in all).
+
+    Returns:
+        The box ``[x, y, width, height]`` that encloses every point.
+    """
+    return points_box(point for ring in rings for point in ring)
 
 
 def label_box(label: Label) -> list[float] | None:
@@ -23,8 +53,7 @@ def label_box(label: Label) -> list[float] | None:
         points = [p for p in label.keypoints if p[2] > 0]
     if not points:
         return None
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+    return points_box(points)
 
 
 def box_iou(a: list[float], b: list[float]) -> float:

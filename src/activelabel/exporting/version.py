@@ -31,6 +31,7 @@ from typing import Any
 from activelabel.annotations.context import norm_name
 from activelabel.annotations.staging import IMAGE_SUFFIXES
 from activelabel.core.errors import CodedError
+from activelabel.core.progress import ignore_progress
 from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
@@ -432,7 +433,9 @@ def export_version(
     data, task, items = _prepare(project_dir, number, fmt, with_images)
     texts = _TEXTS[fmt](task, data, items)
     try:
-        _write_zip(Manifest(project_dir), task, items, texts, target, with_images, progress or _silent)
+        _write_zip(
+            Manifest(project_dir), task, items, texts, target, with_images, progress or ignore_progress
+        )
     except BaseException:
         target.unlink(missing_ok=True)  # a failed export (missing file, full disk...) leaves no partial zip
         raise
@@ -471,15 +474,6 @@ def _write_zip(
                     manifest.file_path(it.record), f"{folder}{it.group}/{it.name}", zipfile.ZIP_STORED
                 )
                 progress(done, total)
-
-
-def _silent(done: int, total: int) -> None:
-    """Progress of an export nobody follows.
-
-    Args:
-        done: images written.
-        total: images in all.
-    """
 
 
 def exports_dir(workspace: Path) -> Path:

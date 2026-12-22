@@ -21,6 +21,7 @@ from typing import Any
 
 from activelabel.annotations.links import label_hash
 from activelabel.labels.attributes import is_attribute_name
+from activelabel.labels.geometry import points_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -54,21 +55,6 @@ def _is_nan(value: Any) -> bool:
         return value is None or math.isnan(float(value))
     except (TypeError, ValueError):
         return True
-
-
-def _box_of(points: list[list[float]]) -> list[float] | None:
-    """Bounding box of points.
-
-    Args:
-        points: ``[x, y, ...]`` points.
-
-    Returns:
-        ``[x, y, w, h]`` rounded, or None when there are no points.
-    """
-    if not points:
-        return None
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return [_r(min(xs)), _r(min(ys)), _r(max(xs) - min(xs)), _r(max(ys) - min(ys))]
 
 
 def _track(value: Any) -> int | None:
@@ -258,7 +244,7 @@ def _polylines(
         out.append(
             Label(
                 str(poly.label),
-                bbox=_box_of(flat),
+                bbox=[_r(v) for v in points_box(flat)],
                 polygons=rings,
                 track=_track(poly),
                 tags=_tags(poly),
@@ -312,7 +298,7 @@ def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -
             else:  # an occluded point (1) stays occluded; a new or restored point is visible (2)
                 points.append([_r(x), _r(y), 1.0 if i < len(sent) and sent[i] == 1 else 2.0])
         visible = [p[:2] for p in points if p[2] > 0]
-        box = _box_of(visible)
+        box = [_r(v) for v in points_box(visible)] if visible else None
         kept = getattr(kp, "box", None)  # the original box (a pose box is often larger than its points)
         if box and kept and len(kept) == 4 and _inside(box, [float(v) for v in kept]):
             box = [_r(float(v)) for v in kept]

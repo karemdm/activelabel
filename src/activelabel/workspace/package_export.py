@@ -26,6 +26,7 @@ from typing import Any
 
 from activelabel import __version__
 from activelabel.core.constants import FINISHED
+from activelabel.core.progress import ignore_progress
 from activelabel.core.storage import FORMAT_KEY, FORMAT_VERSION, now, read_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_lock, annotations_path
@@ -55,15 +56,6 @@ SECRET_KEYS = frozenset(
 CHECKPOINT = "last.pt"
 #: Receives ``(files written, files in all)``; it may raise to stop the export.
 Progress = Callable[[int, int], None]
-
-
-def _silent(done: int, total: int) -> None:
-    """Progress of an export nobody follows.
-
-    Args:
-        done: files written.
-        total: files in all.
-    """
 
 
 def scrub(data: Any) -> Any:
@@ -255,7 +247,7 @@ def export_project(
     Raises:
         OSError: A file could not be read or the zip could not be written.
     """
-    report = progress or _silent
+    report = progress or ignore_progress
     files = project_files(project_dir, models, runs)
     manifest = _manifest(project_dir, models, runs, files)
     version = workspace_version(workspace) or FORMAT_VERSION

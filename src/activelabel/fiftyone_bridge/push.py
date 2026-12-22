@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from activelabel.core.optional import fo
+from activelabel.core.progress import ignore_progress
 from activelabel.fiftyone_bridge import video as video_fiftyone
 from activelabel.fiftyone_bridge.app import enable_editing, refresh_app, tidy_app
 from activelabel.fiftyone_bridge.datasets import dataset_name, log
@@ -18,7 +19,7 @@ from activelabel.fiftyone_bridge.fields import (
     declare_fields,
     fields_of,
 )
-from activelabel.fiftyone_bridge.views import no_report, open_session_images, placement, save_views
+from activelabel.fiftyone_bridge.views import open_session_images, placement, save_views
 from activelabel.images.curation_record import flagged_duplicates, load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags
@@ -96,7 +97,7 @@ def sync_dataset(
 
     total = len(records)
     handled = 0
-    report = on_progress or no_report
+    report = on_progress or ignore_progress
     report(0, total)
     new: list[fo.Sample] = []
     stored = load_tags(manifest.project_dir)  # a new sample starts with the tags the project keeps

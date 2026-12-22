@@ -37,7 +37,7 @@ from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, now, read_jso
 from activelabel.datasets.plan import common_count
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import QUEUED, RUNNING
-from activelabel.labels.geometry import box_iou, label_box
+from activelabel.labels.geometry import box_iou, label_box, rings_box
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
@@ -206,20 +206,6 @@ def _pixel_edge_outlines(mask: Any) -> list[Any]:
     return outlines
 
 
-def _box_of(rings: list[list[list[float]]]) -> list[float]:
-    """Bounding box of some rings.
-
-    Args:
-        rings: rings of relative ``[x, y]`` points (at least one point).
-
-    Returns:
-        The relative box ``[x, y, width, height]``.
-    """
-    xs = [p[0] for ring in rings for p in ring]
-    ys = [p[1] for ring in rings for p in ring]
-    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
-
-
 def mask_labels(
     items: list[dict[str, Any]], min_region: float = MIN_REGION, simplify: float = SIMPLIFY
 ) -> list[Label]:
@@ -251,9 +237,9 @@ def mask_labels(
             continue
         common = {"score": item.get("score"), "model": item.get("model")}
         if item.get("bbox"):
-            out.append(Label(item["label"], bbox=_box_of(rings), polygons=rings, **common))
+            out.append(Label(item["label"], bbox=rings_box(rings), polygons=rings, **common))
         else:
-            out += [Label(item["label"], bbox=_box_of([r]), polygons=[r], **common) for r in rings]
+            out += [Label(item["label"], bbox=rings_box([r]), polygons=[r], **common) for r in rings]
     return out
 
 

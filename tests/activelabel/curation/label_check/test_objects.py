@@ -100,8 +100,8 @@ def test_a_detection_without_a_score_counts_as_sure():
 
 
 def test_the_overlap_measures_of_a_shape_that_is_not_drawn():
-    assert lo._box_of(Label("x")) == [0.0, 0.0, 0.0, 0.0]
-    assert lo._box_of(Label("x", keypoints=[[0.2, 0.3, 2], [0.4, 0.5, 2], [0.9, 0.9, 0]])) == [
+    assert lo._corners(Label("x")) == [0.0, 0.0, 0.0, 0.0]
+    assert lo._corners(Label("x", keypoints=[[0.2, 0.3, 2], [0.4, 0.5, 2], [0.9, 0.9, 0]])) == [
         0.2,
         0.3,
         0.4,
