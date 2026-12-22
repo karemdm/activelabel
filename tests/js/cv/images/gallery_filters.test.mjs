@@ -52,6 +52,10 @@ test('#863: the panel shows the counts of the server, and a click filters, chips
   side.setFacets({ annotated: { yes: 3, no: 2 }, classes: { car: 3, bus: 0 }, size: { tiny: 1, small: 2, medium: 0, large: 0 }, objects: { 0: 2, 1: 1, '2-3': 2, '4-10': 0, '11+': 0 } }, 5);
   const row = (id) => side.panel.querySelector(`#${id}`).closest('label');
   assert.equal(row('gf-class-0').querySelector('.gf-count').textContent, '3');
+  const fold = side.panel.querySelector('.gf-empty');   // a class with no image waits in the fold, drawn when it opens (#1890)
+  assert.equal(side.panel.querySelector('#gf-class-1'), null);
+  fold.open = true;
+  fold.dispatchEvent(new window.Event('toggle'));
   assert.ok(row('gf-class-1').classList.contains('is-zero'));          // a value with no image is shown dimmed, not hidden
   assert.ok(row('gf-class-0').querySelector('.gf-dot'));              // the class keeps its colour
   assert.equal(side.bar.querySelector('.gf-results').textContent, '');   // no filter: the grid already says the total

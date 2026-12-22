@@ -24,6 +24,9 @@ export function moved(list, from, to) {
   return next;
 }
 
+/** How many rows the table draws before "Show more" (a project can have thousands of classes, #1890). */
+export const ROWS_PAGE = 100;
+
 /**
  * The classes whose name has the text (accents and case ignored).
  * @param {string[]} classes The classes.
@@ -87,15 +90,18 @@ function nameInput(name, on) {
  * @param {Record<string, string>} o.colors The project's `class_colors`.
  * @param {{images?: Record<string, number>, objects?: Record<string, number>} | null} o.counts The images and objects of each class (null: not read).
  * @param {string} o.query The text of the search box ('' shows all; drag is off while it filters).
+ * @param {number} [o.limit] How many rows to draw (the first matches); default `ROWS_PAGE`.
  * @param {ClassTableHandlers} o.on What to do.
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function classTable({ classes, colors, counts, query, on }) {
-  const shown = matching(classes, query);
-  const filtering = shown.length !== classes.length;
+export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, on }) {
+  const matches = matching(classes, query);
+  const shown = matches.slice(0, limit);
+  const filtering = matches.length !== classes.length;
+  const place = new Map(classes.map((c, i) => [c, i]));
   const cell = (n) => (counts ? num(n || 0) : '—');
   const rows = shown.map((name) => {
-    const index = classes.indexOf(name);
+    const index = /** @type {number} */ (place.get(name));
     const row = el('tr', { 'data-class': name });
     const nameField = nameInput(name, on);
     row.append(

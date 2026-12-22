@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { PAGE, classFacet, freshClassUi, splitClasses } = await import('../../../../src/activelabel/web/static/js/cv/images/class_facet.js');
 setMessages({
   'gal.classes_search': 'Search class', 'gal.classes_empty_one': '{n} class without images', 'gal.classes_empty_other': '{n} classes without images',
-  'gal.classes_more_one': 'Show {n} more class', 'gal.classes_more_other': 'Show {n} more classes', 'gal.classes_none': 'No class with {name}.',
+  'gal.classes_more_one': 'Show {n} more class', 'gal.classes_more_other': 'Show {n} more classes', 'gal.classes_none': 'No class with {name}.', 'gal.classes_shown': 'Showing {n} of {total}',
 }, 'en');
 
 const names = Array.from({ length: 300 }, (_, i) => `c${i}`);
@@ -57,4 +57,19 @@ test('#1679: a long list shows in pages with Show more', () => {
 
 test('#1679: few classes get no search box', () => {
   assert.equal(make({ classes: ['a', 'b'] }).querySelector('input'), null);
+});
+
+test('#1890: the folded empty classes are drawn only when the fold opens, a page at a time; the line says N of M', () => {
+  const box = make();
+  const fold = box.querySelector('.gf-empty');
+  assert.equal(fold.querySelectorAll('.row').length, 0, 'nothing drawn while folded');
+  fold.open = true;
+  fold.dispatchEvent(new window.Event('toggle'));
+  const open = box.querySelector('.gf-empty');
+  assert.equal(open.open, true);
+  assert.equal(open.querySelectorAll('.row').length, PAGE);
+  assert.equal(open.querySelector('.gf-more').textContent, `Show ${288 - PAGE} more classes`);
+  const all = Object.fromEntries(names.map((c) => [c, 1]));
+  const long = make({ count: (c) => all[c] });
+  assert.equal(long.querySelector('.gf-shown').textContent, `Showing ${PAGE} of 300`);
 });

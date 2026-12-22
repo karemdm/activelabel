@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 
-const { classTable, matching, moved } = await import('../../../../src/activelabel/web/static/js/cv/project/class_table.js');
+const { ROWS_PAGE, classTable, matching, moved } = await import('../../../../src/activelabel/web/static/js/cv/project/class_table.js');
 
 setMessages({ 'ps.classes_title': 'Classes', 'ps.col_order': 'Order', 'ps.col_color': 'Color', 'ps.col_name': 'Name', 'ps.col_images': 'Images', 'ps.col_objects': 'Objects', 'ps.col_actions': 'Actions',
   'ps.handle': 'Reorder {name}', 'ps.name_of': 'Name of {name}', 'ps.menu': 'Actions of {name}', 'ps.rename': 'Rename', 'ps.merge': 'Merge with…', 'ps.delete': 'Delete', 'ps.color_of': 'Color of {name}' }, 'en');
@@ -87,4 +87,20 @@ test('the menu of a class has Merge with…, which asks the page', () => {
   assert.ok(item);
   item.click();
   assert.deepEqual(calls, [['merge', 'cat']]);
+});
+
+test('#1890: a long list draws one page of rows, and the rows keep their place in the whole list', () => {
+  const classes = Array.from({ length: ROWS_PAGE * 3 }, (_, i) => `c${i}`);
+  const calls = [];
+  const on = { recolor: () => {}, rename: () => {}, remove: () => {}, merge: () => {}, move: (f, to) => calls.push([f, to]) };
+  const table = classTable({ classes, colors: {}, counts: null, query: '', on });
+  assert.equal(table.querySelectorAll('tbody tr').length, ROWS_PAGE);
+  const more = classTable({ classes, colors: {}, counts: null, query: '', limit: ROWS_PAGE * 2, on });
+  assert.equal(more.querySelectorAll('tbody tr').length, ROWS_PAGE * 2);
+  const found = classTable({ classes, colors: {}, counts: null, query: 'c29', limit: ROWS_PAGE, on });   // the search reads the whole list, not the page
+  assert.deepEqual([...found.querySelectorAll('tbody tr')].map((r) => r.dataset.class), ['c29', 'c290', 'c291', 'c292', 'c293', 'c294', 'c295', 'c296', 'c297', 'c298', 'c299']);
+  document.body.replaceChildren(table);
+  const grip = table.querySelectorAll('.ps-grip')[5];
+  grip.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert.deepEqual(calls, [[5, 6]]);
 });
