@@ -73,7 +73,7 @@ test('exportBlocks: a running export says at once that it is being cancelled, wi
 
 test('exportBlocks: a failed export says so in the interface language, by its code when it has one (#1759)', () => {
   const failed = (e) => exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'failed', ...e } } })[0].querySelector('.tr-fail').textContent;
-  assert.equal(failed({ error: 'RuntimeError deep inside' }), 'The ONNX export failed: RuntimeError deep inside');
+  assert.equal(failed({ error: 'RuntimeError deep inside' }), 'The ONNX export failed. Try again; if it keeps failing, see the activity log. Detail: RuntimeError deep inside');
   assert.match(failed({ error: 'missing', error_code: 'export_weights_missing' }), /^A file of this model is missing/);
   assert.equal(failed({ error: 'interrupted' }), 'Interrupted when ActiveLabel stopped.');
 });
