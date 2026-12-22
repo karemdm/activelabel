@@ -104,7 +104,10 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "metric": card.get("metric"),
                 "classes": preannotate_options.model_classes(card, list(project.classes)),
                 "options": preannotate_options.schema(
-                    kind, suggested, preannotate_options.trained_tiles(card)
+                    kind,
+                    suggested,
+                    preannotate_options.trained_tiles(card),
+                    bool(card.get("open_vocabulary")),
                 ),
                 "suggested_threshold": suggested,
                 "value": card.get("value"),
@@ -233,7 +236,9 @@ def _resolved(
     try:
         kind = str(info.get("task_kind") or "")
         trained = preannotate_options.trained_tiles(card)  # a model trained on tiles starts from them (#331)
-        options = preannotate_options.resolve(kind, given, info.get("suggested_threshold"), trained)
+        options = preannotate_options.resolve(
+            kind, given, info.get("suggested_threshold"), trained, bool(info.get("open_vocabulary"))
+        )
         points = (effective(card) if card.get("source") == "own" else card).get("num_keypoints")
         schema = state.project(project_id).keypoint_schema()
         preannotate_options.check_tta(kind, options, preannotate_options.flip_pairs(schema, points))

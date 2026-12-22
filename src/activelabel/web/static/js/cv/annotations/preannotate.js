@@ -1,6 +1,7 @@
 // @ts-check
 /* Pre-annotation, a tab of the Annotations step: run a saved or public model on the images and review the
  * result. */
+import { annotatorPath } from '../annotator/annotator_queue.js';
 import { deviceName, metricName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
@@ -352,6 +353,7 @@ function reviewActions(block, x) {
     ];
   }
   return [
+    el('a', { class: 'btn small pre-review-app', href: annotatorPath(block.projectId, { task: x.id }, true, 'annotations/preannotate'), 'aria-label': t('pre.review_app_aria', { name: x.name }) }, icon('edit', 14), t('pre.review_app')),
     el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat')),
     el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
     el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept')),

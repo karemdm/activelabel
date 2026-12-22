@@ -25,7 +25,8 @@ model asking for them is refused with ``tiles_kind_unsupported`` (:func:`resolve
 
 A saved model whose validation suggested a confidence threshold (the best F1, #323: ``suggested_threshold`` on
 its card) starts from that confidence instead of the kind's default (:func:`suggested_confidence`); the person
-can still change it.
+can still change it. An open-vocabulary model without one starts from a lower confidence
+(:data:`CONFIDENCE_OPEN_VOCABULARY`).
 
 An open-vocabulary model (#625) looks for each class by a text: the class name by default, or the texts the
 person wrote for it (several per class, separated by commas or lines), checked by :func:`resolve_prompts`. The
@@ -54,6 +55,8 @@ NO_OPTIONS = ("regression",)
 #: Default minimum confidence: a classifier's top class needs more than a detector's box.
 CONFIDENCE_DEFAULTS = {"classification": 0.5}
 CONFIDENCE_DEFAULT = 0.25
+#: Default minimum confidence of an open-vocabulary model: a text scores lower than a trained class.
+CONFIDENCE_OPEN_VOCABULARY = 0.1
 CONFIDENCE_MIN = 0.001
 CONFIDENCE_MAX = 0.999
 #: Longest text an open-vocabulary model looks for (characters), and most texts per class.
@@ -137,7 +140,11 @@ def trained_tiles(card: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def default_of(
-    spec: OptionSpec, kind: str, suggested: float | None = None, trained: dict[str, Any] | None = None
+    spec: OptionSpec,
+    kind: str,
+    suggested: float | None = None,
+    trained: dict[str, Any] | None = None,
+    open_vocabulary: bool = False,
 ) -> float | int | bool:
     """Default of a parameter for a kind of model and saved model.
 
@@ -146,13 +153,18 @@ def default_of(
         kind: the kind of model.
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
         trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
+        open_vocabulary: whether the model looks for classes by a text (#1809).
 
     Returns:
-        The default value: for the confidence, the suggestion when there is one; for the tile size and
-        overlap, those of the training when it was made on tiles.
+        The default value: for the confidence, the suggestion when there is one, else a lower one for an
+        open-vocabulary model; for the tile size and overlap, those of the training when it was made on tiles.
     """
     if spec.name == "confidence":
-        return suggested if suggested is not None else CONFIDENCE_DEFAULTS.get(kind, CONFIDENCE_DEFAULT)
+        if suggested is not None:
+            return suggested
+        if open_vocabulary:
+            return CONFIDENCE_OPEN_VOCABULARY
+        return CONFIDENCE_DEFAULTS.get(kind, CONFIDENCE_DEFAULT)
     if trained and spec.name in trained:
         return trained[spec.name]
     return spec.default
@@ -174,7 +186,10 @@ def specs_for(kind: str) -> list[OptionSpec]:
 
 
 def schema(
-    kind: str, suggested: float | None = None, trained: dict[str, Any] | None = None
+    kind: str,
+    suggested: float | None = None,
+    trained: dict[str, Any] | None = None,
+    open_vocabulary: bool = False,
 ) -> list[dict[str, Any]]:
     """Self-description of the parameters of a kind of model, for the interface.
 
@@ -182,6 +197,7 @@ def schema(
         kind: the kind of model.
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
         trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
+        open_vocabulary: whether the model looks for classes by a text (its confidence starts lower).
 
     Returns:
         One dict per parameter: ``name``, ``type``, ``default``, ``min``, ``max``, ``step``, ``level``; the
@@ -193,7 +209,7 @@ def schema(
         option: dict[str, Any] = {
             "name": s.name,
             "type": s.type,
-            "default": default_of(s, kind, suggested, trained),
+            "default": default_of(s, kind, suggested, trained, open_vocabulary),
             "min": s.minimum,
             "max": s.maximum,
             "step": s.step,
@@ -247,6 +263,7 @@ def resolve(
     given: dict[str, Any] | None,
     suggested: float | None = None,
     trained: dict[str, Any] | None = None,
+    open_vocabulary: bool = False,
 ) -> dict[str, Any]:
     """The parameters a run uses: the values sent, checked, and the defaults for the rest.
 
@@ -255,6 +272,7 @@ def resolve(
         given: values sent by the person (``None`` or missing keys: the defaults).
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
         trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
+        open_vocabulary: whether the model looks for classes by a text (its confidence starts lower).
 
     Returns:
         Every parameter of the kind with its value.
@@ -280,7 +298,9 @@ def resolve(
             options=", ".join(unknown),
         )
     return {
-        s.name: _check(s, given[s.name]) if s.name in given else default_of(s, kind, suggested, trained)
+        s.name: _check(s, given[s.name])
+        if s.name in given
+        else default_of(s, kind, suggested, trained, open_vocabulary)
         for s in specs
     }
 

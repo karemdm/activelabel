@@ -65,3 +65,17 @@ test('the settings block lists the classes of the model and resets them all at o
   assert.equal(drawn, 1);
   localStorage.clear();
 });
+
+test('#1809: a run without tiles says "no tiles" once, not "tile size 0" with an overlap and a whole-image pass', () => {
+  setMessages({ 'pre.set_no_tiles': 'no tiles', 'pre.opt_tile_size': 'Tile size' }, 'en');
+  const schema = [
+    { name: 'tile_size', type: 'int', default: 512 },
+    { name: 'tile_overlap', type: 'float', default: 0.2 },
+    { name: 'tile_full_image', type: 'bool', default: true },
+  ];
+  const off = settings.summaryParts(tab(), { tile_size: 0, tile_overlap: 0.3, tile_full_image: false }, schema, null, 0);
+  assert.deepEqual(off, ['no tiles']);
+  const on = settings.summaryParts(tab(), { tile_size: 256, tile_overlap: 0.3 }, schema, null, 0);
+  assert.equal(on.length, 2);
+  assert.ok(!on.some((p) => p.includes('no tiles')));
+});

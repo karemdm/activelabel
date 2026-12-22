@@ -487,3 +487,19 @@ test('#1807: "Accept as they are" asks, gives the keyboard to the confirming but
     pre.node.remove();
   }
 });
+
+test('#1809: a task waiting for review has "Review in the app", which opens the annotator\'s review of that task and comes back here', async () => {
+  setMessages({ 'pre.review_app': 'Review in the app', 'pre.review_app_aria': 'Review {name} in the app', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.pending_one': '{n} image by {models}', 'pre.pending_other': '{n} images by {models}' }, 'en');
+  const model = { number: 3, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'car', in_project: true }] };
+  const task = { id: 4, name: 'T4', images: 3, unlabeled: 0, unreviewed: 2, models: ['m3'] };
+  const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await withApi({ models: [model], tasks: [task], runs: [] }, () => pre.load());
+    const link = pre.node.querySelector('a.pre-review-app');
+    assert.equal(link.getAttribute('href'), '/projects/9/annotate?task=4&mode=review&from=annotations%2Fpreannotate');
+    assert.equal(link.getAttribute('aria-label'), 'Review T4 in the app');
+  } finally {
+    pre.node.remove();
+  }
+});
