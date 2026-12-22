@@ -83,3 +83,15 @@ test('selecting every image of the filter or the suggested ones names the source
   assert.deepEqual(suggestedIds({ kinds: { blurry: ['x', 'y'], near_duplicate: ['y'] } }), ['x', 'y']);
   assert.deepEqual(suggestedIds(null), []);
 });
+
+test('#2013: the line is drawn again in the new language, with the name of the scope', () => {
+  let name = 'every image';
+  const line = selectionLine({ scope: () => name });
+  document.body.append(line.node);
+  line.selected(0);
+  setMessages({ 'sel.scope': 'Escopo: {scope}.', 'sel.none': 'Nada selecionado.' }, 'pt-BR');
+  name = 'todas as imagens';
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(line.node.textContent, 'Escopo: todas as imagens. Nada selecionado.');
+  line.node.remove();
+});

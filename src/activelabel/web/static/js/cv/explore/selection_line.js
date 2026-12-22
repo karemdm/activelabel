@@ -8,6 +8,7 @@ import { ALL, scopeName } from '../map/cluster_scope.js';
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** Where a selection came from: picked on the grid, every image of the filter, the analysis, a change of task. */
@@ -52,6 +53,7 @@ export function lineText(o) {
 export function selectionLine(o) {
   const sl = { o, next: '', dropped: 0, source: 'grid', n: 0, onMap: 0, node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
   const draw = () => { sl.node.textContent = lineText({ scope: o.scope(), n: sl.n, source: sl.source, dropped: sl.dropped, onMap: sl.onMap }); };
+  onLanguage(sl.node, draw);   // the line joins several texts and the name of the scope: drawn again, not swapped
   return {
     node: sl.node,
     from: (source, dropped = 0) => { sl.next = source; sl.dropped = dropped; },

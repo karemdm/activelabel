@@ -7,6 +7,7 @@ import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { num, t, tr } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
 import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -196,6 +197,7 @@ function mountBlock(block) {
   block.canvas.addEventListener('keydown', (e) => { block.drawTool.toolKey(e); });   // V, B and L pick the tools (the Lasso draws, #1739)
   block.poller = poll(block.readFn, { every: 2000, node: block.node });
   draw(block);
+  onLanguage(block.node, () => draw(block));   // the bar joins the model, the date and the grouping: drawn again in the new language
 }
 
 /** @param {SimilarityBlock} block The block. */

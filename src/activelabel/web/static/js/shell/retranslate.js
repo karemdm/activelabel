@@ -16,6 +16,8 @@ const SEPARATORS = /( · | — | – | \| |: )/;
 /** Where one sentence ends and the next starts ("Class a is missing. Only 3 images."): two texts the pages joined. */
 const SENTENCES = /(?<=[.!?…])\s+(?=\S)/u;
 const PLACEHOLDER = /\{(\w+)\}/g;
+/** What a number looks like on the page (digits and the separators of the locales). */
+const NUMBER = /^\d[\d.,\u00a0\u202f ]*$/;
 /** A mark the pages put around a text (a menu's arrow, an ellipsis...), kept as it is. */
 const MARKS = /^([\s▾▸▴▼▲→←›»+×✓]*)(.*?)([\s▾▸▴▼▲→←›»]*)$/su;
 
@@ -93,7 +95,8 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   /* a placeholder never holds two interface texts ("Images · 3 selected" is not "{n} selected"), and the singular
      form is only for the number 1 */
   const fits = (entry, match) => !match.slice(1).some((v) => SEPARATORS.test(v) || SENTENCES.test(v))
-    && (!entry.key.endsWith('_one') || entry.names.every((name, i) => name !== 'n' || match[i + 1] === '1'));
+    && (!entry.key.endsWith('_one') || entry.names.every((name, i) => name !== 'n' || match[i + 1] === '1'))
+    && (entry.prefix || entry.suffix || match.slice(1).every((v) => NUMBER.test(v)));   // "{n} de {total}" is not every name with a "de" (a project's name)
   const whole = (text) => {
     if (plain.has(text)) return plain.get(text) ?? null;
     for (const entry of templated) {
