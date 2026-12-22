@@ -29,7 +29,7 @@ from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tool_state
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
 from activelabel.training.models.store import ModelStore
@@ -191,33 +191,12 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
     return store.get(number)
 
 
-def state_of(runner: TrainingRunner, project_dir: Path, number: int) -> dict[str, Any]:
-    """The check as the interface shows it (one left queued or running by a previous start is interrupted).
-
-    Args:
-        runner: The training runner.
-        project_dir: Folder of the project.
-        number: Number of the saved model.
-
-    Returns:
-        The card's ``check``.
-    """
-    return lifecycle(project_dir, number).state(runner)
+#: The check as the interface shows it (one left queued or running by a previous start is interrupted).
+state_of = partial(tool_state, lifecycle)
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, number: int) -> dict[str, Any]:
-    """Cancel a queued or running check (its worker is killed).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-        number: Number of the saved model.
-
-    Returns:
-        The card's ``check``.
-    """
-    return lifecycle(project_dir, number).cancel(runner, project_id)
+#: Cancel a queued or running check (its worker is killed).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def _tell(project_dir: Path, number: int, message: str) -> None:

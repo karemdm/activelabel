@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Protocol
 
 from activelabel.core.constants import CANCELLED, FAILED, QUEUED, RUNNING
@@ -16,6 +17,9 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 
 ACTIVE = (QUEUED, RUNNING)
+
+#: Makes the lifecycle of a job from the project folder and, for the jobs of several entries, a key after it.
+Lifecycle = Callable[..., "ToolJob"]
 
 
 class ToolRunner(Protocol):
@@ -186,6 +190,55 @@ class ToolJob:
         if _lost(runner, data):
             data = self.write(status=FAILED, error="interrupted", finished=now(), **_cleared(data))
         return data
+
+
+def tool_state(lifecycle: Lifecycle, runner: ToolRunner, project_dir: Path, *key: Any) -> dict[str, Any]:
+    """The entry of a job as the interface shows it, for the modules that add nothing to it.
+
+    A module binds this to its ``lifecycle`` with :func:`functools.partial` (``state = partial(tool_state,
+    lifecycle)``), so each job keeps its own public ``state`` without repeating the one-line function.
+
+    Args:
+        lifecycle: Makes the :class:`ToolJob` from ``project_dir`` and the ``key``.
+        runner: The training runner.
+        project_dir: Folder of the project.
+        *key: What picks the entry when the job has several (a model number, a kind...).
+
+    Returns:
+        The entry (``{}`` before the first job).
+    """
+    return lifecycle(project_dir, *key).state(runner)
+
+
+def cancel_tool(
+    lifecycle: Lifecycle, runner: ToolRunner, project_id: int, project_dir: Path, *key: Any
+) -> dict[str, Any]:
+    """Cancel a job if it is queued or running, for the modules that do nothing else when it is cancelled.
+
+    A module binds this to its ``lifecycle`` with :func:`functools.partial` (``cancel = partial(cancel_tool,
+    lifecycle)``).
+
+    Args:
+        lifecycle: Makes the :class:`ToolJob` from ``project_dir`` and the ``key``.
+        runner: The training runner.
+        project_id: Id of the project.
+        project_dir: Folder of the project.
+        *key: What picks the entry when the job has several (a model number, a kind...).
+
+    Returns:
+        The entry.
+    """
+    return lifecycle(project_dir, *key).cancel(runner, project_id)
+
+
+def tell_message(store: Store, message: str) -> None:
+    """Keep the step the job is doing (the environment set-up, the worker's last message) in its state.
+
+    Args:
+        store: The state file of the job.
+        message: The step (a code the interface translates, such as ``train_env_install:torch``).
+    """
+    store.update(message=message)
 
 
 def _lost(runner: ToolRunner, data: dict[str, Any]) -> bool:

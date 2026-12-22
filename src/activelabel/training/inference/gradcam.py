@@ -27,7 +27,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message, tool_state
 from activelabel.labels.model import load_annotations
 from activelabel.training.catalog.gradcam_layers import target_layer
 from activelabel.training.catalog.registry import get_model
@@ -52,16 +52,8 @@ MAX_NAMES = 200
 FILE_NAME = re.compile(r"^[\w.-]+_(predicted|truth)\.jpg$")
 
 
-def store(project_dir: Path) -> StateStore:
-    """The state file of the maps of a project.
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The store of ``gradcam.json``.
-    """
-    return StateStore(project_dir, STATE_FILE)
+#: The state file of the maps of a project.
+store = partial(StateStore, file_name=STATE_FILE)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
@@ -334,31 +326,12 @@ def start(
     )
 
 
-def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
-    """The state as the interface shows it.
-
-    Args:
-        runner: The training runner.
-        project_dir: Folder of the project.
-
-    Returns:
-        The state (``images``: the maps of the last job that finished).
-    """
-    return lifecycle(project_dir).state(runner)
+#: The state as the interface shows it.
+state_of = partial(tool_state, lifecycle)
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel the maps being drawn.
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The state.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel the maps being drawn.
+cancel = partial(cancel_tool, lifecycle)
 
 
 def forget(project_dir: Path, model: int) -> bool:
@@ -392,16 +365,6 @@ def _tell(state: StateStore, event: dict[str, Any]) -> None:
         state.update(done=event.get("step", 0), total=event.get("steps", 0))
 
 
-def _say(state: StateStore, message: str) -> None:
-    """Keep a message of the environment set-up (shown while it runs).
-
-    Args:
-        state: The state file.
-        message: The message.
-    """
-    state.update(message=message)
-
-
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
     """Body of the job: draw the maps in the training environment and keep them.
 
@@ -433,7 +396,9 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
                 "This part of the model's dataset version has no image.",
                 part=entry["part"],
             )
-        runner.environment.ensure([*spec.packages, *EXTRA_PACKAGES], progress.check, partial(_say, state))
+        runner.environment.ensure(
+            [*spec.packages, *EXTRA_PACKAGES], progress.check, partial(tell_message, state)
+        )
         progress.check()
         state.update(message="")
         runner.tmp_root.mkdir(parents=True, exist_ok=True)

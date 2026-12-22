@@ -36,7 +36,7 @@ from activelabel.curation.label_check import view as label_check_view
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
 from activelabel.labels.model import Label, load_annotations
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
@@ -55,16 +55,8 @@ PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
 ACTIVE = (QUEUED, RUNNING)
 
 
-def store(project_dir: Path) -> StateStore:
-    """The label-check file of a project.
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The store of ``mistakenness.json``.
-    """
-    return StateStore(project_dir, STATE_FILE)
+#: The label-check file of a project.
+store = partial(StateStore, file_name=STATE_FILE)
 
 
 def _saved_in(path: Path) -> dict[str, Any]:
@@ -258,18 +250,8 @@ def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     return {"source": SOURCE, **data} if data else data
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel a queued or running check (its worker is killed; the previous results stay).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The saved state.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel a queued or running check (its worker is killed; the previous results stay).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
@@ -377,7 +359,7 @@ def _predict(
             progress,
             partial(_phase_then, state, events),
             project_dir / "mistakenness.log",
-            partial(_tell, state),
+            partial(tell_message, state),
             # a mapped model (public or own, #728) answers in its own categories: its logits do not line up
             # with the project's classes, so only its labels are compared
             logits=predictor.kind == "classification" and not predictor.card.get("mapping"),
@@ -416,13 +398,3 @@ def _phase_then(state: StateStore, events: _Events, event: dict[str, Any]) -> No
     if not events.predictions and not events.unreadable and state.read().get("phase") != "predicting":
         state.update(phase="predicting", message="")
     events(event)
-
-
-def _tell(state: StateStore, message: str) -> None:
-    """Show what the environment set-up is doing.
-
-    Args:
-        state: The label-check file of the project.
-        message: The step being done (a code the interface translates, such as ``train_env_install:torch``).
-    """
-    state.update(message=message)

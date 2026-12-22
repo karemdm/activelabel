@@ -27,7 +27,7 @@ from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ACTIVE, ToolJob
+from activelabel.jobs.tool_job import ACTIVE, ToolJob, tell_message
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate.run import decode_mask
 from activelabel.training.environment.shell import remove_tree
@@ -49,16 +49,8 @@ CLASS_COLUMNS = ("file", "class", "confidence", "class_2", "confidence_2", "clas
 PIXEL_COLUMNS = ("file", "class", "pixels")
 
 
-def store(project_dir: Path) -> StateStore:
-    """The state file of the batch predictions of a project.
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The store of ``batch_predictions.json``.
-    """
-    return StateStore(project_dir, STATE_FILE)
+#: The state file of the batch predictions of a project.
+store = partial(StateStore, file_name=STATE_FILE)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
@@ -502,16 +494,6 @@ class _Collector:
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
 
-def _tell(state: StateStore, message: str) -> None:
-    """Keep the worker's last message (shown while it runs).
-
-    Args:
-        state: The state file of the batch.
-        message: The message.
-    """
-    state.update(message=message)
-
-
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
     """Body of the job: predict the uploaded images, keep the rows, delete the images.
 
@@ -543,7 +525,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             progress,
             collector,
             project_dir / FOLDER / "predict.log",
-            partial(_tell, state),
+            partial(tell_message, state),
             logits=predictor.kind == "classification",
             worker=WORKER,
         )

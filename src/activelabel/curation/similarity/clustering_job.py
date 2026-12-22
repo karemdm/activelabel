@@ -27,7 +27,7 @@ from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
 from activelabel.jobs.scheduler import CPU
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, cancel_tool, tool_state
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
@@ -135,31 +135,12 @@ def start(
     )
 
 
-def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
-    """The ``clustering`` entry as the interface shows it (one left by a previous start is interrupted).
-
-    Args:
-        runner: The training runner.
-        project_dir: Folder of the project.
-
-    Returns:
-        The entry (``{}`` when the map was never regrouped).
-    """
-    return lifecycle(project_dir).state(runner)
+#: The ``clustering`` entry as the interface shows it (one left by a previous start is interrupted).
+state = partial(tool_state, lifecycle)
 
 
-def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel a queued or running regrouping (the groups stay as they were).
-
-    Args:
-        runner: The training runner.
-        project_id: Id of the project.
-        project_dir: Folder of the project.
-
-    Returns:
-        The ``clustering`` entry.
-    """
-    return lifecycle(project_dir).cancel(runner, project_id)
+#: Cancel a queued or running regrouping (the groups stay as they were).
+cancel = partial(cancel_tool, lifecycle)
 
 
 def _record(project: Project, project_dir: Path, entry: dict[str, Any], images: int) -> None:
