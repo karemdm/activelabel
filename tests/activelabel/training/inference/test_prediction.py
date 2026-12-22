@@ -157,6 +157,8 @@ def test_preannotate_end_to_end(pre):
             "kept_reviewed": 0,
             "replaced": 0,
             "unreadable": 0,
+            "at_limit": 0,
+            "max_detections": None,
             "removed_classes": [],
         }
         and run["done"] == 6
@@ -188,9 +190,8 @@ def test_preannotate_end_to_end(pre):
     assert (
         client.get("/api/projects/1/preannotations").json()["tasks"][0]["unreviewed"] == 5
     )  # nothing written
-    assert client.post("/api/projects/1/preannotations/accept", json={"task": task_id}).json() == {
-        "accepted": 5
-    }
+    accepted = client.post("/api/projects/1/preannotations/accept", json={"task": task_id}).json()
+    assert accepted["accepted"] == 5 and accepted["backup"].endswith(".review.bak.json")
     assert client.get("/api/projects/1/preannotations").json()["tasks"][0]["unreviewed"] == 0
 
 

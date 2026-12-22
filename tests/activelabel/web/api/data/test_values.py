@@ -100,9 +100,11 @@ def test_a_suggestion_is_accepted_or_rejected_one_by_one(scene):
     client, state, ids = scene
     predict(state, ids[0], age=41.5, height=1.8)
     review = {"images": [ids[0]], "classes": ["age"]}
-    assert client.post("/api/projects/1/preannotations/accept", json=review).json() == {"accepted": 1}
+    accepted = client.post("/api/projects/1/preannotations/accept", json=review).json()
+    assert accepted["accepted"] == 1 and accepted["backup"].endswith(".review.bak.json")
     review["classes"] = ["height"]
-    assert client.post("/api/projects/1/preannotations/reject", json=review).json() == {"rejected": 1}
+    rejected = client.post("/api/projects/1/preannotations/reject", json=review).json()
+    assert rejected["rejected"] == 1 and rejected["backup"].endswith(".reject.bak.json")
     (item,) = [i for i in client.get("/api/projects/1/images").json()["items"] if i["id"] == ids[0]]
     assert (item["values"], item["suggested"]) == ({"age": 41.5}, {})
 
@@ -114,18 +116,16 @@ def test_the_suggestions_of_a_task_are_accepted_or_rejected_at_once(scene):
     predict(state, ids[1], age=41.5, height=1.6)
     task = client.get("/api/projects/1/preannotations").json()["tasks"][0]
     assert (task["unlabeled"], task["unreviewed"], task["models"]) == (0, 2, ["m3"])
-    assert client.post("/api/projects/1/preannotations/reject", json={"task": task["id"]}).json() == {
-        "rejected": 2
-    }
+    rejected = client.post("/api/projects/1/preannotations/reject", json={"task": task["id"]}).json()
+    assert rejected["rejected"] == 2 and rejected["backup"].endswith(".reject.bak.json")
     saved = load_annotations(state.store.dir(1)).images
     assert [(lb.label, lb.value, lb.model) for lb in saved[ids[0]]] == [
         ("age", 30.0, None)
     ]  # the person's stays
     assert ids[1] not in saved
     predict(state, ids[1], age=41.5)
-    assert client.post("/api/projects/1/preannotations/accept", json={"task": task["id"]}).json() == {
-        "accepted": 1
-    }
+    accepted = client.post("/api/projects/1/preannotations/accept", json={"task": task["id"]}).json()
+    assert accepted["accepted"] == 1 and accepted["backup"].endswith(".review.bak.json")
     assert (
         client.post("/api/projects/1/preannotations/accept", json={"task": 99}).json()["code"]
         == "task_not_found"
