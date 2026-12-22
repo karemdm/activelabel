@@ -503,3 +503,32 @@ test('#1809: a task waiting for review has "Review in the app", which opens the 
     pre.node.remove();
   }
 });
+
+test('#1809: the "changed" badge follows the chosen model: its own defaults, kept for each model when switching', async () => {
+  setMessages({ 'pre.set_changed': 'changed', 'pre.settings': 'Settings', 'pre.set_default': 'default', 'pre.threshold': 'Minimum confidence' }, 'en');
+  const options = (def) => [{ name: 'confidence', type: 'float', default: def, min: 0.001, max: 0.999, step: 0.01, level: 'basic' }];
+  const classes = [{ name: 'cat', in_project: true }];
+  const models = [
+    { number: 1, supported: true, current: true, label: 'A', options: options(0.61), classes },
+    { number: 2, supported: true, label: 'B', options: options(0.25), classes },
+  ];
+  const pre = preannotateBlock({ projectId: 91 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models, runs: [] }, () => pre.load());
+  const badge = () => !!pre.node.querySelector('.pre-settings .pre-changed');
+  const pick = async (number) => { const sel = pre.node.querySelector('#pre-model'); sel.value = String(number); sel.dispatchEvent(new window.Event('change')); await settle(); };
+  assert.equal(badge(), false);
+  const confidence = pre.node.querySelector('#pre-opt-confidence');
+  confidence.value = '0.4';
+  confidence.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(badge(), true);
+  await pick(2);
+  assert.equal(badge(), false);   // the other model keeps its own defaults
+  assert.equal(pre.node.querySelector('#pre-opt-confidence').value, '0.25');
+  await pick(1);
+  assert.equal(badge(), true);    // and the first one still has its change
+  assert.equal(pre.node.querySelector('#pre-opt-confidence').value, '0.4');
+  localStorage?.removeItem?.('al-pre-settings');
+  pre.node.remove();
+});

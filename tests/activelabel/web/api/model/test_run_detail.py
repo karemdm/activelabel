@@ -4,7 +4,7 @@ from pathlib import Path
 from training_api_cases import RUNS, training_project
 
 from activelabel.training.runs.store import RunStore
-from activelabel.web.api.model.run_detail import _tail
+from activelabel.web.api.model.run_detail import tail_lines
 
 
 def _rename_in_use(path, target):
@@ -56,8 +56,8 @@ def test_log_tail_reads_only_the_end(tmp_path):
         path = tmp_path / f"log{case}.txt"
         path.write_text("\n".join(lines) + ("\n" if rng.random() < 0.5 else ""), encoding="utf-8")
         for count in (1, 3, 50, 2000):
-            assert _tail(path, count, chunk=rng.randint(1, 64)) == lines[-count:], (case, count)
-    assert _tail(tmp_path / "missing.txt", 5) == []
+            assert tail_lines(path, count, chunk=rng.randint(1, 64)) == lines[-count:], (case, count)
+    assert tail_lines(tmp_path / "missing.txt", 5) == []
 
 
 # -- the model as a grid dimension and the plan of a run (#730) --------------------------------------------
