@@ -2966,6 +2966,7 @@
   "error.method_not_allowed": "Esta operação não é aceita neste endereço.",
   "error.token_required": "Este servidor escuta na rede e pede o token de acesso mostrado onde ele foi iniciado. Abra o endereço mostrado lá, com o ?token=.",
   "error.body_too_large": "O envio passa do limite deste servidor ({max_mb} MB).",
+  "error.request_too_large": "O pedido passa do limite deste servidor ({max_mb} MB).",
   "error.image_filter_annotated": "Valor desconhecido no filtro de anotação: {value}.",
   "error.image_filter_range": "O mínimo de objetos ({min}) passa do máximo ({max}).",
   "error.image_filter_size": "Tamanho de objeto desconhecido {value}: use {sizes}.",
