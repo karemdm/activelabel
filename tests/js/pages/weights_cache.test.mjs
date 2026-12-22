@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -13,7 +14,6 @@ setMessages({
   'weights.title': 'Weights', 'weights.size': 'Takes {size}.', 'weights.clear': 'Clear', 'weights.offline': 'Offline', 'weights.keep': 'Keep',
 }, 'en');
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 /** Runs `body` with a fetch that answers by "METHOD path"; returns the requests made. */
 async function withApi(answers, body) {

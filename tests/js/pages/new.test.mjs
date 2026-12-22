@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
@@ -76,7 +77,7 @@ const sendWith = async () => {
     return { ok: false, status: 400, text: async () => JSON.stringify({ code: 'x', detail: 'x', params: {} }) };
   };
   submit();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   globalThis.fetch = real;
   return body;
 };
@@ -136,7 +137,7 @@ test('the project is sent with its name, task and classes; an error gives the bu
   };
   submit();
   assert.equal(document.getElementById('create-btn').disabled, true);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   globalThis.fetch = real;
   assert.deepEqual(body, { name: 'Cats', description: '', task: 'segmentation', classes: ['cat', 'dog'], segmentation_mode: 'instance' });
   assert.equal(document.getElementById('create-btn').disabled, false);
@@ -163,14 +164,14 @@ test('#986: a segmentation project shows the two mode cards and sends the mode c
   globalThis.fetch = async (url, init) => { body = JSON.parse(init.body); return { ok: false, status: 500, text: async () => '{}' }; };
   form.elements.name.value = 'Roads';
   submit();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   assert.equal(body.segmentation_mode, 'semantic');
   const detection = form.querySelector('input[value="detection"]');
   detection.checked = true;
   detection.dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(document.getElementById('seg-mode-field').hidden, true);
   submit();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   globalThis.fetch = real;
   assert.equal('segmentation_mode' in body, false);
   box.remove();

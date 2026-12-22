@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -72,7 +73,7 @@ test('planCard: discarding the comparison asks the server, dismisses it and redr
   globalThis.fetch = async (url, init) => { asked.push([url, init.method]); return { ok: true, status: 200, text: async () => '{}' }; };
   try {
     card.querySelectorAll('.session-actions button')[1].click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally { globalThis.fetch = real; }
   assert.deepEqual(asked, [['/api/projects/5/sync/cvat/p1', 'DELETE']]);
   assert.equal(host.sync.ctx.syncDismissed.has('p1'), true);

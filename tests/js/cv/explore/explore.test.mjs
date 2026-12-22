@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -58,7 +59,7 @@ test('#1397: the map is read once for every step that asks, and a map that appea
   try {
     assert.equal(panel.mapRead(), false);
     await Promise.all([panel.loadMap(), panel.loadMap()]);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.equal(asked.length, 1, 'two steps asking at once read it once');
     assert.equal(panel.mapRead(), true);
     assert.equal(panel.mapReady(), true);
@@ -94,7 +95,6 @@ test('#667, #1288: the grid of Explore sorts and filters the grid by uniqueness 
     const body = path.endsWith('/images') ? { total: 0, items: [] } : BODIES[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
   try {
     await panel.mount();
     await wait();
@@ -162,20 +162,20 @@ test('#613: "Show similar" filters the grid by the image and "Show all" clears i
   };
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     panel.node.querySelector('.thumb-btn').click();
     const button = document.querySelector('dialog.lightbox [data-action="similar"]');
     assert.ok(button, 'with a map the lightbox offers Show similar');
     asked.length = 0;
     button.click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.ok(asked.some((u) => u.includes('similar_to=i0')));
     const line = panel.node.querySelector('.similar-line');
     assert.equal(line.hidden, false);
     assert.match(line.textContent, /Similar to a\.png/);
     asked.length = 0;
     [...line.querySelectorAll('button')].find((b) => b.textContent === 'Show all').click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(line.hidden, true);
     assert.ok(asked.some((u) => u.includes('/images') && !u.includes('similar_to')));
   } finally {
@@ -203,12 +203,12 @@ test('#969: a classification project lists its confused class pairs; a pair show
   };
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const block = panel.node.querySelector('.cpair');
     assert.equal(block.hidden, false);
     asked.length = 0;
     [...block.querySelectorAll('button')].find((b) => b.textContent === 'Show border').click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.ok(asked.some((u) => u.includes('ids=i1%2Ci0') || u.includes('ids=i1,i0')));
     const line = panel.node.querySelector('.similar-line');
     assert.equal(line.hidden, false);
@@ -238,7 +238,6 @@ test('#1535, #1539: after images are excluded the map is read again (its cluster
     const body = path.endsWith('/images') ? { total: 1, ids: ['a'], items: [{ id: 'a', name: 'a.png', status: 'active' }] } : BODIES[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();
@@ -270,7 +269,6 @@ test('#1541: when the map is computed again the groups of similar images are rea
     if (path.endsWith('/images')) body = { total: 2, ids: ['a', 'b'], items: [{ id: 'a', name: 'a.png' }, { id: 'b', name: 'b.png' }] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();

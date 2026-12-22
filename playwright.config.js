@@ -12,7 +12,7 @@ module.exports = defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  retries: 0,   // an unstable test must show up, not pass on a second try (#2094)
   timeout: 60_000,
   expect: { timeout: 10_000 },   // a wait on the screen that takes longer fails fast instead of using up the test's minute
   reporter: process.env.CI ? [['line'], ['html', { open: 'never' }]] : [['list']],
@@ -33,7 +33,6 @@ module.exports = defineConfig({
     url: `http://127.0.0.1:${PORT}/`,
     reuseExistingServer: false,
     timeout: 60_000,
-  expect: { timeout: 10_000 },   // a wait on the screen that takes longer fails fast instead of using up the test's minute
     stdout: 'pipe',
     stderr: 'pipe',
   },

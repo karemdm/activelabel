@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, Event: window.Event, KeyboardEvent: window.KeyboardEvent, localStorage: window.localStorage })) {
@@ -10,7 +11,6 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { scopeControl } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_scope.js');
 
 setMessages({ 'annotator.scope_all': 'All images', 'tasks.filter_all_jobs': 'All jobs', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job' }, 'en');
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const TASKS = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Field ${i + 1}`, images: 4, job_count: i === 1 ? 3 : 1 }));
 const scopeName = (s) => (s.round != null ? `Round ${s.round}` : s.task == null ? 'All images' : `Task ${s.task}`);
 

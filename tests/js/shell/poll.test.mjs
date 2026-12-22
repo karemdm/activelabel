@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isActiveJob, poll } from '../../../src/activelabel/web/static/js/shell/poll.js';
 import { setConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
+import { tick } from '../helpers/wait.mjs';
 
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, document: globalThis.document };
-const tick = async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); };
 
 /* a fake clock and a fake document: the loop is checked step by step, with no real waiting */
 function setup() {

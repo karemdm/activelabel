@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -20,7 +21,6 @@ setMessages({
   'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test('the model is named by its number and note and the status line follows the job', () => {
   assert.equal(modelLabel({ number: 2, note: 'big' }), 'm2 - big');

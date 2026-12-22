@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event, KeyboardEvent: window.KeyboardEvent })) {
@@ -10,7 +11,6 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { CLASS_PAGE, classPicker, rankClasses, readClassCounts } = await import('../../../src/activelabel/web/static/js/shell/class_picker.js');
 
 setMessages({ 'classes.picker_label': 'Class', 'classes.picker_search': 'Search class by name', 'item_picker.recent': 'Recent', 'item_picker.results': 'Results', 'item_picker.search': 'Search {what}', 'item_picker.showing': 'Showing {shown} of {total}' }, 'en');
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const NAMES = Array.from({ length: 300 }, (_, i) => `Class ${i + 1}`);
 
 /** A picker over 300 classes whose class `Class 250` is the most used; the picks are recorded. */
@@ -67,7 +67,7 @@ test('#1722: typing finds a class by part of its name; the arrows and Enter pick
   const input = node.querySelector('#cp-search');
   input.value = 'class 29';
   input.dispatchEvent(new window.Event('input'));
-  await settle(260);
+  await until(() => names(node).length === 11, { message: 'the search lists the classes after the pause' });
   assert.deepEqual(names(node), ['Class 29', 'Class 290', 'Class 291', 'Class 292', 'Class 293', 'Class 294', 'Class 295', 'Class 296', 'Class 297', 'Class 298', 'Class 299']);
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));

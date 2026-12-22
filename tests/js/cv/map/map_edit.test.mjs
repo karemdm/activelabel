@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
@@ -66,7 +67,7 @@ test('#1290: the keys move and remove a corner, Ctrl+Z undoes and Enter saves th
   assert.equal(handles(dw).length, 3, 'an outline keeps 3 points');
   assert.equal(count(dw), 'At least 3 points.');
   key(dw.overlay, 'Enter');
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   assert.deepEqual(calls.saved, [['g1', [[0.6, 0.2], [0.6, 0.6], [0.2, 0.6]]]]);
   assert.deepEqual(calls.changed, ['g1']);
   assert.ok(!dw.active());
@@ -82,7 +83,7 @@ test('#1290: an outline without images is not saved, a refusal of the server kee
   assert.deepEqual(calls.saved, []);
   for (let i = 0; i < 13; i += 1) key(document.activeElement, 'z', { ctrlKey: true });
   dw.bar.querySelector('.sim-save-outline').click();
-  await new Promise((r) => setTimeout(r, 0));
+  await settle();
   assert.equal(calls.saved.length, 1);
   assert.ok(dw.active(), 'the server refused: the editing stays');
   key(dw.overlay, 'Escape');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -15,7 +16,6 @@ const { editVersionNote } = await import('../../../../src/activelabel/web/static
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 test('#1771: the note of a version is edited in a dialog and sent with PATCH', async () => {
   const sent = [];

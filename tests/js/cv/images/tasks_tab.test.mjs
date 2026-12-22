@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/project/2?tq=lote#images/tasks' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, localStorage: window.localStorage, HTMLElement: window.HTMLElement })) {
@@ -13,7 +14,6 @@ const { SEARCH_DELAY } = await import('../../../../src/activelabel/web/static/js
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const ALL = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Task lote ${i + 1}`, images: 4, active: 4, annotated: 0, job_count: i === 0 ? 60 : 1 }));
 const JOBS = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, first: i + 1, last: i + 1, images: 1, active: 1, annotated: 0 }));
 
@@ -83,7 +83,7 @@ test('the pager reads another page and writes it in the address; a search goes b
   const search = step.tasksBox.querySelector('#tasks-search');
   search.value = 'lote 11';
   search.dispatchEvent(new Event('input'));
-  await settle(SEARCH_DELAY + 30);
+  await until(() => !/tpage/.test(window.location.search), { message: 'the search goes back to the first page' });
   assert.doesNotMatch(window.location.search, /tpage/);
   assert.match(window.location.search, /tq=lote\+11/);
   assert.equal(rows(step).length, 11);

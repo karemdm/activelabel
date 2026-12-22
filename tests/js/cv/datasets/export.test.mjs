@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -53,7 +54,7 @@ test('an export starts a job and its zip is downloaded only when the job is done
     const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job.id); } }, { version: 2, type: 'detection' });
     document.body.appendChild(row);
     row.querySelector('[data-format="coco"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -77,7 +78,7 @@ test('a refusal is shown as a message and no job starts', async () => {
     const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job); } }, { version: 2, type: 'detection' });
     document.body.appendChild(row);
     row.querySelector('[data-format="yolo"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }

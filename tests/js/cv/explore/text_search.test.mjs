@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -61,7 +62,6 @@ setMessages({
   'ts.zs_preannotated_one': '{n} image pre-annotated.', 'ts.zs_preannotated_other': '{n} images pre-annotated.',
 }, 'en');
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
 const READY = { ready: true, reason: '', model: 'clip_vit_b32', label: 'OpenCLIP ViT-B/32', classes: ['cat', 'dog'], template: 'a photo of a {}.' };
 

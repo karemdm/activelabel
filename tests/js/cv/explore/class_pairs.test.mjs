@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -26,7 +27,6 @@ setMessages({
 }, 'en');
 
 const PAIR = { a: 'cat', b: 'lynx', size_a: 3, size_b: 4, count_ab: 2, count_ba: 1, share_ab: 0.6667, share_ba: 0.25, share: 0.4286, centroid: 0.9512, border: ['c1', 'l1'] };
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function withAnswer(answer, fn, status = 200) {
   const asked = [];

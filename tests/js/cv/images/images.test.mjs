@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -42,7 +43,7 @@ test('the Images step opens on its tasks when the project has no images, and loa
   window.history.replaceState(null, '', '#images/gallery');
   try {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -86,7 +87,7 @@ async function panelWithTask(task, links, calls) {
   };
   try {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -114,14 +115,14 @@ test('#863: the gallery has a tab per task with its images, every task first; a 
   };
   try {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(panel.node.querySelectorAll('.task-tab').length, 0, 'a picker, not one tab per task (#1701)');
     panel.node.querySelector('#filter-task-btn').click();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const options = [...panel.node.querySelectorAll('#filter-task [role=option]')];
     assert.deepEqual(options.map((o) => o.querySelector('.ipk-name').textContent), ['All tasks', 'Morning', 'Night']);
     options[2].click();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(panel.node.querySelector('#filter-task .ipk-value').textContent, 'Night');
     assert.ok(asked.some((u) => u.includes('/images?') && u.includes('task=8')));
   } finally {
@@ -193,7 +194,7 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
-    await settle(80);   // the question comes after the check that no activity runs (#1826)
+    await settle();   // the question comes after the check that no activity runs (#1826)
     const confirm = document.querySelector('dialog[aria-label="tasks.delete_title"]');
     texts.push(confirm.querySelector('p').textContent);
     confirm.remove();
@@ -237,15 +238,15 @@ test('deleting a task used by data split versions names them and deletes only af
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
-    await settle(80);   // the question comes after the check that no activity runs (#1826)
+    await settle();   // the question comes after the check that no activity runs (#1826)
     submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
     assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Run #3 stays. Model m4 stays.');
     assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
     assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
     submitDialog(second);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -292,12 +293,12 @@ test('#706: "Edit in FiftyOne" in the lightbox sends that one image and opens th
     const panel = imagesPanel(page);
     document.body.append(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     panel.node.querySelector('.thumb-btn').click();
     const edit = document.querySelector('dialog.lightbox [data-action="edit-fo"]');
     assert.ok(edit, 'the lightbox offers Edit in FiftyOne');
     edit.click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.deepEqual(posted, [['/api/projects/2/annotate', { tool: 'fiftyone', scope: 'selected', ids: ['i0'] }]]);
     assert.ok(page.ctx.openWhenDone.has('job1'));  // the App opens in the reserved tab when the job ends
   } finally {
@@ -319,7 +320,7 @@ test('#706: a keypoints project gets no "Edit in FiftyOne" in the lightbox (the 
     const panel = imagesPanel(page);
     document.body.append(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     panel.node.querySelector('.thumb-btn').click();
     const box = document.querySelector('dialog.lightbox');
     assert.ok(box.hasAttribute('open'));
@@ -350,13 +351,13 @@ test('the worst images of a model filter the gallery by id, with a chip that cle
   };
   try {
     panel.showIds(['a', 'b'], 3);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.deepEqual(selected, ['gallery']);
     assert.ok(asked.some((u) => u.includes('/images?') && u.includes('ids=a%2Cb')));
     const chip = document.getElementById('filter-ids-chip');
     assert.equal(chip.textContent, 'Worst of m3 · 2');
     document.getElementById('filter-ids-clear').click();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(document.getElementById('filter-ids-chip'), null);
     assert.ok(!asked.at(-1).includes('ids='));
   } finally {
@@ -383,7 +384,7 @@ test('a list of ids named by its own text (a round of the next images, #149) sho
   };
   try {
     panel.showIds(['b', 'a'], null, 'Round 2: 2 images');
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.ok(asked.some((u) => u.includes('ids=b%2Ca')));
     assert.equal(document.getElementById('filter-ids-chip').textContent, 'Round 2: 2 images');
   } finally {
@@ -432,7 +433,7 @@ test('#1049: with every image excluded the gallery says so and the button opens 
   };
   try {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const note = panel.node.querySelector('.callout');
     assert.equal(note.hidden, false);
     assert.match(note.textContent, /3 images are excluded\./);
@@ -442,7 +443,7 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     assert.deepEqual(opened, [['curation', true], ['excluded']]);
     page.ctx.project.counts = { active: 2, excluded: 1 };   // some active again: a counter with the same button (#1628)
     panel.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const counter = panel.node.querySelector('.callout');
     assert.equal(counter.hidden, false);
     assert.match(counter.textContent, /1 image is excluded from the gallery\./);
@@ -450,7 +451,7 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     assert.deepEqual(opened.slice(2), [['curation', true], ['excluded']]);
     page.ctx.project.counts = { active: 3, excluded: 0 };   // nothing excluded: no note
     panel.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(panel.node.querySelector('.callout').hidden, true);
   } finally {
     globalThis.fetch = real;
@@ -461,7 +462,6 @@ test('#1049: with every image excluded the gallery says so and the button opens 
 /* ---- the gallery bar, the task filters and renaming a task (#853) ---- */
 
 window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};
-const settle = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** An Images step whose API answers `tasks` and `items`; `seen` collects [method, path, body]. */
 async function openStep({ tasks = [], items = [], total = items.length, answer = () => null } = {}) {
@@ -672,7 +672,6 @@ test('#1677: coming back to the gallery reads the grid again only when the count
     asked.push(url.split('?')[0]);
     return { ok: true, status: 200, text: async () => JSON.stringify(url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] }) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   const loads = () => asked.filter((u) => u === '/api/projects/2/images').length;
   try {
     panel.mount();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -143,22 +144,22 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
   const realNow = Date.now;
   try {
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // before the page's own first read (#1891)
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(reads, 0);
     await pollJobs();   // the page reads the jobs when it opens
     assert.equal(reads, 1);
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // right after it: nothing new to ask (#1891)
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(reads, 1);
     Date.now = () => realNow() + 60000;   // a minute later
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // no row: the job never queued here
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(reads, 2);
     assert.deepEqual(ctx.jobs.map((j) => j.id), ['quick']);
     assert.ok(seen >= 1);   // the overview's watcher redraws its activity card
     document.body.replaceChildren();   // the page was left
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.equal(reads, 2);   // no read once the strip is gone
   } finally {
     Date.now = realNow;
@@ -175,7 +176,7 @@ test('#1737: a job of the project that ended elsewhere (another tab, the API, a 
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '[]' });
   const read = async (ended) => {
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [], ended } }));
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
   };
   try {
     await read({ 9: 3, 4: 1 });
@@ -229,7 +230,7 @@ test('Stop posts the cancel of the job and reads the jobs again', async () => {
   };
   try {
     jobsBox.querySelector('li[data-job="r1"] button.btn.small').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally { globalThis.fetch = real; }
   assert.deepEqual(asked, ['POST /api/jobs/r1/cancel', 'GET /api/projects/9/jobs']);
   jobsBox.remove();
@@ -280,7 +281,7 @@ test('the history lists the finished jobs, clears them and closes', async () => 
   };
   try {
     dlg.querySelector('.btn.danger-outline').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally { globalThis.fetch = real; }
   assert.deepEqual(asked, ['DELETE /api/projects/9/jobs', 'GET /api/projects/9/jobs']);
   assert.equal(document.querySelector('dialog[open]'), null);
@@ -340,7 +341,7 @@ test('a failed read of the jobs is said once; a 404 means the project is gone', 
     const before = toasts();
     globalThis.fetch = answering(500);
     await made.acts.pollJobs();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     made.acts.stopPolling();
     assert.equal(made.ctx.pollFailing, true);
     assert.equal(toasts(), before + 1, 'said once, not at every retry');

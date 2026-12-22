@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Images · App</title></head><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, Node: dom.window.Node, localStorage: dom.window.localStorage })) {
@@ -71,7 +72,7 @@ test('#2016: the switch of the annotator changes the language in place', async (
   window.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => PT, text: async () => JSON.stringify(PT) });
   globalThis.fetch = window.fetch;
   box.querySelector('[data-lang="pt"]').click();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await settle();
   assert.equal(document.documentElement.lang, 'pt');
   assert.equal(box.querySelector('[data-lang="pt"]').getAttribute('aria-current'), 'true');
 });

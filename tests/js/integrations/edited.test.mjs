@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -67,7 +68,6 @@ test('refreshEdited keeps the answer in ctx and tells the watchers', async () =>
   assert.match(String(calls[0]), /\/projects\/7\/annotate$/);
 });
 
-const settle = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('coming back to the window reads the count again, not more than once in a few seconds, and not while hidden', async () => {
   const calls = fakeApi(DATA);

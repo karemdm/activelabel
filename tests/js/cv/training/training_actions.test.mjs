@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -41,9 +42,6 @@ async function recording(fn) {
   try { await fn(); } finally { globalThis.fetch = real; }
   return calls;
 }
-/** Waits for the next round of the event loop. */
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 test('#1772: Resume asks first, and Back leaves the run as it is', async () => {
   const calls = await recording(async () => {
     const pending = resumeRun(state, { number: 3, checkpoint_epoch: 7 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -8,7 +9,6 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { AT_ONCE, PER_REQUEST, fitBox, labelsOn, thumbLabels } = await import('../../../../src/activelabel/web/static/js/cv/images/thumb_labels.js');
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A card as the grid draws it: the button with the thumbnail. */
 function card(id) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -84,7 +85,7 @@ test('a test that fails after the address was saved still refreshes the page wit
   dlg.querySelector('#tool-url').value = 'http://b';
   const testBtn = [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'annotate.test');
   testBtn.click();
-  for (let i = 0; i < 20 && !changed; i += 1) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 20 && !changed; i += 1) await settle();
   assert.deepEqual(calls, ['PUT /api/annotation-tools/cvat', 'POST /api/annotation-tools/cvat/test']);
   assert.equal(changed, 1);
   assert.match(dlg.querySelector('#tool-result').className, /bad/);
@@ -98,7 +99,7 @@ test('an address problem is said under the address field, not at the foot of the
   const dlg = document.querySelector('dialog[open]');
   dlg.querySelector('#tool-url').value = 'x';
   dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-  for (let i = 0; i < 20 && dlg.querySelector('#tool-url-error').hidden; i += 1) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 20 && dlg.querySelector('#tool-url-error').hidden; i += 1) await settle();
   const error = dlg.querySelector('#tool-url-error');
   assert.equal(error.hidden, false);
   assert.equal(error.previousElementSibling.id, 'tool-url-help');

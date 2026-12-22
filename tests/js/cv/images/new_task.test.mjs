@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -28,7 +29,6 @@ const choose = (name) => {
   Object.defineProperty(input, 'files', { value: [Object.assign(new Blob(['x'], { type: 'image/png' }), { name })], configurable: true });
   input.dispatchEvent(new window.Event('change'));
 };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const clean = () => document.body.replaceChildren();
 
 test('the dialog opens empty, with the name hint the page gives, and Create is off until files are chosen (#868)', () => {

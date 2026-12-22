@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -45,7 +46,7 @@ test('the section counts the classes, reads the counts and adds a class with one
     assert.equal(document.querySelector('#ps-new-class-error').textContent, 'cat exists', 'it names the existing class');
     input.value = 'bird';
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(sent, [{ classes: ['cat', 'dog', 'bird'] }]);
     assert.equal(ctx.project.classes.length, 3);
   } finally { globalThis.fetch = real; }
@@ -76,7 +77,7 @@ test('a refused rename is said beside the name, with the typed text kept, and go
     const input = section.node.querySelectorAll('.ps-name-input')[1];
     input.value = 'pug';
     input.dispatchEvent(new window.Event('change'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const note = input.parentElement.querySelector('.field-error');
     assert.equal(note.hidden, false);
     assert.equal(note.textContent, 'Pug exists');

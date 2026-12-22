@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -101,7 +102,7 @@ test('the new-run dialog asks for the family first; only families with a model f
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.startWith(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const family = document.getElementById('tr-family');
   assert.ok(family, 'the family list is in the dialog');
@@ -128,7 +129,7 @@ test('a very large model on the CPU is warned about, by device and by model (#66
   try {
     await withApi(async () => {
       panel.startWith(1);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
     });
     const warning = document.getElementById('tr-cpu-warning');
     assert.equal(warning.hidden, false, 'automatic on a computer without a GPU is the CPU');
@@ -153,7 +154,7 @@ test('another size of the same architecture keeps the edited values and says not
   try {
     await withApi(async () => {
       panel.startWith(1);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
     });
     const epochs = document.getElementById('tr-p-epochs');
     epochs.value = '30';
@@ -176,7 +177,7 @@ test('a value out of range keeps Start off and says which setting to fix (#635)'
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.startWith(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const epochs = document.getElementById('tr-p-epochs');
   const why = document.querySelector('dialog[open] .tr-blocked');
@@ -205,7 +206,7 @@ test('a size that must be a multiple of 32 is checked in the dialog like on the 
   try {
     await withApi(async () => {
       panel.startWith(1);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
     });
     const size = document.getElementById('tr-p-image_size');
     size.value = '300';
@@ -235,7 +236,7 @@ test('a failed run says why and warns in the interface language, and offers Resu
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const failed = panel.node.querySelector('tr[data-detail="2"]');
   assert.equal(failed.querySelector('.tr-fail').textContent, 'The training stopped with an error.');
@@ -256,7 +257,7 @@ test('#1774: the step of a run that prepares its environment is said in the inte
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   assert.equal(panel.node.querySelector('tr[data-detail="2"] .tr-msg').textContent, 'Installing torch, timm…');
   assert.equal(panel.node.querySelector('tr[data-detail="1"] .tr-msg').textContent, 'Creating the training environment');
@@ -279,7 +280,7 @@ test('a finished run with quality alerts shows a badge on the card and the list 
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
   assert.equal(badge.textContent, '2 quality alerts');
@@ -303,11 +304,11 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
     assert.equal(badge.tagName, 'BUTTON');
     badge.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const dialog = document.querySelector('dialog.tr-dialog');
   assert.ok(dialog, 'the details dialog is open');
@@ -336,11 +337,11 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
   try {
     await withApi(async () => {
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.ok(menuLabels(panel, 3).includes('Repeat'));
       openMenu(panel, 3);
       menuItem(panel, 3, 'Repeat').click();
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await settle();
     });
     const dialog = document.querySelector('dialog[open]');
     assert.ok(dialog, 'the dialog opens instead of starting a run');
@@ -375,7 +376,7 @@ test('#336: only the newest finished run not saved yet fills "Save as model"; wi
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   const primaries = [...panel.node.querySelectorAll('.btn.primary')];
   assert.deepEqual(primaries.map((b) => b.closest('tr') && b.closest('tr').dataset.key), ['3']);
@@ -385,7 +386,7 @@ test('#336: only the newest finished run not saved yet fills "Save as model"; wi
   ANSWERS['/api/projects/5/runs'] = { runs: [done(3, { model_number: 1 })] };
   await withApi(async () => {
     panel.show();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
   });
   assert.deepEqual([...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id), ['tr-new']);
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
@@ -416,7 +417,7 @@ test('a grid counts the compared models with the other dimensions, warns near th
       return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
     };
     panel.startWith(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const compare = document.querySelector('[data-testid="tr-compare"]');
     assert.ok(compare.closest('.tr-cmp-wrap').hidden, 'models are not a dimension of a single run');
     const grid = document.getElementById('tr-mode-grid');
@@ -453,18 +454,18 @@ test('a grid counts the compared models with the other dimensions, warns near th
     assert.equal(start.disabled, true, 'over the limit keeps Start off');
     rate.value = '0.01, 0.001';
     rate.dispatchEvent(new window.Event('input'));
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await until(() => document.querySelector('[data-testid="tr-estimate"]').textContent === 'Time: 1 h 10 min to 1 h 55 min', { message: 'the estimate follows the new rates' });
     assert.equal(document.querySelector('[data-testid="tr-estimate"]').textContent, 'Time: 1 h 10 min to 1 h 55 min');
     const asked = posts.filter((p) => p.url.endsWith('/training/plan')).pop();
     assert.deepEqual(asked.body.models, ['netn', 'nets', 'netm']);
     assert.deepEqual(asked.body.grid, { lr: [0.01, 0.001] });
     assert.equal('epochs' in asked.body.params, false, 'a value left at the default stays out so every model keeps its own');
     start.click();   // the review first (#957): nothing is created yet
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.equal(posts.find((p) => p.url === '/api/projects/5/runs'), undefined);
     assert.equal(document.querySelector('[data-testid="tr-review"]').hidden, false);
     start.click();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const made = posts.find((p) => p.url === '/api/projects/5/runs');
     assert.equal(made.body.mode, 'grid');
     assert.deepEqual(made.body.models, ['netn', 'nets', 'netm']);
@@ -492,11 +493,11 @@ test('a grid that compared models names them in the ranking, marks a partial res
   document.body.appendChild(panel.node);
   await withApi(async () => {
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     assert.match(panel.node.querySelector('tr[data-key="4"]').textContent, /3/);
     const open = panel.node.querySelector('tr[data-key="4"] [data-act="detail"]');
     open.click();
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await settle();
   });
   const dialog = document.querySelector('dialog.tr-dialog');
   assert.ok(dialog.querySelector('[data-testid="tr-partial"]'));
@@ -524,12 +525,12 @@ test('#866: the runs show as a table, filtered by tag, with the CSV of the runs'
       const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
       document.body.replaceChildren(panel.node);
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       const rows = () => [...panel.node.querySelectorAll('.rt-table tbody tr')].map((tr) => tr.dataset.key);
       assert.deepEqual(rows(), ['2', '1']);
       assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /\/api\/projects\/5\/runs\.csv\?lang=/);
       panel.node.querySelector('.rt-tag-filter [data-tag="a"]').click();
-      await new Promise((resolve) => setTimeout(resolve, 50));   // the server filters (#1775)
+      await settle();   // the server filters (#1775)
       assert.deepEqual(rows(), ['1']);
       assert.equal(panel.node.querySelector('.rt-count').textContent, '1 of 2 runs');
       assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /&sort=number&desc=true&tag=a$/, 'the CSV keeps the runs of the table');
@@ -551,7 +552,7 @@ test('#980: the best result of a run over the folds says why its mean is optimis
       const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
       document.body.replaceChildren(panel.node);
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       const best = (n) => panel.node.querySelector(`tr[data-key="${n}"] .rt-fold`);
       assert.match(best(1).title, /mean over the folds\. Optimistic\./);
       assert.equal(best(2), null);
@@ -575,7 +576,7 @@ test('#1045: the strip and the table name the metric the runs used, with the sam
       const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
       document.body.replaceChildren(panel.node);
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.match(panel.node.querySelector('[data-stat="best"] .rt-stat-k').textContent, /Best mAP50$/);   // not the model's default, mAP50-95
       assert.match(panel.node.querySelector('[data-stat="best"] .rt-stat-v').textContent, /^0\.612$/);
       assert.ok([...panel.node.querySelectorAll('.rt-table th')].some((th) => th.textContent.includes('mAP50') && !th.textContent.includes('50-95')));
@@ -606,7 +607,7 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
         const answer = globalThis.fetch;
         globalThis.fetch = async (url, init) => { urls.push(url); return answer(url, init); };
         panel.startWith(1);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await settle();
       });
       const families = () => [...document.getElementById('tr-family').options].map((o) => o.value);
       const archs = () => [...document.getElementById('tr-arch').options].map((o) => o.value);
@@ -645,12 +646,12 @@ test('#1090: a refused Start (licence not accepted) shows its reason in the bar 
   try {
     await withApi(async () => {
       panel.startWith(1);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
     });
     globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ code: 'licence_not_accepted', detail: 'The AGPL-3.0 licence must be accepted.', params: {} }) });
     const form = document.querySelector('dialog[open] form');
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
     const error = form.querySelector('.form-actions > .tr-form-error');
     assert.ok(error, 'the message sits in the bar of the buttons');
     assert.equal(error.hidden, false);
@@ -673,15 +674,15 @@ test('#1106: the detail of a finished run has "Save as model" and "Repeat", or t
   try {
     await withApi(async () => {
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       panel.node.querySelector('tr[data-key="1"] [data-act="detail"]').click();
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await settle();
       const first = document.querySelector('dialog.tr-dialog');
       assert.ok(first.querySelector('.tr-detail-actions [data-act="save"]'));
       assert.ok(first.querySelector('.tr-detail-actions [data-act="again"]'));
       first.close();
       panel.node.querySelector('tr[data-key="2"] [data-act="detail"]').click();
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await settle();
       const second = document.querySelector('dialog.tr-dialog');
       assert.equal(second.querySelector('.tr-detail-actions [data-act="save"]'), null);
       assert.match(second.querySelector('.tr-detail-actions [data-act="model"]').textContent, /Saved as m3/);
@@ -705,7 +706,7 @@ test('#1110: in a grid the number fields say how to separate the values, and "tw
   try {
     await withApi(async () => {
       panel.startWith(1);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.equal(document.getElementById('tr-p-lr-list-help'), null, 'a single run takes one value');
       const grid = document.getElementById('tr-mode-grid');
       grid.checked = true;
@@ -732,7 +733,7 @@ test('#1772: a read while a row menu is open keeps the menu and updates only the
   try {
     await withApi(async () => {
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.match(panel.node.querySelector('[data-stat="runs"]').textContent, /1 running · 1 queued/);
       openMenu(panel, 2);
       ANSWERS['/api/projects/5/runs'] = { runs: [queued, run(3, { epoch: 3, value: 0.5 })] };
@@ -740,7 +741,7 @@ test('#1772: a read while a row menu is open keeps the menu and updates only the
       assert.ok(menuItem(panel, 2, 'Cancel run'), 'the menu stays open');
       assert.equal(panel.node.querySelector('tr[data-key="2"] progress').value, 30);
       openMenu(panel, 2);   // closes it: the whole table is drawn a moment later, with the new best result
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await until(() => /0\.5/.test(panel.node.querySelector('tr[data-key="2"] td[data-col="best"]').textContent), { message: 'the table is drawn again with the best result' });
       assert.match(panel.node.querySelector('tr[data-key="2"] td[data-col="best"]').textContent, /0\.5/);
     });
   } finally {
@@ -758,7 +759,7 @@ test('#1958: of the queued runs only the next one is announced to screen readers
   try {
     await withApi(async () => {
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.equal(panel.node.querySelector('.sr-only[aria-live]').textContent, 'Run 3: Queued #1');
     });
   } finally {
@@ -776,7 +777,7 @@ test('#1987: the language switch draws the cards and the table again, so their n
       const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
       document.body.replaceChildren(panel.node);
       panel.mount();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle();
       assert.match(panel.node.textContent, /0\.500/);
       setMessages({}, 'pt-BR');
       document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));

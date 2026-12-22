@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -16,7 +17,6 @@ setMessages({
   'lcs.open': 'Open', 'lcs.accepted': '{name}: now {label}', 'lcs.kept': '{name}: kept', 'lcs.none_of_class': 'None here',
 }, 'en');
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** A server with two suspects of 120 in all; records the requests. */
 function serve(answer) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { flush } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -24,7 +25,6 @@ setMessages({
   'bulk.problem.labels_changed': 'edited since', 'bulk.problem.invalid': 'invalid label', 'common.close': 'Close',
 }, 'en');
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 /** Opens the class picker of the bar and picks a class by clicking its row. */
 async function choose(node, name) {
   node.querySelector('#bulk-class-btn').click();

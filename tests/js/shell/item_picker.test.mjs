@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { pause, settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event, KeyboardEvent: window.KeyboardEvent })) {
@@ -10,7 +11,6 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { footText, itemPicker, readRecentItems, rememberItem, RECENT_MAX, TYPE_DELAY } = await import('../../../src/activelabel/web/static/js/shell/item_picker.js');
 
 setMessages({ 'item_picker.showing': 'Showing {shown} of {total}', 'item_picker.count': '{n} in all', 'item_picker.none': 'Nothing found', 'item_picker.recent': 'Recent', 'item_picker.results': 'Results', 'item_picker.search': 'Search {what}', 'item_picker.more': 'More' }, 'en');
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const ITEMS = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Task ${i + 1}` }));
 
 /** A picker over 120 items, pages of 50, that records what it read and what was picked. */
@@ -69,7 +69,7 @@ test('#1701: typing searches after a pause, the arrows move and Enter picks; the
   const input = node.querySelector('#tp-search');
   input.value = 'task 11';
   input.dispatchEvent(new Event('input'));
-  await settle(TYPE_DELAY + 20);
+  await until(() => node.querySelector('.ipk-foot')?.textContent === '11 in all', { message: 'the search is listed after the pause' });
   assert.deepEqual(asked.at(-1), ['task 11', 0]);
   assert.equal(node.querySelector('.ipk-foot').textContent, '11 in all');   // 11, 110-119
   input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -113,10 +113,10 @@ test('#1701: an answer to an older search is dropped', async () => {
   const input = picker.node.querySelector('#sl-search');
   input.value = 'old';
   input.dispatchEvent(new Event('input'));
-  await settle(TYPE_DELAY + 10);
+  await pause(TYPE_DELAY + 10);   // the subject is the pause: the first search must be sent before the second key
   input.value = 'new';
   input.dispatchEvent(new Event('input'));
-  await settle(TYPE_DELAY + 10);
+  await pause(TYPE_DELAY + 10);   // the subject is the pause: the first search must be sent before the second key
   release();
   await settle();
   assert.deepEqual([...picker.node.querySelectorAll('[role=option]')].map((o) => o.textContent), ['new']);

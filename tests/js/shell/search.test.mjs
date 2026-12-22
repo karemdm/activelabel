@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM(`<!doctype html><html><body>
   <button type="button" id="search-toggle">Search</button><button type="button" id="other">Other</button>
@@ -74,7 +75,7 @@ test('Ctrl K opens the window over the page, the arrows move, Enter opens the st
   assert.equal(opened, 'search');
   const input = search.palette.querySelector('[role="combobox"]');
   assert.equal(document.activeElement, input);
-  await new Promise((resolve) => setTimeout(resolve, 10));   // the projects arrive
+  await settle();   // the projects arrive
   input.value = 'cur';
   input.dispatchEvent(new window.Event('input'));
   const options = search.palette.querySelectorAll('[role="option"]');

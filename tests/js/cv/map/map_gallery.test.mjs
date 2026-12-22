@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { flush } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div><main id="host"></main></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -33,7 +34,6 @@ setMessages({
   'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 const key = (node, k) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 const ids = (n, p = 'a') => Array.from({ length: n }, (_, i) => `${p}${i}`);
 const open = (extra = {}) => openMapGallery({ projectId: 3, ids: ids(4), title: 'Cluster 3', host: document.getElementById('host'), ...extra });

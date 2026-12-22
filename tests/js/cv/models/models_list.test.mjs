@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -65,7 +66,7 @@ test('modelsSearch: hidden at first, labelled, and says what was typed once the 
   input.value = 'm12';
   input.dispatchEvent(new Event('input'));
   assert.deepEqual(typed, []);
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  await until(() => typed.length > 0, { message: 'the search is typed after the pause' });
   assert.deepEqual(typed, ['m12']);
 });
 

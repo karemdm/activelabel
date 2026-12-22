@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -62,7 +63,6 @@ setMessages({
   'ds.fold': 'Fold {n}',
 }, 'en');
 
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const text = (node) => node.textContent;
 
 const DETECTION = {

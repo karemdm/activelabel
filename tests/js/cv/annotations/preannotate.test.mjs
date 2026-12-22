@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -20,9 +21,6 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate.js');
 
 setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
-
-/** Lets the tab draw again after a change (it draws once the event is over, #1809). */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 /** Runs fn with the API answering `body`; returns the URLs asked. */
 async function withApi(body, fn) {
@@ -118,7 +116,6 @@ test('the model list is short and the result of the chosen model is said under i
 
 test('#342: without a saved model the empty state offers Models only when the catalogue has public models for the project', async () => {
   setMessages({ 'pre.no_models': 'Save a model or add a public one', 'pre.no_models_train': 'Train a model and save it', 'pre.go_models': 'Go to Models', 'md.go_training': 'Go to Training' }, 'en');
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 10));
   for (const [catalogue, text, link] of [[[], 'Train a model and save it', '#training'], [[{ id: 'p1' }], 'Save a model or add a public one', '#models']]) {
     const real = globalThis.fetch;
     globalThis.fetch = async (url) => {
@@ -163,13 +160,13 @@ test('#325: test-time augmentation is a checkbox of the settings, off by default
     assert.equal(box.checked, false);
     assert.match(pre.node.querySelector(`#${box.getAttribute('aria-describedby')}`).textContent, /About twice as long\. Default: no/);
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await until(() => sent.length > 0, { message: 'the run is sent' });
     assert.deepEqual(sent[0].options, {});   // the default is the server's: nothing sent
     pre.node.querySelector('#pre-opt-tta').click();
     await settle();
     assert.equal(pre.node.querySelector('#pre-opt-tta').checked, true);
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await until(() => sent.length > 1, { message: 'the run is sent' });
     assert.deepEqual(sent[1].options, { tta: true });
   } finally {
     globalThis.fetch = real;
@@ -211,14 +208,14 @@ test('#331: the tiles of a detector are settings of the form, their default the 
     assert.equal(whole.checked, true);
     assert.equal(whole.closest('details').open, false, 'an advanced setting stays under "more settings"');
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await until(() => sent.length > 0, { message: 'the run is sent' });
     assert.deepEqual(sent[0].options, {});   // the training's tiles are the server's default: nothing sent
     const field = pre.node.querySelector('#pre-opt-tile_size');
     field.value = '0';
     field.dispatchEvent(new window.Event('change'));
     await settle();
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await until(() => sent.length > 1, { message: 'the run is sent' });
     assert.deepEqual(sent[1].options, { tile_size: 0 });   // turned off for this run
     const off = pre.node.querySelector('#pre-opt-tile_size');
     off.value = '100.5';
@@ -277,7 +274,7 @@ test('#625: an open-vocabulary model has a search text per chosen class, sent wi
     light.dispatchEvent(new window.Event('change'));
     await settle();
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await until(() => sent.length > 0, { message: 'the run is sent' });
     assert.deepEqual(sent[0].prompts, { cat: 'a cat, kitten', 'traffic light': 'a traffic light on a pole' });
     const empty = pre.node.querySelectorAll('.pre-prompts textarea')[1];
     empty.value = ' , ';
@@ -312,7 +309,7 @@ test('#1637: "queued" is said while the run waits and is gone once it is not run
   try {
     await pre.load();
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     assert.equal(pre.node.querySelector('[aria-live="polite"]').textContent, 'Pre-annotation queued.');
     runs = [{ number: 1, status: 'done', model: 1, task: 1, scope: 'unlabeled', finished: '2026-12-18T10:00:00Z' }];
     await pre.load();
@@ -558,14 +555,14 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
     await choose('#pre-task', 'all');
     assert.equal(count(), '7');
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     assert.deepEqual([sent[0].task, sent[0].job], [null, null]);
     await choose('#pre-task', '1');
     assert.equal(pre.node.querySelector('#pre-job').options.length, 3);
     await choose('#pre-job', '2');
     assert.equal(count(), '4');
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     assert.deepEqual([sent[1].task, sent[1].job], [1, 2]);
     await choose('#pre-task', '2');
     assert.equal(pre.node.querySelector('#pre-job'), null);   // the job goes with its task
@@ -610,7 +607,7 @@ test('#1809: the images selected in the gallery are a choice of their own: count
     assert.equal(pre.node.querySelector('#pre-job'), null);
     assert.deepEqual([count('unlabeled'), count('unreviewed')], ['2', '1']);
     pre.node.querySelector('#pre-start').click();
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     const start = sent.find(([url]) => url.endsWith('/preannotations'));
     assert.deepEqual([start[1].task, start[1].job, start[1].images], [null, null, ['a', 'b', 'c']]);
     runs = [{ number: 1, model: 1, model_label: 'M', task: null, selection: 3, scope: 'unlabeled', status: 'done', options: {}, threshold: 0.3, counts: { images: 2, objects: 5 } }];

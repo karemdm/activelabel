@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -45,7 +46,7 @@ test('exportBlocks: a queued export says its place in the queue and has Cancel, 
   const cancel = block.querySelector('[data-act="export-cancel-onnx"]');
   assert.equal(cancel.getAttribute('aria-label'), 'Cancel the ONNX export of model m2');
   cancel.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.deepEqual(calls[0], ['POST', '/api/projects/5/models/2/export/onnx/cancel']);
   assert.equal(state.announcer.textContent, 'ONNX export canceled');
   const [running] = exportBlocks(state, { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'queued' } } });
@@ -64,7 +65,7 @@ test('exportBlocks: a running export says at once that it is being cancelled, wi
   assert.equal(shown.textContent, 'Canceling the ONNX export…');
   assert.equal(shown.getAttribute('role'), 'status');
   assert.equal(holder.querySelector('button'), null);
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.equal(state.announcer.textContent, 'Canceling the ONNX export…');
   const [later] = exportBlocks(state, { ...m, ...card, export_formats: ['onnx'] });
   assert.equal(later.dataset.cancelling, 'true');

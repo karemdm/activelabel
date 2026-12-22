@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -42,7 +43,6 @@ setMessages({
 }, 'en');
 
 const DONE = { status: 'done', scored: 2, missing: 1, outdated: false };   // the light answer (#902)
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
 
 /** Runs fn with the API answering `answer` (or the refusal `refuse` to the POSTs); returns the [method, url, body] asked. */

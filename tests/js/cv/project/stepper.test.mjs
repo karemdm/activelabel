@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
 for (const [name, value] of Object.entries({
@@ -151,7 +152,7 @@ test('#1103: a step that reads its data on mounting shows a skeleton (aria-busy)
   assert.equal(ctx.panels.curation.node.getAttribute('aria-busy'), 'true');
   assert.equal(ctx.panels.images.node.hasAttribute('aria-busy'), false);
   answer();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   assert.equal(ctx.panels.curation.node.hasAttribute('aria-busy'), false);
   stepper.remove();
 });

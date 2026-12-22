@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -24,7 +25,6 @@ const MODELS = [
   { key: 'a', label: 'Net A', source: 'torchvision', checkpoint: '', licence: 'MIT', size_mb: 10 },
   { key: 'b', label: 'Net B', source: 'huggingface', checkpoint: 'org/b', licence: 'Apache-2.0', size_mb: 90 },
 ];
-const tick = () => new Promise((r) => setTimeout(r, 0));
 const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
 
 test('#1398: a model is told with its licence and size, and found by its key', () => {

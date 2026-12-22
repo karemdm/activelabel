@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -90,7 +91,7 @@ test('the import report comes back after a reload, with one message for the unma
     const panel = annotationsPanel(page);
     document.body.append(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const text = panel.node.querySelector('.ann-report').textContent;
     assert.ok(text.includes('Check of the files') && text.includes('Nothing matches'));
     assert.ok(!text.includes('3 unmatched'));  // the problem row already says it
@@ -122,7 +123,6 @@ const withFetch = async (handler, body) => {
   };
   try { await body(); } finally { globalThis.fetch = real; }
 };
-const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
 const mountPanel = async (page = reportPage()) => {
   const panel = annotationsPanel(page);
   document.body.append(panel.node);
@@ -297,7 +297,7 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
     const panel = annotationsPanel(summaryPage(selected));
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     const primary = [...panel.node.querySelectorAll('.btn.primary')].filter((b) => b.closest('.review-line'));
     assert.equal(primary.length, 1);
     assert.equal(primary[0].textContent, 'Review 23 pre-annotated images');
@@ -309,7 +309,7 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
     assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
     waiting = 0;   // nothing to review: the way on to Datasets, outlined
     panel.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));
     assert.match(next.textContent, /Go to Datasets/);
@@ -334,7 +334,7 @@ test('the class bars of the summary take each class\'s colour, and the next step
     const panel = annotationsPanel(page);
     document.body.appendChild(panel.node);
     panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await settle();
     const fills = [...panel.node.querySelectorAll('.class-bars .bar-fill')].map((f) => f.getAttribute('style'));
     assert.deepEqual(fills, ['width:100%;background:var(--cat-2)', 'width:25%;background:var(--cat-1)', 'width:0%;background:var(--cls-none)']);
     const bars = panel.node.querySelector('.class-bars');

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -63,7 +64,7 @@ test('a linked project shows the CVAT project, the last sync and the images not 
     assert.match(text, /never/);
     assert.match(text, /2 not sent/);
     section.node.querySelector('#ps-cvat-compare').click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.deepEqual(started, [['cvat', {}]]);
     assert.equal(location.hash, COMPARE_ADDRESS);
   } finally { globalThis.fetch = real; }
@@ -80,18 +81,18 @@ test('a connection without a link offers to link, and Unlink asks first and send
     const section = cvatSection(page, 'settings/cvat');
     await section.load();
     section.node.querySelector('#ps-cvat-link').click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
     assert.deepEqual(started, [['cvat', { create: true }]], 'linking asks for the comparison that creates or finds the project');
     ctx.links = [{ tool: 'cvat', remote_name: 'Birds', url: '', images: 1, last_sync: '' }];
     await section.load();
     assert.equal(section.node.querySelector('.menu-wrap'), null, 'one action: a button, no menu');
     section.node.querySelector('#ps-cvat-unlink').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     const dialog = document.querySelector('dialog');
     assert.ok(dialog, 'it asks first');
     assert.deepEqual(sent, []);
     dialog.close('ok');
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(sent, ['DELETE /api/projects/5/links/cvat']);
   } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
 });

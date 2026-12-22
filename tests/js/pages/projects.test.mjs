@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, history: window.history, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
@@ -45,7 +46,6 @@ const projectsServer = (projects, answers = {}, calls = []) => async (url) => {
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 window.scrollTo = () => {};
-const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
 async function render(projects) {
@@ -58,7 +58,7 @@ async function render(projects) {
   globalThis.fetch = projectsServer(projects);   // stays: a click on the page asks the server again
   try {
     await initProjects();
-    await settle(5);
+    await settle();
   } finally {
     root.remove();
     if (page) page.id = 'projects-root';
@@ -187,7 +187,7 @@ test('#862/#1384: the toolbar filters by type and search, keeps the order for th
   search.value = 'zzz';
   search.dispatchEvent(new window.Event('input'));
   assert.deepEqual(names(), ['Gatos', 'Cães']);   // typing waits for the next key before asking the server
-  await settle(300);
+  await until(() => names().length === 0, { message: 'the search reaches the server after the pause' });
   assert.deepEqual(names(), []);
   assert.equal(root.querySelector('.pl-none').hidden, false);
   root.querySelector('.pl-none button').click();
@@ -264,7 +264,7 @@ async function renderCounting(projects) {
   document.body.appendChild(root);
   try {
     await initProjects();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -288,7 +288,7 @@ test('#1600: List reads 3 things per project; Blocks adds the cover only; going 
   try {
     blocks.root.querySelector('.pl-view [data-view="list"]').click();
     blocks.root.querySelector('.pl-view [data-view="grid"]').click();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -315,7 +315,7 @@ test('#1956: a long list is read a page at a time with its range and pager, and 
   document.body.appendChild(root);
   globalThis.fetch = projectsServer(MANY(120), {}, calls);
   await initProjects();
-  await settle(5);
+  await settle();
   const rows = () => [...root.querySelectorAll('.pt-table tbody .pt-link')].map((a) => a.textContent);
   assert.equal(rows().length, 50);   // 120 projects, but only a page of rows
   assert.ok(calls.find((c) => c.startsWith('/api/projects?')).includes('limit=50&offset=0'));
@@ -353,7 +353,7 @@ test('#1956: the address brings back the search, the type and the page; a page p
   document.body.appendChild(root);
   globalThis.fetch = projectsServer(MANY(120));
   await initProjects();
-  await settle(10);
+  await settle();
   assert.equal(root.querySelector('.pl-chips .chip-btn.active').dataset.task, 'detection');
   assert.equal(root.querySelectorAll('.pt-table tbody .pt-link').length, 10);   // 60 of that type: 50 on page 1, 10 on page 2
   assert.equal(window.location.search, '?type=detection&page=2');

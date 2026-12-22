@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -29,7 +30,7 @@ async function render(routes) {
   };
   try {
     initImport();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
     root.remove();
@@ -81,7 +82,7 @@ test('a remote project without images cannot be imported and says why (#634)', a
   globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) });
   try {
     initImport();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     window.matchMedia = () => ({ matches: false });   // jsdom has none
     const row = root.querySelector('.import-table tbody tr');
     assert.ok(row.classList.contains('is-disabled') && row.querySelector('input').disabled);   // marked in the list
@@ -110,7 +111,7 @@ test('a remote project that already has a local project is marked and leads to i
   globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) });
   try {
     initImport();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     window.matchMedia = () => ({ matches: false });
     const row = root.querySelector('.import-table tbody tr');
     assert.match(row.textContent, /Already here as "Streets \(2\)"/);
@@ -137,7 +138,7 @@ test('#1630: an empty name is marked on the field and the mark goes away when th
   globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) });
   try {
     initImport();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     window.matchMedia = () => ({ matches: false });
     root.querySelector('.import-table tbody tr').click();
     const name = root.querySelector('#import-name');

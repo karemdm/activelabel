@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -28,7 +29,7 @@ async function open(tasks) {
   };
   try {
     await openNewVersion(fm, document.body, null);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -71,12 +72,12 @@ async function openWithVersions(versions, pick) {
   };
   try {
     await openNewVersion(fm, document.body, null);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => document.querySelector('dialog #ds-base'), { message: 'the list of versions shows' });
     const base = document.querySelector('dialog #ds-base');
     first = base.value;
     base.value = pick;
     base.dispatchEvent(new window.Event('change'));
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => bodies.at(-1)?.base_version !== undefined, { message: 'the preview of the chosen version is asked' });
   } finally {
     globalThis.fetch = real;
   }
@@ -111,7 +112,7 @@ test('#1775: a version made from one with a CSV of groups names that version, no
   };
   try {
     await openNewVersion(fm, document.body, { version: 4, options: { group_by: 'csv', group_csv_images: 3, split: { train: 70, val: 20, test: 10 } } });
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => bodies.length > 0, { message: 'the preview is asked' });
     assert.equal(bodies.at(-1).group_csv_version, 4);
     assert.equal(bodies.at(-1).group_csv, undefined);
     assert.ok(document.querySelector('.ds-group-csv').textContent.includes('(3 images)'));
@@ -139,13 +140,13 @@ test('#1775: a new choice stops the preview under way', async () => {
   };
   try {
     await openNewVersion(fm, document.body, null);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => signals.length === 1, { message: 'the first preview is asked' });
     assert.equal(signals.length, 1);
     const seed = document.querySelector('#ds-seed');
     seed.value = '7';
     seed.dispatchEvent(new window.Event('input'));
     assert.equal(signals[0].aborted, true);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => signals.length === 2, { message: 'the second preview is asked' });
     assert.equal(signals.length, 2);
     assert.ok(!document.querySelector('.ds-preview').textContent.includes('aborted'), 'the stopped preview shows no error');
   } finally {
@@ -174,7 +175,7 @@ test('#1987: the language switch draws the warnings of the preview again, so no 
   };
   try {
     await openNewVersion(fm, document.body, null);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await until(() => document.querySelector('.ds-warn'), { message: 'the warnings of the preview show' });
     const warnings = () => [...document.querySelectorAll('.ds-warn')].map((x) => x.textContent).join(' | ');
     assert.match(warnings(), /Class b does not appear in/);
     const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));

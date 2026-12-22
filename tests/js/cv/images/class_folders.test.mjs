@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -83,7 +84,7 @@ test('"Use folder names as classes" imports in merge mode and reads the project 
   const card = classFoldersCard({ projectId: 3, report, onApplied: async () => { applied += 1; } });
   try {
     card.querySelector('#class-folders-use').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally { stub.restore(); }
   assert.deepEqual(JSON.parse(stub.calls[0].body), { action: 'import', mode: 'merge' });
   assert.equal(applied, 1);
@@ -98,7 +99,7 @@ test('"Not now" throws the staged check away and removes the card', async () => 
   holder.appendChild(card);
   try {
     card.querySelector('#class-folders-skip').click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally { stub.restore(); }
   assert.equal(stub.calls[0].method, 'DELETE');
   assert.equal(stub.calls[0].url, '/api/projects/3/annotations/abcd');

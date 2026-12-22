@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { pause, settle, until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -61,12 +62,11 @@ test('the new version form sends the grouping and turns the map options off with
     return { ok: true, status: 200, text: async () => JSON.stringify(data) };
   };
   const uploads = [];
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const afterPreview = async (change) => {
     const seen = bodies.length;
     change();
-    for (let i = 0; i < 100 && bodies.length === seen; i += 1) await wait(50);
-    await wait(50);
+    await until(() => bodies.length > seen, { message: 'the preview is asked' });
+    await settle();
   };
   try {
     await afterPreview(() => panel.node.querySelector('#ds-new').click());
@@ -104,7 +104,7 @@ test('the new version form sends the grouping and turns the map options off with
     const seen = bodies.length;
     group.value = 'csv';
     group.dispatchEvent(new window.Event('change'));
-    await wait(600);
+    await pause(600);   // the subject is the pause of the form: nothing may be asked meanwhile
     assert.equal(bodies.length, seen, 'no CSV chosen yet: no preview');
     assert.ok(document.querySelector('.ds-preview').textContent.includes(en['ds.err_group_csv']));
     const file = document.querySelector('#ds-group-csv');
@@ -142,13 +142,12 @@ test('#1050: K starts at the most folds the images allow, and the green sum line
     } else if (url === '/api/projects/6/datasets') data = { versions: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(data) };
   };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     panel.node.querySelector('#ds-new').click();
-    await wait(100);
+    await settle();
     document.querySelector('#ds-mode-kfold').click();
-    for (let i = 0; i < 100 && !bodies.some((b) => b.kfold === 4); i += 1) await wait(50);
-    await wait(50);
+    await until(() => bodies.some((b) => b.kfold === 4), { message: 'the k-fold preview is asked' });
+    await settle();
     assert.equal(document.querySelector('#ds-k').value, '4', 'K of 5 is brought down to the 4 folds the images allow');
     const sum = document.querySelector('.ds-sum');
     assert.ok(sum.classList.contains('ok'));
@@ -167,20 +166,20 @@ test('#1093: raising Train says what moved and that there is no test part, and C
   const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
   document.body.appendChild(panel.node);
   let release = () => {};
+  let previews = 0;
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     let data = {};
     if (url === '/api/projects/6/tasks') data = { tasks: [{ id: 1, name: 'Task 1', active: 6 }] };
     else if (url === '/api/projects/6/datasets/preview') {
-      await new Promise((resolve) => { release = resolve; });
+      await new Promise((resolve) => { release = resolve; previews += 1; });
       data = { sizes: { train: 5, val: 1, test: 0 }, options: {}, warnings: [], empty_parts: [], map_groups: 0, max_kfold: 4 };
     } else if (url === '/api/projects/6/datasets') data = { versions: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(data) };
   };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     panel.node.querySelector('#ds-new').click();
-    await wait(100);
+    await settle();
     const train = document.querySelector('#ds-train');
     train.value = '90';
     train.dispatchEvent(new window.Event('input'));
@@ -190,11 +189,11 @@ test('#1093: raising Train says what moved and that there is no test part, and C
     assert.match(note.textContent, /adjusted to add up to 100%: 10% and 0%/);
     assert.match(note.textContent, /no test part/);
     const create = document.querySelector('.ds-form button[type="submit"]');
-    for (let i = 0; i < 100 && !document.querySelector('.ds-preview') ; i += 1) await wait(20);
-    await wait(500);   // the preview request is sent after the pause of the form
+    await until(() => document.querySelector('.ds-preview'), { message: 'the preview box shows' });
+    await until(() => previews > 0, { message: 'the preview request is sent after the pause of the form' });
     assert.equal(create.disabled, true, 'off while the preview is worked out');
     release();
-    for (let i = 0; i < 100 && create.disabled; i += 1) await wait(20);
+    await until(() => !create.disabled, { message: 'Create comes back with the preview' });
     assert.equal(create.disabled, false, 'on once the preview answered');
   } finally {
     release();
@@ -337,7 +336,7 @@ test('#1775: the first and only delete dialog names the finished runs that used 
   const pickDelete = async () => {
     panel.node.querySelector('.ds-menu').click();
     [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === en['ds.delete']).click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   };
   try {
     await panel.mount();
@@ -346,7 +345,7 @@ test('#1775: the first and only delete dialog names the finished runs that used 
     assert.match(dlg.querySelector('p').textContent, /removed for good.*7 training runs used this version \(#2, #10, #11, #12, #13, …\)/);
     assert.equal(dlg.querySelector('button[type="submit"]').textContent, en['ds.delete_used_confirm']);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // confirming sends the request inside the dialog
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(sent.find(([method]) => method === 'DELETE'), ['DELETE', '/api/projects/6/datasets/1', { confirm: true, confirm_runs: true }]);
     usage = { active: { runs: [3], count: 1 }, finished: { runs: [], count: 0 } };
     sent.length = 0;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -153,7 +154,6 @@ function actions({ status = 200, answer = {} } = {}) {
   return { panel, seen, row: (i) => panel.querySelectorAll('.sim-row')[i] };
 }
 const press = (node, key) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-const settle = () => new Promise((r) => setTimeout(r, 0));
 const menuItem = (row, label) => {
   row.querySelector('.sim-row-menu').click();
   return [...row.querySelectorAll('.menu-item')].find((b) => b.textContent.startsWith(label));

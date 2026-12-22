@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { tick } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div></body></html>', { url: 'http://localhost/settings' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
@@ -29,7 +30,6 @@ async function withApi(answers, fn) {
   try { await fn(); } finally { globalThis.fetch = real; }
   return asked;
 }
-const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test('without a connection the card offers the setup and nothing else (#1432)', async () => {
   const card = m.cvatConnectionCard();

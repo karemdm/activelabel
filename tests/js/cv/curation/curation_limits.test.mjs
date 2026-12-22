@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -54,7 +55,6 @@ test('Apply refuses an empty or contradictory limit next to the fields, else sav
   const form = limitsForm({ summary: SUMMARY, projectId: 1, open: () => { opened += 1; }, saved: async (s) => { handed.push(s); } });
   document.body.appendChild(form);
   const submit = () => form.dispatchEvent(new window.Event('submit', { cancelable: true }));
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 10));
   try {
     form.querySelector('[name="dark"]').value = '';
     submit();

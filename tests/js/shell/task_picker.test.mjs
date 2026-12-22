@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -10,7 +11,6 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { jobPicker, jobsPath, jobText, PICKER_PAGE, taskPicker, tasksById, tasksPath } = await import('../../../src/activelabel/web/static/js/shell/task_picker.js');
 
 setMessages({ 'tasks.job_option': 'Job {n} · {range}', 'tasks.job_name': 'Job {n}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job', 'tasks.meta_images_one': '{n} image', 'tasks.meta_images_other': '{n} images' }, 'en');
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Answers the reads of the pickers and records the addresses. */
 function serve(body) {

@@ -1,6 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -45,7 +46,7 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
   };
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   } finally {
     globalThis.fetch = real;
   }
@@ -73,13 +74,13 @@ test('the Curation step shows the distribution of the annotations, also before t
   try {
     globalThis.fetch = answer({ task: 'detection', images: 3, annotated: 2, without_annotations: 1, boxes: 0, classes: [{ name: 'car', objects: 2, images: 2 }], objects_per_image: [], box_area: [] });
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const box = panel.node.querySelector('.dist-box');
     assert.equal(box.hidden, false);
     assert.match(box.textContent, /Distribution/);
     globalThis.fetch = answer(null);
     await panel.refresh();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     assert.equal(box.hidden, false);
     assert.ok(box.querySelector('[data-act="dist-annotate"]'));
   } finally {
@@ -101,7 +102,6 @@ test('#340, #1735: after the analysis the chips of issues with no image are left
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
   try {
     await panel.mount();
     await wait();
@@ -144,7 +144,6 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { total: 2 } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();
@@ -199,7 +198,6 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
   try {
     await panel.mount();
@@ -247,7 +245,6 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     assert.deepEqual(SECTIONS.ids, ['problems', 'labelcheck', 'distribution']);
     await panel.mount();
@@ -290,7 +287,6 @@ test('#1095, #1735: the exact-duplicates tile has its own filter, a part of the 
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   const pressed = (key) => panel.node.querySelector(`[data-tile="${key}"]`).getAttribute('aria-pressed');
   try {
     await panel.mount();
@@ -332,7 +328,6 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();
@@ -384,7 +379,6 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
       : path.endsWith('/curation') ? summary('a', 'area') : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();
@@ -432,7 +426,6 @@ test('#865: the low-uniqueness tile keeps the images below the limit the server 
       : path.endsWith('/uniqueness') ? { scored: 4, status: 'done' } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
     await panel.mount();
     await wait();
@@ -476,7 +469,7 @@ test('#1397: the preview of the map comes from Explore, which owns the map, and 
   };
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     assert.deepEqual(loads, ['map'], 'the map is asked of Explore, not read again here');
     assert.equal(listeners.length, 1);
     assert.match(panel.node.querySelector('.cur-side-map').textContent, /No map yet/);
@@ -512,7 +505,7 @@ test('#1743: the map preview reads the images of the chosen problem from the ima
   };
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await settle();
     const reads = asked.filter((u) => u.includes('ids_only=true'));
     assert.equal(reads.length, 1);
     assert.match(reads[0], /status=active&issue=any&ids_only=true/);   // the problems are chosen first
@@ -534,7 +527,6 @@ test('#1870: a tile pressed goes into the address, and opening the step on that 
     const body = path.endsWith('/images') ? { total: 3, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   const open = async () => {
     const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
     const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
@@ -584,7 +576,7 @@ test('#2053: coming back to the step reads the counts once and does not reopen t
   globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(url.includes('/images') ? { total: 0, items: [] } : {}) });
   try {
     await panel.mount();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
     await panel.show();
   } finally {
     globalThis.fetch = real;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -26,7 +27,6 @@ function makeStep() {
   return step;
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('taskById finds the chosen task or one the step read, or nothing', () => {
   const step = makeStep();

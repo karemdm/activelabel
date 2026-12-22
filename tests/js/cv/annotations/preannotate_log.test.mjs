@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -39,7 +40,7 @@ test('#1809: the log dialog shows the end of the run log, says when there is non
   let done;
   const asked = await withApi({ lines: ['downloading', 'done'] }, async () => {
     done = showRunLog(3, { number: 7 }, trigger);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
   });
   assert.match(asked[0], /\/projects\/3\/preannotations\/7\/log\?lines=500$/);
   assert.equal(document.querySelector('dialog .pre-log').textContent, 'downloading\ndone');
@@ -49,7 +50,7 @@ test('#1809: the log dialog shows the end of the run log, says when there is non
   assert.equal(document.activeElement, trigger);
   await withApi({ lines: [] }, async () => {
     done = showRunLog(3, { number: 8 }, trigger);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
   });
   assert.equal(document.querySelector('dialog .pre-log').textContent, 'No log');
   document.querySelector('dialog .form-actions button').click();

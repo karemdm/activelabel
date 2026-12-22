@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Event: window.Event, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -16,7 +17,6 @@ setMessages({ 'ps.general': 'General', 'ps.save': 'Save', 'field.name': 'Name', 
   'task.segmentation': 'Segmentation', 'task.detection': 'Detection', 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions', 'segmode.instance.help': 'i', 'segmode.semantic.help': 's',
   'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'new.name_required': 'Name needed' }, 'en');
 
-const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 test('the General form is changed by a new name, description or segmentation mode only', () => {
   const p = { name: 'P', description: 'd' };

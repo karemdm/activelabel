@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
@@ -28,7 +29,7 @@ test('the training log dialog shows the end of the log, links the whole file, sa
   let done;
   const asked = await withApi({ lines: ['Downloading resnet18.pth', 'epoch 1'] }, async () => {
     done = showRunLog(3, 7, () => false, trigger);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   });
   assert.match(asked[0], /\/projects\/3\/runs\/7\/log\?lines=500$/);
   assert.equal(asked.length, 1);   // a finished run is read once
@@ -40,7 +41,7 @@ test('the training log dialog shows the end of the log, links the whole file, sa
   assert.equal(document.activeElement, trigger);
   await withApi({ lines: [] }, async () => {
     done = showRunLog(3, 8, () => false, trigger);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
   });
   assert.equal(document.querySelector('dialog .pre-log').textContent, 'No log');
   document.querySelector('dialog [data-act="close"]').click();
