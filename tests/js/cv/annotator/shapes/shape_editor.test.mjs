@@ -231,3 +231,22 @@ test('#1424: duplicating the selected box adds a plain copy a little apart and s
   assert.ok(copy.bbox[0] > 0.1 && copy.bbox[1] > 0.1);
   assert.equal(editor.selected(), LABELS.length);
 });
+
+test('#2054: the key listener of the window goes away with the canvas that left the page', () => {
+  const press = () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  document.body.replaceChildren();
+  press();   // the editors of the tests before, whose canvases left the page, let go now
+  let live = 0;
+  const add = window.addEventListener;
+  const remove = window.removeEventListener;
+  window.addEventListener = function spyAdd(type, ...rest) { if (type === 'keydown') live += 1; return add.call(this, type, ...rest); };
+  window.removeEventListener = function spyRemove(type, ...rest) { if (type === 'keydown') live -= 1; return remove.call(this, type, ...rest); };
+  try {
+    make(); make(); make();   // each make() replaces the canvas of the one before
+    press();
+    assert.equal(live, 1, 'only the editor whose canvas is on the page keeps its listener');
+  } finally {
+    window.addEventListener = add;
+    window.removeEventListener = remove;
+  }
+});
