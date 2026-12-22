@@ -31,12 +31,13 @@ from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 
 try:
-    from activelabel.training.workers import augment, classification, options
+    from activelabel.training.workers import augment, classification, options, parent_watch
     from activelabel.training.workers.common import SpecError, batch_fields, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import classification  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     from common import SpecError, batch_fields, emit, report_step, run  # type: ignore[no-redef]
 
 try:
@@ -350,7 +351,7 @@ def _network(spec: dict[str, Any]) -> tuple[Any, Any, tuple[Any, Any], tuple[Any
     size, policy, techniques = int(p["image_size"]), str(p["resize"]), spec["augmentations"]
     emit("log", message=f"Augmentation: {augment.describe(techniques)}. Resize: {policy}.")
     try:
-        model, head = classification.build_model(spec, pretrained=spec["start"] != "scratch")
+        model, head = classification.build_model(spec, pretrained=options.downloads_pretrained(spec))
     except classification.SpecError as exc:
         raise SpecError(str(exc)) from exc
     mean, std = classification.normalisation(model)
@@ -654,4 +655,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

@@ -79,12 +79,21 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import open_vocab, options, own_model, safe_load, tiles, tta
+    from activelabel.training.workers import (
+        open_vocab,
+        options,
+        own_model,
+        parent_watch,
+        safe_load,
+        tiles,
+        tta,
+    )
     from activelabel.training.workers.scores import DETECTION_KINDS
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
@@ -769,4 +778,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

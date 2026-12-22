@@ -7,6 +7,7 @@ module, so it runs in the training environment (which has no ActiveLabel) as a s
 from __future__ import annotations
 
 import json
+import os
 import random
 import sys
 import traceback
@@ -18,8 +19,9 @@ import numpy
 import torch
 
 try:
-    from activelabel.training.workers import run_failures
+    from activelabel.training.workers import parent_watch, run_failures
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import parent_watch  # type: ignore[no-redef]
     import run_failures  # type: ignore[no-redef]
 
 
@@ -127,13 +129,20 @@ def batch_fields(p: dict[str, Any], batch: int, sampling: bool = True) -> dict[s
 def save_checkpoint(path: Path, model: Any, meta: dict[str, Any], epoch: int) -> None:
     """Write the weights of ``model`` with what is needed to rebuild it.
 
+    The file is written next to ``path`` and then put in its place, so a worker stopped halfway (its server
+    gone, #1931) leaves the previous checkpoint whole. A worker whose server is gone stops before replacing
+    it: the server could not record the epoch, so the checkpoint must not move past it.
+
     Args:
         path: the ``.pt`` file.
         model: the network.
         meta: classes, model name, family, image size... saved next to the weights.
         epoch: the epoch the weights come from.
     """
-    torch.save({"state_dict": model.state_dict(), **meta, "epoch": epoch}, path)
+    part = path.with_name(path.name + ".part")
+    torch.save({"state_dict": model.state_dict(), **meta, "epoch": epoch}, part)
+    parent_watch.stop_if_orphan()
+    os.replace(part, path)
 
 
 def run(

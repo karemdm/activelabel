@@ -54,12 +54,13 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
     settings = None
 
 try:
-    from activelabel.training.workers import metric_ci, options
+    from activelabel.training.workers import metric_ci, options, parent_watch
     from activelabel.training.workers.coco_metrics import oks_convention
     from activelabel.training.workers.common import SpecError, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     from coco_metrics import oks_convention  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
@@ -869,4 +870,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

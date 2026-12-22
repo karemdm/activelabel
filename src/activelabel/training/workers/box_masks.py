@@ -39,10 +39,11 @@ import torch
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import hf_models, options, predict_labels, tiles
+    from activelabel.training.workers import hf_models, options, parent_watch, predict_labels, tiles
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     import predict_labels  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
 
@@ -329,4 +330,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))

@@ -32,11 +32,12 @@ import torch
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import fitting, safe_load
+    from activelabel.training.workers import fitting, parent_watch, safe_load
     from activelabel.training.workers.common import SpecError, emit, run
     from activelabel.training.workers.export_onnx import load_network
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
+    import parent_watch  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
     from common import SpecError, emit, run  # type: ignore[no-redef]
     from export_onnx import load_network  # type: ignore[no-redef]
@@ -331,4 +332,5 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    parent_watch.start()
     sys.exit(main(sys.argv))
