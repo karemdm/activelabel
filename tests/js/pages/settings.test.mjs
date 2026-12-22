@@ -14,7 +14,7 @@ setMessages({
   'settings.integrity_ok': 'No problems', 'settings.integrity_problems_one': '{n} problem', 'settings.integrity_problems_other': '{n} problems',
   'settings.integrity_failed': 'Not checked', 'settings.integrity_open': 'See and fix', 'settings.integrity_check': 'Check integrity',
   'settings.integrity_done_one': '{n} project checked.', 'settings.integrity_done_other': '{n} projects checked.',
-  'settings.integrity_none': 'No projects to check.', 'settings.theme_light': 'Light', 'settings.theme_dark': 'Dark', 'settings.theme_system': 'System',
+  'settings.integrity_none': 'No projects to check.', 'settings.integrity_stopped': 'Stopped: {done} of {total} projects checked.', 'settings.theme_light': 'Light', 'settings.theme_dark': 'Dark', 'settings.theme_system': 'System',
   'settings.workspace_title': 'Workspace', 'features.title': 'Installed parts', 'settings.look_title': 'Language and theme',
 }, 'en');
 
@@ -68,6 +68,26 @@ test('"Check integrity" reads every project, one after the other, into a table (
   const rows = card.node.querySelectorAll('.settings-table tbody tr');
   assert.deepEqual([...rows].map((r) => r.dataset.project), ['1', '2']);
   assert.match(card.node.textContent, /2 projects checked\./);
+  assert.equal(card.node.querySelector('#set-integrity-check').disabled, false);
+});
+
+test('Stop ends the check after the project under way and says how many were checked (#1954)', async () => {
+  const card = s.integrityCard();
+  const stop = card.node.querySelector('#set-integrity-stop');
+  assert.equal(stop.hidden, true, 'Stop shows only while the check runs');
+  const asked = await withApi({
+    'GET /api/projects': [{ id: 1, name: 'Birds' }, { id: 2, name: 'Fruit' }, { id: 3, name: 'Weld' }],
+    'GET /api/projects/1/integrity': OK,
+    'GET /api/projects/2/integrity': OK,
+  }, async () => {
+    const running = card.run();
+    assert.equal(stop.hidden, false);
+    stop.click();
+    await running;
+  });
+  assert.deepEqual(asked.map(([, url]) => url), ['/api/projects'], 'no project is asked for after Stop');
+  assert.match(card.node.textContent, /Stopped: 0 of 3 projects checked\./);
+  assert.equal(stop.hidden, true);
   assert.equal(card.node.querySelector('#set-integrity-check').disabled, false);
 });
 

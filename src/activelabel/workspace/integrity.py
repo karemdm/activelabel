@@ -17,10 +17,12 @@ web layer removes the images without file, as it also handles the dataset versio
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.core.storage import read_json
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
@@ -125,6 +127,9 @@ class IntegrityReport:
 def _version_problems(project_dir: Path, known: set[str], missing: set[str]) -> list[VersionProblem]:
     """The dataset versions with images out of the project or without file.
 
+    The ids of a version are read as a cached set; a version file is parsed again only for a version with
+    problems, to list them in its order (#1954).
+
     Args:
         project_dir: folder of the project.
         known: ids of the images the project has.
@@ -137,13 +142,16 @@ def _version_problems(project_dir: Path, known: set[str], missing: set[str]) -> 
     out = []
     for summary in reversed(store.versions(stale=False)):
         try:
-            ids = list(dict.fromkeys(store.image_ids(summary["version"])))
+            ids = store.id_set(summary["version"])
+            if ids <= known and ids.isdisjoint(missing):
+                continue
+            ordered = list(dict.fromkeys(store.image_ids(summary["version"])))
         except DatasetNotFound:  # deleted while the check ran
             continue
         problem = VersionProblem(
             summary["version"],
-            not_in_project=[i for i in ids if i not in known],
-            missing_files=[i for i in ids if i in missing],
+            not_in_project=[i for i in ordered if i not in known],
+            missing_files=[i for i in ordered if i in missing],
         )
         if problem.not_in_project or problem.missing_files:
             out.append(problem)
@@ -166,25 +174,49 @@ def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
     return [p for p in thumbs.glob("*.jpg") if p.stem not in known]
 
 
-def _orphan_files(manifest: Manifest, records: dict[str, Any]) -> list[str]:
+def _key(relative: str) -> str:
+    """How a stored path is compared with the listed files: without case where the system ignores it.
+
+    Args:
+        relative: a path relative to the project folder, with ``/``.
+
+    Returns:
+        The comparison key.
+    """
+    return os.path.normcase(relative)
+
+
+def stored_files(project_dir: Path) -> dict[str, str]:
+    """The files of ``images/``, listed once: one directory read per folder, not a ``stat`` per image (#1954).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        Each file path relative to the project folder (with ``/``), by its comparison key (see :func:`_key`).
+    """
+    base = str(project_dir)
+    out = {}
+    for root, _folders, names in os.walk(os.path.join(base, "images")):
+        prefix = os.path.relpath(root, base).replace(os.sep, "/")
+        for name in names:
+            relative = f"{prefix}/{name}"
+            out[_key(relative)] = relative
+    return out
+
+
+def _orphan_files(records: dict[str, Any], files: dict[str, str]) -> list[str]:
     """The files of ``images/`` that no image record points to.
 
     Args:
-        manifest: the images of the project.
         records: the image records by id.
+        files: the files of ``images/`` (see :func:`stored_files`).
 
     Returns:
         Their paths relative to the project folder, sorted.
     """
-    folder = manifest.project_dir / "images"
-    if not folder.is_dir():
-        return []
-    used = {p.resolve() for r in records.values() if (p := manifest.stored_file(r))}
-    return sorted(
-        path.relative_to(manifest.project_dir).as_posix()
-        for path in folder.rglob("*")
-        if path.is_file() and path.resolve() not in used
-    )
+    used = {_key(plain) for r in records.values() if (plain := normalise_relative(r.file))}
+    return sorted(relative for key, relative in files.items() if key not in used)
 
 
 def _tasks_missing_images(project_dir: Path, known: set[str]) -> list[dict[str, Any]]:
@@ -226,17 +258,38 @@ def keypoint_mismatches(project_dir: Path, annotations: AnnotationSet) -> list[s
     )
 
 
-def missing_file_ids(project_dir: Path) -> list[str]:
+def _has_file(project_dir: Path, stored: str, files: dict[str, str]) -> bool:
+    """Whether the stored file of an image is there.
+
+    Args:
+        project_dir: folder of the project.
+        stored: the ``file`` of the image record.
+        files: the files of ``images/`` (see :func:`stored_files`).
+
+    Returns:
+        True when the file exists; a file outside ``images/`` is looked up on disk, and a path that would
+        leave the project folder (#1657) counts as gone.
+    """
+    plain = normalise_relative(stored)
+    if plain is None:
+        return False
+    if plain.startswith("images/"):
+        return _key(plain) in files
+    return (project_dir / plain).is_file()
+
+
+def missing_file_ids(project_dir: Path, files: dict[str, str] | None = None) -> list[str]:
     """Ids of the images of a project whose original file is gone.
 
     Args:
         project_dir: folder of the project.
+        files: the files of ``images/`` when already listed (see :func:`stored_files`); listed here otherwise.
 
     Returns:
         The ids, in the order of the manifest.
     """
-    manifest = Manifest(project_dir)
-    return [r.id for r in manifest.load().values() if not (p := manifest.stored_file(r)) or not p.is_file()]
+    files = stored_files(project_dir) if files is None else files
+    return [r.id for r in Manifest(project_dir).load().values() if not _has_file(project_dir, r.file, files)]
 
 
 def check_project(project_dir: Path) -> IntegrityReport:
@@ -252,14 +305,15 @@ def check_project(project_dir: Path) -> IntegrityReport:
     records = manifest.load()
     known = set(records)
     report = IntegrityReport(images=len(records))
-    missing = set(missing_file_ids(project_dir))
+    files = stored_files(project_dir)
+    missing = set(missing_file_ids(project_dir, files))
     report.missing_files = [{"id": r.id, "name": r.name} for r in records.values() if r.id in missing]
     report.versions = _version_problems(project_dir, known, missing)
     annotations = load_annotations_readonly(project_dir)
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
         report.point_count_mismatch = keypoint_mismatches(project_dir, annotations)
-    report.orphan_files = _orphan_files(manifest, records)
+    report.orphan_files = _orphan_files(records, files)
     report.tasks_missing_images = _tasks_missing_images(project_dir, known)
     report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report

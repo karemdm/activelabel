@@ -3482,6 +3482,8 @@
   "settings.integrity_help": "Confere cada projeto, um de cada vez: imagens sem arquivo, versões da divisão dos dados com imagens que saíram e anotações de imagens que não existem. Nada é alterado; as correções ficam na aba Integridade de cada projeto.",
   "settings.integrity_check": "Verificar integridade",
   "settings.integrity_checking": "Verificando o projeto {done} de {total}…",
+  "settings.integrity_stop": "Parar",
+  "settings.integrity_stopped": "Parado: {done} de {total} projetos verificados.",
   "settings.integrity_done_one": "{n} projeto verificado.",
   "settings.integrity_done_other": "{n} projetos verificados.",
   "settings.integrity_none": "Nenhum projeto para verificar.",

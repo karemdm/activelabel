@@ -3482,6 +3482,8 @@
   "settings.integrity_help": "Checks each project, one at a time: images without a file, data split versions with images that left, and annotations of images that do not exist. Nothing is changed; the repairs are on the Integrity tab of each project.",
   "settings.integrity_check": "Check integrity",
   "settings.integrity_checking": "Checking project {done} of {total}…",
+  "settings.integrity_stop": "Stop",
+  "settings.integrity_stopped": "Stopped: {done} of {total} projects checked.",
   "settings.integrity_done_one": "{n} project checked.",
   "settings.integrity_done_other": "{n} projects checked.",
   "settings.integrity_none": "No projects to check.",
