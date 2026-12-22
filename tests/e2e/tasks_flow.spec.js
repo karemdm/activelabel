@@ -28,6 +28,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('#task-job-size').fill('2');
       await page.locator('#file-input').setInputFiles(images);
       await page.locator('#new-task-create').click();
+      await expect(page.locator('dialog[open]')).toHaveCount(0);
       const row = page.locator(`${TASKS} tbody tr`).filter({ hasText: 'Jobs task' }).first();
       await expect(row).toContainText('0/5');
 

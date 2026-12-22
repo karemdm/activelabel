@@ -58,6 +58,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('#tab-images-gallery').click();
       await page.locator('#gf-annotated-yes').check();
       await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 3, total: 3 }));
+      await page.locator('#gf-annotated-yes').uncheck();
       await page.locator('#gf-annotated-no').check();
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(0);
       await page.reload();
