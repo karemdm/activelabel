@@ -6,6 +6,7 @@
  * how many predictions wait in each image; "above the threshold" is counted from the score summary of the whole
  * queue, kept up to date as the person decides (#1810). Nothing here calls the server. */
 import { isPrediction } from '../common/labels.js';
+import { readItem } from '../../shell/storage.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';
@@ -78,11 +79,11 @@ export const thresholdKey = (projectId) => `${THRESHOLD_KEY}:${projectId}`;
 /**
  * The threshold saved for a project, or null when none is saved or the saved text is not a score.
  * @param {number|string} projectId The project.
- * @param {Storage} [storage] Where it is kept.
+ * @param {import('../../shell/storage.js').Store} [storage] Where it is kept.
  * @returns {number|null} A score from 0 to 1, or null.
  */
-export function savedThreshold(projectId, storage = localStorage) {
-  const text = storage.getItem(thresholdKey(projectId));
+export function savedThreshold(projectId, storage = undefined) {
+  const text = readItem(thresholdKey(projectId), null, storage);
   const saved = Number(text);
   return text !== null && text !== '' && saved >= 0 && saved <= 1 ? saved : null;
 }

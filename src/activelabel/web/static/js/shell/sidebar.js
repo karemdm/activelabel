@@ -5,6 +5,7 @@
  * in localStorage), where each name shows in a tooltip on hover or keyboard focus. */
 import { el } from './dom.js';
 import { t } from './i18n.js';
+import { writeItem } from './storage.js';
 
 import { DRAWER_QUERY } from './breakpoints.js';
 
@@ -186,11 +187,7 @@ function showTip(state, node) {
  *  @param {boolean} collapsed The new state. */
 function set(state, collapsed) {
   state.root.classList.toggle('side-collapsed', collapsed);
-  try {
-    localStorage.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
-  } catch (e) {
-    /* storage blocked: the choice lasts for this page only */
-  }
+  writeItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');   // blocked storage: the choice lasts for this page only
   hideTip(state);
   paint(state);
 }

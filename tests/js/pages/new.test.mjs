@@ -210,7 +210,7 @@ test('a damaged or blocked storage gives an empty form, never an error', () => {
   const blocked = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => {} };
   assert.equal(readDraft(blocked), null);
   writeDraft(blocked, { name: 'x' });
-  assert.equal(readDraft(null), null);
+  assert.equal(readDraft(), null);
   window.dispatchEvent(new window.Event('pagehide'));   // the page without storage saves nothing and does not throw
 });
 

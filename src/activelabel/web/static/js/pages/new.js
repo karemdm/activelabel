@@ -6,6 +6,7 @@ import { segModePicker } from '../cv/common/seg_mode.js';
 import { api } from '../shell/api.js';
 import { can } from '../shell/capabilities.js';
 import { t } from '../shell/i18n.js';
+import { readJson, removeItem, writeJson } from '../shell/storage.js';
 import { toastError } from '../shell/toast.js';
 import { chipsInput, fieldError } from '../shell/widgets.js';
 
@@ -13,28 +14,22 @@ import { chipsInput, fieldError } from '../shell/widgets.js';
 
 const DRAFT_KEY = 'activelabel.new-project-draft';
 
-/** The unsent form kept for this tab (switching the language reloads the page, #637); null when there is none. */
-export function readDraft(storage) {
-  try {
-    const draft = JSON.parse((storage && storage.getItem(DRAFT_KEY)) || 'null');
-    return draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : null;
-  } catch {
-    return null;   // blocked storage or a damaged value: the form just starts empty
-  }
+/** The unsent form kept for this tab (switching the language reloads the page, #637); null when there is none.
+ * @param {import('../shell/storage.js').Store} [storage] Where it is kept (default: this tab's session).
+ * @returns {Object<string, any>|null} The form typed, or null when none is kept or the storage is blocked. */
+export function readDraft(storage = 'session') {
+  const draft = readJson(DRAFT_KEY, null, storage);
+  return draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : null;
 }
 
-/** Keep the form for this tab, or forget it (`draft` null or with nothing typed). */
+/** Keep the form for this tab, or forget it (`draft` null or with nothing typed).
+ * @param {import('../shell/storage.js').Store|undefined} storage Where to keep it (undefined: this tab's session).
+ * @param {Object<string, any>|null} draft The form typed. */
 export function writeDraft(storage, draft) {
-  try {
-    if (!storage) return;
-    const typed = draft && (draft.name || draft.description || (draft.classes || []).length || draft.keypoint_names);
-    if (typed) storage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    else storage.removeItem(DRAFT_KEY);
-  } catch { /* private window or full storage: nothing is kept */ }
-}
-
-function tabStorage() {
-  try { return window.sessionStorage; } catch { return null; }
+  const where = storage || 'session';
+  const typed = draft && (draft.name || draft.description || (draft.classes || []).length || draft.keypoint_names);
+  if (typed) writeJson(DRAFT_KEY, draft, where);
+  else removeItem(DRAFT_KEY, where);
 }
 
 /**
@@ -92,8 +87,7 @@ function bindTypeFields(form, picker, chips, draft, has) {
 export async function initNew() {
   const types = await loadTaskTypes();
   const form = /** @type {NewForm} */ (document.getElementById('new-form'));
-  const storage = tabStorage();
-  const draft = readDraft(storage) || {};
+  const draft = readDraft() || {};
   const picker = taskPicker('task', 'detection');
   if ([...picker.node.querySelectorAll('input')].some((input) => input.value === draft.task)) picker.set(draft.task);
   document.getElementById('task-picker').replaceWith(picker.node);
@@ -108,7 +102,7 @@ export async function initNew() {
   /* the language links reload the page: keep what was typed until the project is created */
   window.addEventListener('pagehide', () => {
     if (created) return;
-    writeDraft(storage, {
+    writeDraft(undefined, {
       name: form.elements.name.value, description: form.elements.description.value, task: picker.get(), classes: chips.get(), keypoint_names: points.value,
       segmentation_mode: modes.get(),
     });
@@ -150,7 +144,7 @@ export async function initNew() {
         },
       });
       created = true;
-      writeDraft(storage, null);
+      writeDraft(undefined, null);
       location.href = `/projects/${project.id}`;
     } catch (err) {
       btn.disabled = false;

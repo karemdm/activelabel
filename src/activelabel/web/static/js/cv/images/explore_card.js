@@ -4,6 +4,7 @@
  * when the person closes it (remembered for the project). The Overview has its own checklist (#1393). */
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /**
  * Whether the notice shows for a project.
@@ -22,20 +23,18 @@ export function showsExploreCard(counts, mapTotal, dismissed) {
  * The notice, one line above the gallery, with "Open the map" and a close button.
  * @param {object} o The options.
  * @param {number} o.projectId The project (its close choice is kept per project).
- * @param {Storage} [o.storage] Where the close choice is kept (default: localStorage).
+ * @param {import('../../shell/storage.js').Store} [o.storage] Where the close choice is kept (default: localStorage).
  * @returns {{node: HTMLElement, update: (counts: object, mapTotal: number) => void}} The notice (hidden until `update`
  *   says it applies) and `update`, called when the counts or the map change.
  */
 export function exploreCard(o) {
   const key = `al-explore-card-${o.projectId}`;
-  const storage = o.storage || localStorage;
-  const read = () => { try { return storage.getItem(key) === 'closed'; } catch { return false; } };
-  const state = { counts: {}, mapTotal: 0, closed: read() };
+  const state = { counts: {}, mapTotal: 0, closed: readItem(key, null, o.storage) === 'closed' };
   const node = el('div', { class: 'callout explore-card', role: 'status', 'data-card': 'explore', hidden: true });
   const draw = () => { node.hidden = !showsExploreCard(state.counts, state.mapTotal, state.closed); };
   const close = () => {
     state.closed = true;
-    try { storage.setItem(key, 'closed'); } catch { /* closed for this page only */ }
+    writeItem(key, 'closed', o.storage);   // blocked storage: closed for this page only
     draw();
   };
   node.append(icon('info'), el('strong', null, t('explore_card.title')),

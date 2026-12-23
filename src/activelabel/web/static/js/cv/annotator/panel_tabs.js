@@ -5,6 +5,7 @@
  * in the browser, so the next image and the next visit open on it. */
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** Where the tab chosen is kept. */
 export const TAB_KEY = 'al-annotator-tab';
@@ -48,19 +49,19 @@ function paint(s) {
 
 /**
  * Makes the tabs.
- * @param {{tabs: PanelTab[], storage?: Storage}} o The tabs, in order (`text`: the key of the name; `count`: the number
+ * @param {{tabs: PanelTab[], storage?: import('../../shell/storage.js').Store}} o The tabs, in order (`text`: the key of the name; `count`: the number
  *   after it, none for 0), and where the choice is kept (default: localStorage).
  * @returns {{element: HTMLElement, refresh: () => void}} The tab list, and `refresh` (draws the counts again).
  */
-export function createPanelTabs({ tabs, storage = localStorage }) {
-  const kept = storage.getItem(TAB_KEY);
+export function createPanelTabs({ tabs, storage = undefined }) {
+  const kept = readItem(TAB_KEY, null, storage);
   const s = { tabs, buttons: new Map(), current: tabs.some((tab) => tab.id === kept) ? /** @type {string} */ (kept) : tabs[0].id };
   const show = (/** @type {string} */ id, byPerson = false) => {
     if (!s.buttons.has(id)) return;
     s.current = id;
     paint(s);
     if (!byPerson) return;
-    storage.setItem(TAB_KEY, id);
+    writeItem(TAB_KEY, id, storage);
     s.buttons.get(id)?.focus();
   };
   const list = el('div', { class: 'annot-tabs', role: 'tablist', 'aria-label': t('annotator.panel') });

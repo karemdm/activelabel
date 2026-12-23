@@ -3,6 +3,7 @@
  * start only on a wide screen and as the person left it there (on a narrower one it opens over the canvas, closed at
  * the start), and the keys of the view as in Continuous Learning: 0 fits the image, F enters or leaves full screen. */
 import { t } from '../../shell/i18n.js';
+import { readItem, removeItem, writeItem } from '../../shell/storage.js';
 
 /** Where the choice "queue closed" of a wide screen is kept. */
 export const QUEUE_KEY = 'al-annotator-queue';
@@ -10,11 +11,11 @@ export const QUEUE_KEY = 'al-annotator-queue';
 /**
  * Whether the queue is open when the screen starts.
  * @param {boolean} medium Whether the screen is narrower than a wide one (the queue then covers the canvas).
- * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @param {import('../../shell/storage.js').Store} [storage] Where the choice is kept (default: localStorage).
  * @returns {boolean} True on a wide screen, unless the person closed it there.
  */
-export function queueOpenAtStart(medium, storage = localStorage) {
-  return !medium && storage.getItem(QUEUE_KEY) !== 'off';
+export function queueOpenAtStart(medium, storage = undefined) {
+  return !medium && readItem(QUEUE_KEY, null, storage) !== 'off';
 }
 
 /**
@@ -22,14 +23,14 @@ export function queueOpenAtStart(medium, storage = localStorage) {
  * @param {{element: HTMLElement}} queue The queue list.
  * @param {{setQueueOpen: (open: boolean) => void}} float The floating bar, whose button shows the state.
  * @param {boolean} open Whether to open it.
- * @param {{remember?: boolean, storage?: Storage}} [o] `remember`: keep the choice (a wide screen, by the person).
+ * @param {{remember?: boolean, storage?: import('../../shell/storage.js').Store}} [o] `remember`: keep the choice (a wide screen, by the person).
  */
-export function setQueueOpen(queue, float, open, { remember = false, storage = localStorage } = {}) {
+export function setQueueOpen(queue, float, open, { remember = false, storage = undefined } = {}) {
   queue.element.hidden = !open;
   float.setQueueOpen(open);
   if (!remember) return;
-  if (open) storage.removeItem(QUEUE_KEY);
-  else storage.setItem(QUEUE_KEY, 'off');
+  if (open) removeItem(QUEUE_KEY, storage);
+  else writeItem(QUEUE_KEY, 'off', storage);
 }
 
 /**

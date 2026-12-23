@@ -95,10 +95,10 @@ export const lastPage = (total) => Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
  * A choice kept in `store` (the session by default), or the first of `allowed` when none (or an unknown one) is kept.
  * @param {string} key Where it is kept.
  * @param {string[]} allowed What it may be; the first is the default.
- * @param {Storage} [store] Where to read it.
+ * @param {import('../shell/storage.js').Store} [store] Where to read it.
  * @returns {string} The choice.
  */
-export function remembered(key, allowed, store = sessionStorage) {
+export function remembered(key, allowed, store = 'session') {
   const value = readItem(key, null, store);
   return allowed.includes(value) ? value : allowed[0];
 }
@@ -107,9 +107,9 @@ export function remembered(key, allowed, store = sessionStorage) {
  * Keeps a choice in `store` (the session by default); without storage it lasts as long as the page.
  * @param {string} key Where to keep it.
  * @param {string} value What to keep.
- * @param {Storage} [store] Where to write it.
+ * @param {import('../shell/storage.js').Store} [store] Where to write it.
  */
-export function remember(key, value, store = sessionStorage) {
+export function remember(key, value, store = 'session') {
   writeItem(key, value, store);
 }
 

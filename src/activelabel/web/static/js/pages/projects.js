@@ -35,7 +35,7 @@ export async function initProjects() {
   const head = document.getElementById('new-project-slot');
   if (head) fill(head, trashLink(), newProjectMenu());
   showDeletedToast();
-  const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, localStorage), ...readAddress(location.search) };
+  const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, 'local'), ...readAddress(location.search) };
   let first;
   try {
     first = await readPage(state);

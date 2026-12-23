@@ -5,6 +5,7 @@
 import { el, icon } from '../../shell/dom.js';
 import { nf4, num, t, tn, tr } from '../../shell/i18n.js';
 import { tk } from './preannotate_texts.js';
+import { readJson, writeJson } from '../../shell/storage.js';
 
 /** @typedef {import('./preannotate.js').PreannotateState} PreannotateState */
 
@@ -36,7 +37,8 @@ export function promptProblem(text) {
  *  @param {number} projectId The project.
  *  @returns {Object<string, *>} The settings by model number; empty when none are kept or they cannot be read. */
 export function loadSettings(projectId) {
-  try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')[projectId] || {}; } catch (err) { return {}; }
+  const all = readJson(SETTINGS_KEY, {});
+  return (all && all[projectId]) || {};
 }
 
 function optLabel(name) {
@@ -60,11 +62,10 @@ export function settingsOf(block, model) {
 }
 /** @param {PreannotateState} block */
 export function remember(block) {
-  try {
-    const all = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    all[block.projectId] = block.settings;
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(all));
-  } catch (err) { /* not remembered: the settings still apply to this visit */ }
+  const all = readJson(SETTINGS_KEY, {});
+  const kept = all && typeof all === 'object' ? all : {};
+  kept[block.projectId] = block.settings;
+  writeJson(SETTINGS_KEY, kept);   // blocked storage: not remembered, the settings still apply to this visit
 }
 export function usableClasses(model) {
   return (model.classes || []).filter((c) => c.in_project).map((c) => c.name);
