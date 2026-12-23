@@ -689,7 +689,7 @@
   "issue.odd_aspect.help": "Muito mais larga que alta (ou o contrário), como um panorama. Só descreve a imagem: não conta como problema.",
   "issue.grayscale": "Tons de cinza",
   "issue.grayscale.help": "Imagem preto e branco em um projeto de imagens coloridas. Só descreve a imagem: não conta como problema.",
-  "issue.near_duplicate": "Quase duplicata",
+  "issue.near_duplicate": "Quase duplicatas",
   "issue.near_duplicate.help": "Quase igual a outra imagem; só uma fica sem marcação.",
   "issue.file_changed.help": "O arquivo da imagem não é o que foi importado (foi trocado ou editado fora do ActiveLabel). Importe-o de novo como uma imagem nova.",
   "issue.file_changed": "Arquivo alterado",

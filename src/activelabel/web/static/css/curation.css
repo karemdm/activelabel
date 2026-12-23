@@ -234,7 +234,7 @@
 .cur-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0 var(--space-3); }
 .cur-step-actions { justify-content: flex-end; margin: 0; }
 /* the line of the Problems tab (#2275): what was measured at the left, the actions of the analysis at the right */
-.cur-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-3); }
+.cur-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-height: var(--control-h); margin: var(--space-2) 0 var(--space-3); }   /* the height of its buttons while they load (#2318) */
 .cur-head .cur-notice { flex: 1 1 auto; margin: 0; }
 .cur-head .cur-step-actions { margin-left: auto; }
 .hists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
