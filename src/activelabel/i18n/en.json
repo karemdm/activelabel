@@ -4350,7 +4350,7 @@
   "similar.needs_map": "This list uses the embeddings of the similarity map.",
   "similar.none": "No groups of similar images.",
   "lc.title": "Label check",
-  "lc.intro": "A saved model predicts on the annotated images and its predictions are compared with the labels (the class of each image): the images whose labels may be wrong are listed below. Nothing is changed unless you choose.",
+  "lc.intro": "A saved model predicts on the annotated images and its predictions are compared with the labels (classes, boxes, masks or points, depending on the project type): the images whose labels may be wrong are listed below. Nothing is changed unless you choose.",
   "lc.model": "Model",
   "lc.model_auto": "Automatic",
   "lc.estimate": "Initial estimate: made from the similarity map, without a trained model. When a model is trained, the check uses it and this note goes away.",
