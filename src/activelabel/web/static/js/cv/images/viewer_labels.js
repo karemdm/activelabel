@@ -5,6 +5,7 @@
 import { api } from '../../shell/api.js';
 import { el, fill, setAttrs } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { clamp } from '../../shell/numbers.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
@@ -22,7 +23,7 @@ export function containedRect(boxW, boxH, imgW, imgH) {
   return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
 }
 
-const pct = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1e4) / 100;   // relative 0..1 -> percent, two decimals
+const pct = (v) => Math.round(clamp(v, 0, 1) * 1e4) / 100;   // relative 0..1 -> percent, two decimals
 
 function boxOf(bbox) {
   if (!Array.isArray(bbox) || bbox.length !== 4) return null;

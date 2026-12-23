@@ -7,7 +7,8 @@
  * relative box; shape_editor.js adds it to the labels. The same pattern fits the next tools (keypoints, polygons):
  * a module with `down`, `move`, `up` and `cancel`. */
 import { el, fill } from '../../../shell/dom.js';
-import { boxBetween, clamp, isDrawable } from './box_geometry.js';
+import { clamp } from '../../../shell/numbers.js';
+import { boxBetween, isDrawable } from './box_geometry.js';
 import { DRAG_SLOP } from './shape_drag.js';
 
 /**

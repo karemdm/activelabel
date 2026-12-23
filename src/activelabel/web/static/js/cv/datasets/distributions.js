@@ -4,11 +4,11 @@
  * GET /projects/{id}/curation/distributions and from the split preview. */
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
+import { percent } from '../../shell/numbers.js';
 
 export const SHOWN = 8;
 /** The most parts the class balance draws as bars; more (the folds of a K-fold) show the shares as numbers. */
 const MANY_PARTS = 4;
-const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
 /**
  * A list of bars on one common scale, each with its label and value.
@@ -109,7 +109,7 @@ export function partBalance(items, per, names) {
   if (!names.length || !items.length) return null;
   const totals = per.map((s) => Object.values((s && s.objects) || {}).reduce((a, n) => a + n, 0));
   const counts = names.map((c) => per.map((s) => ((s && s.objects) || {})[c] || 0));
-  const shares = counts.map((row) => row.map((n, i) => pct(n, totals[i])));
+  const shares = counts.map((row) => row.map((n, i) => percent(n, totals[i])));
   const max = Math.max(1, ...shares.flat());
   /* a class that is there but rounds to 0% reads "<1%" and keeps a sliver of bar, so it does not look absent */
   const shown = (k, i) => (counts[k][i] > 0 && shares[k][i] === 0 ? '<1' : String(shares[k][i]));

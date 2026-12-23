@@ -2,6 +2,7 @@
 /* The geometry of the annotator canvas (#1418): zoom, pan, fit and pinch as plain functions over numbers, so the
    DOM part (label_canvas.js) only places the results. A "view" is `{zoom, x, y}`: the stage is scaled by `zoom`
    (1 is "fit") and moved by `x, y` pixels inside the panel; a "box" is the panel's `{width, height}`. */
+import { clamp } from '../../shell/numbers.js';
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 12;
@@ -18,7 +19,7 @@ const LINE_PX = 16;
  * @param {number} zoom The wanted zoom.
  * @returns {number} The zoom, between MIN_ZOOM and MAX_ZOOM.
  */
-export const clampZoom = (zoom) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+export const clampZoom = (zoom) => clamp(zoom, MIN_ZOOM, MAX_ZOOM);
 
 /**
  * The rectangle that the image covers when it is fitted in the panel (centred, same ratio, never cropped).

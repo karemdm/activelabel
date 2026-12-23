@@ -6,6 +6,7 @@ import { clockText } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
+import { percent } from '../shell/numbers.js';
 import { progressBar } from '../shell/widgets.js';
 import { jobLabel, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
 
@@ -29,7 +30,7 @@ export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, even
 function stateCell(item) {
   if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
   if (item.status !== 'running') return el('span', { title: item.error || null }, statusDot(item.status, statusWord(item.status)));
-  const pct = item.total ? Math.round((item.done / item.total) * 100) : 0;
+  const pct = percent(item.done, item.total);
   return el('span', { class: 'act-running' }, statusDot('running', t('queue.running')),
     el('span', { class: `act-progress${item.total ? '' : ' indeterminate'}` }, progressBar(item.done, item.total, item.name), item.total ? el('span', null, `${num(pct)}%`) : null));
 }

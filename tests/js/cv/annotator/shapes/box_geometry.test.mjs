@@ -60,7 +60,6 @@ test('#1423: a change touches one label and keeps every field it does not change
   assert.deepEqual(labels[0].bbox, [0.1, 0.1, 0.2, 0.2], 'the list read is not changed');
   assert.deepEqual(g.withClass(labels, 0, 'dog')[0], { ...labels[0], label: 'dog' });
   assert.deepEqual(g.withoutLabel(labels, 0), [other]);
-  assert.equal(g.clamp(5, 0, 1), 1);
 });
 
 test('#1424: the box between two corners is the same whichever way it was dragged, and stays on the image', () => {

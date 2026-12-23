@@ -4,6 +4,7 @@
  * nudging keep a box on the image and never smaller than a minimum; the label helpers change one label and keep every
  * other field (track, attributes, tags, score, model) and every other label as they were, so what the editor does not
  * know (a CVAT track id, an attribute) is saved untouched. */
+import { clamp } from '../../../shell/numbers.js';
 
 /** The smallest side of a box, in image pixels. */
 export const MIN_PIXELS = 2;
@@ -20,15 +21,6 @@ export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
  * A label as the editor needs it (any other field is kept as it is).
  * @typedef {{label: string, bbox?: number[]|null, score?: number|null, model?: string|null}} ShapeLabel
  */
-
-/**
- * Keeps a number between two limits.
- * @param {number} value The number.
- * @param {number} low The lowest value.
- * @param {number} high The highest value.
- * @returns {number} The number, inside the limits.
- */
-export const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 /**
  * The smallest box side in relative units for an image size.

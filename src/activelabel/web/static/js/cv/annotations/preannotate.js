@@ -11,6 +11,7 @@ import { scrollToNode } from '../../shell/motion.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { onLanguage } from '../../shell/language.js';
+import { percent } from '../../shell/numbers.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
@@ -380,7 +381,7 @@ function liveText(run) {
 }
 /** @param {PreannotateState} block */
 function liveLine(block, run) {
-  const pct = run.total ? Math.round(((run.done || 0) / run.total) * 100) : 0;
+  const pct = percent(run.done, run.total);
   return el('div', { class: 'pre-live' },
     el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), el('span', { class: 'pre-live-text' }, liveText(run)),
     run.status === 'running' ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
