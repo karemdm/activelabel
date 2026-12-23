@@ -334,13 +334,16 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-toolbar[hidden] { display: none; }
 .md-toolbar input[type="search"] { flex: 1 1 280px; max-width: 420px; min-height: var(--control-h); }
 .md-found { margin: var(--space-2) 0; }
-/* a laptop keeps the kind and the test result (#1766); the size and the date wait for a wider screen */
-@media (max-width: 1279px) {
+/* a laptop keeps the kind and the test result (#1766); the size and the date wait for a wider screen: with every
+   column the table needs about 1020 px, more than a 1280 px window leaves beside the menu (the runs table folds at the same width) */
+@media (max-width: 1439px) {
   .models-table [data-col="size"], .models-table [data-col="created"] { display: none; }
   .models-table .md-arch-cell { max-width: 11rem; }   /* long names with their family end in … (the whole name is the tooltip) */
   .models-table th[data-col="metric"], .models-table th[data-col="metric"] .dt-sort { white-space: normal; }
 }
 @media (max-width: 960px) { .models-table .dt-secondary { display: none; } }
+/* the page already scrolls: the models table grows with its rows, and with the evaluation of a model open, instead of scrolling inside */
+.dt-wrap:has(.models-table) { max-height: none; }
 @media (max-width: 767px) {   /* a phone: name, result, Current or its button, and the menu */
   .models-table th, .models-table td { padding: 0 4px; }
   .models-table .md-current { font-size: 0; gap: 0; padding-inline: var(--space-1); }   /* the star alone; the word stays for screen readers */
