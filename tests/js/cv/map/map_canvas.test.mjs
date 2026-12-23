@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CLUSTER_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedByColour, markedPoints } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
+const { CLUSTER_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedByColour, markedPoints, numberSpot } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
 setMessages({
   'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
@@ -198,4 +198,28 @@ test('#1743: one theme observer for every canvas; a canvas out of the page is dr
   kept.remove();
   gone.remove();
   document.documentElement.removeAttribute('data-theme');
+});
+
+test('#2251: with the clusters shown, each cluster has its outline and its number; the images without one have neither', () => {
+  const points = { xy: [[0, 0], [0.2, 0], [0, 0.2], [1, 1], [0.8, 1], [1, 0.8], [0.5, 0.5]], group: [0, 0, 0, 1, 1, 1, -1] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { outlines: true });
+  assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['1', '2']);
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 4);   // two outlines and two plates
+  calls.length = 0;
+  drawMap(canvas, points, null, {});
+  assert.equal(calls.filter((c) => c[0] === 'fillText').length, 0);   // off unless asked: the Curation side map has none
+  canvas.remove();
+});
+
+test('#2251: a number that would cover another is left out, the largest cluster keeping its own; numbers stay inside', () => {
+  const points = { xy: [[0.5, 0.5], [0.51, 0.5], [0.5, 0.51], [0.52, 0.52], [0.505, 0.505]], group: [0, 0, 0, 1, 1] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { outlines: true });
+  canvas.remove();
+  assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['1']);
+  assert.deepEqual(numberSpot([[0, 0]], 400, 10), [10, 390]);   // a corner cluster: the plate is not cut
+  assert.deepEqual(numberSpot([[0.5, 0.5]], 400, 10), [200, 200]);
 });
