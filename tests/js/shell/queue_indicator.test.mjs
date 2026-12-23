@@ -185,3 +185,32 @@ test('#1389: a failure older than the last opening leaves the button without a d
     globalThis.fetch = real;
   }
 });
+
+test('#2235: a language switch draws an open list again and leaves a closed one empty, so it never keeps the old language', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
+  localStorage.setItem(SEEN_KEY, '2026-12-12T00:00:00+00:00');
+  const real = globalThis.fetch;
+  globalThis.fetch = fakeFetch(() => ({ items: [{ id: 'q1', project_id: 1, project_name: 'A', kind: 'training', status: 'running' }] }), () => ({ items: [] }));
+  const panel = initQueue();
+  const list = () => document.querySelector('.queue-list');
+  const switchTo = (running) => {
+    setMessages({ 'job.kind.training': 'Training', 'queue.section_running': running, 'queue.cancel': 'Cancel' }, 'en');
+    document.dispatchEvent(new CustomEvent('al-language', { detail: { language: 'en' } }));
+  };
+  try {
+    switchTo('Running');
+    panel.open();
+    assert.ok(await until(() => list().textContent.includes('Running')));
+    switchTo('Em andamento');
+    assert.ok(list().textContent.includes('Em andamento'), 'the open list is drawn again');
+    panel.close(false);
+    switchTo('Running');
+    assert.equal(list().textContent, '', 'a closed list holds no text of the old language');
+    panel.open();
+    assert.ok(list().textContent.includes('Running'), 'opening draws it at once');
+    panel.close(false);
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});

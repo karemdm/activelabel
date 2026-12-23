@@ -9,6 +9,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { cancelJob } from '../shell/job_cancel.js';
 import { poll } from '../shell/poll.js';
+import { onLanguage } from '../shell/language.js';
 import { readItem, writeItem } from '../shell/storage.js';
 import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
@@ -134,6 +135,9 @@ function initQueueStage1(fm) {
   shared.last = null;
   shared.refresh = () => fm.poller.start();
   fm.button.addEventListener('click', fm.toggleFn);
+  /* a language switch draws the list again: the swap in place cannot match "3 days ago" or a name joined to a text,
+   * and a closed panel would keep the old language in its markup (#2235) */
+  onLanguage(fm.panel, () => { fm.shown = null; if (fm.panel.hidden) fill(fm.list); else draw(fm); });
   document.addEventListener('keydown', (e) => {
     /* by the key's place (KeyQ): Option+Q on a Mac types another character */
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyQ') {
