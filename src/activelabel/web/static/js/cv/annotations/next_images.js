@@ -292,7 +292,7 @@ function formNode(block) {
       field('al-count', t('al.count'), countInput, null)),
     !block.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
     el('div', { class: 'pre-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('star', 16), t('al.suggest')),
+      el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('target', 16), t('al.suggest')),
       stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
 }
 /** @param {NextImagesState} block */
@@ -368,7 +368,7 @@ function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
     /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
-    fill(block.node, emptyState('star', { title: t('al.title'), text: t('al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
+    fill(block.node, emptyState('target', { title: t('al.title'), text: t('al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
     return;
   }
   fill(block.node,

@@ -310,7 +310,7 @@ function formBlock(block) {
     return el('label', { for: id, class: `seg-opt${count ? '' : ' is-disabled'}` }, input, label, el('span', { class: 'count' }, num(count)));
   };
   const blocked = model ? settingsProblem(block, model) : null;
-  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked, 'aria-describedby': !n && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('star', 16), tn('pre.start', n));
+  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked, 'aria-describedby': !n && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', n));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
     el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
@@ -563,7 +563,7 @@ function draw(block, force = false) {
   block.progressSig = JSON.stringify([block.data, block.form]);
   if (!(block.data.models || []).length) {   // what waits for review and the history stay reachable (#1808)
     loadPublic(block);
-    fill(block.node, blockedState({ title: t('pre.tab'), level: 3, icon: 'star', text: t(block.publicAvailable ? 'pre.no_models' : 'pre.no_models_train') },
+    fill(block.node, blockedState({ title: t('pre.tab'), level: 3, icon: 'wand', text: t(block.publicAvailable ? 'pre.no_models' : 'pre.no_models_train') },
       block.publicAvailable ? el('a', { class: 'btn primary', href: '#models' }, t('pre.go_models')) : el('a', { class: 'btn primary', href: '#training' }, t('md.go_training'))),
     ...leftover(block));
     return;

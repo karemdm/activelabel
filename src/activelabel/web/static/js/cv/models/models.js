@@ -316,7 +316,7 @@ function modelDetail(state, m) {
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: (e) => editNote(state, m, e.currentTarget) }, icon('edit', 16))),
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
-      canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')) : null,
+      canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('wand', 14), t('md.preannotate')) : null,
       canAct(m) ? evaluateControl(m, state.evals) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
@@ -483,7 +483,7 @@ function draw(state) {
   state.toolbar.hidden = state.models.length < SEARCH_FROM && !state.view.query;
   if (!state.models.length) {
     state.mdActions.hidden = true;  // the ways to get a model are offered in the empty state instead
-    fill(state.box, emptyState('star', { title: t('md.empty_title'), text: state.publicAvailable === false ? t('md.empty_no_public') : t('md.empty') },
+    fill(state.box, emptyState('box', { title: t('md.empty_title'), text: state.publicAvailable === false ? t('md.empty_no_public') : t('md.empty') },
       addModelMenu(state.addWays),
       el('a', { class: 'btn', href: '#training' }, t('md.go_training'))));
     return;
