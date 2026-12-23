@@ -52,7 +52,7 @@
 .step.current:not(.is-done) .step-num { border-color: var(--shell-accent); color: var(--shell-on-active); }
 .step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-metric.is-none { opacity: 0.6; }
-.step-metric { flex: none; font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--shell-text-muted); }
+.step-metric { flex: none; font: var(--text-2xs)/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--shell-text-muted); }
 .step.current .step-metric { color: var(--shell-text); }   /* #1892: the muted grey is under 4.5:1 on the current step's tint */
 .step-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-busy); animation: step-pulse 1.4s ease-in-out infinite; }
 @keyframes step-pulse { 50% { opacity: 0.35; } }

@@ -102,7 +102,7 @@
 .gf-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long name is cut with an ellipsis (its title has it all), never broken mid-word (#2082) */
 .gf-dot { width: 10px; height: 10px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px var(--class-ring); }
 .gf-dot.is-repeat { border-radius: 50%; }   /* the colour repeats from the 13th class: a round chip, readable on both themes (#2082) */
-.gf-count { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.gf-count { margin-left: auto; font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .gf-dot.is-hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--group-none); }
 /* the clusters of the map (#1288): a list of its own that scrolls when the clusters are many */
 .gf-scroll { max-height: 13.5rem; overflow: auto; margin: 0 calc(-1 * var(--space-1)); padding: 0 var(--space-1); }
@@ -135,7 +135,7 @@
 .gallery-grid .finding-filtered .thumb-flag { opacity: 1; }
 @media (hover: none) { .gallery-grid .thumb-flag { opacity: 1; } }
 .thumb-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: var(--text-xs); color: var(--text-secondary); }
-.thumb-count, .thumb-more { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* the summary wraps to its own line, never cut (#1682); .thumb-more: the classes past the dots (#1957) */
+.thumb-count, .thumb-more { font-family: var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* the summary wraps to its own line, never cut (#1682); .thumb-more: the classes past the dots (#1957) */
 .thumb-count.is-suggested { font-style: italic; color: var(--text-tertiary); }   /* pre-annotations waiting for review: not labels yet (#1806) */
 .gallery-grid .thumb-btn img { object-fit: contain; }
 /* the columns (#1395): automatic by width (a thumbnail of 112 px or more, about 8 columns on a 1600 px screen), or the
