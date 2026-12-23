@@ -96,3 +96,33 @@ test('#2106: saving a run that was deleted elsewhere closes the dialog and reads
   assert.equal(loads, 1);
   assert.equal(document.querySelector('dialog[open]'), null);
 });
+
+test('Resume, once confirmed, calls the resume route of that run and reads the runs again (#560)', async () => {
+  let loaded = 0;
+  const calls = await recording(async () => {
+    const pending = resumeRun({ ...state, load: async () => { loaded += 1; } }, { number: 3, checkpoint_epoch: 7 });
+    const dlg = document.querySelector('dialog[open]');
+    dlg.returnValue = 'ok';
+    dlg.close('ok');
+    await pending;
+  });
+  assert.deepEqual(calls, ['POST /api/projects/5/runs/3/resume']);
+  assert.equal(loaded, 1);
+});
+
+test('a save refused because the weights are gone closes the dialog, reads the runs again and remembers the run has none (#2106)', async () => {
+  let loads = 0;
+  const weightless = new Set();
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 409, text: async () => JSON.stringify({ code: 'run_no_weights', params: {} }) });
+  try {
+    saveModel({ ...state, ctx: { weightless }, load: async () => { loads += 1; } }, { number: 41 });
+    const dlg = document.querySelector('dialog[open]');
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await tick();
+    await tick();
+  } finally { globalThis.fetch = real; }
+  assert.ok(weightless.has(41), 'the card offers no second save');
+  assert.equal(loads, 1);
+  assert.equal(document.querySelector('dialog[open]'), null);
+});

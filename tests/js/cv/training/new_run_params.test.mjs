@@ -93,3 +93,17 @@ test('#2015: the lists typed in the fields of a grid take the decimal sign and t
   assert.equal(single.st.vals.lr, '0.001');   // one value is a number field: nothing to change
   setMessages(en, 'en');
 });
+
+test('#546, #653: in Portuguese a grid reads the decimal comma, the hint names the right separator, and numbers show the comma', async () => {
+  const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  const { plain } = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
+  const spec = { name: 'lr', kind: 'float', min: 0, max: 1, default: 0.01 };
+  setMessages(pt, 'pt-BR');
+  try {
+    const read = (text) => readParam(state('grid', { lr: text }), spec);
+    assert.deepEqual(read('0,01; 0,001'), { list: [0.01, 0.001] }, 'the list is separated by a semicolon, the decimal sign is the comma');
+    assert.equal(read('0,1,0,2').error, pt['tr.err_list_sep'].replace('{v}', '0,1,0,2').replace('{example}', '0,1; 0,2'), 'several values with no list separator: the hint names it');
+    assert.equal(plain(0.0001), '0,0001', 'a hyperparameter is shown exactly, with the decimal sign of the language');
+    assert.match(pt['tr.mode_grid_help'], /ponto e vírgula/);
+  } finally { setMessages(en, 'en'); }
+});

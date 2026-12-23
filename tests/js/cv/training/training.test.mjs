@@ -225,7 +225,7 @@ test('a size that must be a multiple of 32 is checked in the dialog like on the 
 
 test('a failed run says why and warns in the interface language, and offers Resume when it has a checkpoint (#560)', async () => {
   setMessages({
-    'error.training_failed': 'The training stopped with an error.', 'tr.warn.batch_halved': 'Batch {from} → {to}.', 'tr.resume': 'Resume',
+    'error.training_failed': 'The training stopped with an error.', 'tr.warn.batch_halved': 'Batch {from} → {to}.', 'tr.resume': 'Resume', 'tr.resume_from': 'Goes on after epoch {epoch}',
   }, 'en');
   ANSWERS['/api/projects/5/runs'] = { runs: [
     { number: 2, status: 'failed', model: 'frcnn', mode: 'single', fold: null, checkpoint_epoch: 3, error: 'raw', error_code: 'training_failed', error_params: {},
@@ -243,6 +243,9 @@ test('a failed run says why and warns in the interface language, and offers Resu
   assert.deepEqual([...failed.querySelectorAll('.tr-warnings li')].map((li) => li.textContent), ['Batch 16 → 8.', 'old text']);
   assert.ok(menuLabels(panel, 2).includes('Resume'));
   assert.ok(!menuLabels(panel, 1).includes('Resume'));  // a grid resumes later
+  openMenu(panel, 2);
+  assert.match(menuItem(panel, 2, 'Resume').textContent, /epoch 3/, 'the entry says from which epoch it goes on');
+  openMenu(panel, 2);
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
 });
@@ -359,6 +362,31 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
     delete ANSWERS['/api/projects/5/runs/3'];
     panel.node.remove();
   }
+});
+
+test('a finished run whose weights are gone says so and its save entry is off with the reason, also after a refused save (#2106)', async () => {
+  const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], ...extra });
+  setMessages({ 'md.save': 'Save as model', 'md.no_weights': 'The weights went with the deleted model.' }, 'en');
+  ANSWERS['/api/projects/5/runs'] = { runs: [done(3, { has_weights: false }), done(2), done(1)] };
+  const weightless = new Set();
+  const panel = trainingPanel({ ctx: { ...ctx, weightless }, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => { panel.mount(); await settle(); });
+  const note = (n) => panel.node.querySelector(`tr[data-detail="${n}"] .tr-noweights`);
+  assert.equal(note(3).textContent, 'The weights went with the deleted model.');
+  assert.equal(note(2), null);
+  assert.equal(panel.node.querySelector('tr[data-key="3"] [data-act="save"]').disabled, true);
+  assert.equal(panel.node.querySelector('tr[data-key="2"] [data-act="save"]').disabled, false);
+  openMenu(panel, 3);
+  assert.equal(menuItem(panel, 3, 'Save as model').getAttribute('aria-disabled'), 'true');
+  assert.match(menuItem(panel, 3, 'Save as model').textContent, /weights went with the deleted model/);
+  openMenu(panel, 3);
+  weightless.add(2);   // a save of run 2 was refused: no weights
+  await withApi(async () => { panel.show(); await settle(); });
+  assert.ok(note(2), 'the note appears without reading the weights again');
+  assert.equal(panel.node.querySelector('tr[data-key="2"] [data-act="save"]').disabled, true);
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
 });
 
 test('#336: only the newest finished run not saved yet fills "Save as model"; without one "New run" is the primary', async () => {

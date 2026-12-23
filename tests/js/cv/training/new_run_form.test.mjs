@@ -71,3 +71,16 @@ test('drawStale: no note while the labels did not change after the version', asy
   drawStale(state);
   assert.equal(state.staleNote.hidden, true);
 });
+
+test('the dialog asks for the family first, then the architecture, then the size; only families with a model for the type are listed (#537, #601, #632)', async () => {
+  const saved = catalog.models;
+  catalog.models = [model('frcnn', 'torchvision'), model('vit', 'timm')];   // no model of Ultralytics for this type
+  try {
+    const state = await builtState();
+    const family = state.dlg.querySelector('#tr-family').closest('.field');
+    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(before(family, state.picker.archField), 'the family comes before the architecture');
+    assert.ok(before(state.picker.archField, state.picker.variantField), 'the architecture comes before the size');
+    assert.deepEqual([...state.dlg.querySelector('#tr-family').options].map((o) => o.value), ['torchvision', 'timm']);
+  } finally { catalog.models = saved; }
+});
