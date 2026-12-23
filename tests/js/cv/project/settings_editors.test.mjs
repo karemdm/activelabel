@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { wait } from '../../helpers/wait.mjs';
+import { until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -90,7 +90,7 @@ test('a refused save puts the message under the button and keeps what was typed;
     name.dispatchEvent(new window.Event('input', { bubbles: true }));
     await wait();
     saveOf(section).click();
-    await wait();
+    await until(() => section.node.querySelector('.field-error')?.hidden === false, { message: 'the refusal is shown under the button' });
     const failure = section.node.querySelector('.field-error');
     assert.equal(failure.hidden, false);
     assert.ok(failure.textContent.length > 0);
