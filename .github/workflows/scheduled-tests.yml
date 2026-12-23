@@ -12,6 +12,8 @@ on:
     - cron: "41 4 * * 1"
   workflow_dispatch:
 
+# No pip cache in these jobs (setup-python "cache: pip"): they run weekly, and every pyproject change saved another
+# 1 GiB entry, which pushed the repository over the 10 GiB cache limit (#2129).
 permissions:
   contents: read
 
@@ -26,8 +28,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Install the app
         run: |
           python -m pip install --upgrade pip
@@ -48,8 +48,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Install the app and the pinned CPU-only PyTorch and Ultralytics
         # the same pins as the "training workers" job of ci.yml, read from training/environment/packages.py
         run: |
