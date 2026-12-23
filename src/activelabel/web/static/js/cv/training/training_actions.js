@@ -3,7 +3,7 @@
 import { REPLICAS } from './new_run_replicas.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, once, openModal } from '../../shell/dialogs.js';
+import { confirmDialog, dialogCancelButton, once, openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -130,7 +130,7 @@ export function saveModel(state, r, onSaved = null) {
       el('p', { class: 'muted' }, t('md.save_help')),
       formats,
       el('div', { class: 'field' }, el('label', { for: 'md-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     save.disabled = true;
@@ -160,7 +160,7 @@ export function saveModel(state, r, onSaved = null) {
   });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: true });
   note.focus();
 }
 

@@ -1,7 +1,7 @@
 // @ts-check
 /* The dialog of the licence of a family of models that asks for one to be accepted (Ultralytics, AGPL-3.0). */
 import { api } from '../../shell/api.js';
-import { openModal } from '../../shell/dialogs.js';
+import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, externalLink, icon } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -36,7 +36,7 @@ export function openLicence(licence, onAccepted) {
       el('p', null, t('tr.licence_text_kept')),
       el('p', null, externalLink(licence.url, null, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
       el('label', { class: 'ds-check', for: 'lic-confirm' }, check, el('span', null, t('tr.licence_confirm', { name: licence.name }))),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), accept)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), accept)));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.appendChild(dlg);
   openModal(dlg);

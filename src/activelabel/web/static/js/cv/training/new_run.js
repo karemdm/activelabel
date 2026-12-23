@@ -5,7 +5,7 @@
 import { countText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { foldCount, paramName } from './run_format.js';
 import { api } from '../../shell/api.js';
-import { returnFocus, openModal } from '../../shell/dialogs.js';
+import { returnFocus, openModal, markClean, isDirty } from '../../shell/dialogs.js';
 import { fill } from '../../shell/dom.js';
 import { lower, num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -78,13 +78,16 @@ function wireDialog(state) {
   drawModel(state);
   if (state.presetModel) applyPreset(state);
   onLanguage(state.dlg, (language) => {   // the lists typed in the fields, the family with its reason and the review join numbers and words
+    const untouched = !isDirty(state.dlg);
     relocalize(state, language === 'pt' ? 'en' : 'pt-BR');
     drawFamilies(state);
     drawParams(state);
     if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review, reviewModelName(state.cat.models), reviewFacts(state)));
+    if (untouched) markClean(state.dlg);   // rewriting the numbers in the new language is not a change by the person
   });
   document.body.appendChild(state.dlg);
-  openModal(state.dlg);
+  openModal(state.dlg, { dirty: true });   // Esc, X, Cancel or Back with a changed setting ask first (#2350)
+  markClean(state.dlg);
   state.datasetSel.focus();
 }
 

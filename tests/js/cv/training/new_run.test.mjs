@@ -175,3 +175,14 @@ test('a patience that cannot be reached in the epochs is said at its field and h
     dialog.close();
   } finally { catalog.models = saved; }
 });
+
+test('#2350: the new-run form is clean when it opens and asks before closing once a setting changes', async () => {
+  await open();
+  const dialog = document.querySelector('dialog[open]');
+  const { isDirty } = await import('../../../../src/activelabel/web/static/js/shell/dialogs.js');
+  assert.equal(isDirty(dialog), false);
+  const epochs = dialog.querySelector('#tr-p-epochs');
+  epochs.value = '3';
+  assert.equal(isDirty(dialog), true);
+  dialog.close();
+});

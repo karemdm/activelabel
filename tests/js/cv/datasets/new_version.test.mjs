@@ -314,3 +314,13 @@ test('#2294: the form starts from the newest version, and a long list of tasks h
   assert.equal(dialog.querySelectorAll('.ds-tasks input:checked').length, 9, 'only the task shown was cleared');
   dialog.close();
 });
+
+test('#2350: the new-version form asks before Esc or Cancel lose a changed choice', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const { dialog } = await open([]);
+  const { isDirty } = await import('../../../../src/activelabel/web/static/js/shell/dialogs.js');
+  assert.equal(isDirty(dialog), false, 'untouched');
+  dialog.querySelector('#ds-seed').value = '7';
+  assert.equal(isDirty(dialog), true, 'a changed seed is a change');
+  dialog.close();
+});

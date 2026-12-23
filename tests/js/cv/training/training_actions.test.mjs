@@ -126,3 +126,17 @@ test('a save refused because the weights are gone closes the dialog, reads the r
   assert.equal(loads, 1);
   assert.equal(document.querySelector('dialog[open]'), null);
 });
+
+test('#2350: Save as model asks before Esc or Cancel throw away the note', async () => {
+  saveModel(state, { number: 41 });
+  const dlg = document.querySelector('dialog[open]');
+  dlg.querySelector('#md-note').value = 'my note';
+  dlg.dispatchEvent(new window.Event('cancel', { cancelable: true }));
+  await tick();
+  assert.equal(dlg.open, true, 'Esc did not close it');
+  const question = [...document.querySelectorAll('dialog[open]')].find((d) => d !== dlg);
+  assert.match(question.textContent, /Discard your changes\?/);
+  question.close('cancel');
+  await tick();
+  dlg.close();
+});

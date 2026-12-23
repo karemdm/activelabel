@@ -18,7 +18,7 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus, openModal, fieldsChanged, markClean, isDirty, dirtyDialogOpen, requestClose, guardDialog } = await import(
+const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus, openModal, fieldsChanged, markClean, isDirty, dirtyDialogOpen, requestClose, guardDialog, dialogCancelButton } = await import(
   '../../../src/activelabel/web/static/js/shell/dialogs.js'
 );
 
@@ -378,4 +378,26 @@ test('menuButton is an accessible menu: aria on the button and the items, ArrowD
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
   assert.equal(document.activeElement, trigger, 'Escape returns the focus to the button');
   wrap.remove();
+});
+
+test('the Cancel button closes a clean dialog and asks first when the form has changes (#2350)', async () => {
+  const dlg = document.createElement('dialog');
+  const input = document.createElement('input');
+  const cancel = dialogCancelButton();
+  dlg.append(input, cancel);
+  document.body.append(dlg);
+  openModal(dlg, { dirty: true });
+  assert.equal(cancel.textContent, 'Cancel');
+  cancel.click();
+  assert.equal(dlg.open, false, 'nothing typed: it closes at once');
+  openModal(dlg, { dirty: true });
+  input.value = 'typed';
+  cancel.click();
+  await tick();
+  const question = document.querySelector('dialog[open]:not(:first-child), dialog[open] ~ dialog[open]') || [...document.querySelectorAll('dialog[open]')].find((d) => d !== dlg);
+  assert.match(question.textContent, /Discard your changes\?/);
+  [...question.querySelectorAll('button')].find((b) => b.textContent === 'Keep editing').click();
+  await tick();
+  assert.equal(dlg.open, true, 'Keep editing leaves it open');
+  dlg.remove();
 });
