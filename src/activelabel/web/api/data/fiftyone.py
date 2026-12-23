@@ -20,7 +20,7 @@ from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, need_fiftyone
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
-from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
+from activelabel.workspace.tasks_store import TaskStore
 
 router = APIRouter(prefix="/api")
 
@@ -93,10 +93,7 @@ def open_fiftyone(
     task_id = body.task if body else None
     job_no = body.job if body else None
     if task_id is not None:
-        try:
-            TaskStore(project_dir).get(task_id)
-        except TaskNotFound:
-            raise ApiError(404, "task_not_found", "This task does not exist.") from None
+        TaskStore(project_dir).get(task_id)
     job = partial(_open_fiftyone_job, project, manifest, project_dir, view, task_id, job_no)
     params = {"view": view, "task": task_id, "job": job_no}
     return state.jobs.submit_once(project_id, "fiftyone", job, params).as_dict()

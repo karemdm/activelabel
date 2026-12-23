@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import Field
 
 from activelabel.core.errors import CodedError
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs import augment_preview
@@ -63,12 +63,7 @@ def augmentation_preview(project_id: int, body: PreviewBody, state: AppState = S
             without the environment; 400 for an invalid augmentation, no usable image or a failed worker.
     """
     project = state.project(project_id)
-    try:
-        version = DatasetStore(state.store.dir(project.id)).read(body.dataset)
-    except DatasetNotFound:
-        raise ApiError(
-            404, "dataset_not_found", "This dataset version does not exist.", version=body.dataset
-        ) from None
+    version = DatasetStore(state.store.dir(project.id)).read(body.dataset)
     model = get_model(body.model)
     if model is None:
         raise ApiError(404, "model_not_found", "This model does not exist.")

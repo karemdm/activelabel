@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import (
     cached_read,
@@ -37,8 +37,20 @@ _DEFAULT_NAME = re.compile(r"task (\d+)", re.IGNORECASE)
 _lock_for = folder_lock_registry()
 
 
-class TaskNotFound(KeyError):
-    """No task with this id."""
+class TaskNotFound(NotFoundError, KeyError):
+    """No task with this id.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``task_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__("task_not_found", "This task does not exist.")
+        self.ref = ref
 
 
 class TaskClosed(Exception):

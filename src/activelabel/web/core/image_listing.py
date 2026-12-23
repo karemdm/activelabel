@@ -17,7 +17,7 @@ from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import scope
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.uniqueness import scores as uniqueness
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images.manifest import ImageRecord
@@ -219,8 +219,6 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
     if query.dataset is not None:
         try:
             members = DatasetStore(project_dir).image_ids(query.dataset, query.part, query.fold)
-        except DatasetNotFound:
-            raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
         except ValueError as error:
             raise bad_request(error) from None
         records = images_query.among(records, members, reorder=query.task is None)

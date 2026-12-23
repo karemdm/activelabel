@@ -647,8 +647,20 @@ def unreviewed_images(project_dir: Path, task_id: int | None = None) -> list[str
     ]
 
 
-class RunNotFound(KeyError):
-    """No pre-annotation run with this number."""
+class RunNotFound(NotFoundError, KeyError):
+    """No pre-annotation run with this number.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer sends 404 ``preannotation_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__("preannotation_not_found", "This pre-annotation does not exist.")
+        self.ref = ref
 
 
 class PreannotationStore:

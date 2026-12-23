@@ -21,7 +21,7 @@ from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.splitter import SplitStopped, plan_split
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
@@ -114,8 +114,6 @@ def _plan(
         raise ApiError(
             409, "preview_stopped", "The preview was stopped: other options were asked for."
         ) from None
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except ValueError as error:
         raise bad_request(error) from None
 
@@ -287,10 +285,7 @@ def get_dataset(project_id: int, number: int, state: AppState = STATE) -> dict[s
     Returns:
         The version, without its copy of the labels.
     """
-    try:
-        return _store(state, project_id).get(number)
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    return _store(state, project_id).get(number)
 
 
 @router.patch("/projects/{project_id}/datasets/{number}")
@@ -310,8 +305,6 @@ def edit_dataset_note(
     """
     try:
         return _store(state, project_id).set_note(number, body.note)
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except ValueError as error:
         raise bad_request(error) from None
 
@@ -329,10 +322,7 @@ def dataset_sizes(project_id: int, number: int, state: AppState = STATE) -> dict
         See :func:`activelabel.datasets.size_stats.size_stats`.
     """
     store = _store(state, project_id)
-    try:
-        labels = store.read(number).get("labels") or {}
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    labels = store.read(number).get("labels") or {}
     records = Manifest(state.store.dir(project_id)).load()
     return size_stats({i: (r.width, r.height) for i, r in records.items()}, labels)
 
@@ -352,10 +342,7 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
         ``models`` is ``{models, count}`` for the saved models trained on the version (they stay
         and keep working).
     """
-    try:
-        _store(state, project_id).read(number)
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    _store(state, project_id).read(number)
     active, finished = runs_using(state, project_id, number)
     saved = [
         m["number"]
@@ -430,10 +417,7 @@ def _delete_checked(
             runs=finished[:SHOWN_RUNS],
             count=len(finished),
         )
-    try:
-        store.delete(number)
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    store.delete(number)
 
 
 @router.get("/projects/{project_id}/datasets/{number}/export/check")
@@ -513,8 +497,6 @@ def _check(project_dir: Path, number: int, fmt: str, images: bool) -> dict[str, 
     """
     try:
         return check_export(project_dir, number, fmt, images)
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except CodedError as error:
         raise bad_request(error) from None
 
