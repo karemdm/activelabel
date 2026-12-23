@@ -48,12 +48,13 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   assert.equal(many.querySelector('.pt-total').getAttribute('title'), names.join(', '));
 });
 
-test('#1572: modelCell shows "#3 · 0.81" whole with the metric name as the tooltip, and a dash without a model', () => {
-  const cell = modelCell('#3 · mAP50-95 0.812');
-  assert.equal(cell.textContent, '#3 · 0.812');
-  assert.equal(cell.getAttribute('title'), 'mAP50-95');
+test('#2261: modelCell writes the metric name and the value like the card, a grey bar while it is read and a dash without a model', () => {
+  assert.equal(modelCell('#3 · mAP50-95 0.812').textContent, '#3 · mAP50-95 0.812');
   assert.equal(modelCell('#3').textContent, '#3');
   assert.equal(modelCell('').textContent, '—');
+  const loading = modelCell(null);
+  assert.ok(loading.classList.contains('skeleton'));
+  assert.equal(loading.textContent, '');
 });
 
 test('#1383: stepsCell has one segment per step, the next one by name and a tooltip with every state', () => {
@@ -81,7 +82,7 @@ test('#1383: projectsTable has a row per project, sorts by the heads, and refres
   box.querySelector('.dt-sort[data-sort="name"]').click();
   assert.deepEqual(calls, [{ key: 'name', dir: 'ascending' }]);
   refreshRow(box, P, { steps: STEPS, next: 'images', model: '#1 · F1 0.91' });
-  assert.equal(box.querySelector('tr[data-key="7"] .pt-model').textContent, '#1 · 0.91');
+  assert.equal(box.querySelector('tr[data-key="7"] .pt-model').textContent, '#1 · F1 0.91');
   assert.equal(box.querySelector('tr[data-key="7"] .pt-next').textContent, 'Images');
   assert.ok(box.querySelector('tr[data-key="7"] .pt-sub').textContent.endsWith('Next: Images'));
 });
