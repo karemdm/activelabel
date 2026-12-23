@@ -1,6 +1,9 @@
 // @ts-check
 /* Building and redrawing DOM nodes without HTML parsing of server text, and the icon set. */
 
+/** The namespace of SVG elements, for `document.createElementNS`. */
+export const SVG_NS = 'http://www.w3.org/2000/svg';
+
 /**
  * Escapes the characters that matter in HTML.
  * @param {*} s The value (turned into text first).

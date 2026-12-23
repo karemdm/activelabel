@@ -2,7 +2,7 @@
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
  * the colour of their class (a prediction dashed, dimmed under the review threshold), the handles of the selected one
  * (its vertices and a dot on each edge) and the status line. */
-import { el, fill, setAttrs } from '../../../shell/dom.js';
+import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
@@ -10,7 +10,6 @@ import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js'
 
 /** @typedef {import('./polygon_editor.js').PolygonEditorState} PolygonEditorState */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Above this many vertices a polygon shows no dots on its edges (they would be too many to use). */
 export const MAX_MIDPOINTS = 150;
 

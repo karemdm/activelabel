@@ -1,15 +1,13 @@
 // @ts-check
 /* The outlines of the groups drawn on the similarity map (#1290), on an SVG laid over its canvas: the geometry (which
  * images are inside an outline, by the even-odd rule the server uses too) and the drawing of the outlines. */
-import { setAttrs } from '../../shell/dom.js';
+import { setAttrs, SVG_NS } from '../../shell/dom.js';
 import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 
 export const MIN_POINTS = 3;     // corners of an outline
 export const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
 export const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
 export const VIEW = 400;         // the side of the overlay, as the square the map is laid out on
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
 
 /**

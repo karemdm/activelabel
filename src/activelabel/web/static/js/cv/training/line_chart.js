@@ -3,15 +3,14 @@
    epoch under the pointer (or chosen with the arrow keys), a legend, an optional label at the end of each line, and
    a first value far above the rest left out of the scale (#713). */
 import { axisTop, niceTicks } from './chart_scale.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, SVG_NS } from '../../shell/dom.js';
 import { nf3, t } from '../../shell/i18n.js';
 
-const SVGNS = 'http://www.w3.org/2000/svg';
 const W = 440;
 const H = 210;
 
 function svg(tag, attrs, ...kids) {
-  const n = document.createElementNS(SVGNS, tag);
+  const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
   for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
   return n;

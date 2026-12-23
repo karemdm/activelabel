@@ -3,14 +3,13 @@
    classes with the colour of their class, a legend, and pre-annotations (dashed, with their score) told apart
    from ground truth. The geometry and colour logic is plain functions; the DOM parts only place what they return. */
 import { api } from '../../shell/api.js';
-import { el, fill, setAttrs } from '../../shell/dom.js';
+import { el, fill, setAttrs, SVG_NS } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { clamp } from '../../shell/numbers.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'al-lightbox-annotations';
 
 /** Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`

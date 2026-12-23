@@ -5,11 +5,9 @@
  * pointer on the `suggestions` layer, in image units, so it stays right at any zoom. A click that lands on the last
  * vertex (the second click of a double click) adds nothing. What is closed is handed to `done` as a ring, relative;
  * the pattern of shape_draw.js (down, move, cancel, active). */
-import { el, fill } from '../../../shell/dom.js';
+import { el, fill, SVG_NS } from '../../../shell/dom.js';
 import { pointOnImage } from './shape_draw.js';
 import { isDrawable } from './polygon_geometry.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** How near, in screen pixels, a click is to a vertex for it to count as on it. */
 export const NEAR = 8;
