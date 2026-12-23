@@ -156,10 +156,30 @@ test('holdSection keeps the section of the address at the top while the page gro
   watchers[0].fn();
   assert.deepEqual(scrolled, ['b']);
   assert.deepEqual(picked, ['b']);
+  const updates = [];
+  const spy = { update: () => updates.push('u'), pick() {} };
+  const hold = holdSection(host, document.getElementById('b'), spy, 60000);
+  hold();
+  assert.deepEqual(updates, ['u'], 'letting go reads the page where it is');
   window.dispatchEvent(new window.Event('wheel'));
   assert.equal(watchers[0].on, false, 'a wheel turn takes the page back');
   watchers[0].fn();
   release();
   delete globalThis.ResizeObserver;
   assert.equal(typeof holdSection(host, host, { update() {}, pick() {} })(), 'undefined', 'without ResizeObserver it does nothing');
+});
+
+test('#2277: the mark follows a scroll at once, without waiting for the next frame', () => {
+  const frame = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => {};   // a frame that never comes (a page in the background)
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+  place({ a: 0, b: 600, c: 900 });
+  const { nav, destroy } = subnav(ITEMS, { label: 'S' });
+  assert.deepEqual(current(nav), ['a']);
+  place({ a: -700, b: -100, c: 300 });
+  window.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(current(nav), ['c']);
+  destroy();
+  globalThis.requestAnimationFrame = frame;
 });
