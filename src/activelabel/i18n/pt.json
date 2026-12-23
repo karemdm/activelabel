@@ -1695,8 +1695,6 @@
   "tr.deleted": "Treino #{n} excluído.",
   "tr.deleting": "Excluindo…",
   "tr.no_options": "Não há versão da divisão nem modelo disponível.",
-  "tr.st_queued": "Na fila",
-  "tr.st_queued_n": "Na fila #{n}",
   "tr.st_done": "Concluído",
   "tr.st_done_failed": "Treinos concluídos com falhas: {ok} de {n}",
   "tr.st_done_failed_folds": "Folds concluídos com falhas: {ok} de {n}",

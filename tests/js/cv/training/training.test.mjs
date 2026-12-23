@@ -835,7 +835,7 @@ test('#1772: a read while a row menu is open keeps the menu and updates only the
 });
 
 test('#1958: of the queued runs only the next one is announced to screen readers', async () => {
-  setMessages({ 'tr.run_n': 'Run {n}', 'tr.st_queued_n': 'Queued #{n}' }, 'en');
+  setMessages({ 'tr.run_n': 'Run {n}', 'queue.position': 'Waiting · #{n}' }, 'en');
   const waiting = (number, position) => ({ number, status: 'queued', queue_position: position, model: 'frcnn', mode: 'single', warnings: [] });
   ANSWERS['/api/projects/5/runs'] = { runs: [waiting(3, 1), waiting(2, 2), waiting(1, 3)] };
   const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
@@ -844,7 +844,7 @@ test('#1958: of the queued runs only the next one is announced to screen readers
     await withApi(async () => {
       panel.mount();
       await settle();
-      assert.equal(panel.node.querySelector('.sr-only[aria-live]').textContent, 'Run 3: Queued #1');
+      assert.equal(panel.node.querySelector('.sr-only[aria-live]').textContent, 'Run 3: Waiting · #1');
     });
   } finally {
     ANSWERS['/api/projects/5/runs'] = { runs: [] };

@@ -1695,8 +1695,6 @@
   "tr.deleted": "Run #{n} deleted.",
   "tr.deleting": "Deleting…",
   "tr.no_options": "There is no split version or model available.",
-  "tr.st_queued": "Waiting",
-  "tr.st_queued_n": "Queued #{n}",
   "tr.st_done": "Done",
   "tr.st_done_failed": "Trainings done with failures: {ok} of {n}",
   "tr.st_done_failed_folds": "Folds done with failures: {ok} of {n}",
