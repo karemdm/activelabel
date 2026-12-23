@@ -120,6 +120,23 @@ test('a confirmation whose action is itself a cancel names its other button diff
   assert.equal(await pending, false);
 });
 
+test('a destructive question starts on Cancel so Enter never confirms it; a plain one starts on its confirming button (#2093)', async () => {
+  const focused = async (options) => {
+    const pending = confirmDialog({ title: 'Q?', text: 'Sure?', confirmLabel: 'Do it', ...options });
+    const text = document.activeElement.textContent;
+    document.querySelector('dialog[open]').close('cancel');
+    await pending;
+    return text;
+  };
+  const choice = choiceDialog({ title: 'Which?', text: 'Pick', choices: [{ value: 'x', label: 'Delete all', danger: true }] });
+  const onChoice = document.activeElement.textContent;   // no answer of a choice is the one Enter gives
+  document.querySelector('dialog[open]').close();
+  await choice;
+  assert.equal(onChoice, 'Cancel');
+  assert.equal(await focused({}), 'Cancel');
+  assert.equal(await focused({ danger: false }), 'Do it');
+});
+
 /* a form dialog in the page, opened as a modal; returns it and its field */
 function formDialog(options) {
   const input = document.createElement('input');

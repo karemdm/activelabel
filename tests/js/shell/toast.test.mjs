@@ -75,3 +75,35 @@ test('#2064: the toast box is not a live region (each toast is one), and a hover
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(node.isConnected, false, 'it goes after the pointer leaves');
 });
+
+test('inside an open modal dialog a toast is shown in that dialog, and the topmost one when two are open', () => {
+  clear();
+  const open = [];
+  const real = window.document.querySelectorAll;
+  // jsdom has no `:modal`: an open dialog stands for a modal one
+  window.document.querySelectorAll = (selector) => (selector === 'dialog:modal' ? open : real(selector));
+  try {
+    const first = document.createElement('dialog');
+    const second = document.createElement('dialog');
+    document.body.append(first, second);
+    open.push(first);
+    toast('In the first', 'info', 0);
+    assert.equal(first.querySelectorAll('.toast').length, 1);
+    assert.equal(box().children.length, 0);
+    open.push(second);
+    toast('In the second', 'info', 0);
+    assert.equal(second.querySelector('.toast .toast-text').textContent, 'In the second');
+    assert.equal(first.querySelectorAll('.toast').length, 1);
+    open.length = 0;
+    toast('On the page', 'info', 0);
+    assert.equal(box().children.length, 1);
+  } finally {
+    window.document.querySelectorAll = real;
+    cleanUpDialogs();
+  }
+});
+
+function cleanUpDialogs() {
+  for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
+  clear();
+}
