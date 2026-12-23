@@ -116,9 +116,16 @@
 /* ---- distribution of the annotations (#623): bars in Curation and the class balance of the split parts ---- */
 .dist-box { margin: var(--space-4) 0; }
 .dist h3 { margin: 0 0 var(--space-1); }
-.dist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
-.dist-chart { margin: 0; padding: 0.6rem var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-sunken); min-width: 0; }
-.dist-chart figcaption { margin-bottom: 0.3rem; }
+.dist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
+/* a card like the others of the app (#2276); the rows share one grid, so every bar starts at the same place, a
+   label is never cut (it wraps) and a value ("157 · 32") stays on one line */
+.dist-chart { margin: 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); min-width: 0; }
+.dist-chart figcaption { margin-bottom: var(--space-2); }
+.dist-chart .bars { grid-template-columns: fit-content(45%) minmax(3rem, 1fr) max-content; column-gap: 0.6rem; max-width: none; }
+.dist-chart .bars li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.dist-chart .bar-label { white-space: normal; overflow-wrap: anywhere; }
+.dist-chart .bar-value { white-space: nowrap; }
+.dist-chart .bar-fill { background: var(--text-tertiary); }   /* colour means a class: the other charts are neutral */
 .dist-note { margin: 0.3rem 0 0; font-size: var(--text-sm); }
 .ds-balance { display: grid; gap: var(--space-1); }
 .ds-balance h4 { margin: var(--space-2) 0 0; }
