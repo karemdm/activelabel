@@ -447,6 +447,7 @@ Space has a base of 4.
 | `--control-h-lg` | `40px` | big call to action |
 | `--sidebar-w` | `248px` | width of the sidebar |
 | `--topbar-h` | `52px` | height of the top bar (sticky toolbars sit under it) |
+| `--measure` | `160ch` | the one cap of a description: it uses the width of its block and stops only on a very wide one |
 | `--page-max` | `1840px` | widest page |
 | `--gutter` | `clamp(0.75rem, 2.2vw, 2.5rem)` | page side padding, grows with the screen |
 
