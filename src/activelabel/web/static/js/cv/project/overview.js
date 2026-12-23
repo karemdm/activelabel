@@ -139,7 +139,7 @@ export function overviewPanel(page) {
     fill(node,
       el('div', { class: 'ov-head' },
         el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
-        p.description ? el('p', { class: 'ov-desc', title: p.description }, p.description) : null,
+        p.description ? el('p', { class: 'ov-desc', title: p.description, translate: 'no' }, p.description) : null,
         action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
           action.label, icon('chevron', 14)) : null),
       isNewProject(ctx) ? checklistPanel(ctx) : null,

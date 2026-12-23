@@ -84,7 +84,7 @@ export function diffView(projectId, diff) {
         ? el('div', null,
             el('h4', null, t('annotate.diff_examples')),
             el('ul', { class: 'plain diff-examples' }, ...examples.map((x, i) => el('li', null,
-              el('button', { type: 'button', class: 'example-btn', title: x.name, onclick: () => openLightbox(projectId, items, i) },
+              el('button', { type: 'button', class: 'example-btn', translate: 'no', title: x.name, onclick: () => openLightbox(projectId, items, i) },
                 el('span', { class: 'example-name' }, x.name),
                 el('span', { class: 'example-counts' },
                   tagChip(x),
@@ -328,7 +328,7 @@ function renderHeader(view) {
      settings have them). */
   fill(view.headerBox,
     el('div', { class: 'step-title-row' },
-      el('h1', { title: p.description || null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
+      el('h1', { title: p.description || null, translate: view.ctx.tab === OVERVIEW ? 'no' : null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
       view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
       el('div', { class: 'step-primary' })),

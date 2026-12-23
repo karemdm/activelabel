@@ -76,3 +76,16 @@ test('#2016: the switch of the annotator changes the language in place', async (
   assert.equal(document.documentElement.lang, 'pt');
   assert.equal(box.querySelector('[data-lang="pt"]').getAttribute('aria-current'), 'true');
 });
+
+test('#2201: a title the screen writes is written again from its parts, so a name equal to an interface text stays', async () => {
+  const { setPageTitle } = await import('../../../src/activelabel/web/static/js/shell/language.js');
+  i18n.setMessages(EN, 'en');
+  document.documentElement.lang = 'en';
+  document.body.innerHTML = '';
+  setPageTitle(() => `${i18n.t('images')} · Save`);
+  assert.equal(document.title, 'Images · Save');
+  window.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => PT, text: async () => JSON.stringify(PT) });
+  globalThis.fetch = window.fetch;
+  await switchLanguage('pt');
+  assert.equal(document.title, 'Imagens · Save', 'the project named "Save" is not "Salvar"');
+});

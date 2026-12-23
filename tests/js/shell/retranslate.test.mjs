@@ -97,3 +97,21 @@ test('the same word of two screens ("Done" of a task filter and of a status) tak
   assert.equal(document.querySelector('.job-state').textContent, 'In progress');
   assert.equal(document.querySelector('.badge').textContent, 'Running');
 });
+
+test('#2201: what the person wrote (translate="no") keeps its words, even when they are an interface text', () => {
+  document.body.innerHTML = `<h1 translate="no" title="Save">Images</h1><p><a translate="no" href="/x"><b>Save</b></a> Save</p>
+    <ul translate="no"><li aria-label="Search">Search</li></ul><button>Images</button>`;
+  const translate = makeTranslator(EN, PT, 'en', 'pt-BR');
+  retranslate(document.body, translate);
+  const body = document.body;
+  assert.equal(body.querySelector('h1').textContent, 'Images');
+  assert.equal(body.querySelector('h1').title, 'Save');
+  assert.equal(body.querySelector('b').textContent, 'Save', 'a descendant of the name stays too');
+  assert.equal(body.querySelector('p').lastChild.nodeValue, ' Salvar', 'the text next to the name is the interface');
+  assert.equal(body.querySelector('li').textContent, 'Search');
+  assert.equal(body.querySelector('li').getAttribute('aria-label'), 'Search');
+  assert.equal(body.querySelector('button').textContent, 'Imagens');
+  const name = body.querySelector('b').firstChild;
+  assert.equal(retranslate(name, translate), 0, 'a text node alone is checked against its ancestors');
+  assert.equal(name.nodeValue, 'Save');
+});

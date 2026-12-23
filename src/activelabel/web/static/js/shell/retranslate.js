@@ -11,6 +11,9 @@ import { redate } from './retranslate_dates.js';
 export const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'aria-description', 'aria-roledescription'];
 /** The elements whose text is never an interface text (code, scripts, what the person types). */
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'NOSCRIPT']);
+/** What the pages put on an element whose text and tooltips the person wrote (a project's name, a class, a file): the
+ * standard `translate="no"`. The swap never goes into it, whatever the words are. */
+export const USER_TEXT = '[translate="no"]';
 /** The separators the pages put between two interface texts in one line ("Images · 3 selected"). */
 const SEPARATORS = /( · | — | – | \| |: )/;
 /** Where one sentence ends and the next starts ("Class a is missing. Only 3 images."): two texts the pages joined. */
@@ -200,13 +203,14 @@ export function retranslate(root, translate) {
   if (root.nodeType === 3) {
     const raw = root.nodeValue || '';
     const text = raw.trim();
-    const next = text ? translate(text, root.parentElement) : null;
+    const next = text && !root.parentElement?.closest(USER_TEXT) ? translate(text, root.parentElement) : null;
     if (next == null) return 0;
     root.nodeValue = raw.replace(text, () => next);
     return 1;
   }
   if (root.nodeType === 1) {
     const element = /** @type {Element} */ (root);
+    if (element.matches(USER_TEXT)) return 0;   // a name the person wrote: it does not depend on the language
     changed += retranslateAttributes(element, translate);   // a field's example text is an interface text, what is typed in it is not
     if (SKIP.has(element.tagName.toUpperCase())) return changed;
   }

@@ -42,6 +42,21 @@ function retargetLinks(from, to) {
   }
 }
 
+/** @type {(() => string) | null} How the open screen writes its own title, when its title has a name the person wrote. */
+let titleBuilder = null;
+
+/**
+ * Writes the title of the page and keeps how it is written, so a change of language writes it again from the
+ * interface texts and the names, instead of swapping words of the old title (a project named "Explore" would turn
+ * into "Explorar").
+ * @param {() => string} build Gives the title in the language on the screen.
+ * @returns {void}
+ */
+export function setPageTitle(build) {
+  titleBuilder = build;
+  document.title = build();
+}
+
 /**
  * Shows the interface in another language without reloading the page.
  * @param {string} code `pt` or `en`.
@@ -64,7 +79,7 @@ export async function switchLanguage(code) {
   if (window.AL) { window.AL.lang = code; window.AL.locale = LOCALES[code] || 'en'; }
   document.documentElement.lang = code;
   retranslate(document.body, translate);
-  document.title = translate(document.title) ?? document.title;
+  document.title = titleBuilder ? titleBuilder() : translate(document.title) ?? document.title;
   retargetLinks(from.slice(0, 2), code);
   paintSwitch(code);
   document.dispatchEvent(new CustomEvent(LANGUAGE_EVENT, { detail: { language: code } }));
