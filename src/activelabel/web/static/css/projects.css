@@ -98,7 +98,7 @@
   .pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: none; }   /* the classes are in the project; their room goes to "Current model" and "3,000 · 100%" whole (#1902) */
   .pt-table th:nth-child(5) { width: 124px; }
   .pt-table th:nth-child(6) { width: 128px; }
-  .pt-table th:nth-child(8) { width: 110px; }
+  .pt-table th:nth-child(8) { width: 150px; }   /* the date whole, "23 de dez. de 2026" (#2260) */
 }
 .pt-table th:nth-child(9), .pt-table td:nth-child(9) { width: 44px; padding: 0; text-align: center; }
 .pt-table td:first-child { min-width: 0; white-space: normal; }   /* the name wraps to two lines before it is cut (#1687) */
