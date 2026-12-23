@@ -3233,6 +3233,7 @@
   "error.values_not_regression": "Só um projeto de regressão tem valores por imagem.",
   "error.target_unknown": "\"{target}\" não é um alvo deste projeto.",
   "error.target_map_unknown": "\"{target}\" não é um alvo deste projeto.",
+  "error.class_map_unknown": "\"{name}\" não é uma classe deste projeto.",
   "error.value_invalid": "Um valor precisa ser um número finito: \"{target}\" não foi.",
   "error.cvat_not_for_regression": "O CVAT guarda formas e etiquetas de classe, não um número por imagem. Use um arquivo CSV ou JSON com os valores.",
   "error.tool_unsupported": "As sessões do {tool} não são mais aceitas: encerre esta sessão.",

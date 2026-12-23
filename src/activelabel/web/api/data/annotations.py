@@ -32,6 +32,7 @@ class ApplyAnnotations(Body):
     action: str
     mode: str = "replace"
     targets: dict[str, str] = {}  # regression: {target of the file: target of the project}
+    classes: dict[str, str] = {}  # the other tasks: {class of the file: class of the project}
 
 
 @router.post("/projects/{project_id}/annotations")
@@ -141,8 +142,8 @@ def apply_annotations(
     Args:
         project_id: Id of the project.
         token: Token of the staged files.
-        body: What to do (action, mode and, for regression, the targets of the files mapped to the
-            project's).
+        body: What to do (action, mode and the classes, for regression the targets, of the files mapped
+            to the project's).
         state: The shared state of the application.
 
     Returns:
@@ -151,7 +152,9 @@ def apply_annotations(
     manifest = state.manifest(project_id)
     with state.idle(project_id):
         try:
-            return ann.apply(state.store, project_id, manifest, token, body.action, body.mode, body.targets)
+            return ann.apply(
+                state.store, project_id, manifest, token, body.action, body.mode, body.targets, body.classes
+            )
         except FileNotFoundError as exc:  # unknown, discarded or expired staging
             raise ApiError(404, "staging_not_found", str(exc)) from exc
         except ValueError as exc:
@@ -162,21 +165,23 @@ class PreviewAnnotations(Body):
     """Body of POST /projects/{id}/annotations/{token}/previews."""
 
     targets: dict[str, str] = {}  # regression: {target of the file: target of the project}
+    classes: dict[str, str] = {}  # the other tasks: {class of the file: class of the project}
 
 
 @router.post("/projects/{project_id}/annotations/{token}/previews")
 def preview_annotations(
     project_id: int, token: str, body: PreviewAnnotations, state: AppState = STATE
 ) -> dict[str, Any]:
-    """What the three modes would do with staged files once their columns are mapped to targets.
+    """What the three modes would do with staged files once their classes (columns) are mapped.
 
-    The report of the check counts the columns under the names of the file; with a regression target
-    mapped to another one, "Add objects", "Complete" and "Replace" count differently. Nothing is written.
+    The report of the check counts the classes under the names of the file; with a class (a regression
+    target) mapped to one of the project, "Add objects", "Complete" and "Replace" count differently.
+    Nothing is written.
 
     Args:
         project_id: Id of the project.
         token: Token of the staged files.
-        body: The targets the person mapped (see :class:`ApplyAnnotations`).
+        body: The classes (targets) the person mapped (see :class:`ApplyAnnotations`).
         state: The shared state of the application.
 
     Returns:
@@ -184,11 +189,11 @@ def preview_annotations(
 
     Raises:
         ApiError: 404 ``staging_not_found`` for unknown, discarded or expired files; 400 for a target the
-            project does not have.
+            project does not have, or a class mapped to one it does not have.
     """
     manifest = state.manifest(project_id)
     try:
-        return ann.mapped_previews(state.store, project_id, manifest, token, body.targets)
+        return ann.mapped_previews(state.store, project_id, manifest, token, body.targets, body.classes)
     except FileNotFoundError as exc:
         raise ApiError(404, "staging_not_found", str(exc)) from exc
     except ValueError as exc:

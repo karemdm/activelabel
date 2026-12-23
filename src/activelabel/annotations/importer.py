@@ -114,30 +114,35 @@ def replacement_preview(existing: AnnotationSet | None, labels: dict[str, list[L
 
 
 def preview_labels(
-    project: Project, result: ParseResult, report: ValidationReport, targets: dict[str, str] | None = None
+    project: Project,
+    result: ParseResult,
+    report: ValidationReport,
+    targets: dict[str, str] | None = None,
+    classes: dict[str, str] | None = None,
 ) -> dict[str, list[Label]]:
     """The labels of the files as the import would spell them, for the previews of the modes.
 
-    The classes take the project's spelling and, for a regression project, the columns the person mapped
-    to a target are renamed (as :func:`apply` does), so the previews count what the import will do.
+    The classes take the project's spelling and the classes (regression: the columns) the person mapped to
+    one of the project are renamed (as :func:`apply` does), so the previews count what the import will do.
 
     Args:
         project: the target project.
         result: what the files hold.
         report: the validation of ``result`` against the project.
         targets: regression: ``{target of the file: target of the project}``; empty for none mapped.
+        classes: the other tasks: ``{class of the file: class of the project}``; empty for none mapped.
 
     Returns:
         Copies of the labels per image, without the ignored shapes.
 
     Raises:
-        ValueError: a target mapped to one the project does not have
-            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown``).
+        ValueError: a target or class mapped to one the project does not have
+            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown`` or ``class_map_unknown``).
     """
     labels = {
         k: [replace(lb) for lb in v] for k, v in without_shapes(result.labels, report.shapes_ignored).items()
     }
-    _project_names(labels, project.classes, (targets or {}) if project.task is Task.REGRESSION else {})
+    _project_names(labels, project.classes, _name_map(project.task, project.classes, targets, classes))
     return labels
 
 
@@ -161,9 +166,14 @@ def mode_previews(
 
 
 def mapped_previews(
-    store: ProjectStore, project_id: int, manifest: Manifest, token: str, targets: dict[str, str]
+    store: ProjectStore,
+    project_id: int,
+    manifest: Manifest,
+    token: str,
+    targets: dict[str, str],
+    classes: dict[str, str] | None = None,
 ) -> dict[str, dict[str, int]]:
-    """The previews of staged files again, with the regression columns mapped to targets of the project.
+    """The previews of staged files again, with the classes (regression: columns) mapped to the project's.
 
     Args:
         store: the projects.
@@ -171,19 +181,20 @@ def mapped_previews(
         manifest: images of the project.
         token: staging token.
         targets: regression: ``{target of the file: target of the project}``.
+        classes: the other tasks: ``{class of the file: class of the project}``.
 
     Returns:
         ``{completion, addition, replacement}`` as :func:`mode_previews` answers.
 
     Raises:
         FileNotFoundError: unknown, discarded or expired staging.
-        ValueError: the files cannot be imported as they are, or a target is mapped to one the project does
-            not have (:class:`~activelabel.core.errors.CodedError`).
+        ValueError: the files cannot be imported as they are, or a target or class is mapped to one the
+            project does not have (:class:`~activelabel.core.errors.CodedError`).
     """
     project_dir = store.dir(project_id)
     project = store.get(project_id)
     staged = _read_staged(project_dir, manifest, token, project, IMPORT)
-    labels = preview_labels(project, staged.result, staged.report, targets)
+    labels = preview_labels(project, staged.result, staged.report, targets, classes)
     return mode_previews(load_annotations_readonly(project_dir), labels)
 
 
@@ -246,19 +257,23 @@ def _with_new_classes(
     return classes
 
 
-def _class_map(classes: list[str], class_ids: dict[str, int]) -> list[dict[str, Any]]:
+def _class_map(
+    classes: list[str], class_ids: dict[str, int], names: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     """The ids the files give to their classes, when they differ from the position in the project.
 
     Args:
         classes: the classes of the project after the import.
         class_ids: the id each declared class has in the files.
+        names: ``{class of the file in lower case: class of the project}`` for the classes the person mapped.
 
     Returns:
         ``{"id": <id in the file>, "class": <class in the project>}`` per declared class, ordered by id; empty
         when every class sits at the position its id says.
     """
     position = {c.lower(): i for i, c in enumerate(classes)}
-    declared = sorted((i, c) for c, i in class_ids.items() if c.lower() in position)
+    renamed = [(i, (names or {}).get(c.lower(), c)) for c, i in class_ids.items()]  # two ids may share one
+    declared = sorted((i, c) for i, c in renamed if c.lower() in position)
     if all(position[c.lower()] == i for i, c in declared):
         return []
     return [{"id": i, "class": classes[position[c.lower()]]} for i, c in declared]
@@ -325,6 +340,7 @@ def apply(
     action: str,
     mode: str = "replace",
     targets: dict[str, str] | None = None,
+    classes: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run staged annotation files through parse and validate again, then act.
 
@@ -345,23 +361,22 @@ def apply(
         targets: regression only: ``{target of the file: target of the project}``, the values of a column
             the project does not know imported as the values of one of its targets (an empty value, or a
             target left out, adds the column as a new target).
+        classes: the other tasks: ``{class of the file: class of the project}``, a class imported as one of
+            the project (an empty value, or a class left out, adds it as a new class).
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``
-        (add: labels the images already had), added classes,
-
-        ``backup`` (the copy of the previous file, empty when there was none) and
-        ``labels_dropped`` (``{reason: count}`` of labels without the shape the task needs) and
-        ``classes_reduced``
-        counts the images that had several classes (classification) or several values of one target
-        (regression) and kept only the first; ``attributes_added`` names the label attributes the files
-        brought to the project; ``class_map`` lists ``{id, class}`` (the id in the file and the class of the
-        project) for the classes the files declare, and is empty when the ids and the project's order agree.
+        (add: labels the images already had), added classes, ``backup`` (the copy of the previous file, empty
+        when there was none), ``labels_dropped`` (``{reason: count}`` of labels without the shape the task
+        needs), ``classes_reduced`` (images that had several classes, or several values of one regression
+        target, and kept only the first), ``attributes_added`` (the label attributes the files brought) and
+        ``class_map`` (``{id, class}``, the id in the file and the class of the project after the mapping, per
+        declared class; empty when the ids and the project's order agree).
 
     Raises:
         ValueError: unknown action or mode, action not allowed for these files (all three
             :class:`~activelabel.core.errors.CodedError`), nothing to import,
-            or merge into labels of another task, or class names the project cannot hold, or a target
+            or merge into labels of another task, or class names the project cannot hold, or a target or class
             mapped to one the project does not have (:class:`~activelabel.core.errors.CodedError`).
     """
     if action not in ACTIONS:
@@ -376,7 +391,8 @@ def apply(
     staged = _read_staged(project_dir, manifest, token, project, action)
     task, result = staged.task, staged.result
     labels, converted = _converted(action, staged)
-    _project_names(labels, project.classes, (targets or {}) if task is Task.REGRESSION else {})
+    names = _name_map(task, project.classes, targets, classes)
+    _project_names(labels, project.classes, names)
     dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
     reduced = _one_per_image(task, labels)
     attributes = _attribute_changes(project, task, result)
@@ -430,7 +446,7 @@ def apply(
         "labels_dropped": dropped,
         "backup": backup,
         "classes_added": [c for c in updated.classes if c not in project.classes],
-        "class_map": _class_map(updated.classes, result.class_ids),
+        "class_map": _class_map(updated.classes, result.class_ids, names),
         "attributes_added": [
             a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
         ],
@@ -523,27 +539,50 @@ def _converted(action: str, staged: _Staged) -> tuple[dict[str, list[Label]], in
     return labels, converted
 
 
-def _project_names(labels: dict[str, list[Label]], known: list[str], targets: dict[str, str]) -> None:
-    """Spell the classes as the project does (``cat`` is ``Cat``) and rename the regression targets mapped.
+def _name_map(
+    task: Task, known: list[str], targets: dict[str, str] | None, classes: dict[str, str] | None
+) -> dict[str, str]:
+    """The names of the files the person mapped to one of the project, checked against the project.
+
+    Args:
+        task: the task of the import: regression maps ``targets``, the other tasks ``classes``.
+        known: the classes (targets) of the project.
+        targets: regression: ``{target of the file: target of the project}``.
+        classes: the other tasks: ``{class of the file: class of the project}``.
+
+    Returns:
+        ``{name of the file in lower case: name of the project as the project spells it}``; a name mapped to
+        an empty value is left out (it keeps the file's name).
+
+    Raises:
+        ValueError: a name mapped to one the project does not have
+            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown`` or ``class_map_unknown``).
+    """
+    regression = task is Task.REGRESSION
+    chosen = (targets if regression else classes) or {}
+    canon = {c.lower(): c for c in known}
+    names: dict[str, str] = {}
+    for source, dest in chosen.items():
+        if not dest:
+            continue
+        if dest.lower() not in canon:
+            if regression:
+                message = f"'{dest}' is not a target of this project."
+                raise CodedError("target_map_unknown", message, target=dest)
+            raise CodedError("class_map_unknown", f"'{dest}' is not a class of this project.", name=dest)
+        names[source.lower()] = canon[dest.lower()]
+    return names
+
+
+def _project_names(labels: dict[str, list[Label]], known: list[str], names: dict[str, str]) -> None:
+    """Spell the classes as the project does (``cat`` is ``Cat``) and rename the classes (targets) mapped.
 
     Args:
         labels: labels per image, changed in place.
         known: the classes (targets) of the project.
-        targets: regression: ``{target of the file: target of the project}``; an empty value keeps the
-            file's name.
-
-    Raises:
-        ValueError: a target mapped to one the project does not have
-            (:class:`~activelabel.core.errors.CodedError` ``target_map_unknown``).
+        names: ``{name of the file in lower case: name of the project}`` (see :func:`_name_map`).
     """
     canon = {c.lower(): c for c in known}
-    names: dict[str, str] = {}
-    for source, dest in targets.items():
-        if not dest:
-            continue
-        if dest.lower() not in canon:
-            raise CodedError("target_map_unknown", f"'{dest}' is not a target of this project.", target=dest)
-        names[source.lower()] = canon[dest.lower()]
     for items in labels.values():
         for lb in items:
             lb.label = names.get(lb.label.lower()) or canon.get(lb.label.lower(), lb.label)
