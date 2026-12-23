@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { download, exportBlocks, exportFormats, exporting } = await import(JS + 'cv/models/model_export.js');
+const { download, exportBlocks, exportFormats, exportItems, exporting } = await import(JS + 'cv/models/model_export.js');
 
 test('download: the address of one export of a model', () => {
   assert.equal(download({ projectId: 5 }, { number: 2 }, 'onnx'), '/api/projects/5/models/2/download/onnx');
@@ -27,11 +27,19 @@ test('exportFormats: the formats the model offers plus the ones already exported
   assert.deepEqual(exportFormats({}, { export_formats: ['onnx'], exports: { onnx: { status: 'done' }, torchscript: { status: 'done' }, other: { status: 'done' } } }).sort(), ['onnx', 'torchscript']);
 });
 
-test('exportBlocks: a model with no format says it can be exported later; a done export is a download link', () => {
+test('exportBlocks: a model with no format says it can be exported later; a finished export has no line of its own', () => {
   const none = exportBlocks({ projectId: 5 }, { number: 1 });
   assert.equal(none.length, 1);
-  const [link] = exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'done' } } });
-  assert.equal(link.getAttribute('href'), '/api/projects/5/models/1/download/onnx');
+  assert.deepEqual(exportBlocks({ projectId: 5 }, { number: 1, export_formats: ['onnx'], exports: { onnx: { status: 'done' } } }), []);
+});
+
+test('exportItems (#2085): the one menu lists the weights, each format (download, export, retry or busy) and the package', () => {
+  const state = { projectId: 5 };
+  const m = { number: 1, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 2048 }, torchscript: { status: 'failed' } } };
+  assert.deepEqual(exportItems(state, m).map((i) => i.act), ['pt', 'onnx', 'export-torchscript', 'package']);
+  const busy = exportItems(state, { number: 2, export_formats: ['onnx'], exports: { onnx: { status: 'running' } } });
+  assert.equal(busy[1].disabled, true);
+  assert.equal(exportItems(state, { number: 3, export_formats: ['onnx'] })[1].act, 'export-onnx');
 });
 
 test('exportBlocks: a queued export says its place in the queue and has Cancel, which asks the server (#1759)', async () => {

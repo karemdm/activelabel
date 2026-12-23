@@ -7,7 +7,7 @@ import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, running } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
-import { download, exportBlocks, exportFormats, exporting, onnxNote } from './model_export.js';
+import { exportBlocks, exportFormats, exportMenu, exporting, onnxNote } from './model_export.js';
 import { modelName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
 import { busyNumbers, keepModels, listFooter, modelsSearch, openAtFirst, pageOf, SEARCH_FROM } from './models_list.js';
@@ -19,7 +19,7 @@ import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api, readOnce } from '../../shell/api.js';
-import { confirmDialog, menuButton, openModal } from '../../shell/dialogs.js';
+import { confirmDialog, openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -319,59 +319,22 @@ function modelDetail(state, m) {
       canAct(m) ? evaluateControl(m, state.evals) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
-      moreActions(state, m),
+      batchButton(state, m),
+      isPublic(m) || isOwn(m) ? null : exportMenu(state, m),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(state, m))),
     evaluated);
 }
 /**
- * The secondary actions of a model in a ⋯ menu (#1766): predicting on a batch and the downloads. A lone action stays
- * a button: a menu of one item hides it for nothing.
+ * The button that predicts on a batch of images: the only secondary action of a model besides its Export menu, so it
+ * is a button and not a menu of one item.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
- * @returns {HTMLElement|null} The menu, the one button, or nothing.
+ * @returns {HTMLElement|null} The button, or nothing when the model cannot predict.
  */
-function moreActions(state, m) {
-  const items = moreItems(state, m);
-  if (!items.length) return null;
-  if (items.length > 1) return menuButton('more', t('md.more_actions', { n: m.number }), () => items, 'md-more');
-  const [only] = items;
-  return el('button', { type: 'button', class: 'btn small', 'data-act': only.act, title: only.reason, onclick: only.onclick }, only.label);
-}
-/**
- * The entries of a model's ⋯ menu.
- * @param {ModelsState} state The panel's state.
- * @param {any} m The model.
- * @returns {{act: string, label: string, reason: string, onclick: () => void}[]} The entries.
- */
-function moreItems(state, m) {
-  const files = !isPublic(m) && !isOwn(m);
-  const items = [
-    canAct(m) ? { act: 'batch-predict', label: t('md.batch_predict'), reason: t('md.batch_predict_help'), onclick: () => openBatchPredict({ projectId: state.projectId, model: m, trigger: moreTrigger(state, m) }) } : null,
-    files ? { act: 'pt', label: t('md.download_pt'), reason: t('md.download_pt_help'), onclick: () => fetchFile(download(state, m, 'pytorch')) } : null,
-    files ? { act: 'package', label: t('md.download_package'), reason: t('md.download_package_help'), onclick: () => fetchFile(`/api/projects/${state.projectId}/models/${m.number}/package`) } : null,
-  ];
-  return items.filter(Boolean);
-}
-/**
- * The button of a model's ⋯ menu: a dialog opened from the menu gives it the focus back.
- * @param {ModelsState} state The panel's state.
- * @param {any} m The model.
- * @returns {HTMLElement|undefined} The button.
- */
-function moreTrigger(state, m) {
-  const box = document.getElementById(`model-${m.number}`) || state.box;
-  return /** @type {HTMLElement|undefined} */ (box.querySelector('.md-more') || box.querySelector('[data-act="batch-predict"]') || undefined);
-}
-/**
- * Downloads a file of the server, as a link with `download` does.
- * @param {string} href Its address.
- */
-function fetchFile(href) {
-  const a = el('a', { href, download: '', hidden: '' });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+function batchButton(state, m) {
+  if (!canAct(m)) return null;
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, t('md.batch_predict'));
 }
 /**
  * Shows in the gallery the images of a model's heat maps (#1763).
