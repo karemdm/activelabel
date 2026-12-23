@@ -105,6 +105,28 @@ export function issueTiles(summary) {
 }
 
 /**
+ * The tile whose filter is `issue`, for the chip of a filter no chip of one problem stands for (#2249): "Dark or
+ * bright" filters `dark,bright` and "Exact copies" `exact_duplicate`, so the chosen filter always has a pressed chip
+ * with its count, and the grid never looks empty under "All".
+ * @param {object|null} summary The curation summary.
+ * @param {string} issue The filter chosen (a key, or keys joined by commas).
+ * @returns {{key: string, count: number}|null} The tile and its count, or null when no tile filters it.
+ */
+export function tileOfIssue(summary, issue) {
+  const tile = issueTiles(summary).find((x) => x.issue === issue);
+  return tile ? { key: tile.key, count: tile.count } : null;
+}
+
+/**
+ * Whether a tile can be pressed (#2249): a tile that filters the grid and has no image would only empty it, so it is
+ * disabled, unless it is the one pressed (pressing it again shows every image); a tile that opens a tab always works.
+ * @param {{tab: string|null, count: number}} tile The tile.
+ * @param {boolean} pressed Whether it is the one pressed.
+ * @returns {boolean} Whether the button is enabled.
+ */
+export const tileEnabled = (tile, pressed) => !!tile.tab || pressed || tile.count > 0;
+
+/**
  * The text of why the image of a duplicate group is kept, in the language of the page.
  *
  * @param {object|null} summary The curation summary (`keep_reasons`: `{code: {pt, en}}`).

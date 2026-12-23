@@ -23,7 +23,7 @@ test('before the person chose, the step writes nothing: it opens on the problems
 });
 
 test('each value reads back as the state it was written from; the parameters of others stay', () => {
-  for (const shown of [state({ issue: 'near_duplicate', decided: true }), state({ issue: '*', decided: true }), state({ decided: true }), state({ low: true, decided: true }), state({ view: 'excluded', decided: true })]) {
+  for (const shown of [state({ issue: 'near_duplicate', decided: true }), state({ issue: 'dark,bright', decided: true }), state({ issue: '*', decided: true }), state({ decided: true }), state({ low: true, decided: true }), state({ view: 'excluded', decided: true })]) {
     assert.deepEqual(curationFromSearch(withCuration('?task=2', shown)), shown);
   }
   assert.equal(withCuration(withCuration('?task=2&class=a', state({ issue: 'blurry' })), state({ low: true })), '?task=2&class=a&low=1');
@@ -32,6 +32,7 @@ test('each value reads back as the state it was written from; the parameters of 
 test('an address that says nothing, or something the step does not know, leaves the step as it starts', () => {
   assert.equal(curationFromSearch(''), null);
   assert.equal(curationFromSearch('?problem=Bad%20Value'), null);
+  assert.equal(curationFromSearch('?problem=dark,'), null);
   assert.equal(curationFromSearch('?problem='), null);
   assert.equal(curationFromSearch('?view=other&low=2'), null);
 });
