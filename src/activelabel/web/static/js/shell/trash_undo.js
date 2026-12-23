@@ -1,0 +1,71 @@
+// @ts-check
+/* After a project goes to the trash (#1911): the list of projects, where the person lands, shows a toast with Undo,
+ * which puts the project back, and a link to the Trash. The delete reloads or leaves the page, so what was deleted
+ * is kept in the session storage until the list shows it; after an Undo the list is read again the same way. */
+import { api } from './api.js';
+import { el } from './dom.js';
+import { t } from './i18n.js';
+import { readJson, removeItem, writeJson } from './storage.js';
+import { toast, toastError } from './toast.js';
+
+/** The session key of the project just deleted (or just restored), for the next page. */
+export const DELETED_KEY = 'al-deleted-project';
+/** Where the Trash is: a section of the settings. */
+export const TRASH_HREF = '/settings#trash';
+
+/**
+ * Keeps the project just moved to the trash, for the toast of the next page.
+ * @param {{trash: string, name: string}} item The copy in the trash (DELETE /projects/<id> answers its id) and the name.
+ */
+export function rememberDeleted(item) {
+  writeJson(DELETED_KEY, { trash: item.trash, name: item.name }, sessionStorage);
+}
+
+/**
+ * Puts the project back from the trash, then reloads the page, which says it is back.
+ * @param {{trash: string, name: string}} item The copy in the trash.
+ * @param {HTMLButtonElement} button The Undo button (off while the request runs).
+ * @param {() => void} reload Reads the page again.
+ * @returns {Promise<void>} Done when the project is back (or the failure was shown).
+ */
+export async function undoDelete(item, button, reload) {
+  button.disabled = true;
+  try {
+    const back = await api('POST', `/trash/${encodeURIComponent(item.trash)}/restore`);
+    writeJson(DELETED_KEY, { restored: back.name }, sessionStorage);
+    reload();
+  } catch (err) {
+    button.disabled = false;
+    toastError(err);   // another tab took the name meanwhile: the Trash restores it under another one
+  }
+}
+
+/**
+ * Shows, once, the toast of the project the previous page deleted (Undo and the link to the Trash) or restored.
+ * @param {() => void} [reload] Reads the page again after an Undo (default: reload the page).
+ * @returns {HTMLElement|null} The toast, or null when nothing was deleted or restored.
+ */
+export function showDeletedToast(reload = () => location.reload()) {
+  const item = readJson(DELETED_KEY, null, sessionStorage);
+  removeItem(DELETED_KEY, sessionStorage);
+  if (item && typeof item.restored === 'string') return toast(t('trash.restored', { name: item.restored }), 'success');
+  if (!item || typeof item.trash !== 'string') return null;
+  const undo = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-delete' }, t('bulk.undo')));
+  undo.addEventListener('click', () => undoDelete(item, undo, reload));
+  const link = el('a', { href: TRASH_HREF, 'data-act': 'open-trash' }, t('trash.open'));
+  return toast(el('span', null, t('delete.done', { name: String(item.name || '') }), ' ', undo, ' ', link), 'success', 15000);
+}
+
+/**
+ * The link to the Trash with the number of projects in it, for the head of the list of projects; hidden when empty.
+ * @returns {HTMLAnchorElement} The link (filled once the trash is read).
+ */
+export function trashLink() {
+  const link = /** @type {HTMLAnchorElement} */ (el('a', { href: TRASH_HREF, class: 'btn', 'data-act': 'open-trash', hidden: true }));
+  api('GET', '/trash?sizes=false').then((answer) => {
+    const n = answer.projects.length;
+    link.textContent = t('trash.link', { n });
+    link.hidden = !n;
+  }).catch(() => { /* no link: the Trash is still in the settings */ });
+  return link;
+}

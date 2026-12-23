@@ -9,6 +9,7 @@ import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
 import { confirmDeleteProject } from '../shell/project_delete.js';
+import { showDeletedToast, trashLink } from '../shell/trash_undo.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { pager } from '../shell/pager.js';
@@ -31,7 +32,8 @@ const readPage = (choice) => api('GET', `/projects?${listQuery(choice)}`);
 export async function initProjects() {
   const root = document.getElementById('projects-root');
   const head = document.getElementById('new-project-slot');
-  if (head) fill(head, newProjectMenu());
+  if (head) fill(head, trashLink(), newProjectMenu());
+  showDeletedToast();
   const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, localStorage), ...readAddress(location.search) };
   let first;
   try {
@@ -46,7 +48,7 @@ export async function initProjects() {
     if (head) head.hidden = true;
     fill(root,
       emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
-        newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example'))));
+        newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example')), trashLink()));
     return;
   }
   const list = projectList(root, state, first);

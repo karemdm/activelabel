@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import { wait } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, sessionStorage: window.sessionStorage, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -17,9 +17,10 @@ const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.jso
 setMessages(en, 'en');
 const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, versions: 2, runs: 4, models: 2, exports: 1, fiftyone: true, bytes: 1.4 * 1024 ** 3, busy: null };
 
-test('the text counts what goes with the project, with singular and plural, and the size', () => {
+test('the text counts what goes to the trash with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);
-  assert.match(text, /"Birds" with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, 1 export, the FiftyOne dataset\. It frees 1\.4 GB/);
+  assert.match(text, /"Birds" goes to the Trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
+  assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is removed\. Type the project name/);
   assert.doesNotMatch(text, /video/, 'what is not there is not listed');
   assert.match(deleteText('Empty', { ...IMPACT, images: 0, labels: 0, tasks: 0, versions: 0, runs: 0, models: 0, exports: 0, fiftyone: false }), /no images yet/);
   assert.match(deleteText('Birds', null), /Type the project name/, 'without the numbers the plain question stays');
@@ -44,7 +45,7 @@ test('a project with an activity running is refused before its name is asked, na
 test('an idle project asks for the name with the numbers and deletes inside the dialog', async () => {
   const real = globalThis.fetch;
   const sent = [];
-  globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`.trim()); return { ok: true, status: 200, text: async () => JSON.stringify(init.method === 'DELETE' ? { deleted: 4 } : IMPACT) }; };
+  globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`.trim()); return { ok: true, status: 200, text: async () => JSON.stringify(init.method === 'DELETE' ? { deleted: 4, trash: '4-20261223T101500000000' } : IMPACT) }; };
   try {
     const done = confirmDeleteProject({ id: 4, name: 'Birds' });
     await wait();
@@ -56,7 +57,8 @@ test('an idle project asks for the name with the numbers and deletes inside the 
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(await done, true);
     assert.deepEqual(sent, ['GET /api/projects/4/delete-impact', 'DELETE /api/projects/4 {"confirm_name":"Birds"}']);
-  } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
+    assert.deepEqual(JSON.parse(sessionStorage.getItem('al-deleted-project')), { trash: '4-20261223T101500000000', name: 'Birds' }, 'kept for the Undo of the next page');
+  } finally { globalThis.fetch = real; sessionStorage.clear(); document.querySelectorAll('dialog').forEach((d) => d.remove()); }
 });
 
 test('when the numbers cannot be read the plain question still opens', async () => {

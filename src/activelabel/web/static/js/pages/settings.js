@@ -16,6 +16,7 @@ import { toastError } from '../shell/toast.js';
 import { subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
+import { trashSection } from './settings_trash.js';
 import { weightsCacheCard } from './weights_cache.js';
 
 /** The languages of the interface, each named in itself. */
@@ -247,13 +248,14 @@ function workspaceSection() {
 const SECTIONS = [
   ['general', 'settings.nav_general'], ['parts', 'settings.nav_parts'], ['weights', 'settings.nav_weights'],
   ['licences', 'settings.nav_licences'], ['integrations', 'settings.nav_integrations'], ['workspace', 'settings.nav_workspace'],
+  ['trash', 'settings.nav_trash'],
 ];
 
 export function initSettings() {
   const root = document.getElementById('settings-root');
   if (!root) return;
   const spy = subnav(SECTIONS.map(([id, key]) => ({ id, label: t(key) })), { label: t('settings.nav_label') });
-  fill(root, spy.nav, el('div', { class: 'settings-body' }, lookSection(), partsSection(), weightsSection(), licencesSection(), integrationsSection(), workspaceSection()));
+  fill(root, spy.nav, el('div', { class: 'settings-body' }, lookSection(), partsSection(), weightsSection(), licencesSection(), integrationsSection(), workspaceSection(), trashSection()));
   root.classList.add('settings-layout');
   /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section; #look, the old
      name of the first one, still reaches it */

@@ -7,6 +7,7 @@ import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { TRASH_HREF } from '../../shell/trash_undo.js';
 
 export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'backups', 'analyses', 'other'];
 const DEFAULT_DAYS = 30;
@@ -46,7 +47,7 @@ async function load(ctx) {
       : t('storage.checkpoints_none');
     ctx.checkpointsBtn.disabled = !usage.checkpoints.runs;
     ctx.trash.hidden = !usage.trash;
-    ctx.trash.textContent = t('storage.trash', { size: fmtBytes(usage.trash || 0) });
+    fill(ctx.trash, t('storage.trash', { size: fmtBytes(usage.trash || 0) }), ' ', el('a', { href: TRASH_HREF }, t('trash.open')));
     ctx.status.textContent = '';
   } catch (err) {
     ctx.status.textContent = t('storage.load_failed');

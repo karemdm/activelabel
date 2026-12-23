@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { settle } from '../helpers/wait.mjs';
+
+const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div></body></html>', { url: 'http://localhost/settings' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const s = await import('../../../src/activelabel/web/static/js/pages/settings_trash.js');
+
+setMessages(JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
+
+const CATS = { id: '1-20261223T101500000000', project_id: 1, name: 'Cats', task: 'detection', deleted_at: '2026-12-23T10:15:00Z', bytes: 2048 };
+const DOGS = { id: '2-20261223T101600000000', project_id: 2, name: 'Dogs', task: '', deleted_at: '2026-12-23T10:16:00Z', bytes: 1024 };
+
+/** Answers each request with the next answer of its list (or its only answer); returns what was asked. */
+async function withApi(answers, fn) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const key = `${init.method || 'GET'} ${url}`;
+    asked.push(`${key} ${init.body || ''}`.trim());
+    const list = answers[key];
+    const answer = Array.isArray(list) ? list.shift() : list;
+    const failed = answer && answer.status;
+    return { ok: !failed, status: failed ? answer.status : 200, text: async () => JSON.stringify(failed ? answer.body : answer ?? {}) };
+  };
+  try { await fn(); } finally {
+    globalThis.fetch = real;
+    document.getElementById('toasts').replaceChildren();
+    document.querySelectorAll('dialog, section').forEach((d) => d.remove());
+  }
+  return asked;
+}
+
+const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+
+test('a free name for a restored project skips the names in use, in any case', () => {
+  assert.equal(s.freeName('Cats', ['cats', 'CATS (2)']), 'Cats (3)');
+  assert.equal(s.freeName('Cats', []), 'Cats (2)');
+});
+
+test('the section lists the deleted projects with type, date and size, or says it is empty', async () => {
+  await withApi({ 'GET /api/trash': [{ projects: [DOGS, CATS], bytes: 3072 }, { projects: [], bytes: 0 }] }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.equal(section.id, 'trash');
+    const rows = [...section.querySelectorAll('[data-trash]')];
+    assert.deepEqual(rows.map((r) => r.querySelector('strong').textContent), ['Dogs', 'Cats']);
+    assert.match(rows[1].textContent, /Detection · Deleted .* · 2\.0 KB/);
+    assert.match(section.querySelector('[role="status"]').textContent, /2 projects · 3\.0 KB/);
+    await s.drawTrash(section.querySelector('.trash-body'));
+    assert.match(section.textContent, /The Trash is empty/);
+  });
+});
+
+test('Restore puts the project back, says so with a link to it, and reads the list again', async () => {
+  const asked = await withApi({ 'GET /api/trash': [{ projects: [CATS], bytes: 2048 }, { projects: [], bytes: 0 }], [`POST /api/trash/${CATS.id}/restore`]: { id: 1, name: 'Cats' } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    section.querySelector('[data-act="restore"]').click();
+    await settle();
+    const note = document.querySelector('.toast');
+    assert.match(note.textContent, /Project "Cats" restored/);
+    assert.equal(note.querySelector('a').getAttribute('href'), '/projects/1');
+    assert.match(section.textContent, /The Trash is empty/);
+    assert.equal(document.activeElement, section.querySelector('h2'), 'the keyboard stays in the section');
+  });
+  assert.deepEqual(asked, ['GET /api/trash', `POST /api/trash/${CATS.id}/restore`, 'GET /api/trash']);
+});
+
+test('a name another project took is asked again, proposing a free one', async () => {
+  const taken = { status: 400, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
+  const asked = await withApi({
+    [`POST /api/trash/${CATS.id}/restore`]: [taken, { id: 1, name: 'Cats (2)' }],
+    'GET /api/projects': [{ id: 5, name: 'cats' }],
+  }, async () => {
+    const back = s.restoreProject(CATS);
+    await settle();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /Another project is now called "Cats"/);
+    assert.equal(dlg.querySelector('input').value, 'Cats (2)');
+    submit(dlg);
+    assert.deepEqual(await back, { id: 1, name: 'Cats (2)' });
+  });
+  assert.deepEqual(asked.slice(-1), [`POST /api/trash/${CATS.id}/restore {"name":"Cats (2)"}`]);
+});
+
+test('Delete for good asks first, then deletes and reads the list again', async () => {
+  const asked = await withApi({ 'GET /api/trash': [{ projects: [CATS, DOGS], bytes: 3072 }, { projects: [DOGS], bytes: 1024 }], [`DELETE /api/trash/${CATS.id}`]: { deleted: 1 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    section.querySelector('[data-act="delete-for-good"]').click();
+    await settle();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /Delete "Cats" for good\?.*\(2\.0 KB\).*cannot be undone/s);
+    submit(dlg);
+    await settle();
+    assert.match(document.querySelector('.toast').textContent, /Project "Cats" deleted for good/);
+    assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Dogs']);
+    assert.equal(document.activeElement, section.querySelector('[data-act="restore"]'), 'the focus goes to the next row');
+  });
+  assert.ok(asked.includes(`DELETE /api/trash/${CATS.id} {"confirm":true}`));
+});
+
+test('Empty the Trash asks with the count and the size, and Cancel deletes nothing', async () => {
+  const asked = await withApi({ 'GET /api/trash': { projects: [CATS, DOGS], bytes: 3072 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    section.querySelector('[data-act="empty-trash"]').click();
+    await settle();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /2 projects and all their files \(3\.0 KB\)/);
+    dlg.querySelector('.form-actions button').click();
+    await settle();
+  });
+  assert.deepEqual(asked, ['GET /api/trash']);
+});
