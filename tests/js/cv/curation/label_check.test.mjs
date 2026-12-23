@@ -205,3 +205,21 @@ test('the block says it is loading until the models and the map are read, never 
     block.node.remove();
   });
 });
+
+test('a model that cannot predict here is listed disabled with the reason and does not count as a model (#2250)', async () => {
+  setMessages({ 'lc.model_cannot': '{model} (cannot predict here)', 'lc.needs_model': 'Save a model to check this type', 'lc.model_auto': 'Automatic', 'lc.model': 'Model', 'lc.title': 'Label check', 'lc.check': 'Check the labels' }, 'en');
+  assert.equal(modelLabel({ number: 2, can_predict: false }), 'm2 (cannot predict here)');
+  assert.equal(modelLabel({ number: 3, blocker: 'check' }), 'm3 (cannot predict here)');
+  const routes = { [`GET ${BASE}/models`]: { models: [{ number: 2, note: 'yolo', can_predict: false }] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, mapReady: () => true, classification: () => false, compute: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    const option = block.node.querySelector('#lc-model option[value="2"]');
+    assert.equal(option.disabled, true);
+    assert.match(option.textContent, /cannot predict here/);
+    assert.match(block.node.querySelector('#lc-no-models').textContent, /Save a model to check this type/);
+    assert.equal(block.node.querySelector('#lc-start').disabled, true);
+    block.node.remove();
+  });
+});
