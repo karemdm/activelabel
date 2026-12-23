@@ -5,6 +5,7 @@
  * change back; Enter saves and Esc cancels. The bar says how many images the group has now and will have. The state
  * is the one of the drawing tool (map_draw.js), which hands the events of its overlay to this file. */
 import { MIN_POINTS, onView, pathOf, pointerOn, svg } from './map_outline.js';
+import { keysHint } from './map_select.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { clamp } from '../../shell/numbers.js';
@@ -169,7 +170,7 @@ function editStatus(dw) {
   fill(dw.status,
     el('strong', null, t('groups.editing', { name: dw.group.name })),
     el('span', { class: 'sim-mode-count', role: 'status', 'aria-live': 'polite' }, text),
-    el('p', { class: 'hint', id: 'sim-draw-keys' }, t('groups.edit_keys')),
+    keysHint(t('groups.edit_keys')),
     el('button', { type: 'button', class: 'btn sim-undo', disabled: !dw.history.length, onclick: () => undo(dw) }, t('groups.undo_change')),
     el('button', { type: 'button', class: 'btn primary sim-save-outline', disabled: !dw.inside.length, onclick: () => saveOutline(dw) }, t('groups.save_outline')),
     el('button', { type: 'button', class: 'btn', onclick: () => dw.api.cancel() }, t('common.cancel')));

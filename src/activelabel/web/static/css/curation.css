@@ -99,14 +99,26 @@
 .sim-draft circle.is-handle { cursor: move; outline: none; }
 .sim-draft circle.is-handle:focus-visible { stroke: var(--border-focus); stroke-width: 4; }
 .sim-draft circle.is-mid { fill: var(--c); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
-.sim-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+/* the tools and, beside them, the place of what the tool says (#2247): reserved, one line, so picking a tool moves nothing */
+.sim-mode { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-3); min-height: 2.75rem; margin: var(--space-3) 0; }
 .sim-mode .tabs { margin: 0; }
-.sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1 1 auto; min-width: 0; }
-.sim-mode-status:not(:empty) { padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: var(--accent-soft); }
-.sim-mode-count { font-variant-numeric: tabular-nums; }
-.sim-mode-status .hint { flex: 1 1 100%; margin: 0; order: 9; }
+.sim-mode-status, .sim-name-form { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.sim-mode-status:not(:empty) { padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: var(--accent-soft); }
+/* the buttons and the count keep their size; the name of the tool (the pressed tool says it too) gives way first */
+.sim-mode-status .btn, .sim-name-form > strong, .sim-name-form .btn { flex: none; white-space: nowrap; }
+.sim-mode-status > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-mode-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sim-mode-status > strong + .sim-mode-count { flex-shrink: 0; }
+.sim-keys { display: inline-flex; flex: none; color: var(--text-secondary); cursor: help; }
+.sim-keys:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .sim-name-field { display: inline-flex; align-items: center; gap: var(--space-2); }
 .sim-name-field input { width: 14rem; max-width: 100%; }
+.sim-name-form { flex-wrap: wrap; }   /* the form that names a group may take a second line */
+/* under 1280 px the bar of the tool has a row of its own under the tools, kept even when empty (#2247) */
+@media (max-width: 1279px) {
+  .sim-mode { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .sim-mode-status { box-sizing: border-box; min-height: 2.75rem; justify-self: stretch; }
+}
 .sim-name-form .tr-form-error { flex: 1 1 100%; margin: 0; }
 .sim-colours { display: inline-flex; gap: var(--space-1); }
 .sim-colour { position: relative; display: inline-flex; }

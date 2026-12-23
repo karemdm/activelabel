@@ -7,9 +7,10 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { boxPolygon, idsInBox, idsInScope, idsOfCluster, selectionBar, toolOfKey, toolSwitch } = await import('../../../../src/activelabel/web/static/js/cv/map/map_select.js');
+const { boxPolygon, idsInBox, idsInScope, idsOfCluster, keysHint, selectionBar, toolOfKey, toolSwitch } = await import('../../../../src/activelabel/web/static/js/cv/map/map_select.js');
 
 setMessages({
+  'sel.box_hint': 'Drag a box over the points', 'groups.draw_keys': 'Click to add a corner; Enter finishes',
   'groups.select': 'Move', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
   'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
@@ -71,4 +72,19 @@ test('#1410: the bar ends with the primary "Annotate N", only when the page can 
   button.click();
   assert.deepEqual(calls, ['annotate']);
   assert.equal(selectionBar(8, { clear() {}, view() {}, save: null }, null).querySelector('#sim-sel-annotate'), null);
+});
+
+test('#2247: the tools say what they do on hover and the keys are an info mark, not a line that pushes the bar', () => {
+  const sw = toolSwitch(() => {});
+  const title = (id) => sw.node.querySelector(`#sim-tool-${id}`).title;
+  assert.equal(title('move'), '');
+  assert.equal(title('box'), 'Drag a box over the points');
+  assert.equal(title('lasso'), 'Click to add a corner; Enter finishes');
+  const mark = keysHint('Enter finishes');
+  assert.equal(mark.tagName, 'SPAN');
+  assert.equal(mark.id, 'sim-draw-keys', 'the overlay still names it with aria-describedby');
+  assert.equal(mark.title, 'Enter finishes');
+  assert.equal(mark.tabIndex, 0, 'reachable by keyboard');
+  assert.equal(mark.querySelector('.sr-only').textContent, 'Enter finishes');
+  assert.equal(mark.querySelector('p'), null);
 });
