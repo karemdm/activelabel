@@ -251,7 +251,7 @@ def ground_truth(
         "labels": np.array([int(o["label"]) for o in kept], dtype=np.int64),
     }
     if task == "instance":
-        masks = [fill_rings(o.get("polygons"), width, height) for o in kept]
+        masks = [fill_rings(o.get("polygons"), width, height, o.get("holes")) for o in kept]
         gt["masks"] = np.array(masks, dtype=bool).reshape(-1, height, width)
     if task == "keypoints":
         points = [

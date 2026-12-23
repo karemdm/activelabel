@@ -64,6 +64,8 @@ def _canonical(label: Label) -> str:
         data["bbox"] = _round(label.bbox)
     if label.polygons:
         data["polygons"] = _round(label.polygons)
+    if label.holes:  # only when there are some, so the hash of a label without holes never changed (#1663)
+        data["holes"] = _round(label.holes)
     if label.keypoints:
         data["keypoints"] = _round(label.keypoints)
     if label.track is not None:
@@ -78,8 +80,8 @@ def _canonical(label: Label) -> str:
 def label_hash(labels: list[Label]) -> str:
     """Stable SHA-256 (hex) of the labels of one image in the internal format.
 
-    Every label is written as canonical JSON (class, bbox, polygons, keypoints, track id, regression value
-    and attribute values when there are some; the score is left out) with coordinates rounded to 4
+    Every label is written as canonical JSON (class, bbox, polygons, holes, keypoints, track id, regression
+    value and attribute values when there are some; the score is left out) with coordinates rounded to 4
     decimals, and the list
     is sorted, so the order of the labels and geometry noise below 0.00005 of the image size do not change
     the hash. No labels give the hash of the empty list.
@@ -134,6 +136,8 @@ def _label_close(a: Label, b: Label, tol: float) -> bool:
     if (a.attributes or {}) != (b.attributes or {}):
         return False
     fields = ("polygons", "keypoints") if a.polygons and b.polygons else ("bbox", "polygons", "keypoints")
+    if not _close(a.holes or [], b.holes or [], tol):
+        return False
     return all(_close(getattr(a, f), getattr(b, f), tol) for f in fields)
 
 

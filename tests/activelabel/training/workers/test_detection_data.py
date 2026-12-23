@@ -83,3 +83,16 @@ def test_the_training_loader_never_ends_with_one_image(d):
     gen = d.torch.Generator()
     assert len(d.make_loader(items, True, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 1
     assert len(d.make_loader(items, False, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 2
+
+
+def test_polygon_mask_takes_the_holes_out(d):
+    assert (
+        d.polygon_mask([[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], 10, 10).sum()
+        - d.polygon_mask(
+            [[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+            10,
+            10,
+            [[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+        ).sum()
+        == 4
+    )

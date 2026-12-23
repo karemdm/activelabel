@@ -57,6 +57,8 @@ class Label:
         tags: tags of the label (as FiftyOne keeps them); None when it has none.
         attributes: values of the project's label attributes (``{name: value}``, #702), only those that differ
             from the default (see :mod:`activelabel.labels.attributes`); None when it has none.
+        holes: rings of ``[x, y]`` points (relative) cut out of the ``polygons`` (#1663); None when the shape
+            has no hole, so labels without holes are stored as before.
     """
 
     label: str
@@ -69,6 +71,7 @@ class Label:
     value: float | None = None
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
+    holes: list[list[Point]] | None = None
 
     def copy(self) -> Label:
         """An independent copy: its lists and attributes are new, so changing it leaves this label as it is.
@@ -89,6 +92,7 @@ class Label:
             self.value,
             None if self.tags is None else list(self.tags),
             None if self.attributes is None else dict(self.attributes),
+            None if self.holes is None else [[list(p) for p in ring] for ring in self.holes],
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -123,6 +127,7 @@ class Label:
             value=None if data.get("value") is None else float(data["value"]),
             tags=[str(t) for t in data["tags"]] if data.get("tags") else None,
             attributes=dict(data["attributes"]) if data.get("attributes") else None,
+            holes=data.get("holes") or None,
         )
 
 
@@ -285,9 +290,9 @@ def geometry_problem(task: Task, label: Label, keypoints: int | None = None) -> 
 
     Returns:
         ``no_geometry`` (the shape the task needs is missing), ``box_invalid`` (width or height not
-        positive, or the box lies entirely outside the image), ``polygon_too_few_points`` (a ring with
-        fewer than 3 points), ``keypoints_count_mismatch`` or ``value_invalid`` (regression: a value that is
-        not a finite number); None when the label is fine.
+        positive, or the box lies entirely outside the image), ``polygon_too_few_points`` (a ring or a hole
+        with fewer than 3 points), ``keypoints_count_mismatch`` or ``value_invalid`` (regression: a value that
+        is not a finite number); None when the label is fine.
     """
     if not has_geometry(task, label):
         return NO_GEOMETRY
@@ -297,7 +302,7 @@ def geometry_problem(task: Task, label: Label, keypoints: int | None = None) -> 
         x, y, w, h = label.bbox[:4]
         if w <= 0 or h <= 0 or x >= 1 or y >= 1 or x + w <= 0 or y + h <= 0:
             return BOX_INVALID
-    elif task is Task.SEGMENTATION and any(len(ring) < 3 for ring in label.polygons or []):
+    elif task is Task.SEGMENTATION and any(len(r) < 3 for r in (label.polygons or []) + (label.holes or [])):
         return POLYGON_TOO_FEW_POINTS
     elif task is Task.KEYPOINTS and keypoints is not None and len(label.keypoints or []) != keypoints:
         return KEYPOINTS_COUNT_MISMATCH

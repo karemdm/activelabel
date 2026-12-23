@@ -11,9 +11,9 @@ from typing import Any
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers.rings import merge_rings
+    from activelabel.training.workers.rings import merge_shape
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
-    from rings import merge_rings  # type: ignore[no-redef]
+    from rings import merge_shape  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting
@@ -81,8 +81,8 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
         size: side of the square input.
 
     Returns:
-        A copy whose ``bbox``, ``polygons`` and ``keypoints`` are relative to the input; a point the fit
-        puts outside the input is clipped (a keypoint becomes not labelled).
+        A copy whose ``bbox``, ``polygons``, ``holes`` and ``keypoints`` are relative to the input; a point
+        the fit puts outside the input is clipped (a keypoint becomes not labelled).
     """
     if layout is None:
         return obj
@@ -96,11 +96,12 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
             clip_unit(x2) - clip_unit(x1),
             clip_unit(y2) - clip_unit(y1),
         ]
-    if obj.get("polygons"):
-        moved["polygons"] = [
-            [[clip_unit(a) for a in move_point(p[0], p[1], layout, size)] for p in ring]
-            for ring in obj["polygons"]
-        ]
+    for key in ("polygons", "holes"):
+        if obj.get(key):
+            moved[key] = [
+                [[clip_unit(a) for a in move_point(p[0], p[1], layout, size)] for p in ring]
+                for ring in obj[key]
+            ]
     if obj.get("keypoints"):
         points = []
         for p in obj["keypoints"]:
@@ -121,10 +122,9 @@ def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) ->
 
     Returns:
         ``class cx cy w h`` for detection; ``class x1 y1 x2 y2 ...`` per object for instance segmentation
-        (its rings of at least 3 points joined into one by ``rings.merge_rings``, so an object in several
-        parts is one instance, as in the other workers and the COCO export); ``class cx cy w h x y
-        visibility ...`` for pose. Objects without the shape
-        or whose box has no area are left out.
+        (its rings of at least 3 points and its holes joined into one by ``rings.merge_shape``, so an object
+        in several parts is one instance and its holes stay empty, as in the other workers); ``class cx cy w h
+        x y visibility ...`` for pose. Objects without the shape or whose box has no area are left out.
     """
     lines = []
     for obj in objects:
@@ -136,7 +136,7 @@ def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) ->
             continue
         cls = int(obj["label"])
         if task == "instance":
-            ring = merge_rings(obj.get("polygons") or [])
+            ring = merge_shape(obj.get("polygons") or [], obj.get("holes"))
             if ring:
                 lines.append(
                     f"{cls} " + " ".join(f"{clip_unit(p[0]):.6f} {clip_unit(p[1]):.6f}" for p in ring)

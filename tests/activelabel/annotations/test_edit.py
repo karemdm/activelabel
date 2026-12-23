@@ -270,3 +270,19 @@ def test_reading_and_saving_one_image_never_copy_every_label(tmp_path, monkeypat
     shown = edit.image_labels(project, folder, ids[0])["labels"]
     assert shown == [{"label": "dog", "bbox": [0.2, 0.2, 0.3, 0.3]}]
     assert edit.image_labels(project, folder, ids[1])["labels"] == [{"label": "dog", "bbox": BOX}]
+
+
+def test_holes_are_saved_with_their_polygons_only():
+    ring, hole = (
+        [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]],
+    )
+    assert edit.label_problem(Task.SEGMENTATION, Label("a", polygons=[ring], holes=[hole]), None) is None
+    assert edit.label_problem(Task.SEGMENTATION, Label("a", holes=[hole]), None) == "shape_invalid"
+    assert edit.label_problem(Task.SEGMENTATION, Label("a", polygons=[ring], holes=[[["x", 1]]]), None) == (
+        "shape_invalid"
+    )
+    out = Label("a", polygons=[ring], holes=[[[0.4, 0.4], [1.2, 0.4], [0.6, 0.6]]])
+    assert edit.label_problem(Task.SEGMENTATION, out, None) == "outside_image"
+    boxed = Label("a", bbox=[0.1, 0.1, 0.2, 0.2], holes=[hole])
+    assert edit.label_problem(Task.DETECTION, boxed, None) == "shape_invalid"

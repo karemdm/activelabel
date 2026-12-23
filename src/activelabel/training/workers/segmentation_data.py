@@ -90,12 +90,12 @@ def count_box_only(parts: dict[str, list[dict[str, Any]]]) -> int:
 def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, classes: list[str]) -> Any:
     """Class mask (PIL ``L``, 0 = background) of the objects; later objects paint over earlier ones.
 
-    Every ring of an object is filled with its class (rings are not treated as holes) by the pixel-edge
-    convention of ``common.fill_rings``. An object without a usable polygon is drawn as its filled bounding
-    box; one with neither is skipped.
+    Every ring of an object is filled with its class (rings are not treated as holes), less the object's
+    ``holes``, by the pixel-edge convention of ``common.fill_rings``. An object without a usable polygon is
+    drawn as its filled bounding box; one with neither is skipped.
 
     Args:
-        objects: Spec objects (``label``, ``polygons`` and ``bbox``, relative coordinates).
+        objects: Spec objects (``label``, ``polygons``, ``holes`` and ``bbox``, relative coordinates).
         width: Image width in pixels.
         height: Image height in pixels.
         classes: The project's classes (without the background).
@@ -110,7 +110,7 @@ def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, class
     for obj in objects:
         value = class_id(obj["label"], classes)
         if _has_polygons(obj):
-            mask[fill_rings(obj["polygons"], width, height)] = value
+            mask[fill_rings(obj["polygons"], width, height, obj.get("holes"))] = value
         elif obj.get("bbox"):
             x, y, w, h = obj["bbox"]
             x0, y0 = round(x * width), round(y * height)

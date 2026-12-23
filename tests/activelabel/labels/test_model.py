@@ -340,3 +340,28 @@ def test_a_save_kept_by_the_caller_never_reuses_a_text(tmp_path):
     mine.images["i1.jpg"][0].bbox[0] = 0.7  # allowed: the caller kept its set
     labels.invalidate_annotations(tmp_path)
     assert load_annotations_readonly(tmp_path).images["i1.jpg"][0].bbox[0] == 0.1
+
+
+def test_holes_round_trip_and_labels_without_holes_keep_their_keys():
+    holed = labels.Label(
+        "cat",
+        polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+    )
+    again = labels.Label.from_dict(holed.as_dict())
+    assert again == holed and again.copy() == holed and again.copy().holes is not holed.holes
+    plain = labels.Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]])
+    assert "holes" not in plain.as_dict()
+    assert (
+        labels.Label.from_dict(
+            {"label": "cat", "polygons": [[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], "holes": []}
+        ).holes
+        is None
+    )
+
+
+def test_a_hole_of_fewer_than_3_points_is_a_problem():
+    label = labels.Label(
+        "cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], holes=[[[0.4, 0.4], [0.5, 0.5]]]
+    )
+    assert labels.geometry_problem(Task.SEGMENTATION, label) == "polygon_too_few_points"

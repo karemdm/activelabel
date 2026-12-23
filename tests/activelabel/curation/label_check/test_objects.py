@@ -107,3 +107,16 @@ def test_the_overlap_measures_of_a_shape_that_is_not_drawn():
         0.4,
         0.5,
     ]
+
+
+def test_the_mask_of_an_object_leaves_its_holes_out():
+    full = lo._mask(Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]]))
+    holed = lo._mask(
+        Label(
+            "cat",
+            polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+            holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+        )
+    )
+    assert (full > 0).sum() > (holed > 0).sum()
+    assert holed[64, 64] == 0 and full[64, 64] > 0

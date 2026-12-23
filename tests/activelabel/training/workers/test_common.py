@@ -168,3 +168,18 @@ def test_read_image_gives_rgb_turned_as_it_is_shown(common, tmp_path):
     Image.new("L", (6, 4), 7).save(path)
     image = common.read_image(str(path))
     assert image.mode == "RGB" and image.size == (6, 4)
+
+
+def test_fill_rings_takes_the_holes_out(common):
+    full = common.fill_rings([[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]], 10, 10)
+    holed = common.fill_rings(
+        [[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]],
+        10,
+        10,
+        [[[0.2, 0.2], [0.5, 0.2], [0.5, 0.5], [0.2, 0.5]]],
+    )
+    assert full.sum() == 100 and holed.sum() == 91 and not holed[3, 3] and holed[0, 0]
+    assert (
+        common.fill_rings([[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], 10, 10, [])
+        == common.fill_rings([[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], 10, 10)
+    ).all()

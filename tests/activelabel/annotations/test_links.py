@@ -263,3 +263,17 @@ def test_rejoin_parts_takes_a_loose_part_moved_a_little_but_not_far() -> None:
     assert links.rejoin_parts([whole], far) == far
     both_moved = [Label("dog", polygons=[_ring(0.12)]), Label("dog", polygons=[_ring(0.62)])]
     assert links.rejoin_parts([whole], both_moved) == both_moved  # one part at least must be unchanged
+
+
+def test_holes_count_in_the_hash_and_comparison_only_when_there_are_some():
+    plain = Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]])
+    holed = Label(
+        "cat",
+        polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+    )
+    assert links.label_hash([plain]) == links.label_hash(
+        [Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], holes=None)]
+    )
+    assert links.label_hash([plain]) != links.label_hash([holed])
+    assert not same_labels([plain], [holed]) and same_labels([holed], [holed.copy()])

@@ -5,7 +5,8 @@ rings in one label) would become several objects. :func:`merge_rings` joins the 
 bridge between the closest points of each new ring and the rings already joined: the path goes out along the
 bridge, around the new ring and back along the same bridge. The bridge has no area, so the joined ring fills
 the same pixels as the separate rings when they do not overlap (each crossing of a bridge is undone on the way
-back).
+back). :func:`merge_shape` joins the holes of an object too, each wound against its rings, so the joined ring
+leaves the holes empty by the even-odd and by the non-zero fill rule alike.
 
 Standalone like the workers, with the standard library only, so ActiveLabel itself (the YOLO export) and the
 training environment (the YOLO worker) share it.
@@ -55,3 +56,39 @@ def merge_rings(rings: list[list[list[float]]]) -> Ring:
         i, j = closest_points(merged, ring)
         merged = merged[: i + 1] + ring[j:] + ring[: j + 1] + merged[i:]
     return merged
+
+
+def signed_area(ring: Ring) -> float:
+    """Signed area of a ring (shoelace formula): positive one way round, negative the other.
+
+    Args:
+        ring: points ``[x, y]``.
+
+    Returns:
+        The signed area (0 for fewer than 3 points).
+    """
+    total = 0.0
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1], strict=True):
+        total += x0 * y1 - x1 * y0
+    return total / 2 if len(ring) >= 3 else 0.0
+
+
+def merge_shape(rings: list[list[list[float]]], holes: list[list[list[float]]] | None) -> Ring:
+    """One ring for an object with holes (#1663): its rings and its holes joined by :func:`merge_rings`.
+
+    Each hole is turned to wind against the first ring, so the joined ring fills the object less its holes.
+
+    Args:
+        rings: rings of ``[x, y]`` points of the object.
+        holes: rings of ``[x, y]`` points cut out of it (``None`` or empty: the rings alone).
+
+    Returns:
+        The joined ring (empty when no ring has 3 points).
+    """
+    usable = [[[float(p[0]), float(p[1])] for p in ring] for ring in rings if len(ring) >= 3]
+    if not usable or not holes:
+        return merge_rings(usable)
+    sign = signed_area(usable[0]) > 0
+    cut = [[[float(p[0]), float(p[1])] for p in ring] for ring in holes if len(ring) >= 3]
+    turned = [ring[::-1] if (signed_area(ring) > 0) == sign else ring for ring in cut]
+    return merge_rings(usable + turned)

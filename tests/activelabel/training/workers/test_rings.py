@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from worker_loader import load_worker
 
-from activelabel.training.workers.rings import closest_points, merge_rings
+from activelabel.training.workers.rings import closest_points, merge_rings, merge_shape, signed_area
 
 LEFT = [[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]]
 RIGHT = [[0.6, 0.5], [0.9, 0.5], [0.9, 0.9], [0.6, 0.9]]
@@ -37,3 +37,14 @@ def test_the_joined_ring_fills_the_same_pixels_as_the_parts(order):
     separate = common.fill_rings(rings, 64, 48)
     joined = common.fill_rings([merge_rings(rings)], 64, 48)
     assert separate.sum() > 0 and np.array_equal(joined, separate)
+
+
+def test_merge_shape_keeps_the_hole_empty_by_both_fill_rules():
+    outer = [[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]]
+    hole = [[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]
+    assert merge_shape([outer], None) == merge_rings([outer])
+    joined = merge_shape([outer], [hole])
+    assert len(joined) == len(outer) + len(hole) + 2
+    assert abs(signed_area(joined)) == pytest.approx(15.0)
+    assert merge_shape([outer], [hole[::-1]]) == merge_shape([outer], [hole])
+    assert merge_shape([], [hole]) == []

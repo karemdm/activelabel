@@ -176,6 +176,9 @@ def test_put_segmentation(tmp_path):
     client, _, ids = setup(tmp_path, "segmentation")
     r = save(client, ids[0], [{"label": "cat", "polygons": RING}])
     assert r.status_code == 200 and r.json()["labels"][0]["polygons"] == RING
+    hole = [[[0.3, 0.2], [0.45, 0.2], [0.45, 0.4]]]
+    r = save(client, ids[0], [{"label": "cat", "polygons": RING, "holes": hole}], r.json()["revision"])
+    assert r.status_code == 200 and r.json()["labels"][0]["holes"] == hole
 
 
 def test_put_keypoints(tmp_path):

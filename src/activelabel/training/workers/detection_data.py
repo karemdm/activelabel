@@ -27,18 +27,24 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 Array = Any
 
 
-def polygon_mask(polygons: list[list[list[float]]] | None, width: int, height: int) -> Array:
-    """``(height, width)`` uint8 mask, 1 inside the rings (relative points, pixel-edge convention).
+def polygon_mask(
+    polygons: list[list[list[float]]] | None,
+    width: int,
+    height: int,
+    holes: list[list[list[float]]] | None = None,
+) -> Array:
+    """``(height, width)`` uint8 mask, 1 inside the rings and outside the holes (relative points).
 
     Args:
         polygons: Rings of relative ``[x, y]`` points (``None`` or empty gives an empty mask).
         width: Mask width in pixels.
         height: Mask height in pixels.
+        holes: Rings of relative ``[x, y]`` points cut out of the polygons (``None``: no hole).
 
     Returns:
         The mask array, the pixels pycocotools would fill (see ``common.fill_rings``).
     """
-    return fill_rings(polygons, width, height).astype(np.uint8)
+    return fill_rings(polygons, width, height, holes).astype(np.uint8)
 
 
 def keypoints_array(keypoints: list[list[float]] | None, count: int, width: int, height: int) -> Array:
@@ -127,7 +133,7 @@ def build_target(
         labels.append(int(obj["label"]) + 1)
         if task == "instance":
             if obj.get("polygons"):
-                mask = polygon_mask(obj["polygons"], width, height)
+                mask = polygon_mask(obj["polygons"], width, height, obj.get("holes"))
             else:
                 mask = np.zeros((height, width), dtype=np.uint8)
                 mask[int(box[1]) : int(np.ceil(box[3])), int(box[0]) : int(np.ceil(box[2]))] = 1

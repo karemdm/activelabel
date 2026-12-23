@@ -31,16 +31,40 @@ class SpecError(ValueError):
     """The spec cannot be used (the message is readable)."""
 
 
-def fill_rings(rings: list[list[list[float]]] | None, width: int, height: int) -> Any:
-    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring.
+def fill_rings(
+    rings: list[list[list[float]]] | None,
+    width: int,
+    height: int,
+    holes: list[list[list[float]]] | None = None,
+) -> Any:
+    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring and in no hole.
 
     Rings use the pixel-edge convention of CVAT and COCO (pixel ``i`` covers ``[i, i + 1]``), so a square with
     edges on 50 and 60 fills 10 x 10 pixels, as pycocotools does (PIL would draw 11 x 11). Each ring is filled
-    by the even-odd rule and the rings are joined (a ring inside another is not a hole). Points outside the
-    image are clamped to its border.
+    by the even-odd rule and the rings are joined (a ring inside another is not a hole); the pixels of the
+    ``holes`` (the label's own holes, #1663) are then taken out. Points outside the image are clamped to its
+    border.
 
     Args:
         rings: Rings of relative ``[x, y]`` points (``None``, empty and rings under 3 points fill nothing).
+        width: Mask width in pixels.
+        height: Mask height in pixels.
+        holes: Rings of relative ``[x, y]`` points cut out of the filled rings (``None``: no hole).
+
+    Returns:
+        The boolean array.
+    """
+    mask = _fill(rings, width, height)
+    if holes:
+        mask &= ~_fill(holes, width, height)
+    return mask
+
+
+def _fill(rings: list[list[list[float]]] | None, width: int, height: int) -> Any:
+    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring (no hole taken out).
+
+    Args:
+        rings: Rings of relative ``[x, y]`` points.
         width: Mask width in pixels.
         height: Mask height in pixels.
 

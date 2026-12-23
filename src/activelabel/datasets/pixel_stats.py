@@ -2,7 +2,8 @@
 
 Computed from the polygons and the image sizes, without opening an image, by the pixel rule of the
 training of a semantic segmentation model (``training.workers.common.fill_rings``): a pixel belongs to a
-ring when its centre lies inside it (even-odd rule, rings joined, points clamped to the image), an object
+ring when its centre lies inside it and in none of the object's holes (even-odd rule, rings joined, points
+clamped to the image), an object
 without a polygon is its filled box, and a later object paints over an earlier one. Per part: the share of
 the pixels of each class and of the background, and a histogram of the coverage of the images (their share
 that is not background). Per class: the objects that fill fewer than :data:`TINY_PIXELS` pixels, which a
@@ -55,8 +56,10 @@ def ring_window(rings: list[list[list[float]]], width: int, height: int) -> tupl
     return math.floor(min(xs)), math.floor(min(ys)), math.ceil(max(xs)), math.ceil(max(ys))
 
 
-def fill_window(rings: list[list[list[float]]], width: int, height: int) -> tuple[int, int, Any]:
-    """The pixels whose centre lies inside some ring, inside the window of the rings.
+def fill_window(
+    rings: list[list[list[float]]], width: int, height: int, holes: list[list[list[float]]] | None = None
+) -> tuple[int, int, Any]:
+    """The pixels whose centre lies inside some ring and in no hole, inside the window of the rings.
 
     The same pixels as ``fill_rings`` of the training workers, computed only where the rings are.
 
@@ -64,6 +67,7 @@ def fill_window(rings: list[list[list[float]]], width: int, height: int) -> tupl
         rings: Rings of relative ``[x, y]`` points (rings under 3 points fill nothing).
         width: Image width in pixels.
         height: Image height in pixels.
+        holes: Rings of relative ``[x, y]`` points cut out of the filled rings (#1663); None for no hole.
 
     Returns:
         ``(x0, y0, mask)``: the top-left corner of the window and its boolean mask.
@@ -71,7 +75,29 @@ def fill_window(rings: list[list[list[float]]], width: int, height: int) -> tupl
     rings = [r for r in rings if len(r) >= 3]
     if not rings:
         return 0, 0, numpy.zeros((0, 0), dtype=bool)
-    x0, y0, x1, y1 = ring_window(rings, width, height)
+    window = ring_window(rings, width, height)
+    mask = _window_mask(rings, width, height, window)
+    cut = [r for r in holes or [] if len(r) >= 3]
+    if cut:
+        mask &= ~_window_mask(cut, width, height, window)
+    return window[0], window[1], mask
+
+
+def _window_mask(
+    rings: list[list[list[float]]], width: int, height: int, window: tuple[int, int, int, int]
+) -> Any:
+    """The pixels of a window whose centre lies inside some ring (each ring by the even-odd rule).
+
+    Args:
+        rings: Rings of relative ``[x, y]`` points, 3 points or more each.
+        width: Image width in pixels.
+        height: Image height in pixels.
+        window: ``(x0, y0, x1, y1)`` in pixels.
+
+    Returns:
+        The boolean mask of the window.
+    """
+    x0, y0, x1, y1 = window
     mask = numpy.zeros((y1 - y0, x1 - x0), dtype=bool)
     rows = numpy.arange(y0, y1) + 0.5
     for ring in rings:
@@ -84,7 +110,7 @@ def fill_window(rings: list[list[list[float]]], width: int, height: int) -> tupl
         flips = numpy.zeros((y1 - y0, x1 - x0 + 1), dtype=numpy.int64)
         numpy.add.at(flips, (row, numpy.clip(cols, 0, x1 - x0)), 1)
         mask |= numpy.cumsum(flips, axis=1)[:, : x1 - x0] % 2 == 1
-    return x0, y0, mask
+    return mask
 
 
 def box_window(bbox: list[float], width: int, height: int) -> tuple[int, int, Any]:
@@ -110,7 +136,7 @@ def object_pixels(lb: Label, width: int, height: int) -> tuple[int, int, Any] | 
     """The pixels of one object, by the rule of the training.
 
     Args:
-        lb: The object (``polygons``, else ``bbox``).
+        lb: The object (``polygons`` less its ``holes``, else ``bbox``).
         width: Image width in pixels.
         height: Image height in pixels.
 
@@ -118,7 +144,8 @@ def object_pixels(lb: Label, width: int, height: int) -> tuple[int, int, Any] | 
         ``(x0, y0, mask)`` as :func:`fill_window`, or ``None`` for an object with neither a polygon nor a box.
     """
     if any(len(r) >= 3 for r in lb.polygons or []):
-        return fill_window([[list(p) for p in r] for r in lb.polygons or []], width, height)
+        rings = [[list(p) for p in r] for r in lb.polygons or []]
+        return fill_window(rings, width, height, [[list(p) for p in r] for r in lb.holes or []])
     if lb.bbox:
         return box_window(list(lb.bbox), width, height)
     return None
