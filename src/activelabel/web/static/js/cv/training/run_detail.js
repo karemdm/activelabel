@@ -113,7 +113,7 @@ function actionsBlock(d, r) {
   if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), logButton(d, r));
   if (!done && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
   const save = !done ? null : r.model_number
-    ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
+    ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('box', 14), t('md.saved_as', { n: r.model_number }))
     : el('button', { type: 'button', class: 'btn small primary', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'));
   return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
 }

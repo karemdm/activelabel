@@ -19,7 +19,7 @@ export const STEP_GROUPS = [['data', ['images', 'explore', 'curation']], ['label
 
 /** The icon of each step (#2241): the same one in every state, like the items of the main menu; the state is the
  *  fill of its ring (done), an amber ring with a dot (attention) or a pulse (busy), never a number inside it. */
-export const STEP_ICONS = { images: 'images', explore: 'search', curation: 'star', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
+export const STEP_ICONS = { images: 'images', explore: 'search', curation: 'filter', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
 
 /** The seven steps of a project page, in order (they are also the addresses #images … #models). */
 export const STEPS = STEP_GROUPS.flatMap(([, steps]) => steps);

@@ -98,6 +98,9 @@ export const add = (node, ...nodes) => append(node, nodes);
 /** The SVG paths of the icon set, by name (drawn by `icon`, 24 by 24 grid, stroke only). */
 export const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  wand: '<path d="m4 20 11-11"/><path d="m13 7 4 4"/><path d="M18 3v3M16.5 4.5h3M7 3v2M6 4h2"/>',   // pre-annotate: the model draws the suggestions
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',   // suggest the images worth labelling next
+  filter: '<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',   // Curation: sift the images and the labels
   star: '<path d="m12 4 2.5 5 5.5.8-4 3.9.9 5.5L12 16.6l-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>',
   classification: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1.2"/>',
   detection: '<rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2"/><path d="M4 6h4M4 6v4M20 18h-4M20 18v-4"/>',

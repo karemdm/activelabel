@@ -258,7 +258,7 @@ function runNotes(state, r) {
  */
 function savedCell(state, r, lead) {
   if (!savable(r)) return null;
-  if (r.model_number) return el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('star', 14), t('md.saved_as', { n: r.model_number }));
+  if (r.model_number) return el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('box', 14), t('md.saved_as', { n: r.model_number }));
   return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''}`, 'data-act': 'save', disabled: noWeights(state, r), onclick: () => saveModel(state, r) }, t('md.save'));
 }
 /**
