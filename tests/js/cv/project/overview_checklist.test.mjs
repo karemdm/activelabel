@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { checklistPanel, checklistRows, isNewProject } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_checklist.js');
 
 setMessages({
-  'overview.first_steps': 'Getting started', 'overview.item_images': 'Add images', 'overview.item_images_hint': 'Upload.',
+  'overview.first_steps': 'Getting started', 'overview.needs_images': 'Add images first.', 'overview.item_images': 'Add images', 'overview.item_images_hint': 'Upload.',
   'overview.act_images': 'Add images', 'overview.item_explore': 'Explore the clusters', 'overview.item_explore_hint': 'Map.',
   'overview.act_explore': 'Compute the map', 'overview.item_annotate': 'Annotate the first round', 'overview.item_annotate_hint': 'Label.',
   'overview.act_annotate': 'Open rounds', 'overview.act_annotate_app': 'Annotate in the app', 'step.images': 'Images',
@@ -59,4 +59,17 @@ test('#1686: "Add images" asks the Images step to open the dialog that adds them
   assert.notEqual(page.openNewTask, true);
   node.querySelector('[data-act="check-images"]').click();
   assert.equal(page.openNewTask, true);
+});
+
+test('#2290: without images only Add images works, and the rows carry the menu numbers', () => {
+  const node = checklistPanel(ctx({}));
+  assert.equal(node.querySelector('[data-act="check-images"]').getAttribute('href'), '#images');
+  for (const key of ['explore', 'annotate']) {
+    const act = node.querySelector(`[data-act="check-${key}"]`);
+    assert.equal(act.tagName, 'BUTTON');
+    assert.equal(act.disabled, true);
+    assert.equal(node.querySelector(`[data-item="${key}"] .ov-check-hint`).textContent, 'Add images first.');
+  }
+  assert.equal(node.querySelector('[data-item="annotate"] .ov-check-link'), null);
+  assert.deepEqual([...node.querySelectorAll('.ov-mark')].map((m) => m.textContent), ['1', '2', '4']);
 });

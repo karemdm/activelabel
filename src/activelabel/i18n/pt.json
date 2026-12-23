@@ -284,6 +284,7 @@
   "step.overview": "Visão geral",
   "overview.continue": "Continuar: {step}",
   "overview.first_steps": "Primeiros passos",
+  "overview.needs_images": "Adicione imagens primeiro.",
   "overview.item_images": "Adicionar imagens",
   "overview.item_images_hint": "Envie as imagens com que o projeto trabalha.",
   "overview.act_images": "Adicionar imagens",

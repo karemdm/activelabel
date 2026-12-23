@@ -6,7 +6,7 @@
  * "Continue" then (the current row is the way on). */
 import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotationStatus } from '../common/names.js';
-import { stepStatus } from './stepper.js';
+import { STEPS, stepStatus } from './stepper.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 
@@ -35,19 +35,31 @@ export function checklistRows(ctx) {
   ];
 }
 
-/** One row: its number or check, its title and help (or what it produced) and its action; `ctx` is the page's context. */
-function row(item, index, current, ctx) {
-  const action = el('a', {
-    class: `btn${current ? ' primary' : ''}`, href: item.href, 'data-act': `check-${item.key}`,
-    onclick: item.key === 'images' ? () => { ctx.openNewTask = true; } : null,   // "Add images" lands on the dialog that adds them (#1686)
-  }, t(`overview.act_${item.key}`));
+/**
+ * One row: its number (the step's place in the menu) or check, its title and help (or what it produced) and its action.
+ * Without images nothing but "Add images" can work: the other rows say so and keep their action off (#2290).
+ * @param {object} item The row (see `checklistRows`).
+ * @param {boolean} current Whether it is the first row not done.
+ * @param {boolean} blocked Whether the project has no images yet.
+ * @param {object} ctx The page's context.
+ * @returns {HTMLElement} The list item.
+ */
+function row(item, current, blocked, ctx) {
+  const off = blocked && item.key !== 'images';
+  const action = off
+    ? el('button', { type: 'button', class: 'btn', disabled: true, 'data-act': `check-${item.key}` }, t(`overview.act_${item.key}`))
+    : el('a', {
+      class: `btn${current ? ' primary' : ''}`, href: item.href, 'data-act': `check-${item.key}`,
+      onclick: item.key === 'images' ? () => { ctx.openNewTask = true; } : null,   // "Add images" lands on the dialog that adds them (#1686)
+    }, t(`overview.act_${item.key}`));
+  const number = String(STEPS.indexOf(item.step) + 1);
   return el('li', { class: `ov-check${item.done ? ' is-done' : ''}${current ? ' is-current' : ''}`, 'data-item': item.key, 'aria-current': current ? 'step' : null },
-    el('span', { class: 'ov-mark', 'aria-hidden': 'true' }, item.done ? icon('check', 12) : String(index + 1)),
+    el('span', { class: 'ov-mark', 'aria-hidden': 'true' }, item.done ? icon('check', 12) : number),
     el('div', { class: 'ov-check-text' },
       el('strong', null, t(`overview.item_${item.key}`)),
-      el('span', { class: 'ov-check-hint' }, item.done ? item.result : t(`overview.item_${item.key}_hint`))),
+      el('span', { class: 'ov-check-hint' }, item.done ? item.result : off ? t('overview.needs_images') : t(`overview.item_${item.key}_hint`))),
     el('div', { class: 'ov-check-act' },
-      item.secondary && !item.done ? el('a', { class: 'ov-check-link', href: item.secondary.href }, item.secondary.label) : null,
+      item.secondary && !item.done && !off ? el('a', { class: 'ov-check-link', href: item.secondary.href }, item.secondary.label) : null,
       item.done ? el('a', { class: 'ov-check-link', href: item.href }, t(`step.${item.step}`)) : action));
 }
 
@@ -59,7 +71,8 @@ function row(item, index, current, ctx) {
 export function checklistPanel(ctx) {
   const rows = checklistRows(ctx);
   const current = rows.findIndex((r) => !r.done);
+  const blocked = !rows[0].done;
   return el('section', { class: 'card ov-checklist', 'aria-labelledby': 'ov-check-title' },
     el('h2', { id: 'ov-check-title', class: 'ov-check-title' }, t('overview.first_steps')),
-    el('ol', { class: 'ov-checks' }, ...rows.map((r, i) => row(r, i, i === current, ctx))));
+    el('ol', { class: 'ov-checks' }, ...rows.map((r, i) => row(r, i === current, blocked, ctx))));
 }
