@@ -65,10 +65,10 @@ function view(labels) {
     el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title')), editBtn),
     filled
       ? el('dl', { class: 'tr-dl rl-dl' },
-        el('div', { class: 'tr-kv' }, el('dt', null, t('rl.name')), el('dd', { 'data-testid': 'rl-name' }, r.name || '—')),
+        el('div', { class: 'tr-kv' }, el('dt', null, t('rl.name')), el('dd', { 'data-testid': 'rl-name', translate: r.name ? 'no' : null }, r.name || '—')),
         el('div', { class: 'tr-kv' }, el('dt', null, t('rl.tags')), el('dd', { 'data-testid': 'rl-tags' },
-          tags.length ? el('span', { class: 'rt-tags' }, ...tags.map((tag) => el('span', { class: 'chip static' }, tag))) : '—')),
-        el('div', { class: 'tr-kv wide' }, el('dt', null, t('rl.note')), el('dd', { class: 'rl-note', 'data-testid': 'rl-note' }, r.note || '—')))
+          tags.length ? el('span', { class: 'rt-tags' }, ...tags.map((tag) => el('span', { class: 'chip static', translate: 'no' }, tag))) : '—')),
+        el('div', { class: 'tr-kv wide' }, el('dt', null, t('rl.note')), el('dd', { class: 'rl-note', 'data-testid': 'rl-note', translate: r.note ? 'no' : null }, r.note || '—')))
       : el('p', { class: 'muted rl-empty' }, t('rl.empty')));
 }
 /**

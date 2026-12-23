@@ -84,3 +84,10 @@ test('#2110: a split version job says which version, so two versions of a projec
   assert.equal(format.jobLabel('version', 'other', { version: 2 }), 'Version v2');
   assert.equal(format.jobLabel('version', 'other', { number: 4 }), 'Version');   // no version known: the plain name
 });
+
+test('#2201: the name of the project in the activity is marked as the person\'s', async () => {
+  const { projectCell } = await import('../../../src/activelabel/web/static/js/shell/activity_format.js');
+  const link = projectCell({ project_id: 3, project_name: 'Explore' });
+  assert.equal(link.getAttribute('translate'), 'no');
+  assert.equal(projectCell({ project_id: 3, project_deleted: true }).hasAttribute('translate'), false);
+});

@@ -118,3 +118,13 @@ test('#1934: the star marks the run the summary names best, never a failed run w
   });
   assert.equal(none.querySelector('.dt-best'), null);   // no finished run: no star, as the figure shows none
 });
+
+test('#2201: the name, the note and the tags of a run are marked as the person\'s', () => {
+  const table = runsTable({
+    runs: RUNS, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
+  });
+  const row = table.querySelector('tr[data-key="1"]');
+  assert.deepEqual([...row.querySelectorAll('[translate="no"]')].map((n) => n.textContent).sort(), ['baseline', 'first try', 'small', 'yolo']);
+  assert.equal(table.querySelector('tr[data-key="2"] .rt-name .muted').hasAttribute('translate'), false, 'the dash of a run with no name');
+});

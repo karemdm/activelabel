@@ -137,3 +137,12 @@ test('the rows are drawn again in the new language: their date and the type join
     setMessages(en, 'en');
   });
 });
+
+test('#2201: the name of a deleted project is marked as the person\'s', async () => {
+  await withApi({ 'GET /api/trash': [{ projects: [DOGS], bytes: 1024 }] }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.equal(section.querySelector('[data-trash] strong').getAttribute('translate'), 'no');
+    section.remove();
+  });
+});

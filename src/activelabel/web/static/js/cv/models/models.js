@@ -311,7 +311,7 @@ function modelDetail(state, m) {
         m.sha256 ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
     el('p', { class: 'md-note' },
-      m.note ? el('span', null, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
+      m.note ? el('span', { translate: 'no' }, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: (e) => editNote(state, m, e.currentTarget) }, icon('edit', 16))),
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */

@@ -153,7 +153,7 @@ function draw(state) {
   fill(state.list, ...state.items.map((item, i) => el('li', {
     id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
     onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
-  }, el('span', { class: 'search-opt-label' }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
+  }, el('span', { class: 'search-opt-label', translate: item.kind === 'project' ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
   state.empty.hidden = state.items.length > 0;
   state.empty.textContent = state.items.length ? '' : t('search.none');
   mark(state);
