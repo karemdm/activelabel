@@ -1,6 +1,7 @@
 // @ts-check
 /* The project page follows its address (#step/tab) when it changes without a reload: a link, Back or Forward. */
 import { OVERVIEW, SETTINGS, STEPS, hashParts } from '../cv/project/stepper.js';
+import { runFromHash } from '../cv/training/run_address.js';
 import { closeOpenDialogs } from '../shell/dialogs.js';
 
 /**
@@ -30,7 +31,8 @@ export async function followHash(view) {
     tabs.select(tab);
     return;
   }
-  if (!(await closeOpenDialogs())) { restoreAddress(view); return; }
+  /* #training/run/3 opens the detail of a run by itself (#2304): that dialog is the page's, not a leftover to close */
+  if (!(await closeOpenDialogs(runFromHash(location.hash) ? 'dialog.tr-run-detail' : ''))) { restoreAddress(view); return; }
   if (tabs && tab) tabs.select(tab);
   view.showTab(step);
 }

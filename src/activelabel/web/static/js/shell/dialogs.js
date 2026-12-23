@@ -89,9 +89,12 @@ export function dialogCancelButton() {
 }
 
 /** Closes every open dialog, except one that refuses to be cancelled (an upload in progress); a form dialog with
- *  changes asks first (#852). Resolves false when one was kept open. */
-export async function closeOpenDialogs() {
+ *  changes asks first (#852). Resolves false when one was kept open.
+ *  @param {string} [keep] A selector of the dialogs to leave open (the one the new address opens itself).
+ *  @returns {Promise<boolean>} */
+export async function closeOpenDialogs(keep = '') {
   for (const dlg of /** @type {HTMLDialogElement[]} */ ([...document.querySelectorAll('dialog[open]')])) {
+    if (keep && dlg.matches(keep)) continue;
     if (isDirty(dlg)) {
       if (!(await requestClose(dlg))) return false;
     } else if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) {
