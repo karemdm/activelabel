@@ -670,3 +670,34 @@ test('Exclude and Restore on a selection run once however often they are clicked
     document.getElementById('toasts')?.remove();
   }
 });
+
+test('#2298: the FiftyOne buttons follow the language switch, also the one left out of the page before the analysis', async () => {
+  setMessages({ 'cur.open_fo': 'Open in FiftyOne (view only)', 'cur.pull_fo': 'Bring exclusions from FiftyOne' }, 'en');
+  let measured = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/suggested') ? { total: 0 } : { totals: { measured, active: 2 }, thresholds: {} };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const ctx = { project: { id: 9, counts: {} }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const texts = () => [...panel.node.querySelectorAll('.cur-step-actions button')].map((b) => b.textContent);
+  try {
+    await panel.mount();
+    await settle();
+    panel.mounted = true;
+    assert.deepEqual(texts(), ['Open in FiftyOne (view only)']);
+    setMessages({ 'cur.open_fo': 'Abrir no FiftyOne (só olhar)', 'cur.pull_fo': 'Trazer exclusões do FiftyOne' }, 'pt-BR');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    assert.deepEqual(texts(), ['Abrir no FiftyOne (só olhar)']);
+    measured = 2;
+    panel.refresh();
+    await settle();
+    assert.ok(texts().includes('Trazer exclusões do FiftyOne'), texts().join(' | '));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
