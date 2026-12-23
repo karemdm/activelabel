@@ -11,8 +11,6 @@ from fastapi import APIRouter, Depends, Query
 from activelabel.annotate import credentials, edited
 from activelabel.annotate import session_flow as flow
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
-from activelabel.core.errors import CodedError
-from activelabel.core.textcheck import message_of
 from activelabel.fiftyone_bridge import sessions
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
@@ -30,7 +28,7 @@ from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import Project
-from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
+from activelabel.workspace.tasks_store import TaskStore
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
@@ -66,12 +64,7 @@ def _session(state: AppState, project_id: int, session_id: str) -> dict[str, Any
         The session record.
     """
     state.project(project_id)
-    try:
-        return sessions.get(state.store.dir(project_id), session_id)
-    except sessions.SessionNotFound:
-        raise ApiError(
-            404, "session_not_found", "This annotation session does not exist (it may have been closed)."
-        ) from None
+    return sessions.get(state.store.dir(project_id), session_id)
 
 
 def _tell_tool(state: AppState, project_id: int, session: dict[str, Any], applied: bool) -> None:
@@ -97,25 +90,6 @@ def _tell_tool(state: AppState, project_id: int, session: dict[str, Any], applie
 
 
 _needs_review = flow.needs_review
-
-
-def _flow_error(exc: Exception) -> ApiError:
-    """The API error of a refused session step: 404 for a missing session, 409 for a conflict, else 400.
-
-    Args:
-        exc: The error of :mod:`activelabel.annotate.session_flow`.
-
-    Returns:
-        The API error, with the code and params of ``exc``.
-    """
-    if isinstance(exc, sessions.SessionNotFound):
-        return ApiError(
-            404, "session_not_found", "This annotation session does not exist (it may have been closed)."
-        )
-    assert isinstance(exc, CodedError)
-    return ApiError(
-        409 if isinstance(exc, flow.SessionConflict) else 400, exc.code, message_of(exc), **exc.params
-    )
 
 
 # -- sessions -----------------------------------------------------------------
@@ -230,10 +204,7 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
     state.busy(project_id)
     settings = tool_settings(state, body.tool)
     if body.scope == "task" and body.task is not None:
-        try:
-            TaskStore(state.store.dir(project_id)).get(body.task)
-        except TaskNotFound:
-            raise ApiError(404, "task_not_found", "This task does not exist.") from None
+        TaskStore(state.store.dir(project_id)).get(body.task)
     try:
         image_ids = sessions.select_images(
             manifest, body.scope, body.ids, body.issue, task=body.task, job=body.job
@@ -363,16 +334,13 @@ def _apply_pulled(state: AppState, project_id: int, session_id: str) -> dict[str
         ApiError: 400 ``pull_first``; 404 ``session_not_found``; 409 ``already_applied``,
             ``already_discarded`` or ``annotations_changed``.
     """
-    try:
-        return flow.apply_pulled(
-            state.store,
-            partial(state.manifest, project_id),
-            project_id,
-            session_id,
-            partial(_tell_tool, state, project_id),
-        )
-    except (CodedError, sessions.SessionNotFound) as exc:
-        raise _flow_error(exc) from exc
+    return flow.apply_pulled(
+        state.store,
+        partial(state.manifest, project_id),
+        project_id,
+        session_id,
+        partial(_tell_tool, state, project_id),
+    )
 
 
 @router.post("/projects/{project_id}/annotate/{session_id}/undo")
@@ -396,10 +364,7 @@ def undo_apply(project_id: int, session_id: str, state: AppState = STATE) -> dic
             that too).
     """
     with state.idle(project_id):
-        try:
-            return flow.undo_apply(state.store, project_id, session_id)
-        except (CodedError, sessions.SessionNotFound) as exc:
-            raise _flow_error(exc) from exc
+        return flow.undo_apply(state.store, project_id, session_id)
 
 
 @router.get("/projects/{project_id}/annotate/prefs")
@@ -449,10 +414,7 @@ def discard_session(project_id: int, session_id: str, state: AppState = STATE) -
         ``{discarded: true}``.
     """
     _session(state, project_id, session_id)
-    try:
-        flow.discard_session(state.store.dir(project_id), session_id, partial(_tell_tool, state, project_id))
-    except (CodedError, sessions.SessionNotFound) as exc:
-        raise _flow_error(exc) from exc
+    flow.discard_session(state.store.dir(project_id), session_id, partial(_tell_tool, state, project_id))
     return {"discarded": True}
 
 

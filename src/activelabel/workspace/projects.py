@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import DamagedFile, known_fields, now, read_json, retry, write_json
 from activelabel.core.textcheck import has_control_characters
 from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
@@ -36,8 +36,20 @@ CLASS_COLOR = re.compile(r"^(cat-([1-9]|1[0-2])|#[0-9a-fA-F]{6})$")
 RESERVED_CLASS_NAMES = frozenset({"background", "__background__"})  # the detectors' own name for "no object"
 
 
-class ProjectNotFound(KeyError):
-    """No project with this id."""
+class ProjectNotFound(NotFoundError, KeyError):
+    """No project with this id.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``project_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__("project_not_found", "This project does not exist (it may have been deleted).")
+        self.ref = ref
 
 
 @dataclass

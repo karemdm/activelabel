@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
@@ -161,12 +161,7 @@ def dataset_version(state: AppState, project: Project, number: int) -> dict[str,
     Raises:
         ApiError: 404 ``dataset_not_found`` when the project has no such version.
     """
-    try:
-        return DatasetStore(state.store.dir(project.id)).get(number)
-    except DatasetNotFound:
-        raise ApiError(
-            404, "dataset_not_found", "This dataset version does not exist.", version=number
-        ) from None
+    return DatasetStore(state.store.dir(project.id)).get(number)
 
 
 def checked_config(state: AppState, project: Project, config: RunConfig, licences: bool = True) -> RunConfig:

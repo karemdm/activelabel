@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import file_sha256, now, read_json, write_json
 from activelabel.datasets.plan import common_count
@@ -37,8 +37,20 @@ OWN_FILES = frozenset(OWN_FILE_NAMES.values())  # what an own model's weights ma
 _lock_for = folder_lock_registry()
 
 
-class ModelNotFound(KeyError):
-    """No model with this number."""
+class ModelNotFound(NotFoundError, KeyError):
+    """No model with this number.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``model_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__("model_not_found", "This model does not exist.")
+        self.ref = ref
 
 
 class ModelError(CodedError):

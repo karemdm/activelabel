@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations.links import label_hash
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.fiftyone_bridge import sessions
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 Notify = Callable[[dict[str, Any], bool], None]
 
 
-class SessionConflict(CodedError):
+class SessionConflict(ConflictError):
     """The session is in a state that refuses the step (HTTP 409 at the web layer); nothing changed."""
 
 

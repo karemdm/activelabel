@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, retry, write_json, write_text
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
@@ -156,8 +156,20 @@ def clean_tags(value: Any) -> list[str]:
     return list(out.values())
 
 
-class RunNotFound(KeyError):
-    """No run with this number."""
+class RunNotFound(NotFoundError, KeyError):
+    """No run with this number.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``run_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__("run_not_found", "This run does not exist.")
+        self.ref = ref
 
 
 class RunBusy(ValueError):

@@ -20,8 +20,22 @@ OPEN, PULLED, APPLIED, DISCARDED = "open", "pulled", "applied", "discarded"
 _lock = threading.RLock()
 
 
-class SessionNotFound(KeyError):
-    """No session with this id."""
+class SessionNotFound(NotFoundError, KeyError):
+    """No session with this id.
+
+    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``session_not_found``.
+    """
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+        """
+        super().__init__(
+            "session_not_found", "This annotation session does not exist (it may have been closed)."
+        )
+        self.ref = ref
 
 
 def _file(project_dir: Path) -> Path:
