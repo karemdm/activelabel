@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import io
 import shutil
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from activelabel.annotations import links
 from activelabel.core.storage import DamagedFile
@@ -178,26 +177,24 @@ def import_remote_task(
     ordered = sorted(new_items, key=lambda x: key_frame(x["key"]))
     if not ordered:
         return 0
-    files: list[tuple[str, io.BytesIO]] = []
-    for x in ordered:
-        files.append(
-            (str(x["name"]), io.BytesIO(remote.frame(settings, spec["remote_task"], key_frame(x["key"]))))
-        )
-        if on_frame is not None:
-            on_frame()
-    with tstore.locked():
-        tstore.ensure()  # a project without tasks.json would put the new images in a "Task 1" of its own
-        report = ingest_files(manifest, files)
-        if rejected is not None:
-            rejected.extend(report.rejected)
-        ids = list(report.ids)
-        if not ids:
-            return 0
-        task = tstore.create(str(spec["name"] or "") or None, spec.get("job_size"), ids)
-        placed = _placed(ordered, report.per_file)
-        _attach_video(
-            project_dir, tstore, manifest, remote, settings, spec, task, ids, placed, warnings, as_images
-        )
+    scratch = Path(tempfile.mkdtemp(prefix="activelabel-frames-"))
+    try:
+        paths = _download_frames(remote, settings, spec["remote_task"], ordered, scratch, on_frame)
+        with tstore.locked():
+            tstore.ensure()  # a project without tasks.json would put the new images in a "Task 1" of its own
+            report = ingest_files(manifest, _open_frames(ordered, paths))
+            if rejected is not None:
+                rejected.extend(report.rejected)
+            ids = list(report.ids)
+            if not ids:
+                return 0
+            task = tstore.create(str(spec["name"] or "") or None, spec.get("job_size"), ids)
+            placed = _placed(ordered, report.per_file)
+            _attach_video(
+                project_dir, tstore, manifest, remote, settings, spec, task, ids, placed, warnings, as_images
+            )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
     pulled: dict[str, list[Label]] = {}
     removed: list[str] = []
     for image_id, x in placed.items():
@@ -221,6 +218,55 @@ def import_remote_task(
         "jobs": dict(remote_jobs or {}),
     }
     return 1
+
+
+def _download_frames(
+    remote: RemoteProject,
+    settings: ToolSettings,
+    remote_task: str,
+    ordered: list[dict[str, Any]],
+    folder: Path,
+    on_frame: Callable[[], None] | None,
+) -> list[Path]:
+    """Download every frame of a remote task to a folder, one at a time (memory stays at one frame).
+
+    All frames are on disk before anything is written to the project, so a failed download leaves
+    the project untouched.
+
+    Args:
+        remote: the tool's remote adapter.
+        settings: login of the tool.
+        remote_task: the remote task.
+        ordered: the remote items of the task, in frame order.
+        folder: where the frames are written.
+        on_frame: called after each frame is downloaded.
+
+    Returns:
+        The path of each frame, same order as ``ordered``.
+    """
+    paths: list[Path] = []
+    for index, x in enumerate(ordered):
+        path = folder / f"{index}.frame"
+        path.write_bytes(remote.frame(settings, remote_task, key_frame(x["key"])))
+        paths.append(path)
+        if on_frame is not None:
+            on_frame()
+    return paths
+
+
+def _open_frames(ordered: list[dict[str, Any]], paths: list[Path]) -> Iterator[tuple[str, BinaryIO]]:
+    """The downloaded frames as ``(name, stream)`` pairs, each file open only while it is stored.
+
+    Args:
+        ordered: The remote items of the task, in frame order.
+        paths: The downloaded file of each item.
+
+    Yields:
+        The name of the frame and its open stream.
+    """
+    for x, path in zip(ordered, paths, strict=True):
+        with path.open("rb") as stream:
+            yield str(x["name"]), stream
 
 
 def _placed(ordered: list[dict[str, Any]], per_file: list[str | None]) -> dict[str, dict[str, Any]]:
