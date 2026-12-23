@@ -346,3 +346,31 @@ test('confirmDialog with work rejects with the error of the request and closes',
   await assert.rejects(pending, /gone/);
   assert.equal(document.querySelector('dialog[aria-label="Delete fail"]'), null);
 });
+
+test('menuButton is an accessible menu: aria on the button and the items, ArrowDown opens it, arrows and Home/End move, Escape gives the focus back (#2093)', () => {
+  const wrap = menuButton('edit', 'More', () => [{ label: 'One' }, { label: 'Two' }, { label: 'Three' }]);
+  document.body.appendChild(wrap);
+  const trigger = wrap.querySelector('button');
+  assert.equal(trigger.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  trigger.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'ArrowDown on the button opens the menu');
+  const items = [...wrap.querySelectorAll('[role="menuitem"]')];
+  assert.equal(wrap.querySelector('[role="menu"]') !== null, true);
+  const press = (key) => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  items[0].focus();
+  press('ArrowDown');
+  assert.equal(document.activeElement, items[1]);
+  press('End');
+  assert.equal(document.activeElement, items[2]);
+  press('ArrowDown');
+  assert.equal(document.activeElement, items[0], 'it wraps around');
+  press('ArrowUp');
+  assert.equal(document.activeElement, items[2]);
+  press('Home');
+  assert.equal(document.activeElement, items[0]);
+  press('Escape');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement, trigger, 'Escape returns the focus to the button');
+  wrap.remove();
+});

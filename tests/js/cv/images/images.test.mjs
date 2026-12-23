@@ -620,6 +620,60 @@ test('#853: renaming a task sends the new name, an unchanged or empty name sends
   } finally { done(); document.getElementById('toasts')?.remove(); }
 });
 
+test('a rename or a delete refused with 404 or 409 (the task changed in another tab) reads the tasks again; any other error does not (#426)', async () => {
+  setMessages({ 'tasks.delete_text_other': 'The task and its {n} images go.' }, 'en');
+  window.HTMLDialogElement.prototype.close = function close(value) {
+    this.returnValue = value || '';
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+  const tasks = [{ id: 7, name: 'T7', images: 2, active: 2, annotated: 0, jobs: [], open: false }];
+  const listReads = (seen) => seen.filter(([method, url]) => method === 'GET' && url.split('?')[0].endsWith('/tasks')).length;
+  const { panel, seen, done } = await openStep({ tasks });
+  const real = globalThis.fetch;
+  let status = 409;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'PATCH' || init.method === 'DELETE') {
+      seen.push([init.method, url, null]);
+      return { ok: false, status, text: async () => JSON.stringify({ code: 'task_gone', detail: 'gone', params: {} }) };
+    }
+    return real(url, init);
+  };
+  try {
+    document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+    const menu = (label) => {
+      panel.node.querySelector('.tasks-table .task-menu').click();
+      [...panel.node.querySelectorAll('.menu [role="menuitem"]')].find((x) => x.textContent === label).click();
+    };
+    const rename = async () => {
+      menu('tasks.rename');
+      const form = panel.node.querySelector('.tasks-table form.task-rename');
+      form.querySelector('input').value = 'New name';
+      form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+      await settle();
+    };
+    for (const code of [409, 404]) {
+      status = code;
+      const before = listReads(seen);
+      await rename();
+      assert.equal(listReads(seen), before + 1, `a ${code} on rename reads the tasks again`);
+      assert.equal(panel.node.querySelector('.tasks-table form.task-rename'), null, 'the form of the task that changed is gone');
+    }
+    status = 409;
+    const before = listReads(seen);
+    menu('tasks.delete');
+    await settle();
+    submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
+    await settle();
+    assert.equal(listReads(seen), before + 1, 'a 409 on delete reads the tasks again');
+    status = 500;
+    const unchanged = listReads(seen);
+    await rename();
+    assert.equal(listReads(seen), unchanged, 'a server error is not a changed task: the form stays for another try');
+    assert.ok(panel.node.querySelector('.tasks-table form.task-rename'));
+  } finally { globalThis.fetch = real; done(); document.getElementById('toasts')?.remove(); }
+});
+
 /* jsdom has no layout: a wide grid, so the Columns slider offers its whole range (#1682) */
 window.Element.prototype.getBoundingClientRect = () => ({ width: 1900, height: 0, top: 0, left: 0, right: 1900, bottom: 0, x: 0, y: 0, toJSON: () => ({}) });
 

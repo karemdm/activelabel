@@ -72,3 +72,24 @@ test('editImage starts one edit session on the image and remembers the job for t
   assert.ok(page.ctx.quickEditJobs.has(12));
   assert.deepEqual(calls.at(-1), ['started', 12]);
 });
+
+test('"Edit in FiftyOne" of a task or of one of its jobs starts one edit session on that scope (#2093)', async () => {
+  const real = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 20 + bodies.length }) };
+  };
+  try {
+    globalThis.window.open = () => ({ closed: false, close() {}, document: { title: '' }, location: {} });
+    const { page, calls } = makePage('detection');
+    const opening = taskOpening(page);
+    const edit = (task, job) => opening.openItems(task, job).find((i) => i.label === 'tasks.menu_edit_fo');
+    await edit({ id: 7 }, null).onclick();
+    await edit({ id: 7 }, 3).onclick();
+    assert.deepEqual(bodies, [{ tool: 'fiftyone', scope: 'task', task: 7 }, { tool: 'fiftyone', scope: 'task', task: 7, job: 3 }]);
+    assert.deepEqual(calls.filter((c) => c[0] === 'started'), [['started', 21], ['started', 22]]);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
