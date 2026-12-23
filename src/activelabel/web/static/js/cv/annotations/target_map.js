@@ -22,7 +22,7 @@ export function targetMapBlock(unknown, targets, onChange = () => {}) {
     el('p', { class: 'hint' }, t('ann.target_map_help')),
     el('ul', { class: 'plain' }, ...names.map((name, i) => el('li', { class: 'field' },
       el('label', { for: selects[i].id },
-        el('strong', null, name), ' ', el('span', { class: 'muted' }, tn('ann.target_map_count', unknown[name]))),
+        el('strong', { translate: 'no' }, name), ' ', el('span', { class: 'muted' }, tn('ann.target_map_count', unknown[name]))),
       selects[i]))));
   const value = () => Object.fromEntries(
     selects.filter((s) => s.value).map((s) => [s.getAttribute('data-target') || '', s.value]));

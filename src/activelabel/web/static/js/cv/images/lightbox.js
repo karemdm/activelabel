@@ -261,7 +261,7 @@ function draw(state, focus = null) {
         annots,
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         (img.classes || []).length ? el('h3', null, t('lightbox.classes')) : null,
-        (img.classes || []).length ? el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static' }, c))) : null,
+        (img.classes || []).length ? el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static', translate: 'no' }, c))) : null,
         ...factsOf(img, metrics))));
   followImage(photo, host, { w: img.width, h: img.height });
   state.zoom = zoomable(view, zoomBox, {

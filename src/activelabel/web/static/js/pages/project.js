@@ -98,7 +98,7 @@ export function diffView(projectId, diff) {
       ? el('div', null,
           el('h4', null, t('annotate.diff_unknown')),
           el('p', { class: 'muted' }, t('annotate.diff_unknown_help')),
-          el('ul', { class: 'chips static' }, ...unknown.map((c) => el('li', { class: 'chip static is-new' }, el('span', null, c), el('span', { class: 'new-mark' }, t('ann.new'))))))
+          el('ul', { class: 'chips static' }, ...unknown.map((c) => el('li', { class: 'chip static is-new' }, el('span', { translate: 'no' }, c), el('span', { class: 'new-mark' }, t('ann.new'))))))
       : null,
     problems.length
       ? el('div', null, el('h4', null, t('ann.problems')), el('ul', { class: 'plain problems' }, ...problems.map(problemRow)))

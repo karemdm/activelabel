@@ -140,7 +140,7 @@ function classCell(classes) {
   const list = classes || [];
   if (!list.length) return el('span', { class: 'muted' }, '—');
   return el('span', { class: 'class-cell' },
-    ...list.slice(0, 3).map((c) => el('span', { class: 'chip static' }, c)),
+    ...list.slice(0, 3).map((c) => el('span', { class: 'chip static', translate: 'no' }, c)),
     list.length > 3 ? el('span', { class: 'muted' }, t('import.more_classes', { n: num(list.length - 3) })) : null);
 }
 /** @param {ImportPage} page */

@@ -52,7 +52,7 @@ export function foundChips(classes, perClass, fresh) {
   const chip = (/** @type {string} */ c) => {
     const target = state.chosen[c];
     return el('li', { class: `chip static${fresh.has(c) && !target ? ' is-new' : ''}` },
-      el('span', null, c),
+      el('span', { translate: 'no' }, c),
       el('span', { class: 'count' }, num(perClass[c] || 0)),
       target ? el('span', { class: 'muted', 'data-role': 'mapped' }, `→ ${target}`)
         : fresh.has(c) ? el('span', { class: 'new-mark' }, t('ann.new')) : null);
@@ -96,9 +96,9 @@ export function byNumber(names, classes) {
 function mapRow(name, count, classes, i, changed) {
   const select = /** @type {HTMLSelectElement} */ (el('select', { id: `ann-class-map-${i}`, 'data-class': name, onchange: changed },
     el('option', { value: '' }, t('ann.class_map_new')),
-    ...classes.map((c) => el('option', { value: c }, c))));
+    ...classes.map((c) => el('option', { value: c, translate: 'no' }, c))));
   const row = el('li', { class: 'field' },
-    el('label', { for: select.id }, el('strong', null, name), ' ', el('span', { class: 'muted' }, tn('ann.class_map_count', count))),
+    el('label', { for: select.id }, el('strong', { translate: 'no' }, name), ' ', el('span', { class: 'muted' }, tn('ann.class_map_count', count))),
     select);
   return { row, select };
 }

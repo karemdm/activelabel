@@ -51,7 +51,7 @@ function groupImage(state, group, id, i) {
   const label = name || t('cur.group_image', { n: i + 1 });
   return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': id },
     el('img', { src: `/api/projects/${state.projectId}/images/${id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
-    name ? el('span', { class: 'cur-group-name', title: name }, name) : null,
+    name ? el('span', { class: 'cur-group-name', title: name, translate: 'no' }, name) : null,
     kept
       ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
       : el('button', { type: 'button', class: 'btn small', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(state, id)) }, t('cur.keep_this')));
