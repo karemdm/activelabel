@@ -1,7 +1,7 @@
 // @ts-check
 /* The General section of the project settings (#1391): name | type (the type only read), description across, and for
- * a segmentation project its mode (#986, #1392); one Save for the section, active only with a change, and its error
- * under the button with what was typed still in the fields. */
+ * a segmentation project its mode (#986, #1392). It has no Save button: the page's one Save (project_settings.js) calls
+ * `save()`; an error shows under the fields with what was typed still in them. */
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
 import { taskBadge } from '../common/names.js';
 import { api } from '../../shell/api.js';
@@ -42,7 +42,7 @@ function modeField(project, onChange) {
  * The General section.
  * @param {any} page The page object (`ctx`, `refreshProject`).
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved.
+ * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean, save: () => Promise<boolean>}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
  */
 export function generalSection(page, id) {
   const { ctx } = page;
@@ -52,7 +52,6 @@ export function generalSection(page, id) {
   const linked = (ctx.links || []).some((l) => l.tool === 'cvat');   // the new name reaches CVAT on the next comparison (#587)
   if (linked) name.setAttribute('aria-describedby', 'ps-name-hint');
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
-  const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('ps.save')));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
   const mode = p0.task === 'segmentation' ? modeField(p0, () => sync()) : null;
@@ -62,34 +61,37 @@ export function generalSection(page, id) {
       typeBox),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
     mode ? mode.node : null,
-    el('div', { class: 'ps-wide ps-actions' }, save, failure));
+    el('div', { class: 'ps-wide' }, failure));
   const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null });
-  const sync = () => { save.disabled = !generalChanged(ctx.project, values()); };
+  let changed = false;
+  const sync = () => { changed = generalChanged(ctx.project, values()); form.dispatchEvent(new Event('ps-dirty', { bubbles: true })); };
   const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
   /* the type badge follows the saved project: its mode changes with a save here, or with an import elsewhere */
   const refresh = () => { fill(typeBox, taskBadge(ctx.project.task, segModeOf(ctx.project))); };
   name.addEventListener('input', sync);
   desc.addEventListener('input', () => { failure.hidden = true; sync(); });
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!name.value.trim()) { nameError.show(t('new.name_required')); return; }
-    save.disabled = true;
+  const save = async () => {
+    if (!name.value.trim()) { nameError.show(t('new.name_required')); return false; }
     failure.hidden = true;
     try {
       const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}) };
       const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
       ctx.project = { ...ctx.project, ...updated };
+      changed = false;
       toast(t('project.saved'), 'success', 3000);
       (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
       await page.refreshProject();
+      return true;
     } catch (err) {
       if (err && err.code === 'segmentation_mode_has_instance_models' && mode) mode.fail(err.message);
       else if (err && err.code === 'project_name_taken') nameError.show(err.message);
-      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the button, with what was typed still in the fields; no toast
+      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the fields, with what was typed still in them; no toast
       sync();
+      return false;
     }
-  });
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); save(); });   // Enter in the name field
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('h2', { id: `${id}-title` }, t('ps.general')), form);
-  return { node, reset, refresh, dirty: () => !save.disabled };
+  return { node, reset, refresh, dirty: () => changed, save };
 }

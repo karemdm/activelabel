@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Event: window.Event, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Event: window.Event, Node: window.Node, Event: window.Event, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.requestAnimationFrame = (f) => f();
@@ -65,13 +65,12 @@ test('a segmentation project switches its mode: the warning before saving, the 4
     const page = { ctx: { project, links: [] }, refreshProject: async () => true };
     const section = generalSection(page, 'settings/general');
     document.body.replaceChildren(section.node, Object.assign(document.createElement('div'), { id: 'toasts' }));
-    const save = section.node.querySelector('button[type="submit"]');
     const choose = (mode) => { const r = section.node.querySelector(`#ps-segmode-${mode}`); r.checked = true; r.dispatchEvent(new window.Event('change')); };
     assert.equal(section.node.querySelector('#ps-segmode-semantic').checked, true);
     assert.equal(section.node.querySelector('.seg-mode-note').hidden, true);
     choose('instance');
     assert.equal(section.node.querySelector('.seg-mode-note').hidden, false, 'going back to objects apart warns before saving');
-    assert.equal(save.disabled, false);
+    assert.equal(section.dirty(), true);
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await wait();
     assert.equal(sent[0].segmentation_mode, 'instance');
@@ -80,7 +79,7 @@ test('a segmentation project switches its mode: the warning before saving, the 4
     assert.equal(error.textContent, 'Delete the 2 instance models first.');
     choose('semantic');
     assert.equal(error.hidden, true, 'choosing again clears it');
-    assert.equal(save.disabled, true, 'back to what is saved: nothing to save');
+    assert.equal(section.dirty(), false, 'back to what is saved: nothing to save');
     choose('instance');
     answer.current = { ok: true, status: 200, body: { ...project, segmentation_mode: 'instance', warnings: [{ code: 'segmentation_mode_overlap', params: {} }] } };
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));

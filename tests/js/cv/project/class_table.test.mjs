@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { ROWS_PAGE, classTable, matching, moved } = await import('../../../../src/activelabel/web/static/js/cv/project/class_table.js');
 
 setMessages({ 'ps.classes_title': 'Classes', 'ps.col_order': 'Order', 'ps.col_color': 'Color', 'ps.col_name': 'Name', 'ps.col_images': 'Images', 'ps.col_objects': 'Objects', 'ps.col_actions': 'Actions',
-  'ps.handle': 'Reorder {name}', 'ps.name_of': 'Name of {name}', 'ps.menu': 'Actions of {name}', 'ps.rename': 'Rename', 'ps.merge': 'Merge with…', 'ps.delete': 'Delete', 'ps.color_of': 'Color of {name}' }, 'en');
+  'ps.handle': 'Reorder {name}', 'ps.name_of': 'Name of {name}', 'ps.menu': 'Actions of {name}', 'ps.merge': 'Merge with…', 'ps.delete': 'Delete', 'ps.color_of': 'Color of {name}' }, 'en');
 
 test('moved and matching are plain list helpers', () => {
   assert.deepEqual(moved(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);

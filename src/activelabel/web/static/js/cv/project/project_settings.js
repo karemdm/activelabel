@@ -1,7 +1,8 @@
 // @ts-check
 /* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
  * small screen) marks the section in view: General, Classes, the editors that apply to the type (Keypoints, Attributes),
- * CVAT, Integrity, Storage, Export and, last, Delete. Each section saves by itself. */
+ * CVAT, Integrity, Storage, Export and, last, Delete. The sections that hold fields (General, Keypoints, Attributes) have one
+ * Save for the whole page, in a bar at the bottom: it is active when any of them has a change and sends the ones that do. */
 import { classesSection } from './settings_classes.js';
 import { cvatSection } from './settings_cvat.js';
 import { deleteSection } from './settings_delete.js';
@@ -53,6 +54,22 @@ export function settingsPanel(page) {
   let parts = {};
   /** @type {{ nav: HTMLElement, update: () => void, destroy: () => void } | null} */
   let spy = null;
+  const saveAll = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', disabled: true }, t('ps.save')));
+  const unsaved = el('span', { class: 'muted', hidden: true }, t('ps.unsaved'));
+  const bar = el('div', { class: 'ps-savebar' }, saveAll, unsaved);
+  const syncBar = () => {
+    const pending = Object.values(parts).some((part) => part.save && part.dirty());
+    saveAll.disabled = !pending;
+    unsaved.hidden = !pending;
+  };
+  node.addEventListener('ps-dirty', syncBar);
+  saveAll.addEventListener('click', async () => {
+    saveAll.disabled = true;
+    for (const part of Object.values(parts)) {
+      if (part.save && part.dirty() && !(await part.save())) break;   // the failing section shows its error; the next ones wait
+    }
+    syncBar();
+  });
   let shown = '';   // the sections drawn: a change of type (regression has no classes) draws the page again
   const build = () => {
     const names = sectionsOf(page.ctx.project);
@@ -60,7 +77,8 @@ export function settingsPanel(page) {
     parts = Object.fromEntries(names.map((n) => [n, MAKERS[n](page, sectionId(n))]));
     if (spy) spy.destroy();
     spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`), danger: n === 'delete' })), { label: t('ps.nav_label') });
-    fill(node, spy.nav, el('div', { class: 'settings-body' }, ...names.map((n) => parts[n].node)));
+    fill(node, spy.nav, el('div', { class: 'settings-body' }, ...names.map((n) => parts[n].node), bar));
+    syncBar();
     spy.update();
   };
   const panel = {
@@ -83,6 +101,7 @@ export function settingsPanel(page) {
         const redraw = part.refresh || part.draw;
         if (redraw) redraw();
       }
+      syncBar();
     },
     refresh() { panel.show(); },
   };
