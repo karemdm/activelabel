@@ -86,7 +86,7 @@ const mount = () => {
 };
 
 /** The place of the image (said once, in the floating bar, #2081) and the progress of the top bar. */
-const place = (root) => `${root.querySelector('.annot-float-pos').textContent} ${root.querySelector('.annot-progress').textContent}`;
+const place = (root) => `${root.querySelector('.annot-pos-input').value}${root.querySelector('.annot-pos-total').textContent} ${root.querySelector('.annot-progress').textContent}`;   // the position field (#1662)
 
 test('#1422: Enter accepts: model and score are cleared through PUT with the revision, the count falls and the next image opens', async () => {
   const server = serve();

@@ -6,6 +6,7 @@
 import { menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { createPanelTabs } from './panel_tabs.js';
+import { createPositionField } from './position_field.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { languageSwitch } from '../../shell/language.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
@@ -145,14 +146,14 @@ export function queueList(o) {
  * The floating bar over the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
  * fit and full screen; undo and redo. It stays in full screen, so the queue and the way out are always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
- *   undo: () => void, redo: () => void, onQueue?: () => void}} o What the buttons do (`onQueue`: show or hide the
- *   queue; no queue button without it).
+ *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void}} o What the buttons do
+ *   (`onQueue`: show or hide the queue, no queue button without it; `goTo`: the image of a position typed in the bar).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void}} The bar, its full
  *   screen button (wired by fullscreen.js) and its updates.
  */
 export function floatBar(o) {
-  const position = el('span', { class: 'annot-float-pos' });
+  const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
   const queue = o.onQueue ? el('button', { type: 'button', class: 'icon-btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', 'aria-label': t('annotator.queue_toggle'), title: t('annotator.queue_toggle'), onclick: o.onQueue }, icon('queue', 16)) : null;
   const full = el('button', { type: 'button', class: 'icon-btn small annot-full' });
   const zoom = el('span', { class: 'annot-float-zoom' });
@@ -165,7 +166,7 @@ export function floatBar(o) {
     queue ? el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }) : null,
     tool('icon-btn small', t('annotator.first'), () => o.go('first'), '|‹'),
     tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
-    position,
+    position.element,
     tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
     tool('icon-btn small', t('annotator.last'), () => o.go('last'), '›|'),
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
@@ -181,7 +182,7 @@ export function floatBar(o) {
     element,
     full,
     setQueueOpen(open) { queue?.setAttribute('aria-pressed', String(open)); },
-    setPosition(at, total) { position.textContent = total ? `${num(at + 1)}/${num(total)}` : ''; },
+    setPosition(at, total) { position.set(at, total); },
     setZoom(value) { zoom.textContent = `${Math.round(value * 100)}%`; },
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
   };

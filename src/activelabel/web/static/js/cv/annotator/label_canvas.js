@@ -24,7 +24,7 @@ function createState(onZoom, onFail) {
   const frame = el('div', { class: 'canvas-frame' }, ...layers.values());
   const stage = el('div', { class: 'canvas-stage' }, frame);
   const element = el('div', { class: 'canvas', tabindex: '-1' }, stage);
-  return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null };
+  return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null, panning: false };
 }
 
 /**
@@ -119,6 +119,29 @@ function onPointerDown(s, event) {
 }
 
 /**
+ * While Space is held (#1662) a press drags the image whatever the tool: it starts the drag here, in the capture phase,
+ * and stops the press before it reaches the shapes (their own capture listeners on the canvas come after this one).
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerdown.
+ */
+function onPanDown(s, event) {
+  if (!s.panning) return;
+  event.stopImmediatePropagation();
+  event.preventDefault();
+  onPointerDown(s, event);
+}
+
+/**
+ * Turns the pan mode on or off; the canvas shows a hand while it is on.
+ * @param {object} s The state.
+ * @param {boolean} on Whether a press drags the image.
+ */
+function setPan(s, on) {
+  s.panning = on;
+  s.element.classList.toggle('is-panning', on);
+}
+
+/**
  * Pinches to zoom, or drags a zoomed image.
  * @param {object} s The state.
  * @param {PointerEvent} event The pointermove.
@@ -210,7 +233,8 @@ function clear(s) {
  * @param {{onZoom?: (zoom: number) => void, onFail?: () => void}} [options] `onZoom` gets the zoom (1 is "fit")
  *   whenever it changes; `onFail` is called when the original could not be read.
  * @returns {{element: HTMLElement, show: Function, clear: Function, preload: Function, zoomBy: Function, fit: Function,
- *   zoom: () => number, layer: (name: string) => HTMLElement|undefined}} The canvas.
+ *   zoom: () => number, layer: (name: string) => HTMLElement|undefined, setPan: (on: boolean) => void}} The canvas
+ *   (`setPan`: while on, a press drags the image instead of reaching a tool).
  */
 export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {}) {
   const s = createState(onZoom, onFail);
@@ -220,6 +244,7 @@ export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {})
     zoomAt(s, wheelFactor(event.deltaY, event.deltaMode), local(s, event));
   }, { passive: false });
   element.addEventListener('pointerdown', (event) => onFingerDown(s, event), true);
+  element.addEventListener('pointerdown', (event) => onPanDown(s, event), true);
   element.addEventListener('pointerdown', (event) => onPointerDown(s, event));
   element.addEventListener('pointermove', (event) => onPointerMove(s, event));
   element.addEventListener('pointerup', (event) => release(s, event));
@@ -235,5 +260,6 @@ export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {})
     fit: () => fit(s),
     zoom: () => s.view.zoom,
     layer: (name) => s.layers.get(name),
+    setPan: (on) => setPan(s, on),
   };
 }

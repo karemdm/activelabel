@@ -141,3 +141,28 @@ test('#1418: clear takes the image away and goes back to fit', () => {
   assert.equal(canvas.zoom(), 1);
   assert.equal(canvas.element.querySelector('img').hasAttribute('src'), false);
 });
+
+test('#1662: in pan mode a press drags the zoomed image before a tool above sees it, with a hand cursor', () => {
+  const canvas = make();
+  canvas.show(IMAGE);
+  canvas.zoomBy(1);
+  canvas.zoomBy(1);
+  const stage = canvas.element.querySelector('.canvas-stage');
+  const tool = canvas.layer('labels');
+  let reached = 0;
+  canvas.element.addEventListener('pointerdown', () => { reached += 1; }, true);   // a tool listening as the editors do
+  tool.addEventListener('pointerdown', () => { reached += 1; });
+  canvas.setPan(true);
+  assert.equal(canvas.element.classList.contains('is-panning'), true);
+  const before = stage.style.transform;
+  const event = new window.MouseEvent('pointerdown', { clientX: 400, clientY: 300, bubbles: true, cancelable: true });
+  Object.assign(event, { pointerId: 9, pointerType: 'mouse' });
+  tool.dispatchEvent(event);
+  pointer(canvas, 'pointermove', 9, 450, 330);
+  pointer(canvas, 'pointerup', 9, 450, 330);
+  assert.equal(reached, 0, 'the tool did not get the press');
+  assert.notEqual(stage.style.transform, before, 'the image moved');
+  canvas.setPan(false);
+  assert.equal(canvas.element.classList.contains('is-panning'), false);
+  canvas.element.remove();
+});

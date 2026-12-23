@@ -74,7 +74,8 @@ const mount = () => {
 };
 
 /** The place of the image (said once, in the floating bar, #2081) and the progress of the top bar. */
-const place = (root) => `${root.querySelector('.annot-float-pos').textContent} ${root.querySelector('.annot-progress').textContent}`;
+const pos = (root) => `${root.querySelector('.annot-pos-input').value}${root.querySelector('.annot-pos-total').textContent}`;   // the field and "/total" (#1662)
+const place = (root) => `${pos(root)} ${root.querySelector('.annot-progress').textContent}`;
 
 test('#1419: the queue name says the task and the job', () => {
   assert.equal(scopeName({ task: null, job: null }), 'All images');
@@ -106,6 +107,34 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   assert.deepEqual(server.labels.a.labels, [], 'Undo puts the labels back');
   assert.match(place(root), /0 labeled/);
   screen.keys.destroy();
+});
+
+test('#1662: End and Home go to the last and first image, the position field jumps to a typed number, and the help lists Space', async () => {
+  const before = location.href;
+  serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  press('End', { key: 'End' });
+  await settle();
+  assert.match(place(root), /^3\/3/);
+  press('Home', { key: 'Home' });
+  await settle();
+  assert.match(place(root), /^1\/3/);
+  const input = root.querySelector('.annot-pos-input');
+  input.focus();
+  input.value = '2';
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await settle();
+  assert.match(place(root), /^2\/3/);
+  assert.match(location.search, /image=b/);
+  const ids = screen.keys.list().map((k) => k.id);
+  assert.ok(ids.includes('annotator.pan') && ids.includes('annotator.first'));
+  assert.equal(ids.includes('annotator.last'), false, 'Home / End is one line');
+  assert.equal(ids.includes('annotator.hide'), false, 'classification: no shapes to hide');
+  screen.view.destroy();
+  screen.keys.destroy();
+  history.replaceState(null, '', before);
 });
 
 test('#2061: a new image is announced once with its name, place and class; the save state is not a live region and the title follows the image', async () => {
@@ -246,7 +275,7 @@ test('#1425: in keypoints the poses are edited: H hides the selected point, Dele
   assert.equal(root.querySelectorAll('.shape-point').length, 2);
   assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'point']);
   root.querySelector('.shape-point[data-point="1"]').focus();
-  press('KeyH');
+  press('KeyH', { shiftKey: true });   // Shift + H: H alone hides every shape (#1662)
   await settle();
   assert.deepEqual(server.labels.a.labels[0], { ...pose, keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 1], [0, 0, 0]] });
   press('Delete');
@@ -285,7 +314,7 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   press('KeyZ', { ctrlKey: true });
   await settle();
   assert.equal(server.labels.a.labels[0].polygons[0].length, 4, 'Undo puts the vertex back');
-  press('KeyG');
+  press('KeyP');
   assert.equal(root.querySelector('.shape-tool[data-tool="polygon"]').getAttribute('aria-pressed'), 'true');
   assert.equal(root.querySelector('.shape-status').textContent, 'Start a cat');
   history.replaceState(null, '', before);
@@ -424,7 +453,7 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   assert.deepEqual(asked(), ['0'], 'one request before the first image');
   assert.equal(screen.items.length, 100);
   assert.match(place(root), /^1\/1,300/);
-  assert.match(root.querySelector('.annot-float-pos').textContent, /^1\/1,300$/);
+  assert.match(pos(root), /^1\/1,300$/);
   open();
   await screen.rest;
   assert.deepEqual(asked(), ['0', '100', '600', '1100']);
@@ -435,7 +464,7 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   assert.match(place(root), /^2\/1,300/);
   [...root.querySelectorAll('.annot-float button')].find((b) => b.textContent === '›|').click();
   await settle();
-  assert.match(place(root), /^1,300\/1,300/);
+  assert.match(place(root), /^1300\/1,300/);
   screen.keys.destroy();
 });
 

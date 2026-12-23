@@ -189,3 +189,16 @@ test('the help names only the digit keys that reach a class: 1–3 with three cl
   assert.equal(keys.list()[0].label, '1–9');
   keys.destroy();
 });
+
+test('#1662: a binding with `when` fires only when it answers true; otherwise the key goes on', () => {
+  const keys = fresh();
+  const calls = [];
+  let on = false;
+  keys.register('annotator', [bind(['Tab'], calls, { when: () => on })]);
+  keys.activate('annotator');
+  assert.equal(press({ code: 'Tab', key: 'Tab' }).defaultPrevented, false, 'Tab moves the focus as usual');
+  on = true;
+  assert.equal(press({ code: 'Tab', key: 'Tab' }).defaultPrevented, true);
+  assert.deepEqual(calls, ['Tab']);
+  keys.destroy();
+});
