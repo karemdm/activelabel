@@ -78,6 +78,19 @@ export function updatedParts(iso) {
 }
 
 /**
+ * What the row says under the bar: the step to go on with, or "Pending: Curation" when a later step is done already
+ * (a trained project does not start again at Curation), or that all are done.
+ * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
+ * @param {string} next The next step ('' when all are done).
+ * @returns {string} The text.
+ */
+function nextText(steps, next) {
+  if (!next) return t('projects.all_done');
+  const later = steps.slice(steps.findIndex((s) => s.step === next) + 1).some((s) => s.state === 'done');
+  return later ? t('projects.pending', { step: t(`step.${next}`) }) : t(`step.${next}`);
+}
+
+/**
  * The steps as a mini bar of one segment each and the name of the next one; the tooltip says where each stands.
  * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
  * @param {string} next The next step ('' when all are done).
@@ -89,7 +102,7 @@ export function stepsCell(steps, next) {
   const name = `${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${states.replace(/\n/g, ' · ')}`;
   return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': name },
     el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
-    el('span', { class: 'pt-next' }, next ? t(`step.${next}`) : t('projects.all_done')));
+    el('span', { class: 'pt-next' }, nextText(steps, next)));
 }
 
 /**
