@@ -34,12 +34,12 @@ export async function suggestByNeighbours({ projectId, scope }) {
 
 /**
  * The item of the annotator's menu that suggests classes from the neighbours (classification only).
- * @param {{projectId: number, task: string, scope: () => {task: number|null, job: number|null, round?: number|null}, onDone: () => void}} o
+ * @param {{projectId: number, task: string, scope: () => {task: number|null, job: number|null, round?: number|null, ids?: string[]}, onDone: () => void}} o
  *   The project, its type, the queue now and what to do when suggestions were written.
  * @returns {{label: string, reason: string, onclick: () => void}[]} The item (none for another type).
  */
 export function neighbourItems({ projectId, task, scope, onDone }) {
-  if (!NEIGHBOUR_TYPES.includes(task)) return [];
+  if (!NEIGHBOUR_TYPES.includes(task) || (scope().ids || []).length) return [];   // the server reads a task, job or round: not a list of images
   return [{
     label: t('annotator.nb_suggest'),
     reason: t('annotator.nb_hint'),

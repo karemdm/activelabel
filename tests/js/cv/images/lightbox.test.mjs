@@ -283,7 +283,7 @@ test('#2269: the classes of the image are not repeated when the annotations list
   } finally { globalThis.fetch = real; }
 });
 
-test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
+test('#1483: a project of a type the annotator labels gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
   // a module of its own: a test above took the shared lightbox out of the page
   const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?annotate');
   document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the one of the module above
@@ -299,6 +299,11 @@ test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a lin
     const link = box.querySelector('[data-action="annotate"]');
     assert.equal(link.getAttribute('href'), '/projects/3/annotate?image=i0');
     assert.equal(link.textContent, 'Open in annotator');
+    box.close();
+    box.close();
+    openLightbox(3, items, 0, { annotate: true, edit: () => {} });   // the annotator is the main action, FiftyOne the secondary one (#1678)
+    assert.ok(box.querySelector('[data-action="annotate"]').classList.contains('primary'));
+    assert.ok(!box.querySelector('[data-action="edit-fo"]').classList.contains('primary'));
     box.close();
     openLightbox(3, items, 1, { annotate: true });   // an excluded image is not annotated
     assert.equal(box.querySelector('[data-action="annotate"]'), null);

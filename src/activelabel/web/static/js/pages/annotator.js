@@ -17,7 +17,7 @@ import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
-import { num, t } from '../shell/i18n.js';
+import { num, t, tn } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { readItem, writeItem } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -57,7 +57,7 @@ export const NAMES_KEY = 'al-annotator-names';
  * The first page of the queue and its total: the screen opens with it, the rest is read after (#2104). When the
  * address names an image that is not in the page, the pages are read until it is (or the queue ends).
  * @param {number} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null, image?: string|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image?: string|null}} scope The queue.
  * @returns {Promise<{items: import('../cv/annotator/annotator_queue.js').QueueItem[], total: number}>} The images read, in queue order, and how many the queue has.
  */
 export async function loadQueue(projectId, scope) {
@@ -100,10 +100,11 @@ function loadRest(a) {
 
 /**
  * The name of the queue for the top bar.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @returns {string} "Task 2 · Job 3", "Task 2" or "All images".
  */
 export function scopeName(scope) {
+  if (scope.ids && scope.ids.length) return tn('annotator.scope_ids', scope.ids.length);
   if (scope.round != null) return t('annotator.scope_round', { n: scope.round });
   if (scope.task === null) return t('annotator.scope_all');
   const task = t('annotator.scope_task', { n: scope.task });
@@ -127,13 +128,13 @@ export function message(root, text, back, go = t('annotator.back')) {
  * @param {HTMLElement} root The page root.
  * @param {{id: number, name: string, classes: string[], class_colors?: Record<string, string>, task: string}} project The project.
  * @param {{items: import('../cv/annotator/annotator_queue.js').QueueItem[], total: number}} queue The first page of the queue and its total.
- * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null}} scope The queue asked for.
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, queue, scope, back) {
   const { items } = queue;
-  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');

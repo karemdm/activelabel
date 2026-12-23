@@ -1,7 +1,7 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
-import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
+import { annotatorPath } from '../annotator/annotator_queue.js';
 import { scopeInfo } from '../map/cluster_scope.js';
 import { loadDrawn } from '../map/map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
@@ -45,7 +45,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {(entries?: *, title?: string) => void} openNewTask Opens it, with the files dropped if any and the key of the title the button gave it.
  * @property {(task: *, job?: number|null) => object[]} openItems What a task or job can be opened in.
  * @property {() => boolean} canEditInApp Whether the FiftyOne App can edit the labels.
- * @property {() => boolean} canEditPoints Whether the points are edited in the image window.
+ * @property {() => boolean} canAnnotate Whether the annotator of the app labels this type (every type but regression).
  * @property {(img: object) => Promise<void>} editImage Edits one image in the App.
  * @property {(ids: string[]) => Promise<void>} editImages Edits the images selected in the App.
  * @property {any[]} tasks The page of tasks the Tasks and jobs tab shows (#1701).
@@ -139,8 +139,8 @@ function createParts(step) {
     onClassesApplied: async () => { await step.refreshProject(); step.grid.reload(); step.refreshCounts(); },
   });
   step.openNewTask = step.newTask.open;
-  const { openItems, canEditInApp, canEditPoints, editImage, editImages } = taskOpening(step.page);
-  Object.assign(step, { openItems, canEditInApp, canEditPoints, editImage, editImages });
+  const { openItems, canEditInApp, canAnnotate, editImage, editImages } = taskOpening(step.page);
+  Object.assign(step, { openItems, canEditInApp, canAnnotate, editImage, editImages });
   // ---- tasks (cards), and the filter of the grid
   step.tasks = [];
   /** @type {{task: *, job: *, dataset: *, ids?: *}} */
@@ -258,7 +258,7 @@ function buildSelection(step) {
  *  @param {ImagesStep} step */
 function buildTabs(step) {  /* what the table of the tasks needs of the step */
   step.tasksEnv = {
-    projectId: step.projectId, view: step.view, expanded: step.expanded, openItems: step.openItems, canAnnotate: () => ANNOTATOR_TYPES.includes(step.ctx.project && step.ctx.project.task), filter: () => step.filter, select: (task, job) => taskSelectSync(step, task, job), redraw: () => drawTasks(step), reload: (refresh) => loadTasks(step, refresh),
+    projectId: step.projectId, view: step.view, expanded: step.expanded, openItems: step.openItems, canAnnotate: step.canAnnotate, filter: () => step.filter, select: (task, job) => taskSelectSync(step, task, job), redraw: () => drawTasks(step), reload: (refresh) => loadTasks(step, refresh),
     remove: (task) => deleteTask(step, task), changed: (err) => reloadIfChanged(step, err),
   };
   initTasksTab(step);
@@ -404,10 +404,10 @@ async function loadMap(step) {
 function taskSelectSync(step, task, job) {
   return setFilter(step, task, job, { reveal: true, taskItem: step.tasks.find((x) => x.id === task) || null });
 }
-/** What the lightbox of this step offers: edit in FiftyOne, or the link to the annotator (keypoints projects).
+/** What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
  *  @param {ImagesStep} step */
 function lightboxOptions(step, where) {
-  return { ...where, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canEditPoints(),
+  return { ...where, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
     changed: () => { step.refreshCounts(); step.grid.reload(); } };
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with

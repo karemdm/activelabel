@@ -16,7 +16,7 @@ const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../..
 
 setMessages({
   'tasks.job_name': 'Job {n}',
-  'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
+  'annotator.scope_all': 'All images', 'annotator.scope_ids_one': '{n} selected image', 'annotator.scope_ids_other': '{n} selected images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
@@ -81,6 +81,7 @@ test('#1419: the queue name says the task and the job', () => {
   assert.equal(scopeName({ task: null, job: null }), 'All images');
   assert.equal(scopeName({ task: 2, job: null }), 'Task 2');
   assert.equal(scopeName({ task: 2, job: 3 }), 'Task 2 · Job 3');
+  assert.equal(scopeName({ task: null, job: null, ids: ['a', 'b', 'c'] }), '3 selected images');   // #1678
 });
 
 test('#1419: a number key saves the class through PUT with the revision, the progress follows and the next image opens', async () => {
