@@ -238,3 +238,15 @@ def test_plateau_waits_on_an_error_metric_that_stops_falling(scheduling):
     for _ in range(scheduling.PLATEAU_PATIENCE):
         schedule.end_epoch(0.6)  # higher error: no improvement
     assert schedule.plateau == scheduling.PLATEAU_FACTOR
+
+
+def test_a_tie_of_the_selection_metric_is_broken_by_the_second_one(scheduling):
+    """#2233: a kp mAP of 0 in every epoch still picks the epoch with the higher PCK."""
+    assert scheduling.improves_by_tie(0.0, 0.0, False, 0.092, 0.046)
+    assert not scheduling.improves_by_tie(0.0, 0.0, False, 0.046, 0.092)
+    assert not scheduling.improves_by_tie(0.0, 0.0, False, 0.05, 0.05)  # still tied: the first epoch stays
+    assert not scheduling.improves_by_tie(0.0, 0.0, False, None, None)  # a task without a second metric
+    assert not scheduling.improves_by_tie(0.1, 0.2, False, 0.9, 0.1)  # a worse first metric never wins
+    assert scheduling.improves_by_tie(0.2, 0.3, True, 0.0, None)  # the first metric decides before the tie
+    assert scheduling.keeps(0.0, 0.0, False, {}, (0.092, 0.046))
+    assert not scheduling.keeps(0.0, 0.0, False, {}, (0.01, 0.046))

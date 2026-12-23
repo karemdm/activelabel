@@ -99,7 +99,37 @@ def improves(score: float, best: float | None, lower: bool = False) -> bool:
     return score < best if lower else score > best
 
 
-def keeps(score: float, best: float | None, lower: bool, params: Mapping[str, Any]) -> bool:
+def improves_by_tie(
+    score: float, best: float | None, lower: bool, tie: float | None, best_tie: float | None
+) -> bool:
+    """Whether an epoch beats the best so far, a tie of the selection metric broken by a second one (#2233).
+
+    A keypoint model whose OKS mAP stays at 0 for every epoch would otherwise keep epoch 1 although its
+    PCK (the share of points found) keeps rising. The second metric only decides between equal values
+    of the first and has the same direction (higher is better).
+
+    Args:
+        score: the selection metric of this epoch.
+        best: the selection metric of the best epoch so far, or None before the first epoch.
+        lower: the selection metric is an error, where lower is better.
+        tie: the tie-breaking metric of this epoch, or None when the task has none.
+        best_tie: the tie-breaking metric of the best epoch so far, or None.
+
+    Returns:
+        True when there is no best yet, ``score`` is strictly better, or it is equal and ``tie`` is higher.
+    """
+    if improves(score, best, lower):
+        return True
+    return best is not None and score == best and tie is not None and best_tie is not None and tie > best_tie
+
+
+def keeps(
+    score: float,
+    best: float | None,
+    lower: bool,
+    params: Mapping[str, Any],
+    ties: tuple[float | None, float | None] = (None, None),
+) -> bool:
     """Whether a training keeps this epoch as its result: the best so far, or every one with ``last`` (#980).
 
     Args:
@@ -109,11 +139,12 @@ def keeps(score: float, best: float | None, lower: bool, params: Mapping[str, An
         params: the run's parameters; their ``fold_epoch`` is ``best`` (chosen by the validation, also for a
             run made before the option) or ``last`` (no choice: the last epoch is the result, and early
             stopping never comes).
+        ties: the tie-breaking metric of this epoch and of the best one (see :func:`improves_by_tie`).
 
     Returns:
         True when the epoch becomes the kept one.
     """
-    return params.get("fold_epoch") == "last" or improves(score, best, lower)
+    return params.get("fold_epoch") == "last" or improves_by_tie(score, best, lower, *ties)
 
 
 class LrSchedule:

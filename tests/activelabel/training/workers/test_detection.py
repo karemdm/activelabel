@@ -236,3 +236,11 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeyp
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
     assert w.train(spec)["best_epoch"] == best
+
+
+def test_only_the_keypoints_break_a_tie_with_the_pck(w):
+    """#2233: the second metric of a keypoints epoch is its PCK; the other tasks have none."""
+    best = {"epoch": 1, "scores": {"pck": 0.046}}
+    assert w._ties({"task": "keypoints"}, {"pck": 0.092}, best) == (0.092, 0.046)
+    assert w._ties({"task": "keypoints"}, {"pck": 0.092}, {}) == (0.092, None)
+    assert w._ties({"task": "detection"}, {"pck": 0.092}, best) == (None, None)
