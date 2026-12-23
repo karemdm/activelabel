@@ -262,3 +262,9 @@ def test_unlabeled_count_says_it_counts_what_the_file_leaves_out():
     """#1627: the number is what the file leaves without a label, not the project's unannotated images."""
     assert "arquivo" in load("pt")["ann.unlabeled"].lower()
     assert "file" in load("en")["ann.unlabeled"].lower()
+
+
+def test_open_keypoints_help_does_not_quote_the_button_of_the_fiftyone_plugin():
+    """#2158: the plugin button follows the server language, so the interface text must not quote it."""
+    assert "Editar no ActiveLabel" not in load("en")["open.fo_keypoints"]
+    assert "Edit in ActiveLabel" not in load("pt")["open.fo_keypoints"]
