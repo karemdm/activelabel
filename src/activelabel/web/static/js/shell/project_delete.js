@@ -50,7 +50,7 @@ async function explainBusy(busy, what = 'project') {
  * Asks to delete a project and moves it to the trash: a project with an activity running is refused before its name
  * is asked; otherwise the dialog counts what goes with it and the request runs inside it. The caller then leaves or
  * reloads the page, whose list of projects shows the toast with Undo.
- * @param {{id: number, name: string}} project The project.
+ * @param {{id: number, name: string, next?: string}} project The project, and the address of the one next to it in the list (the focus goes there).
  * @returns {Promise<boolean>} True when the project was deleted; false when it was not (cancelled or busy).
  */
 export async function confirmDeleteProject(project) {
@@ -61,7 +61,7 @@ export async function confirmDeleteProject(project) {
     title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'), requireText: project.name,
     work: async () => {
       const answer = await api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } });
-      if (answer && answer.trash) rememberDeleted({ trash: answer.trash, name: project.name });
+      if (answer && answer.trash) rememberDeleted({ trash: answer.trash, name: project.name, next: project.next });
     },
   });
 }

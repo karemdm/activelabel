@@ -16,10 +16,27 @@ export const TRASH_HREF = '/settings#trash';
 
 /**
  * Keeps the project just moved to the trash, for the toast of the next page.
- * @param {{trash: string, name: string}} item The copy in the trash (DELETE /projects/<id> answers its id) and the name.
+ * @param {{trash: string, name: string, next?: string}} item The copy in the trash (DELETE /projects/<id> answers its id),
+ *   the name and, when the list of projects was on screen, the address of the project next to it (the keyboard goes there).
  */
 export function rememberDeleted(item) {
-  writeJson(DELETED_KEY, { trash: item.trash, name: item.name }, sessionStorage);
+  writeJson(DELETED_KEY, { trash: item.trash, name: item.name, next: item.next || '' }, sessionStorage);
+}
+
+/** The address of the project the keyboard goes to once the page of the project just deleted is drawn. */
+let neighbour = '';
+
+/**
+ * Puts the focus on the project next to the one just deleted (as the list is drawn again), once.
+ * @param {ParentNode} root The list of projects.
+ * @returns {boolean} True when the focus was moved.
+ */
+export function focusNeighbour(root) {
+  const href = neighbour;
+  neighbour = '';
+  const link = href ? /** @type {HTMLElement|null} */ (root.querySelector(`a[href="${href}"]`)) : null;
+  if (link) link.focus();
+  return !!link;
 }
 
 /**
@@ -51,6 +68,7 @@ export function showDeletedToast(reload = () => location.reload()) {
   removeItem(DELETED_KEY, sessionStorage);
   if (item && typeof item.restored === 'string') return toast(t('trash.restored', { name: item.restored }), 'success');
   if (!item || typeof item.trash !== 'string') return null;
+  neighbour = typeof item.next === 'string' ? item.next : '';
   const undo = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-delete' }, t('bulk.undo')));
   undo.addEventListener('click', () => undoDelete(item, undo, reload));
   const link = el('a', { href: TRASH_HREF, 'data-act': 'open-trash' }, t('trash.open'));

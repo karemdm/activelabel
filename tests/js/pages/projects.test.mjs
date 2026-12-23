@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { initProjects, loadCardDetails, modelLine, neighbourOf, nextStep, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
@@ -366,4 +366,17 @@ test('#1956: the address brings back the search, the type and the page; a page p
 test('#1956: a project that names more classes than it lists still shows how many it has', () => {
   const card = projectCard({ id: 9, name: 'Many', task: 'detection', classes: ['a', 'b'], class_count: 300 });
   assert.equal([...card.querySelectorAll('.pc-meta dd')][1].textContent, '300');
+});
+
+test('the project next to the one deleted is the one after it, or the one before when it is the last', () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  root.id = 'projects-root';
+  root.innerHTML = '<a href="/projects/3">Cats</a><a href="/projects/3#overview">x</a><a href="/projects/5">Dogs</a><a href="/projects/5">Dogs again</a><a href="/projects/8">Owls</a>';
+  assert.equal(neighbourOf(3), '/projects/5');
+  assert.equal(neighbourOf(5), '/projects/8');
+  assert.equal(neighbourOf(8), '/projects/5');
+  assert.equal(neighbourOf(9), '', 'a project the list does not show');
+  root.innerHTML = '<a href="/projects/3">Cats</a>';
+  assert.equal(neighbourOf(3), '', 'the only project has no neighbour');
+  root.remove();
 });

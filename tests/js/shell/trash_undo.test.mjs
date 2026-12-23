@@ -92,3 +92,21 @@ test('the link to the Trash is written again, with its number, when the language
     link.remove();
   });
 });
+
+test('after the delete the focus goes to the project next to the deleted one, once', async () => {
+  const list = document.body.appendChild(document.createElement('div'));
+  list.innerHTML = '<a href="/projects/3">Cats</a><a href="/projects/5">Dogs</a>';
+  u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds', next: '/projects/5' });
+  await withApi({}, async () => {
+    u.showDeletedToast(() => {});
+    assert.equal(u.focusNeighbour(list), true);
+    assert.equal(document.activeElement.getAttribute('href'), '/projects/5');
+    assert.equal(u.focusNeighbour(list), false, 'once');
+  });
+  u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds' });
+  await withApi({}, async () => {
+    u.showDeletedToast(() => {});
+    assert.equal(u.focusNeighbour(list), false, 'without a neighbour the focus stays where it is');
+  });
+  list.remove();
+});

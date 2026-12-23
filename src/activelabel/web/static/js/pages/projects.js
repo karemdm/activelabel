@@ -9,7 +9,7 @@ import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
 import { confirmDeleteProject } from '../shell/project_delete.js';
-import { showDeletedToast, trashLink } from '../shell/trash_undo.js';
+import { focusNeighbour, showDeletedToast, trashLink } from '../shell/trash_undo.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { pager } from '../shell/pager.js';
@@ -56,6 +56,7 @@ export async function initProjects() {
   root.removeAttribute('aria-live');
   fill(root, ...list.nodes);
   list.show(first);
+  focusNeighbour(root);   // after a delete the keyboard is on the project next to it, not back at the top of the page
 }
 
 /**
@@ -143,11 +144,23 @@ function once(work) {
   return { start: () => { if (!started) { started = true; work(); } } };
 }
 
+/**
+ * The address of the project the list shows next to this one (the one after it, or before when it is the last).
+ * @param {number} id The project.
+ * @returns {string} The address, or '' when the list does not show another project.
+ */
+export function neighbourOf(id) {
+  const links = [...document.querySelectorAll('#projects-root a[href^="/projects/"]')].map((a) => a.getAttribute('href') || '');
+  const hrefs = [...new Set(links.filter((h) => /^\/projects\/\d+$/.test(h)))];
+  const at = hrefs.indexOf(`/projects/${id}`);
+  return at < 0 ? '' : hrefs[at + 1] || hrefs[at - 1] || '';
+}
+
 /** Asks for the name of the project again and deletes it with all its files. */
 async function deleteProject(p) {
   try {
     /* the dialog stays open, buttons off, until the project is gone; then the page is built again: nothing of the project stays in its reads */
-    const ok = await confirmDeleteProject(p);
+    const ok = await confirmDeleteProject({ id: p.id, name: p.name, next: neighbourOf(p.id) });
     if (ok) location.reload();
   } catch (err) {
     toastError(err);
