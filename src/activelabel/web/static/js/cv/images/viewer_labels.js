@@ -229,8 +229,8 @@ const toggleButton = (host, projectId) => {
 
 /** Reads the labels of the image (one request) and draws them: the layer goes into `host` (over the image), the
  *  toggle, the legend and the key of pre-annotations into `panel`. Returns the AbortController of the request, so
- *  moving to another image cancels it. A failure is said in the panel; the image stays as it was. */
-export function mountAnnotations(projectId, imageId, host, panel) {
+ *  moving to another image cancels it. `onListed` is called once the panel lists the annotations. A failure is said in the panel; the image stays as it was. */
+export function mountAnnotations(projectId, imageId, host, panel, onListed = null) {
   const controller = new AbortController();
   api('GET', `/projects/${projectId}/images/${imageId}/labels`, { signal: controller.signal }).then((data) => {
     const shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes, data.class_colors);
@@ -244,6 +244,7 @@ export function mountAnnotations(projectId, imageId, host, panel) {
       legendList(shapes, host),
       attributeList(shapes),
       shapes.some((s) => s.pre) ? el('p', { class: 'muted small lb-pre-key' }, t('lightbox.annot_pre_key')) : null);
+    if (onListed) onListed();
   }).catch((err) => {
     if (!err || err.name !== 'AbortError') fill(panel, el('p', { class: 'muted' }, t('lightbox.annot_error')));
   });
