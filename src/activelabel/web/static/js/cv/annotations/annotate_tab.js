@@ -1,8 +1,8 @@
 // @ts-check
-/* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. The primary
- * button opens it on every image; the table lists the tasks with their jobs, the progress of each (images with a
- * confirmed label; a model's guess waits for review and does not count) and "Annotate here", which opens the queue of
- * that task or job, and "Review" opens the review of the pre-annotations of that task or job when some wait there. Above the
+/* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. The table lists
+ * the tasks with their jobs, the progress of each (images with a confirmed label; a model's guess waits for review and
+ * does not count) and one "Annotate" control per row, which opens the queue of that task or job (a second button for
+ * the whole project said the same, #2085), and "Review" opens the review of the pre-annotations of that task or job when some wait there. Above the
  * table, a link opens the review of the whole project when there are pre-annotations. In a project linked to
  * CVAT a notice counts the images changed here and not sent (read locally; nothing is sent), with a link to compare, and
  * opening a task or job first offers that comparison (#1485). */
@@ -55,7 +55,7 @@ function progressCell(x) {
 }
 
 /**
- * The jobs of a task under its row, each with its progress and "Annotate here".
+ * The jobs of a task under its row, each with its progress and "Annotate".
  * @param {number|string} projectId The project.
  * @param {{id: number, name: string, jobs: {n: number, first: number, last: number, active: number, annotated: number, waiting?: number}[]}} task The task.
  * @returns {HTMLElement|null} The list, or null for a task with one job (its row already says it all).
@@ -139,9 +139,8 @@ export function annotateTabBlock(page, ways = {}) {
       return;
     }
     const waiting = counts.preannotated || 0;
-    const open = el('a', { class: 'btn primary', id: 'annotate-open', href: counts.active ? annotatorPath(page.projectId, {}, false, 'annotations/annotate') : null, 'aria-disabled': counts.active ? null : 'true' }, t('annot_tab.open'));
     fill(node,
-      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), open),
+      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro'))),
       unsent && ways.compare ? unsentNotice(unsent, compare) : null,
       waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null,
       tasks.length ? annotateTable(page.projectId, tasks) : el('p', { class: 'muted' }, t('annot_tab.no_tasks')));
