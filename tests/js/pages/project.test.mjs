@@ -56,6 +56,9 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
   const root = document.createElement('div');
   root.id = 'project-root';
   document.body.appendChild(root);
+  const crumbs = document.createElement('nav');
+  crumbs.id = 'crumbs';
+  document.body.appendChild(crumbs);
   window.AL = { ...(window.AL || {}), projectId: 999 };
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ code: 'project_not_found', detail: 'x', params: {} }) });
@@ -67,6 +70,8 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
   }
   assert.equal(root.querySelector('h1').textContent, 'This project no longer exists');
   assert.ok(root.querySelector('.ds-empty.card a.btn.primary'));
+  assert.equal(crumbs.querySelector('.crumb-switch'), null);   // no empty project switcher in the path (#2280)
+  crumbs.remove();
   root.remove();
   if (page) page.id = 'project-root';
 });

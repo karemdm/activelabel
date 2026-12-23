@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chosenModel, clusterStatusText, noiseCount, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
+const { chosenModel, clusterStatusText, noiseCount, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
 const { modelFacts, modelLabel } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
 const { NO_GROUP, groupColour } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
@@ -32,7 +32,7 @@ setMessages({
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
   'sim.queued': 'Queued',
-  'sim.embedding': 'Reading {done} of {total}',
+  'sim.embedding': 'Reading {done} of {total}', 'sim.left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
   'sim.phase.weights': 'Downloading the weights',
@@ -121,6 +121,10 @@ async function until(ok, timeout = 5000) {
 
 test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'queued' }), 'Queued');
+  const started = new Date(Date.now() - 60000).toISOString();   // a minute ago, a quarter read: three minutes to go
+  assert.ok(Math.abs(secondsLeft({ started, done: 25, total: 100 }) - 180) < 2);
+  assert.equal(secondsLeft({ started, done: 0, total: 100 }), null);
+  assert.match(statusText({ status: 'running', phase: 'embedding', started, done: 25, total: 100 }), /^Reading 25 of 100 · .+ left$/);
   assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'nope' }), 'Failed: English text');
   assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'sim_test_code', error_params: {} }), 'Failed: Translated text');
   assert.equal(statusText({ status: 'running', phase: 'embedding', done: 2, total: 9 }), 'Reading 2 of 9');

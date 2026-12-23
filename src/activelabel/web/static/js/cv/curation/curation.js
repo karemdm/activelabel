@@ -258,7 +258,6 @@ function analyzeBtn(state, recompute) {
 async function analyze(state, recompute) {
   try {
     const job = await api('POST', `/projects/${state.projectId}/curation/analyze`, { json: { recompute: !!recompute } });
-    toast(t('cur.started'), 'info', 3000);
     await state.jobStarted(job);
   } catch (err) {
     toastError(err);

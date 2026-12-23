@@ -41,7 +41,7 @@ function drawChips(s) {
   [...s.chips.children].forEach((chip) => {
     const key = /** @type {HTMLElement} */ (chip).dataset.status || '';
     chip.setAttribute('aria-pressed', String(key === s.filters.status));
-    chip.textContent = key === 'running' && count ? `${t('activity.chip_running')} (${num(count)})` : t(`activity.chip_${key}`);
+    chip.replaceChildren(t(`activity.chip_${key}`), ...(key === 'running' && count ? [el('span', { class: 'count' }, num(count))] : []));   // a badge, like the type chips of the project list
   });
 }
 

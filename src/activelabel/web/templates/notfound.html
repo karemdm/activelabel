@@ -2,9 +2,10 @@
 {% block title %}{{ t('notfound.title') }}{% endblock %}
 {% block page %}notfound{% endblock %}
 {% block content %}
-<div class="empty card">
-  <h1>{{ t('notfound.title') }}</h1>
-  <p>{{ t('notfound.text') }}</p>
-  <a class="btn primary" href="/">{{ t('notfound.back') }}</a>
+<div class="ds-empty card">
+  <span class="icon icon-warning" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v5M12 17.5v.5"/></svg></span>
+  <h1 class="ds-empty-title">{{ t('notfound.title') }}</h1>
+  <p class="muted">{{ t('notfound.text') }}</p>
+  <div class="ds-empty-actions"><a class="btn primary" href="/">{{ t('notfound.back') }}</a></div>
 </div>
 {% endblock %}

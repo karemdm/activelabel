@@ -10,7 +10,7 @@
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */
 .act-note { margin: 0; padding: var(--space-4); }
 .act-list { margin: 0; padding: 0; list-style: none; }
-.act-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(8rem, 1fr) auto; align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.act-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(12rem, 1fr) 6.5rem;   /* the last column is as wide in every row: the bar and Cancel do not push the project and the status (#2278) */ align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .act-row:last-child { border-bottom: 0; }
 .act-row:hover { background: var(--bg-hover); }
 .act-main { display: flex; flex-direction: column; min-width: 0; }
@@ -23,7 +23,9 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 .act-progress .progress { width: 120px; height: 6px; }
 .act-progress.indeterminate .progress-fill { width: 40% !important; animation: act-slide 1.4s ease-in-out infinite; }
 @keyframes act-slide { from { margin-left: -40%; } to { margin-left: 100%; } }
+.act-actions { justify-self: end; }
 .act-actions .menu-wrap { display: inline-block; }
+.act-chip { display: inline-flex; align-items: center; gap: var(--space-2); }
 .act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
 .act-status { display: inline-flex; align-items: center; gap: 8px; }
 .act-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); box-sizing: border-box; }

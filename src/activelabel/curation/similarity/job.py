@@ -270,6 +270,8 @@ def run(
         weights_cache.remember_model(workspace, model)
         progress.check()
         store.update(phase="map", done=len(items))
+        # The images are read: the queue and Activity show no count while the map is built.
+        progress.update(done=0, total=0)
         result = similarity.build_map(ids, vectors)
         clustering: dict[str, Any] = {}  # a new map has its own groups (``auto``)
         if grouping:

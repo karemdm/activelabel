@@ -5,6 +5,7 @@
 import { api, jobFailure } from '../../shell/api.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { durationText } from '../../shell/duration.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { num, t, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -93,11 +94,26 @@ import { cancelById } from '../../shell/job_cancel.js';
  * @property {() => {ids: string[], xy: number[][], group: number[]}} mapPointsFn The points of the map.
  */
 
+/**
+ * The seconds a map still needs to read the images, from the pace so far; null before the first image is read.
+ * @param {{started?: string, done?: number, total?: number}} state The state of the map.
+ * @returns {number|null} The seconds left.
+ */
+export function secondsLeft(state) {
+  const elapsed = (Date.now() - Date.parse(state.started || '')) / 1000;
+  if (!state.done || !state.total || !Number.isFinite(elapsed) || elapsed <= 0) return null;
+  return (elapsed * (state.total - state.done)) / state.done;
+}
+
 /** The line that says where a computation is. */
 export function statusText(state) {
   if (state.status === 'queued') return t('sim.queued');
   if (state.status === 'running') {
-    if (state.phase === 'embedding' && state.total) return t('sim.embedding', { done: num(state.done || 0), total: num(state.total) });
+    if (state.phase === 'embedding' && state.total) {
+      const left = secondsLeft(state);
+      const line = t('sim.embedding', { done: num(state.done || 0), total: num(state.total) });
+      return left == null ? line : `${line} · ${t('sim.left', { time: durationText(left) })}`;
+    }
     return tr(`sim.phase.${state.phase || 'environment'}`, t('sim.phase.environment'));
   }
   if (state.status === 'failed') return t('sim.failed', { error: failureText(state) });

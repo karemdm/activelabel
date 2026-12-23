@@ -28,6 +28,7 @@ import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
+import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { dirtyDialogOpen } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
@@ -315,6 +316,7 @@ function showMissing(view) {
   view.ctx.stopPolling();
   view.ctx.gone = true;
   if (view.sideSlot) fill(view.sideSlot);
+  setCrumbs(crumbsFor('notfound'));   // no project: the path has no switcher to leave empty
   fill(view.root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
     el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
 }

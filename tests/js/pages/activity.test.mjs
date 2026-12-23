@@ -63,7 +63,8 @@ test('All lists the running job first and then the finished ones, with translate
     const names = [...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent);
     assert.deepEqual(names, ['Training', 'Map']);
     assert.ok(!document.body.textContent.includes('curation_map'));
-    assert.equal(document.querySelector('.act-chip[data-status="running"]').textContent, 'Running (1)');
+    assert.equal(document.querySelector('.act-chip[data-status="running"]').textContent, 'Running1');
+    assert.equal(document.querySelector('.act-chip[data-status="running"] .count').textContent, '1');   // a badge, not text in parentheses (#2278)
     assert.equal(pressed(), 'all');
   });
 });
