@@ -89,20 +89,18 @@ jobs:
       - name: Install the system libraries of Firefox and WebKit
         timeout-minutes: 20   # apt on the runner took more than 10 minutes in one run
         run: npx playwright install-deps firefox webkit
-      - name: Download Firefox and WebKit
-        # the download from Playwright's CDN sometimes stalls (the first run hung at 70%): a stalled try is
-        # stopped after 6 minutes and tried again
-        timeout-minutes: 14
-        env:
-          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "30000"
-          # the default CDN stalled at 70 % three times in a row: Microsoft's own download host
-          PLAYWRIGHT_DOWNLOAD_HOST: https://playwright.download.prss.microsoft.com/dbazure/download/playwright
+      - name: Get Firefox and WebKit from Microsoft's Playwright image
+        # Playwright's CDN stalls on the runners (70 % or 0 % in every try), so the browsers are copied out of the
+        # official image of the same Playwright version, pulled from Microsoft's container registry.
+        timeout-minutes: 15
         run: |
-          for attempt in 1 2; do
-            timeout 360 npx playwright install firefox webkit && exit 0
-            echo "download attempt $attempt did not finish"
-          done
-          exit 1
+          version=$(node -p "require('@playwright/test/package.json').version")
+          docker pull -q "mcr.microsoft.com/playwright:v${version}-noble"
+          id=$(docker create "mcr.microsoft.com/playwright:v${version}-noble")
+          mkdir -p ~/.cache
+          docker cp "$id:/ms-playwright" ~/.cache/ms-playwright
+          docker rm "$id"
+          ls ~/.cache/ms-playwright
       - name: Flows on Firefox and WebKit
         env:
           PW_ALL_BROWSERS: "1"
