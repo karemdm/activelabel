@@ -24,3 +24,9 @@ def make_video(path: Path, frames: int = 60, fps: float = 30.0, same: bool = Fal
         writer.release()
         return target
     raise RuntimeError("OpenCV cannot write a test video here")
+
+
+if __name__ == "__main__":
+    import sys
+
+    print(make_video(Path(sys.argv[1])))
