@@ -330,6 +330,7 @@
   "ovc.retry": "Tentar de novo",
   "ovc.versions": "Versões da divisão",
   "ovc.open_versions": "Abrir divisão",
+  "ovc.see_all": "Ver todos ({n})",
   "ovc.open_models": "Abrir modelos",
   "ovc.open_training": "Abrir treinamento",
   "ovc.curve_label_one": "{metric} de validação em {n} epoch",

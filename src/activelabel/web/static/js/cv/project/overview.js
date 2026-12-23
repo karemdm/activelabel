@@ -42,7 +42,7 @@ export function overviewAction(ctx) {
  * @param {object} ctx The page context.
  * @param {object|null} summary The answer of /summary, or null while it is not read.
  * @param {(step: string) => void} showTab Opens a step.
- * @param {{metrics: object[]|null, label: string}} curve The mini curve of the training card and its model name.
+ * @param {{metrics: object[]|null, label: string, labelOf?: (id: string) => string}} curve The mini curve of the training card, its model name and the catalog name of any model id.
  * @returns {HTMLElement[]} The cards.
  */
 export function dataCards(ctx, summary, showTab, curve) {
@@ -53,7 +53,7 @@ export function dataCards(ctx, summary, showTab, curve) {
     counts.active > 0 && !isNewProject(ctx) ? healthCard(summary, p, showTab) : null,
     counts.analyzed > 0 ? curationCard(summary, counts, showTab) : null,
     some(ctx.versions) ? versionsCard(ctx.versions, counts, showTab) : null,
-    some(ctx.models) ? modelsCard(ctx.models, counts, showTab) : null,
+    some(ctx.models) ? modelsCard(ctx.models, counts, showTab, curve.labelOf) : null,
     some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label, ctx.runCount ?? ctx.runs.length) : null,
     some(ctx.jobs) ? activityCard(ctx.jobs) : null,
   ].filter(Boolean);
@@ -102,6 +102,10 @@ export function overviewPanel(page) {
     const m = run && (curve.models || []).find((x) => x.id === run.model);
     return m ? modelName(m) : '';
   };
+  const labelOf = (id) => {
+    const m = (curve.models || []).find((x) => x.id === id);
+    return m ? modelName(m) : '';
+  };
   const drawCards = () => {
     if (read.failed) {
       fill(cards, errorState({ text: t('ovc.failed'), card: true },
@@ -109,7 +113,7 @@ export function overviewPanel(page) {
       return;
     }
     jobsSeen = jobsKey();
-    fill(cards, ...dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel() }));
+    fill(cards, ...dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel(), labelOf }));
   };
   const load = async (key) => {
     read.key = key;
