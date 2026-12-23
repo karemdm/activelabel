@@ -272,11 +272,12 @@
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
 .cur-similar .cur-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-/* #865: the problems with the compact similarity map and the folded thresholds beside them; under 1100 px the
-   two sit above the problems, and on a phone only the thresholds stay (the Map tab has the map) */
-.cur-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-4); align-items: start; }
+/* #865, #2248: the problems with the compact similarity map beside them (a column that grows with the screen and
+   never scrolls by itself); the folded thresholds take the whole width above. Under 1280 px the map sits above the
+   problems as one line that opens Explore, and on a phone it is left out (Explore has the map) */
+.cur-split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 480px); gap: var(--space-4); align-items: start; }
 .cur-split-solo { grid-template-columns: minmax(0, 1fr); }
-.cur-side { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--topbar-h) + var(--space-3)); max-height: calc(100vh - var(--topbar-h) - var(--space-6)); overflow-y: auto; }
+.cur-side { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--topbar-h) + var(--space-3)); }
 .cur-side-map, .cur-limits { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-side-map { padding: var(--space-3) var(--space-4); }
 .cur-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -287,12 +288,15 @@
 .cur-side-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--text-primary); box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px var(--border-strong); }
 .cur-limits summary { display: flex; align-items: center; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .cur-limits .cur-limits-box { padding: 0 var(--space-4) var(--space-3); }
-.cur-limits .hists { flex-direction: column; margin-top: 0; }
-.cur-limits .hist { flex: none; }
-.cur-limits .th-grid { grid-template-columns: minmax(0, 1fr); }
+.cur-limits { margin-bottom: var(--space-3); }
+.cur-limits .hists { margin-top: 0; }
 @media (max-width: 1279px) {
   .cur-split { grid-template-columns: minmax(0, 1fr); }
   .cur-side { order: -1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; position: static; max-height: none; overflow: visible; }
+  /* above the problems the map is one line, its title and the way to Explore: a page-wide square would push the
+     problems out of the screen (#2248) */
+  .cur-side-map .cur-side-body { display: none; }
+  .cur-side-map .cur-side-head { margin-bottom: 0; }
 }
 .cur-side-head { flex-wrap: wrap; }
 .cur-side-head .btn { white-space: nowrap; }

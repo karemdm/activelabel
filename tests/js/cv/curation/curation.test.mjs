@@ -156,7 +156,8 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     await panel.refresh();
     await wait();
     assert.ok(buttons().includes('Pull') && !buttons().includes('Thresholds'));
-    const limits = panel.node.querySelector('.cur-side details#cur-limits');   // the thresholds are folded beside the problems (#865)
+    const limits = panel.node.querySelector('details#cur-limits');   // the thresholds are folded above the problems (#865, #2248)
+    assert.equal(limits.closest('.cur-side'), null, 'not in the column beside the grid (#2248)');
     assert.equal(limits.hidden, false);
     assert.equal(limits.querySelector('summary').textContent, 'Thresholds');
     const figure = panel.node.querySelector('.hist');
