@@ -8,6 +8,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 /** Files sent per request (the server takes them in chunks). */
 export const CHUNK = 20;
@@ -30,7 +31,7 @@ export function isActive(s) {
  */
 export function statusText(s) {
   if (!s || !s.status) return s && s.waiting ? tn('bp.waiting', s.waiting, { n: num(s.waiting) }) : '';
-  if (s.status === 'queued') return t('gc.queued');
+  if (s.status === 'queued') return queuedText(s);
   if (s.status === 'running') {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('bp.running', { done: num(s.done || 0), total: num(s.total || s.images || 0) });

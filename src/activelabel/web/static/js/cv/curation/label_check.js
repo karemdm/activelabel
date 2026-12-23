@@ -13,10 +13,11 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 /** The line that says where the check is. */
 export function statusText(state) {
-  if (state.status === 'queued') return t('lc.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return tr(`lc.phase.${state.phase || 'predicting'}`, t('lc.phase.predicting'));
   if (state.status === 'failed') return t('lc.failed', { error: state.error === 'interrupted' ? t('lc.interrupted') : state.error || '' });
   if (state.status === 'cancelled') return t('lc.cancelled');

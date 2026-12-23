@@ -15,6 +15,7 @@ import { percent } from '../../shell/numbers.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState } from '../../shell/widgets.js';
+import { queuedText } from '../../shell/queued.js';
 import { chosenClasses, loadSettings, promptOf, remember, sentOptions, settingsBlock, settingsOf, settingsProblem, summaryParts, usableClasses } from './preannotate_settings.js';
 import { showRunLog } from './preannotate_log.js';
 import { allTasks, focusOf, jobLabel, regression, selectionTask, tk, unavailableNotes, weightsNotes } from './preannotate_texts.js';
@@ -388,10 +389,10 @@ function partialOutcome(block, r) {
     lower < r.threshold ? el('button', { type: 'button', class: 'btn small', 'data-act': 'repeat-lower', onclick: () => repeatRun(block, r, { confidence: lower }) }, t('pre.repeat_lower', { v: nf3.format(lower) })) : null);
 }
 /** What a run that is going says: waiting, installing, or how many images are done.
- *  @param {{status: string, message?: string, done?: number, total?: number}} run
+ *  @param {{status: string, message?: string, done?: number, total?: number, queue_position?: number|null}} run
  *  @returns {string} */
 function liveText(run) {
-  if (run.status === 'queued') return t('pre.queued');
+  if (run.status === 'queued') return queuedText(run);
   if (run.message && run.message.startsWith('train_env_install:')) return t('md.installing', { pkg: run.message.split(':')[1] });
   return t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
 }
@@ -466,7 +467,7 @@ function historyBlock(block) {
   const runs = block.data.runs || [];
   if (!runs.length) return null;
   const status = (r) => {
-    if (isActiveJob(r)) return t(r.status === 'queued' ? 'pre.queued' : 'pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
+    if (isActiveJob(r)) return r.status === 'queued' ? queuedText(r) : t('pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
     if (r.status === 'done') {
       const c = r.counts || {};
       if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure

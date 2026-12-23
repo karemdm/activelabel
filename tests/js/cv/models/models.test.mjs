@@ -158,7 +158,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
   setMessages({
     'md.evaluate': 'Evaluate', 'md.eval_help': 'Help', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_where': '{part} of version {version}',
     'md.eval_worst': 'Worst ({n})', 'md.eval_images_n_one': '{n} image', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test',
-    'md.eval_started': 'Started', 'sim.queued': 'Queued', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
+    'md.eval_started': 'Started', 'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
     'md.eval_classes': 'Classes', 'md.eval_class': 'Class', 'md.eval_support_images': 'Images', 'md.eval_open_fo': 'Open', 'md.eval_fo_hint': '{key}',
     'tr.metric.precision': 'P', 'tr.metric.recall': 'R', 'tr.metric.f1': 'F1', 'tr.confusion': 'Confusion', 'tr.confusion_help': 'Rows', 'tr.actual_vs_pred': 'R/P',
     'md.gradcam_aria': 'Heat maps of model m{n}',
@@ -213,7 +213,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     document.querySelector('[data-testid="md-eval-dialog"] form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
     assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/4/models/2/evaluation']);
-    assert.match(panel.node.querySelector('#model-2').textContent, /Queued/);
+    assert.match(panel.node.querySelector('#model-2').textContent, /Waiting/);
     assert.equal(panel.node.querySelector('#model-1 [data-act="evaluate"]').disabled, true, 'only one evaluation at a time');
   } finally {
     panel.node.hidden = true;  // the page stops polling

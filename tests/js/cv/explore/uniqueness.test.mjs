@@ -17,7 +17,7 @@ setMessages({
   'uniq.recompute': 'Compute again',
   'uniq.cancel': 'Cancel',
   'uniq.started': 'Queued',
-  'uniq.queued': 'Waiting in the queue',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'uniq.phase.scoring': 'Scoring',
   'uniq.phase.fiftyone': 'Sending to FiftyOne',
   'uniq.failed': 'Failed: {error}',
@@ -60,7 +60,7 @@ async function withApi(answer, fn, refuse = null) {
 }
 
 test('the status line follows the scoring', () => {
-  assert.equal(statusText({ status: 'queued' }), 'Waiting in the queue');
+  assert.equal(statusText({ status: 'queued' }), 'Waiting');
   assert.equal(statusText({ status: 'running', phase: 'fiftyone' }), 'Sending to FiftyOne');
   assert.equal(statusText({ status: 'running' }), 'Scoring');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: closed');
@@ -99,7 +99,7 @@ test('starting posts the request, shows progress and Cancel, and cancel posts to
   const asked = await withApi({ status: 'queued', job: 'j7' }, async () => {
     button(block.node, 'Compute uniqueness').click();
     await tick(); await tick();
-    assert.match(block.node.textContent, /Waiting in the queue/);
+    assert.match(block.node.textContent, /Waiting/);
     assert.equal(button(block.node, 'Compute uniqueness').disabled, true);
     button(block.node, 'Cancel').click();
     await tick(); await tick();

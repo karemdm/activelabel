@@ -11,6 +11,7 @@ import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 export const COUNTS = [24, 48, 96, 200];           // images a search keeps in the grid
 export const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
@@ -23,7 +24,7 @@ export const percent = (value) => `${num(Math.round((value || 0) * 100))}%`;
 /** The line that says where a search (`kind` 'search') or a classification (`kind` 'zs') is. */
 export function statusText(state, kind) {
   if (!state || !state.status) return '';
-  if (state.status === 'queued') return t('uniq.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return tr(`ts.phase.${state.phase || 'text'}`, t('ts.phase.text'));
   if (state.status === 'failed') return t(`ts.${kind}_failed`, { error: state.error === 'interrupted' ? t('ts.interrupted') : state.error || '' });
   if (state.status === 'cancelled') return t('ts.cancelled');

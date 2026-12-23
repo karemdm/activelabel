@@ -9,6 +9,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 const OWN_ACCEPT = '.pt,.pth,.ckpt,.safetensors,.onnx,.zip';
 const CHECKPOINT_FAMILIES = ['torchvision', 'timm', 'smp'];
@@ -120,7 +121,7 @@ export function checkLine(m) {
   const c = m.check || {};
   const status = c.status || 'pending';
   if (ACTIVE.includes(status)) {
-    const text = c.message && c.message.startsWith('train_env_install:') ? t('md.installing', { pkg: c.message.split(':')[1] }) : t(`md.own_check_${status}`);
+    const text = c.message && c.message.startsWith('train_env_install:') ? t('md.installing', { pkg: c.message.split(':')[1] }) : status === 'queued' ? queuedText(c) : t(`md.own_check_${status}`);
     return el('p', { class: 'md-own-check busy', 'data-status': status }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
   }
   if (status === 'done') {

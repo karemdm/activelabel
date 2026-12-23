@@ -14,7 +14,7 @@ const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, modelLabel, sta
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
-  'lc.queued': 'Queued', 'lc.phase.predicting': 'Predicting', 'lc.phase.scoring': 'Comparing', 'lc.failed': 'Failed: {error}',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'lc.phase.predicting': 'Predicting', 'lc.phase.scoring': 'Comparing', 'lc.failed': 'Failed: {error}',
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
@@ -25,7 +25,7 @@ setMessages({
 test('the model is named by its number and note and the status line follows the job', () => {
   assert.equal(modelLabel({ number: 2, note: 'big' }), 'm2 - big');
   assert.equal(modelLabel({ number: 3 }), 'm3');
-  assert.equal(statusText({ status: 'queued' }), 'Queued');
+  assert.equal(statusText({ status: 'queued' }), 'Waiting');
   assert.equal(statusText({ status: 'running', phase: 'scoring' }), 'Comparing');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: Closed');
   assert.equal(statusText({ status: 'done' }), '');
@@ -72,8 +72,8 @@ test('the block starts the check with the chosen model and offers out-of-fold on
     await wait();
     const post = calls.find((c) => c.method === 'POST');
     assert.deepEqual(post.body, { model: 2, device: 'auto', out_of_fold: true });
-    assert.match(block.node.textContent, /Queued/);
-    assert.equal(block.node.textContent.split('Queued').length - 1, 1);   // the status line is the live region too: said once (#1742)
+    assert.match(block.node.textContent, /Waiting/);
+    assert.equal(block.node.textContent.split('Waiting').length - 1, 1);   // the status line is the live region too: said once (#1742)
     assert.ok(block.node.querySelector('#lc-start').disabled);
     block.node.remove();
   });

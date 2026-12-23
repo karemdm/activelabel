@@ -42,7 +42,7 @@ setMessages({
   'ts.zs_class_help': 'Mean confidence {confidence}',
   'ts.zs_apart': 'Kept apart from the annotations.',
   'ts.zs_needs_classes': 'Needs two classes.',
-  'uniq.queued': 'Waiting in the queue',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'ts.phase.text': 'Reading the texts',
   'ts.phase.scoring': 'Comparing',
   'ts.phase.fiftyone': 'Sending to FiftyOne',
@@ -80,7 +80,7 @@ async function withApi(answer, fn, refuse = null) {
 }
 
 test('the status line follows the job', () => {
-  assert.equal(statusText({ status: 'queued' }, 'search'), 'Waiting in the queue');
+  assert.equal(statusText({ status: 'queued' }, 'search'), 'Waiting');
   assert.equal(statusText({ status: 'running', phase: 'scoring' }, 'search'), 'Comparing');
   assert.equal(statusText({ status: 'running' }, 'zs'), 'Reading the texts');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }, 'zs'), 'Classification failed: closed');
@@ -123,7 +123,7 @@ test('a search is posted, followed, and its result filters the grid', async () =
     input.dispatchEvent(new window.Event('input'));
     button(block.node, 'Search').click();
     await tick(); await tick();
-    assert.match(block.node.textContent, /Waiting in the queue/);
+    assert.match(block.node.textContent, /Waiting/);
     assert.equal(button(block.node, 'Search').disabled, true);
     state = { available: READY, search: { status: 'done', query: 'a dog', images: 9 }, zero_shot: {} };
     await block.load();

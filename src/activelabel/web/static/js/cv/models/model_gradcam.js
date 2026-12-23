@@ -9,6 +9,7 @@ import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 /** Parts of the dataset version the images come from. */
 export const PARTS = ['val', 'test'];
@@ -62,7 +63,7 @@ export function isActive(s) {
  */
 export function statusText(s) {
   if (!s || !s.status) return '';
-  if (s.status === 'queued') return t('gc.queued');
+  if (s.status === 'queued') return queuedText(s);
   if (s.status === 'running') {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('gc.running', { done: num(s.done || 0), total: num(s.total || 0) });
