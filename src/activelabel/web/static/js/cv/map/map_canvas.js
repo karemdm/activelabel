@@ -184,12 +184,88 @@ function drawHull(ctx, canvas, dots, group, side) {
   ctx.setLineDash([]);
 }
 
+/** The dots of each cluster of the map (not the images without one), the largest cluster first. */
+function clusterDots(buckets) {
+  /** @type {Map<number, number[][]>} */
+  const byGroup = new Map();
+  for (const { group, dots } of buckets) {
+    if (group === NO_GROUP) continue;
+    byGroup.set(group, [...(byGroup.get(group) || []), ...dots]);
+  }
+  return [...byGroup].sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
+}
+
+/** Draws a thin outline, lightly filled, around each cluster of 3 dots or more, under the dots (#2251: the shape and
+ *  the size of each cluster read on the map, as in Continuous Learning); with a scope, the other outlines fade. */
+function drawOutlines(ctx, canvas, clusters, side, look) {
+  ctx.lineWidth = Math.max(1, side / MAP_SIZE);
+  for (const [group, dots] of clusters) {
+    const hull = convexHull(dots);
+    if (!hull.length) continue;
+    const colour = resolvedColour(groupColour(group), canvas);
+    ctx.beginPath();
+    hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath();
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = colour;
+    ctx.fill();
+    ctx.globalAlpha = look.scope == null || look.scope === group ? 0.6 : 0.2;
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Where the number of a cluster goes: the middle of its dots, kept inside the canvas.
+ * @param {number[][]} dots The dots of the cluster (map units).
+ * @param {number} side The canvas side in pixels.
+ * @param {number} half Half the width of the plate, in pixels.
+ * @returns {number[]} The pixel position `[x, y]` of the middle of the plate.
+ */
+export function numberSpot(dots, side, half) {
+  const [mx, my] = dots.reduce(([x, y], [dx, dy]) => [x + dx / dots.length, y + dy / dots.length], [0, 0]);
+  const [x, y] = mapPosition([mx, my], side);
+  return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, y))];
+}
+
+/** Draws the number of each cluster ("3" for Cluster 3) on a plate above the dots, the largest clusters first; a
+ *  number that would cover one already drawn is left out, so a map of many small clusters stays readable. */
+function drawNumbers(ctx, canvas, clusters, side) {
+  const unit = side / MAP_SIZE;
+  const line = 14 * unit;
+  ctx.globalAlpha = 1;
+  ctx.font = `600 ${Math.round(11 * unit)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(1, unit);
+  const surface = resolvedColour('var(--bg-surface)', canvas);
+  const text = resolvedColour('var(--text-primary)', canvas);
+  const placed = [];
+  for (const [group, dots] of clusters) {
+    const label = String(group + 1);
+    const measured = ctx.measureText(label);
+    const half = ((measured && measured.width) || label.length * 7 * unit) / 2 + 4 * unit;
+    const [x, y] = numberSpot(dots, side, half);
+    if (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < line)) continue;
+    placed.push({ x, y, half });
+    ctx.fillStyle = surface;
+    ctx.strokeStyle = resolvedColour(groupColour(group), canvas);
+    ctx.beginPath();
+    ctx.rect(x - half, y - line / 2, 2 * half, line);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = text;
+    ctx.fillText(label, x, y + unit);
+  }
+}
+
 /** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
  *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
  *  scope, then the `marked` images on top, larger, in their own colour with a dark ring, and a ring in the colour of a warning
  *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
- *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false) and the
- *  colour token of the dots that fade into the background (`quiet`, #1403). The canvas takes the size of its box, so
+ *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false), whether
+ *  every cluster has its outline and its number (`outlines`, #2251) and the colour token of the dots that fade into
+ *  the background (`quiet`, #1403). The canvas takes the size of its box, so
  *  it stays sharp on dense screens; nothing is drawn without a 2-D context. */
 export function drawMap(canvas, points, marked = null, look = {}) {
   const { xy, group: groups, colour: colours } = mapSample(points);
@@ -203,6 +279,8 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   const buckets = bucketed(xy, groups, colours);
   const alphaOf = (b) => groupAlpha(b.group, look) * (b.token === look.quiet ? 0.4 : 1);
   const r = dotRadius(((points && points.xy) || []).length) * side / MAP_SIZE;   // the size of the whole map, sampled or not
+  const clusters = look.outlines ? clusterDots(buckets) : [];
+  if (clusters.length) drawOutlines(ctx, canvas, clusters, side, look);
   for (const { group, token, dots } of buckets.sort((a, b) => alphaOf(a) - alphaOf(b))) {
     ctx.globalAlpha = alphaOf({ group, token });
     ctx.fillStyle = resolvedColour(token, canvas);
@@ -217,6 +295,7 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   if (look.hull !== false && look.scope != null && look.scope !== NO_GROUP) {
     drawHull(ctx, canvas, buckets.filter((b) => b.group === look.scope).flatMap((b) => b.dots), look.scope, side);
   }
+  if (clusters.length) drawNumbers(ctx, canvas, clusters, side);
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
   ctx.globalAlpha = 1;
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
@@ -240,7 +319,7 @@ export function drawMap(canvas, points, marked = null, look = {}) {
 
 /** Whether two looks of the map are the same (see groupAlpha). */
 const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
-  && (a.hull !== false) === (b.hull !== false) && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null);
+  && (a.hull !== false) === (b.hull !== false) && !a.outlines === !b.outlines && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null);
 
 /** The redraws of the map canvases in the page, called when the theme changes; a canvas out of the page leaves
  *  the set at the next change, and comes back with its next `show` (#1743). */
