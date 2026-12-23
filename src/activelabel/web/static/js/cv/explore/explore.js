@@ -25,6 +25,7 @@ import { scrollToNode } from '../../shell/motion.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { can, targetsOf } from '../common/capabilities.js';
 
 /** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
 export const TEXT_MODEL = 'clip_vit_b32';
@@ -190,7 +191,7 @@ function buildPanel(state) {
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
     onLoad: (total) => { state.filterTotal = total; state.scopeRow.shown(total); state.txt.shown(total); state.selLine.draw(); drawToolbar(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
-    targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
+    targets: () => targetsOf(state.ctx.project),
     onValue: () => state.page.refreshProject(),
   });
   clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
@@ -244,7 +245,7 @@ function tell(state) { state.listeners.forEach((fn) => fn()); }
 /** The pairs of classes the map mixes up (#969): classification projects only. @param {ExploreState} state The step. */
 function loadPairs(state) {
   if (!state.pairs) return undefined;   // the map block reports its first state while the step is built
-  const classified = !!(state.ctx.project && state.ctx.project.task === 'classification');
+  const classified = can(state.ctx.project, 'single_class');
   state.pairs.node.hidden = !classified;
   return classified ? state.pairs.load() : undefined;
 }
@@ -327,7 +328,7 @@ function showGallery(state, ids, title, extra) {
     projectId: state.projectId, ids, title,
     host: state.node.parentElement, below: state.sections.node.querySelector('.step-tabs'),
     onChange: () => after(state), onAnnotate: (marked) => annotateSelection(state, marked),
-    bulk: state.ctx.project && state.ctx.project.task === 'classification' ? { project: () => state.ctx.project, changed: () => after(state) } : null,
+    bulk: can(state.ctx.project, 'single_class') ? { project: () => state.ctx.project, changed: () => after(state) } : null,
     ...extra,
   });
 }

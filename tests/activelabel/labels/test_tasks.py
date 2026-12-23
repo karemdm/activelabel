@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from activelabel.labels.tasks import Task
@@ -77,3 +80,10 @@ def test_the_capabilities_of_every_task_keep_the_rules_of_before(task):
 
 def test_every_task_has_capabilities_and_exports_somewhere():
     assert all(task.capabilities.export_formats for task in Task)
+
+
+def test_the_copy_the_interface_tests_use_is_the_one_the_server_sends():
+    copy = Path(__file__).parents[2] / "js" / "helpers" / "capabilities.json"
+    assert json.loads(copy.read_text(encoding="utf-8")) == {
+        task.value: task.capabilities.as_dict() for task in Task
+    }

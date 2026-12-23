@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -17,7 +18,7 @@ const { newTaskDialog } = await import('../../../../src/activelabel/web/static/j
 /** The dialog on a page of a detection project; `hooks` records what the page is asked to redraw. */
 function makeDialog() {
   const hooks = { tasks: 0, classes: 0 };
-  const ctx = { project: { id: 2, task: 'detection', classes: [] }, panels: {}, busy: new Set() };
+  const ctx = { project: { id: 2, task: 'detection', capabilities: CAPABILITIES.detection, classes: [] }, panels: {}, busy: new Set() };
   const page = { ctx, projectId: 2, showTab: () => {} };
   const dialog = newTaskDialog(page, { onTasksChanged: async () => { hooks.tasks += 1; }, onClassesApplied: async () => { hooks.classes += 1; } });
   document.body.append(...dialog.nodes);
@@ -169,7 +170,7 @@ test('a wrong number of images per job is said under its field and nothing is se
 /** The dialog on a classification project (class folders are offered only there). */
 function makeClassification() {
   const hooks = { tasks: 0, classes: 0 };
-  const ctx = { project: { id: 2, task: 'classification', classes: [] }, panels: {}, busy: new Set() };
+  const ctx = { project: { id: 2, task: 'classification', capabilities: CAPABILITIES.classification, classes: [] }, panels: {}, busy: new Set() };
   const dialog = newTaskDialog({ ctx, projectId: 2, showTab: () => {} }, { onTasksChanged: async () => { hooks.tasks += 1; }, onClassesApplied: async () => { hooks.classes += 1; } });
   document.body.append(...dialog.nodes);
   return { dialog, hooks, ctx };

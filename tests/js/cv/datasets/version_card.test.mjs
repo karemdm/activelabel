@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -37,8 +38,8 @@ test('totalOf and pctOf: the sum of the parts and a whole percentage (0 for an e
 test('videoInfos and isClassification: the video notes among the warnings, and the project task', () => {
   assert.deepEqual(videoInfos([{ code: 'video_split', video: 'a' }, { code: 'other' }]), [{ code: 'video_split', video: 'a' }]);
   assert.deepEqual(videoInfos(null), []);
-  assert.equal(isClassification({ ctx: { project: { task: 'classification' } } }), true);
-  assert.equal(isClassification({ ctx: { project: { task: 'detection' } } }), false);
+  assert.equal(isClassification({ ctx: { project: { task: 'classification', capabilities: CAPABILITIES.classification } } }), true);
+  assert.equal(isClassification({ ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }), false);
 });
 
 test('trainBlockReason: no reason for a usable split or k folds; says which part is missing', () => {
@@ -118,7 +119,7 @@ test('statsList: the parts only, not the reports about the whole split (#978)', 
 /** A step stand-in for a card: it records what the card asks of it. */
 function stepOf() {
   const calls = [];
-  return { calls, projectId: 7, ctx: { project: { id: 7, task: 'detection' }, panels: {} }, showTab: () => {}, openNew: (...a) => calls.push(['new', ...a]) };
+  return { calls, projectId: 7, ctx: { project: { id: 7, task: 'detection', capabilities: CAPABILITIES.detection }, panels: {} }, showTab: () => {}, openNew: (...a) => calls.push(['new', ...a]) };
 }
 const BASE = { version: 4, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] };
 

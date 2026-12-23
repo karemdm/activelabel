@@ -8,6 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { CAPABILITIES, TASKS } = await import('../../helpers/capabilities.mjs');
 const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
 
 setMessages({
@@ -18,26 +19,25 @@ setMessages({
 test('a classification export is named by its class folders, not YOLO (#1771)', () => {
   assert.equal(formatName('yolo', 'classification'), 'Class folders');
   assert.equal(formatName('yolo', 'detection'), 'YOLO');
-  const row = exportRow({ projectId: 1 }, { version: 2, type: 'classification' });
+  const row = exportRow({ projectId: 1 }, { version: 2, type: 'classification', export_formats: CAPABILITIES.classification.export_formats });
   assert.deepEqual([...row.querySelectorAll('button')].map((b) => [b.dataset.format, b.textContent]), [['yolo', 'Class folders']]);
 });
 
-test('each task has the formats that can hold it', () => {
-  assert.deepEqual(exportFormats('detection'), ['yolo', 'coco']);
-  assert.deepEqual(exportFormats('keypoints'), ['yolo', 'coco']);
-  assert.deepEqual(exportFormats('classification'), ['yolo']);   // COCO has no label for a whole image
-  assert.deepEqual(exportFormats('regression'), ['csv']);   // a number per image: only the CSV manifest
+test('each task has the formats that can hold it, as the server says (#1915)', () => {
+  const expected = { classification: ['yolo'], detection: ['yolo', 'coco'], segmentation: ['yolo', 'coco'], keypoints: ['yolo', 'coco'], regression: ['csv'] };
+  for (const task of TASKS) assert.deepEqual(exportFormats({ type: task, export_formats: CAPABILITIES[task].export_formats }), expected[task], task);
+  assert.deepEqual(exportFormats({ type: 'detection' }), []);   // a summary without formats offers none
   assert.equal(exportUrl(3, 2, 'ab12'), '/api/projects/3/datasets/2/export/ab12');
 });
 
 test('each version shows one button per format: CSV for regression', () => {
-  const csv = exportRow({ projectId: 1 }, { version: 1, type: 'regression' });
+  const csv = exportRow({ projectId: 1 }, { version: 1, type: 'regression', export_formats: CAPABILITIES.regression.export_formats });
   assert.deepEqual([...csv.querySelectorAll('button')].map((b) => b.textContent), ['CSV']);
-  const row = exportRow({ projectId: 1 }, { version: 4, type: 'detection' });
+  const row = exportRow({ projectId: 1 }, { version: 4, type: 'detection', export_formats: CAPABILITIES.detection.export_formats });
   const buttons = [...row.querySelectorAll('button')];
   assert.deepEqual(buttons.map((b) => b.dataset.format), ['yolo', 'coco']);
   assert.equal(buttons[1].getAttribute('aria-label'), 'Export version 4 as COCO');
-  assert.ok(exportRow({ projectId: 1 }, { version: 4, type: 'detection', incomplete: true }).querySelector('button').disabled);
+  assert.ok(exportRow({ projectId: 1 }, { version: 4, type: 'detection', export_formats: CAPABILITIES.detection.export_formats, incomplete: true }).querySelector('button').disabled);
 });
 
 test('an export starts a job and its zip is downloaded only when the job is done', async () => {
@@ -51,7 +51,7 @@ test('an export starts a job and its zip is downloaded only when the job is done
   };
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job.id); } }, { version: 2, type: 'detection' });
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job.id); } }, { version: 2, type: 'detection', export_formats: CAPABILITIES.detection.export_formats });
     document.body.appendChild(row);
     row.querySelector('[data-format="coco"]').click();
     await settle();
@@ -75,7 +75,7 @@ test('a refusal is shown as a message and no job starts', async () => {
   globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'x', code: 'export_images_missing', params: { count: 2 } }) });
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job); } }, { version: 2, type: 'detection' });
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job); } }, { version: 2, type: 'detection', export_formats: CAPABILITIES.detection.export_formats });
     document.body.appendChild(row);
     row.querySelector('[data-format="yolo"]').click();
     await settle();

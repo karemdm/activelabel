@@ -13,6 +13,7 @@ import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
 import { add, el, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
+import { can } from '../common/capabilities.js';
 
 /** How many classes the class balance on a version card shows. */
 const CARD_CLASSES = 8;
@@ -42,7 +43,7 @@ const WARN_GROUP = {
  * @returns {boolean} True for a classification project.
  */
 export function isClassification(step) {
-  return !!(step.ctx.project && step.ctx.project.task === 'classification');
+  return can(step.ctx.project, 'single_class');
 }
 
 /* sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists */

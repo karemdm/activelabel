@@ -9,6 +9,7 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { classPicker, readClassCounts } from '../../shell/class_picker.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { can } from '../common/capabilities.js';
 
 /** How long the toast with "Undo" stays (ms). */
 export const UNDO_MS = 8000;
@@ -120,7 +121,7 @@ export function bulkClassBar(o) {
   bar.pick = classPicker({
     id: 'bulk-class', projectId: o.projectId, label: t('bulk.class'), emptyText: t('bulk.pick'),
     classes: () => { const p = o.project(); return p ? p.classes : []; },
-    counts: () => { const p = o.project(); return readClassCounts(o.projectId, Boolean(p) && p.task === 'classification'); },
+    counts: () => { const p = o.project(); return readClassCounts(o.projectId, can(p, 'single_class')); },
     onPick: () => update(bar),
   });
   bar.apply.addEventListener('click', () => applyClass(bar));
@@ -153,7 +154,7 @@ function update(bar) {
   if (bar.pick.value() && !project.classes.includes(/** @type {string} */ (bar.pick.value()))) bar.pick.setValue(null);   // the class was removed or renamed
   const name = bar.pick.value() || '';
   bar.apply.disabled = !name || !ids.length;
-  const counts = name && ids.length ? previewCounts(ids, bar.known, name, project.task === 'classification') : null;
+  const counts = name && ids.length ? previewCounts(ids, bar.known, name, can(project, 'single_class')) : null;
   bar.preview.textContent = counts ? previewText(counts, name) : '';
   bar.asked = null;
   if (counts && counts.unknown) exactPreview(bar, ids, name);

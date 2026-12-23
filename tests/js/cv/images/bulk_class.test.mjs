@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { flush } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -81,7 +82,7 @@ function makeBar(answer) {
     reload: () => events.push('reload'),
     setSelected: (ids) => { selected.clear(); ids.forEach((i) => selected.add(i)); events.push('selected'); },
   };
-  const bar = bulkClassBar({ projectId: 3, project: () => ({ task: 'classification', classes: ['cat', 'dog'] }), grid, changed: () => events.push('changed') });
+  const bar = bulkClassBar({ projectId: 3, project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat', 'dog'] }), grid, changed: () => events.push('changed') });
   document.body.append(bar.node, bar.notice);
   const calls = [];
   globalThis.fetch = async (url, init) => {
