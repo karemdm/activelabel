@@ -110,6 +110,24 @@ def test_deleting_an_image_removes_its_tags(tmp_path):
     assert load_tags(folder) == {second: ["blurry"]}
 
 
+def test_the_delete_impact_names_the_versions_that_hold_the_images(tmp_path):
+    """#1826: the question before "Delete permanently" names the versions the images leave incomplete."""
+    client, state = setup_project(tmp_path, task="classification")
+    ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]
+    first, second = ids
+    labels = {first: [Label("a")], second: [Label("a")]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a"], labels, {}))
+    free = client.post("/api/projects/1/images/delete-impact", json={"ids": [first]}).json()
+    assert free["versions"] == [] and free["images"] == 0
+    made = client.post("/api/projects/1/datasets", json={"allow_empty": True})
+    assert made.status_code == 200, made.text
+    held = client.post("/api/projects/1/images/delete-impact", json={"ids": [first, second]}).json()
+    assert held["versions"] == [1] and held["images"] == 2
+    assert held["details"] == [{"version": 1, "images": 2}]
+    assert client.post("/api/projects/9/images/delete-impact", json={"ids": [first]}).status_code == 404
+    assert client.get("/api/projects/1/images").json()["total"] == 2  # asking deletes nothing
+
+
 def test_folder_import_is_a_job(tmp_path):
     root = tmp_path / "data"
     make_image(root / "set/a.png")

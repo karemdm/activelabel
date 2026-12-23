@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { exclude, remove, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { deleteText, exclude, remove, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -65,11 +65,13 @@ test('deleting many images goes in parts and the button counts them', async () =
   const labels = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/images/delete-impact')) return { ok: true, status: 200, text: async () => JSON.stringify({ versions: [] }) };
     labels.push(document.querySelector('dialog button[type="submit"]').textContent);
     return { ok: true, status: 200, text: async () => JSON.stringify({ deleted: JSON.parse(init.body).ids.length }) };
   };
   try {
     const run = remove(state);
+    while (!document.querySelector('dialog')) await settle();   // the question comes after the impact is read
     const dlg = document.querySelector('dialog');
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     while (document.querySelector('dialog')) await settle();
@@ -78,4 +80,37 @@ test('deleting many images goes in parts and the button counts them', async () =
   assert.deepEqual(labels, ['Deleting… 0 of 450', 'Deleting… 200 of 450', 'Deleting… 400 of 450']);
   assert.equal(after, 1);
   assert.match(document.querySelector('#toasts').textContent, /450 images deleted/);
+});
+
+test('#1826: the delete question names the split versions the images leave incomplete, with their runs and models', () => {
+  const plain = deleteText(2, { versions: [] });
+  assert.equal(plain, '2 images will be deleted with their files, their annotations and their thumbnails. This cannot be undone.');
+  const one = deleteText(1, { versions: [1], images: 1, runs: [2], models: [1] });
+  assert.match(one, /^1 image will be deleted with its file/);
+  assert.match(one, /The split version v1 holds 1 of them and is left incomplete/);
+  assert.match(one, /Run #2 used these versions and cannot be repeated; it stays in the list\. Model m1 is kept and keeps working\. This cannot be undone\.$/);
+  const many = deleteText(5, { versions: [1, 2], images: 4, runs: [2, 3], models: [1, 2] });
+  assert.match(many, /The split versions v1, v2 hold 4 of them and are left incomplete/);
+  assert.match(many, /Runs #2, #3 used/);
+  assert.match(many, /Models m1, m2 are kept/);
+});
+
+test('#1826: Delete permanently reads what the images hold up before it asks', async () => {
+  const state = { projectId: 4, grid: { selected: new Set(['a', 'b']) }, after: async () => {} };
+  const real = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(String(url).split('/api')[1]);
+    const answer = String(url).endsWith('/delete-impact') ? { versions: [1], images: 2, runs: [], models: [] } : { deleted: 2 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  try {
+    const run = remove(state);
+    while (!document.querySelector('dialog')) await settle();
+    assert.match(document.querySelector('dialog').textContent, /split version v1 holds 2 of them/);
+    assert.deepEqual(calls, ['/projects/4/images/delete-impact']);   // nothing is deleted before the answer
+    document.querySelector('dialog').close('');
+    await run;
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(calls, ['/projects/4/images/delete-impact']);
 });

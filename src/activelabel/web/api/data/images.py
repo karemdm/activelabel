@@ -16,6 +16,7 @@ from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest,
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS, Body
+from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
@@ -250,6 +251,25 @@ def restore_images(project_id: int, body: ImageIds, state: AppState = STATE) -> 
     changed = state.manifest(project_id).set_status(body.ids, ACTIVE)
     follow_images(state, project_id)
     return {"changed": changed}
+
+
+@router.post("/projects/{project_id}/images/delete-impact")
+def delete_impact(project_id: int, body: ImageIds, state: AppState = STATE) -> dict[str, Any]:
+    """What deleting these images for good does to the split versions, asked before the confirmation.
+
+    Args:
+        project_id: Id of the project.
+        body: The image ids.
+        state: The shared state of the application.
+
+    Returns:
+        ``{versions, details, images, runs, models}``: the versions that hold some of the images, each with
+        how many (``details``), how many distinct images are held, the finished runs and the saved models
+        trained on those versions (the runs cannot be repeated, the models keep working).
+    """
+    state.manifest(project_id)  # 404 for an unknown project
+    used = versions_using_images(state, project_id, set(body.ids))
+    return {key: used[key] for key in ("versions", "details", "images", "runs", "models")}
 
 
 @router.post("/projects/{project_id}/images/delete")
