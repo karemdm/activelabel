@@ -8,8 +8,8 @@ import { num, t, tn } from '../../shell/i18n.js';
 /** The tools of the map, in the order of the segmented control, with their key. */
 export const TOOLS = [
   { id: 'move', key: 'v', label: 'groups.select' },
-  { id: 'box', key: 'b', label: 'sel.box' },
-  { id: 'lasso', key: 'l', label: 'groups.draw' },
+  { id: 'box', key: 'b', label: 'sel.box', help: 'sel.box_hint' },
+  { id: 'lasso', key: 'l', label: 'groups.draw', help: 'groups.draw_keys' },
 ];
 
 /** A box smaller than this (CSS pixels) is a click, not a selection. */
@@ -86,6 +86,7 @@ export function idsInScope(ids, points, scope) {
 export function toolSwitch(onTool) {
   const buttons = new Map(TOOLS.map((tool) => [tool.id, el('button', {
     type: 'button', class: 'tab', id: `sim-tool-${tool.id}`, 'aria-pressed': 'false', 'aria-keyshortcuts': tool.key.toUpperCase(),
+    title: tool.help ? t(tool.help) : null,   // what the tool does, on hover: the bar beside it keeps its size (#2247)
     onclick: () => onTool(tool.id),
   }, t(tool.label))]));
   const node = el('div', { class: 'tabs sim-tools-switch', role: 'group', 'aria-label': t('groups.mode') }, ...buttons.values());
@@ -97,6 +98,16 @@ export function toolSwitch(onTool) {
     node, press,
     disable: (off) => { for (const [id, button] of buttons) if (id !== 'move') /** @type {HTMLButtonElement} */ (button).disabled = off; },
   };
+}
+
+/**
+ * The keys of a tool, beside its counter in the bar (#2247): an info mark with the text as a tooltip and for screen
+ * readers (the overlay names it with aria-describedby), so the bar keeps one line and nothing below it moves.
+ * @param {string} text The keys and what they do.
+ * @returns {HTMLElement} The mark.
+ */
+export function keysHint(text) {
+  return el('span', { class: 'sim-keys', id: 'sim-draw-keys', title: text, tabindex: '0' }, icon('info', 16), el('span', { class: 'sr-only' }, text));
 }
 
 /**

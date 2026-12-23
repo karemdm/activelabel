@@ -6,7 +6,7 @@
  * the groups (map_outline.js) and edits one (map_edit.js). */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
-import { MIN_BOX_PX, boxPolygon, idsInBox, toolOfKey, toolSwitch } from './map_select.js';
+import { MIN_BOX_PX, boxPolygon, idsInBox, keysHint, toolOfKey, toolSwitch } from './map_select.js';
 import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -141,7 +141,7 @@ function startBox(dw) {
   dw.group = null;
   enter(dw, 'box', t('sel.box_label'));
   dw.tools.press('box');
-  fill(dw.status, el('span', { class: 'sim-mode-count' }, t('sel.box_hint')));
+  fill(dw.status, el('span', { class: 'sim-mode-count', title: t('sel.box_hint') }, t('sel.box_hint')));
   paint(dw);
 }
 
@@ -217,7 +217,7 @@ function enter(dw, mode, label) {
   dw.overlay.setAttribute('aria-label', label);
   dw.overlay.setAttribute('aria-describedby', 'sim-draw-keys');
   dw.o.onMode(true);
-  dw.overlay.focus();
+  dw.overlay.focus({ preventScroll: true });   // picking a tool never scrolls the page under the bar (#2247)
 }
 
 /** Ends the drawing or the editing (nothing is saved); `why` is said in a toast (the map changed under it). The focus
@@ -330,7 +330,7 @@ function drawStatus(dw) {
   fill(dw.status,
     el('strong', null, t('sel.lassoing')),
     el('span', { class: 'sim-mode-count', role: 'status', 'aria-live': 'polite' }, text),
-    el('p', { class: 'hint', id: 'sim-draw-keys' }, t('groups.draw_keys')),
+    keysHint(t('groups.draw_keys')),
     el('button', { type: 'button', class: 'btn sim-undo', disabled: !n, onclick: () => undo(dw) }, t('groups.undo')),
     el('button', { type: 'button', class: 'btn primary sim-finish', disabled: n < MIN_POINTS || !dw.inside.length, onclick: () => finish(dw) }, t('groups.finish')),
     el('button', { type: 'button', class: 'btn', onclick: () => cancel(dw) }, t('common.cancel')));
