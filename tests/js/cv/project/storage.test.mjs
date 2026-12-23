@@ -12,7 +12,8 @@ const { storageSection, usageRows, usageTable } = await import('../../../../src/
 
 setMessages({
   'storage.title': 'Storage', 'storage.total': 'Total', 'storage.cat.images': 'Images', 'storage.cat.checkpoints': 'Checkpoints',
-  'storage.cat.runs': 'Runs', 'storage.cat.datasets': 'Datasets', 'storage.cat.models': 'Models', 'storage.cat.exports': 'Exports',
+  'storage.cat.runs': 'Runs', 'storage.cat.datasets': 'Datasets', 'storage.cat.models': 'Models', 'storage.cat.exports': 'Model exports', 'storage.cat.downloads': 'Export zips',
+  'storage.zips_hint_one': '{n} zip ({size})', 'storage.zips_none': 'No zip', 'storage.zips_done_one': '{n} zip removed ({size})',
   'storage.cat.backups': 'Backups', 'storage.cat.analyses': 'Analyses', 'storage.cat.other': 'Other',
   'storage.checkpoints_hint_other': '{n} runs hold {size}', 'storage.checkpoints_hint_one': '{n} run holds {size}', 'storage.checkpoints_none': 'None',
   'storage.checkpoints_done_other': '{n} runs freed {size}', 'storage.old_none': 'None older than {days}', 'storage.days_invalid': 'Invalid days',
@@ -39,7 +40,7 @@ test('the usage table lists the categories that hold something and the total', (
   const table = usageTable(usage);
   assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2.0 KB');
   assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2.0 KB');
-  assert.equal(usageRows({ total: 0, categories: {} }).length, 10);   // an empty project still shows every row
+  assert.equal(usageRows({ total: 0, categories: {} }).length, 11);   // an empty project still shows every row
 });
 
 test('the section shows the usage and enables the cleanup only when a checkpoint is there', async () => {
@@ -97,5 +98,32 @@ test('deleting old runs checks the days and says when there is nothing to delete
     await settle();
     assert.equal(section.querySelector('[role="status"]').textContent, 'None older than 30');
     assert.equal(calls.at(-1).join(' '), 'GET /api/projects/4/storage/old-runs?days=30');
+  });
+});
+
+test('the export zips are their own row, not "Model exports", and the button removes them', async () => {
+  const withZip = { ...usage, total: 3072, categories: { images: 1024, checkpoints: 1024, downloads: 1024 }, export_zips: { files: 1, bytes: 1024 } };
+  const rows = usageRows(withZip);
+  assert.deepEqual(rows.map((r) => r.cat), ['images', 'checkpoints', 'downloads', 'total']);
+  await withApi({
+    'GET /api/projects/4/storage': withZip,
+    'POST /api/projects/4/storage/remove-export-zips': { files: 1, bytes: 1024 },
+  }, async (calls) => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    await settle();
+    assert.match(section.textContent, /Export zips1\.0 KB/);
+    assert.doesNotMatch(section.textContent, /Model exports/);
+    const button = section.querySelector('[data-act="remove-export-zips"]');
+    assert.equal(button.disabled, false);
+    assert.equal(section.querySelector('#st-zips-hint').textContent, '1 zip (1.0 KB)');
+    button.click();
+    await settle();
+    assert.ok(calls.some(([method, url]) => method === 'POST' && url.endsWith('/storage/remove-export-zips')));
+  });
+  await withApi({ 'GET /api/projects/4/storage': usage }, async () => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    await settle();
+    assert.equal(section.querySelector('[data-act="remove-export-zips"]').disabled, true);
+    assert.equal(section.querySelector('#st-zips-hint').textContent, 'No zip');
   });
 });

@@ -1,6 +1,6 @@
 // @ts-check
 /* The Storage section of the project settings (#892, #1392): what the project takes on disk by category, the removal of
- * the checkpoints of the runs that were not saved as a model, and the deletion of the old ones. */
+ * the zips of its exports and of the checkpoints of the runs that were not saved as a model, and the deletion of the old ones. */
 import { api } from '../../shell/api.js';
 import { dataTable } from '../../shell/data_table.js';
 import { confirmDialog } from '../../shell/dialogs.js';
@@ -9,7 +9,7 @@ import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { TRASH_HREF } from '../../shell/trash_undo.js';
 
-export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'backups', 'analyses', 'other'];
+export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'downloads', 'backups', 'analyses', 'other'];
 const DEFAULT_DAYS = 30;
 
 /**
@@ -46,6 +46,9 @@ async function load(ctx) {
       ? tn('storage.checkpoints_hint', usage.checkpoints.runs, { size: fmtBytes(usage.checkpoints.bytes) })
       : t('storage.checkpoints_none');
     ctx.checkpointsBtn.disabled = !usage.checkpoints.runs;
+    const zips = usage.export_zips || { files: 0, bytes: 0 };
+    ctx.zipsHint.textContent = zips.files ? tn('storage.zips_hint', zips.files, { size: fmtBytes(zips.bytes) }) : t('storage.zips_none');
+    ctx.zipsBtn.disabled = !zips.files;
     ctx.trash.hidden = !usage.trash;
     fill(ctx.trash, t('storage.trash', { size: fmtBytes(usage.trash || 0) }), ' ', el('a', { href: TRASH_HREF }, t('trash.open')));
     ctx.status.textContent = '';
@@ -60,6 +63,18 @@ async function removeCheckpoints(ctx) {
   try {
     const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`);
     toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
+  } catch (err) {
+    toastError(err);
+  }
+  await load(ctx);
+}
+
+/** Removes the zips of the project's exports, then reads the usage again. */
+async function removeZips(ctx) {
+  ctx.zipsBtn.disabled = true;
+  try {
+    const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-export-zips`);
+    toast(tn('storage.zips_done', done.files, { size: fmtBytes(done.bytes) }), 'success', 5000);
   } catch (err) {
     toastError(err);
   }
@@ -105,11 +120,14 @@ export function storageSection(projectId, id) {
     trash: el('p', { class: 'hint', hidden: true }),
     checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint' }),
     checkpointsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-checkpoints', 'aria-describedby': 'st-checkpoints-hint' }, t('storage.checkpoints_button')),
+    zipsHint: el('p', { class: 'hint', id: 'st-zips-hint' }),
+    zipsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-export-zips', 'aria-describedby': 'st-zips-hint' }, t('storage.zips_button')),
     days: el('input', { id: 'st-days', type: 'number', min: '1', max: '3650', step: '1', value: String(DEFAULT_DAYS), inputmode: 'numeric' }),
     oldBtn: el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-old-runs' }, t('storage.old_button')),
     status: el('p', { class: 'hint', role: 'status' }),
   };
   ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
+  ctx.zipsBtn.addEventListener('click', () => removeZips(ctx));
   ctx.oldBtn.addEventListener('click', () => deleteOldRuns(ctx));
   load(ctx);
   const node = el('section', { class: 'settings-section ps-section storage-section', id, 'aria-labelledby': 'st-title' },
@@ -119,6 +137,7 @@ export function storageSection(projectId, id) {
     ctx.trash,
     el('div', { class: 'storage-actions' },
       el('div', { class: 'storage-action' }, ctx.checkpointsBtn, ctx.checkpointsHint),
+      el('div', { class: 'storage-action' }, ctx.zipsBtn, ctx.zipsHint),
       el('div', { class: 'storage-action' },
         el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn)),
     ctx.status);
