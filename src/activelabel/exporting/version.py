@@ -36,7 +36,7 @@ from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
 from activelabel.exporting.csv_manifest import MANIFEST_NAME, manifest_csv
-from activelabel.exporting.yolo import data_yaml, holes_lost, label_lines
+from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -273,14 +273,14 @@ def _yolo_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     if task is Task.CLASSIFICATION:
         return {}
     classes = data["classes"]
+    points = _keypoints(items) if task is Task.KEYPOINTS else 0
     files = {
         f"labels/{it.group}/{it.name.rsplit('.', 1)[0]}.txt": "".join(
-            f"{line}\n" for line in label_lines(task, it.labels, classes)
+            f"{line}\n" for line in label_lines(task, it.labels, classes, points)
         )
         for it in items
     }
     groups = list(groups_of(data))
-    points = _keypoints(items) if task is Task.KEYPOINTS else 0
     folds = [g for g in groups if g.startswith("fold_")]
     test = {"test": "images/test"} if "test" in groups else {}
     if not folds:
@@ -373,18 +373,15 @@ def _summary(
         with_images: whether the image files go into the zip.
 
     Returns:
-        ``{format, type, images, groups, size_bytes, holes_lost}``: the images per group, the size of the
-        image files (0 without images) and the objects whose holes the format cannot hold (YOLO, #1663;
-        else 0).
+        ``{format, type, images, groups, size_bytes}``: the images per group and the size of the image files
+        (0 without images).
     """
-    lost = sum(holes_lost(task, it.labels) for it in items) if fmt == "yolo" else 0
     return {
         "format": fmt,
         "type": task.value,
         "images": len(items),
         "groups": {g: len(ids) for g, ids in groups_of(data).items()},
         "size_bytes": sum(it.record.size_bytes for it in items) if with_images else 0,
-        "holes_lost": lost,
     }
 
 
@@ -398,7 +395,7 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
         with_images: whether the image files go into the zip.
 
     Returns:
-        ``{format, type, images, groups, size_bytes, holes_lost}`` (see :func:`_summary`).
+        ``{format, type, images, groups, size_bytes}`` (see :func:`_summary`).
 
     Raises:
         DatasetNotFound: unknown version.

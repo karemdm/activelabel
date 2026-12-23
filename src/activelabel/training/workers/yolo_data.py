@@ -1,4 +1,7 @@
-"""The dataset of the YOLO worker: label files, the data YAML and the photo folders Ultralytics reads."""
+"""The dataset of the YOLO worker: label files, the data YAML and the photo folders Ultralytics reads.
+
+The label lines come from :mod:`yolo_lines`, shared with the YOLO export.
+"""
 
 from __future__ import annotations
 
@@ -11,48 +14,14 @@ from typing import Any
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers.rings import merge_shape
+    from activelabel.training.workers.yolo_lines import clip_unit, label_lines
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
-    from rings import merge_shape  # type: ignore[no-redef]
+    from yolo_lines import clip_unit, label_lines  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
-
-
-def object_extent(obj: dict[str, Any]) -> list[float] | None:
-    """Relative ``[x1, y1, x2, y2]`` of an object: its box, else the extent of its polygons or visible points.
-
-    Args:
-        obj: spec object with a relative ``bbox`` ``[x, y, w, h]``, ``polygons`` or ``keypoints``.
-
-    Returns:
-        The box, or ``None`` when the object has no shape.
-    """
-    if obj.get("bbox"):
-        x, y, w, h = obj["bbox"][:4]
-        return [x, y, x + w, y + h]
-    if obj.get("polygons"):
-        points = [p for ring in obj["polygons"] for p in ring]
-    else:
-        points = [p for p in obj.get("keypoints") or [] if (p[2] if len(p) > 2 else 2) > 0]
-    if not points:
-        return None
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return [min(xs), min(ys), max(xs), max(ys)]
-
-
-def clip_unit(value: float) -> float:
-    """A coordinate limited to the photo.
-
-    Args:
-        value: relative coordinate.
-
-    Returns:
-        The value between 0 and 1.
-    """
-    return min(max(value, 0.0), 1.0)
 
 
 def move_point(x: float, y: float, layout: tuple[int, int, int, int], size: int) -> tuple[float, float]:
@@ -110,46 +79,6 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
             points.append([x, y, p[2] if len(p) > 2 else 2] if inside else [0.0, 0.0, 0])
         moved["keypoints"] = points
     return moved
-
-
-def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) -> list[str]:
-    """The lines of an Ultralytics label file for the objects of an image (coordinates relative to it).
-
-    Args:
-        objects: spec objects (``label`` class index plus ``bbox``, ``polygons`` or ``keypoints``).
-        task: ``detection``, ``instance`` or ``keypoints``.
-        num_keypoints: points per object (pose).
-
-    Returns:
-        ``class cx cy w h`` for detection; ``class x1 y1 x2 y2 ...`` per object for instance segmentation
-        (its rings of at least 3 points and its holes joined into one by ``rings.merge_shape``, so an object
-        in several parts is one instance and its holes stay empty, as in the other workers); ``class cx cy w h
-        x y visibility ...`` for pose. Objects without the shape or whose box has no area are left out.
-    """
-    lines = []
-    for obj in objects:
-        box = object_extent(obj)
-        if box is None:
-            continue
-        x1, y1, x2, y2 = (clip_unit(v) for v in box)
-        if x2 <= x1 or y2 <= y1:
-            continue
-        cls = int(obj["label"])
-        if task == "instance":
-            ring = merge_shape(obj.get("polygons") or [], obj.get("holes"))
-            if ring:
-                lines.append(
-                    f"{cls} " + " ".join(f"{clip_unit(p[0]):.6f} {clip_unit(p[1]):.6f}" for p in ring)
-                )
-            continue
-        head = f"{cls} {(x1 + x2) / 2:.6f} {(y1 + y2) / 2:.6f} {x2 - x1:.6f} {y2 - y1:.6f}"
-        if task == "keypoints":
-            points = list(obj.get("keypoints") or [])
-            if len(points) != num_keypoints:
-                continue
-            head += "".join(f" {p[0]:.6f} {p[1]:.6f} {int(p[2] if len(p) > 2 else 2)}" for p in points)
-        lines.append(head)
-    return lines
 
 
 def data_yaml(

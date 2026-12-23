@@ -59,7 +59,8 @@ PROBLEMS: dict[str, tuple[str, str]] = {
     "unsupported_shape": ("warning", "Some shapes of an unsupported type were skipped."),
     "rle_bbox_only": (
         "warning",
-        "Mask (RLE) objects were imported as boxes only (in a segmentation project: boxes to segment).",
+        "Compressed mask (RLE) objects were imported as boxes only (in a segmentation project: boxes to "
+        "segment).",
     ),
     "multiple_classes": ("warning", "Some images have more than one class; only the first one is kept."),
     "value_invalid": ("warning", "Some values are not a finite number and were skipped."),

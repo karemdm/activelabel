@@ -1,10 +1,10 @@
 """YOLO (Ultralytics) text of an export: label lines and ``data.yaml``.
 
-The inverse of :mod:`activelabel.annotations.yolo`, which reads the same shapes: ``cls cx cy w h`` for a box,
-``cls x1 y1 x2 y2 ...`` for a polygon (the rings of an object in several parts joined into one, see
-:func:`activelabel.training.workers.rings.merge_rings`) and ``cls cx cy w h x y v ...`` for a pose. The format
-has no hole: a polygon with holes (#1663) is written as its outer rings, and :func:`holes_lost` counts those
-objects so that the export can say so.
+The inverse of :mod:`activelabel.annotations.yolo`, which reads the same shapes. The label lines are written
+by :func:`activelabel.training.workers.yolo_lines.label_lines`, the one the YOLO worker uses for training
+(#2385): ``cls cx cy w h`` for a box, ``cls x1 y1 x2 y2 ...`` for a polygon (the rings and holes of an object
+joined into one, see :func:`activelabel.training.workers.rings.merge_shape`, so a hole stays empty) and
+``cls cx cy w h x y v ...`` for a pose.
 """
 
 from __future__ import annotations
@@ -13,92 +13,46 @@ from typing import Any
 
 import yaml
 
-from activelabel.annotations.context import bbox_of_points
 from activelabel.labels.keypoints import flip_idx, schema_for
-from activelabel.labels.model import Label, clamp01
+from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.training.workers.rings import merge_rings
+from activelabel.training.workers import yolo_lines
+
+KINDS = {Task.DETECTION: "detection", Task.SEGMENTATION: "instance", Task.KEYPOINTS: "keypoints"}
+"""The worker task name of each task a YOLO label file holds."""
 
 
-def _number(value: float) -> str:
-    """A coordinate as written in a label file.
-
-    Args:
-        value: a relative coordinate.
-
-    Returns:
-        The value kept inside 0..1 with six decimals.
-    """
-    return f"{clamp01(value):.6f}"
-
-
-def _box_values(label: Label) -> list[float] | None:
-    """The centre and size of an object's box.
-
-    Args:
-        label: an object label; a polygon or points give the box when it has none of its own.
-
-    Returns:
-        ``[cx, cy, w, h]`` (relative), or None when the label has no box.
-    """
-    box = label.bbox
-    if box is None and label.polygons:
-        box = bbox_of_points(p for ring in label.polygons for p in ring)
-    if box is None:
-        return None
-    x, y, w, h = box
-    return [x + w / 2, y + h / 2, w, h]
-
-
-def label_lines(task: Task, labels: list[Label], classes: list[str]) -> list[str]:
-    """The lines of the label file of one image.
+def label_lines(
+    task: Task, labels: list[Label], classes: list[str], keypoints: int | None = None
+) -> list[str]:
+    """The lines of the label file of one image, as the YOLO training writes them.
 
     Args:
         task: ``detection``, ``segmentation`` or ``keypoints``.
         labels: the objects of the image.
         classes: class names; a label's index in this list is its class number.
+        keypoints: points per object of a pose version; None takes the number of the first object with
+            points.
 
     Returns:
-        One line per object: a box, a pose, or the polygon of a segmentation object (its rings joined into
-        one, so an object in several parts stays one object); objects without the shape of the task are left
-        out. Empty for a background image.
+        One line per object: a box, a pose, or the polygon of a segmentation object (its rings and holes
+        joined into one, so an object in several parts stays one object); objects without the shape of the
+        task are left out. Empty for a background image.
     """
     index = {name: i for i, name in enumerate(classes)}
-    lines: list[str] = []
-    for label in labels:
-        cls = index[label.label]
-        if task is Task.SEGMENTATION:
-            ring = merge_rings(label.polygons or [])
-            if ring:
-                lines.append(f"{cls} " + " ".join(f"{_number(p[0])} {_number(p[1])}" for p in ring))
-            continue
-        box = _box_values(label)
-        if box is None:
-            continue
-        line = f"{cls} " + " ".join(_number(v) for v in box)
-        if task is Task.KEYPOINTS:
-            if not label.keypoints:
-                continue
-            line += "".join(
-                f" {_number(p[0])} {_number(p[1])} {int(p[2]) if len(p) > 2 else 2}" for p in label.keypoints
-            )
-        lines.append(line)
-    return lines
-
-
-def holes_lost(task: Task, labels: list[Label]) -> int:
-    """How many objects lose their holes in a YOLO export.
-
-    Args:
-        task: the task of the version (only segmentation writes polygons).
-        labels: the objects.
-
-    Returns:
-        The objects with polygons and holes; 0 for the other tasks.
-    """
-    if task is not Task.SEGMENTATION:
-        return 0
-    return sum(1 for label in labels if label.polygons and label.holes)
+    if keypoints is None:
+        keypoints = next((len(lb.keypoints) for lb in labels if lb.keypoints), 0)
+    objects = [
+        {
+            "label": index[lb.label],
+            "bbox": lb.bbox,
+            "polygons": lb.polygons,
+            "holes": lb.holes,
+            "keypoints": lb.keypoints,
+        }
+        for lb in labels
+    ]
+    return yolo_lines.label_lines(objects, KINDS[task], keypoints)
 
 
 def data_yaml(

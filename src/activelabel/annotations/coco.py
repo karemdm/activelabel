@@ -1,7 +1,9 @@
-"""COCO JSON: boxes, polygons, RLE (box only) and keypoints (with their names and skeleton).
+"""COCO JSON: boxes, polygons, RLE masks and keypoints (with their names and skeleton).
 
-RLE masks are not decoded: the object is counted (problem ``rle_bbox_only``) and imported with its
-``bbox`` only, so a file with only RLE objects is read as detection.
+An uncompressed RLE mask (``counts`` a list, as ActiveLabel writes an object with holes and CVAT writes a
+mask) is read as rings and holes along the pixel edges (#2385), so it fills the same pixels. A compressed one
+(``counts`` a string) is not decoded: the object is counted (problem ``rle_bbox_only``) and imported with
+its ``bbox`` only.
 
 The ``attributes`` object of an annotation (as CVAT's COCO export and ActiveLabel's write it) gives the
 values of the label's attributes (#702); the ones CVAT adds of its own (``occluded``, ``rotation``,
@@ -15,9 +17,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy
+
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size
 from activelabel.labels.keypoints import from_coco_skeleton
 from activelabel.labels.model import Label
+from activelabel.labels.outlines import mask_rings
 
 CVAT_EXTRAS = frozenset({"occluded", "rotation", "track_id", "keyframe", "z_order"})  # not label attributes
 
@@ -127,7 +132,7 @@ def parse_annotation(
         return None
     name = str(cat["name"])
     try:
-        polygons = _polygons(ctx, ann.get("segmentation"), width, height, where)
+        polygons, holes = _shapes(ctx, ann.get("segmentation"), width, height, where)
         keypoints = _keypoints(ctx, ann.get("keypoints"), cat, width, height, where)
         bbox = None
         if ann.get("bbox"):
@@ -146,6 +151,7 @@ def parse_annotation(
         name,
         bbox=bbox,
         polygons=polygons or None,
+        holes=holes or None,
         keypoints=keypoints or None,
         attributes=_attribute_values(ann.get("attributes")),
     )
@@ -173,6 +179,57 @@ def _attribute_values(raw: Any) -> dict[str, str | float | bool] | None:
     return out or None
 
 
+def _shapes(
+    ctx: ParseContext, seg: Any, width: float, height: float, where: str
+) -> tuple[list[list[list[float]]] | None, list[list[list[float]]] | None]:
+    """Relative polygon rings and holes of a COCO ``segmentation`` value.
+
+    Args:
+        ctx: parse context that records the problems found.
+        seg: the ``segmentation`` value: polygon rings (see :func:`_polygons`) or an RLE dict.
+        width: width in pixels of the image.
+        height: height in pixels of the image.
+        where: image name, shown as the example of any problem.
+
+    Returns:
+        ``(polygons, holes)``; holes only come from an RLE mask. ``(None, None)`` when there is no usable
+        shape (a compressed RLE mask is reported as ``rle_bbox_only``).
+    """
+    if not isinstance(seg, dict):
+        return _polygons(ctx, seg, width, height, where), None
+    mask = rle_mask(seg)
+    if mask is None:
+        ctx.problem("rle_bbox_only", where)
+        return None, None
+    polygons, holes = mask_rings(mask)
+    return polygons or None, holes or None
+
+
+def rle_mask(seg: dict[str, Any]) -> Any:
+    """The pixels of an uncompressed COCO run-length (runs column by column, starting with empty pixels).
+
+    Args:
+        seg: ``{"counts": [...], "size": [height, width]}``.
+
+    Returns:
+        A ``(height, width)`` boolean array, or None for a compressed run-length (``counts`` a string) or one
+        whose runs do not fill the size.
+
+    Raises:
+        TypeError: when an item of ``size`` or ``counts`` is not a number.
+        ValueError: when an item of ``size`` or ``counts`` is a text that is not a number.
+    """
+    counts, size = seg.get("counts"), seg.get("size")
+    if not isinstance(counts, list) or not isinstance(size, list) or len(size) != 2:
+        return None
+    height, width = (int(v) for v in size)
+    runs = [int(v) for v in counts]
+    if height <= 0 or width <= 0 or min(runs, default=0) < 0 or sum(runs) != height * width:
+        return None
+    flat = numpy.repeat(numpy.arange(len(runs)) % 2 == 1, runs)
+    return flat.reshape(width, height).T
+
+
 def _polygons(
     ctx: ParseContext, seg: Any, width: float, height: float, where: str
 ) -> list[list[list[float]]] | None:
@@ -180,19 +237,14 @@ def _polygons(
 
     Args:
         ctx: parse context that records the problems found.
-        seg: the ``segmentation`` value: a list of flat rings ``[x1, y1, x2, y2, ...]``, one flat ring, or an
-            RLE dict.
+        seg: the ``segmentation`` value: a list of flat rings ``[x1, y1, x2, y2, ...]`` or one flat ring.
         width: width in pixels of the image.
         height: height in pixels of the image.
         where: image name, shown as the example of any problem.
 
     Returns:
-        The rings as lists of relative ``[x, y]`` points, or None when there are no usable ones (an RLE mask
-        is reported as ``rle_bbox_only``).
+        The rings as lists of relative ``[x, y]`` points, or None when there are no usable ones.
     """
-    if isinstance(seg, dict):  # RLE
-        ctx.problem("rle_bbox_only", where)
-        return None
     if not isinstance(seg, list) or not seg:
         return None
     rings_raw = [seg] if all(isinstance(v, (int, float)) for v in seg) else seg

@@ -429,7 +429,7 @@ def check_dataset_export(
         state: The shared state of the application.
 
     Returns:
-        ``{format, type, images, groups, size_bytes, holes_lost}``.
+        ``{format, type, images, groups, size_bytes}``.
     """
     state.project(project_id)
     return _check(state.store.dir(project_id), number, format, images)
@@ -485,7 +485,7 @@ def _check(project_dir: Path, number: int, fmt: str, images: bool) -> dict[str, 
         images: Whether the image files go into the zip.
 
     Returns:
-        ``{format, type, images, groups, size_bytes, holes_lost}``.
+        ``{format, type, images, groups, size_bytes}``.
 
     Raises:
         ApiError: 404 ``dataset_not_found``, or 400 with the code of the refusal.

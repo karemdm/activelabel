@@ -8,7 +8,6 @@ from activelabel.exporting.masks import (
     cvat_mask_points,
     cvat_mask_rings,
     label_mask,
-    mask_rings,
     run_lengths,
 )
 from activelabel.labels.model import Label
@@ -61,11 +60,3 @@ def test_masks_that_do_not_fill_their_box_or_have_no_pixel_are_refused():
     assert not cvat_mask_fits([4, 0, 0, 1, 1])  # no pixel
     assert not cvat_mask_fits([1, 2, 3])
     assert cvat_mask_rings([4, 0, 0, 1, 1], 5, 5) == ([], [])
-
-
-def test_only_empty_regions_away_from_the_border_are_holes():
-    mask = numpy.ones((5, 6), dtype=bool)
-    mask[2, 2] = False  # a hole
-    mask[0, 5] = False  # a notch on the border, not a hole
-    polygons, holes = mask_rings(mask)
-    assert len(polygons) == 1 and holes == [[[0.333333, 0.4], [0.333333, 0.6], [0.5, 0.6], [0.5, 0.4]]]

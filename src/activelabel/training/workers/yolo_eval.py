@@ -24,9 +24,11 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import fitting  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers.yolo_data import clip_unit, label_lines, move_object, object_extent
+    from activelabel.training.workers.yolo_data import move_object
+    from activelabel.training.workers.yolo_lines import clip_unit, label_lines, object_extent
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    from yolo_data import clip_unit, label_lines, move_object, object_extent  # type: ignore[no-redef]
+    from yolo_data import move_object  # type: ignore[no-redef]
+    from yolo_lines import clip_unit, label_lines, object_extent  # type: ignore[no-redef]
 
 Scores = dict[str, Any]
 

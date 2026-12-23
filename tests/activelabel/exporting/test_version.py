@@ -14,6 +14,7 @@ from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
 from activelabel.exporting import version
+from activelabel.exporting.masks import label_mask
 from activelabel.exporting.version import (
     check_export,
     clear_exports,
@@ -235,17 +236,22 @@ def test_check_reports_groups_and_size(tmp_path):
         "images": 2,
         "groups": {"train": 1, "test": 1},
         "size_bytes": 2,
-        "holes_lost": 0,
     }
 
 
-def test_check_counts_the_shapes_a_yolo_export_writes_without_their_holes(tmp_path):
-    project_dir, _, ids = _setup(tmp_path, ["a.png"])
+@pytest.mark.parametrize("fmt", ["yolo", "coco"])
+def test_a_polygon_with_holes_round_trips_with_the_same_pixels(tmp_path, fmt):
+    """#2385: export then import keeps the hole (COCO as a run-length, YOLO as one bridged ring)."""
+    project_dir, manifest, ids = _setup(tmp_path, ["a.png"])
     square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
-    holed = Label("cão", polygons=[square], holes=[[[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]])
-    _version(project_dir, "segmentation", {"train": ids}, {ids[0]: [holed, Label("cão", polygons=[square])]})
-    assert check_export(project_dir, 1, "yolo")["holes_lost"] == 1
-    assert check_export(project_dir, 1, "coco")["holes_lost"] == 0
+    holed = Label("cão", polygons=[square], holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]])
+    _version(project_dir, "segmentation", {"train": ids}, {ids[0]: [holed]})
+    archive = tmp_path / "out.zip"
+    assert "holes_lost" not in export_version(project_dir, 1, fmt, archive)
+    (back,) = _reimport(archive, fmt, tmp_path / "x", manifest)[ids[0]]
+    want = label_mask(holed, 64, 48)
+    assert back.label == "cão" and not want[24, 32] and want.sum() > 0
+    assert (label_mask(back, 64, 48) == want).all()
 
 
 REGRESSION = {"idade": 34.5, "altura m": 1e-05}
