@@ -13,12 +13,14 @@ setMessages({ 'shapes.tool_select': 'Select', 'shapes.tools': 'Tools' }, 'en');
 
 test('#1423: the tool column lists the tools with their key, marks the one in use and tells a click', () => {
   const picked = [];
-  const bar = tools.toolBar({ current: 'select', onPick: (id) => picked.push(id), tools: [tools.TOOLS[0], { id: 'other', code: 'KeyO', label: 'O', text: 'x' }] });
+  const bar = tools.toolBar({ current: 'select', onPick: (id) => picked.push(id), tools: [tools.TOOLS[0], { id: 'other', code: 'KeyO', label: 'O', text: 'x', icon: 'box' }] });
   const buttons = bar.element.querySelectorAll('.shape-tool');
   assert.equal(buttons.length, 2);
   assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
   assert.equal(buttons[0].title, 'Select (V)');
   assert.equal(buttons[0].getAttribute('aria-label'), 'V Select', 'the visible letter starts the accessible name (#2064)');
+  assert.ok(buttons[0].querySelector('.icon-pointer'), 'each tool shows its icon, the letter of its key in the corner (#2081)');
+  assert.equal(buttons[0].querySelector('.shape-tool-key').textContent, 'V');
   buttons[1].click();
   bar.setCurrent('other');
   assert.deepEqual(picked, ['other']);

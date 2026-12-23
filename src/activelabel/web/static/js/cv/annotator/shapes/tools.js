@@ -4,7 +4,7 @@
  * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
  * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. */
-import { el } from '../../../shell/dom.js';
+import { el, icon } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 
 /** The scope of the keys that act on the selected shape. */
@@ -13,16 +13,16 @@ export const SHAPES_SCOPE = 'shapes';
 export const BIG_STEP = 10;
 
 /**
- * A tool of the shape layer.
- * @typedef {{id: string, code: string, label: string, text: string, tasks?: string[]}} Tool
+ * A tool of the shape layer: its id, key, the letter of the key, the key of its name, its icon and the types it is for.
+ * @typedef {{id: string, code: string, label: string, text: string, icon: string, tasks?: string[]}} Tool
  */
 
 /** @type {Tool[]} The tools, in the order of the column. */
 export const TOOLS = [
-  { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select' },
-  { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', tasks: ['detection'] },
-  { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', tasks: ['keypoints'] },
-  { id: 'polygon', code: 'KeyG', label: 'G', text: 'shapes.tool_polygon', tasks: ['segmentation'] },
+  { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select', icon: 'pointer' },
+  { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', icon: 'box', tasks: ['detection'] },
+  { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', icon: 'point', tasks: ['keypoints'] },
+  { id: 'polygon', code: 'KeyG', label: 'G', text: 'shapes.tool_polygon', icon: 'polygon', tasks: ['segmentation'] },
 ];
 
 /**
@@ -33,16 +33,17 @@ export const TOOLS = [
 export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tasks.includes(task));
 
 /**
- * The tool column.
+ * The tool column: each tool is its icon with the letter of its key in the corner (#2081); the name and the key are
+ * its tooltip and its accessible name.
  * @param {{current: string, onPick: (id: string) => void, tools?: Tool[]}} o The tool in use, what a click does, and
  *   the tools (default: {@link TOOLS}).
  * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update.
  */
 export function toolBar({ current, onPick, tools = TOOLS }) {
   const buttons = tools.map((tool) => el('button', {
-    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': `${tool.label} ${t(tool.text)}`, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
+    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': `${tool.label} ${t(tool.text)}`, 'aria-keyshortcuts': tool.label, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
     onclick: () => onPick(tool.id),
-  }, el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label), el('span', { class: 'sr-only' }, t(tool.text))));
+  }, icon(tool.icon, 20), el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label)));
   return {
     element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons),
     setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },

@@ -1,0 +1,133 @@
+// @ts-check
+/* The Shapes tab of the annotator (#1661), as in Continuous Learning (components/shape-list.js): one row per shape of
+ * the image on screen (a box, a polygon or a pose), with the swatch and the name of its class, its number and its size
+ * or points; a suggestion of a model says so. A click on a row selects the shape on the canvas (and the canvas
+ * selecting a shape selects its row). The arrows, Home and End move between the rows; Enter or Space selects; Delete
+ * deletes. The class colour is only the swatch: rows are never tinted. With hundreds of shapes the list scrolls and the
+ * selected row is kept in view. */
+import { el, fill } from '../../shell/dom.js';
+import { num, t, tn } from '../../shell/i18n.js';
+import { isPrediction } from '../common/labels.js';
+
+/**
+ * A row of the list.
+ * @typedef {{place: number, name: string, detail: string, suggested: boolean}} ShapeRow
+ */
+
+/**
+ * The size of a box in pixels of the image ("120 × 80 px"), or in percent when the image size is not known.
+ * @param {number[]} box The box `[x, y, w, h]`, in fractions of the image.
+ * @param {{width: number, height: number}|null} size The image in pixels.
+ * @returns {string} The size.
+ */
+export function boxSize(box, size) {
+  if (!size) return `${num(Math.round(box[2] * 100))} × ${num(Math.round(box[3] * 100))} %`;
+  return `${num(Math.round(box[2] * size.width))} × ${num(Math.round(box[3] * size.height))} px`;
+}
+
+/**
+ * What a row says after the class: the size of a box, the points of a polygon, the points placed of a pose.
+ * @param {string} task The project type.
+ * @param {any} label The label.
+ * @param {{width: number, height: number}|null} size The image in pixels.
+ * @returns {string|null} The detail, or null when the label has no shape of that type (it gets no row).
+ */
+export function shapeDetail(task, label, size) {
+  if (task === 'detection') return Array.isArray(label.bbox) && label.bbox.length === 4 ? boxSize(label.bbox, size) : null;
+  if (task === 'segmentation') {
+    const rings = Array.isArray(label.polygons) ? label.polygons.filter((r) => Array.isArray(r) && r.length >= 3) : [];
+    return rings.length ? tn('annotator.shape_points', rings.reduce((sum, r) => sum + r.length, 0)) : null;
+  }
+  if (task === 'keypoints') {
+    const points = Array.isArray(label.keypoints) ? label.keypoints : [];
+    if (!points.length) return null;
+    return t('annotator.shape_placed', { n: num(points.filter((p) => Number(p?.[2]) > 0).length), total: num(points.length) });
+  }
+  return null;
+}
+
+/**
+ * The rows of the labels of an image: one per label with a shape of the project type, in the order of the labels.
+ * @param {string} task The project type.
+ * @param {any[]} labels The labels of the image.
+ * @param {{width: number, height: number}|null} size The image in pixels.
+ * @returns {ShapeRow[]} The rows.
+ */
+export function shapeRows(task, labels, size) {
+  return labels.flatMap((label, place) => {
+    const detail = shapeDetail(task, label, size);
+    return detail === null ? [] : [{ place, name: String(label.label ?? ''), detail, suggested: isPrediction(label) }];
+  });
+}
+
+/**
+ * The row of a shape.
+ * @param {any} s The state of the list.
+ * @param {ShapeRow} row The row.
+ * @param {number} index Its place in the list.
+ * @returns {HTMLElement} The row.
+ */
+function rowElement(s, row, index) {
+  const chosen = row.place === s.selected;
+  const number = `#${num(index + 1)}`;
+  const focusable = chosen || (s.selected === null && index === 0);
+  return el('li', {
+    class: `annot-shape${row.suggested ? ' is-suggestion' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
+    'aria-label': `${row.name} ${number}, ${row.detail}${row.suggested ? `, ${t('annotator.shape_suggested')}` : ''}`,
+    onclick: () => s.onSelect(row.place),
+  },
+  el('span', { class: 'annot-shape-swatch', style: `--c:${s.colorOf(row.name)}`, 'aria-hidden': 'true' }),
+  el('span', { class: 'annot-shape-name', translate: 'no', title: row.name }, row.name),
+  el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`),
+  row.suggested ? el('span', { class: 'annot-shape-tag' }, t('annotator.shape_suggested')) : null);
+}
+
+/**
+ * Moves between the rows with the arrows, Home and End; selects with Enter or Space; deletes with Delete.
+ * @param {any} s The state of the list.
+ * @param {KeyboardEvent} event The key.
+ */
+function onKey(s, event) {
+  const rows = /** @type {HTMLElement[]} */ ([...s.list.children]);
+  const at = rows.indexOf(/** @type {HTMLElement} */ (event.target));
+  if (at < 0) return;
+  const moves = /** @type {Record<string, number>} */ ({ ArrowDown: Math.min(rows.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: rows.length - 1 });
+  const place = Number(rows[at].dataset.place);
+  if (event.key in moves) {
+    rows.forEach((row, i) => { row.tabIndex = i === moves[event.key] ? 0 : -1; });
+    rows[moves[event.key]].focus();
+  } else if (event.key === 'Enter' || event.key === ' ') s.onSelect(place);
+  else if (event.key === 'Delete' || event.key === 'Backspace') s.onDelete(place);
+  else return;
+  event.preventDefault();
+  event.stopPropagation();   // the keys of the list, not the shortcuts of the canvas
+}
+
+/**
+ * Makes the list.
+ * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void}} o
+ *   The colour of a class, and what selecting and deleting a row do (with the place of its label).
+ * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null) => void, count: () => number}}
+ *   The list, its redraw (the rows of the image and the place selected) and how many rows it has.
+ */
+export function createShapeList({ colorOf, onSelect, onDelete }) {
+  const s = { colorOf, onSelect, onDelete, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
+    title: el('p', { class: 'annot-shapes-title' }), empty: el('p', { class: 'annot-shapes-empty muted' }, t('annotator.shapes_empty')),
+    list: el('ul', { class: 'annot-shapes', role: 'listbox', 'aria-label': t('annotator.tab_shapes') }) };
+  s.list.addEventListener('keydown', (event) => onKey(s, event));
+  const element = el('div', { class: 'annot-shapes-panel' }, s.title, s.empty, s.list);
+  const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected) => {
+    s.rows = rows;
+    s.selected = selected;
+    const focused = s.list.contains(document.activeElement);
+    s.title.textContent = tn('annotator.shapes_count', rows.length);
+    s.title.hidden = rows.length === 0;
+    s.empty.hidden = rows.length > 0;
+    fill(s.list, ...rows.map((row, index) => rowElement(s, row, index)));
+    const current = /** @type {HTMLElement|null} */ (s.list.querySelector('[aria-selected="true"]'));
+    current?.scrollIntoView?.({ block: 'nearest' });
+    if (focused) (current ?? /** @type {HTMLElement|null} */ (s.list.firstElementChild))?.focus({ preventScroll: true });
+  };
+  update([], null);
+  return { element, update, count: () => s.rows.length };
+}

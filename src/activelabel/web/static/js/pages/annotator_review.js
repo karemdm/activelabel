@@ -20,6 +20,8 @@ import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/cl
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { backPath, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
+import { queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
+import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
@@ -73,9 +75,9 @@ function build(root, project, review, scope, back) {
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
-  a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
+  a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
@@ -88,9 +90,10 @@ function build(root, project, review, scope, back) {
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  a.toggleFull = mountFullscreen({ root, button: a.float.full });
   a.float.setUndo(false, false);
   refreshUnsent(a);
-  if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a);
+  setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   loadRest(a);
@@ -414,11 +417,9 @@ async function travel(a, way) {
   if (at >= 0 && at !== a.at) go(a, at);
 }
 
-/** Shows or hides the queue column. */
+/** Shows or hides the queue column; on a wide screen the choice is kept for the next visit. */
 function toggleQueue(a) {
-  const open = a.queue.element.hidden;
-  a.queue.element.hidden = !open;
-  a.top.setQueueOpen(open);
+  setQueueOpen(a.queue, a.float, a.queue.element.hidden, { remember: !window.matchMedia?.(MEDIUM_QUERY).matches });
 }
 
 /** Opens the list of shortcuts. */
@@ -444,7 +445,7 @@ export function reviewKeys(a) {
     { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
     { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
     { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
-    { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
+    ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },

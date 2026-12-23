@@ -1,0 +1,45 @@
+// @ts-check
+/* What the label and review screens of the annotator share in their layout (#1661): the queue column, open at the
+ * start only on a wide screen and as the person left it there (on a narrower one it opens over the canvas, closed at
+ * the start), and the keys of the view as in Continuous Learning: 0 fits the image, F enters or leaves full screen. */
+import { t } from '../../shell/i18n.js';
+
+/** Where the choice "queue closed" of a wide screen is kept. */
+export const QUEUE_KEY = 'al-annotator-queue';
+
+/**
+ * Whether the queue is open when the screen starts.
+ * @param {boolean} medium Whether the screen is narrower than a wide one (the queue then covers the canvas).
+ * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @returns {boolean} True on a wide screen, unless the person closed it there.
+ */
+export function queueOpenAtStart(medium, storage = localStorage) {
+  return !medium && storage.getItem(QUEUE_KEY) !== 'off';
+}
+
+/**
+ * Opens or closes the queue column and says so on its button.
+ * @param {{element: HTMLElement}} queue The queue list.
+ * @param {{setQueueOpen: (open: boolean) => void}} float The floating bar, whose button shows the state.
+ * @param {boolean} open Whether to open it.
+ * @param {{remember?: boolean, storage?: Storage}} [o] `remember`: keep the choice (a wide screen, by the person).
+ */
+export function setQueueOpen(queue, float, open, { remember = false, storage = localStorage } = {}) {
+  queue.element.hidden = !open;
+  float.setQueueOpen(open);
+  if (!remember) return;
+  if (open) storage.removeItem(QUEUE_KEY);
+  else storage.setItem(QUEUE_KEY, 'off');
+}
+
+/**
+ * The keys of the view: 0 fits the image, F enters or leaves full screen.
+ * @param {{fit: () => void, full: () => void}} o What they do.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function viewBindings({ fit, full }) {
+  return [
+    { id: 'annotator.fit', codes: ['Digit0', 'Numpad0'], label: '0', description: () => t('annotator.fit_named'), handler: () => fit() },
+    { id: 'annotator.full', codes: ['KeyF'], label: 'F', description: () => t('annotator.key_full'), handler: () => full() },
+  ];
+}

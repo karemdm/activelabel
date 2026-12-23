@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const s = await import('../../../../src/activelabel/web/static/js/cv/annotator/shape_list.js');
+
+setMessages({ 'annotator.shapes_count_one': '{n} shape', 'annotator.shapes_count_other': '{n} shapes', 'annotator.shapes_empty': 'No shapes.', 'annotator.shape_points_one': '{n} point', 'annotator.shape_points_other': '{n} points', 'annotator.shape_placed': '{n} of {total} points', 'annotator.shape_suggested': 'suggestion' }, 'en');
+
+const key = (node, name) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+
+test('#1661: a row per shape of the type, with its size or its points; a label without a shape gets none', () => {
+  const size = { width: 640, height: 480 };
+  assert.deepEqual(s.shapeRows('detection', [{ label: 'cat', bbox: [0, 0, 0.5, 0.25] }, { label: 'dog' }, { label: 'cat', bbox: [0, 0, 0.1, 0.1], score: 0.8 }], size), [
+    { place: 0, name: 'cat', detail: '320 × 120 px', suggested: false },
+    { place: 2, name: 'cat', detail: '64 × 48 px', suggested: true },
+  ]);
+  assert.equal(s.boxSize([0, 0, 0.5, 0.25], null), '50 × 25 %');
+  assert.equal(s.shapeDetail('segmentation', { polygons: [[[0, 0], [1, 0], [1, 1]], [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]]] }, size), '7 points');
+  assert.equal(s.shapeDetail('segmentation', { polygons: [] }, size), null);
+  assert.equal(s.shapeDetail('keypoints', { keypoints: [[0.1, 0.1, 2], [0, 0, 0], [0.2, 0.2, 1]] }, size), '2 of 3 points');
+  assert.equal(s.shapeDetail('classification', { label: 'cat' }, size), null);
+});
+
+test('#1661: a click or Enter selects the shape, the arrows move between the rows and Delete deletes', () => {
+  const done = [];
+  const list = s.createShapeList({ colorOf: () => 'red', onSelect: (place) => done.push(['select', place]), onDelete: (place) => done.push(['delete', place]) });
+  document.body.append(list.element);
+  assert.equal(list.element.querySelector('.annot-shapes-empty').hidden, false);
+  list.update([{ place: 0, name: 'cat', detail: '1 × 1 px', suggested: false }, { place: 3, name: 'dog', detail: '2 × 2 px', suggested: true }], 3);
+  assert.equal(list.count(), 2);
+  assert.equal(list.element.querySelector('.annot-shapes-title').textContent, '2 shapes');
+  const rows = [...list.element.querySelectorAll('[role="option"]')];
+  assert.equal(rows[1].getAttribute('aria-selected'), 'true');
+  assert.equal(rows[1].tabIndex, 0);
+  assert.match(rows[1].getAttribute('aria-label'), /dog #2, 2 × 2 px, suggestion/);
+  rows[0].click();
+  rows[1].focus();
+  key(rows[1], 'ArrowUp');
+  assert.equal(document.activeElement, rows[0]);
+  key(rows[0], 'Enter');
+  key(rows[0], 'Delete');
+  assert.deepEqual(done, [['select', 0], ['select', 0], ['delete', 0]]);
+  list.element.remove();
+});

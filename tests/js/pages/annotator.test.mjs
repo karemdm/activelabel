@@ -73,6 +73,9 @@ const mount = () => {
   return document.getElementById('annotator-root');
 };
 
+/** The place of the image (said once, in the floating bar, #2081) and the progress of the top bar. */
+const place = (root) => `${root.querySelector('.annot-float-pos').textContent} ${root.querySelector('.annot-progress').textContent}`;
+
 test('#1419: the queue name says the task and the job', () => {
   assert.equal(scopeName({ task: null, job: null }), 'All images');
   assert.equal(scopeName({ task: 2, job: null }), 'Task 2');
@@ -86,12 +89,12 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   const screen = await initAnnotator();
   await settle();
   assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=100&offset=0&task=2&job=1'));
-  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 3.*0 labeled/);
+  assert.match(place(root), /1\/3.*0 labeled/);
   press('Digit2');
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'dog' }], revision: 'r0+' });
   assert.ok(server.calls.some((c) => c.startsWith('PUT /api/projects/5/images/a/labels')));
-  assert.match(root.querySelector('.annot-progress').textContent, /2 \/ 3.*1 labeled/);
+  assert.match(place(root), /2\/3.*1 labeled/);
   assert.equal(root.querySelector('.annot-save').textContent, 'Saved');
   assert.match(location.search, /image=b/);
   assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
@@ -101,7 +104,7 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   press('KeyZ', { ctrlKey: true, key: 'z' });
   await settle();
   assert.deepEqual(server.labels.a.labels, [], 'Undo puts the labels back');
-  assert.match(root.querySelector('.annot-progress').textContent, /0 labeled/);
+  assert.match(place(root), /0 labeled/);
   screen.keys.destroy();
 });
 
@@ -339,7 +342,7 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   const root = mount();
   const screen = await initAnnotator();
   await settle();
-  assert.match(root.querySelector('.annot-progress').textContent, /\/ 3.*1 labeled/, 'the guess is not counted');
+  assert.match(place(root), /\/3.*1 labeled/, 'the guess is not counted');
   assert.ok(!server.calls.some((c) => c.includes('/tasks?remote_state=false')), 'no list of every task and job (#1701)');
   assert.ok(server.calls.some((c) => c.startsWith('GET /api/projects/5/tasks?ids=2&')), 'the task of the address is read by its id');
   assert.equal(root.querySelector('#annot-task .ipk-value').textContent, 'B');
@@ -349,7 +352,7 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   const jobOption = [...root.querySelectorAll('#annot-job .ipk-option')].find((o) => o.querySelector('.ipk-name').textContent === 'Job 2');
   jobOption.click();
   await settle();
-  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 2.*0 labeled/);
+  assert.match(place(root), /1\/2.*0 labeled/);
   assert.match(location.search, /task=2&job=2/);
   assert.doesNotMatch(location.search, /image=a|image=p/);
   assert.equal(root.querySelectorAll('.annot-row').length, 2);
@@ -420,7 +423,7 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   const asked = () => server.calls.filter((c) => c.includes('/images?')).map((c) => new URL(c.split(' ')[1], 'http://x').searchParams.get('offset'));
   assert.deepEqual(asked(), ['0'], 'one request before the first image');
   assert.equal(screen.items.length, 100);
-  assert.match(root.querySelector('.annot-progress').textContent, /^1 \/ 1,300/);
+  assert.match(place(root), /^1\/1,300/);
   assert.match(root.querySelector('.annot-float-pos').textContent, /^1\/1,300$/);
   open();
   await screen.rest;
@@ -429,10 +432,10 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   assert.equal(root.querySelectorAll('.annot-row').length, 1300);
   press('ArrowRight');
   await settle();
-  assert.match(root.querySelector('.annot-progress').textContent, /^2 \/ 1,300/);
+  assert.match(place(root), /^2\/1,300/);
   [...root.querySelectorAll('.annot-float button')].find((b) => b.textContent === '›|').click();
   await settle();
-  assert.match(root.querySelector('.annot-progress').textContent, /^1,300 \/ 1,300/);
+  assert.match(place(root), /^1,300\/1,300/);
   screen.keys.destroy();
 });
 
@@ -442,7 +445,7 @@ test('#2104: "last" waits for the pages still being read, and an image named in 
   const root = mount();
   history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&image=j650');
   const screen = await initAnnotator();
-  assert.match(root.querySelector('.annot-progress').textContent, /651 \/ 700/, 'the pages were read until the image was in');
+  assert.match(place(root), /651\/700/, 'the pages were read until the image was in');
   assert.ok(server.calls.some((c) => c.includes('offset=100')));
   await screen.rest;
   assert.equal(screen.items.length, 700);
