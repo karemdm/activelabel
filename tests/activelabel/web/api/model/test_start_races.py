@@ -20,7 +20,6 @@ from training_api_cases import BODY, RUNS, training_project
 
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.api.model import preannotate as preannotate_api
-from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.core.state import AppState
 
 Send = Callable[[], Any]
@@ -112,12 +111,11 @@ def test_a_start_that_comes_second_finds_the_project_gone_and_queues_nothing(
     client, state, send, _ = setup(tmp_path, monkeypatch)
     deleting_now, go_on, errors, answers = threading.Event(), threading.Event(), [], []
 
-    def recorded_name_waits(folder: Path) -> str:  # the delete stops after its check, before it deletes
+    def busy_waits(*args: Any) -> None:  # the delete stops after its check, before it deletes
         deleting_now.set()
         go_on.wait(5)
-        return ""
 
-    monkeypatch.setattr(projects_api, "recorded_name", recorded_name_waits)
+    monkeypatch.setattr(state, "busy", busy_waits)
     delete = start(lambda: answers.append(("delete", _delete(client)())), errors)
     assert deleting_now.wait(5)
     starting = start_blocked(lambda: answers.append(("start", send())), errors)

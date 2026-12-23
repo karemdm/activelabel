@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
@@ -11,12 +10,8 @@ from pydantic import Field
 
 from activelabel.annotations.project_changes import DecisionRequired, change_project
 from activelabel.core.errors import CodedError
-from activelabel.core.optional import FIFTYONE
 from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
-from activelabel.fiftyone_bridge import datasets as bridge_datasets
-from activelabel.fiftyone_bridge.names import recorded_name
-from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE, Body
@@ -38,9 +33,6 @@ from activelabel.workspace.projects import (
 from activelabel.workspace.renames import rename_project_classes
 
 router = APIRouter(prefix="/api")
-
-#: Kind of the job that deletes the FiftyOne dataset of a deleted project.
-DROP_DATASET = "drop_dataset"
 
 
 # -- bodies -------------------------------------------------------------------
@@ -550,9 +542,10 @@ def project_busy(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
 @router.delete("/projects/{project_id}")
 def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE) -> dict[str, Any]:
-    """Delete a project with all its files and the zips of its exports. The name must be typed again.
+    """Move a project to the trash, whole, and drop the zips of its exports. The name must be typed again.
 
-    FiftyOne is only touched when the project has a recorded dataset (``fiftyone.json``).
+    Nothing is removed from disk or from FiftyOne: ``POST /api/trash/{trash}/restore`` puts the project back
+    as it was, ``DELETE /api/trash/{trash}`` deletes it for good (#1911).
 
     Args:
         project_id: Id of the project.
@@ -560,7 +553,7 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
         state: The shared state of the application.
 
     Returns:
-        ``{deleted: project_id}``.
+        ``{deleted: project_id, trash}``: ``trash`` names the copy in the trash (for Undo).
 
     Raises:
         ApiError: 400 ``name_mismatch``; 404 ``project_not_found``, also when another request deleted the
@@ -570,36 +563,10 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
     if body.confirm_name.strip() != project.name:
         raise ApiError(400, "name_mismatch", "The name does not match; nothing was deleted.")
     with state.idle(project_id, training=True):
-        project_dir = state.store.dir(project_id)
-        recorded = recorded_name(project_dir)
         try:
-            state.store.delete(project_id)
+            copy = state.store.move_to_deleted(project_id)
         except ProjectNotFound:  # another request deleted it after the check above
             state.project(project_id)  # raises the same 404 as an unknown project
             raise
         drop_project_zips(state, project_id)  # its exports cannot be downloaded again (#1828)
-        if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
-            job = partial(drop_fiftyone_dataset, project_dir, project_id, recorded)
-            state.jobs.submit(project_id, DROP_DATASET, job)
-    return {"deleted": project_id}
-
-
-def drop_fiftyone_dataset(
-    project_dir: Path, project_id: int, recorded: str, progress: Progress
-) -> dict[str, Any]:
-    """Delete the recorded FiftyOne dataset of a deleted project (body of the ``drop_dataset`` job).
-
-    It runs in the job queue (starting FiftyOne can take seconds), so it is listed with the other jobs;
-    a failure is logged by :func:`~activelabel.fiftyone_bridge.datasets.delete_dataset`.
-
-    Args:
-        project_dir: Folder the project had.
-        project_id: Id of the project.
-        recorded: Name of the FiftyOne dataset recorded for the project.
-        progress: Progress of the job.
-
-    Returns:
-        ``{dataset_deleted}``: whether a dataset was deleted.
-    """
-    progress.update(message="Deleting the FiftyOne dataset")
-    return {"dataset_deleted": bridge_datasets.delete_dataset(project_dir, project_id, recorded)}
+    return {"deleted": project_id, "trash": copy.name}

@@ -18,7 +18,7 @@ from activelabel.jobs.jobs import CANCELLED, DONE, FAILED
 from activelabel.training.models.store import EXPORT_FILES, ModelStore
 from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
 from activelabel.workspace.backups import NAME as BACKUP_NAME
-from activelabel.workspace.projects import TRASH_PREFIX
+from activelabel.workspace.projects import DELETED_DIR, TRASH_PREFIX
 
 CATEGORIES = (
     "images",
@@ -127,7 +127,7 @@ def usage(project_dir: Path) -> dict[str, int]:
 
 
 def trash_size(projects_dir: Path) -> int:
-    """The bytes of the folders of deleted projects that were not removed yet (``.trash-*``).
+    """The bytes of the deleted projects: the trash (``.deleted``) and the leftovers of ``.trash-*``.
 
     Args:
         projects_dir: the folder that holds the projects.
@@ -137,7 +137,8 @@ def trash_size(projects_dir: Path) -> int:
     """
     if not projects_dir.exists():
         return 0
-    return sum(folder_size(p) for p in projects_dir.glob(f"{TRASH_PREFIX}*") if p.is_dir())
+    folders = [*projects_dir.glob(f"{TRASH_PREFIX}*"), projects_dir / DELETED_DIR]
+    return sum(folder_size(p) for p in folders if p.is_dir())
 
 
 def saved_runs(project_dir: Path) -> set[int]:

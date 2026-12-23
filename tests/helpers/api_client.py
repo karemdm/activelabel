@@ -48,6 +48,7 @@ from activelabel.web.api.workspace import jobs as jobs_api
 from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.api.workspace import queue as queue_api
 from activelabel.web.api.workspace import tasks as tasks_api
+from activelabel.web.api.workspace import trash as trash_api
 from activelabel.web.core.errors import install_error_handlers
 from activelabel.web.core.state import AppState
 
@@ -63,6 +64,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     install_error_handlers(app)
     app.include_router(example_api.router)
     app.include_router(projects_api.router)
+    app.include_router(trash_api.router)
     app.include_router(images_api.router)
     app.include_router(image_list_api.router)
     app.include_router(integrity_api.router)

@@ -13,10 +13,11 @@ import threading
 import uuid
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, RecordNotFound
+from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.storage import DamagedFile, known_fields, now, read_json, retry, write_json
 from activelabel.core.textcheck import has_control_characters
 from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
@@ -302,6 +303,11 @@ def clean_classes(classes: list[str] | tuple[str, ...]) -> list[str]:
 
 
 TRASH_PREFIX = ".trash-"
+#: The folder of the projects folder that keeps deleted projects until they are restored or deleted for good.
+DELETED_DIR = ".deleted"
+#: The name of a deleted project in :data:`DELETED_DIR`: ``<id>-<UTC stamp with microseconds>``.
+DELETED_NAME = re.compile(r"^(?P<project>\d+)-(?P<stamp>\d{8}T\d{12})$")
+STAMP_FORMAT = "%Y%m%dT%H%M%S%f"
 
 
 class ProjectStore:
@@ -478,7 +484,8 @@ class ProjectStore:
             mode = check_segmentation_mode(task, segmentation_mode)
             counter = self.root / "next_id.json"
             next_id = int(read_json(counter, 1))
-            project_id = max([next_id, *(i + 1 for i in self._folders())])  # damaged folders keep their id
+            taken = [*self._folders(), *self.deleted_ids()]  # damaged and deleted projects keep their id
+            project_id = max([next_id, *(i + 1 for i in taken)])
             stamp = now()
             project = Project(
                 project_id,
@@ -595,6 +602,78 @@ class ProjectStore:
             trash = self.root / f"{TRASH_PREFIX}{project_id}-{uuid.uuid4().hex}"
             retry(lambda: self.dir(project_id).rename(trash))
         shutil.rmtree(trash, ignore_errors=True)
+
+    @property
+    def deleted_dir(self) -> Path:
+        """The folder of the deleted projects (see :meth:`move_to_deleted`).
+
+        Returns:
+            ``<projects>/.deleted`` (it may not exist).
+        """
+        return self.root / DELETED_DIR
+
+    def deleted_ids(self) -> builtins.list[int]:
+        """The ids of the projects waiting in :attr:`deleted_dir`.
+
+        Returns:
+            One id per deleted copy (a project deleted, restored and deleted again counts once).
+        """
+        if not self.deleted_dir.is_dir():
+            return []
+        found = (DELETED_NAME.match(f.name) for f in self.deleted_dir.iterdir() if f.is_dir())
+        return sorted({int(m["project"]) for m in found if m})
+
+    def move_to_deleted(self, project_id: int) -> Path:
+        """Move a project, whole, to the deleted projects, from where :meth:`restore` puts it back.
+
+        Args:
+            project_id: the project.
+
+        Returns:
+            The folder it was moved to (``.deleted/<id>-<stamp>``).
+
+        Raises:
+            ProjectNotFound: when it does not exist.
+            PermissionError: the folder could not be moved (the project is left untouched).
+        """
+        with self._lock:
+            self.get(project_id)
+            self.deleted_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(UTC).strftime(STAMP_FORMAT)
+            target = self.deleted_dir / f"{project_id}-{stamp}"
+            retry(lambda: self.dir(project_id).rename(target))
+            return target
+
+    def restore(self, folder: Path, project_id: int, name: str | None = None) -> Project:
+        """Put a deleted project back under its own id, by default with its own name.
+
+        Args:
+            folder: the deleted copy (a child of :attr:`deleted_dir`).
+            project_id: the id the project had.
+            name: the name to restore it under (when another project took its name), or None.
+
+        Returns:
+            The restored project.
+
+        Raises:
+            ProjectNotFound: when the copy has no readable ``project.json``.
+            CodedError: ``project_in_list`` when a project with the id exists; the name checks of
+                :meth:`create` (``project_name_taken`` when another project has the name).
+            PermissionError: the folder could not be moved back.
+        """
+        with self._lock:
+            data = read_json(folder / "project.json")
+            if not data:
+                raise ProjectNotFound(project_id)
+            if self.dir(project_id).exists():
+                raise ConflictError("project_in_list", "A project with this id is already in the list.")
+            project = Project.from_dict(data)
+            project.name, project.description = self._check(name or project.name, project.description)
+            retry(lambda: folder.rename(self.dir(project_id)))
+            if project.name != data.get("name"):
+                project.updated = now()
+                write_json(self._file(project_id), project.as_dict())
+            return project
 
     def purge_trash(self) -> None:
         """Remove what an earlier :meth:`delete` could not (folders ``.trash-*`` of the projects folder)."""

@@ -3,7 +3,6 @@
 import json
 import tempfile
 import threading
-import time
 from pathlib import Path
 
 from api_client import make_client, upload
@@ -20,7 +19,6 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
-from activelabel.web.api.workspace import projects as projects_api
 
 
 def setup_project(tmp_path, task="detection"):
@@ -68,7 +66,8 @@ def test_project_lifecycle(tmp_path):
     assert client.get("/api/projects/99").status_code == 404
     wrong = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Dogs"})
     assert wrong.status_code == 400
-    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).json() == {"deleted": 1}
+    deleted = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).json()
+    assert deleted["deleted"] == 1 and deleted["trash"].startswith("1-")
     assert client.get("/api/projects").json() == []
 
 
@@ -84,59 +83,15 @@ def test_a_field_the_route_does_not_know_is_a_422_that_names_it(tmp_path):
     assert client.get("/api/projects/1/datasets").json()["versions"] == []
 
 
-def _finished_jobs(state, project_id):
-    jobs = state.jobs.list(project_id)
-    for job in jobs:
-        for _ in range(500):
-            if job.status in ("done", "failed", "cancelled"):
-                break
-            time.sleep(0.01)
-    return jobs
-
-
-def test_deleting_a_project_drops_its_fiftyone_dataset_in_a_queued_job(tmp_path, monkeypatch):
+def test_deleting_a_project_keeps_its_folder_and_fiftyone_dataset_in_the_trash(tmp_path, monkeypatch):
+    """#1911: the delete moves the project to the trash; nothing is removed, FiftyOne is not touched."""
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})
     record_name(state.store.dir(1), "activelabel-1-abc12345")
-    dropped = []
-    monkeypatch.setattr(projects_api, "FIFTYONE", True)
-    monkeypatch.setattr(
-        projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args) or True
-    )
-    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
-    [job] = _finished_jobs(state, 1)
-    assert (job.kind, job.status, job.result) == (
-        projects_api.DROP_DATASET,
-        "done",
-        {"dataset_deleted": True},
-    )
-    assert dropped == [(state.store.dir(1), 1, "activelabel-1-abc12345")]
-
-
-def test_deleting_a_project_touches_fiftyone_only_when_it_has_a_dataset(tmp_path, monkeypatch):
-    dropped = []
-    monkeypatch.setattr(projects_api, "FIFTYONE", True)
-    monkeypatch.setattr(projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args[2]))
-    client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "Never", "task": "detection"})
-    client.post("/api/projects", json={"name": "Used", "task": "detection"})
-    record_name(state.store.dir(2), "activelabel-2-abcd1234")
-    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Never"}).status_code == 200
-    assert state.jobs.list(1) == []  # no FiftyOne for a project that never used it
-    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "Used"}).status_code == 200
-    _finished_jobs(state, 2)
-    assert dropped == ["activelabel-2-abcd1234"]
-
-
-def test_deleting_a_project_without_fiftyone_does_not_start_its_database(tmp_path, monkeypatch):
-    client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
-    record_name(state.store.dir(1), "activelabel-1-abc12345")
-    dropped = []
-    monkeypatch.setattr(projects_api, "FIFTYONE", False)
-    monkeypatch.setattr(projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args))
-    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
-    assert dropped == [] and state.jobs.list(1) == []
+    deleted = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).json()
+    assert not state.store.dir(1).exists() and state.jobs.list(1) == []
+    kept = state.store.deleted_dir / deleted["trash"]
+    assert read_json(kept / "fiftyone.json") == {"dataset": "activelabel-1-abc12345"}
 
 
 def test_a_class_renamed_by_its_case_is_renamed_in_the_saved_models_too():
@@ -370,7 +325,7 @@ def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, mo
     """#989: of two DELETEs at once, the second found the project gone inside the store and answered 500."""
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})
-    monkeypatch.setattr(projects_api, "recorded_name", lambda folder: state.store.delete(1) or "")
+    monkeypatch.setattr(state, "busy", lambda *args: state.store.delete(1))
     answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
     assert answer.status_code == 404 and answer.json()["code"] == "project_not_found"
 
@@ -381,12 +336,11 @@ def test_a_job_queued_while_a_project_is_being_deleted_waits_for_the_delete(tmp_
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})
     deleting, go_on, errors = threading.Event(), threading.Event(), []
 
-    def recorded_name_waits(folder):  # the delete stops after its check, before it deletes
+    def busy_waits(*args):  # the delete stops after its check, before it deletes
         deleting.set()
         go_on.wait(5)
-        return ""
 
-    monkeypatch.setattr(projects_api, "recorded_name", recorded_name_waits)
+    monkeypatch.setattr(state, "busy", busy_waits)
     answers = []
     delete = start(
         lambda: answers.append(client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})),

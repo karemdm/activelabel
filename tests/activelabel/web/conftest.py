@@ -4,7 +4,7 @@ from sync_fakes import FakeRemote
 
 from activelabel.annotate import credentials
 from activelabel.sync import registry
-from activelabel.web.api.workspace import projects as projects_api
+from activelabel.web.api.workspace import trash as trash_api
 
 
 @pytest.fixture(autouse=True)
@@ -18,8 +18,8 @@ def remotes(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_fiftyone_cleanup(monkeypatch):
-    """Deleting a project must not queue the FiftyOne cleanup in the tests (the cleanup has its own tests)."""
-    monkeypatch.setattr(projects_api, "FIFTYONE", False)
+    """Deleting a project for good must not queue the FiftyOne cleanup in the tests (it has its own tests)."""
+    monkeypatch.setattr(trash_api, "FIFTYONE", False)
 
 
 @pytest.fixture

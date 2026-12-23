@@ -276,3 +276,48 @@ def test_touch_moves_updated_and_ignores_a_missing_project(tmp_path):
     store.touch(project.id)
     assert store.get(project.id).updated >= project.updated
     store.touch(99)
+
+
+def test_a_project_moved_to_the_deleted_ones_comes_back_whole_under_its_id(tmp_path):
+    """#1911: the delete keeps the folder; restore puts it back with every file."""
+    store = ProjectStore(tmp_path)
+    project = store.create("Cats", "", "detection", ["cat"])
+    (store.dir(project.id) / "runs" / "1").mkdir(parents=True)
+    (store.dir(project.id) / "runs" / "1" / "best.pt").write_bytes(b"weights")
+    copy = store.move_to_deleted(project.id)
+    assert store.list() == [] and copy.parent == store.deleted_dir and store.deleted_ids() == [project.id]
+    restored = store.restore(copy, project.id)
+    assert restored == project and store.get(project.id) == project
+    assert (store.dir(project.id) / "runs" / "1" / "best.pt").read_bytes() == b"weights"
+    assert not copy.exists() and store.deleted_ids() == []
+
+
+def test_the_id_of_a_deleted_project_is_not_given_again_even_without_the_counter(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("A", "", "detection")
+    store.move_to_deleted(store.create("B", "", "detection").id)
+    (tmp_path / "next_id.json").unlink()
+    assert store.create("C", "", "detection").id == 3
+
+
+def test_restore_asks_for_another_name_when_a_project_took_it(tmp_path):
+    store = ProjectStore(tmp_path)
+    copy = store.move_to_deleted(store.create("Cats", "", "detection").id)
+    store.create("cats", "", "detection")
+    with pytest.raises(CodedError) as err:
+        store.restore(copy, 1)
+    assert err.value.code == "project_name_taken" and copy.exists()
+    restored = store.restore(copy, 1, " Cats (2) ")
+    assert restored.name == "Cats (2)" and store.get(1).name == "Cats (2)"
+
+
+def test_restore_refuses_an_id_in_the_list_and_a_copy_without_project_file(tmp_path):
+    store = ProjectStore(tmp_path)
+    copy = store.move_to_deleted(store.create("Cats", "", "detection").id)
+    store.dir(1).mkdir()
+    with pytest.raises(CodedError) as err:
+        store.restore(copy, 1)
+    assert err.value.code == "project_in_list"
+    (copy / "project.json").unlink()
+    with pytest.raises(ProjectNotFound):
+        store.restore(copy, 1)
