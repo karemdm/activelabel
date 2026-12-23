@@ -50,6 +50,7 @@ from activelabel.labels.model import (
     load_annotations_readonly,
     save_annotations,
 )
+from activelabel.labels.outlines import pixel_edge_outlines
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import signals
 from activelabel.workspace.projects import Project
@@ -192,7 +193,7 @@ def mask_polygons(
     """
     height, width = mask.shape
     rings = []
-    for outline in _pixel_edge_outlines(mask):
+    for outline in pixel_edge_outlines(mask):
         if cv2.contourArea(outline) < max(2.0, min_region * width * height):
             continue
         tolerance = max(1.0, simplify * cv2.arcLength(outline, True))
@@ -200,31 +201,6 @@ def mask_polygons(
         if len(points) >= 3:
             rings.append([[round(float(x) / width, 6), round(float(y) / height, 6)] for x, y in points])
     return rings
-
-
-def _pixel_edge_outlines(mask: Any) -> list[Any]:
-    """Outer outlines of the regions of a boolean mask along the pixel edges, in pixels.
-
-    OpenCV traces the centres of the border pixels. On the mask doubled in size every pixel edge lies between
-    an odd and an even sub-pixel, and a border sub-pixel on the left or top of a region is even, on the right
-    or bottom odd: ``ceil(p / 2)`` takes each traced point to the pixel corner on the outer side.
-
-    Args:
-        mask: a boolean 2-D array.
-
-    Returns:
-        One float32 array of ``[x, y]`` pixel corners (shape ``(n, 1, 2)``) per region, without repeated
-        consecutive points.
-    """
-    doubled = np.repeat(np.repeat(mask.astype(np.uint8), 2, axis=0), 2, axis=1)
-    found, _ = cv2.findContours(doubled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    outlines = []
-    for contour in found:
-        corners = (contour.reshape(-1, 2) + 1) // 2
-        keep = np.any(corners != np.roll(corners, 1, axis=0), axis=1)
-        corners = corners[keep] if keep.any() else corners[:1]
-        outlines.append(corners.astype(np.float32).reshape(-1, 1, 2))
-    return outlines
 
 
 def mask_labels(

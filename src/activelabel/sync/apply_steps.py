@@ -73,7 +73,7 @@ def _check_unchanged(
         mine = local.get(image_id, []) if rec is not None else []
         entry = link_items.get(image_id)
         theirs = (
-            their_labels(project, item.labels, mine, links.base_labels(entry) if entry else None)
+            their_labels(project, item, mine, links.base_labels(entry) if entry else None)
             if item is not None
             else []
         )

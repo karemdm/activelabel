@@ -283,7 +283,7 @@ def _refresh_tracked(
         if item is None:
             continue
         mine = local.get(image_id, [])
-        theirs = their_labels(project, item.labels, mine, links.base_labels(entry))
+        theirs = their_labels(project, item, mine, links.base_labels(entry))
         if not any(lb.track is not None for lb in [*mine, *theirs]):
             continue
         unchanged_here = image_id in pushed or links.same_labels(mine, links.base_labels(entry) or [])

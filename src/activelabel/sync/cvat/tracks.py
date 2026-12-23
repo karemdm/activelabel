@@ -203,12 +203,13 @@ def _split_parts(
 
     Returns:
         ``(labels, extra)``: the labels to write into existing tracks (``[lb]`` itself when it is not an
-        object of a polygon track of its class), and the parts left over, which need new tracks of the
-        group (their ``track`` is the label's).
+        object of a polygon track of its class, or has holes: it goes as a mask, see #1663), and the parts
+        left over, which need new tracks of the group (their ``track`` is the label's).
     """
     found = info.get(lb.track) if lb.track is not None else None
     if (
         found is None
+        or lb.holes
         or found[1] != "polygon"
         or lb.label.casefold() != names[found[0]["label_id"]].casefold()
     ):

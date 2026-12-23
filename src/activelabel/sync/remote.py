@@ -28,7 +28,7 @@ class RemoteItem:
     """One image of the remote project with its current labels (relative coordinates 0..1).
 
     ``not_converted`` counts what the tool has on that image but the labels do not show, by kind
-    (CVAT: shape types such as ``ellipse`` or ``mask``, ``tracks`` that are not read,
+    (CVAT: shape types such as ``ellipse`` or ``polyline``, ``tracks`` that are not read,
     ``rotated_rectangle`` read as its enclosing box).
     """
 
