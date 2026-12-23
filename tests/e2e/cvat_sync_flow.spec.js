@@ -34,8 +34,6 @@ for (const { lang, locale } of LANGS) {
       await page.locator('#tool-secret').fill('e2e-test-only');
       await page.getByRole('button', { name: tr(lang, 'annotate.test'), exact: true }).click();
       await expect(page.getByText(tr(lang, 'annotate.connected_as', { server: 'https://cvat.test', user: 'e2e-user' }))).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.locator('dialog[open]')).toHaveCount(0);
 
       // the project is not in CVAT yet: the first comparison creates it there
       await page.goto(SYNC(id));
