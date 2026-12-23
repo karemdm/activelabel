@@ -27,6 +27,7 @@ import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClust
 import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 /**
  * What the Curation step gives the block.
@@ -107,7 +108,7 @@ export function secondsLeft(state) {
 
 /** The line that says where a computation is. */
 export function statusText(state) {
-  if (state.status === 'queued') return t('sim.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') {
     if (state.phase === 'embedding' && state.total) {
       const left = secondsLeft(state);
@@ -128,7 +129,7 @@ function failureText(state) {
 
 /** The line that says where a regrouping is. */
 export function clusterStatusText(state) {
-  if (state.status === 'queued') return t('sim.cluster.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return t('sim.cluster.running');
   if (state.status === 'failed') return t('sim.cluster.failed', { error: failureText(state) });
   if (state.status === 'cancelled') return t('sim.cluster.cancelled');

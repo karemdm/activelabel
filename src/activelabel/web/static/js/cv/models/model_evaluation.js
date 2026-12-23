@@ -16,6 +16,7 @@ import { partName } from '../common/names.js';
 import { openEvaluate } from './model_evaluate_dialog.js';
 import { isImported } from './model_package.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 
@@ -26,7 +27,7 @@ export const running = (s) => !!s && (s.status === 'queued' || s.status === 'run
  * @returns {string} The line ('' when it is not running).
  */
 export function statusText(state) {
-  if (state.status === 'queued') return state.queue_position ? t('md.eval_queued_n', { n: state.queue_position }) : t('sim.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status !== 'running') return '';
   if (state.phase === 'predicting' && state.total) return tn('md.eval_predicting', state.total, { done: num(state.done || 0) });
   if (state.phase === 'fiftyone') return t('md.eval_fiftyone');

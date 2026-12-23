@@ -43,7 +43,7 @@ test('offersMaps only when the server says the model can be explained (not YOLO,
 
 test('statusText: queued, running, installing, failed, interrupted, cancelled', () => {
   assert.equal(mod.statusText(null), '');
-  assert.equal(mod.statusText({ status: 'queued' }), en['gc.queued']);
+  assert.equal(mod.statusText({ status: 'queued' }), en['queue.waiting']);
   assert.equal(mod.statusText({ status: 'running', done: 2, total: 8 }), 'Making the maps… 2 of 8');
   assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
   assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The maps failed. Try again; if it keeps failing, see the activity log. Detail: boom');
@@ -136,7 +136,7 @@ test('start posts the part, the choice and the count; a count over the limit is 
   const post = calls.find((c) => c.method === 'POST');
   assert.equal(post.url, '/api/projects/1/gradcam');
   assert.deepEqual(JSON.parse(post.body), { model: 2, part: 'test', pick: 'names', count: 5, names: ['a.jpg', 'b.jpg'] });
-  assert.equal(gx.status.textContent, en['gc.queued']);
+  assert.equal(gx.status.textContent, en['queue.waiting']);
   gx.dlg.close();
   fakeFetch([[200, {}], [409, { detail: 'x', code: 'gradcam_running', params: {} }]], calls);
   const refused = mod.openGradcam({ projectId: 1, model: { number: 2 } });

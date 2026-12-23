@@ -36,7 +36,7 @@ setMessages({
   'bm.confirm_title': 'Make masks with {model}?',
   'bm.confirm_text': '{model} weights ~{size} MB.',
   'bm.started': 'Queued.',
-  'pre.queued': 'Waiting',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'md.installing': 'Installing {pkg}',
   'tr.packages_note': 'Needs: {list}.',
   'jobs.stop': 'Stop',

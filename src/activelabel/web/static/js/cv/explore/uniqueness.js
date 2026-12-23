@@ -9,6 +9,7 @@ import { nf2, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 /**
  * What the block keeps: the page's fields, its nodes, the answer of the server and what is chosen.
@@ -37,7 +38,7 @@ export const SORTS = ['', 'uniqueness_desc', 'uniqueness_asc'];
 
 /** The line that says where the scoring is. */
 export function statusText(state) {
-  if (state.status === 'queued') return t('uniq.queued');
+  if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return tr(`uniq.phase.${state.phase || 'scoring'}`, t('uniq.phase.scoring'));
   if (state.status === 'failed') return t('uniq.failed', { error: state.error === 'interrupted' ? t('uniq.interrupted') : state.error || '' });
   if (state.status === 'cancelled') return t('sim.cancelled');

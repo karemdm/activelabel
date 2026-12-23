@@ -31,7 +31,7 @@ const choose = (bx, count) => {
 test('statusText: waiting, queued, running, done with the unreadable, failed and interrupted', () => {
   assert.equal(mod.statusText(null), '');
   assert.equal(mod.statusText({ waiting: 2 }), '2 images waiting to start.');
-  assert.equal(mod.statusText({ status: 'queued' }), en['gc.queued']);
+  assert.equal(mod.statusText({ status: 'queued' }), en['queue.waiting']);
   assert.equal(mod.statusText({ status: 'running', done: 3, total: 9 }), 'Predicting: 3 of 9…');
   assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
   assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), '1 image predicted (4 rows). 1 could not be read.');
@@ -77,7 +77,7 @@ test('starting without files says so; with files they go in chunks, then the mod
     'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict',
   ]);
   assert.deepEqual(JSON.parse(calls[2].body), { model: 1, confidence: 0.4 });
-  assert.match(bx.status.textContent, /Waiting in the queue… 1 file is not an image: x.txt/);
+  assert.match(bx.status.textContent, /Waiting 1 file is not an image: x.txt/);
   assert.ok(bx.actions.querySelector('[data-act="cancel"]'));
   assert.equal(bx.actions.querySelector('[data-act="start"]'), null);
   assert.equal(bx.file.disabled, true);

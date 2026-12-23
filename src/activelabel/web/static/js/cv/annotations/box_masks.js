@@ -12,12 +12,13 @@ import { num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { queuedText } from '../../shell/queued.js';
 
 
 /** The line that says where the last job is (empty when there is nothing to say). */
 export function statusText(job) {
   if (!job || !job.status) return '';
-  if (job.status === 'queued') return t('pre.queued');
+  if (job.status === 'queued') return queuedText(job);
   if (job.status === 'running') {
     if (job.message && job.message.startsWith('train_env_install:')) return t('md.installing', { pkg: job.message.split(':')[1] });
     if (job.phase === 'masks' && job.total) return job.video ? t('bm.running_video', { done: num(job.done || 0), total: num(job.total) }) : tn('bm.running', job.total, { done: num(job.done || 0) });

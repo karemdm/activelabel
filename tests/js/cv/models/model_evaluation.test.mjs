@@ -19,8 +19,8 @@ setMessages({
   'md.eval_tooltip': 'Run it on a part',
   'md.eval_other': 'm{n} is being evaluated',
   'md.eval_cancel': 'Cancel',
-  'sim.queued': 'Queued',
-  'md.eval_queued_n': 'Queued #{n}',
+  'queue.waiting': 'Waiting',
+  'queue.position': 'Waiting · #{n}',
   'md.eval_environment': 'Preparing',
   'md.eval_predicting_other': 'Evaluating {done} of {n}',
   'md.eval_fiftyone': 'Computing in FiftyOne',
@@ -79,8 +79,8 @@ const CLASSIFICATION = {
 };
 
 test('the status line follows the phase of the evaluation', () => {
-  assert.equal(ev.statusText({ status: 'queued' }), 'Queued');
-  assert.equal(ev.statusText({ status: 'queued', queue_position: 2 }), 'Queued #2', '#1762: its place, as a training run says it');
+  assert.equal(ev.statusText({ status: 'queued' }), 'Waiting');
+  assert.equal(ev.statusText({ status: 'queued', queue_position: 2 }), 'Waiting · #2', '#1762: its place, said as Activity says it');
   assert.equal(ev.statusText({ status: 'done' }), '');
   assert.equal(ev.statusText({ status: 'running', phase: 'environment' }), 'Preparing');
   assert.equal(ev.statusText({ status: 'running', phase: 'environment', message: 'train_env_install:torch' }), 'Installing torch');

@@ -31,7 +31,7 @@ setMessages({
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
-  'sim.queued': 'Queued',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'sim.embedding': 'Reading {done} of {total}', 'sim.left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
@@ -74,7 +74,6 @@ setMessages({
   'sim.regroup.started': 'Regrouping queued',
   'sim.regroup.cancel': 'Cancel regrouping',
   'sim.regroup.wait': 'Wait for the map to finish',
-  'sim.cluster.queued': 'Regrouping queued',
   'sim.cluster.running': 'Regrouping',
   'sim.cluster.failed': 'Not regrouped: {error}',
   'sim.cluster.cancelled': 'Regrouping cancelled',
@@ -120,7 +119,7 @@ async function until(ok, timeout = 5000) {
 }
 
 test('the status line follows the phase of the computation', () => {
-  assert.equal(statusText({ status: 'queued' }), 'Queued');
+  assert.equal(statusText({ status: 'queued' }), 'Waiting');
   const started = new Date(Date.now() - 60000).toISOString();   // a minute ago, a quarter read: three minutes to go
   assert.ok(Math.abs(secondsLeft({ started, done: 25, total: 100 }) - 180) < 2);
   assert.equal(secondsLeft({ started, done: 0, total: 100 }), null);
@@ -210,7 +209,7 @@ test('#1398: Compute map opens the dialog, and its button posts the request', as
   assert.match(dialog.textContent, /Device/);
   const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
   assert.deepEqual(asked.at(-1).slice(0, 2), ['POST', '/api/projects/3/curation/similarity']);
-  assert.match(block.node.textContent, /Queued/);
+  assert.match(block.node.textContent, /Waiting/);
   assert.ok(button(block.node, 'Cancel'));
 });
 
@@ -350,7 +349,7 @@ test('#667: the regroup button appears with a map, is off while the map computes
     await tick(); await tick();
   }, READY, { status: 'running', method: 'kmeans', groups: 4, job: 'j8' });
   assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/jobs/j8/cancel'));
-  assert.equal(clusterStatusText({ status: 'queued' }), 'Regrouping queued');
+  assert.equal(clusterStatusText({ status: 'queued', position: 2 }), 'Waiting · #2');
   assert.equal(clusterStatusText({ status: 'failed', error: 'interrupted' }), 'Not regrouped: closed');
   assert.equal(clusterStatusText({ status: 'cancelled' }), 'Regrouping cancelled');
   assert.equal(clusterStatusText({ status: 'done' }), '');
