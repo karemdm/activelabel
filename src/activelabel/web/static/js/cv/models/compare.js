@@ -18,10 +18,11 @@ export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse'];
 
 /** The rows of a comparison of `cols`, read through `resultsOf(col)` (an object with `val` and `test` parts).
  *  `sizeOf(col)`, when given, adds a size row. Returns `{ groups, zeroClasses }`: `groups` is a list of
- *  `{ title, rows }` (validation, test, per class, size) whose rows are `{ label, values, lower, size }`, and
+ *  `{ title, rows }` (validation, its classes, test, size) whose rows are `{ label, values, lower, size }`, and
  *  `zeroClasses` the names of the classes left out because every column has 0 or nothing for them. */
 export function comparisonRows(cols, resultsOf, sizeOf = null) {
   const groups = [];
+  const zeroClasses = [];
   for (const part of ['val', 'test']) {
     const keys = [];
     cols.forEach((c) => Object.entries((resultsOf(c) || {})[part] || {})
@@ -35,22 +36,32 @@ export function comparisonRows(cols, resultsOf, sizeOf = null) {
         }),
       });
     }
-  }
-  const perClass = (c) => (((resultsOf(c) || {}).val || {}).per_class || {});
-  const perKey = PER_CLASS_KEYS.find((k) => cols.some((c) => Object.values(perClass(c)).some((x) => x && k in x)));
-  const zeroClasses = [];
-  if (perKey) {
-    const classes = [];
-    cols.forEach((c) => Object.keys(perClass(c)).forEach((name) => { if (!classes.includes(name)) classes.push(name); }));
-    const rows = [];
-    classes.forEach((name) => {
-      const values = cols.map((c) => (perClass(c)[name] || {})[perKey]);
-      if (values.every((v) => !v)) zeroClasses.push(name); else rows.push({ label: name, values });
-    });
-    if (rows.length) groups.push({ title: t('cmp.per_class', { metric: metricName(perKey) }), rows });
+    /* the classes are those of the validation: right under it, and titled so, never under the test (#2365) */
+    if (part === 'val') groups.push(...perClassGroup(cols, resultsOf, zeroClasses));
   }
   if (sizeOf) groups.push({ title: t('md.size'), rows: [{ label: t('md.size'), values: cols.map(sizeOf), lower: true, size: true }] });
   return { groups, zeroClasses };
+}
+
+/**
+ * The group of the validation values of each class, the classes with nothing in every column left in `zeroClasses`.
+ * @param {any[]} cols The columns.
+ * @param {(col: any) => any} resultsOf The results of a column.
+ * @param {string[]} zeroClasses Filled with the classes left out.
+ * @returns {{title: string, rows: object[]}[]} The group, or none.
+ */
+function perClassGroup(cols, resultsOf, zeroClasses) {
+  const perClass = (c) => (((resultsOf(c) || {}).val || {}).per_class || {});
+  const perKey = PER_CLASS_KEYS.find((k) => cols.some((c) => Object.values(perClass(c)).some((x) => x && k in x)));
+  if (!perKey) return [];
+  const classes = [];
+  cols.forEach((c) => Object.keys(perClass(c)).forEach((name) => { if (!classes.includes(name)) classes.push(name); }));
+  const rows = [];
+  classes.forEach((name) => {
+    const values = cols.map((c) => (perClass(c)[name] || {})[perKey]);
+    if (values.every((v) => !v)) zeroClasses.push(name); else rows.push({ label: name, values });
+  });
+  return rows.length ? [{ title: t('cmp.per_class', { metric: metricName(perKey) }), rows }] : [];
 }
 
 /** The best value of a row: the highest (the lowest for a loss or a size); null when there is nothing to choose

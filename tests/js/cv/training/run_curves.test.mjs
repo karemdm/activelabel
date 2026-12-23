@@ -14,7 +14,7 @@ const E1 = { label: '#2 big', end: '#2', cls: 'r1', metrics: [{ epoch: 1, val_lo
 const E2 = { label: '#1', end: '#1', cls: 'r2', metrics: [{ epoch: 1, val_loss: 1.4 }, { epoch: 2, val_loss: 0.9 }, { epoch: 3, val_loss: 0.7 }] };
 
 test('#866: the first three chosen runs keep their colour in the order chosen, whatever the filter', () => {
-  assert.deepEqual([...curveSlots([5, 2, 9, 1])], [[5, 'r1'], [2, 'r2'], [9, 'r3']]);
+  assert.deepEqual([...curveSlots([5, 2, 9, 1])], [[1, 'r1'], [2, 'r2'], [5, 'r3']], '#2365: in the order of the columns');
   assert.deepEqual([...curveSlots([5, 2, 9], (n) => n !== 5)], [[2, 'r1'], [9, 'r2']]);
 });
 

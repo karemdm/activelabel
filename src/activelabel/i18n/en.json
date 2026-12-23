@@ -3423,7 +3423,7 @@
   "ci.discarded_other": "{n} draws without one of the classes (or targets) of the test part were left out.",
   "ci.within": "difference within the interval",
   "ci.within_help": "The 95% confidence interval of the best value overlaps that of another column: the difference may come from the choice of test images alone.",
-  "cmp.per_class": "Per class · {metric}",
+  "cmp.per_class": "Per class · {metric} (validation)",
   "cmp.mixed_map": "Some of these mAPs come from Ultralytics' own validation (older YOLO runs) and the others from ActiveLabel's COCO evaluation: the two match and average differently, so these values are not directly comparable. Train the YOLO model again to score it the same way.",
   "cmp.map_ultralytics": "Ultralytics mAP",
   "cmp.map_ultralytics_help": "Scored by Ultralytics' own validation, not the COCO evaluation of the other models.",

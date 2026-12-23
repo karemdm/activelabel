@@ -27,10 +27,10 @@ const B = { n: 2, results: { val: { accuracy: 0.9, loss: 0.4, images: 10, per_cl
 
 test('one row per metric, grouped by part; classes with 0 in every column are folded away', () => {
   const { groups, zeroClasses } = comparisonRows([A, B], (c) => c.results, (c) => c.size);
-  assert.deepEqual(groups.map((g) => g.title), ['Validation', 'Test', 'Per class · F1', 'Size']);
+  assert.deepEqual(groups.map((g) => g.title), ['Validation', 'Per class · F1', 'Test', 'Size'], '#2365: the classes of the validation right under it');
   assert.deepEqual(groups[0].rows.map((r) => r.label), ['Accuracy', 'loss']);  // `images` is not a metric
-  assert.deepEqual(groups[1].rows[0].values, [0.7, undefined]);
-  assert.deepEqual(groups[2].rows.map((r) => r.label), ['cat', 'dog']);
+  assert.deepEqual(groups[2].rows[0].values, [0.7, undefined]);
+  assert.deepEqual(groups[1].rows.map((r) => r.label), ['cat', 'dog']);
   assert.deepEqual(zeroClasses, ['owl']);
 });
 
@@ -198,5 +198,5 @@ test('the test row shows each interval and marks a best value within the interva
   const apart = [cols[0], { ...cols[1], results: { ...cols[1].results, test: { accuracy: 0.95, ci: ci(0.9, 0.99) } } }];
   assert.equal(compareTable({ id: 'y', title: 'T', help: 'h', cols: apart, head: () => ['c'], resultsOf: (c) => c.results }).querySelector('.cmp-within'), null);
   const { groups } = comparisonRows([A, B], (c) => c.results);
-  assert.equal('cis' in groups[1].rows[0], false);   // results without an interval
+  assert.equal('cis' in groups[2].rows[0], false);   // results without an interval
 });

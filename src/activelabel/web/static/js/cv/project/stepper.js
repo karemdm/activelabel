@@ -67,7 +67,8 @@ export function routeOf(hash) {
 export function hashParts() {
   const [step, tab] = routeOf(location.hash);
   const address = tab ? `#${step}/${tab}` : `#${step}`;
-  const run = step === 'training' && tab === 'run';   // #training/run/3 is the detail of a run (#2304)
+  /* #training/run/3 is the detail of a run (#2304), #training/compare/1,2 a comparison (#2365) */
+  const run = step === 'training' && (tab === 'run' || tab === 'compare');
   if (location.hash && location.hash !== address && !run) history.replaceState(null, '', address);
   return [step, tab];
 }

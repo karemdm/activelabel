@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { chartScale, epochsOf, lineChart, nearestEpoch, spreadLabels, valuesAt } = await import('../../../../src/activelabel/web/static/js/cv/training/line_chart.js');
 
-setMessages({ 'tr.epoch_n': 'Epoch {n}' }, 'en');
+setMessages({ 'tr.epoch_n': 'Epoch {n}', 'cc.epoch': 'epoch' }, 'en');
 const A = { name: 'train', points: [[1, 1.2], [2, 0.61], [3, 0.42]] };
 const B = { name: 'val', points: [[1, 1.3], [2, 0.7], [3, null], [4, 0.5]] };
 
@@ -58,4 +58,9 @@ test('#866: the arrow keys move a crosshair and a tooltip with every series', ()
   chart.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(tip.hidden, true);
   fig.remove();
+});
+
+test('#2365: the x axis says it counts epochs', () => {
+  const chart = lineChart({ title: 'Loss', series: [{ name: 'train', points: [[1, 0.5], [2, 0.4]] }] });
+  assert.equal(chart.querySelector('.tr-axis-name').textContent, 'epoch');
 });

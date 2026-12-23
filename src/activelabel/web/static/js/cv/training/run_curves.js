@@ -12,12 +12,13 @@ const CURVE_SLOTS = ['r1', 'r2', 'r3'];
 /**
  * The colour of each of the first three chosen runs.
  *
- * @param {Iterable<number>} chosen The chosen run numbers, in the order they were chosen.
+ * @param {Iterable<number>} chosen The chosen run numbers.
  * @param {(n: number) => boolean} [can] Whether a run can be compared.
  * @returns {Map<number, string>} Run number to colour class.
  */
 export function curveSlots(chosen, can = () => true) {
-  return new Map([...chosen].filter(can).slice(0, CURVE_SLOTS.length).map((n, i) => [n, CURVE_SLOTS[i]]));
+  /* in the order of the columns of the comparison, not of the clicks (#2365) */
+  return new Map([...chosen].filter(can).sort((a, b) => a - b).slice(0, CURVE_SLOTS.length).map((n, i) => [n, CURVE_SLOTS[i]]));
 }
 
 /**

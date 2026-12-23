@@ -3423,7 +3423,7 @@
   "ci.discarded_other": "{n} sorteios sem alguma das classes (ou alvos) do teste foram descartados.",
   "ci.within": "diferença dentro do intervalo",
   "ci.within_help": "O intervalo de confiança de 95 % do melhor valor se sobrepõe ao de outra coluna: a diferença pode vir só da escolha das imagens de teste.",
-  "cmp.per_class": "Por classe · {metric}",
+  "cmp.per_class": "Por classe · {metric} (validação)",
   "cmp.mixed_map": "Parte destes mAPs vem da validação da própria Ultralytics (runs YOLO antigas) e o resto da avaliação COCO do ActiveLabel: as duas casam e fazem a média de formas diferentes, então os valores não são diretamente comparáveis. Treine o modelo YOLO de novo para medi-lo do mesmo jeito.",
   "cmp.map_ultralytics": "mAP da Ultralytics",
   "cmp.map_ultralytics_help": "Medido pela validação da própria Ultralytics, não pela avaliação COCO dos outros modelos.",

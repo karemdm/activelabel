@@ -11,7 +11,7 @@ import { metricName } from '../common/names.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
-import { runFromHash } from './run_address.js';
+import { compareFromHash, keepCompareAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
@@ -136,6 +136,12 @@ function followRunAddress(state) {
   const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
   if (number && !open) state.openDetail(number);
   else if (!number && open) open.close();
+  /* Back or Forward to a comparison: its runs (#2365) */
+  const compared = compareFromHash(window.location.hash);
+  if (compared.length && compared.join() !== [...state.chosen].sort((a, b) => a - b).join()) {
+    state.chosen = new Set(compared);
+    draw(state);
+  }
 }
 /**
  * Reads the training catalog of the project's task once and returns it.
@@ -395,6 +401,7 @@ function draw(state) {
  */
 function choose(state, numbers, on) {
   numbers.forEach((n) => (on ? state.chosen.add(n) : state.chosen.delete(n)));
+  keepCompareAddress(state.chosen);
   draw(state);
 }
 /* the results of the chosen runs are read from each run's detail, once per state of the run */
@@ -421,7 +428,10 @@ async function chosenDetails(state, cols) {
  */
 async function drawCompare(state) {
   const pool = state.runs.filter(state.comparableRun);
-  for (const n of [...state.chosen]) if (!pool.some((r) => r.number === n)) state.chosen.delete(n);
+  if (state.loaded) {   // before the runs are read, the runs of the address (#2365) are not gone
+    for (const n of [...state.chosen]) if (!pool.some((r) => r.number === n)) state.chosen.delete(n);
+    keepCompareAddress(state.chosen);
+  }
   for (const n of [...state.details.keys()]) if (!pool.some((r) => r.number === n)) state.details.delete(n);
   const focusedAct = document.activeElement && state.cmpBarBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.act : null;
   fill(state.cmpBarBox, pool.length >= 2
