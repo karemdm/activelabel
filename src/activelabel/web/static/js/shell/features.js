@@ -85,8 +85,8 @@ function mark(button) {
   }
   if (off) button.dataset.foMarked = '1';
 }
-/* a button made before its panel is in the page is kept; one that was in the page and left it (a redraw) is
-   forgotten */
+/** Marks every registered button. A button made before its panel is in the page is kept; one that was in the page
+ *  and left it (a redraw) is forgotten. */
 function markAll() {
   for (const b of [...buttons]) {
     if (b.isConnected) b.dataset.foAttached = '1';
