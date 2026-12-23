@@ -265,6 +265,24 @@ test('the viewer shows the class of a classification image under its own heading
   box.close();
 });
 
+test('#2269: the classes of the image are not repeated when the annotations list them, and Exclude sits apart after the facts', async () => {
+  setMessages({ 'lightbox.classes': 'Classes', 'lightbox.annots': 'Annotations', 'lightbox.exclude': 'Exclude' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4] }], classes: ['cat'], revision: 'r', tags: [] }) });
+  try {
+    openLightbox(3, [{ id: 'k0', name: 'a.png', issues: [], classes: ['cat'] }], 0, { changed: () => {}, annotate: true });
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('.lb-classes').hidden, false, 'until the annotations are listed the classes show');
+    await tick(); await tick();
+    assert.equal(box.querySelector('.lb-classes').hidden, true, 'the list of annotations names the class once');
+    assert.equal(box.querySelector('.lightbox-actions [data-action="exclusion"]'), null, 'not among the actions');
+    const danger = box.querySelector('.lightbox-side > .lightbox-danger');
+    assert.ok(danger && danger === box.querySelector('.lightbox-side').lastElementChild, 'at the end of the panel');
+    assert.ok(danger.querySelector('.danger-outline[data-action="exclusion"]'));
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
 test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
   // a module of its own: a test above took the shared lightbox out of the page
   const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?annotate');

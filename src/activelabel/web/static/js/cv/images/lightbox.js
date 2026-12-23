@@ -168,7 +168,7 @@ async function toggleExclusion(state, img) {
 /** @param {LightboxState} state */
 function actionsOf(state, img) {
   const canAnnotate = state.annotate && img.status !== 'excluded';
-  return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar || state.changed
+  return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar
     ? el('p', { class: 'lightbox-actions' },
       canAnnotate
         ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }) },
@@ -181,12 +181,20 @@ function actionsOf(state, img) {
       state.similar
         ? el('button', { type: 'button', class: 'btn', 'data-action': 'similar', onclick: () => { lightbox.close(); state.similar(img); } },
           t('lightbox.similar'))
-        : null,
-      state.changed
-        ? el('button', { type: 'button', class: 'btn', 'data-action': 'exclusion', onclick: () => toggleExclusion(state, img) },
-          img.status === 'excluded' ? t('lightbox.include') : t('lightbox.exclude'))
         : null)
     : null;
+}
+/** Leaving the image out of the project (or bringing it back) apart from the actions, at the end of the panel: it is
+ *  not the way on, and leaving out looks like what it is.
+ *  @param {LightboxState} state The state of the window.
+ *  @param {*} img The image shown.
+ *  @returns {HTMLElement|null} The button in its own block, or null where the step cannot follow the change. */
+function exclusionOf(state, img) {
+  if (!state.changed) return null;
+  const out = img.status === 'excluded';
+  return el('div', { class: 'lightbox-danger' },
+    el('button', { type: 'button', class: `btn ${out ? '' : 'danger-outline'}`.trim(), 'data-action': 'exclusion', onclick: () => toggleExclusion(state, img) },
+      out ? t('lightbox.include') : t('lightbox.exclude')));
 }
 /** What the window says of the image shown: its values, the suggested ones, its issues, the zero-shot class, its
  *  uniqueness and its metrics; each title only when there is something under it.
@@ -239,6 +247,11 @@ function draw(state, focus = null) {
   const zoomOut = zoomButton('lightbox.zoom_out', '−', '-', (z) => z.zoomBy(1 / ZOOM_STEP), true);
   const zoomIn = zoomButton('lightbox.zoom_in', '+', '+', (z) => z.zoomBy(ZOOM_STEP), false);
   const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', title: `${t('lightbox.zoom_fit')} (0)`, 'aria-keyshortcuts': '0', disabled: true, onclick: () => state.zoom && state.zoom.fit() }, t('lightbox.zoom_fit'));
+  /* the class of an image: shown unless the list of annotations already names them (a box or a mask has its own class) */
+  const classBox = (img.classes || []).length
+    ? el('div', { class: 'lb-classes' }, el('h3', null, t('lightbox.classes')),
+      el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static', translate: 'no' }, c))))
+    : null;
   fill(lightbox,
     el('div', { class: 'lightbox-body' },
       el('div', { class: 'lightbox-stage' },
@@ -260,15 +273,15 @@ function draw(state, focus = null) {
         img.width ? el('p', { class: 'muted' }, `${img.width} × ${img.height} px · ${fmtBytes(img.size_bytes || 0)}`) : null,
         annots,
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
-        (img.classes || []).length ? el('h3', null, t('lightbox.classes')) : null,
-        (img.classes || []).length ? el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static', translate: 'no' }, c))) : null,
-        ...factsOf(img, metrics))));
+        classBox,
+        ...factsOf(img, metrics),
+        exclusionOf(state, img))));
   followImage(photo, host, { w: img.width, h: img.height });
   state.zoom = zoomable(view, zoomBox, {
     onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
   });
   if (state.reading) state.reading.abort();
-  state.reading = mountAnnotations(state.projectId, img.id, host, annots);
+  state.reading = mountAnnotations(state.projectId, img.id, host, annots, () => { if (classBox) classBox.hidden = true; });
   if (focus === 'exclusion') {
     lightbox.querySelector('[data-action="exclusion"]').focus();
   } else if (focus) {
