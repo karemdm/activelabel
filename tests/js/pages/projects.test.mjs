@@ -105,7 +105,8 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(cards[0].querySelector('.pc-link').getAttribute('href'), '/projects/1');
   assert.equal(cards[0].querySelector('h2').textContent, 'Cats');
   assert.ok(cards[0].querySelector('.badge.task-detection'));
-  assert.deepEqual([...cards[0].querySelectorAll('.pc-meta dd')].map((d) => d.textContent), ['1,240', '2', '—']);
+  assert.deepEqual([...cards[0].querySelectorAll('.pc-meta dd')].map((d) => d.textContent), ['1,240', '2', '']);   // the model is a grey bar until it is read (#2261)
+  assert.ok(cards[0].querySelector('.pc-model dd .skeleton'));
   assert.equal(cards[0].querySelectorAll('.pc-cover .pc-media').length, 3);
   /* images done, annotations done, curation needs attention: the next step is curation */
   assert.equal(cards[0].querySelector('.pc-steps').getAttribute('aria-label'), '2 of 6 steps done');
