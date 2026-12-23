@@ -625,3 +625,23 @@ test('the import report takes the place of the drop zone; with nothing usable it
     panel.node.remove();
   });
 });
+
+test('#2191: the list of the import report is "Targets found" in a regression project and "Classes found" in the others', async () => {
+  setMessages({ 'ann.classes_found': 'Classes found', 'ann.targets_found': 'Targets found' }, 'en');
+  window.sessionStorage.clear();
+  for (const [task, title] of [['regression', 'Targets found'], ['classification', 'Classes found']]) {
+    const page = reportPage();
+    page.ctx.project = { ...page.ctx.project, task, classes: ['width'] };
+    const report = mkReport({
+      format: task, inferred_task: task, can_import: true, options: ['import', 'discard'],
+      counts: { labels_total: 40, labels_per_class: { width: 40 } }, classes_found: ['width'],
+    });
+    await withFetch(() => ({ report }), async () => {
+      const panel = await mountPanel(page);
+      const titles = [...panel.node.querySelectorAll('.report-card h4')].map((h) => h.textContent);
+      assert.ok(titles.includes(title), `${task}: ${titles.join(' | ')}`);
+      assert.equal(titles.includes(title === 'Targets found' ? 'Classes found' : 'Targets found'), false);
+      panel.node.remove();
+    });
+  }
+});
