@@ -146,3 +146,15 @@ def test_only_the_newest_copies_are_kept(project):
     assert len(left) == KEEP_BACKUPS and not old.exists()
     assert left == names[::-1][:KEEP_BACKUPS]  # copies of the same second keep their order
     assert prune_backups(folder, keep=1) == left[1:] and [b["name"] for b in list_backups(folder)] == left[:1]
+
+
+def test_restoring_the_oldest_copy_does_not_delete_it(project):
+    store, project_id, folder = project
+    oldest = folder / "annotations.20200101T000000Z.sync.bak.json"
+    oldest.write_bytes(annotations_path(folder).read_bytes())
+    for _ in range(KEEP_BACKUPS):
+        make_backup(folder, "classes")
+    oldest.write_bytes(annotations_path(folder).read_bytes())  # make_backup pruned it above: bring it back
+    summary = restore_backup(store, project_id, oldest.name)
+    assert summary["restored"] == oldest.name and oldest.exists()
+    assert oldest.name in [b["name"] for b in list_backups(folder)]
