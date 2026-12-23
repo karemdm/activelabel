@@ -1,5 +1,5 @@
 'use strict';
-const { test, expect, LANGS, tr, makeProject, addImages, labelImages } = require('./flow');
+const { test, expect, LANGS, tr, makeProject, addImages, addDarkImage, labelImages } = require('./flow');
 
 // Explore and Curation in the browser, in Portuguese and in English (#1838): the map is computed from the screen with
 // the stand-in embeddings worker (three clear clusters), a cluster is picked, the pick stays when the person leaves the
@@ -68,14 +68,15 @@ for (const { lang, locale, other } of LANGS) {
 
 test('#1870: the tile pressed in Curation is in the address and stays after F5, Back and the language switch', async ({ page, request }) => {
   const { id } = await makeProject(request, 'Tiles');
-  const ids = await addImages(request, id, 6, 'tl');
+  const ids = await addImages(request, id, 5, 'tl');
+  ids.push(await addDarkImage(request, id));   // a tile with no image is disabled, so one image has a problem to list
   await labelImages(request, id, ids);
   expect((await request.post(`/api/projects/${id}/curation/analyze`, { data: { recompute: false } })).ok()).toBeTruthy();
   await expect
     .poll(async () => ((await (await request.get(`/api/projects/${id}/curation`)).json()).totals || {}).measured || 0, { timeout: 60_000 })
     .toBe(6);
   await page.goto(`/projects/${id}#curation`);
-  const tile = page.locator('.cur-tile[aria-pressed]').first();
+  const tile = page.locator('.cur-tile[aria-pressed]:not([disabled])').first();
   const key = await tile.getAttribute('data-tile');
   await tile.click();
   await expect(tile).toHaveAttribute('aria-pressed', 'true');

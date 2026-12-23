@@ -44,6 +44,18 @@ function writePng(file, seed, size = 64) {
     }
     rows.push(row);
   }
+  return savePng(file, rows, size);
+}
+
+/**
+ * Writes the PNG of already built rows.
+ *
+ * @param {string} file Where to write it.
+ * @param {Buffer[]} rows The scanlines, each with its filter byte.
+ * @param {number} size Width and height in pixels.
+ * @returns {string} The same path.
+ */
+function savePng(file, rows, size) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size, 0);
   header.writeUInt32BE(size, 4);
@@ -60,4 +72,19 @@ function writePng(file, seed, size = 64) {
   return file;
 }
 
-module.exports = { writePng };
+/**
+ * Writes a PNG of one flat grey (0 is black): the app measures it as a dark, low-contrast, blurry image, so Curation
+ * has a problem to list.
+ *
+ * @param {string} file Where to write it.
+ * @param {number} grey The grey level, 0 to 255.
+ * @param {number} [size] Width and height in pixels.
+ * @returns {string} The same path.
+ */
+function writeFlatPng(file, grey, size = 64) {
+  const row = Buffer.alloc(1 + size * 3, grey);
+  row[0] = 0;
+  return savePng(file, Array.from({ length: size }, () => row), size);
+}
+
+module.exports = { writePng, writeFlatPng };

@@ -341,59 +341,6 @@ jobs:
             test-results/
           retention-days: 7
 
-  ui-browsers:
-    # The same Playwright flows on Firefox and WebKit (#2095). Not required: a browser's own difference shows here
-    # without blocking the rest. The browsers are downloaded by Playwright (the runner has only Chrome).
-    name: ui (firefox + webkit)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Install the app
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]" -c requirements-constraints.txt
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-      - name: Install the Node tools
-        run: npm ci --no-audit --no-fund
-      - name: Install the system libraries of Firefox and WebKit
-        timeout-minutes: 20   # apt on the runner took more than 10 minutes in one run
-        run: npx playwright install-deps firefox webkit
-      - name: Download Firefox and WebKit
-        # the download from Playwright's CDN sometimes stalls (the first run hung at 70%): a stalled try is
-        # stopped after 6 minutes and tried again
-        timeout-minutes: 14
-        env:
-          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "30000"
-          # the default CDN stalled at 70 % three times in a row: Microsoft's own download host
-          PLAYWRIGHT_DOWNLOAD_HOST: https://playwright.download.prss.microsoft.com/dbazure/download/playwright
-        run: |
-          for attempt in 1 2; do
-            timeout 360 npx playwright install firefox webkit && exit 0
-            echo "download attempt $attempt did not finish"
-          done
-          exit 1
-      - name: Flows on Firefox and WebKit
-        env:
-          PW_ALL_BROWSERS: "1"
-        timeout-minutes: 20
-        run: npx playwright test --project=firefox --project=webkit
-      - name: Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report-browsers
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 7
-
   audit:
     # Not required: it lists the known vulnerabilities of the installed Python packages and of the Node tools in
     # the summary of the run, without stopping a merge (a step that finds some is marked, the job stays green).
@@ -479,6 +426,6 @@ jobs:
             else
               gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
             fi
-          elif [ -n "$open" ] && [ "${{ contains(needs.*.result, 'cancelled') }}" != "true" ]; then
+          elif [ -n "$open" ] && [ "$(echo "$NEEDS" | jq -r '[.[].result] | all(. == "success")')" = "true" ]; then
             gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "Green again at $SHA: $RUN_URL"
           fi

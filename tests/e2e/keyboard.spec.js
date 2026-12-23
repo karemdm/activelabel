@@ -142,7 +142,9 @@ test.describe('keyboard', () => {
     const { id, task } = await makeTask(request, 'Keys annotator', 5);
     await page.goto(`/projects/${id}/annotate?task=${task}`);
     const progress = page.locator('.annot-progress');
-    await expect(progress).toContainText(/1 \/ 5.*0 anotadas?/);
+    await expect(page.locator('.annot-pos-input')).toHaveValue('1');   // the place of the image is in the floating bar (#2081)
+    await expect(page.locator('.annot-pos-total')).toHaveText('/5');
+    await expect(progress).toContainText(/0 anotadas?/);
     const zoom = page.locator('.annot-float-zoom');
     await expect(zoom).toHaveText('100%');
     await page.locator('.annot-stage .canvas').hover();
