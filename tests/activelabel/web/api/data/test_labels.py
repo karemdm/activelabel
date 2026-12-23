@@ -9,6 +9,7 @@ from activelabel.annotations import edit, links
 from activelabel.fiftyone_bridge import app, views
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import names as fiftyone_names
+from activelabel.images import manifest as manifest_module
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
@@ -347,3 +348,13 @@ def test_a_box_without_an_outline_is_saved_in_a_segmentation_project_as_a_box_to
     bad = save(client, ids[1], [{"label": "cat", "bbox": [0.1, 0.1, 0.0, 0.5]}])
     assert bad.status_code == 400 and bad.json()["code"] == "labels_invalid"
     assert client.get("/api/projects/1/box-masks").json()["tasks"][0]["boxes"] == 1
+
+
+def test_reading_and_saving_one_image_build_no_record_of_the_others(tmp_path, monkeypatch):
+    """#2141: each GET and PUT rebuilt the record of every image of the project to check that one exists."""
+    client, _, ids = setup(tmp_path)
+    monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was built"))
+    read = client.get(url(ids[0])).json()
+    body = {"revision": read["revision"], "labels": [{"label": "cat", "bbox": [0.1, 0.1, 0.2, 0.2]}]}
+    assert client.put(url(ids[0]), json=body).status_code == 200
+    assert client.get(url("0" * 16)).status_code == 404

@@ -439,7 +439,10 @@ def save_image_labels(
         shared = annotations is not None  # its other lists are the cached ones, unchanged (#1957)
         if annotations is None:
             annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
-        points = expected_points(annotations.images, image_id, labels)
+        # only a pose has a number of points to keep: no pass over every label of another type (#2141)
+        points = (
+            expected_points(annotations.images, image_id, labels) if project.task is Task.KEYPOINTS else {}
+        )
         _checked(project.task, annotations, image_id, labels, expected, points)
         added = _new_classes(project, labels)
         if added and not add_classes:
@@ -456,7 +459,7 @@ def save_image_labels(
             annotations.images[image_id] = [lb.copy() for lb in saved]
         annotations.task = project.task
         annotations.classes = list(project.classes)
-        save_annotations(project_dir, annotations, handed_over=shared)
+        save_annotations(project_dir, annotations, handed_over=shared, changed=(image_id,))
         links.mark_edited(project_dir, image_id, saved)
     return Saved(saved, revision(saved), added)
 

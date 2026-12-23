@@ -206,3 +206,11 @@ def test_active_ids_are_the_ids_of_the_active_images_without_records(tmp_path, m
     manifest.set_status(["b"], EXCLUDED, "blurry")
     monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was built"))
     assert manifest.active_ids() == ["a", "c"]
+
+
+def test_has_looks_an_image_up_without_building_records(tmp_path, monkeypatch):
+    manifest = Manifest(tmp_path)
+    manifest.add([record("a"), record("b")])
+    manifest.set_status(["b"], EXCLUDED, "blurry")
+    monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was built"))
+    assert manifest.has("a") and manifest.has("b") and not manifest.has("c")

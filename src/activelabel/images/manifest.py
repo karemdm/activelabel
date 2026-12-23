@@ -325,6 +325,17 @@ class Manifest:
         """
         return [r for r in self.load().values() if r.status == EXCLUDED]
 
+    def has(self, image_id: str) -> bool:
+        """Whether the project has an image, looked up in the index of the cached list (#2141).
+
+        Args:
+            image_id: the image.
+
+        Returns:
+            True when the image is in the manifest (active or excluded); no record is built.
+        """
+        return image_id in self._parsed()[1]
+
     def get(self, image_id: str) -> ImageRecord:
         """One image.
 
