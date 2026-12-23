@@ -72,6 +72,43 @@ def test_coco_detection_polygon_rle(env):
     assert task_of(res.all_labels()) is Task.SEGMENTATION
 
 
+def test_an_uncompressed_rle_mask_comes_back_as_rings_and_holes(env):
+    """#2385: the run-length ActiveLabel and CVAT write for a mask is read, holes included."""
+    folder, images, recs = env
+    mask = [[False] * 10 for _ in range(5)]
+    for row in range(1, 4):
+        for col in range(1, 9):
+            mask[row][col] = (row, col) != (2, 4)  # an object with a one-pixel hole
+    flat = [mask[row][col] for col in range(10) for row in range(5)]  # column by column
+    counts, value, run = [], False, 0
+    for pixel in flat:
+        if pixel != value:
+            counts.append(run)
+            value, run = pixel, 0
+        run += 1
+    counts.append(run)
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 10, "height": 5}],
+        "categories": [{"id": 1, "name": "cat"}],
+        "annotations": [
+            {"image_id": 1, "category_id": 1, "segmentation": {"counts": counts, "size": [5, 10]}},
+            {
+                "image_id": 1,
+                "category_id": 1,
+                "bbox": [0, 0, 2, 2],
+                "segmentation": {"counts": [3], "size": [5, 10]},
+            },
+        ],
+    }
+    res = parse([write(folder, "rle.json", data)], "coco", images)
+    first, second = res.labels[recs["a.png"].id]
+    assert first.polygons == [[[0.1, 0.2], [0.1, 0.8], [0.9, 0.8], [0.9, 0.2]]]
+    assert first.holes == [[[0.4, 0.4], [0.4, 0.6], [0.5, 0.6], [0.5, 0.4]]]
+    assert first.bbox == pytest.approx([0.1, 0.2, 0.8, 0.6])
+    assert second.polygons is None and second.bbox == pytest.approx([0, 0, 0.2, 0.4])  # runs that do not fit
+    assert "rle_bbox_only" in {p.code for p in res.problems}
+
+
 def test_coco_keypoints_and_size_mismatch(env):
     folder, images, recs = env
     data = {

@@ -4,9 +4,10 @@ import yaml
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import parse
-from activelabel.exporting.yolo import data_yaml, holes_lost, label_lines
+from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.training.workers import yolo_lines
 
 CLASSES = ["cat", "dog"]
 
@@ -97,11 +98,17 @@ def test_a_schema_for_another_number_of_points_writes_no_flip_idx():
     assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, schema=schema))
 
 
-def test_a_polygon_with_holes_is_written_as_its_outer_ring_and_counted():
+def test_a_polygon_with_holes_is_the_line_the_training_writes():
+    """#2385: one implementation for the export and the YOLO worker; the hole stays in the line."""
     square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
-    holed = Label("cat", polygons=[square], holes=[[[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]])
-    plain = Label("cat", polygons=[square])
-    lines = label_lines(Task.SEGMENTATION, [holed], CLASSES)
-    assert lines == label_lines(Task.SEGMENTATION, [plain], CLASSES)
-    assert holes_lost(Task.SEGMENTATION, [holed, plain]) == 1
-    assert holes_lost(Task.DETECTION, [holed]) == 0
+    hole = [[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]
+    (line,) = label_lines(Task.SEGMENTATION, [Label("dog", polygons=[square], holes=[hole])], CLASSES)
+    worker = {"label": 1, "polygons": [square], "holes": [hole]}
+    assert [line] == yolo_lines.label_lines([worker], "instance", 0)
+    assert len(line.split()) == 1 + 2 * (len(square) + len(hole) + 2)  # the hole and the bridge to it
+
+
+def test_pose_lines_take_the_number_of_points_of_the_version():
+    pose = Label("cat", bbox=[0.0, 0.0, 0.5, 0.5], keypoints=[[0.1, 0.2, 2]])
+    assert label_lines(Task.KEYPOINTS, [pose], CLASSES, keypoints=2) == []  # another number of points
+    assert len(label_lines(Task.KEYPOINTS, [pose], CLASSES, keypoints=1)) == 1

@@ -14,7 +14,6 @@ const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = aw
 setMessages({
   'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}',
   'error.export_images_missing': '{count} images are gone.', 'ds.fmt_class_folders': 'Class folders',
-  'ds.holes_lost_one': '{n} polygon without holes.', 'ds.holes_lost_other': '{n} polygons without holes.',
 }, 'en');
 
 test('a classification export is named by its class folders, not YOLO (#1771)', () => {
@@ -89,7 +88,7 @@ test('a refusal is shown as a message and no job starts', async () => {
   assert.match(document.getElementById('toasts').textContent, /2 images are gone\./);
 });
 
-test('#1663: a finished YOLO export that dropped holes warns how many polygons lost them', async () => {
+test('#2385: a finished YOLO export downloads its zip without a holes warning (holes are kept)', async () => {
   const clicked = [];
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ id: 'j9', kind: 'dataset_export', status: 'queued', params: { number: 3 } }) });
@@ -102,8 +101,7 @@ test('#1663: a finished YOLO export that dropped holes warns how many polygons l
   } finally {
     globalThis.fetch = real;
   }
-  downloadFinished(5, [{ id: 'j9', status: 'done', params: { number: 3 }, result: { holes_lost: 2 } }]);
+  downloadFinished(5, [{ id: 'j9', status: 'done', params: { number: 3 }, result: { images: 1 } }]);
   assert.deepEqual(clicked, ['/api/projects/5/datasets/3/export/j9']);
-  const warning = document.querySelector('#toasts .toast-warning');
-  assert.equal(warning && warning.textContent.includes('2 polygons without holes.'), true);
+  assert.equal(document.querySelector('#toasts .toast-warning'), null);
 });

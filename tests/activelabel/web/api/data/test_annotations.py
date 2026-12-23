@@ -267,10 +267,10 @@ def test_a_cut_off_json_is_reported_as_unreadable_not_as_unknown_format(tmp_path
 
 
 def test_a_segmentation_import_keeps_boxes_without_an_outline_as_boxes_to_segment(tmp_path):
-    """A box with no polygon and an RLE mask stay as boxes to segment for "Masks from boxes" (#1932)."""
+    """A box with no polygon and a compressed RLE mask stay boxes to segment for "Masks from boxes"."""
     client, state = setup_project(tmp_path, task="segmentation")
     polygon = [[0, 0, 50, 0, 50, 25, 0, 25]]
-    rle = {"size": [100, 100], "counts": [0, 10, 90]}
+    rle = {"size": [100, 100], "counts": "0Q1"}  # compressed: not decoded
     anns = [
         {"id": 1, "image_id": 1, "category_id": 1, "bbox": [0, 0, 50, 25], "segmentation": polygon},
         {"id": 2, "image_id": 2, "category_id": 1, "bbox": [0, 0, 10, 10]},  # a box, no polygon

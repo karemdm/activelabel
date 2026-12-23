@@ -14,19 +14,12 @@ setMessages({
   'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'activity.result_images': 'images',
   'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
   'activity.param_true': 'yes', 'activity.param_false': 'no',
-  'jobs.result_holes_lost_one': '{n} shape lost its holes.', 'jobs.result_holes_lost_other': '{n} shapes lost their holes.',
 }, 'en');
 
 test('#1693: a finished export says what it wrote in words, not raw keys', () => {
   assert.equal(jobResult({ kind: 'project_export', result: { images: 40, files: 83 } }), '40 images, 83 files');
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2 }, result: { images: 5, format: 'coco' } }), 'v2: 5 images (COCO)');
   assert.equal(jobResult({ kind: 'similarity', result: { images: 3 } }), '');
-});
-
-test('#1663: a YOLO export says how many shapes lost their holes', () => {
-  const job = { kind: 'dataset_export', params: { number: 2 }, result: { images: 5, format: 'yolo', holes_lost: 3 } };
-  assert.equal(jobResult(job), 'v2: 5 images (YOLO) 3 shapes lost their holes.');
-  assert.equal(jobResult({ ...job, result: { ...job.result, holes_lost: 0 } }), 'v2: 5 images (YOLO)');
 });
 
 test('#1693: a line says its error, the words of its kind, else its numbers with their names', () => {
