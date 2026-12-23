@@ -90,7 +90,7 @@ export function updatedParts(iso) {
 export function stepsCell(steps, next) {
   const done = steps.filter((s) => s.state === 'done').length;
   const states = steps.map((s) => `${t(`step.${s.step}`)}: ${t(`projects.step_${s.state}`)}`).join('\n');
-  const name = `${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${states.replace(/\n/g, '; ')}`;
+  const name = `${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${states.replace(/\n/g, ' · ')}`;
   return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': name },
     el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
     el('span', { class: 'pt-next' }, next ? t(`step.${next}`) : t('projects.all_done')));
