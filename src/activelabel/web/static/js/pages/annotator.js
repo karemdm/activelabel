@@ -28,6 +28,7 @@ import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
+import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
@@ -41,7 +42,7 @@ import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
-import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { RESIZE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -198,6 +199,7 @@ function pickTool(a, id) {
   id = a.tool;
   a.tools.setCurrent(id);
   a.shapes.setTool(id);
+  a.keyDraw?.toolChanged();
 }
 
 /** Draws the Shapes tab again: the rows of the shapes of the image now and the one selected. */
@@ -462,9 +464,12 @@ export function annotatorKeys(a) {
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
+    ...(a.tools ? drawHelp() : []),
+    ...(a.project.task === 'detection' && a.shapes ? [{ id: 'annotator.resize', codes: [], label: RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => {} }] : []),   // listed before a box is selected
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);
+  if (a.tools) a.keyDraw = createKeyDraw({ canvas: a.canvas, keys, tool: () => a.tool ?? 'select', announce: (text) => { a.announce.textContent = text; } });
   return keys;
 }
 

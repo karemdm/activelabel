@@ -81,6 +81,21 @@ export function nudgeBox(box, px, py, size) {
 }
 
 /**
+ * A box resized by whole image pixels from its bottom right corner (Ctrl + the arrow keys, #2059): the top left
+ * corner stays, the box stays on the image and keeps its minimum size.
+ * @param {Box} box The box.
+ * @param {number} px Pixels wider (negative: narrower).
+ * @param {number} py Pixels taller (negative: shorter).
+ * @param {{width?: number, height?: number}|null} size The image in pixels (unknown: 1/1000 of the image a pixel).
+ * @returns {Box} The resized box.
+ */
+export function growBox(box, px, py, size) {
+  const width = size?.width && size.width > 0 ? size.width : 1000;
+  const height = size?.height && size.height > 0 ? size.height : 1000;
+  return resizeBox(box, 'se', px / width, py / height, minSide(size));
+}
+
+/**
  * Where the handles of a box are, in relative units.
  * @param {Box} box The box.
  * @returns {Array<{name: string, x: number, y: number}>} One point per handle, in the order of {@link HANDLES}.

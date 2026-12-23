@@ -3,7 +3,8 @@
  * column of the annotator lists them and a key picks one. Select (V), Box (B, detection), Point (P, keypoints), Polygon (P, segmentation) and Hole (M, segmentation: a ring
  * cut out of a polygon, #1663; M again goes back to Polygon); a drawing tool is added as a new
  * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
- * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
+ * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl + the arrows resize a box from its bottom
+ * right corner (#2059), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. */
 import { el, icon } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
@@ -12,6 +13,8 @@ import { t } from '../../../shell/i18n.js';
 export const SHAPES_SCOPE = 'shapes';
 /** Pixels an arrow key moves a shape with Shift held. */
 export const BIG_STEP = 10;
+/** How the help lists Ctrl + the arrows (one line for the four, Shift included in its text). */
+export const RESIZE_LIST = 'Ctrl + ← ↑ → ↓';
 
 /**
  * A tool of the shape layer: its id, key, the letter of the key, the key of its name, its icon and the types it is for.
@@ -64,7 +67,7 @@ export const toolBindings = (onPick, tools = TOOLS) => tools.map((tool) => ({
 
 /**
  * The keys that act on the selected shape.
- * @param {{nudge: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void,
+ * @param {{nudge: (px: number, py: number) => boolean, resize?: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void,
  *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean, insertVertex?: () => boolean}} editor
  *   The shape editor.
  * @param {{remove?: boolean}} [o] `remove: false` leaves Delete to the page (the review rejects with it).
@@ -79,7 +82,14 @@ export function shapeBindings(editor, { remove = true } = {}) {
       description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
     };
   }));
-  const out = [...nudges,
+  const resizes = editor.resize ? arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
+    const step = shift ? BIG_STEP : 1;
+    return {
+      id: `shapes.resize.${code}${shift ? '.big' : ''}`, codes: [String(code)], mod: true, shift, repeat: true, label: `Ctrl + ${shift ? '⇧' : ''}${arrow}`,
+      listLabel: shift ? '' : RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => { editor.resize?.(Number(x) * step, Number(y) * step); },
+    };
+  })) : [];
+  const out = [...nudges, ...resizes,
     { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   // Shift + H: H alone hides every shape, as in the Continuous Learning (#1662)
   if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });

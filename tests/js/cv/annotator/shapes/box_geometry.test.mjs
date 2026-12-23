@@ -12,6 +12,12 @@ test('#1423: a moved box keeps its size and stays whole on the image', () => {
   near(g.moveBox([0.1, 0.2, 0.3, 0.4], -1, -1), [0, 0, 0.3, 0.4]);
 });
 
+test('#2059: Ctrl + the arrows grow or shrink a box from its bottom right corner, never below the minimum', () => {
+  near(g.growBox([0.1, 0.1, 0.2, 0.2], 10, -5, { width: 100, height: 100 }), [0.1, 0.1, 0.3, 0.15]);
+  near(g.growBox([0.1, 0.1, 0.2, 0.2], -100, 0, { width: 100, height: 100 }), [0.1, 0.1, 0.02, 0.2]);
+  near(g.growBox([0.5, 0.5, 0.2, 0.2], 1000, 1000, null), [0.5, 0.5, 0.5, 0.5]);
+});
+
 test('#1423: a corner handle moves its two sides, the opposite ones stay', () => {
   near(g.resizeBox([0.2, 0.2, 0.4, 0.4], 'se', 0.1, 0.05, MIN), [0.2, 0.2, 0.5, 0.45]);
   near(g.resizeBox([0.2, 0.2, 0.4, 0.4], 'nw', -0.1, -0.1, MIN), [0.1, 0.1, 0.5, 0.5]);
