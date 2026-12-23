@@ -1,56 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
-import { settle } from '../helpers/wait.mjs';
+import { RECENT_KEY, guardDialog, initProject, openPage, project, settle, shownStep, window } from '../helpers/project_page.mjs';
 
 /* The project page as a person meets it: reading, following the address and leaving (moved from the contract test, #2093). */
-const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5' });
-for (const [name, value] of Object.entries({
-  window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event,
-  location: window.location, history: window.history, requestAnimationFrame: (fn) => setTimeout(fn, 0),
-})) {
-  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-}
-window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
-window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-for (const name of ['ResizeObserver', 'IntersectionObserver']) {
-  if (!globalThis[name]) globalThis[name] = class { observe() {} unobserve() {} disconnect() {} };
-}
-const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { guardDialog } = await import('../../../src/activelabel/web/static/js/shell/dialogs.js');
-const { RECENT_KEY } = await import('../../../src/activelabel/web/static/js/shell/project_switcher.js');
-const { initProject } = await import('../../../src/activelabel/web/static/js/pages/project.js');
-setMessages({}, 'en');
-
-const PROJECT = { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 3 } };
-const RAW = { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 };
-
-/**
- * Opens the project page over a stand-in API.
- * @param {(url: string) => Promise<void>|void} [onAsk] Called with each URL asked, before it answers.
- * @returns {Promise<{root: HTMLElement, restore: () => void}>} The page and the way to put the document back.
- */
-async function openPage(onAsk = () => {}) {
-  history.replaceState(null, '', '/projects/5#images');
-  const root = document.createElement('div');
-  root.id = 'project-root';
-  document.body.appendChild(root);
-  window.AL = { ...(window.AL || {}), projectId: 5 };
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    await onAsk(String(url));
-    const body = String(url).endsWith('/projects/5') ? PROJECT : String(url).endsWith('/active-learning') ? RAW : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
-  };
-  initProject();
-  await settle();
-  return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); } };
-}
-
-/** The step panel that shows, by the `id` of its step button in the sidebar. */
-function shownStep(root) {
-  return root.querySelector('.step[aria-current="step"]').dataset.step;
-}
 
 test('the links to the tools are asked together with the project, not after it', async () => {
   const asked = [];
@@ -64,7 +16,7 @@ test('the links to the tools are asked together with the project, not after it',
   globalThis.fetch = async (url) => {
     asked.push(String(url));
     await held;
-    return { ok: true, status: 200, text: async () => JSON.stringify(String(url).endsWith('/projects/5') ? PROJECT : {}) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(String(url).endsWith('/projects/5') ? project : {}) };
   };
   try {
     initProject();
