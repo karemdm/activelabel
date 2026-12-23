@@ -155,3 +155,18 @@ test('#1101: the licences section lists each licence with its acceptance date, a
   });
   assert.deepEqual(section, [['GET', '/api/training/licences']]);
 });
+
+test('#2277: an address that changes on the page takes it to that section and marks it, as when the page opens on it', () => {
+  const root = document.getElementById('settings-root');
+  const section = root.querySelector('#licences') || root.appendChild(Object.assign(document.createElement('section'), { id: 'licences' }));
+  const scrolled = [];
+  section.scrollIntoView = (o) => scrolled.push(o.block);
+  const picked = [];
+  window.history.replaceState(null, '', '#licences');
+  s.openAddress({ pick: (id) => picked.push(id) });
+  assert.deepEqual([scrolled, picked], [['start'], ['licences']]);
+  window.history.replaceState(null, '', '#nowhere');
+  s.openAddress({ pick: (id) => picked.push(id) });
+  assert.deepEqual(picked, ['licences'], 'an address that names no section changes nothing');
+  window.history.replaceState(null, '', '/settings');
+});
