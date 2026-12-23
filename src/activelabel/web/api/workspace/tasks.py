@@ -448,6 +448,25 @@ def _labelled(prefix: str, numbers: list[int]) -> str:
     return ", ".join(f"{prefix}{n}" for n in numbers)
 
 
+@router.get("/projects/{project_id}/tasks/{task_id}/delete-impact")
+def task_delete_impact(project_id: int, task_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """What deleting a task does to the split versions, asked before the confirmation.
+
+    Args:
+        project_id: Id of the project.
+        task_id: Id of the task.
+        state: The shared state of the application.
+
+    Returns:
+        ``{versions, details, images, runs, models}`` as in :func:`versions_using_images`: the versions that
+        hold images of the task (deleting the task deletes them), the finished runs that used them (they
+        cannot be repeated) and the saved models trained on them (they keep working).
+    """
+    task = _find(_store(state, project_id), task_id)
+    used = versions_using_images(state, project_id, set(task.images))
+    return {key: used[key] for key in ("versions", "details", "images", "runs", "models")}
+
+
 @router.delete("/projects/{project_id}/tasks/{task_id}")
 def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState = STATE) -> dict[str, int]:
     """Delete a task and its images (files, thumbnails, annotations). Needs ``confirm: true``.

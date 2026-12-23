@@ -207,29 +207,37 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
 /** Confirms a confirmation dialog the way its button does: the request runs inside it. */
 const submitDialog = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
 
-test('deleting a task used by data split versions names them and deletes only after a second confirmation (#875)', async () => {
+/** Runs "Delete" on the one task of a panel with `fetch` answering the impact and the deletion, and returns what was sent. */
+async function deleteTheTask({ impact, refuse = null }) {
   window.HTMLDialogElement.prototype.close = function close(value) {
     this.returnValue = value || '';
     this.removeAttribute('open');
     this.dispatchEvent(new window.Event('close'));
   };
   setMessages({
+    'tasks.delete_title': 'Delete task?',
     'tasks.delete_text_other': 'The task and its {n} images go.',
+    'tasks.delete_confirm': 'Delete task',
+    'tasks.delete_versions_title': 'Used by versions',
     'tasks.delete_versions_text_other': 'Versions {versions} use {n} images.',
     'tasks.delete_versions_runs_one': 'Run {runs} stays.',
     'tasks.delete_versions_models_one': 'Model {models} stays.',
     'tasks.delete_versions_confirm': 'Delete both',
   }, 'en');
   const panel = await panelWithTask({ ...TASK, cvat: 'not_linked' }, [CVAT_LINK], []);
-  const sent = [];
+  const calls = [];
+  const dialogs = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if (init && init.method === 'DELETE') {
-      sent.push(JSON.parse(init.body));
-      const used = { code: 'task_used_by_versions', detail: 'used', params: { versions: [1, 2], images: 5, runs: [3], models: [4] } };
-      return sent.length === 1
-        ? { ok: false, status: 409, text: async () => JSON.stringify(used) }
+      calls.push(['DELETE', JSON.parse(init.body)]);
+      return refuse && calls.filter((c) => c[0] === 'DELETE').length === 1
+        ? { ok: false, status: 409, text: async () => JSON.stringify(refuse) }
         : { ok: true, status: 200, text: async () => JSON.stringify({ deleted: 2 }) };
+    }
+    if (url.endsWith('/delete-impact')) {
+      calls.push(['IMPACT']);
+      return { ok: true, status: 200, text: async () => JSON.stringify(impact) };
     }
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -238,20 +246,38 @@ test('deleting a task used by data split versions names them and deletes only af
     document.body.appendChild(panel.node);
     panel.node.querySelector('.tasks-table .task-menu').click();
     [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
-    await settle();   // the question comes after the check that no activity runs (#1826)
-    submitDialog(document.querySelector('dialog[aria-label="tasks.delete_title"]'));
-    await settle();
-    const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
-    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Run #3 stays. Model m4 stays.');
-    assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
-    assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
-    submitDialog(second);
-    await settle();
+    await settle();   // the question comes after the check that no activity runs and the impact is read (#1826)
+    for (let step = 0; step < 2; step += 1) {
+      const dlg = document.querySelector('dialog[open]');
+      if (!dlg) break;
+      dialogs.push([dlg.getAttribute('aria-label'), dlg.querySelector('p').textContent, dlg.querySelector('button[type="submit"]').textContent]);
+      submitDialog(dlg);
+      await settle();
+    }
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
   }
-  assert.deepEqual(sent, [{ confirm: true }, { confirm: true, delete_versions: true }]);
+  return { calls, dialogs };
+}
+
+test('#1826: a task used by split versions is asked once, with the versions, runs and models named', async () => {
+  const { calls, dialogs } = await deleteTheTask({ impact: { versions: [1, 2], images: 5, runs: [3], models: [4] } });
+  assert.deepEqual(dialogs, [['Used by versions', 'The task and its 2 images go. Versions v1, v2 use 5 images. Run #3 stays. Model m4 stays.', 'Delete both']]);
+  assert.deepEqual(calls, [['IMPACT'], ['DELETE', { confirm: true, delete_versions: true }]]);   // one answer, one deletion
+});
+
+test('#1826: a task no version holds is asked with its plain question and deleted without the versions', async () => {
+  const { calls, dialogs } = await deleteTheTask({ impact: { versions: [], images: 0, runs: [], models: [] } });
+  assert.deepEqual(dialogs, [['Delete task?', 'The task and its 2 images go.', 'Delete task']]);
+  assert.deepEqual(calls, [['IMPACT'], ['DELETE', { confirm: true }]]);
+});
+
+test('deleting a task that versions took meanwhile is refused, then asked again naming them (#875)', async () => {
+  const used = { code: 'task_used_by_versions', detail: 'used', params: { versions: [1], images: 3, runs: [], models: [] } };
+  const { calls, dialogs } = await deleteTheTask({ impact: { versions: [] }, refuse: used });
+  assert.deepEqual(dialogs.map((d) => d[0]), ['Delete task?', 'Used by versions']);
+  assert.deepEqual(calls, [['IMPACT'], ['DELETE', { confirm: true }], ['DELETE', { confirm: true, delete_versions: true }]]);
 });
 
 test('a task card shows the last edit session: tool, when and state (#526)', async () => {

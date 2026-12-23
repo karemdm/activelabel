@@ -459,30 +459,44 @@ function versionsQuestion(p) {
     p.models && p.models.length ? tn('tasks.delete_versions_models', p.models.length, errorParams({ models: p.models })) : null,
   ].filter(Boolean).join(' ');
 }
+/** The one question of a task: what goes with it, and, when split versions hold its images, which versions go too
+ *  and which runs and models that touches (read before asking, so the person confirms once, #1826).
+ *  @param {any} task The task.
+ *  @param {any} impact The answer of `.../delete-impact`.
+ *  @returns {{title: string, text: string, confirmLabel: string, versions: boolean}} The question.
+ */
+function taskQuestion(task, impact) {
+  const versions = !!(impact && impact.versions && impact.versions.length);
+  const cvat = task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null;   // it stays in CVAT unless the comparison deletes it too (#684)
+  if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), versionsQuestion(impact), cvat].filter(Boolean).join(' '), confirmLabel: t('tasks.delete_versions_confirm'), versions };
+  return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), confirmLabel: t('tasks.delete_confirm'), versions };
+}
 /** @param {ImagesStep} step */
 async function deleteTask(step, task) {
   const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
   if (await refuseTaskWhileBusy(step.projectId)) return;   // before the question, naming the activity
   /** @type {any} */
   let r = null;
+  let withVersions = false;   // the versions went with the task: their step reads itself again
   try {
+    const impact = await api('GET', `/projects/${step.projectId}/tasks/${task.id}/delete-impact`).catch(() => null);   // unread: the plain question, and the refusal names the versions if there are any
+    const question = taskQuestion(task, impact);
+    withVersions = question.versions;
     const ok = await confirmDialog({
-      title: t('tasks.delete_title', { name: task.name }),
-      /* a task that is also in CVAT stays there unless the comparison with CVAT is told to delete it too (#684) */
-      text: [tn('tasks.delete_text', task.images), task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null].filter(Boolean).join(' '),
-      confirmLabel: t('tasks.delete_confirm'),
-      work: async () => { r = await send({}); },
+      ...question,
+      work: async () => { r = await send(question.versions ? { delete_versions: true } : {}); },
     }).catch(async (err) => {
-      /* frozen data split versions hold images of the task: name them and delete the task only if the person also deletes them (#875) */
+      /* versions were frozen on this task meanwhile (another tab): ask again with the versions named (#875) */
       if (err.code !== 'task_used_by_versions') throw err;
+      withVersions = true;
       const again = await confirmDialog({
-        title: t('tasks.delete_versions_title', { name: task.name }), text: versionsQuestion(err.params || {}), confirmLabel: t('tasks.delete_versions_confirm'),
+        ...taskQuestion(task, err.params || {}),
         work: async () => { r = await send({ delete_versions: true }); },
       });
-      if (again && step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else if (again) step.ctx.panels.datasets.count();
       return again;
     });
     if (!ok) return;
+    if (withVersions) { if (step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else step.ctx.panels.datasets.count(); }
     markBusy(step, task.id, true);   // the row stays dimmed while the lists are read again
   } catch (err) { toastError(err); await reloadIfChanged(step, err); return; }
   step.expanded.delete(task.id);
