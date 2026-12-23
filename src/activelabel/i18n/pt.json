@@ -98,6 +98,7 @@
   "projects.step_done": "concluída",
   "projects.step_attention": "pede atenção",
   "projects.step_busy": "em andamento",
+  "projects.pending": "Pendente: {step}",
   "projects.all_done": "Todas as etapas concluídas",
   "projects.row_summary": "{n} imagens · {pct}% anotadas · Próximo: {step}",
   "projects.row_summary_one": "{n} imagem · {pct}% anotadas · Próximo: {step}",

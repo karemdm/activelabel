@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { annotatedOf, classesCell, modelCell, projectsTable, refreshRow, stepsCell, summaryLine, updatedParts } = await import('../../../src/activelabel/web/static/js/pages/projects_table.js');
 
 setMessages({
-  'task.detection': 'Detection', 'task.regression': 'Regression', 'projects.steps_done': '{n} of {total} steps done', 'projects.all_done': 'All steps done',
+  'task.detection': 'Detection', 'task.regression': 'Regression', 'projects.steps_done': '{n} of {total} steps done', 'projects.all_done': 'All steps done', 'projects.pending': 'Pending: {step}',
   'projects.row_summary_other': '{n} images · {pct}% annotated · Next: {step}', 'projects.row_summary_one': '{n} image · {pct}% annotated · Next: {step}', 'projects.col_name': 'Name', 'projects.col_images': 'Images',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'projects.step_done': 'done', 'projects.step_todo': 'to do', 'projects.settings': 'Settings',
 }, 'en');
@@ -55,6 +55,12 @@ test('#2261: modelCell writes the metric name and the value like the card, a gre
   const loading = modelCell(null);
   assert.ok(loading.classList.contains('skeleton'));
   assert.equal(loading.textContent, '');
+});
+
+test('#2262: a step left behind by a later one that is done reads "Pending", not as the stage the project is at', () => {
+  const trained = [{ step: 'images', state: 'done' }, { step: 'annotations', state: 'todo' }, { step: 'training', state: 'done' }];
+  assert.equal(stepsCell(trained, 'annotations').querySelector('.pt-next').textContent, 'Pending: Annotations');
+  assert.equal(stepsCell(STEPS, 'annotations').querySelector('.pt-next').textContent, 'Annotations');
 });
 
 test('#1383: stepsCell has one segment per step, the next one by name and a tooltip with every state', () => {
