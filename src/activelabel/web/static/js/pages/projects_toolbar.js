@@ -56,7 +56,7 @@ export function projectToolbar({ tasks, all, state, onChange }) {
   const views = el('div', { class: 'pl-view', role: 'group', 'aria-label': t('projects.view') });
   const pickView = (view) => {
     state.view = view;
-    remember(VIEW_KEY, view, localStorage);
+    remember(VIEW_KEY, view, 'local');
     views.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false'));
     onChange(false);
   };

@@ -9,28 +9,29 @@
  * held, unless the binding asks for `mod` (Ctrl or Command, for Undo). Enter and Space on a focused button, link or checkbox
  * press it and fire no shortcut. The one-key shortcuts can all be turned off
  * (WCAG 2.1.4); the choice is kept in the browser. */
+import { readItem, removeItem, writeItem } from './storage.js';
 
 /** The key in localStorage that keeps the one-key shortcuts turned off ('off') or on. */
 export const STORAGE_KEY = 'al-hotkeys';
 
 /**
  * Whether the one-key shortcuts are on (they are, unless the person turned them off).
- * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @param {import('./storage.js').Store} [storage] Where the choice is kept (default: localStorage).
  * @returns {boolean} False when the stored choice is 'off'.
  */
-export function oneKeyEnabled(storage = localStorage) {
-  return storage.getItem(STORAGE_KEY) !== 'off';
+export function oneKeyEnabled(storage = undefined) {
+  return readItem(STORAGE_KEY, null, storage) !== 'off';
 }
 
 /**
  * Keeps the choice of the one-key shortcuts in the browser, for the annotator and for Settings.
  * @param {boolean} on True to turn them on.
- * @param {Storage} [storage] Where the choice is kept (default: localStorage).
+ * @param {import('./storage.js').Store} [storage] Where the choice is kept (default: localStorage).
  * @returns {void}
  */
-export function storeOneKey(on, storage = localStorage) {
-  if (on) storage.removeItem(STORAGE_KEY);
-  else storage.setItem(STORAGE_KEY, 'off');
+export function storeOneKey(on, storage = undefined) {
+  if (on) removeItem(STORAGE_KEY, storage);
+  else writeItem(STORAGE_KEY, 'off', storage);
 }
 
 /** The scope whose shortcuts are always active. */
@@ -143,7 +144,7 @@ function dialogOpen(doc) {
  * The shortcuts of a page.
  * @param {object} [o] Where it works.
  * @param {Document} [o.doc] The document whose keys it listens to (default: the page).
- * @param {Storage} [o.storage] Where the on/off choice is kept (default: localStorage).
+ * @param {import('./storage.js').Store} [o.storage] Where the on/off choice is kept (default: localStorage).
  * @returns {{
  *   register: (scope: string, list: Binding[], signal?: AbortSignal) => () => void,
  *   activate: (scope: string) => () => void,
@@ -158,7 +159,7 @@ function dialogOpen(doc) {
  */
 export function createHotkeys(o = {}) {
   const doc = o.doc || document;
-  const storage = o.storage || localStorage;
+  const storage = o.storage;
   /** @type {Array<{scope: string, binding: Binding}>} */
   let items = [];
   /** @type {string[]} Active scopes, the last one is the top. */

@@ -2,6 +2,7 @@
 /* The light/dark switch in the header, and the theme choice of the settings page (light, dark or the system's,
  * #867); the choice is kept in localStorage (al-theme), and no saved choice follows the system. */
 import { fill, icon } from './dom.js';
+import { removeItem, writeItem } from './storage.js';
 
 /** The theme choices of the settings page. */
 export const THEMES = ['light', 'dark', 'system'];
@@ -41,12 +42,8 @@ export function setTheme(choice) {
   const fixed = choice === 'light' || choice === 'dark';
   if (fixed) root.dataset.theme = choice;
   else delete root.dataset.theme;
-  try {
-    if (fixed) localStorage.setItem(KEY, choice);
-    else localStorage.removeItem(KEY);
-  } catch (e) {
-    /* storage blocked: the choice lasts for this page only */
-  }
+  if (fixed) writeItem(KEY, choice);   // blocked storage: the choice lasts for this page only
+  else removeItem(KEY);
   paint();
   document.dispatchEvent(new window.Event(THEME_EVENT));
 }

@@ -10,6 +10,7 @@ import { el, fill } from '../../shell/dom.js';
 import { classColour } from '../common/class_colors.js';
 import { t, tn, num } from '../../shell/i18n.js';
 import { fold } from '../../shell/search.js';
+import { readJson, writeJson } from '../../shell/storage.js';
 
 /** How many classes have a number key (1 to 9). */
 export const KEYED = 9;
@@ -22,28 +23,24 @@ let counter = 0;
 /**
  * The classes used last in a project, kept in the browser.
  * @param {string} key What tells the project apart (its id).
- * @param {Storage} [storage] Where it is kept (default: localStorage).
+ * @param {import('../../shell/storage.js').Store} [storage] Where it is kept (default: localStorage).
  * @returns {string[]} Class names, newest first (empty when nothing is saved or the saved text is not usable).
  */
-export function readRecent(key, storage = localStorage) {
-  try {
-    const saved = JSON.parse(storage.getItem(RECENT_KEY + key) || '[]');
-    return Array.isArray(saved) ? saved.filter((n) => typeof n === 'string').slice(0, RECENT_MAX) : [];
-  } catch {
-    return [];
-  }
+export function readRecent(key, storage = undefined) {
+  const saved = readJson(RECENT_KEY + key, [], storage);
+  return Array.isArray(saved) ? saved.filter((n) => typeof n === 'string').slice(0, RECENT_MAX) : [];
 }
 
 /**
  * Puts a class first among the ones used last.
  * @param {string} key What tells the project apart (its id).
  * @param {string} name The class used.
- * @param {Storage} [storage] Where it is kept (default: localStorage).
+ * @param {import('../../shell/storage.js').Store} [storage] Where it is kept (default: localStorage).
  * @returns {string[]} The new list, at most RECENT_MAX names.
  */
-export function rememberClass(key, name, storage = localStorage) {
+export function rememberClass(key, name, storage = undefined) {
   const next = [name, ...readRecent(key, storage).filter((n) => n !== name)].slice(0, RECENT_MAX);
-  storage.setItem(RECENT_KEY + key, JSON.stringify(next));
+  writeJson(RECENT_KEY + key, next, storage);
   return next;
 }
 

@@ -33,6 +33,7 @@ import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
 import { message, scopeName } from './annotator.js';
+import { readItem, writeItem } from '../shell/storage.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
 const TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
@@ -70,7 +71,7 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: localStorage.getItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -217,7 +218,7 @@ function chooseModel(a, model) {
 /** Hides the predictions under the threshold on the canvas and in the list (or shows them), kept for this project. */
 function setHideLow(a, on) {
   a.hideLow = on;
-  localStorage.setItem(`${HIDE_LOW_KEY}:${a.project.id}`, on ? 'on' : 'off');
+  writeItem(`${HIDE_LOW_KEY}:${a.project.id}`, on ? 'on' : 'off');
   document.getElementById('annotator-root')?.classList.toggle('hide-low', on);
 }
 
@@ -227,7 +228,7 @@ function setThreshold(a, value) {
   a.kept = true;
   a.bar.setSuggested(false);
   a.bar.setThreshold(value);
-  localStorage.setItem(thresholdKey(a.project.id), String(value));
+  writeItem(thresholdKey(a.project.id), String(value));
   refresh(a);
 }
 

@@ -19,6 +19,7 @@ import { emptyState } from '../shell/widgets.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
+import { readItem, writeItem } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
@@ -131,10 +132,10 @@ export function message(root, text, back, go = t('annotator.back')) {
  */
 function build(root, project, queue, scope, back) {
   const { items } = queue;
-  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
-  a.canvas.element.classList.toggle('names-off', localStorage.getItem(NAMES_KEY) === 'off');
+  a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
@@ -143,7 +144,7 @@ function build(root, project, queue, scope, back) {
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => a.shapes.select(place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); } }) : null;
-  const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
+  const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
@@ -424,7 +425,7 @@ function toggleQueue(a) {
 /** Hides or shows the class names over the shapes (an image with many boxes, #1957); the selected shape keeps its name. */
 function toggleNames(a) {
   const off = a.canvas.element.classList.toggle('names-off');
-  localStorage.setItem(NAMES_KEY, off ? 'off' : 'on');
+  writeItem(NAMES_KEY, off ? 'off' : 'on');
   toast(t(off ? 'annotator.names_off' : 'annotator.names_on'), 'info', 2500);
 }
 

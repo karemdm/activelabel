@@ -19,6 +19,7 @@ import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
+import { readJson, removeItem, writeJson } from '../../shell/storage.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState, dropZone, nextStep, problemRow } from '../../shell/widgets.js';
 import { can } from '../../shell/capabilities.js';
@@ -212,14 +213,12 @@ async function upload(view, files) {
 }
 /** @param {AnnotationsView} view */
 function keepLast(view, report) {
-  try {
-    if (report && !report.can_import) sessionStorage.setItem(view.lastKey, JSON.stringify(report));
-    else sessionStorage.removeItem(view.lastKey);
-  } catch (err) { /* storage off: the report is simply not kept */ }
+  if (report && !report.can_import) writeJson(view.lastKey, report, 'session');
+  else removeItem(view.lastKey, 'session');   // storage off: the report is simply not kept
 }
 /** @param {AnnotationsView} view */
 function lastKept(view) {
-  try { return JSON.parse(sessionStorage.getItem(view.lastKey) || 'null'); } catch (err) { return null; }
+  return readJson(view.lastKey, null, 'session');
 }
 /** the report of a check not yet applied or discarded comes back after a reload of the page
  *  @param {AnnotationsView} view */

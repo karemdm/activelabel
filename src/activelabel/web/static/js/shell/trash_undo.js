@@ -20,7 +20,7 @@ export const TRASH_HREF = '/settings#trash';
  *   the name and, when the list of projects was on screen, the address of the project next to it (the keyboard goes there).
  */
 export function rememberDeleted(item) {
-  writeJson(DELETED_KEY, { trash: item.trash, name: item.name, next: item.next || '' }, sessionStorage);
+  writeJson(DELETED_KEY, { trash: item.trash, name: item.name, next: item.next || '' }, 'session');
 }
 
 /** The address of the project the keyboard goes to once the page of the project just deleted is drawn. */
@@ -50,7 +50,7 @@ export async function undoDelete(item, button, reload) {
   button.disabled = true;
   try {
     const back = await api('POST', `/trash/${encodeURIComponent(item.trash)}/restore`);
-    writeJson(DELETED_KEY, { restored: back.name }, sessionStorage);
+    writeJson(DELETED_KEY, { restored: back.name }, 'session');
     reload();
   } catch (err) {
     button.disabled = false;
@@ -64,8 +64,8 @@ export async function undoDelete(item, button, reload) {
  * @returns {HTMLElement|null} The toast, or null when nothing was deleted or restored.
  */
 export function showDeletedToast(reload = () => location.reload()) {
-  const item = readJson(DELETED_KEY, null, sessionStorage);
-  removeItem(DELETED_KEY, sessionStorage);
+  const item = readJson(DELETED_KEY, null, 'session');
+  removeItem(DELETED_KEY, 'session');
   if (item && typeof item.restored === 'string') return toast(t('trash.restored', { name: item.restored }), 'success');
   if (!item || typeof item.trash !== 'string') return null;
   neighbour = typeof item.next === 'string' ? item.next : '';

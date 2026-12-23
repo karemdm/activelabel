@@ -5,6 +5,7 @@
  * the panel is under the canvas, so the divider is hidden there (by CSS). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { readItem, writeItem } from '../../shell/storage.js';
 
 /** Where the width of the panel is kept. */
 export const SIDE_KEY = 'al-annotator-side';
@@ -37,12 +38,12 @@ export function widthForKey(key, width) {
 
 /**
  * Makes the divider.
- * @param {{layout: HTMLElement, storage?: Storage}} o The element whose custom property `--side-w` is the width of
+ * @param {{layout: HTMLElement, storage?: import('../../shell/storage.js').Store}} o The element whose custom property `--side-w` is the width of
  *   the panel (its right edge is the panel's), and where the width is kept (default: localStorage).
  * @returns {{element: HTMLElement, width: () => number, setWidth: (next: number) => void}} The divider and its width.
  */
-export function createSplitter({ layout, storage = localStorage }) {
-  let width = clampWidth(Number(storage.getItem(SIDE_KEY) ?? SIDE_WIDTH.default));
+export function createSplitter({ layout, storage = undefined }) {
+  let width = clampWidth(Number(readItem(SIDE_KEY, null, storage) ?? SIDE_WIDTH.default));
   const element = el('div', {
     class: 'annot-splitter', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': t('annotator.resize_panel'),
     'aria-valuemin': String(SIDE_WIDTH.min), 'aria-valuemax': String(SIDE_WIDTH.max), title: t('annotator.resize_panel'),
@@ -51,7 +52,7 @@ export function createSplitter({ layout, storage = localStorage }) {
     width = clampWidth(next);
     layout.style.setProperty('--side-w', `${width}px`);
     element.setAttribute('aria-valuenow', String(width));
-    storage.setItem(SIDE_KEY, String(width));
+    writeItem(SIDE_KEY, String(width), storage);
   };
   element.addEventListener('pointerdown', (event) => { element.setPointerCapture?.(event.pointerId); element.dataset.dragging = 'true'; });
   element.addEventListener('pointermove', (event) => { if (element.dataset.dragging) setWidth(layout.getBoundingClientRect().right - event.clientX); });
