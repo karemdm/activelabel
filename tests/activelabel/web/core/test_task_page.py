@@ -5,6 +5,7 @@ import pytest
 from activelabel.web.core.task_page import (
     folded,
     id_list,
+    in_state,
     job_page,
     matches,
     natural,
@@ -92,3 +93,20 @@ def test_natural_sorts_numbers_inside_names_as_numbers_any_case_or_accent():
     assert sorted(names, key=natural) == ["abc", "Ébano", "Task 1", "Task 1b", "task 2", "Task 10"]
     views = [_task(i, f"Task {i}") for i in (10, 2, 1)]
     assert [v["id"] for v in task_page(views, sort="name")[0]] == [1, 2, 10]
+
+
+def test_missing_keeps_what_has_images_left_to_annotate():
+    """The Annotate tab filters on "missing": partial and not started, never done or empty (#2296)."""
+    todo, partial, done, empty = (
+        {"active": 4, "annotated": 0},
+        {"active": 4, "annotated": 1},
+        {"active": 4, "annotated": 4},
+        {"active": 0, "annotated": 0},
+    )
+    assert [in_state(v, "missing") for v in (todo, partial, done, empty)] == [True, True, False, False]
+    assert all(in_state(v, "") for v in (todo, done, empty))
+    views = [{"id": i, "name": f"T{i}", **v} for i, v in enumerate((todo, partial, done, empty), 1)]
+    page, total = task_page(views, state="missing")
+    assert [v["id"] for v in page] == [1, 2] and total == 2
+    jobs = [{"n": 1, **done}, {"n": 2, **partial}]
+    assert job_page(jobs, state="missing") == ([jobs[1]], 1)

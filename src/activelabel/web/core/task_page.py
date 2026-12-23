@@ -12,7 +12,7 @@ from typing import Any
 
 PAGE_MAX = 200  # tasks (or jobs) one request may ask for
 SORTS = ("created", "name", "images", "jobs", "progress", "edited")
-STATES = ("todo", "partial", "done")
+STATES = ("todo", "partial", "done", "missing")
 
 
 def folded(text: str) -> str:
@@ -57,6 +57,25 @@ def progress_state(view: dict[str, Any]) -> str:
     if active and annotated >= active:
         return "done"
     return "partial" if annotated else "todo"
+
+
+def in_state(view: dict[str, Any], state: str) -> bool:
+    """Whether a task (or a job) is in a progress state of the filter.
+
+    Args:
+        view: The task or job, with its ``active`` and ``annotated`` counts.
+        state: ``todo``, ``partial``, ``done`` or ``missing`` (images left to annotate: not done, with
+            at least one active image); empty keeps all.
+
+    Returns:
+        True when the filter keeps it.
+    """
+    if not state:
+        return True
+    now = progress_state(view)
+    if state == "missing":
+        return now != "done" and int(view["active"]) > 0
+    return now == state
 
 
 def natural(text: str) -> tuple[tuple[int, int | str], ...]:
@@ -110,8 +129,8 @@ def task_page(
     Args:
         views: Every task of the project, in creation order.
         query: Part of the name, or the id, of the tasks wanted.
-        state: ``todo``, ``partial`` or ``done`` keeps only those tasks (see :func:`progress_state`); empty
-            keeps all.
+        state: ``todo``, ``partial`` or ``done`` keeps only those tasks (see :func:`progress_state`),
+            ``missing`` the ones not done (see :func:`in_state`); empty keeps all.
         sort: One of :data:`SORTS` (empty: creation order). Equal values keep the creation order.
         desc: Largest (or latest) first.
         offset: Tasks of the sorted list skipped.
@@ -127,7 +146,7 @@ def task_page(
         raise ValueError(f"Unknown sort: {sort}. Use one of {', '.join(SORTS)}.")
     if state and state not in STATES:
         raise ValueError(f"Unknown state: {state}. Use one of {', '.join(STATES)}.")
-    kept = [v for v in views if matches(v, query) and (not state or progress_state(v) == state)]
+    kept = [v for v in views if matches(v, query) and in_state(v, state)]
     if sort:
         kept.sort(key=lambda v: _sort_value(v, sort), reverse=desc)
     elif desc:
@@ -144,7 +163,7 @@ def job_page(
     Args:
         jobs: The jobs of the task, in order.
         query: Digits of the job number (``3`` keeps jobs 3, 13, 23...); empty keeps all.
-        state: ``todo``, ``partial`` or ``done`` (see :func:`progress_state`); empty keeps all.
+        state: ``todo``, ``partial``, ``done`` or ``missing`` (see :func:`in_state`); empty keeps all.
         offset: Jobs skipped.
         limit: Jobs given at most (None: all of them).
 
@@ -157,7 +176,7 @@ def job_page(
     if state and state not in STATES:
         raise ValueError(f"Unknown state: {state}. Use one of {', '.join(STATES)}.")
     wanted = query.strip().lstrip("#")
-    kept = [j for j in jobs if wanted in str(j["n"]) and (not state or progress_state(j) == state)]
+    kept = [j for j in jobs if wanted in str(j["n"]) and in_state(j, state)]
     end = None if limit is None else offset + limit
     return kept[offset:end], len(kept)
 

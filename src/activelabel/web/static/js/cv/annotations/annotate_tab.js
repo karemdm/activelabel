@@ -1,17 +1,22 @@
 // @ts-check
-/* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. The table lists
- * the tasks with their jobs, the progress of each (images with a confirmed label; a model's guess waits for review and
- * does not count) and one "Annotate" control per row, which opens the queue of that task or job (a second button for
- * the whole project said the same, #2085), and "Review" opens the review of the pre-annotations of that task or job when some wait there. Above the
- * table, a link opens the review of the whole project when there are pre-annotations. In a project linked to
- * CVAT a notice counts the images changed here and not sent (read locally; nothing is sent), with a link to compare, and
- * opening a task or job first offers that comparison (#1485). */
+/* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. "Continue" opens
+ * the task or job opened last, else the next one with images left (#2296). The list is a page of tasks at a time, with a
+ * search and a filter for what is left to annotate; the jobs of a task show when it unfolds (all folded at first), each
+ * with the progress (images with a confirmed label; a model's guess waits for review and does not count) and one "Annotate"
+ * control per row, which opens the queue of that task or job (#2085), and "Review" opens the review of the
+ * pre-annotations of that task or job when some wait there. Above the list, a link opens the review of the whole
+ * project when there are pre-annotations. In a project linked to CVAT a notice counts the images changed here and not
+ * sent (read locally; nothing is sent), with a link to compare, and opening a task or job first offers that comparison
+ * (#1485). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
+import { ANNOT_PAGE, annotToolbar, continueTarget, pagePath, readAnnotQuery, readJobs, withAnnotQuery, writeLast } from './annotate_list.js';
 import { api } from '../../shell/api.js';
 import { dataTable } from '../../shell/data_table.js';
 import { choiceDialog } from '../../shell/dialogs.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { num, rangeText, t, tn } from '../../shell/i18n.js';
+import { onLanguage } from '../../shell/language.js';
+import { pager } from '../../shell/pager.js';
 import { toastError } from '../../shell/toast.js';
 import { emptyState, progressBar } from '../../shell/widgets.js';
 
@@ -25,7 +30,7 @@ import { emptyState, progressBar } from '../../shell/widgets.js';
  */
 export function annotateHere(projectId, task, job = null, from = 'annotations/annotate') {
   const label = job ? t('annot_tab.here_job', { n: job, name: task.name }) : t('annot_tab.here_task', { name: task.name });
-  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }, false, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, t('annot_tab.here')));
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }, false, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null, onclick: () => writeLast(projectId, { task: task.id, job, name: task.name }) }, t('annot_tab.here')));
 }
 
 /**
@@ -55,37 +60,78 @@ function progressCell(x) {
 }
 
 /**
- * The jobs of a task under its row, each with its progress and "Annotate".
- * @param {number|string} projectId The project.
- * @param {{id: number, name: string, jobs: {n: number, first: number, last: number, active: number, annotated: number, waiting?: number}[]}} task The task.
- * @returns {HTMLElement|null} The list, or null for a task with one job (its row already says it all).
+ * What the list shares with the block: the tasks of the page, the ones unfolded and the jobs read of them.
+ * @typedef {object} ListState
+ * @property {number|string} projectId The project.
+ * @property {Set<number>} expanded The tasks whose jobs are shown.
+ * @property {Map<number, {jobs: any[], total: number}|null>} jobs The jobs read of each unfolded task (null while they come).
+ * @property {(task: any) => void} toggle Folds or unfolds a task.
+ * @property {(task: any) => void} more Reads the next page of the jobs of a task.
  */
-function jobsList(projectId, task) {
-  if (task.jobs.length < 2) return null;
-  return el('ul', { class: 'plain annot-jobs' }, ...task.jobs.map((j) => el('li', { class: 'annot-job', 'data-job': String(j.n) },
+
+/**
+ * The jobs of a task under its row, each with its progress and "Annotate".
+ * @param {ListState} list The state of the list.
+ * @param {{id: number, name: string}} task The task.
+ * @returns {HTMLElement} The jobs read so far, or a line while they are read.
+ */
+function jobsList(list, task) {
+  const read = list.jobs.get(task.id);
+  if (!read) return el('p', { class: 'muted small annot-jobs-loading', role: 'status' }, t('common.loading'));
+  const rows = read.jobs.map((j) => el('li', { class: 'annot-job', 'data-job': String(j.n) },
     el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
     el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
     progressCell(j),
-    el('span', { class: 'annot-job-actions' }, reviewHere(projectId, task, j.waiting || 0, j.n), annotateHere(projectId, task, j.n)))));
+    el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, task, j.waiting || 0, j.n), annotateHere(list.projectId, task, j.n))));
+  return el('div', null, el('ul', { class: 'plain annot-jobs', id: `annot-jobs-${task.id}` }, ...rows),
+    read.jobs.length < read.total ? el('button', { type: 'button', class: 'btn small annot-more-jobs', onclick: () => list.more(task) }, t('tasks.more_jobs')) : null);
 }
 
 /**
- * The table of the tasks with their jobs.
- * @param {number|string} projectId The project.
- * @param {any[]} tasks The tasks, as the server lists them.
+ * The name of a task, with the button that unfolds its jobs (a task with one job has none).
+ * @param {ListState} list The state of the list.
+ * @param {any} task The task.
+ * @returns {HTMLElement} The cell.
+ */
+function nameCell(list, task) {
+  const open = list.expanded.has(task.id);
+  const toggle = task.job_count > 1
+    ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `annot-jobs-${task.id}`,
+      'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
+      onclick: () => list.toggle(task) }, icon('chevron', 16))
+    : el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' });   // the room of the arrow: every name starts at the same place
+  return el('span', { class: 'task-name', translate: 'no' }, toggle, task.name);
+}
+
+/**
+ * The table of the tasks of the page.
+ * @param {any[]} tasks The tasks of the page, as the server lists them (without their jobs).
+ * @param {ListState} list The state of the list.
  * @returns {HTMLElement} The table.
  */
-function annotateTable(projectId, tasks) {
+function annotateTable(tasks, list) {
   return dataTable({
-    caption: t('annot_tab.caption'), className: 'annot-table', rows: tasks, rowKey: (x) => String(x.id),
+    caption: t('annot_tab.caption'), className: 'annot-table', rows: tasks, rowKey: (x) => String(x.id), presorted: true,
     columns: [
-      { key: 'name', label: t('tasks.col_name'), cell: (x) => el('span', { class: 'task-name', translate: 'no' }, x.name) },
+      { key: 'name', label: t('tasks.col_name'), cell: (x) => nameCell(list, x) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
       { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
-      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(projectId, x, x.waiting || 0), annotateHere(projectId, x)) : null) },
+      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, x, x.waiting || 0), annotateHere(list.projectId, x)) : null) },
     ],
-    rowDetail: (x) => jobsList(projectId, x),
+    rowDetail: (x) => (list.expanded.has(x.id) && x.job_count > 1 ? jobsList(list, x) : null),
   });
+}
+
+/**
+ * "Continue": the task or job opened last, or else the next one with images left.
+ * @param {number|string} projectId The project.
+ * @param {import('./annotate_list.js').Resume & {again: boolean}} where The place.
+ * @returns {HTMLAnchorElement} The button, a link.
+ */
+function continueLink(projectId, where) {
+  const place = where.job ? `${where.name} · ${t('tasks.job_name', { n: where.job })}` : where.name;
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn primary', id: 'annotate-continue', href: annotatorPath(projectId, { task: where.task, job: where.job }, false, 'annotations/annotate'),
+    onclick: () => writeLast(projectId, { task: where.task, job: where.job, name: where.name }) }, icon('edit', 16), t(where.again ? 'annot_tab.continue' : 'annot_tab.next', { where: place })));
 }
 
 /**
@@ -122,44 +168,109 @@ async function inviteToCompare(count, href, compare) {
  * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when the tab shows.
  */
 export function annotateTabBlock(page, ways = {}) {
-  const node = el('div', { class: 'annot-tab' });
+  const node = el('div', { class: 'annot-list' });
   const compare = () => ways.compare?.();
-  let unsent = 0;
+  const s = { unsent: 0, query: readAnnotQuery(), tasks: /** @type {any[]} */ ([]), total: 0, count: 0, gen: 0, where: /** @type {(import('./annotate_list.js').Resume & {again: boolean})|null} */ (null), focus: '' };
+  const list = /** @type {ListState} */ ({ projectId: page.projectId, expanded: new Set(), jobs: new Map(), toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
+  const top = el('div', { class: 'annot-tab-top' });
+  const body = el('div', { class: 'annot-tab-body' });
+  const toolbar = annotToolbar(s.query, (change) => changeQuery(change));
+  toolbar.hidden = true;   // until the tasks are known
+  fill(node, top, toolbar, body);
   node.addEventListener('click', (e) => {
-    const link = unsent && ways.compare ? /** @type {HTMLAnchorElement|null} */ ((/** @type {Element} */ (e.target)).closest?.('a.annotate-here')) : null;
+    const link = s.unsent && ways.compare ? /** @type {HTMLAnchorElement|null} */ ((/** @type {Element} */ (e.target)).closest?.('a.annotate-here, a#annotate-continue')) : null;
     if (!link) return;
     e.preventDefault();
-    inviteToCompare(unsent, link.getAttribute('href') || '', compare);
+    inviteToCompare(s.unsent, link.getAttribute('href') || '', compare);
   });
-  const draw = (/** @type {any[]} */ tasks) => {
-    const project = page.ctx.project || {};
-    const counts = project.counts || {};
-    if (!ANNOTATOR_TYPES.includes(project.task)) {
-      fill(node, emptyState('info', { text: t('annotator.only_types'), compact: true }));
+  const project = () => page.ctx.project || {};
+  /** Folds or unfolds a task; its jobs are read the first time. */
+  const toggleTask = (/** @type {any} */ task) => {
+    if (list.expanded.has(task.id)) list.expanded.delete(task.id);
+    else {
+      list.expanded.add(task.id);
+      readFirstJobs(task);
+    }
+    drawBody();
+  };
+  const readFirstJobs = async (/** @type {any} */ task) => {
+    if (list.jobs.has(task.id)) return;
+    list.jobs.set(task.id, null);
+    try { list.jobs.set(task.id, await readJobs(page.projectId, task.id, 0)); } catch (err) { list.jobs.delete(task.id); list.expanded.delete(task.id); toastError(err); }
+    drawBody();
+  };
+  const readMore = async (/** @type {any} */ task) => {
+    const read = list.jobs.get(task.id);
+    if (!read) return;
+    try {
+      const more = await readJobs(page.projectId, task.id, read.jobs.length);
+      list.jobs.set(task.id, { jobs: [...read.jobs, ...more.jobs], total: more.total });
+      s.focus = `#annot-jobs-${task.id} li:nth-child(${read.jobs.length + 1}) a`;
+    } catch (err) { toastError(err); }
+    drawBody();
+  };
+  const drawTop = () => {
+    const counts = project().counts || {};
+    const waiting = counts.preannotated || 0;
+    if (!ANNOTATOR_TYPES.includes(project().task)) { fill(top); return; }
+    fill(top,
+      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), s.where ? continueLink(page.projectId, s.where) : null),
+      s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
+      waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null);
+  };
+  function drawBody() {
+    toolbar.hidden = !s.count || !ANNOTATOR_TYPES.includes(project().task);
+    if (!ANNOTATOR_TYPES.includes(project().task)) {
+      fill(body, emptyState('info', { text: t('annotator.only_types'), compact: true }));
       return;
     }
-    const waiting = counts.preannotated || 0;
-    fill(node,
-      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro'))),
-      unsent && ways.compare ? unsentNotice(unsent, compare) : null,
-      waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null,
-      tasks.length ? annotateTable(page.projectId, tasks) : el('p', { class: 'muted' }, t('annot_tab.no_tasks')));
+    const active = /** @type {HTMLElement|null} */ (document.activeElement);
+    const row = active && body.contains(active) && active.classList.contains('task-toggle') ? active.closest('tr[data-key]') : null;
+    if (row && !s.focus) s.focus = `tr[data-key="${/** @type {HTMLElement} */ (row).dataset.key}"] .task-toggle`;   // the arrow keeps the focus through every redraw
+    fill(body,
+      s.tasks.length ? annotateTable(s.tasks, list) : el('p', { class: 'muted' }, t(s.count ? 'tasks.no_match' : 'annot_tab.no_tasks')),
+      s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: 'annot-pager', onGo: (p) => changeQuery({ page: p }) }) : null);
+    if (s.focus) { /** @type {HTMLElement|null} */ (body.querySelector(s.focus))?.focus(); s.focus = ''; }
+  }
+  /** Changes the query, writes it in the address and reads the page again. */
+  const changeQuery = (/** @type {Partial<import('./annotate_list.js').AnnotQuery>} */ change) => {
+    s.query = { ...s.query, page: 0, ...change };
+    window.history.replaceState(window.history.state, '', withAnnotQuery(s.query));
+    return readTasks();
+  };
+  const readTasks = async () => {
+    const gen = ++s.gen;
+    let read;
+    try { read = await api('GET', pagePath(page.projectId, s.query)); } catch (err) { toastError(err); return; }
+    if (gen !== s.gen) return;   // a newer search was typed meanwhile
+    const total = Number(read.total ?? 0) || 0;
+    if (!(read.tasks || []).length && total && s.query.page > 0) { await changeQuery({ page: Math.ceil(total / ANNOT_PAGE) - 1 }); return; }   // the last page emptied
+    s.tasks = read.tasks || [];
+    s.total = total;
+    s.count = Number(read.count ?? total) || 0;
+    for (const id of list.expanded) {
+      if (s.tasks.some((x) => x.id === id)) readFirstJobs({ id });
+    }
+    drawBody();
   };
   const readUnsent = async () => {
     try {
       const data = await api('GET', `/projects/${page.projectId}/sync/cvat/unsent`);
-      unsent = data.linked ? data.count : 0;
+      s.unsent = data.linked ? data.count : 0;
     } catch {
-      unsent = 0; // a failed read just hides the notice
+      s.unsent = 0; // a failed read just hides the notice
     }
+  };
+  const readResume = async () => {
+    try {
+      s.where = ANNOTATOR_TYPES.includes(project().task) ? await continueTarget(page.projectId) : null;
+    } catch { s.where = null; }   // without it the list still works
   };
   const load = async () => {
-    await readUnsent();
-    try {
-      draw(((await api('GET', `/projects/${page.projectId}/tasks?remote_state=false`)).tasks || []).filter((/** @type {any} */ x) => x.images));
-    } catch (err) {
-      toastError(err);
-    }
+    list.jobs.clear();
+    await Promise.all([readUnsent(), readResume(), readTasks()]);
+    drawTop();
   };
+  onLanguage(node, () => { if (s.gen) { drawTop(); drawBody(); } });   // the texts that carry a name or a count are written again
   return { node, load };
 }
