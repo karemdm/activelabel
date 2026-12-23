@@ -489,7 +489,8 @@ class JobManager:
         """
         with self._lock:  # submit and clear change the dict from other threads
             jobs = [j for j in self._jobs.values() if project_id is None or j.project_id == project_id]
-        return sorted(jobs, key=lambda j: j.created, reverse=True)
+        # whole-second times: reversing first keeps the newest job of a second first (stable sort)
+        return sorted(reversed(jobs), key=lambda j: j.created, reverse=True)
 
     def active(self, project_id: int) -> builtins.list[Job]:
         """Queued or running jobs of a project.
