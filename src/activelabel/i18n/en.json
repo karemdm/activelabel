@@ -689,7 +689,7 @@
   "issue.odd_aspect.help": "Much longer than tall (or the reverse), such as a panorama or a strip. It only describes the image: it does not count as a problem.",
   "issue.grayscale": "Grayscale",
   "issue.grayscale.help": "Black and white image in a project of color images. It only describes the image: it does not count as a problem.",
-  "issue.near_duplicate": "Near duplicate",
+  "issue.near_duplicate": "Near duplicates",
   "issue.near_duplicate.help": "Looks almost the same as another image; only one is kept unflagged.",
   "issue.file_changed.help": "The image file is not the one that was imported (it was replaced or edited outside ActiveLabel). Import it again as a new image.",
   "issue.file_changed": "File changed",

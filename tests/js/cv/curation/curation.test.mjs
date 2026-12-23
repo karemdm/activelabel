@@ -278,7 +278,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
 });
 
 test('#2318: before the summary comes, an analyzed project already has the row of the chips and the limits', async () => {
-  const ctx = { project: { id: 6, counts: { active: 4 }, steps: { curation: 'analyzed' } }, jobs: [], panels: {}, watchers: [] };
+  const ctx = { project: { id: 6, counts: { active: 4, analyzed: 4 }, steps: { curation: 'analyzed' } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   const real = globalThis.fetch;
@@ -287,6 +287,8 @@ test('#2318: before the summary comes, an analyzed project already has the row o
     panel.mount();
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('.cur-limits').hidden, false);
+    assert.ok(panel.node.querySelector('.cur-next').children.length, 'the next step is there from the start');
+    assert.equal(panel.node.querySelector('.cur-notice p'), null, 'every image measured: no line that says so');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

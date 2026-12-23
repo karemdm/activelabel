@@ -329,11 +329,20 @@ function draw(state) {
   state.split.classList.toggle('cur-split-solo', state.view !== 'active');
   drawSide(state);
 }
+/**
+ * The line of what was measured, only when images wait for the analysis (#2275): "50 of 50 measured" says nothing.
+ * @param {number} measured The images measured.
+ * @param {number} active The active images.
+ * @returns {HTMLElement|null} The line, or null when every image was measured.
+ */
+function measuredLine(measured, active) {
+  return measured < active ? el('p', { class: 'muted' }, tn('cur.measured', active, { measured: num(measured) })) : null;
+}
 /** @param {CurationState} state The step. */
 function drawNotice(state) {
   if (analyzed(state)) {
     const totals = state.summary.totals || {};
-    fill(state.noticeBox, el('p', { class: 'muted' }, tn('cur.measured', totals.active || 0, { measured: num(totals.measured || 0) })));
+    fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0));
   } else {
     /* one line, only in the Problems tab (#1399) */
     fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(state, false)));
@@ -369,7 +378,11 @@ function labelFiftyOne(state) {
  * @param {CurationState} state The step.
  */
 function reserve(state) {
-  if (state.summary || !state.ctx.project || (state.ctx.project.steps || {}).curation === 'not_analyzed') return;
+  const project = state.ctx.project;
+  if (state.summary || !project || (project.steps || {}).curation === 'not_analyzed') return;
+  const counts = project.counts || {};
+  fill(state.nextBox, nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)));
+  fill(state.noticeBox, measuredLine(counts.analyzed || 0, counts.active || 0));
   state.limitsPanel.hidden = false;
   state.chipsBox.hidden = state.view !== 'active';
 }
@@ -394,7 +407,7 @@ function chipName(key, info) {
  */
 function chipHelp(key) {
   if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
-  if (key === LOW) return tr('cur.tile.low_uniqueness.help', '') || null;
+  if (key === LOW) return t('uniq.value_help');
   return tr(`issue.${key}.help`, '') || null;
 }
 /* the one filter of the grid by problem (#2275): "All", "Only with issues", then a chip per check with its count. One
