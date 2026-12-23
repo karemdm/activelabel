@@ -1,7 +1,7 @@
 // @ts-check
 /* The subnavigation of a long page (#1431): a list of anchors to its sections, the one in view marked by a
- * scrollspy (aria-current), arrow keys moving between the links. A vertical column on a wide screen and a
- * sticky horizontal strip on a small one (CSS). The settings of the app use it; the project settings reuse it. */
+ * scrollspy (aria-current), arrow keys moving between the links. A strip of tabs at the top that sticks under the
+ * top bar (CSS), never a second menu column (#2242). The settings of the app use it; the project settings reuse it. */
 import { el } from './dom.js';
 
 /** @typedef {{ id: string, label: string, danger?: boolean }} SubnavItem */
