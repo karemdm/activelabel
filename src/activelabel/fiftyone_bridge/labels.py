@@ -28,6 +28,9 @@ from activelabel.labels.tasks import Task
 DECIMALS = 6
 #: Attribute of a FiftyOne label that holds the saved model (``m1``...) of a pre-annotation.
 MODEL_ATTRIBUTE = "activelabel_model"
+#: Attribute of a FiftyOne polyline that holds how many of its last rings are holes (#1663): a ``Polyline``
+#: has rings but no holes, so the holes of a polygon are written after its rings and counted here.
+HOLES_ATTRIBUTE = "activelabel_holes"
 
 
 def _r(value: float) -> float:
@@ -216,7 +219,8 @@ def _polylines(
     segmentation project is a polygon, so such a ring is a polygon (closed implicitly). A polyline that is
     neither closed nor filled and has no ring of 3 points is a line, not a polygon: it is left out and noted
     (``open_polyline``). A ring of fewer than 3 points of another polyline is left out and noted
-    (``polygon_too_few_points``); the polyline is kept when it has other rings.
+    (``polygon_too_few_points``); the polyline is kept when it has other rings. The last rings counted by
+    :data:`HOLES_ATTRIBUTE` are the holes of the polygon (#1663).
 
     Args:
         value: the ``Polylines`` label.
@@ -232,6 +236,9 @@ def _polylines(
         if not poly.label:
             continue
         points = list(poly.points or [])
+        cut = _hole_count(poly, len(points))
+        holes = [[[_r(x), _r(y)] for x, y in ring] for ring in points[len(points) - cut :] if len(ring) >= 3]
+        points = points[: len(points) - cut]
         rings = [[[_r(x), _r(y)] for x, y in ring] for ring in points if len(ring) >= 3]
         if not rings and not getattr(poly, "closed", False) and not getattr(poly, "filled", False):
             _note(notes, "open_polyline")
@@ -246,6 +253,7 @@ def _polylines(
                 str(poly.label),
                 bbox=[_r(v) for v in points_box(flat)],
                 polygons=rings,
+                holes=holes or None,
                 track=_track(poly),
                 tags=_tags(poly),
                 attributes=_attributes(poly),
@@ -254,6 +262,23 @@ def _polylines(
         )
         _keep_id(ids, poly)
     return out
+
+
+def _hole_count(poly: Any, rings: int) -> int:
+    """How many of the last rings of a FiftyOne polyline are holes (:data:`HOLES_ATTRIBUTE`).
+
+    Args:
+        poly: the ``Polyline``.
+        rings: how many rings it has.
+
+    Returns:
+        The count it holds, or 0 when it has none or it would leave no ring that is not a hole.
+    """
+    found = getattr(poly, HOLES_ATTRIBUTE, None)
+    if isinstance(found, bool) or not isinstance(found, (int, float)) or _is_nan(found):
+        return 0
+    count = int(found)
+    return count if 0 < count < rings else 0
 
 
 def _inside(inner: list[float], outer: list[float]) -> bool:

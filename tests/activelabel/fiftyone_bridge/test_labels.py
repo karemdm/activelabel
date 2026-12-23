@@ -8,6 +8,7 @@ from fiftyone import core  # noqa: F401
 from activelabel.annotations.links import label_hash
 from activelabel.fiftyone_bridge.fields import _ground_truth
 from activelabel.fiftyone_bridge.labels import (
+    HOLES_ATTRIBUTE,
     MODEL_ATTRIBUTE,
     _attributes,
     fingerprint,
@@ -365,3 +366,25 @@ def test_the_fingerprint_of_labels_without_attributes_is_the_old_one_and_covers_
     assert len({fingerprint(x, Task.DETECTION) for x in (value, red, blue)}) == 3
     red.detections[0].color = "blue"  # edited in the App
     assert fingerprint(red, Task.DETECTION) == fingerprint(blue, Task.DETECTION)
+
+
+def test_a_polygon_with_holes_goes_to_fiftyone_as_extra_rings_and_comes_back_with_them():
+    outer = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    hole = [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]
+    holed = Label("a", bbox=[0.1, 0.1, 0.8, 0.8], polygons=[outer], holes=[hole])
+    value = _ground_truth(Task.SEGMENTATION, [holed, Label("a", bbox=[0.1, 0.1, 0.8, 0.8], polygons=[outer])])
+    first, second = value.polylines
+    assert len(first.points) == 2 and first[HOLES_ATTRIBUTE] == 1 and not second.has_field(HOLES_ATTRIBUTE)
+    back, plain = labels_from_fo(value, Task.SEGMENTATION)
+    assert back.polygons == [outer] and back.holes == [hole] and back.bbox == [0.1, 0.1, 0.8, 0.8]
+    assert plain.holes is None and back.attributes is None
+    assert label_hash([back, plain]) == label_hash(
+        [holed, Label("a", bbox=[0.1, 0.1, 0.8, 0.8], polygons=[outer])]
+    )
+
+
+def test_a_hole_count_that_would_leave_no_ring_is_ignored():
+    ring = [(0.1, 0.1), (0.5, 0.1), (0.5, 0.5)]
+    poly = fo.Polyline(label="a", points=[ring], closed=True, filled=True, **{HOLES_ATTRIBUTE: 1})
+    (label,) = labels_from_fo(fo.Polylines(polylines=[poly]), Task.SEGMENTATION)
+    assert len(label.polygons) == 1 and label.holes is None

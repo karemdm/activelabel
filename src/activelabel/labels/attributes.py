@@ -44,6 +44,7 @@ MAX_TEXT = 500
 #: Names FiftyOne, CVAT or ActiveLabel already use on a label (compared ignoring case).
 RESERVED = frozenset(
     {
+        "activelabel_holes",
         "activelabel_model",
         "attributes",
         "bounding_box",

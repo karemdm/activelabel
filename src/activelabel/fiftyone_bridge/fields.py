@@ -7,7 +7,12 @@ from typing import Any
 
 from activelabel.annotations.links import label_hash
 from activelabel.core.optional import fo
-from activelabel.fiftyone_bridge.labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
+from activelabel.fiftyone_bridge.labels import (
+    HOLES_ATTRIBUTE,
+    MODEL_ATTRIBUTE,
+    labels_and_notes,
+    labels_fingerprint,
+)
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label, image_values, is_preannotation
 from activelabel.labels.tasks import Task
@@ -366,8 +371,8 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
     """FiftyOne label of one image for the task (None when it has no labels).
 
     A label's ``score`` becomes the ``confidence``, its ``model`` the attribute :data:`MODEL_ATTRIBUTE` and
-    each
-    of its attribute values a field of the same name.
+    each of its attribute values a field of the same name. The holes of a polygon follow its rings, counted
+    by :data:`HOLES_ATTRIBUTE` (#1663).
 
     Args:
         task: task of the project.
@@ -406,7 +411,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
         polylines = [
             fo.Polyline(
                 label=lb.label,
-                points=[[tuple(p) for p in ring] for ring in lb.polygons],
+                points=[[tuple(p) for p in ring] for ring in [*lb.polygons, *(lb.holes or [])]],
                 closed=True,
                 filled=True,
                 index=lb.track,
@@ -414,6 +419,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 tags=list(lb.tags or []),
                 **_values(lb),
                 **_made_by(lb),
+                **({HOLES_ATTRIBUTE: len(lb.holes)} if lb.holes else {}),
             )
             for lb in labels
             if lb.polygons
@@ -499,7 +505,9 @@ def matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[st
 #: Label attributes FiftyOne puts in a generated schema that a person never edits by hand. They are left
 #: out, so the App's edit panel shows only the class (and, for polygons, closed/filled); the values stay on
 #: the labels.
-HIDDEN_ATTRIBUTES = frozenset({"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE})
+HIDDEN_ATTRIBUTES = frozenset(
+    {"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE, HOLES_ATTRIBUTE}
+)
 
 
 def without_noise(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
