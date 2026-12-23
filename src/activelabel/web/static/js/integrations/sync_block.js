@@ -79,7 +79,10 @@ function planJob(block) {
   if (!job || ctx.syncDismissed.has(job.result.plan_id)) return null;
   if (jobs.slice(0, at).some((j) => j.kind === 'sync_plan')) return null;
   if ((job.result.tool || block.sync.syncJobTool(job)) === 'cvat' && ctx.cvatReady === false) return null;
-  const later = jobs.some((j) => j.kind === 'sync_apply' && j.status !== 'failed' && String(j.created) >= String(job.created));
+  /* an apply names its comparison; the time alone is only seconds, so an apply and the next comparison can share one */
+  const applied = (/** @type {any} */ j) => j.kind === 'sync_apply' && j.status !== 'failed'
+    && (j.params?.plan_id ? j.params.plan_id === job.result.plan_id || String(j.created) > String(job.created) : String(j.created) >= String(job.created));
+  const later = jobs.some(applied);
   return later ? null : job;
 }
 /**

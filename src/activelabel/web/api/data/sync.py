@@ -337,4 +337,5 @@ def apply(
     ):
         raise ApiError(400, "resolution_invalid", "Resolutions and default must be 'local' or 'remote'.")
     job = partial(_apply_job, state, project_id, tool, settings, remote, plan_id, body)
-    return state.jobs.submit_if_idle(project_id, "sync_apply", job).as_dict()
+    # the screen matches the apply to the comparison it applied by this name
+    return state.jobs.submit_if_idle(project_id, "sync_apply", job, {"plan_id": plan_id}).as_dict()

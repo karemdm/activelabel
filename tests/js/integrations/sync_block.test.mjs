@@ -214,6 +214,22 @@ test('a newer comparison running or failed hides the old card (#1702)', () => {
   }
 });
 
+test('an apply hides the comparison it names, not the next one that starts in the same second', () => {
+  const second = '2026-12-23T15:00:00+00:00';   // job times have no fraction: an apply and the next comparison can share one
+  const shown = (jobs) => {
+    const { sync, ctx } = makePage();
+    ctx.jobs = jobs;
+    const block = sync.syncBlock();
+    block.draw();
+    return block.node.querySelector('#sync-plan') !== null;
+  };
+  const apply = (planId) => ({ id: 'ap', kind: 'sync_apply', status: 'done', created: second, params: planId ? { plan_id: planId } : {} });
+  assert.equal(shown([planOf('a', second), apply('p-z')]), true, 'the apply was of an earlier comparison');
+  assert.equal(shown([planOf('a', second), apply('p-a')]), false, 'the apply was of this one');
+  assert.equal(shown([planOf('a', second), apply(null)]), false, 'an apply without a name still hides a comparison of the same second');
+  assert.equal(shown([planOf('a', '2026-12-23T14:59:59+00:00'), apply('p-z')]), false, 'a later apply hides an older comparison');
+});
+
 test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
   const { sync, ctx } = makePage();
   ctx.jobs = [planOf('a', '2026-01-01')];
