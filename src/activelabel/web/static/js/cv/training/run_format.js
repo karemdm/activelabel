@@ -3,6 +3,7 @@
  * hyperparameters, choices, folds and dataset. */
 import { fmtDuration } from '../../shell/duration.js';
 import { fmtBytes, fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
+import { queuedText } from '../../shell/queued.js';
 
 /**
  * The name of a hyperparameter, translated (the key with spaces when it has no text).
@@ -157,7 +158,7 @@ const childIndex = (r) => (r.current ? (r.children || []).findIndex((c) => c.id 
  * @returns {string} The text.
  */
 export function phaseText(r) {
-  if (r.status === 'queued') return r.queue_position ? t('tr.st_queued_n', { n: r.queue_position }) : t('tr.st_queued');
+  if (r.status === 'queued') return queuedText(r);
   const i = childIndex(r);
   if (r.status === 'running' && i >= 0 && r.trainings) {
     const own = r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');

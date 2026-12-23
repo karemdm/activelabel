@@ -29,7 +29,7 @@ setMessages({
   'ovc.curve_label_one': 'Validation {metric} over {n} epoch', 'ovc.curve_label_other': 'Validation {metric} over {n} epochs', 'ovc.curve_caption': 'Validation {metric} per epoch',
   'ovc.activity': 'Recent activity', 'status.runs_other': '{n} runs', 'status.runs_one': '{n} run',
   'tr.run_n': 'Run {n}', 'tr.ph_epoch': 'Training, epoch {e}/{n}', 'tr.ph_training': 'Training', 'tr.st_done': 'Done',
-  'tr.st_queued': 'Queued', 'tr.metric.map50': 'mAP50', 'job.kind.analyze': 'Analyze images', 'job.status.done': 'Done',
+  'queue.waiting': 'Waiting', 'tr.metric.map50': 'mAP50', 'job.kind.analyze': 'Analyze images', 'job.status.done': 'Done',
   'job.status.running': 'Running',
   'ovc.unused_objects_one': '{n} class without objects', 'ovc.unused_objects_other': '{n} classes without objects', 'ovc.informative': 'Informative (not problems)',
   'issue.grayscale': 'Grayscale',

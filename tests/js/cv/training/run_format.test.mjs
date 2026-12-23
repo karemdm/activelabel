@@ -35,8 +35,8 @@ test('deviceOf: the GPU name, Apple GPU or CPU, nothing when unknown', () => {
 });
 
 test('phaseText and percentOf: queue place, epoch of a running run, a child of a grid, and the final states', () => {
-  assert.equal(phaseText({ status: 'queued', queue_position: 2 }), en['tr.st_queued_n'].replace('{n}', '2'));
-  assert.equal(phaseText({ status: 'queued' }), en['tr.st_queued']);
+  assert.equal(phaseText({ status: 'queued', queue_position: 2 }), en['queue.position'].replace('{n}', '2'));
+  assert.equal(phaseText({ status: 'queued' }), en['queue.waiting']);
   assert.equal(phaseText({ status: 'done' }), en['tr.st_done']);
   assert.equal(phaseText({ status: 'running', phase: 'preparing' }), en['tr.ph_preparing']);
   assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '3').replace('{n}', '10'));
