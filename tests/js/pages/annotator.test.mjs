@@ -40,7 +40,8 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     if (url.startsWith('/api/projects/5/images?')) {
       const q = new URL(url, 'http://x').searchParams;
       const queue = queues[[q.get('task'), q.get('job')].filter(Boolean).join('.')] || items;
-      body = { total: queue.length, items: structuredClone(queue) };
+      const offset = Number(q.get('offset') || 0);
+      body = { total: queue.length, items: structuredClone(queue.slice(offset, offset + Number(q.get('limit') || queue.length))) };
     } else if (url.startsWith('/api/projects/5/review')) body = { items: structuredClone(reviewItems).slice(0, 1), total: reviewItems.length };   // a page of one: only the total is read
     else if (url.startsWith('/api/projects/5/tasks?')) {   // the task pickers read by id or a page at a time (#1701)
       const ids = new URL(url, 'http://x').searchParams.get('ids');
@@ -84,7 +85,7 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   const root = mount();
   const screen = await initAnnotator();
   await settle();
-  assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=500&offset=0&task=2&job=1'));
+  assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=100&offset=0&task=2&job=1'));
   assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 3.*0 labeled/);
   press('Digit2');
   await settle();
@@ -399,5 +400,52 @@ test('#2108: with "go to the next" on, a refused save names its own image, not t
   assert.equal(root.querySelector('.annot-notice').hidden, false);
   assert.equal(root.querySelector('.annot-notice-text').textContent, `${first}.png changed elsewhere and was not saved.`);
   localStorage.setItem(ADVANCE_KEY, 'off');
+  screen.keys.destroy();
+});
+
+test('#2104: the screen opens with the first page and the rest of the queue is read after it; the count is the whole queue from the start', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');   // earlier tests leave an image in the address
+  const many = Array.from({ length: 1300 }, (_, k) => ({ id: `i${k}`, name: `i${k}.png`, width: 40, height: 30, classes: [], labels: 0 }));
+  const server = serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
+  const root = mount();
+  let open = () => {};
+  const gate = new Promise((resolve) => { open = resolve; });   // the pages after the first wait here
+  const served = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('/images?') && !String(url).includes('offset=0')) await gate;
+    return served(url, options);
+  };
+  const screen = await initAnnotator();
+  const asked = () => server.calls.filter((c) => c.includes('/images?')).map((c) => new URL(c.split(' ')[1], 'http://x').searchParams.get('offset'));
+  assert.deepEqual(asked(), ['0'], 'one request before the first image');
+  assert.equal(screen.items.length, 100);
+  assert.match(root.querySelector('.annot-progress').textContent, /^1 \/ 1,300/);
+  assert.match(root.querySelector('.annot-float-pos').textContent, /^1\/1,300$/);
+  open();
+  await screen.rest;
+  assert.deepEqual(asked(), ['0', '100', '600', '1100']);
+  assert.equal(screen.items.length, 1300);
+  assert.equal(root.querySelectorAll('.annot-row').length, 1300);
+  press('ArrowRight');
+  await settle();
+  assert.match(root.querySelector('.annot-progress').textContent, /^2 \/ 1,300/);
+  [...root.querySelectorAll('.annot-float button')].find((b) => b.textContent === '›|').click();
+  await settle();
+  assert.match(root.querySelector('.annot-progress').textContent, /^1,300 \/ 1,300/);
+  screen.keys.destroy();
+});
+
+test('#2104: "last" waits for the pages still being read, and an image named in the address beyond the first page opens', async () => {
+  const many = Array.from({ length: 700 }, (_, k) => ({ id: `j${k}`, name: `j${k}.png`, width: 40, height: 30, classes: [], labels: 0 }));
+  const server = serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
+  const root = mount();
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&image=j650');
+  const screen = await initAnnotator();
+  assert.match(root.querySelector('.annot-progress').textContent, /651 \/ 700/, 'the pages were read until the image was in');
+  assert.ok(server.calls.some((c) => c.includes('offset=100')));
+  await screen.rest;
+  assert.equal(screen.items.length, 700);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
   screen.keys.destroy();
 });

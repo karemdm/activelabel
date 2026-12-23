@@ -9,6 +9,8 @@ export const FILTERS = ['all', 'todo', 'done'];
 export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
 export const PAGE = 500;
+/** The images asked first, so the screen opens at once; the rest of the queue is read after it (#2104). */
+export const FIRST_PAGE = 100;
 
 /**
  * A queue image as the image list gives it.
@@ -56,10 +58,11 @@ export function queueScope(search) {
  * @param {number|string} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @param {number} offset The images to skip.
+ * @param {number} [limit] The images of the page (the largest page by default).
  * @returns {string} The API path (active images only, in task or round order).
  */
-export function listPath(projectId, scope, offset) {
-  const q = new URLSearchParams({ status: 'active', limit: String(PAGE), offset: String(offset) });
+export function listPath(projectId, scope, offset, limit = PAGE) {
+  const q = new URLSearchParams({ status: 'active', limit: String(limit), offset: String(offset) });
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
   if (scope.round != null) q.set('round', String(scope.round));
