@@ -45,6 +45,15 @@ test('the dialog opens empty, with the name hint the page gives, and Create is o
   } finally { clean(); }
 });
 
+test('the files waiting say their name and size (#2291)', () => {
+  const { dialog } = makeDialog();
+  try {
+    dialog.open();
+    choose('coco.png');
+    assert.match(document.querySelector('.staged .staged-what').textContent, /^coco\.png · /);
+  } finally { clean(); }
+});
+
 test('a task made from files redraws the page once, and the result card says it', async () => {
   const { dialog, hooks } = makeDialog();
   const real = globalThis.fetch;
