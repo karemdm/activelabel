@@ -183,10 +183,14 @@ function augParam(state, tq, spec) {
   const id = `tr-aug-${tq.name}-${spec.name}`;
   const key = `${tq.name}.${spec.name}`;
   state.st.augRange[key] = `${num(spec.min)}–${num(spec.max)}`;
-  const input = el('input', { id, type: 'number', inputmode: 'decimal', autocomplete: 'off', class: 'tr-aug-num', value: String(state.st.aug[tq.name][spec.name]),
-    min: String(spec.min), max: String(spec.max), step: spec.kind === 'int' ? '1' : 'any', title: tr(`tr.augph.${spec.name}`, spec.help), 'aria-invalid': state.st.augBad.has(key) ? 'true' : null });
+  /* a decimal is a text field with the language's decimal sign, as the learning rate (#2295): a number field writes it by
+     the language of the browser ("0.8" next to "0,001") */
+  const int = spec.kind === 'int';
+  const input = el('input', { id, type: int ? 'number' : 'text', inputmode: int ? 'numeric' : 'decimal', autocomplete: 'off', class: 'tr-aug-num',
+    value: fieldText(state.st.aug[tq.name][spec.name], !int), min: int ? String(spec.min) : null, max: int ? String(spec.max) : null, step: int ? '1' : null,
+    title: tr(`tr.augph.${spec.name}`, spec.help), 'aria-invalid': state.st.augBad.has(key) ? 'true' : null });
   input.addEventListener('input', () => {
-    const n = Number(input.value);
+    const n = parseNumber(input.value);
     const ok = input.value.trim() !== '' && Number.isFinite(n) && n >= spec.min && n <= spec.max && (spec.kind !== 'int' || Number.isInteger(n));
     if (ok) { state.st.aug[tq.name][spec.name] = n; state.st.augBad.delete(key); input.removeAttribute('aria-invalid'); } else { state.st.augBad.add(key); input.setAttribute('aria-invalid', 'true'); }
     toCustom(state);

@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { readParam, fieldText, augEntries, carryValues, relocalize, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
+const { readParam, fieldText, augEntries, carryValues, relocalize, syncAug, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -117,4 +117,38 @@ test('#2160: a decimal typed in one field follows the language, and a plain stor
   relocalize(typed, 'pt-BR');   // the language went from Portuguese to English
   assert.deepEqual(typed.st.vals, { lr: '0.005', epochs: '20' });
   assert.equal(fieldText('0.005', true), '0.005');
+});
+
+/** The state of a dialog whose model offers a crop (a decimal setting) and a blur (a whole number), both chosen. */
+function augState() {
+  const crop = { name: 'random_resized_crop', help: '', conflicts: [], params: [{ name: 'scale_min', kind: 'float', min: 0.05, max: 1, default: 0.8 }] };
+  const blur = { name: 'blur', help: '', conflicts: [], params: [{ name: 'kernel', kind: 'int', min: 3, max: 15, default: 3 }] };
+  const augBox = document.createElement('fieldset');
+  document.body.append(augBox);
+  return {
+    augBox,
+    st: { mode: 'single', vals: {}, sel: { augmentation: ['custom'] }, aug: { random_resized_crop: { scale_min: 0.8 }, blur: { kernel: 3 } }, augBad: new Set(), augRange: {} },
+    augKind: () => ({ techniques: [crop, blur] }), augLevels: () => ['custom'], projectPairs: () => null, onChange: () => {},
+    modelNow: () => ({ id: 'resnet18', family: 'torchvision' }), cat: { models: [] }, env: { projectId: 1 },
+  };
+}
+
+test('#2295: a decimal setting of a technique writes and reads the decimal sign of the language, as the learning rate', () => {
+  const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  setMessages(pt, 'pt-BR');
+  try {
+    const s = augState();
+    syncAug(s);
+    const crop = /** @type {HTMLInputElement} */ (s.augBox.querySelector('#tr-aug-random_resized_crop-scale_min'));
+    assert.equal(crop.type, 'text');
+    assert.equal(crop.value, '0,8');
+    crop.value = '0,6';
+    crop.dispatchEvent(new Event('input'));
+    assert.equal(s.st.aug.random_resized_crop.scale_min, 0.6);
+    crop.value = '2';
+    crop.dispatchEvent(new Event('input'));
+    assert.equal(crop.getAttribute('aria-invalid'), 'true', 'out of its range');
+    const kernel = /** @type {HTMLInputElement} */ (s.augBox.querySelector('#tr-aug-blur-kernel'));
+    assert.equal(kernel.type, 'number', 'a whole number keeps the number field');
+  } finally { setMessages(en, 'en'); document.body.replaceChildren(); }
 });
