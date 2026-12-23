@@ -134,3 +134,20 @@ test('#1393: only the cards with data are drawn', () => {
   const cards = dataCards(ctx, null, () => {}, { metrics: null, label: '' });
   assert.deepEqual(cards.map((c) => [...c.classList].find((k) => /^ov-(?!card)/.test(k))), ['ov-health', 'ov-training']);
 });
+
+test('#2144: the training card names its model from the brief catalog, not the 1.2 MB full one', async () => {
+  const urls = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url) => { urls.push(String(url)); return before(url); };
+  try {
+    const ctx = { project: project({ active: 3, annotated: 3 }), watchers: [], runs: [{ number: 1, status: 'done', model: 'resnet18' }] };
+    const panel = overviewPanel({ ctx, showTab: () => {} });
+    panel.mount();
+    await settle();
+    const catalog = urls.filter((u) => u.includes('/training/catalog'));
+    assert.equal(catalog.length, 1);
+    assert.match(catalog[0], /brief=true/);
+  } finally {
+    globalThis.fetch = before;
+  }
+});

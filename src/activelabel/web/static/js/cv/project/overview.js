@@ -76,8 +76,8 @@ async function loadCurve(ctx, curve, run, redraw) {
     const d = await api('GET', `/projects/${ctx.project.id}/runs/${run.number}`);
     if (curve.key !== key) return;
     curve.metrics = d.metrics || [];
-    if (!curve.models) {   // the catalog names the models (read once)
-      const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`).catch(() => null);
+    if (!curve.models) {   // the brief catalog names the models (read once; the full one is 1.2 MB)
+      const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}&brief=true`).catch(() => null);
       curve.models = (catalog && catalog.models) || [];
     }
     redraw();
