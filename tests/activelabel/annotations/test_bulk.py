@@ -173,3 +173,22 @@ def test_a_failed_write_puts_the_labels_back(tmp_path, monkeypatch):
 
 def _links_fail(*_args):
     raise OSError("disk full")
+
+
+def test_each_image_can_take_a_class_of_its_own_and_one_undo_takes_them_all_back(tmp_path):
+    """#2305: the suggestions of the label check are accepted all at once, each image its own class."""
+    store, project, ids = make(tmp_path, task="classification", classes=("cat", "dog", "fox"), count=3)
+    for image_id in ids:
+        seed(store, project.id, image_id, [Label("cat")])
+    result = bulk.bulk_set_classes(
+        store, project.id, {ids[0]: "dog", ids[1]: "fox", ids[2]: "cat"}, "label_check"
+    )
+    assert (result.changed, result.unchanged) == (2, 1)
+    assert [labels_of(store, project.id, i)[0].label for i in ids] == ["dog", "fox", "cat"]
+    record = read_json(store.dir(project.id) / bulk.UNDO_FILE)
+    assert (record["class"], record["origin"]) == ("dog, fox", "label_check")
+    assert bulk.undo_bulk(store, project.id, result.undo)["restored"] == 2
+    assert [labels_of(store, project.id, i)[0].label for i in ids] == ["cat", "cat", "cat"]
+    with pytest.raises(CodedError) as caught:
+        bulk.bulk_set_classes(store, project.id, {ids[0]: "owl"}, "label_check")
+    assert caught.value.code == "classes_new"

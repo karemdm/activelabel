@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import Field
 
+from activelabel.annotations import bulk
 from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
@@ -34,6 +35,18 @@ class KeepBody(Body):
     """Body of POST /projects/{id}/curation/mistakenness/keep: the images whose labels are right."""
 
     ids: list[str] = Field(min_length=1, max_length=KEEP_MAX)
+
+
+class AcceptBody(Body):
+    """Body of POST /projects/{id}/curation/mistakenness/accept: the rows whose suggestions are taken.
+
+    Attributes:
+        min_score: the lowest score of the rows (the level the list shows).
+        label: only the images that have this class now; all when empty.
+    """
+
+    min_score: float = Field(ge=0, le=1)
+    label: str = Field("", max_length=200)
 
 
 class StartBody(Scope):
@@ -219,3 +232,41 @@ def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dic
         kept = sorted({*(data.get("kept") or []), *body.ids})
         store.update(kept=kept)
     return {"kept": len(kept)}
+
+
+@router.post("/projects/{project_id}/curation/mistakenness/accept")
+def accept_suggestions(project_id: int, body: AcceptBody, state: AppState = STATE) -> dict[str, Any]:
+    """Give every image of the list shown the class the check suggests for it, with one undo (#2305).
+
+    Args:
+        project_id: Id of the project.
+        body: The rows: from a lowest score, of one class or all (the list as shown).
+        state: The shared state of the application.
+
+    Returns:
+        ``{changed, undo}``: how many images took their suggestion, and the token of
+        ``/labels/bulk/undo`` that takes them all back ("" when nothing changed).
+
+    Raises:
+        ApiError: 400 ``accept_needs_classification`` (a suggestion replaces the class of an image, so only a
+            classification project takes it), 409 ``mistakenness_running`` while a check runs, 409 for a
+            refused change (nothing written).
+    """
+    if not state.project(project_id).task.capabilities.single_class:
+        raise ApiError(400, "accept_needs_classification", "Only a classification project takes suggestions.")
+    if label_job.store(state.store.dir(project_id)).read().get("status") in label_job.ACTIVE:
+        raise ApiError(409, "mistakenness_running", "The labels are being checked.")
+    rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id)) or []
+    names = {
+        r["id"]: r["suggested"]
+        for r in rows
+        if r["suggested"] and r["score"] >= body.min_score and (not body.label or body.label in r["labels"])
+    }
+    if not names:
+        return {"changed": 0, "undo": ""}
+    with state.idle(project_id):
+        try:
+            result = bulk.bulk_set_classes(state.store, project_id, names, "label_check")
+        except CodedError as exc:
+            raise bad_request(exc) from None
+    return {"changed": result.changed, "undo": result.undo}

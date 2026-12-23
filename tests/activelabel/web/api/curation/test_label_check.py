@@ -256,6 +256,32 @@ def test_a_kept_or_accepted_label_leaves_the_list_and_the_count(client):
     )
 
 
+def test_every_suggestion_of_the_list_shown_is_accepted_at_once_and_undone_at_once(client):
+    """#2305: 1,524 suspects could only be accepted one by one."""
+    test_client, state = client
+    ids = state.manifest(1).ids()
+    given = {
+        i: [lb.label for lb in labels] for i, labels in load_annotations(state.store.dir(1)).images.items()
+    }
+    other = {i: next(c for c in state.project(1).classes if c not in given[i]) for i in ids}
+    rows = {i: {"mistakenness": 0.9, "suggested": other[i], "confidence": 0.8} for i in ids[:2]}
+    rows[ids[2]] = {"mistakenness": 0.6, "suggested": other[ids[2]], "confidence": 0.8}  # under the level
+    rows[ids[3]] = {"mistakenness": 0.95}  # nothing to accept
+    checked(state, rows)
+    assert test_client.get(f"{URL}/suspects", params={"min_score": 0.8}).json()["acceptable"] == 2
+    done = test_client.post(f"{URL}/accept", json={"min_score": 0.8})
+    assert done.status_code == 200, done.text
+    assert done.json()["changed"] == 2 and done.json()["undo"]
+    now = load_annotations(state.store.dir(1)).images
+    assert [now[i][0].label for i in ids[:3]] == [other[ids[0]], other[ids[1]], given[ids[2]][0]]
+    assert [r["id"] for r in test_client.get(f"{URL}/suspects").json()["items"]] == [ids[3], ids[2]]
+    undone = test_client.post("/api/projects/1/labels/bulk/undo", json={"token": done.json()["undo"]})
+    assert undone.json()["restored"] == 2
+    assert test_client.post(f"{URL}/accept", json={"min_score": 0.99}).json() == {"changed": 0, "undo": ""}
+    checked(state, rows, status="running")
+    assert code(test_client.post(f"{URL}/accept", json={"min_score": 0.8}), 409) == "mistakenness_running"
+
+
 def test_the_labels_cannot_be_kept_while_a_check_runs(client):
     test_client, state = client
     checked(state, {}, status="running")
