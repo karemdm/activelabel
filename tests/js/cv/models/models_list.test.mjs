@@ -83,5 +83,5 @@ test('only the busy models are read again, and a long list unfolds only the curr
   assert.deepEqual(state.models.map((m) => m.number), [1, 2, 3, 4, 6, 7, 8], 'model 5 was deleted');
   assert.deepEqual(busyNumbers(state), []);
   openAtFirst(state);
-  assert.deepEqual([...state.open], [7, 8]);
+  assert.deepEqual([...state.open], [7], 'only the current model opens unfolded (#2274)');
 });

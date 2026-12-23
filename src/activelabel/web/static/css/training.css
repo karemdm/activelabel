@@ -327,7 +327,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 /* the evaluation of a model (#611): a card with a result takes the whole row; the class table and the matrix side by side */
 .md-detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .md-name { display: flex; align-items: center; gap: var(--space-1); }
-.md-arch-cell { display: block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.md-arch-cell { display: block; overflow-wrap: anywhere; }
 table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .models-table td.dt-menu .menu-wrap { vertical-align: middle; }
 /* the search of a long list of models and what it found (#1765) */
@@ -339,7 +339,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
    column the table needs about 1020 px, more than a 1280 px window leaves beside the menu (the runs table folds at the same width) */
 @media (max-width: 1439px) {
   .models-table [data-col="size"], .models-table [data-col="created"] { display: none; }
-  .models-table .md-arch-cell { max-width: 11rem; }   /* long names with their family end in … (the whole name is the tooltip) */
   .models-table th[data-col="metric"], .models-table th[data-col="metric"] .dt-sort { white-space: normal; }
 }
 @media (max-width: 960px) { .models-table .dt-secondary { display: none; } }
