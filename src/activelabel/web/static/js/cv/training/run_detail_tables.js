@@ -1,6 +1,7 @@
 // @ts-check
 /* The Training step, the tables of a run's detail: its results by part (numbers, curves, confusion matrix, per class)
  * and its configuration as YAML. They only build nodes and text from the data of a run. */
+import { classPicker, confusedList, GRID_LIMIT } from './confusion_choice.js';
 import { confusionGrid } from './confusion_grid.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
@@ -11,20 +12,26 @@ import { el } from '../../shell/dom.js';
 import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
 
 // ---------------------------------------------------------------- charts and tables (no libraries)
+/**
+ * The confusion matrix of a part: the grid (with a picker of its classes when they do not all fit, #2304) and the
+ * pairs of classes the model mixes up most.
+ * @param {number[][]} matrix The counts: `matrix[i][j]` is how many of class i were taken for class j.
+ * @param {string[]} classes The name of each class, in the order of the matrix.
+ * @returns {HTMLElement|null} The block, or null when no class has images or predictions.
+ */
 export function confusionTable(matrix, classes) {
   const n = classes.length;
   const rowSum = matrix.map((row) => row.reduce((a, b) => a + b, 0));
   const colSum = classes.map((_, j) => matrix.reduce((a, row) => a + (row[j] || 0), 0));
-  let keep = classes.map((_, i) => i).filter((i) => rowSum[i] > 0 || colSum[i] > 0);
+  const keep = classes.map((_, i) => i).filter((i) => rowSum[i] > 0 || colSum[i] > 0);
   if (!keep.length) return null;
-  const LIMIT = 40;
-  const total = keep.length;
-  if (total > LIMIT) keep = keep.sort((a, b) => rowSum[b] + colSum[b] - rowSum[a] - colSum[a]).slice(0, LIMIT).sort((a, b) => a - b);
+  const many = keep.length > GRID_LIMIT;
   return el('div', { class: 'tr-block' },
     el('h4', null, t('tr.confusion')),
-    el('p', { class: 'muted tr-note' }, t('tr.confusion_help'), total > LIMIT ? ` ${t('tr.shown_of', { n: LIMIT, total: num(total) })}` : ''),
-    confusionGrid(classes, matrix, keep),
-    n > keep.length && total <= LIMIT ? el('p', { class: 'muted tr-note' }, tn('tr.hidden_classes', n - keep.length)) : null);
+    el('p', { class: 'muted tr-note' }, t('tr.confusion_help')),
+    ...(many ? classPicker(classes, matrix, keep) : [confusionGrid(classes, matrix, keep)]),
+    n > keep.length ? el('p', { class: 'muted tr-note' }, tn('tr.hidden_classes', n - keep.length)) : null,
+    confusedList(matrix, classes));
 }
 
 export function perClassTable(per) {

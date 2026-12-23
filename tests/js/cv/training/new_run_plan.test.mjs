@@ -45,7 +45,7 @@ async function builtState(preset = null) {
   return state;
 }
 
-const { changedLine, requestBody } = await import(JS + 'cv/training/new_run_plan.js');
+const { changedLine, requestBody, reviewNotes } = await import(JS + 'cv/training/new_run_plan.js');
 const { drawModel } = await import(JS + 'cv/training/new_run_model.js');
 
 test('requestBody: the dataset, the model, the way to start and the values read', async () => {
@@ -78,4 +78,14 @@ test('changedLine: names only the settings that differ from their defaults', asy
   assert.equal(changedLine(state), 'default values');
   state.reads = { epochs: [30] };
   assert.match(changedLine(state), /30/);
+});
+
+test('#2304: the review repeats the warning of a version whose labels changed since it was made', () => {
+  const stale = { version: 2, stale: { changed_images: 2, added: 1 } };
+  const state = /** @type {any} */ ({ st: { dataset: 2 }, versionOf: () => stale });
+  const [note] = reviewNotes(state);
+  assert.match(note, /\bv2\b/);
+  assert.match(note, /\b3\b/);
+  assert.deepEqual(reviewNotes(/** @type {any} */ ({ st: { dataset: 'v1' }, versionOf: () => ({ version: 'v1', stale: {} }) })), []);
+  assert.deepEqual(reviewNotes(/** @type {any} */ ({ st: { dataset: '' }, versionOf: () => undefined })), []);
 });

@@ -16,7 +16,7 @@ import { drawParams, readParam, relocalize, syncAug } from './new_run_params.js'
 import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
 import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
-import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, reviewFacts, showReview } from './new_run_plan.js';
+import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, reviewFacts, reviewNotes, showReview } from './new_run_plan.js';
 import { reviewModelName, reviewNodes } from './review_step.js';
 import { createState } from './new_run_state.js';
 
@@ -82,7 +82,7 @@ function wireDialog(state) {
     relocalize(state, language === 'pt' ? 'en' : 'pt-BR');
     drawFamilies(state);
     drawParams(state);
-    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review, reviewModelName(state.cat.models), reviewFacts(state)));
+    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
     if (untouched) markClean(state.dlg);   // rewriting the numbers in the new language is not a change by the person
   });
   document.body.appendChild(state.dlg);

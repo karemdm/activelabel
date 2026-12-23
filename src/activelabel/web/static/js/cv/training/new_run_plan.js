@@ -2,12 +2,13 @@
 /* The Training step, the new-run dialog: the request the form makes, the server's plan of it, the review before the run
  * starts and the notes that depend on the values (the learning rate, the size suggestions, the line of changed settings). */
 import { doubleCompensationText, estimateText } from './grid_plan.js';
+import { staleCount } from '../datasets/split_math.js';
 import { modelName } from '../models/model_picker.js';
 import { foldCount, paramName } from './run_format.js';
 import { api, errorMessage } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { fill, icon } from '../../shell/dom.js';
-import { listSeparator, t, tr } from '../../shell/i18n.js';
+import { listSeparator, num, t, tn, tr } from '../../shell/i18n.js';
 import { PLAN_DELAY_MS, singleClassRisk } from './new_run_rules.js';
 import { reviewModelName, reviewNodes } from './review_step.js';
 import { augEntries, valueText } from './new_run_params.js';
@@ -27,7 +28,7 @@ export async function showReview(state) {
     const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
     state.review = plan.review;
-    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state)));
+    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
     state.reviewing = true;
     state.formMain.hidden = true;
     state.reviewBox.hidden = false;
@@ -59,6 +60,18 @@ export function reviewFacts(state) {
     [t('tr.select_metric'), chosen(state.metricSel)],
     [t('tr.device_label'), chosen(state.deviceSel)],
   ].filter(([, value]) => value));
+}
+
+/**
+ * The warnings of the form the review repeats (#2304): a version whose labels changed after it was made.
+ *
+ * @param {NewRunState} state The dialog's state.
+ * @returns {string[]} Their texts.
+ */
+export function reviewNotes(state) {
+  const v = state.versionOf();
+  const n = v ? staleCount(v) : 0;
+  return n ? [tn('ds.stale_train', n, { n: num(n), version: state.st.dataset })] : [];
 }
 
 /**
