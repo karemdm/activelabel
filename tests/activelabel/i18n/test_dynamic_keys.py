@@ -14,6 +14,7 @@ from pathlib import Path
 from frontend import js_source
 
 from activelabel import i18n
+from activelabel.workspace.backups import REASONS
 
 I18N = Path(i18n.__file__).parent
 LANGUAGES = ("en", "pt")
@@ -61,3 +62,11 @@ def test_every_text_the_page_builds_from_a_code_exists_in_both_languages():
         messages = _messages(lang)
         missing = [key for key in [*_expected(), *_sync_result_keys()] if not messages.get(key)]
         assert missing == [], f"{lang}: texts the page picks by code are missing"
+
+
+def test_every_reason_a_safety_copy_can_carry_has_its_text_in_both_languages():
+    """The list of copies names each copy by ``ann.backup_reason_<reason>``."""
+    for lang in LANGUAGES:
+        messages = _messages(lang)
+        missing = [f"ann.backup_reason_{r}" for r in REASONS if not messages.get(f"ann.backup_reason_{r}")]
+        assert missing == [], lang
