@@ -161,6 +161,28 @@ def _send_job(
     return result
 
 
+def _not_editable(task: Task) -> ApiError:
+    """The refusal of a project whose labels the FiftyOne App does not edit.
+
+    Args:
+        task: the task of the project (keypoints or regression).
+
+    Returns:
+        ``fiftyone_keypoints_not_editable`` for keypoints, ``fiftyone_regression_not_editable`` otherwise.
+    """
+    if task is Task.KEYPOINTS:  # the FiftyOne App cannot edit keypoints
+        return ApiError(
+            400,
+            "fiftyone_keypoints_not_editable",
+            "The FiftyOne App does not edit keypoints: edit them in the image window of ActiveLabel.",
+        )
+    return ApiError(  # values are edited in ActiveLabel; FiftyOne only shows them (#619)
+        400,
+        "fiftyone_regression_not_editable",
+        "The FiftyOne App edits no values: edit them in ActiveLabel (Images).",
+    )
+
+
 @router.post("/projects/{project_id}/annotate")
 def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, Any]:
     """Send images to a tool (job; result ``{session, links}``).
@@ -182,18 +204,8 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
     project = state.project(project_id)
     tool_name(body.tool)
     tool = session_tool(body.tool)
-    if project.task is Task.KEYPOINTS:  # the FiftyOne App cannot edit keypoints
-        raise ApiError(
-            400,
-            "fiftyone_keypoints_not_editable",
-            "The FiftyOne App does not edit keypoints: edit them in the image window of ActiveLabel.",
-        )
-    if project.task is Task.REGRESSION:  # values are edited in ActiveLabel; FiftyOne only shows them (#619)
-        raise ApiError(
-            400,
-            "fiftyone_regression_not_editable",
-            "The FiftyOne App edits no values: edit them in ActiveLabel (Images).",
-        )
+    if not project.task.capabilities.fiftyone_edit:  # what the App edits lives in one place (#1915)
+        raise _not_editable(project.task)
     if body.scope not in sessions.SCOPES:
         raise ApiError(
             400,

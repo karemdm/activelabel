@@ -68,7 +68,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         project: The project.
 
     Returns:
-        The project with its origin, counts and the status of each step.
+        The project with its origin, the capabilities of its task, counts and the status of each step.
     """
     project_dir = state.store.dir(project.id)
     records = Manifest(project_dir).all_readonly()  # only read: shared records (#2142)
@@ -91,6 +91,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         curation = "analyzed"
     return {
         **project.as_dict(),
+        "capabilities": project.task.capabilities.as_dict(),  # what the task supports (#1915)
         "segmentation_mode": project.effective_segmentation_mode(),  # the default shows for an old project
         "origin": read_origin(project_dir),  # where an imported project came from (None otherwise)
         "counts": {

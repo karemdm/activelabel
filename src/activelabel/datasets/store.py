@@ -14,6 +14,7 @@ from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.stale import FRESH, version_ids, versions_stale
 from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.labels.tasks import Task
 
 MAX_NOTE = 1000
 #: Folder of ``datasets/`` that keeps the parts of deleted versions: a model trained on one is still evaluated
@@ -65,13 +66,15 @@ def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> di
         The summary; ``incomplete`` is true when some image of the version is no longer in the project;
         ``leaks`` is the leak report frozen with the version (None for a version made before #609);
         ``inherit`` says what came from the version it started from (None without one, #975). The options
-        count the images of a CSV of groups instead of listing them (see :func:`summary_options`).
+        count the images of a CSV of groups instead of listing them (see :func:`summary_options`);
+        ``export_formats`` are the formats the task of the version exports to.
     """
     return {
         "version": data["version"],
         "created": data["created"],
         "note": data.get("note", ""),
         "type": data["type"],
+        "export_formats": list(Task(data["type"]).capabilities.export_formats),  # #1915
         "classes": data["classes"],
         "options": summary_options(data["options"]),
         "sizes": sizes_of(data),

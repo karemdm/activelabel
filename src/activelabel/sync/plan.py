@@ -11,7 +11,7 @@ from activelabel.annotations import links
 from activelabel.core.storage import now, write_json
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
-from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
+from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE
 from activelabel.sync import diff as diffing
 from activelabel.sync.compare import Compared, Sides, compare_images, local_labels, push_summary
 from activelabel.sync.constants import (
@@ -452,7 +452,7 @@ def make_plan(
         raise SyncError("The direction must be both, pull or push.", "direction_invalid")
     req = Request(scope, task_id, job, direction, create, remote_id, remote_tasks)
     project = store.get(project_id)
-    if project.task is Task.REGRESSION:  # CVAT draws shapes and tags: it keeps no number per image (#619)
+    if not project.task.capabilities.cvat:  # CVAT draws shapes and tags: it keeps no number per image (#619)
         raise SyncError(CVAT_NO_VALUES_MESSAGE, "cvat_not_for_regression")
     project_dir = store.dir(project_id)
     task_store = TaskStore(project_dir)

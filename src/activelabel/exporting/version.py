@@ -180,21 +180,22 @@ def _refuse(task: Task, fmt: str) -> None:
     """
     if fmt not in FORMATS:
         raise CodedError("export_format_invalid", "The format must be yolo, coco or csv.")
-    if task is Task.REGRESSION and fmt != "csv":
+    if fmt in task.capabilities.export_formats:  # the formats of the task live in one place (#1915)
+        return
+    if task is Task.REGRESSION:
         raise CodedError(
             "export_regression",
             "YOLO and COCO have no place for a number per image: export a regression version as CSV.",
         )
-    if task is not Task.REGRESSION and fmt == "csv":
+    if fmt == "csv":
         raise CodedError(
             "export_csv_regression",
             "The CSV export holds one number per image and target: only a regression version has them.",
         )
-    if task is Task.CLASSIFICATION and fmt == "coco":
-        raise CodedError(
-            "export_coco_classification",
-            "COCO has no label for a whole image: export a classification version as YOLO.",
-        )
+    raise CodedError(
+        "export_coco_classification",
+        "COCO has no label for a whole image: export a classification version as YOLO.",
+    )
 
 
 def _items(project_dir: Path, data: dict[str, Any], task: Task, with_images: bool) -> list[ExportItem]:

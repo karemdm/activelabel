@@ -472,3 +472,21 @@ def test_creation_needs_point_names_for_keypoints_and_targets_for_regression(tmp
     assert kept.status_code == 200 and kept.json()["keypoint_names"] == ["nose", "eye"]
     targets = client.post("/api/projects", json={"name": "R", "task": "regression", "classes": ["age"]})
     assert targets.status_code == 200
+
+
+#: What a new project of each task needs besides its name.
+NEEDS = {"keypoints": {"keypoint_names": ["nose"]}, "regression": {"classes": ["age"]}}
+
+
+def test_every_project_and_the_list_of_types_carry_the_capabilities_of_the_task(tmp_path):
+    client, _ = make_client(tmp_path)
+    listed = client.get("/api/project-types").json()["types"]
+    assert [entry["task"] for entry in listed] == [task.value for task in Task]
+    for number, task in enumerate(Task, start=1):
+        created = client.post(
+            "/api/projects", json={"name": f"P{number}", "task": task.value, **NEEDS.get(task, {})}
+        )
+        expected = task.capabilities.as_dict()
+        assert created.json()["capabilities"] == expected
+        assert client.get(f"/api/projects/{number}").json()["capabilities"] == expected
+        assert listed[number - 1]["capabilities"] == expected

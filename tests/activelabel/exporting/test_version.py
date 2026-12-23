@@ -24,6 +24,7 @@ from activelabel.exporting.version import (
 )
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 CLASSES = ["gato preto", "cão"]  # an accent and a space: names must survive the trip
 
@@ -314,6 +315,20 @@ def test_a_format_that_cannot_hold_the_task_is_refused(tmp_path, task, fmt, code
             call()
         assert caught.value.code == code
     assert not (tmp_path / "o.zip").exists()
+
+
+@pytest.mark.parametrize("task", list(Task))
+def test_the_server_exports_exactly_the_formats_the_task_offers(tmp_path, task):
+    project_dir, _, ids = _setup(tmp_path, ["a.png"])
+    _version(project_dir, task.value, {"train": ids}, {ids[0]: [Label("cão")]})
+    for fmt in version.FORMATS:
+        try:
+            check_export(project_dir, 1, fmt)
+        except CodedError:
+            accepted = False
+        else:
+            accepted = True
+        assert accepted == (fmt in task.capabilities.export_formats), fmt
 
 
 def test_an_empty_version_is_refused(tmp_path):
