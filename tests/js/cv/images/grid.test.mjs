@@ -631,3 +631,19 @@ test('#2292: an informative check every image has is said once over the grid, no
     assert.match(grid.node.textContent, /1–2 of 2 · every image: Small \(info\)/);
   } finally { globalThis.fetch = real; }
 });
+
+test('#2268: a grid given `cardInfo` shows the class dots and the count on each card, and keeps the issue tags of its page', async () => {
+  setMessages({ 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: ['dark'], labels: 3, classes: ['dog'] }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), cardInfo: () => ({ classes: ['cat', 'dog'], class_colors: {} }) });
+    await grid.reload();
+    const card = grid.node.querySelector('.thumb');
+    assert.equal(card.querySelector('.thumb-count').textContent, '3 annotations');
+    assert.ok(card.querySelector('.gf-dot'));
+    assert.ok(card.querySelector('.thumb-tags .tag-dark'), 'the findings are still tags, as in Curation');
+    assert.equal(card.querySelector('.thumb-flag'), null);
+  } finally { globalThis.fetch = real; }
+});

@@ -176,6 +176,7 @@ function buildPanel(state) {
     onLoad: (total) => { state.filterTotal = total; drawToolbar(state); curationToUrl({ issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad }); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
+    cardInfo: () => ({ classes: state.ctx.project ? state.ctx.project.classes : [], class_colors: state.ctx.project ? state.ctx.project.class_colors : {}, single: can(state.ctx.project, 'single_class') }),
     onValue: () => state.refreshProject(),
     quiet: () => (state.view === 'active' && state.ctx.project && state.ctx.project.notes_everywhere) || [],   // #2292
   });

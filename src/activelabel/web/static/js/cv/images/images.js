@@ -215,6 +215,7 @@ function buildGallery(step) {
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
     onChange: () => step.grid.reload(),
     tools: step.tools,
+    lead: step.taskTabs,   // the Task picker is a control of the same bar (#2268)
     /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
     split: {
       version: () => (step.filter.dataset && step.versions.find((v) => v.version === step.filter.dataset.n)) || step.versions[0] || null,
@@ -266,7 +267,7 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), primary: [step.addBtn], nodes: [el('div', { class: 'grid-head' },
       el('div', { class: 'grid-head-actions' }, step.filterBox)), step.excludedNote, step.exploreCard.node,
-      step.taskTabs, el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.grid.node, step.bulk.notice, step.selBar))] },
+      el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.grid.node, step.bulk.notice, step.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox], primary: [step.newTaskBtn] },
   ], 'gallery');
   add(step.node,

@@ -192,6 +192,7 @@ function buildPanel(state) {
     onLoad: (total) => { state.filterTotal = total; state.scopeRow.shown(total); state.txt.shown(total); state.selLine.draw(); drawToolbar(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
+    cardInfo: () => ({ classes: state.ctx.project ? state.ctx.project.classes : [], class_colors: state.ctx.project ? state.ctx.project.class_colors : {}, single: can(state.ctx.project, 'single_class') }),
     onValue: () => state.page.refreshProject(),
     quiet: () => (state.ctx.project && state.ctx.project.notes_everywhere) || [],   // said once, not on each card (#2292)
   });
