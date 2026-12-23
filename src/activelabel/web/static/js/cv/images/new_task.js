@@ -11,7 +11,7 @@ import { num, t, tn } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { dropZone, progressBar } from '../../shell/widgets.js';
-import { can } from '../common/capabilities.js';
+import { can } from '../../shell/capabilities.js';
 
 /**
  * The state of the New task dialog, shared by its helpers and by the Video tab (new_task_video.js).

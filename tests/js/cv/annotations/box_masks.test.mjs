@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { until, wait } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -83,7 +84,7 @@ test('the status line says where the job is and what it wrote', () => {
 
 test('only an instance segmentation project shows the block and asks the server (#986)', async () => {
   const asked = await withApi(() => ({}), async () => {
-    for (const project of [{ task: 'detection' }, { task: 'segmentation', segmentation_mode: 'semantic' }]) {
+    for (const project of [{ task: 'detection', capabilities: CAPABILITIES.detection }, { task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'semantic' }]) {
       const block = boxMasksBlock({ projectId: 3, ctx: { project } }, { changed: () => {} });
       await block.load();
       assert.equal(block.node.hidden, true);
@@ -101,7 +102,7 @@ test('opened by its address, the block waits for the project instead of hiding f
     document.body.append(block.node);
     await block.load();
     assert.equal(block.node.hidden, true);   // nothing is asked while the project is unknown
-    page.ctx.project = { task: 'segmentation' };
+    page.ctx.project = { task: 'segmentation', capabilities: CAPABILITIES.segmentation };
     await until(() => block.node.hidden === false, { message: 'the block shows once the project is known' });
     assert.equal(block.node.hidden, false);
     block.node.remove();
@@ -113,7 +114,7 @@ test('the button is outlined, confirms the download and queues the chosen task a
   const overview = { models: MODELS, default_model: 'sam2.1-small', install_needed: true, missing: ['transformers'],
     tasks: [{ id: 1, name: 'T1', images: 0, boxes: 0 }, { id: 2, name: 'T2', images: 2, boxes: 3 }], job: {} };
   const asked = await withApi((url, init) => (init.method === 'POST' ? { status: 'queued' } : overview), async () => {
-    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
+    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation } } }, { changed: () => {} });
     document.body.append(block.node);
     await block.load();
     const button = block.node.querySelector('#bm-start');
@@ -143,7 +144,7 @@ test('a running job can be stopped and the button waits; without boxes the reaso
     if (init.method === 'POST') { job = { status: 'cancelled' }; return job; }
     return { models: MODELS, default_model: 'sam2.1-small', tasks: [{ id: 1, name: 'T1', images: 1, boxes: 1 }], job };
   }, async () => {
-    const block = boxMasksBlock({ projectId: 4, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
+    const block = boxMasksBlock({ projectId: 4, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation } } }, { changed: () => {} });
     await block.load();
     assert.equal(block.node.querySelector('#bm-start').disabled, true);
     assert.match(block.node.textContent, /Masks: 1 of 4/);
@@ -153,7 +154,7 @@ test('a running job can be stopped and the button waits; without boxes the reaso
   });
   assert.ok(asked.some((r) => r.method === 'POST' && r.url === '/api/jobs/j4/cancel'));
   await withApi(() => ({ models: MODELS, tasks: [{ id: 1, name: 'T1', images: 0, boxes: 0 }], job: {} }), async () => {
-    const block = boxMasksBlock({ projectId: 5, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
+    const block = boxMasksBlock({ projectId: 5, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation } } }, { changed: () => {} });
     await block.load();
     assert.equal(block.node.querySelector('#bm-start').disabled, true);
     assert.equal(block.node.querySelector('#bm-start').getAttribute('aria-describedby'), 'bm-none');
@@ -164,7 +165,7 @@ test('a video task shows its range and queues the propagation of the chosen fram
   const overview = { models: MODELS, default_model: 'sam2.1-small', install_needed: false, video_frames: 300, max_frames: 20000,
     tasks: [{ id: 1, name: 'T1', images: 1, boxes: 2 }, { id: 2, name: 'V', images: 2, boxes: 2, video: true, frames: 50 }], job: {} };
   const asked = await withApi((url, init) => (init.method === 'POST' ? { status: 'queued', video: true } : overview), async () => {
-    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
+    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation } } }, { changed: () => {} });
     document.body.append(block.node);
     await block.load();
     assert.equal(block.node.querySelector('#bm-first'), null);   // an image task has no range

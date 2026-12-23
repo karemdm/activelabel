@@ -24,7 +24,7 @@ import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { can, targetsOf } from '../common/capabilities.js';
+import { can, targetsOf } from '../../shell/capabilities.js';
 
 /**
  * The state of the Images step, shared by its helpers.

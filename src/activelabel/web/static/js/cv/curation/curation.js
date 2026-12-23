@@ -27,7 +27,7 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
-import { can, targetsOf } from '../common/capabilities.js';
+import { can, targetsOf } from '../../shell/capabilities.js';
 
 const ANY = '*'; // the quick filter "only with issues": the server filter issue=any
 

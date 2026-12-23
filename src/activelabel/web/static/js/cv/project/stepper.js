@@ -11,6 +11,7 @@ import { scrollToNode } from '../../shell/motion.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { markOverflow } from './tab_overflow.js';
 import { syncPageTitle } from './page_title.js';
+import { can } from '../../shell/capabilities.js';
 
 /** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
@@ -122,7 +123,7 @@ export function stepStatus(step, ctx) {
     const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
     const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
     return c.annotated > 0 || c.empty > 0
-      ? `${annotationStatus(c)}${c.annotated > 0 ? none : ''}${waiting} · ${tn(ctx.project.task === 'regression' ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
+      ? `${annotationStatus(c)}${c.annotated > 0 ? none : ''}${waiting} · ${tn(can(ctx.project, 'numeric_targets') ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
       : t('status.annotations_none');
   }
   if (step === 'training') {

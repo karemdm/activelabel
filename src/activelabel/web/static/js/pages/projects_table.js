@@ -11,6 +11,7 @@ import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
 import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
+import { can } from '../shell/capabilities.js';
 
 /** How many colour dots the class cell draws; the pill beside them has the total. */
 export const DOTS_SHOWN = 8;
@@ -42,7 +43,7 @@ function classSquare(p, name) {
 export function classesCell(p) {
   const names = p.classes || [];
   const total = p.class_count ?? names.length;   // the list gives the first classes and how many there are
-  if (p.task === 'regression' || !total) return '—';
+  if (can(p, 'numeric_targets') || !total) return '—';
   const dots = names.slice(0, DOTS_SHOWN).map((name) => {
     const dot = classSquare(p, name);
     dot.setAttribute('title', name);

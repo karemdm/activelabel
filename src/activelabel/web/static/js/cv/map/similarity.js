@@ -155,7 +155,7 @@ export function similarityBlock(page) {
     loaded: false, // the first read of the map is done
     picked: null, // the embedding model the person chose (#627); null: the map's own, else the default
     canvas: mapCanvas(),
-    mode: readMode(page.projectId, project.task),   // what colours the dots (#1403): cluster, annotated or class
+    mode: readMode(page.projectId, project),   // what colours the dots (#1403): cluster, annotated or class
     clusters: readClusters(page.projectId),   // the outline of the cluster picked is drawn
     stats: new Map(), // how much of each cluster is annotated (#1404), read with the map
     order: readOrder(page.projectId), // how the list orders the clusters: by size, lowest coverage or most mixed
@@ -473,7 +473,7 @@ function barOf(block) {
   const few = !!block.reqs && block.reqs.images < block.reqs.min_images;
   return mapBar({
     left: [block.page.tools || null, colourControl({
-      mode: block.mode, modes: modesFor(projectOf(block).task), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
+      mode: block.mode, modes: modesFor(projectOf(block)), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
       onClusters: (on) => { block.clusters = on; rememberClusters(block.projectId, on); showMap(block); },
     })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
     model: block.state.backbone ? modelLine(modelLabel(models, block.state.backbone), block.state.finished) : '',

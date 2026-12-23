@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -39,7 +40,7 @@ const summary = (over = {}) => ({
   annotated: 6, without_annotations: 2, coverage: 0.75, boxes: 30,
   classes: [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }], ...over,
 });
-const detection = { task: 'detection', classes: ['cone', 'car'], counts: { active: 8 } };
+const detection = { task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cone', 'car'], counts: { active: 8 } };
 const texts = (nodes) => [...nodes].map((n) => n.textContent);
 
 test('#861: the health numbers: annotated, coverage, objects per image and the rarest class', () => {
@@ -51,19 +52,19 @@ test('#861: the health numbers: annotated, coverage, objects per image and the r
 });
 
 test('#861: classification counts images and classes; regression has no class numbers or bars', () => {
-  const cls = { task: 'classification', classes: ['car', 'cone'] };
+  const cls = { task: 'classification', capabilities: CAPABILITIES.classification, classes: ['car', 'cone'] };
   const stats = healthStats(summary(), cls);
   assert.equal(stats[2].querySelector('.ov-stat-l').textContent, 'Classes');
   assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '3 images · 33.3%');
   assert.equal(classBars(summary(), cls).querySelector('figcaption').textContent, 'Images per class');
-  const regression = { task: 'regression', classes: ['age'] };
+  const regression = { task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'] };
   assert.equal(healthStats(summary({ classes: [] }), regression).length, 2);
   assert.equal(classBars(summary({ classes: [] }), regression), null);
 });
 
 test('#861: the bars use the colours of the classes and say how many more classes there are', () => {
   const classes = Array.from({ length: 9 }, (_, i) => ({ name: 'c' + i, images: 1, objects: 9 - i }));
-  const project = { task: 'detection', classes: classes.map((c) => c.name) };
+  const project = { task: 'detection', capabilities: CAPABILITIES.detection, classes: classes.map((c) => c.name) };
   const fig = classBars(summary({ classes }), project);
   const fills = fig.querySelectorAll('.bar-fill');
   assert.equal(fills.length, 8);

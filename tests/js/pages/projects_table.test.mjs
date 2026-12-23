@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { CAPABILITIES } from '../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -16,7 +17,7 @@ setMessages({
 }, 'en');
 
 const STEPS = [{ step: 'images', state: 'done' }, { step: 'annotations', state: 'todo' }];
-const P = { id: 7, name: 'Cats', task: 'detection', classes: ['a', 'b', 'c', 'd', 'e'], counts: { active: 40, annotated: 10 }, updated: '2026-03-01T14:05:00' };
+const P = { id: 7, name: 'Cats', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a', 'b', 'c', 'd', 'e'], counts: { active: 40, annotated: 10 }, updated: '2026-03-01T14:05:00' };
 
 test('#1572, #2160: updatedParts gives the date and the time as the other screens write them, and the exact moment for the tooltip', () => {
   const same = updatedParts('2026-03-01T14:05:09');
@@ -39,9 +40,9 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   assert.equal(cell.querySelector('.pt-total').textContent, '5');
   assert.equal(cell.querySelector('.pt-total').getAttribute('title'), 'a, b, c, d, e');
   assert.equal(cell.querySelector('.sr-only').textContent, 'a, b, c, d, e', 'the names are text too: a tooltip is out of reach of keyboard and touch');
-  assert.equal(classesCell({ task: 'regression', classes: ['age'] }), '—');
+  assert.equal(classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'] }), '—');
   const names = Array.from({ length: 46 }, (_, i) => `c${i}`);
-  const many = classesCell({ task: 'detection', classes: names });
+  const many = classesCell({ task: 'detection', capabilities: CAPABILITIES.detection, classes: names });
   assert.equal(many.querySelectorAll('.pt-dots .picker-chip').length, 8);
   assert.equal(many.querySelector('.pt-total').textContent, '46');
   assert.equal(many.querySelector('.pt-total').getAttribute('title'), names.join(', '));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, tick } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -534,7 +535,7 @@ test('#1289: the map is focusable, its keys pick through the step, and the scope
 
 test('#1403: "Colour by" is in the bar, kept per project; annotated and class read the marks and show a legend', async () => {
   kept.clear();
-  const ctx = { openWhenDone: new Map(), project: { id: 3, task: 'detection', classes: ['cat', 'dog'], class_colors: { cat: '#aabbcc' } } };
+  const ctx = { openWhenDone: new Map(), project: { id: 3, task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cat', 'dog'], class_colors: { cat: '#aabbcc' } } };
   const block = similarityBlock({ projectId: 3, ctx });
   const asked = await withApi(DONE, () => block.load());
   assert.equal(asked.some((a) => a[1].split('?')[0].endsWith('/similarity/marks')), false);   // the clusters need no marks
@@ -554,7 +555,7 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
   const again = similarityBlock({ projectId: 3, ctx });   // remembered: opens coloured by class
   await withApi(DONE, () => again.load());
   assert.equal(again.node.querySelector('#sim-colour-by').value, 'class');
-  const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', classes: ['x'] } } });
+  const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['x'] } } });
   await withApi(DONE, () => regression.load());
   assert.deepEqual([...regression.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['cluster', 'annotated']);
   kept.clear();

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, until } from '../helpers/wait.mjs';
+import { CAPABILITIES } from '../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, history: window.history, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
@@ -95,8 +96,8 @@ test('a failed load shows an error state, not an empty home', async () => {
 
 test('#862: each card links to its project and shows its numbers without repeating the label', async () => {
   const root = await render([
-    { id: 1, name: 'Cats', task: 'detection', classes: ['cat', 'dog'], counts: { active: 1240, annotated: 1, analyzed: 1240, with_issues: 3 }, created: '2026-01-02T00:00:00' },
-    { id: 2, name: 'Empty', task: 'detection', counts: {}, created: '2026-01-02T00:00:00' },
+    { id: 1, name: 'Cats', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cat', 'dog'], counts: { active: 1240, annotated: 1, analyzed: 1240, with_issues: 3 }, created: '2026-01-02T00:00:00' },
+    { id: 2, name: 'Empty', task: 'detection', capabilities: CAPABILITIES.detection, counts: {}, created: '2026-01-02T00:00:00' },
   ]);
   root.querySelector('.pl-view [data-view="grid"]').click();
   const cards = root.querySelectorAll('.project-card');
@@ -113,11 +114,11 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(cards[1].querySelector('.pc-next').getAttribute('href'), '/projects/2#images');
   /* no card makes a new project: the header's menu does (#1385) */
   assert.equal(root.querySelector('.pc-new'), null);
-  assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', description: 'About' }).querySelector('.project-desc').textContent, 'About');
+  assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', capabilities: CAPABILITIES.detection, description: 'About' }).querySelector('.project-desc').textContent, 'About');
 });
 
 test('#1571: the menu of a card has the same actions as the row (open, rename, description, export, settings, delete)', () => {
-  const card = projectCard({ id: 4, name: 'Birds', task: 'detection' });
+  const card = projectCard({ id: 4, name: 'Birds', task: 'detection', capabilities: CAPABILITIES.detection });
   document.body.appendChild(card);
   card.querySelector('.pc-title [aria-haspopup="menu"]').click();
   const items = [...card.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
@@ -139,7 +140,7 @@ test('#862: the steps, the next one and the model line', () => {
 });
 
 test('#862: once in view a card gets its cover, its model and the last three steps; a failed read keeps the card', async () => {
-  const p = { id: 5, name: 'Bees', task: 'detection', counts: { active: 2, annotated: 2, analyzed: 2 } };
+  const p = { id: 5, name: 'Bees', task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 2, annotated: 2, analyzed: 2 } };
   const card = projectCard(p);
   const answers = {
     '/api/projects/5/images': { total: 2, items: [{ id: 'a1' }, { id: 'a2' }] },
@@ -164,9 +165,9 @@ test('#862: once in view a card gets its cover, its model and the last three ste
 });
 
 const SAMPLE = [
-  { id: 1, name: 'Gatos', task: 'detection', counts: { active: 10, annotated: 4 }, created: '2026-01-01T00:00:00', updated: '2026-03-01T00:00:00' },
-  { id: 2, name: 'abelhas', task: 'classification', description: 'Colmeia', counts: { active: 30, annotated: 30 }, created: '2026-02-01T00:00:00' },
-  { id: 3, name: 'Cães', task: 'detection', counts: {}, created: '2026-01-15T00:00:00' },
+  { id: 1, name: 'Gatos', task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 10, annotated: 4 }, created: '2026-01-01T00:00:00', updated: '2026-03-01T00:00:00' },
+  { id: 2, name: 'abelhas', task: 'classification', capabilities: CAPABILITIES.classification, description: 'Colmeia', counts: { active: 30, annotated: 30 }, created: '2026-02-01T00:00:00' },
+  { id: 3, name: 'Cães', task: 'detection', capabilities: CAPABILITIES.detection, counts: {}, created: '2026-01-15T00:00:00' },
 ];
 
 test('#862/#1384: the toolbar filters by type and search, keeps the order for the session and switches the view', async () => {
@@ -244,7 +245,7 @@ test('#1390: the page shows only the toolbar and the collection, without the KPI
 });
 
 test('#1053: the card of a regression project counts targets, not classes', () => {
-  const labels = (task) => [...projectCard({ id: 5, name: 'Age', task, classes: ['age', 'height'] }).querySelectorAll('.pc-meta dt')].map((n) => n.textContent);
+  const labels = (task) => [...projectCard({ id: 5, name: 'Age', task, capabilities: CAPABILITIES[task], classes: ['age', 'height'] }).querySelectorAll('.pc-meta dt')].map((n) => n.textContent);
   assert.ok(labels('regression').includes('Targets'));
   assert.ok(!labels('regression').includes('Classes'));
   assert.ok(labels('detection').includes('Classes'));
@@ -364,7 +365,7 @@ test('#1956: the address brings back the search, the type and the page; a page p
 });
 
 test('#1956: a project that names more classes than it lists still shows how many it has', () => {
-  const card = projectCard({ id: 9, name: 'Many', task: 'detection', classes: ['a', 'b'], class_count: 300 });
+  const card = projectCard({ id: 9, name: 'Many', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a', 'b'], class_count: 300 });
   assert.equal([...card.querySelectorAll('.pc-meta dd')][1].textContent, '300');
 });
 

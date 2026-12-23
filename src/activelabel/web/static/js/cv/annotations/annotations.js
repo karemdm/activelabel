@@ -21,6 +21,7 @@ import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { blockedState, dropZone, nextStep, problemRow } from '../../shell/widgets.js';
+import { can } from '../../shell/capabilities.js';
 
 /**
  * The state of the Annotations step, shared by its helpers.
@@ -163,8 +164,8 @@ function wirePanel(view) {
 
 /** numbers per image: CVAT has no place for them, so a regression project has no CVAT tab (#619); the project is read after the panels are built
  *  @param {AnnotationsView} view */
-function isRegression(view) {
-  return !!view.ctx.project && view.ctx.project.task === 'regression';
+function withoutCvat(view) {
+  return !!view.ctx.project && !can(view.ctx.project, 'cvat');
 }
 /** @param {AnnotationsView} view */
 function drawTask(view) {
@@ -236,6 +237,7 @@ function renderValidation(view, report) {
   view.ctx.pendingAnnotations = report.token ? report : null;  // the other steps warn about it until it is decided (#1686)
   const found = report.inferred_task;
   const proj = view.ctx.project.task;
+  const targets = can(view.ctx.project, 'numeric_targets');
   const counts = report.counts || {};
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
 
@@ -279,9 +281,9 @@ function renderValidation(view, report) {
       importHelp.textContent = modeSummary(report, modes.mode());
     } catch (err) { if (mine === asked) toastError(err); }
   };
-  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : [], (targets) => remap({ targets }));
+  const targetMap = targetMapBlock(report.targets_unknown, targets ? view.ctx.project.classes || [] : [], (targets) => remap({ targets }));
   const chips = foundChips(classes, perClass, fresh);
-  const classMap = classMapBlock(classes.filter((c) => fresh.has(c)), perClass, proj === 'regression' ? [] : view.ctx.project.classes || [],
+  const classMap = classMapBlock(classes.filter((c) => fresh.has(c)), perClass, targets ? [] : view.ctx.project.classes || [],
     (chosen) => { chips.mark(chosen); remap({ classes: chosen }); });
   const mapping = () => ({ targets: targetMap.value(), classes: classMap.value() });
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
@@ -308,8 +310,8 @@ function renderValidation(view, report) {
       report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
         ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
         : null,
-      nothing ? null : el('h4', null, t(proj === 'regression' ? 'ann.targets_found' : 'ann.classes_found')),
-      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t(proj === 'regression' ? 'ann.no_targets' : 'ann.no_classes')),
+      nothing ? null : el('h4', null, t(targets ? 'ann.targets_found' : 'ann.classes_found')),
+      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t(targets ? 'ann.no_targets' : 'ann.no_classes')),
       nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
       el('h4', null, t('ann.problems')),
       (report.problems || []).length
@@ -442,7 +444,7 @@ async function loadGt(view) {
     /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
     const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true, true) }, t(`ann.way_${key}`));
     fill(view.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
-      way('files', 'files', !waitingNote), isRegression(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
+      way('files', 'files', !waitingNote), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
     return;
   }
   const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
@@ -469,7 +471,7 @@ function attributeBars(view, counts) {
 }
 /** @param {AnnotationsView} view */
 function placeTabs(view) {
-  view.cvatPanel.hidden = isRegression(view);
+  view.cvatPanel.hidden = withoutCvat(view);
   const project = view.ctx.project;
   if (project && !ANNOTATOR_TYPES.includes(project.task)) {   // the app annotator does not label this type: no tab that only says so (#2083)
     view.annTabs.hide('annotate');

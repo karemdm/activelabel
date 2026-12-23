@@ -20,6 +20,7 @@ import { newProjectMenu, openExample } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
+import { can } from '../shell/capabilities.js';
 
 /** How many cards read their details at the same time. */
 const DETAIL_READS = 3;
@@ -235,7 +236,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       p.description ? el('p', { class: 'project-desc', translate: 'no' }, p.description) : null,
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),
-        meta(t(p.task === 'regression' ? 'projects.targets' : 'projects.classes'), num(p.class_count ?? (p.classes || []).length)),
+        meta(t(can(p, 'numeric_targets') ? 'projects.targets' : 'projects.classes'), num(p.class_count ?? (p.classes || []).length)),
         meta(t('projects.model'), '—', 'pc-model')),
       stepsBar(steps),
       el('div', { class: 'pc-foot' },

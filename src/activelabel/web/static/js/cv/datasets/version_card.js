@@ -13,7 +13,7 @@ import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
 import { add, el, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
-import { can } from '../common/capabilities.js';
+import { can } from '../../shell/capabilities.js';
 
 /** How many classes the class balance on a version card shows. */
 const CARD_CLASSES = 8;

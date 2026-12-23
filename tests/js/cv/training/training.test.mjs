@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, until } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -87,7 +88,7 @@ function menuLabels(panel, n) {
   return labels;
 }
 
-const ctx = { project: { id: 5, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+const ctx = { project: { id: 5, task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
 
 test('the Training step counts the runs for the step bar', async () => {
   let stepper = 0;
@@ -679,7 +680,7 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
   const urls = [];
   const real = globalThis.fetch;
   for (const mode of ['instance', 'semantic']) {
-    const sctx = { ...ctx, project: { id: 5, task: 'segmentation', segmentation_mode: mode, classes: ['a'] } };
+    const sctx = { ...ctx, project: { id: 5, task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: mode, classes: ['a'] } };
     const panel = trainingPanel({ ctx: sctx, projectId: 5, renderStepper: () => {} });
     document.body.appendChild(panel.node);
     try {
