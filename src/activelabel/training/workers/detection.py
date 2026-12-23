@@ -84,6 +84,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 METRICS = ("map50_95", "map50")
 #: The keypoints are also selected by the OKS mAP of their points (#1773).
 KEYPOINT_METRICS = ("kp_map50_95", "kp_map50", *METRICS)
+#: The metric that decides between epochs the selection metric scores the same (#2233).
+TIE_METRICS = {"keypoints": "pck"}
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
 
@@ -522,6 +524,25 @@ def _results(
     return results
 
 
+def _ties(
+    spec: dict[str, Any], scores: dict[str, float], best: dict[str, Any]
+) -> tuple[float | None, float | None]:
+    """The tie-breaking metric of this epoch and of the best one (#2233).
+
+    Args:
+        spec: The checked job spec.
+        scores: The scores of this epoch.
+        best: The best epoch so far (``{}`` before the first).
+
+    Returns:
+        ``(this epoch, best epoch)``; both None when the task has no tie-breaking metric.
+    """
+    key = TIE_METRICS.get(spec["task"])
+    if key is None:
+        return None, None
+    return scores.get(key), (best.get("scores") or {}).get(key)
+
+
 def train(spec: dict[str, Any]) -> dict[str, Any]:
     """Train, keep the best epoch by the selection metric, evaluate the test part.
 
@@ -596,7 +617,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluate(scored, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = scheduling.keeps(scores[metric], best["scores"][metric] if best else None, lower, p)
+        improved = scheduling.keeps(
+            scores[metric], best["scores"][metric] if best else None, lower, p, _ties(spec, scores, best)
+        )
         if improved:
             best, since_best = {"epoch": epoch, "scores": scores}, 0
             save_checkpoint(out / "best.pt", scored, meta, epoch)
