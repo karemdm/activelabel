@@ -23,7 +23,7 @@ setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.title': 'Similarity map',
   'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
-  'sim.empty': 'The map groups similar images.', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
+  'sim.empty': 'The map groups similar images.', 'sim.empty_note': 'Your images are not sent anywhere.', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
   'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
@@ -197,6 +197,7 @@ test('#1398: without a map the panel says what the map is and offers the one pri
   assert.equal(button(block.node, 'Compute map'), undefined);
   await withApi({}, () => block.load());
   assert.match(block.node.textContent, /The map groups similar images\./);
+  assert.match(block.node.querySelector('.sim-empty-note').textContent, /not sent anywhere/, '#2251: the images stay here, the licence comes first');
   assert.ok(button(block.node, 'Compute map').classList.contains('primary'));
   assert.equal(block.node.querySelector('.map-bar'), null);
   assert.doesNotMatch(block.node.textContent, /FiftyOne|Regroup/);

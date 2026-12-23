@@ -735,13 +735,6 @@
   "cur.no_match": "Nenhuma imagem corresponde a este filtro.",
   "cur.thresholds_help": "Mudar um limite remarca as imagens sem medi-las de novo.",
   "cur.limits": "Limites",
-  "cur.side": "Mapa e limites",
-  "cur.side_map_open": "Abrir no Explorar",
-  "cur.side_map_empty": "Ainda não há mapa. Calcule-o em Explorar > Mapa.",
-  "cur.side_map_legend": "Cada cor é um cluster de imagens parecidas.",
-  "cur.side_map_group": "Grupo \"{name}\" em destaque",
-  "cur.side_map_marked_one": "{n} imagem do filtro em destaque",
-  "cur.side_map_marked_other": "{n} imagens do filtro em destaque",
   "cur.only_issues": "Só com problemas",
   "cur.only_issues.help": "Mostra só as imagens com algum problema apontado. Imagens pequenas, de proporção estranha ou em tons de cinza só são descritas e não entram aqui.",
   "cur.chip_info": "{name} (info)",
@@ -3346,7 +3339,8 @@
   "md.empty_no_public": "Salve um treino concluído como modelo ou envie um treinado em outro lugar: ainda não há modelos públicos para este tipo de projeto.",
   "sim.title": "Mapa de semelhança",
   "sim.compute": "Calcular mapa",
-  "sim.empty": "O mapa agrupa imagens parecidas, sem precisar de rótulos.",
+  "sim.empty": "O mapa põe as imagens parecidas perto umas das outras e as agrupa em clusters, para achar cópias, imagens estranhas e lacunas num relance. Não precisa de rótulos.",
+  "sim.empty_note": "Se os pesos do modelo ainda não estiverem no app, a licença e a origem aparecem antes do download. As suas imagens não são enviadas para nenhum lugar.",
   "sim.retry": "Tentar de novo",
   "sim.details": "Ver detalhes",
   "sim.advanced": "Avançado",
@@ -4926,5 +4920,7 @@
   "annotator.shape_points_one": "{n} ponto",
   "annotator.shape_points_other": "{n} pontos",
   "annotator.shape_placed": "{n} de {total} pontos",
-  "annotator.shape_suggested": "sugestão"
+  "annotator.shape_suggested": "sugestão",
+  "cur.on_map": "Mostrar no mapa",
+  "cur.on_map_hint": "Abre Explorar › Mapa com as imagens deste problema selecionadas"
 }

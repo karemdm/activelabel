@@ -464,50 +464,16 @@ test('#2249: a chip without images cannot empty the grid, and the filter of an o
   }
 });
 
-test('#1397: the preview of the map comes from Explore, which owns the map, and "Open in Explore" opens its Map tab', async () => {
-  setMessages({ 'cur.side_map_empty': 'No map yet', 'cur.side_map_open': 'Open in Explore' }, 'en');
+test('#2251: one map only: no preview beside the problems, and "Show on the map" sends the images of the problem to Explore', async () => {
+  setMessages({ 'cur.on_map': 'Show on the map' }, 'en');
   const loads = [];
   const listeners = [];
+  const picks = [];
   let ready = false;
   const explore = {
     mounted: false, mapRead: () => true, mapReady: () => ready, points: () => ({ ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 0] }),
     mapInfo: () => ({ total: 2, clusters: [{ group: 0, size: 2 }], noise: 0 }), compute: () => {}, showSimilar: () => {},
-    loadMap: async () => { loads.push('map'); }, onMap: (fn) => listeners.push(fn),
-  };
-  const selected = [];
-  const shown = [];
-  const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: { explore }, watchers: [], subtabs: { explore: { select: (id) => selected.push(id) } } };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: (step) => shown.push(step) });
-  document.body.appendChild(panel.node);
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const body = url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 0 }, thresholds: {} };
-    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
-  };
-  try {
-    await panel.mount();
-    await settle();
-    assert.deepEqual(loads, ['map'], 'the map is asked of Explore, not read again here');
-    assert.equal(listeners.length, 1);
-    assert.match(panel.node.querySelector('.cur-side-map').textContent, /No map yet/);
-    ready = true;
-    listeners[0]();   // Explore computed a map: the preview draws it
-    assert.equal(panel.node.querySelector('.cur-side-empty'), null);
-    panel.node.querySelector('[data-act="open-map"]').click();
-    assert.deepEqual(selected, ['map']);
-    assert.deepEqual(shown, ['explore']);
-  } finally {
-    globalThis.fetch = real;
-    panel.node.remove();
-  }
-});
-
-test('#1743: the map preview reads the images of the chosen problem from the image list, once per problem', async () => {
-  setMessages({ 'cur.side_map_marked_one': '{n} image marked', 'cur.side_map_marked_other': '{n} images marked' }, 'en');
-  const explore = {
-    mounted: false, mapRead: () => true, mapReady: () => true, points: () => ({ ids: ['a', 'b', 'c'], xy: [[0, 0], [1, 1], [2, 2]], group: [0, 0, 0] }),
-    mapInfo: () => ({ total: 3, clusters: [{ group: 0, size: 3 }], noise: 0 }), compute: () => {}, showSimilar: () => {},
-    loadMap: async () => {}, onMap: () => {},
+    loadMap: async () => { loads.push('map'); }, onMap: (fn) => listeners.push(fn), showPicks: async (ids) => { picks.push(ids); },
   };
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: { explore }, watchers: [], subtabs: {} };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
@@ -517,16 +483,24 @@ test('#1743: the map preview reads the images of the chosen problem from the ima
   globalThis.fetch = async (url) => {
     asked.push(url);
     const ids = url.includes('ids_only=true');
-    const body = ids ? { total: 2, ids: ['a', 'c'] } : url.includes('/images') ? { total: 0, items: [] } : { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} };
+    const body = ids ? { total: 2, ids: ['a', 'c'] } : url.includes('/images') ? { total: 2, items: [] } : { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
     await panel.mount();
     await settle();
-    const reads = asked.filter((u) => u.includes('ids_only=true'));
-    assert.equal(reads.length, 1);
-    assert.match(reads[0], /status=active&issue=any&ids_only=true/);   // the problems are chosen first
-    assert.match(panel.node.querySelector('.cur-side-legend').textContent, /2 images marked/);
+    assert.deepEqual(loads, ['map'], 'the map is asked of Explore, not read again here');
+    assert.equal(panel.node.querySelector('.cur-side, .sim-canvas'), null, 'no second map beside the problems');
+    assert.equal(panel.node.querySelector('[data-act="on-map"]'), null, 'no map yet: no button');
+    ready = true;
+    listeners[0]();   // Explore computed a map
+    const show = panel.node.querySelector('[data-act="on-map"]');
+    assert.equal(show.textContent, 'Show on the map');
+    assert.equal(asked.filter((u) => u.includes('ids_only=true')).length, 0, 'the ids are read on the click only');
+    show.click();
+    await settle();
+    assert.match(asked.find((u) => u.includes('ids_only=true')), /status=active&issue=any&ids_only=true/);   // the problems are chosen first
+    assert.deepEqual(picks, [['a', 'c']]);
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

@@ -735,13 +735,6 @@
   "cur.no_match": "No images match this filter.",
   "cur.thresholds_help": "Changing a limit flags the images again without measuring them again.",
   "cur.limits": "Thresholds",
-  "cur.side": "Map and thresholds",
-  "cur.side_map_open": "Open in Explore",
-  "cur.side_map_empty": "There is no map yet. Compute it in Explore > Map.",
-  "cur.side_map_legend": "Each color is a cluster of similar images.",
-  "cur.side_map_group": "Group \"{name}\" highlighted",
-  "cur.side_map_marked_one": "{n} image of the filter highlighted",
-  "cur.side_map_marked_other": "{n} images of the filter highlighted",
   "cur.only_issues": "Only with issues",
   "cur.only_issues.help": "Shows only the images with a problem flagged. Small, odd-shape and grayscale images are only described and are not counted here.",
   "cur.chip_info": "{name} (info)",
@@ -3346,7 +3339,8 @@
   "md.empty_no_public": "Save a finished training run as a model or send one you trained elsewhere: there are no public models for this project type yet.",
   "sim.title": "Similarity map",
   "sim.compute": "Compute map",
-  "sim.empty": "The map groups similar images, without needing labels.",
+  "sim.empty": "The map puts alike images close together and groups them in clusters, so you can find copies, odd images and gaps at a glance. It needs no labels.",
+  "sim.empty_note": "If the model weights are not in the app yet, their licence and source are shown before the download. Your images are not sent anywhere.",
   "sim.retry": "Try again",
   "sim.details": "See details",
   "sim.advanced": "Advanced",
@@ -4926,5 +4920,7 @@
   "annotator.shape_points_one": "{n} point",
   "annotator.shape_points_other": "{n} points",
   "annotator.shape_placed": "{n} of {total} points",
-  "annotator.shape_suggested": "suggestion"
+  "annotator.shape_suggested": "suggestion",
+  "cur.on_map": "Show on the map",
+  "cur.on_map_hint": "Opens Explore › Map with the images of this problem selected"
 }
