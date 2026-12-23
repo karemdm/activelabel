@@ -38,6 +38,7 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   assert.equal(dots[1].getAttribute('style'), '--c: var(--cat-2);');
   assert.equal(cell.querySelector('.pt-total').textContent, '5');
   assert.equal(cell.querySelector('.pt-total').getAttribute('title'), 'a, b, c, d, e');
+  assert.equal(cell.querySelector('.sr-only').textContent, 'a, b, c, d, e', 'the names are text too: a tooltip is out of reach of keyboard and touch');
   assert.equal(classesCell({ task: 'regression', classes: ['age'] }), '—');
   const names = Array.from({ length: 46 }, (_, i) => `c${i}`);
   const many = classesCell({ task: 'detection', classes: names });
@@ -59,7 +60,7 @@ test('#1383: stepsCell has one segment per step, the next one by name and a tool
   assert.equal(cell.querySelectorAll('.pt-bar span').length, 2);
   assert.equal(cell.querySelector('.pt-next').textContent, 'Annotations');
   assert.equal(cell.getAttribute('title'), 'Images: done\nAnnotations: to do');
-  assert.equal(cell.getAttribute('aria-label'), '1 of 2 steps done');
+  assert.equal(cell.getAttribute('aria-label'), '1 of 2 steps done: Images: done; Annotations: to do');
   assert.equal(stepsCell(STEPS, '').querySelector('.pt-next').textContent, 'All steps done');
   assert.equal(summaryLine({ counts: { active: 1, annotated: 1 } }, ''), '1 image · 100% annotated · Next: All steps done');
   assert.equal(summaryLine(P, 'images'), '40 images · 25% annotated · Next: Images');

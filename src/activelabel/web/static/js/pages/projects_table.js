@@ -50,6 +50,7 @@ export function classesCell(p) {
   });
   return el('span', { class: 'pt-classes' },
     el('span', { class: 'pt-dots' }, ...dots),
+    el('span', { class: 'sr-only' }, total > names.length ? `${names.join(', ')}…` : names.join(', ')),   // touch and keyboard cannot reach a tooltip
     el('span', { class: 'pt-total', title: total > names.length ? `${names.join(', ')}…` : names.join(', ') }, num(total)));
 }
 
@@ -89,7 +90,8 @@ export function updatedParts(iso) {
 export function stepsCell(steps, next) {
   const done = steps.filter((s) => s.state === 'done').length;
   const states = steps.map((s) => `${t(`step.${s.step}`)}: ${t(`projects.step_${s.state}`)}`).join('\n');
-  return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },
+  const name = `${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${states.replace(/\n/g, '; ')}`;
+  return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': name },
     el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
     el('span', { class: 'pt-next' }, next ? t(`step.${next}`) : t('projects.all_done')));
 }
