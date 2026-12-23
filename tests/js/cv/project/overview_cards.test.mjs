@@ -30,6 +30,8 @@ setMessages({
   'tr.run_n': 'Run {n}', 'tr.ph_epoch': 'Training, epoch {e}/{n}', 'tr.ph_training': 'Training', 'tr.st_done': 'Done',
   'tr.st_queued': 'Queued', 'tr.metric.map50': 'mAP50', 'job.kind.analyze': 'Analyze images', 'job.status.done': 'Done',
   'job.status.running': 'Running',
+  'ovc.unused_objects_one': '{n} class without objects', 'ovc.unused_objects_other': '{n} classes without objects', 'ovc.informative': 'Informative (not problems)',
+  'issue.grayscale': 'Grayscale',
 }, 'en');
 
 const summary = (over = {}) => ({
@@ -201,4 +203,30 @@ test('#861: the activity card lists the newest jobs with their kind, state and t
   assert.deepEqual(rows.map((li) => li.querySelector('.ov-act-name').textContent), ['Analyze images', 'activity.type_other', 'Analyze images'], 'an unknown kind is never shown by its internal name (#1693)');
   assert.equal(rows[0].querySelector('.status-badge').textContent, 'Running');
   assert.ok(rows[0].querySelector('.ov-when').textContent);
+});
+
+test('#2159: a class with no object is not the rarest: it is counted as unused, with a link to Curation', () => {
+  const classes = [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }, { name: 'carnation', images: 0, objects: 0 }];
+  const stats = healthStats(summary({ classes }), detection);
+  assert.equal(stats[3].querySelector('.ov-stat-v').textContent, 'cone');
+  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
+  const opened = [];
+  const line = classBars(summary({ classes }), detection, (step) => opened.push(step)).querySelector('.ov-unused button');
+  assert.equal(line.textContent, '1 class without objects');
+  line.click();
+  assert.deepEqual(opened, ['curation']);
+  const one = [{ name: 'car', images: 6, objects: 24 }, { name: 'carnation', images: 0, objects: 0 }];
+  assert.equal(healthStats(summary({ classes: one }), detection).length, 3, 'one class in use: nothing to compare, no rarest');
+  assert.equal(classBars(summary(), detection).querySelector('.ov-unused'), null);
+});
+
+test('#2159: an informative check is not a problem on the card either: it is listed apart, like the badge counts it', () => {
+  const card = curationCard(summary({ issues: { blurry: 0, grayscale: 1 } }), { active: 8, analyzed: 8, with_issues: 0 }, () => {});
+  assert.equal(card.querySelector('.status-badge').textContent, 'No problems');
+  assert.equal(card.querySelector('.ov-list'), null);
+  assert.equal(card.querySelector('.ds-empty p').textContent, 'No problem found.');
+  assert.equal(card.querySelector('.ov-info').textContent, 'Informative (not problems): Grayscale 1');
+  const mixed = curationCard(summary({ issues: { blurry: 2, grayscale: 1 } }), { active: 8, analyzed: 8, with_issues: 2 }, () => {});
+  assert.deepEqual(texts(mixed.querySelectorAll('.ov-list li')), ['Blurry2']);
+  assert.match(mixed.querySelector('.ov-info').textContent, /Grayscale 1/);
 });

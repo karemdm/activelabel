@@ -8,7 +8,7 @@ import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton } from '../../shell/features.js';
-import { ISSUES, issueName } from '../common/names.js';
+import { INFORMATIVE, ISSUES, issueName } from '../common/names.js';
 import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
@@ -368,7 +368,7 @@ function drawChips(state) {
     flagged ? mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help')) : null,
     /* a filter no image has is left out (#1735), unless it is the one chosen */
     ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue))
-      .map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
+      .map((k) => mk(k, INFORMATIVE.includes(k) ? t('cur.chip_info', { name: issueName(k) }) : issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
 }
 /* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip (the label
    check opens its tab), and pressing the chosen one again shows every image */
