@@ -335,7 +335,7 @@ function renderHeader(view) {
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
     editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }),
     /* annotation files that came with the images or were checked and not imported: the step that decides shows them itself */
-    view.ctx.tab === 'annotations' ? null : pendingNotice(view.ctx.pendingAnnotations, () => { view.showTab('annotations', true); view.ctx.panels.annotations.openFiles(); history.replaceState(null, '', '#annotations/sync'); }));
+    view.ctx.tab === 'annotations' ? null : pendingNotice(view.ctx.pendingAnnotations, () => { view.showTab('annotations', true); view.ctx.panels.annotations.openFiles(); }));
 }
 // ---- what the steps share
 /**
