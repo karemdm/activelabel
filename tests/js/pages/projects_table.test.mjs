@@ -60,7 +60,7 @@ test('#1383: stepsCell has one segment per step, the next one by name and a tool
   assert.equal(cell.querySelectorAll('.pt-bar span').length, 2);
   assert.equal(cell.querySelector('.pt-next').textContent, 'Annotations');
   assert.equal(cell.getAttribute('title'), 'Images: done\nAnnotations: to do');
-  assert.equal(cell.getAttribute('aria-label'), '1 of 2 steps done: Images: done; Annotations: to do');
+  assert.equal(cell.getAttribute('aria-label'), '1 of 2 steps done: Images: done · Annotations: to do');
   assert.equal(stepsCell(STEPS, '').querySelector('.pt-next').textContent, 'All steps done');
   assert.equal(summaryLine({ counts: { active: 1, annotated: 1 } }, ''), '1 image · 100% annotated · Next: All steps done');
   assert.equal(summaryLine(P, 'images'), '40 images · 25% annotated · Next: Images');
