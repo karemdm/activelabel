@@ -348,12 +348,23 @@ function drawActions(state) {
   const lead = analyzed(state) && state.view === 'active' && !state.grid.selected.size && state.suggestedCount > 0
     ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(state)) }, t('cur.exclude_suggested', { n: num(state.suggestedCount) }))
     : null;
+  labelFiftyOne(state);
   /* before the analysis only what works without it is offered (#340) */
   redraw(state.actionsBar,
     analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null,
     analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null, lead);   // the step's primary is the last, at the right (#2086)
   keepEven(state.actionsBar);   // one width for the whole row (#2243)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
+}
+/**
+ * Writes the FiftyOne buttons in the language now in use (#2298): they are kept between draws, and one left out of the
+ * page (the pull before the analysis) misses the in-place switch of the language.
+ * @param {CurationState} state The step.
+ */
+function labelFiftyOne(state) {
+  state.openFoBtn.textContent = t('cur.open_fo');
+  state.pullFoBtn.textContent = t('cur.pull_fo');
+  if (!state.pullFoBtn.classList.contains('is-unavailable')) state.pullFoBtn.title = t('cur.fo_hint');   // else it says how to install
 }
 /** @param {CurationState} state The step. */
 function drawChips(state) {
