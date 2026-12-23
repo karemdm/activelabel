@@ -565,12 +565,12 @@ test('deleting a model takes its run\'s weights: the run is remembered as weight
   const shown = { showModal: proto.showModal, close: proto.close };
   proto.showModal = function showModal() { this.setAttribute('open', ''); };
   proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-  setMessages({ 'step.models': 'Models', 'md.delete_text': 'Its weights go.', 'md.delete_text_current': 'It is the current model.', 'common.cancel': 'Cancel' }, 'en');
+  setMessages({ 'step.models': 'Models', 'md.delete_text': 'Its weights go.', 'md.delete_text_norun': 'Weights only.', 'md.delete_text_current': 'It is the current model.', 'common.cancel': 'Cancel' }, 'en');
   const weightless = new Set();
   const ctx = { project: { id: 9, task: 'classification', classes: ['a'] }, jobs: [], panels: { training: { count() {}, refresh() {} } }, watchers: [], weightless };
   const panel = modelsPanel({ ctx, projectId: 9, renderStepper: () => {}, showTab: () => {} });
   const base = { model: 'mnv3', metric: 'accuracy', results: { val: { accuracy: 0.9 } }, dataset: 1, size: 10 };
-  const models = [{ ...base, number: 1, run: 5, current: true }, { ...base, number: 2, run: 6, current: false }];
+  const models = [{ ...base, number: 1, run: 5, current: true }, { ...base, number: 2, run: 6, current: false, run_deleted: true }];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     let body = { models: [] };
@@ -586,6 +586,8 @@ test('deleting a model takes its run\'s weights: the run is remembered as weight
     panel.node.querySelector('tr[data-key="2"] .md-delete').click();
     const other = document.querySelector('dialog[open]');
     assert.doesNotMatch(other.textContent, /current model/);
+    assert.match(other.textContent, /Weights only\./);   // its run is gone: no line sending the person to Training (#1826)
+    assert.doesNotMatch(other.textContent, /Its weights go/);
     other.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
     assert.deepEqual([...weightless], [6]);

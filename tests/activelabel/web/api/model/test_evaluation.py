@@ -8,6 +8,7 @@ from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.training.runs.store import RunStore
 
 URL = "/api/projects/1/models/1/evaluation"
 FINISHED = ("done", "failed", "cancelled")
@@ -98,6 +99,17 @@ def test_a_model_whose_version_is_gone_is_marked_and_never_moves_to_another_vers
     assert card["dataset_deleted"] is True and card["dataset_kept"] is None
     answer = test_client.post(URL)
     assert code(answer, 409) == "evaluation_version_deleted" and answer.json()["params"] == {"version": 1}
+
+
+def test_a_model_says_when_the_run_it_was_saved_from_is_gone(client):
+    """#1826: the delete question of a model must not send the person to a run that no longer exists."""
+    test_client, state = client
+    (card,) = [m for m in test_client.get("/api/projects/1/models").json()["models"] if m["number"] == 1]
+    assert card["run_deleted"] is False
+    runs = RunStore(state.store.dir(1))
+    runs.delete(card["run"])
+    (card,) = [m for m in test_client.get("/api/projects/1/models").json()["models"] if m["number"] == 1]
+    assert card["run_deleted"] is True
 
 
 def test_a_device_this_computer_does_not_have_is_refused(client):
