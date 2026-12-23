@@ -4,7 +4,7 @@
  * without scrolling anything (a focus that scrolls moves the whole page sideways when the popover sticks out). */
 
 /** The space kept between a popover and the edge of the window (px). */
-export const EDGE = 8;
+const EDGE = 8;
 
 /**
  * How far a box must move sideways to stay inside the window. A popover that crosses the right edge lines up with

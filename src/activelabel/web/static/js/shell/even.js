@@ -7,7 +7,7 @@
 const watched = new WeakSet();
 
 /** The children that take the shared width: the buttons, not a hint or a count beside them. */
-export const EVEN = ':scope > button, :scope > .btn';
+const EVEN = ':scope > button, :scope > .btn';
 
 /**
  * The widest natural width among the buttons of a row.

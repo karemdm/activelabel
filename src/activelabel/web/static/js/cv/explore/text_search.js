@@ -14,9 +14,9 @@ import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
 export const COUNTS = [24, 48, 96, 200];           // images a search keeps in the grid
-export const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
-export const SEARCH_VIEW = 'curation - text search';
-export const ZERO_SHOT_VIEW = 'curation - zero-shot';
+const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
+const SEARCH_VIEW = 'curation - text search';
+const ZERO_SHOT_VIEW = 'curation - zero-shot';
 
 /** A confidence (0 to 1) as a whole percentage. */
 export const percent = (value) => `${num(Math.round((value || 0) * 100))}%`;
@@ -57,7 +57,7 @@ export function filterText(filter) {
  * @param {number|null} shown The images the grid shows of it (null: the grid shows something else).
  * @returns {string} The text.
  */
-export function searchDoneText(search, shown) {
+function searchDoneText(search, shown) {
   const total = search.images || 0;
   if (shown == null) return tn('ts.search_done', total, { query: search.query });
   return tn('ts.search_grid', shown, { query: search.query, total: num(total) });

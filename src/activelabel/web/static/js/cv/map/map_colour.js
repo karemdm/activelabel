@@ -9,7 +9,7 @@ import { readItem, writeItem } from '../../shell/storage.js';
 import { can } from '../../shell/capabilities.js';
 
 /** The ways to colour the map; `cluster` is the one of a map nobody chose for. */
-export const MODES = ['cluster', 'annotated', 'class'];
+const MODES = ['cluster', 'annotated', 'class'];
 /** The colour of the dots of an annotated image, and of the ones that are not (they fade into the background). */
 export const ANNOTATED = 'var(--cat-1-dark)';
 export const QUIET = 'var(--group-none)';

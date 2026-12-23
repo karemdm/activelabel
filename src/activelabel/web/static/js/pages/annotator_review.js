@@ -442,7 +442,7 @@ function openHelp(a) {
  * @param {object} a The state of the screen.
  * @returns {ReturnType<typeof createHotkeys>} The shortcuts, active.
  */
-export function reviewKeys(a) {
+function reviewKeys(a) {
   const keys = createHotkeys();
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [

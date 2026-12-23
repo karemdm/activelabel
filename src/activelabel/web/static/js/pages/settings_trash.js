@@ -34,7 +34,7 @@ export function freeName(name, taken) {
  * @param {string} proposed The name proposed.
  * @returns {Promise<string|null>} The name typed, or null when cancelled.
  */
-export function askNewName(item, proposed) {
+function askNewName(item, proposed) {
   return new Promise((resolve) => {
     let chosen = /** @type {string|null} */ (null);
     const field = /** @type {HTMLInputElement} */ (el('input', { id: 'trash-new-name', type: 'text', maxlength: '100', autocomplete: 'off' }));
@@ -89,7 +89,7 @@ export async function restoreProject(item) {
  *   next one).
  * @returns {HTMLElement} The row.
  */
-export function trashRow(item, redraw) {
+function trashRow(item, redraw) {
   const restore = async () => {
     const back = await restoreProject(item);
     if (!back) return;

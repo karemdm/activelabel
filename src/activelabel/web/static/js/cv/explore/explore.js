@@ -28,7 +28,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
 
 /** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
-export const TEXT_MODEL = 'clip_vit_b32';
+const TEXT_MODEL = 'clip_vit_b32';
 
 /**
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
@@ -377,7 +377,7 @@ async function showPicks(state, ids) {
 /** What the line above the grid says of the images it keeps.
  * @param {{name?: string, pair?: any, group?: string[]}} similar What the grid keeps.
  * @returns {string} The text. */
-export function similarText(similar) {
+function similarText(similar) {
   if (similar.pair) return borderText(similar.pair);
   if (similar.group) return tn('similar.group_shown', similar.group.length, { n: num(similar.group.length) });
   return t('cur.similar_to', { name: similar.name });

@@ -9,7 +9,7 @@ import { t } from '../../shell/i18n.js';
 /** Tasks per page of the table. */
 export const TASKS_PAGE = 50;
 /** Jobs read at a time under an unfolded task. */
-export const JOBS_PAGE = 50;
+const JOBS_PAGE = 50;
 /** How long typing in the search waits before reading the tasks (ms). */
 export const SEARCH_DELAY = 250;
 const PROGRESS = ['todo', 'partial', 'done'];

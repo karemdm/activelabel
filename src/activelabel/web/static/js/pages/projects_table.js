@@ -14,7 +14,7 @@ import { projectMenu } from './project_actions.js';
 import { can } from '../shell/capabilities.js';
 
 /** How many colour dots the class cell draws; the pill beside them has the total. */
-export const DOTS_SHOWN = 8;
+const DOTS_SHOWN = 8;
 
 /**
  * How many images of the project are annotated, and the share of its images.

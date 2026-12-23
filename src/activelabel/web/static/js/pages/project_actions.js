@@ -31,7 +31,7 @@ const exporting = new Set();
  * @param {(value: string) => Promise<void>} o.save Sends the new text; it throws when the server refuses.
  * @returns {Promise<boolean>} True when it was saved, false when the dialog was cancelled.
  */
-export function fieldDialog({ title, label, value, multiline = false, required = false, maxlength = 100, save }) {
+function fieldDialog({ title, label, value, multiline = false, required = false, maxlength = 100, save }) {
   return new Promise((resolve) => {
     const field = /** @type {HTMLInputElement|HTMLTextAreaElement} */ (multiline
       ? el('textarea', { id: 'pa-field', rows: '4', maxlength: String(maxlength) }, value)
@@ -101,7 +101,7 @@ export function renameProject(p, onChange) {
  * @param {(p: object) => void} onChange Called with the project once it is saved.
  * @returns {Promise<boolean>} True when the dialog was saved.
  */
-export function editDescription(p, onChange) {
+function editDescription(p, onChange) {
   return fieldDialog({
     title: t('projects.description_title'), label: t('field.description'), value: p.description || '', multiline: true, maxlength: 2000,
     save: async (description) => { if (description !== (p.description || '')) await patchProject(p, { description }, onChange); },

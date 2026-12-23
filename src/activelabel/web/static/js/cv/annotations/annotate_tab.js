@@ -75,7 +75,7 @@ function jobsList(projectId, task) {
  * @param {any[]} tasks The tasks, as the server lists them.
  * @returns {HTMLElement} The table.
  */
-export function annotateTable(projectId, tasks) {
+function annotateTable(projectId, tasks) {
   return dataTable({
     caption: t('annot_tab.caption'), className: 'annot-table', rows: tasks, rowKey: (x) => String(x.id),
     columns: [

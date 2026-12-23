@@ -45,7 +45,7 @@ export function taskById(step, id) {
 }
 /** After a chip went away: the focus goes to the task picker, or to the title of the grid.
  *  @param {ImagesStep} step */
-export function focusTasks(step) {
+function focusTasks(step) {
   const button = document.getElementById('filter-task-btn');
   if (button && !step.taskTabs.hidden) button.focus(); else step.gridTitle.focus();
 }

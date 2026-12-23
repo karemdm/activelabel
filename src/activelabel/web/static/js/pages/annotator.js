@@ -234,7 +234,7 @@ function showLabels(a, item, labels, arrived = false) {
  * @param {string | null | undefined} cls Its class; null for none; undefined when the project has no single class.
  * @returns {string} The sentence.
  */
-export function imageAnnouncement(a, item, cls) {
+function imageAnnouncement(a, item, cls) {
   const place = t('annotator.announce_place', { n: num(a.at + 1), total: num(a.total ?? a.items.length) });
   if (cls === undefined) return `${item.name}, ${place}`;
   return `${item.name}, ${place}, ${cls ? t('annotator.announce_class', { name: cls }) : t('annotator.announce_no_class')}`;
@@ -443,7 +443,7 @@ function openHelp(a) {
  * @param {object} a The state of the screen.
  * @returns {ReturnType<typeof createHotkeys>} The shortcuts, active.
  */
-export function annotatorKeys(a) {
+function annotatorKeys(a) {
   const keys = createHotkeys();
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [
