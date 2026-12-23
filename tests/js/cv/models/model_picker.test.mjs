@@ -226,7 +226,9 @@ test('more than one kind of model groups the architectures by kind, one kind doe
   assert.deepEqual([...groups[1].querySelectorAll('option')].map((o) => o.value), ['FCN', 'DeepLabV3']);
   const plain = modelPicker({ models: CATALOGUE, family: 'ultralytics', model: 'yolo26n', onChange: () => {} });
   assert.equal(plain.archField.querySelectorAll('optgroup').length, 0);
-  assert.deepEqual([...plain.archField.querySelectorAll('option')].map((o) => o.value), ['YOLO26', 'YOLO11']);
+  assert.deepEqual([...plain.archField.querySelectorAll('option')].map((o) => o.value), ['YOLO26', 'YOLO11']);  const mixed = [...CATALOGUE, mk('fcn', 'smp', 'FCN', 'ResNet-50', null, null, 'semantic')];
+  const own = modelPicker({ models: mixed, family: 'ultralytics', model: 'yolo26n', onChange: () => {} });
+  assert.equal(own.archField.querySelectorAll('optgroup').length, 0, 'the kinds of another family do not group this one');
 });
 
 test('setSuggested moves an untouched picker to the suggested size and calls onChange (#632)', () => {

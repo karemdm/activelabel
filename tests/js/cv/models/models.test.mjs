@@ -560,6 +560,48 @@ test('#1766: one title, the family beside the architecture, the note gives the f
   }
 });
 
+test('deleting a model takes its run\'s weights: the run is remembered as weightless, and the question says the project loses its current model (#2106)', async () => {
+  const proto = window.HTMLDialogElement.prototype;
+  const shown = { showModal: proto.showModal, close: proto.close };
+  proto.showModal = function showModal() { this.setAttribute('open', ''); };
+  proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  setMessages({ 'step.models': 'Models', 'md.delete_text': 'Its weights go.', 'md.delete_text_current': 'It is the current model.', 'common.cancel': 'Cancel' }, 'en');
+  const weightless = new Set();
+  const ctx = { project: { id: 9, task: 'classification', classes: ['a'] }, jobs: [], panels: { training: { count() {}, refresh() {} } }, watchers: [], weightless };
+  const panel = modelsPanel({ ctx, projectId: 9, renderStepper: () => {}, showTab: () => {} });
+  const base = { model: 'mnv3', metric: 'accuracy', results: { val: { accuracy: 0.9 } }, dataset: 1, size: 10 };
+  const models = [{ ...base, number: 1, run: 5, current: true }, { ...base, number: 2, run: 6, current: false }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    let body = { models: [] };
+    if (init.method === 'DELETE') body = {};
+    else if (String(url).endsWith('/models')) body = { models, current: 1 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await settle();
+    panel.node.querySelector('tr[data-key="2"] .md-delete').click();
+    const other = document.querySelector('dialog[open]');
+    assert.doesNotMatch(other.textContent, /current model/);
+    other.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.deepEqual([...weightless], [6]);
+    panel.node.querySelector('tr[data-key="1"] .md-delete').click();
+    const current = document.querySelector('dialog[open]');
+    assert.match(current.textContent, /It is the current model\./);
+    current.querySelector('.form-actions .btn:not(.danger)').click();
+    await settle();
+    assert.deepEqual([...weightless], [6], 'cancelling deletes nothing');
+  } finally {
+    Object.assign(proto, shown);
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
 test('#1827: a model whose data split version was deleted says so on its card', async () => {
   setMessages({ 'tr.dataset_short': 'Split v{n}', 'md.dataset_deleted': 'Split v{n} (deleted)', 'md.from_run': 'from run #{n}' }, 'en');
   const ctx = { project: { id: 8, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };

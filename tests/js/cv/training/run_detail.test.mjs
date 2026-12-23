@@ -136,3 +136,37 @@ test('#1987: the language switch draws the run again: chart titles that join wor
   setMessages(en, 'en');
   dialog.close();
 });
+
+test('#529: the setup shows the batch the training used against the one asked, the resize, and the learning rate curve in scientific notation', async () => {
+  const asked = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 16 } }, resize: 'letterbox', setup: { device: 'cpu', batch_size: 8 } };
+  const first = await open(asked);
+  const setup = [...first.dialog.querySelectorAll('#trd-setup ~ dl .tr-kv')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
+  assert.ok(setup.some(([, value]) => value === en['tr.setup_batch_asked'].replace('{used}', '8').replace('{asked}', '16')), 'the batch used and the one asked for');
+  assert.ok(setup.some(([, value]) => /letterbox/i.test(value)), 'the resize');
+  first.dialog.close();
+  const same = await open({ ...asked, config: { ...asked.config, params: { epochs: 10, batch_size: 8 } } });
+  assert.ok([...same.dialog.querySelectorAll('#trd-setup ~ dl dd')].some((dd) => dd.textContent === '8'), 'no note when the batch is the one asked for');
+  same.dialog.close();
+  const metrics = [{ epoch: 1, train_loss: 1, val_loss: 1.2, lr: 0.0015 }, { epoch: 2, train_loss: 0.8, val_loss: 1, lr: 0.00015 }];
+  const curves = await open({ ...RUN, metrics });
+  const labels = [...curves.dialog.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label'));
+  assert.equal(labels.length, 2, 'loss and learning rate');
+  assert.match(labels[1], /1\.5E-4/);
+  curves.dialog.close();
+  const none = await open({ ...RUN, metrics: metrics.map(({ lr, ...row }) => row) });
+  assert.equal(none.dialog.querySelectorAll('svg.tr-svg').length, 1, 'no learning rate recorded: no curve for it');
+  none.dialog.close();
+});
+
+test('the Save as model button of the detail is off for a run without weights, also when a refused save said so (#2106)', async () => {
+  const save = (dialog) => dialog.querySelector('[data-act="save"]');
+  const plain = await open(RUN);
+  assert.equal(save(plain.dialog).disabled, false);
+  plain.dialog.close();
+  const gone = await open({ ...RUN, has_weights: false });
+  assert.equal(save(gone.dialog).disabled, true);
+  gone.dialog.close();
+  const refused = await open(RUN, { ctx: { weightless: new Set([7]) } });
+  assert.equal(save(refused.dialog).disabled, true);
+  refused.dialog.close();
+});

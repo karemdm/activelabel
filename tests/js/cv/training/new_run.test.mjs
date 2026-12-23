@@ -116,3 +116,52 @@ test('#1772: repeating a run whose version is gone asks for another version inst
   assert.equal(dialog.querySelector('.tr-blocked').hidden, true);
   dialog.close();
 });
+
+test('a grid on a hold-out version counts one run per combination, on a k-fold version one per fold too (#2093)', async () => {
+  const answers = { ...ANSWERS, '/api/projects/5/datasets': { versions: [
+    { version: 2, created: '2026-01-02T00:00:00', options: { kfold: 5 } }, { version: 1, created: '2026-01-01T00:00:00', options: {} },
+  ] } };
+  const count = async (version) => {
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    await open(answers, version);
+    const dialog = document.querySelector('dialog[open]');
+    const grid = /** @type {HTMLInputElement} */ (document.getElementById('tr-mode-grid'));
+    grid.checked = true;
+    grid.dispatchEvent(new window.Event('change', { bubbles: true }));
+    const epochs = /** @type {HTMLInputElement} */ (document.getElementById('tr-p-epochs'));
+    epochs.value = '5, 10, 20, 40';
+    epochs.dispatchEvent(new window.Event('input', { bubbles: true }));
+    const text = dialog.querySelector('[data-testid="tr-count"]').textContent;
+    dialog.close();
+    return text;
+  };
+  assert.equal(await count(1), '4 trainings', 'four values of epochs on a hold-out version: 4 runs, not 4 x 0');
+  assert.match(await count(2), /^20 trainings = 4 .* × 5 folds$/);
+});
+
+test('a patience that cannot be reached in the epochs is said at its field and holds Start back, also in a grid (#546)', async () => {
+  const PATIENCE = { name: 'patience', kind: 'int', default: 5, min: 0, max: 100, help: 'Patience' };
+  const saved = catalog.models;
+  catalog.models = [{ ...model('frcnn', 'torchvision'), params: [EPOCHS, PATIENCE] }];
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  try {
+    await open();
+    const dialog = document.querySelector('dialog[open]');
+    const start = /** @type {HTMLButtonElement} */ ([...dialog.querySelectorAll('button.primary')].at(-1));
+    const type = (id, value) => {
+      const field = /** @type {HTMLInputElement} */ (document.getElementById(id));
+      field.value = value;
+      field.dispatchEvent(new window.Event('input', { bubbles: true }));
+    };
+    type('tr-p-patience', '5');
+    type('tr-p-epochs', '20');
+    assert.equal(start.disabled, false, 'a patience below the epochs is fine');
+    type('tr-p-epochs', '5');
+    assert.equal(document.getElementById('tr-p-patience').getAttribute('aria-invalid'), 'true');
+    assert.match(dialog.textContent, /The patience \(5 epochs\) can never be reached in 5 epochs/);
+    assert.equal(start.disabled, true);
+    type('tr-p-patience', '2');
+    assert.equal(start.disabled, false, 'lowering it clears the problem');
+    dialog.close();
+  } finally { catalog.models = saved; }
+});

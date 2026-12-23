@@ -10,7 +10,6 @@ from api_client import make_client, upload
 from frontend import js_source
 from sample_images import make_image
 
-from activelabel import i18n
 from activelabel.labels.model import AnnotationSet, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.web.core import pages
@@ -258,22 +257,6 @@ def test_no_text_says_segmentation_pre_annotation_comes_later():
     assert "pre.none_supported" in JS
 
 
-def test_a_run_whose_model_was_deleted_cannot_be_saved_again():
-    """Deleting a model takes the run's weights: the dialog says so (and that the project loses its current
-    model), and the run's save button is disabled with the reason, also after a refused save."""
-    assert "ctx.weightless.add(m.run)" in JS
-    assert "run_no_weights" in JS
-    assert "r.has_weights === false" in JS  # the list says so, also after a reload
-    card = JS[JS.index("const noWeights") :]
-    assert "disabled: noWeights(state, r)" in card  # the "Saved model" column button
-    assert (
-        "{ label: t('md.save'), disabled: true, reason: t('md.no_weights') }" in card
-    )  # and the row menu entry
-    assert "t('md.no_weights')" in card[:1500]  # the note under the row
-    remove = JS[JS.index("async function removeModel") :]
-    assert "md.delete_text_current" in remove[:600]
-
-
 def test_the_public_model_entry_is_off_when_the_type_has_no_public_model():
     """The models step asks the catalogue once and turns the "Public" menu entry off when it is empty."""
     models = (STATIC / "js" / "cv" / "models" / "models.js").read_text(encoding="utf-8")
@@ -485,45 +468,9 @@ def test_a_failed_activity_pill_has_a_dismiss_button():
     assert "onclick: close }, icon('close', 14))" in body
 
 
-def test_a_grid_on_a_hold_out_version_counts_one_run_per_combination():
-    """With 0 folds the count was combinations x 0 = 0, so a grid of 270 runs passed the limit of 50."""
-    assert "Math.max(1, foldCount(state.versionOf()))" in JS
-    assert "const total = trainingsOf(factors);" in JS
-
-
 def test_the_import_result_says_what_the_cvat_link_allows():
     """#567: after an import the person must know whether Open in CVAT, Compare and sync work right away."""
     assert "t(r.linked ? 'import.linked' : 'import.not_linked')" in JS
-
-
-def test_the_training_dialog_asks_for_the_family_before_the_model():
-    """#537/#601: family first; only families with a model for the type; Ultralytics (AGPL) disabled. #632:
-    the family, then its architecture, then the size (``model_picker.js``)."""
-    form = (STATIC / "js" / "cv" / "training" / "new_run_form.js").read_text(encoding="utf-8")
-    assert "sel('tr-family'" in form and "for: 'tr-family'" in form
-    assert form.index("for: 'tr-family'") < form.index("state.picker.archField,")
-    assert form.index("state.picker.archField,") < form.index("state.picker.variantField,")
-    assert "disabled: !!reason" in JS and "t('tr.family_licence'" in JS and "tr.family_none" not in JS
-    assert ".filter((f) => state.models.some((m) => m.family === f))" in JS
-    assert "models.filter((m) => m.family === picker.st.family)" in JS
-
-
-def test_runs_show_coded_warnings_and_failures_and_offer_resume():
-    """#560: warnings by ``tr.warn.<code>``, a failure by ``error.<code>``, Resume calls the resume route."""
-    assert "tr(`tr.warn.${w.code}`, w.message, errorParams(w.params))" in JS
-    assert "state.runError = (r) => jobFailure(r);" in JS
-    assert "/runs/${r.number}/resume`" in JS  # the route, called by the row menu's Resume entry
-    assert (
-        "label: t('tr.resume'), reason: t('tr.resume_from'" in JS
-        and "onclick: () => resumeRun(state, r)" in JS
-    )
-
-
-def test_the_run_detail_shows_the_setup_and_the_learning_rate():
-    """#529: the setup the worker recorded (device, amp, batch used vs asked, resize) and the ``lr`` curve."""
-    detail = JS[JS.index("function setupBlock(r)") :]
-    assert "r.setup || {}" in detail and "'tr.setup_batch_asked'" in detail and "r.resize" in detail
-    assert "pts('lr')" in JS and "notation: 'scientific'" in JS
 
 
 def test_the_pre_annotate_tab_offers_the_device():
@@ -533,17 +480,6 @@ def test_the_pre_annotate_tab_offers_the_device():
         and "scope: block.form.scope, device: block.form.device, options: sentOptions(block, model)" in JS
     )
     assert JS.count("export const deviceName") == 1 and "    const deviceName" not in JS  # one shared namer
-
-
-def test_the_agpl_licence_is_accepted_in_a_dialog_before_ultralytics_can_be_chosen():
-    """#213: plain texts of what AGPL-3.0 means, the link, an explicit checkbox, then the accept route."""
-    start = JS.index("function openLicence(")
-    dialog = JS[start : JS.index("function openNewRun(", start)]
-    assert "type: 'checkbox', id: 'lic-confirm'" in dialog and "disabled: true" in dialog
-    assert "externalLink(licence.url, null, t('tr.licence_link'" in dialog
-    assert "/accept`, { json: { accept: true } }" in dialog
-    assert "api('GET', '/training/licences')" in JS and "data-act': `licence-${f}`" in JS
-    assert "filter((m) => m.family !== 'ultralytics')" not in JS
 
 
 def test_the_classes_field_says_how_to_add_a_class_and_takes_a_pasted_list():
@@ -575,17 +511,6 @@ def test_numbers_dates_and_run_names_use_the_shared_helpers():
     )
 
 
-def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():
-    """#546: the grid reads the decimal comma and hyperparameters are shown with the language's sign."""
-    cv = STATIC / "js" / "cv"
-    training = "\n".join(path.read_text(encoding="utf-8") for path in sorted((cv / "training").glob("*.js")))
-    assert "splitNumbers(text, spec.kind === 'int')" in training and "parseNumber(tok)" in training
-    assert "const plain = (v) => nfExact.format" in training
-    assert "scheduleClash(reads)" in training
-    pt = json.loads((Path(i18n.__file__).parent / "pt.json").read_text(encoding="utf-8"))
-    assert "ponto e vírgula" in pt["tr.mode_grid_help"]
-
-
 def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     """#650: each class has its categories as chips with a remove button, a list with Add (the list adds
     nothing by itself, so typing in it does not pile up categories) and Clear; no native multiple select."""
@@ -614,17 +539,6 @@ def test_the_general_settings_say_the_new_name_reaches_cvat():
     )
     assert "el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat'))" in general_js
     assert "name.setAttribute('aria-describedby', 'ps-name-hint')" in general_js
-
-
-def test_the_start_help_says_only_what_is_true_of_the_model():
-    """#653: the proposal network only for the R-CNN models; the backbone factor not for YOLO; a list written
-    without its separator in Portuguese gets a hint with the right one."""
-    cv = SRC / "web" / "static" / "js" / "cv"
-    training = "\n".join(path.read_text(encoding="utf-8") for path in sorted((cv / "training").glob("*.js")))
-    assert "startHelpText(m, state.st.start)" in training
-    assert "if (/R-CNN/.test(m.arch || m.label || '')) parts.push(t('tr.start_transfer_rcnn'));" in training
-    assert "if (yolo) parts.push(t('tr.start_finetune_yolo'));" in training
-    assert "t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') })" in training
 
 
 def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
