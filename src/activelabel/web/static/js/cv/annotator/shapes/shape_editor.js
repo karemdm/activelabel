@@ -19,8 +19,6 @@ import { dragTo, startDrag } from './shape_drag.js';
 
 /** How long after the last arrow key the nudged box is handed over as one change, in ms. */
 export const NUDGE_WAIT = 600;
-/** The width under which the shapes are read only. */
-export const NARROW = SMALL_QUERY;
 
 /**
  * How a label looks: its tag and whether it is dimmed (a review below the threshold).
@@ -339,7 +337,7 @@ function listen(s) {
     const place = /** @type {HTMLElement} */ (event.target).dataset?.place;
     if (place !== undefined) select(s, Number(place));
   });
-  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : null;
+  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(SMALL_QUERY) : null;
   if (narrow) {
     s.editable = !narrow.matches;
     narrow.addEventListener?.('change', () => setEditable(s, !narrow.matches));

@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { esc, el, externalLink, fill, add, redraw, icon, safeHref, setAttrs } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
+const { esc, el, externalLink, fill, add, redraw, icon, safeHref, setAttrs, SVG_NS } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
 
 test('esc escapes the characters that matter in HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -91,4 +91,11 @@ test('a style is set through the CSSOM, never as a style attribute the Content-S
   assert.equal(line.getAttribute('x1'), '3');
   assert.equal(line.style.strokeWidth, '2px');
   assert.ok(!line.hasAttribute('hidden'));
+});
+
+test('SVG_NS is the namespace that makes a real SVG element', () => {
+  assert.equal(SVG_NS, 'http://www.w3.org/2000/svg');
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  assert.equal(circle.namespaceURI, SVG_NS);
+  assert.equal(circle.localName, 'circle');
 });

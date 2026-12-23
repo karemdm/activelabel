@@ -9,11 +9,10 @@
    suggested threshold in the format of the evaluation of a saved model in FiftyOne ({classes, other, missing,
    matrix} plus iou and threshold), so it is drawn by the same table (model_evaluation.js). */
 import { classPicker } from '../../shell/class_picker.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, SVG_NS } from '../../shell/dom.js';
 import { lower, nf2, nf3, num, t } from '../../shell/i18n.js';
 import { confusionTable } from '../models/model_evaluation.js';
 
-const SVGNS = 'http://www.w3.org/2000/svg';
 /** Confidences listed in the table: every tenth point of the grid (0, 0.1 … 1). */
 const TABLE_STEP = 10;
 
@@ -78,7 +77,7 @@ export function tableRows(curves, name, step = TABLE_STEP) {
 }
 
 function svg(tag, attrs, ...kids) {
-  const n = document.createElementNS(SVGNS, tag);
+  const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
   for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
   return n;

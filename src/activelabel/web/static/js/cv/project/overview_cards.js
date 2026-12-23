@@ -10,7 +10,7 @@ import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../commo
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
-import { el, icon } from '../../shell/dom.js';
+import { el, icon, SVG_NS } from '../../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { emptyState, statusBadge } from '../../shell/widgets.js';
@@ -229,7 +229,6 @@ export function modelsCard(models, counts, showTab) {
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
 const SPARK = { w: 160, h: 40, pad: 3 };   // the box of the mini curve, in its own units
 
 /**
@@ -276,7 +275,7 @@ export function sparkline(points, label) {
   const X = (x) => SPARK.pad + ((x - x0) / ((x1 - x0) || 1)) * (SPARK.w - 2 * SPARK.pad);
   const Y = (y) => (y1 === y0 ? SPARK.h / 2 : SPARK.h - SPARK.pad - ((y - y0) / (y1 - y0)) * (SPARK.h - 2 * SPARK.pad));
   const node = (tag, attrs) => {
-    const n = document.createElementNS(SVG, tag);
+    const n = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
     return n;
   };

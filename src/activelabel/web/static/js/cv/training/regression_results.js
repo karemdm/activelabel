@@ -5,11 +5,10 @@
    ({target: {mae, rmse, r2, count}}) and `points` ({target: [[actual, predicted], …]}, a sample of at most 2000
    pairs over all targets). Older runs have no `points`: the table is drawn without the charts. No chart library:
    SVG in the style of the epoch charts (training.js, training_curves.js). */
-import { el } from '../../shell/dom.js';
+import { el, SVG_NS } from '../../shell/dom.js';
 import { LOCALE, num, t, tn } from '../../shell/i18n.js';
 import { niceTicks } from './chart_scale.js';
 
-const SVGNS = 'http://www.w3.org/2000/svg';
 /** The most predicted × actual charts drawn (the table lists every target). */
 export const MAX_CHARTS = 12;
 
@@ -60,7 +59,7 @@ export function scatterAxis(pairs) {
 }
 
 const svg = (tag, attrs, ...kids) => {
-  const n = document.createElementNS(SVGNS, tag);
+  const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
   for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
   return n;

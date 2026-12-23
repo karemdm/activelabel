@@ -12,6 +12,7 @@
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The
  * format is in polygon_geometry.js. In a semantic project each polygon is a region of its class (no copy of it). Below
  * 768 px the polygons are read only, with a notice. */
+import { SMALL_QUERY } from '../../../shell/breakpoints.js';
 import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { withClass } from './box_geometry.js';
@@ -19,7 +20,7 @@ import { createPolygonDrawer } from './polygon_draw.js';
 import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
-import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';
+import { change, flush, NUDGE_WAIT } from './shape_editor.js';
 
 /**
  * The state of a polygon layer, shared by its helpers (and by polygon_layer.js, which draws it).
@@ -361,7 +362,7 @@ function listen(s) {
     if (node.classList?.contains('shape-vertex')) select(s, s.selected, { ring: Number(/** @type {HTMLElement} */ (node).dataset.ring), index: Number(/** @type {HTMLElement} */ (node).dataset.index) });
     else if (node.classList?.contains('shape-poly')) select(s, Number(node.getAttribute('data-place')));
   });
-  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : null;
+  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(SMALL_QUERY) : null;
   if (narrow) {
     s.editable = !narrow.matches;
     narrow.addEventListener?.('change', () => setEditable(s, !narrow.matches));

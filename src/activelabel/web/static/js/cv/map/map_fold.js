@@ -5,21 +5,18 @@
 import { SMALL_QUERY } from '../../shell/breakpoints.js';
 import { el } from '../../shell/dom.js';
 
-/** The widths where the stage is one column (as the media query of curation.css). */
-export const NARROW = SMALL_QUERY;
-
 let watching = false;
 
 /** Whether the screen is narrow (false where the browser cannot tell). */
 function isNarrow() {
-  return typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches;
+  return typeof window.matchMedia === 'function' && window.matchMedia(SMALL_QUERY).matches;
 }
 
 /** Opens every fold when the screen turns wide and closes them when it turns narrow (watched once for the page). */
 function watch() {
   if (watching || typeof window.matchMedia !== 'function') return;
   watching = true;
-  window.matchMedia(NARROW).addEventListener('change', (e) => {
+  window.matchMedia(SMALL_QUERY).addEventListener('change', (e) => {
     for (const fold of document.querySelectorAll('details.sim-fold')) /** @type {HTMLDetailsElement} */ (fold).open = !e.matches;
   });
 }

@@ -9,17 +9,16 @@
  * next. Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The format
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
-import { el, fill, setAttrs } from '../../../shell/dom.js';
+import { SMALL_QUERY } from '../../../shell/breakpoints.js';
+import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
 import { withClass } from './box_geometry.js';
 import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
-import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';
+import { change, flush, NUDGE_WAIT } from './shape_editor.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { pointOnImage } from './shape_draw.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
  * The name of a point: the project's name for it, or its number.
@@ -400,7 +399,7 @@ function listen(s) {
     const dot = /** @type {HTMLElement} */ (event.target);
     if (!s.restoring && dot.dataset?.point !== undefined) select(s, Number(dot.dataset.place), Number(dot.dataset.point));
   });
-  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : null;
+  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(SMALL_QUERY) : null;
   if (narrow) {
     s.editable = !narrow.matches;
     narrow.addEventListener?.('change', () => setEditable(s, !narrow.matches));
