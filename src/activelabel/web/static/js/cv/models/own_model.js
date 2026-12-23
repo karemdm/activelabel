@@ -4,7 +4,7 @@
  * The server keeps the card (see training/models/own_models.py); this module draws its part of the card and dialogs. */
 import { mappingEditor } from './class_mapping.js';
 import { api, jobFailure } from '../../shell/api.js';
-import { openModal } from '../../shell/dialogs.js';
+import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -78,7 +78,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
       field('md-own-origin', t('md.own_origin'), origin, t('md.own_origin_hint'), true),
       el('p', { class: 'hint' }, icon('info', 14), ` ${t('md.own_safety')}`),
       err,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -237,7 +237,7 @@ export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses
       field('md-own-set-licence', t('md.own_licence'), licence, t('md.own_licence_hint')),
       field('md-own-set-origin', t('md.own_origin'), origin, null, true),
       err,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();

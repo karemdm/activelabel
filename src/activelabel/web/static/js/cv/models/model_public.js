@@ -4,7 +4,7 @@
 import { mappingEditor } from './class_mapping.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { fieldsChanged, openModal } from '../../shell/dialogs.js';
+import { fieldsChanged, openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { nf3, num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -91,7 +91,7 @@ function buildDialog(state) {
       el('div', { class: 'field' }, el('label', { for: 'md-public-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), state.note),
       state.licence,
       state.err,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => state.dlg.close() }, t('common.cancel')), state.save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), state.save)));
   state.dlg.querySelector('form').addEventListener('submit', (e) => submit(state, e));
 }
 

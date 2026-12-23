@@ -3,7 +3,7 @@
  * Cancel. Only the note changes; the images and parts of the version stay as they are. */
 import { MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { openModal } from '../../shell/dialogs.js';
+import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -26,7 +26,7 @@ export function editVersionNote(projectId, v) {
       el('div', { class: 'field' }, el('label', { for: field.id }, t('ds.note')), field,
         el('p', { class: 'hint' }, t('ds.note_help'))),
       el('div', { class: 'form-actions' },
-        el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save));
+        dialogCancelButton(), save));
     const dlg = el('dialog', { class: 'dialog', 'aria-label': t('ds.note_title', { n: v.version }) }, form);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

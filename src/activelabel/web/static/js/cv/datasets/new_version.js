@@ -7,7 +7,7 @@ import { drawMode, drawRatios, field, int, kOff, limitK, linkShares, numInput, o
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_K, wholeNumber, realSumText } from './split_math.js';
 import { MAX_SEED, MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { openModal, returnFocus } from '../../shell/dialogs.js';
+import { openModal, returnFocus, dialogCancelButton } from '../../shell/dialogs.js';
 import { onLanguage } from '../../shell/language.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -318,7 +318,7 @@ function buildDialog(state) {
           state.videoOpts),
         el('div', { class: 'field' }, el('label', { for: 'ds-note' }, `${t('ds.note')} `, el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), state.note)),
       el('aside', { class: 'ds-side', 'aria-label': t('ds.preview') }, state.previewBox)),
-    el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => state.dlg.close() }, t('common.cancel')), state.create));
+    el('div', { class: 'form-actions' }, dialogCancelButton(), state.create));
   state.dlg = el('dialog', { class: 'dialog wide ds-dialog', 'aria-label': t('ds.new_title') }, state.form);
   [state.seed, state.kInput, state.ktestInput, state.train, state.val, state.test, state.gapInput, state.levelInput].forEach((i) => i.addEventListener('input', () => changed(state)));
   state.videosSel.addEventListener('change', () => changed(state));
@@ -365,7 +365,7 @@ function buildDialog(state) {
   syncGroup(state);
   document.body.appendChild(state.dlg);
   onLanguage(state.dlg, () => { if (state.answer) renderPreview(state, state.answer); });
-  openModal(state.dlg);
+  openModal(state.dlg, { dirty: true });   // Esc, X, Cancel or Back with a changed choice ask first (#2350)
   changed(state);
   const first = state.dlg.querySelector('input');
   if (first) first.focus();

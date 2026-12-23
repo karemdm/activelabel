@@ -7,6 +7,7 @@ import { modelPicker } from '../models/model_picker.js';
 import { deviceName, startName } from '../common/names.js';
 import { changedPackages, foldCount } from './run_format.js';
 import { api } from '../../shell/api.js';
+import { dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
 import { drawPreview } from './new_run_aug_preview.js';
@@ -163,7 +164,7 @@ function buildDialog(state) {
     el('h2', null, t('tr.new_title')),
     state.formMain,
     state.reviewBox,
-    el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, el('button', { type: 'button', class: 'btn', onclick: () => state.dlg.close() }, t('common.cancel')), state.create));
+    el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, dialogCancelButton(), state.create));
   add(state.formMain,
     state.repeatNote,
     el('div', { class: 'tr-form-grid' },

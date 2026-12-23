@@ -3,7 +3,7 @@
  * the line that tells where an imported model came from. The server checks the zip (training/models/package_import.py). */
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { openModal } from '../../shell/dialogs.js';
+import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
@@ -29,7 +29,7 @@ export function importPackageDialog({ projectId, trigger, onAdded }) {
       el('div', { class: 'field' }, el('label', { for: 'md-pkg-file' }, t('md.import_file')), file),
       el('div', { class: 'field' }, el('label', { for: 'md-pkg-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
       err,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();

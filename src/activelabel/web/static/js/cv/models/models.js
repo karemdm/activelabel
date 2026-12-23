@@ -19,7 +19,7 @@ import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api, readOnce } from '../../shell/api.js';
-import { confirmDialog, openModal } from '../../shell/dialogs.js';
+import { confirmDialog, openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -226,7 +226,7 @@ function editNote(state, m, trigger) {
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'md-note-t' }, t('md.note_title', { n: m.number })),
       el('div', { class: 'field' }, el('label', { for: 'md-edit-note' }, t('md.note')), input),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+      el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     dlg.close();
@@ -234,7 +234,7 @@ function editNote(state, m, trigger) {
   });
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: true });
   input.focus();
 }
 /**

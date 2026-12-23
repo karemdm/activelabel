@@ -71,6 +71,19 @@ export function requestClose(dlg) {
   return guard.asking;
 }
 
+/**
+ * The Cancel button of a form dialog (put it inside the dialog): it closes like the X and Esc do, asking first when
+ * the form has changes.
+ * @returns {HTMLButtonElement} The button.
+ */
+export function dialogCancelButton() {
+  const onclick = (/** @type {Event} */ e) => {
+    const dlg = /** @type {HTMLDialogElement|null} */ (/** @type {HTMLElement} */ (e.currentTarget).closest('dialog'));
+    if (dlg) requestClose(dlg);
+  };
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', onclick }, t('common.cancel')));
+}
+
 /** Closes every open dialog, except one that refuses to be cancelled (an upload in progress); a form dialog with
  *  changes asks first (#852). Resolves false when one was kept open. */
 export async function closeOpenDialogs() {
