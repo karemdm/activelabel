@@ -8,10 +8,9 @@ from fastapi import APIRouter
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.evaluation import job as evaluation_job
-from activelabel.datasets.store import DatasetNotFound
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
 from activelabel.web.core.state import AppState
@@ -45,10 +44,7 @@ def _model_dir(state: AppState, project_id: int, model: int) -> Any:
     """
     state.project(project_id)  # 404 for an unknown project
     project_dir = state.store.dir(project_id)
-    try:
-        ModelStore(project_dir).get(model)
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+    ModelStore(project_dir).get(model)
     return project_dir
 
 
@@ -119,10 +115,6 @@ def start_evaluation(
                 body.fold,
                 body.tta,
             )
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
-    except DatasetNotFound:
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except RunnerError as error:
         raise ApiError(400, error.code or "evaluation_model_unusable", str(error), **error.params) from None
     except CodedError as error:

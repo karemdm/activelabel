@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
+from activelabel.core.errors import NotFoundError
 from activelabel.core.textcheck import message_of
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
@@ -248,10 +249,7 @@ def export_metrics(
         The CSV file; only its byte order mark when training has not written an epoch yet.
     """
     store = run_store(state, project_id)
-    try:
-        lines = store.metrics(number, child)
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    lines = store.metrics(number, child)
     name = f"run-{number}" + (f"-{child}" if child else "") + "-metrics.csv"
     return _csv_response(metrics_csv(lines, _language(request, lang)), name)
 
@@ -334,6 +332,8 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         answer["error"] = {"code": error.code, "message": message_of(error), "params": error.params}
     except ApiError as error:
         answer["error"] = {"code": error.code, "message": str(error.detail), "params": error.params}
+    except NotFoundError as error:
+        answer["error"] = {"code": error.code, "message": message_of(error), "params": error.params}
     else:
         children = checked.children(folds)
         answer["download_mb"] = plan.download_mb(checked)

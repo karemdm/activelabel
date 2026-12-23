@@ -9,11 +9,12 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, Response
 
+from activelabel.core.errors import NotFoundError
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
-from activelabel.training.runs.store import QUEUED, RUNNING, RunBusy, RunNotFound
+from activelabel.training.runs.store import QUEUED, RUNNING, ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -46,10 +47,7 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
         ``{lines}``: the end of the log.
     """
     store = run_store(state, project_id)
-    try:
-        folder = store.require(number)
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    folder = store.require(number)
     count = max(1, min(int(lines), 2000))
     return {"lines": tail_lines(folder / "log.txt", count)}
 
@@ -67,10 +65,7 @@ def download_log(project_id: int, number: int, state: AppState = STATE) -> Respo
         ``log.txt`` as an attachment named ``run-<number>-log.txt`` (an empty file when the run wrote none).
     """
     store = run_store(state, project_id)
-    try:
-        path = store.require(number) / "log.txt"
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    path = store.require(number) / "log.txt"
     name = f"run-{number}-log.txt"
     if not path.exists():
         return Response(
@@ -118,27 +113,24 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
         (``None`` if the run is not saved as a model) and ``has_weights``.
     """
     store = run_store(state, project_id)
-    try:
-        run = with_queue_place(store.get(number), state.runner.queue_positions(project_id))
-        metrics = store.metrics(number)
-        current = run.get("current")
-        if not metrics and current:  # a grid or all-folds run shows the child that is training
-            try:
-                metrics = store.metrics(number, current)
-            except RunNotFound:
-                metrics = []
-        summary = run_summary(store, run)
-        saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
-        return {
-            **summary,
-            "config": None if "config_error" in summary else store.config(number).to_dict(),
-            "metrics": metrics,
-            "results": store.results(number),
-            "model_number": saved.get(number),
-            "has_weights": (store.path(number) / WEIGHTS).exists(),
-        }
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    run = with_queue_place(store.get(number), state.runner.queue_positions(project_id))
+    metrics = store.metrics(number)
+    current = run.get("current")
+    if not metrics and current:  # a grid or all-folds run shows the child that is training
+        try:
+            metrics = store.metrics(number, current)
+        except RunNotFound:
+            metrics = []
+    summary = run_summary(store, run)
+    saved = {m["run"]: m["number"] for m in ModelStore(state.store.dir(project_id)).list()}
+    return {
+        **summary,
+        "config": None if "config_error" in summary else store.config(number).to_dict(),
+        "metrics": metrics,
+        "results": store.results(number),
+        "model_number": saved.get(number),
+        "has_weights": (store.path(number) / WEIGHTS).exists(),
+    }
 
 
 @router.patch("/projects/{project_id}/runs/{number}")
@@ -162,8 +154,6 @@ def describe_run(
         raise ApiError(400, "run_labels_missing", "Send a name, a note or tags.")
     try:
         run = store.describe(number, **fields)
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
     except ValueError as error:
         raise bad_request(error) from None
     return run_summary(store, run)
@@ -186,15 +176,17 @@ def get_child(project_id: int, number: int, child: str, state: AppState = STATE)
     try:
         entry = next((c for c in store.get(number).get("children") or [] if c.get("id") == child), None)
         if entry is None:
-            raise RunNotFound(child)
+            raise ChildNotFound(child)
         return {
             **entry,
             "config": store.child_config(number, child).to_dict(),
             "metrics": store.metrics(number, child),
             "results": store.results(number, child),
         }
-    except RunNotFound:
-        raise ApiError(404, "child_not_found", "This training does not exist.") from None
+    except ChildNotFound:
+        raise
+    except RunNotFound as exc:  # an unknown run, or a training whose folder is gone: both a missing training
+        raise ChildNotFound(child) from exc
 
 
 @router.delete("/projects/{project_id}/runs/{number}")
@@ -219,10 +211,6 @@ def delete_run(
         if store.get(number)["status"] == QUEUED:  # also leave the queue of the runner
             state.runner.cancel(project_id, number)
         store.delete(number)
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
-    except RunBusy:
-        raise ApiError(409, "run_running", "This run is running: cancel it before deleting.") from None
     except OSError:  # a file still in use (Windows): the run was left whole
         raise ApiError(
             409, "run_file_in_use", "A file of this run is in use: try again in a moment."
@@ -247,8 +235,8 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         try:
             check_resume(state.store.dir(project_id), store, number)
             run = store.get(number)
-        except RunNotFound:
-            raise ApiError(404, "run_not_found", "This run does not exist.") from None
+        except NotFoundError:
+            raise  # an unknown run is not a damaged configuration: the central handler answers 404
         except (OSError, ValueError):
             raise ApiError(
                 409, "run_config_damaged", "The configuration of this run is missing or damaged."
@@ -289,10 +277,7 @@ def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
             queued nor running (it is left as it is).
     """
     store = run_store(state, project_id)
-    try:
-        if store.get(number)["status"] not in (QUEUED, RUNNING):
-            raise ApiError(409, "run_not_active", "Only a queued or running run can be cancelled.")
-        state.runner.cancel(project_id, number)
-        return run_summary(store, store.get(number))
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    if store.get(number)["status"] not in (QUEUED, RUNNING):
+        raise ApiError(409, "run_not_active", "Only a queued or running run can be cancelled.")
+    state.runner.cancel(project_id, number)
+    return run_summary(store, store.get(number))

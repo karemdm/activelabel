@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, retry, write_json, write_text
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
@@ -162,18 +162,43 @@ class RunNotFound(NotFoundError, KeyError):
     Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``run_not_found``.
     """
 
+    def __init__(
+        self, ref: object = "", code: str = "run_not_found", message: str = "This run does not exist."
+    ) -> None:
+        """Build the error with its code and text (fixed, unless a subclass gives its own).
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+            code: stable code the interface translates.
+            message: English text.
+        """
+        super().__init__(code, message)
+        self.ref = ref
+
+
+class ChildNotFound(RunNotFound):
+    """No training (child) with this id in the run."""
+
     def __init__(self, ref: object = "") -> None:
         """Build the error with its fixed code and text.
 
         Args:
             ref: what was looked up (kept for the log, not in the text).
         """
-        super().__init__("run_not_found", "This run does not exist.")
+        super().__init__(ref, "child_not_found", "This training does not exist.")
+
+
+class RunBusy(ConflictError):
+    """The run is running and cannot be deleted (HTTP 409 ``run_running`` at the web layer)."""
+
+    def __init__(self, ref: object = "") -> None:
+        """Build the error with its fixed code and text.
+
+        Args:
+            ref: the run number (kept for the log, not in the text).
+        """
+        super().__init__("run_running", "This run is running: cancel it before deleting.")
         self.ref = ref
-
-
-class RunBusy(ValueError):
-    """The run is running and cannot be deleted."""
 
 
 class RunStore:
