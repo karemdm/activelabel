@@ -14,23 +14,26 @@ setMessages({
   'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'activity.actions': 'Actions for {what}',
 }, 'en');
 const none = () => [];
+const noop = () => {};
 
-test('a running job shows its name as a link, the project, the status and the progress', () => {
+test('a running job shows its name as the one control that opens its details, the project, the status and the progress', () => {
   const line = fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats', started: '2026-12-01T10:00:00Z' });
-  const row = jobRow(line, none);
-  assert.equal(row.querySelector('a.act-name').textContent, 'Training');
-  assert.equal(row.querySelector('a.act-name').getAttribute('href'), '/projects/3#training');
+  let opened = 0;
+  const row = jobRow(line, none, () => { opened += 1; });
+  assert.equal(row.querySelector('button.act-name').textContent, 'Training');
+  row.querySelector('button.act-name').click();
+  assert.equal(opened, 1);
+  assert.equal(row.querySelector('.act-actions').children.length, 0, 'no menu and no second button when the menu is empty');
   assert.equal(row.querySelector('.act-project').textContent, 'Cats');
   assert.match(row.querySelector('.act-state').textContent, /Running.*25%/);
   assert.ok(row.querySelector('.act-when').textContent.length > 0);
 });
 
 test('a waiting job says its place; a failed event never shows its raw kind and keeps the error as a title', () => {
-  const waiting = jobRow(fromQueue({ id: 'w', kind: 'training', status: 'queued', position: 2, done: 0, total: 0, project_id: 3, project_name: 'Cats' }), none);
+  const waiting = jobRow(fromQueue({ id: 'w', kind: 'training', status: 'queued', position: 2, done: 0, total: 0, project_id: 3, project_name: 'Cats' }), none, noop);
   assert.match(waiting.querySelector('.act-state').textContent, /Waiting · #2/);
-  const failed = jobRow(fromEvent({ id: 'j', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, error: 'boom' }), none);
+  const failed = jobRow(fromEvent({ id: 'j', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, error: 'boom' }), none, noop);
   assert.equal(failed.querySelector('.act-name').textContent, 'Map');
-  assert.equal(failed.querySelector('a.act-name'), null);
   assert.ok(!failed.textContent.includes('curation_map'));
   assert.equal(failed.querySelector('.act-state [title]').getAttribute('title'), 'boom');
   assert.equal(failed.querySelector('.act-state .act-status.st-failed').textContent, 'Failed');
@@ -39,11 +42,11 @@ test('a waiting job says its place; a failed event never shows its raw kind and 
 test('a line with one entry gets that entry as a button, one with several keeps the menu (#1635)', () => {
   const line = fromEvent({ id: 'k', kind: 'curation_map', type: 'map', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false });
   let shown = 0;
-  const one = jobRow(line, () => [{ label: 'See details', onclick: () => { shown += 1; } }]);
+  const one = jobRow(line, () => [{ label: 'Cancel', onclick: () => { shown += 1; } }], noop);
   assert.equal(one.querySelector('.menu-wrap'), null);
   one.querySelector('.act-actions button').click();
   assert.equal(shown, 1);
-  const many = jobRow(line, () => [{ label: 'A', onclick: () => {} }, { label: 'B', onclick: () => {} }]);
+  const many = jobRow(line, () => [{ label: 'A', onclick: () => {} }, { label: 'B', onclick: () => {} }], noop);
   assert.ok(many.querySelector('.act-actions .menu-wrap'));
 });
 

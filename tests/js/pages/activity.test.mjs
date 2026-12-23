@@ -221,11 +221,10 @@ test('#1987: the language switch draws the names of the lines and the drawer tha
   await withApi([RUNNING], async () => {
     open('/activity');
     await settle();
-    setMessages({ 'activity.details': 'Details', 'activity.col_status': 'Status', 'activity.type_map': 'Map', 'job.kind.training': 'Training', 'activity.chip_all': 'All', 'activity.chip_running': 'Running' }, 'en');
-    document.querySelector('.act-row[data-job="r"] .btn.small, .act-row[data-job="r"] .menu-wrap > button').click();
-    [...document.querySelectorAll('.menu-item')].find((b) => b.textContent.includes('Details')).click();
+    setMessages({ 'activity.col_status': 'Status', 'activity.type_map': 'Map', 'job.kind.training': 'Training', 'activity.chip_all': 'All', 'activity.chip_running': 'Running' }, 'en');
+    document.querySelector('.act-row[data-job="r"] button.act-name').click();
     assert.equal(document.querySelector('.act-drawer h2').textContent, 'Training');
-    setMessages({ 'activity.details': 'Detalhes', 'activity.col_status': 'Situação', 'activity.type_map': 'Mapa', 'job.kind.training': 'Treinamento', 'activity.chip_all': 'Todos', 'activity.chip_running': 'Rodando' }, 'pt-BR');
+    setMessages({ 'activity.col_status': 'Situação', 'activity.type_map': 'Mapa', 'job.kind.training': 'Treinamento', 'activity.chip_all': 'Todos', 'activity.chip_running': 'Rodando' }, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
     assert.deepEqual([...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent), ['Treinamento', 'Mapa']);
     assert.equal(document.querySelector('.act-chip[data-status="all"]').textContent, 'Todos');

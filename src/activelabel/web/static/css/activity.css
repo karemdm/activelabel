@@ -15,6 +15,7 @@
 .act-row:hover { background: var(--bg-hover); }
 .act-main { display: flex; flex-direction: column; min-width: 0; }
 .act-name { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-self: flex-start; max-width: 100%; }   /* the name is the one control of the row (#2085) */
 .act-when { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .act-project { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }   /* two lines before a cut (#1687) */
 .act-running { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }

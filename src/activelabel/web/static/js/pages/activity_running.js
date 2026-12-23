@@ -1,15 +1,16 @@
 // @ts-check
 /* What the Activity page (#1387, #1590) does with the jobs that run or wait: it reads them from GET /api/queue, moves
  * a waiting job (POST /api/queue/<id>/move) and cancels any job after a confirmation (POST /api/jobs/<id>/cancel),
- * and gives every row its menu (details, and for a live job move and cancel). */
+ * and gives a live row its menu (move and cancel; the details open from the name of the row). */
 import { rowsFromQueue } from '../shell/queue_indicator.js';
 import { api } from '../shell/api.js';
+import { el } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
 import { durationText, fromEvent } from './activity_rows.js';
 import { lineResult } from './job_result.js';
-import { jobLabel, projectCell, statusWord } from '../shell/activity_format.js';
+import { jobLabel, kindHref, projectCell, statusWord } from '../shell/activity_format.js';
 
 /**
  * The place a waiting job takes after a move.
@@ -49,6 +50,8 @@ export function showDetails(item) {
     const finished = item.status !== 'running' && item.status !== 'queued';
     /** @type {[string, Node|string][]} */
     const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
+    const screen = kindHref(item.kind, item);
+    if (screen) fields.push([t('activity.col_open'), el('a', { href: screen, 'data-act': 'open-result' }, t('activity.open_result'))]);
     if (finished) fields.push([t('activity.col_duration'), durationText(item)], [t('activity.col_result'), lineResult(item) || '—']);
     if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
     const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? (item.kind === 'version' ? (item.result || {}).version : null) ?? null });
@@ -85,15 +88,15 @@ export async function showJobById(jobId, projects) {
 }
 
 /**
- * The entries of the menu of a line: its details, and for a job that runs or waits to move it and cancel it.
+ * The entries of the menu of a line: for a job that runs or waits to move it and cancel it (the details open from the
+ * name of the row, so a finished line has no menu).
  * @param {object} item A line of the list.
  * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
  * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} The entries.
  */
 export function menuItems(item, act, rows) {
-  const details = { label: t('activity.details'), onclick: () => showDetails(item) };
-  if (item.status !== 'running' && item.status !== 'queued') return [details];
+  if (item.status !== 'running' && item.status !== 'queued') return [];
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
   return [
@@ -102,7 +105,6 @@ export function menuItems(item, act, rows) {
       { label: t('activity.move_down'), disabled: !down, onclick: () => act.move(item, /** @type {number} */ (down)) },
       { separator: true },
     ] : []),
-    details,
     { label: t('queue.cancel'), onclick: () => act.cancel(item) },
   ];
 }

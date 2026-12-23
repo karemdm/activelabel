@@ -16,10 +16,10 @@ const none = () => () => [];
 test('syncList keeps the rows and their focus, and patches only the row whose progress changed', () => {
   const list = newList();
   document.body.append(list);
-  syncList(list, [line('a', 1), line('b', 2)], none);
+  syncList(list, [line('a', 1), line('b', 2)], none, () => () => {});
   const [a, b] = [...list.children];
   a.querySelector('button').focus();
-  syncList(list, [line('a', 1), line('b', 5)], none);
+  syncList(list, [line('a', 1), line('b', 5)], none, () => () => {});
   assert.equal(list.children[0], a);
   assert.equal(list.children[1], b);
   assert.equal(document.activeElement, a.querySelector('button'));
@@ -29,12 +29,12 @@ test('syncList keeps the rows and their focus, and patches only the row whose pr
 test('syncList adds a new row on top, drops a gone one and moves rows only when the order changed', () => {
   const list = newList();
   document.body.append(list);
-  syncList(list, [line('a', 1), line('b', 2)], none);
+  syncList(list, [line('a', 1), line('b', 2)], none, () => () => {});
   const [a, b] = [...list.children];
-  syncList(list, [line('c', 3), line('a', 1), line('b', 2)], none);
+  syncList(list, [line('c', 3), line('a', 1), line('b', 2)], none, () => () => {});
   assert.deepEqual([...list.children].map((li) => li.dataset.job), ['c', 'a', 'b']);
   assert.equal(list.children[1], a);
-  syncList(list, [line('b', 2), line('c', 3)], none);
+  syncList(list, [line('b', 2), line('c', 3)], none, () => () => {});
   assert.deepEqual([...list.children].map((li) => li.dataset.job), ['b', 'c']);
   assert.equal(list.children[0], b);
 });
