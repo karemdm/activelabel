@@ -152,3 +152,13 @@ test('#1829: while the server measures the environment the card says so and asks
     assert.match(body.textContent, /Takes 3/);
   } finally { globalThis.fetch = real; body.remove(); }
 });
+
+test('#2317: breakablePath breaks after a separator only and keeps the text whole', () => {
+  const path = 'C:\\Users\\me\\training\\env';
+  const holder = document.createElement('code');
+  holder.append(...f.breakablePath(path));
+  assert.equal(holder.textContent, path);
+  assert.equal(holder.querySelectorAll('wbr').length, 4);
+  assert.deepEqual([...holder.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent), ['C:\\', 'Users\\', 'me\\', 'training\\', 'env']);
+  assert.deepEqual(f.breakablePath(''), ['']);
+});

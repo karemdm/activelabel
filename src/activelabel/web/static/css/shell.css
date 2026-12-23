@@ -159,6 +159,10 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */
 .feature-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
+.feature-cards { align-items: start; }   /* a card is as tall as its content: no empty stretch under the shorter one (#2317) */
+.feature-card .facts > div { flex-direction: column; gap: 2px; }   /* the value under its name, from the left: a long path breaks at its separators */
+.feature-card .facts dd { text-align: left; font-weight: 500; }
+.feature-card .facts code { word-break: normal; overflow-wrap: normal; }
 .feature-card h3 { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
 .feature-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .feature-list { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); }
@@ -189,6 +193,14 @@ button.link-btn:hover { background: var(--accent-soft); }
 .settings-section > h2 { margin: 0 0 var(--space-1); }
 .settings-section > .muted { margin: 0; max-width: var(--measure); }
 .settings-section .feature-cards { margin-top: var(--space-3); }
+.settings-section > .card { margin-top: var(--space-3); }   /* every section: its title and text outside, its content in a card (#2277) */
+.settings-licences { margin: 0; }
+.settings-licence { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; }
+.settings-licence + .settings-licence { border-top: 1px solid var(--border-subtle); }
+.settings-licence:first-child { padding-top: 0; }
+.settings-licence:last-child { padding-bottom: 0; }
+.settings-licence .hint { margin: var(--space-1) 0 0; }
+.settings-licence .btn { flex: none; }
 .settings-section .feature-cards > .settings-wide { grid-column: 1 / -1; }
 /* the Trash section (#1911): a line with the count and Empty the trash, then one row per deleted project */
 .trash-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }

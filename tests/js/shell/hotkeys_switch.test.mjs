@@ -17,11 +17,11 @@ test('the switch shows the stored state in text and keeps a change in the browse
   const row = oneKeySwitch({ id: 'k', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) });
   const box = row.querySelector('input');
   assert.equal(box.checked, true);
-  assert.match(row.textContent, /One-key shortcuts: on/);
+  assert.match(row.textContent, /One-key shortcuts:\s?on/);
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.equal(localStorage.getItem(STORAGE_KEY), 'off');
-  assert.match(row.textContent, /: off/);
+  assert.match(row.textContent, /:\s?off/);
   assert.equal(oneKeySwitch({ id: 'k2', isOn: () => oneKeyEnabled(), setOn: () => {} }).querySelector('input').checked, false, 'after F5 it stays off');
   storeOneKey(true);
   assert.equal(localStorage.getItem(STORAGE_KEY), null);

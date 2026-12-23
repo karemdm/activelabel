@@ -35,9 +35,9 @@ function segmented(name, labelId, options, current, onPick) {
 function lookSection() {
   const lang = document.documentElement.lang || 'en';
   const goLanguage = (code) => { switchLanguage(code); };
-  const section = el('section', { class: 'card settings-section', id: 'general', 'aria-labelledby': 'look-title' },
+  const section = el('section', { class: 'settings-section', id: 'general', 'aria-labelledby': 'look-title' },
     el('h2', { id: 'look-title' }, t('settings.look_title')),
-    el('div', { class: 'settings-fields' },
+    el('div', { class: 'card settings-fields' },
       el('div', { class: 'field' },
         el('span', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
         segmented('set-lang', 'set-lang-label', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, goLanguage)),
@@ -115,10 +115,10 @@ export function licenceRow(lic, onRevoke) {
 export function licencesSection() {
   const list = el('ul', { class: 'plain settings-licences' });
   loadLicences(list).catch(toastError);
-  return el('section', { class: 'card settings-section', id: 'licences', 'aria-labelledby': 'licences-title' },
+  return el('section', { class: 'settings-section', id: 'licences', 'aria-labelledby': 'licences-title' },
     el('h2', { id: 'licences-title' }, t('settings.licences_title')),
     el('p', { class: 'muted' }, t('settings.licences_help')),
-    list);
+    el('div', { class: 'card' }, list));
 }
 
 /** Reads the licences into the list; revoking one reads them again.
