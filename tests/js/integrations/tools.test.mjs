@@ -133,3 +133,27 @@ test('editing any setup field clears the message of the last test (#465)', async
   dlg.remove();
   delete globalThis.fetch;
 });
+
+test('the CVAT audit counts projects and tasks with the singular for one (#416, #2093)', async () => {
+  setMessages({
+    'audit.title': 'Audit', 'audit.intro': 'i', 'audit.loading': 'l', 'audit.projects': 'Projects', 'common.close': 'Close',
+    'audit.summary_projects_one': '{n} project', 'audit.summary_projects_other': '{n} projects',
+    'audit.summary_inprojects_one': '{n} task inside projects', 'audit.summary_inprojects_other': '{n} tasks inside projects',
+    'audit.summary_loose_one': '{n} task outside any project', 'audit.summary_loose_other': '{n} tasks outside any project',
+  }, 'en');
+  const task = { id: 1, name: 't', size: 1, url: 'http://x/1' };
+  const answer = (data) => { globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(data) }); };
+  answer({ projects: [{ id: 1, name: 'p', tasks: [task] }], loose: [{ name: 'a', tasks: [task, task] }] });
+  tools.openCvatAudit();
+  const dlg = document.querySelector('dialog[open]');
+  for (let i = 0; i < 20 && !dlg.querySelector('.audit-summary'); i += 1) await settle();
+  assert.equal(dlg.querySelector('.audit-summary').textContent, '1 project · 1 task inside projects · 2 tasks outside any project');
+  dlg.remove();
+  answer({ projects: [{ id: 1, name: 'p', tasks: [task] }, { id: 2, name: 'q', tasks: [task] }], loose: [{ name: 'a', tasks: [task] }] });
+  tools.openCvatAudit();
+  const second = document.querySelector('dialog[open]');
+  for (let i = 0; i < 20 && !second.querySelector('.audit-summary'); i += 1) await settle();
+  assert.equal(second.querySelector('.audit-summary').textContent, '2 projects · 2 tasks inside projects · 1 task outside any project');
+  second.remove();
+  delete globalThis.fetch;
+});

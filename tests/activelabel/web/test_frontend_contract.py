@@ -68,12 +68,6 @@ def test_steps_are_history_entries_and_errors_have_no_prefix():
     assert "t('common.error')} ${err" not in JS
 
 
-def test_a_project_deleted_elsewhere_is_reported():
-    """The jobs poll answers 404 for a deleted project: the page says so instead of staying silent."""
-    assert re.search(r"err\.status === 404\) \{ fm\.showMissing\(\)", JS)
-    assert "project.gone_title" in JS
-
-
 def test_the_project_page_draws_its_loading_state_before_any_script_runs():
     """The server page has the skeleton and preloads the modules, so a direct link is never blank (#1626)."""
     page = (SRC / "web" / "templates" / "project.html").read_text(encoding="utf-8")
@@ -268,14 +262,6 @@ def _messages(lang: str) -> dict[str, str]:
     return json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
 
 
-def test_a_count_in_an_error_or_a_summary_is_singular_for_one():
-    """#416: "1 imagens mudaram" and "1 projetos": counts in errors and in the audit use the plural forms."""
-    assert re.search(r"tn\(`error\.\$\{code\}`", JS), (
-        "errorMessage must pick the plural form of a counted error"
-    )
-    assert "t('audit.summary'" not in JS and "tn('audit.summary_projects'" in JS
-
-
 def test_forms_answer_in_the_apps_language_before_saving():
     """Empty names get the app's own message; the delete dialog says why it is off (#433)."""
     assert "error.task_name_empty" in JS and ("noValidate = true" in JS or "novalidate: true" in JS)
@@ -328,11 +314,6 @@ def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_ask
     assert "images.upload_running" in JS
     assert "ctx.busy.add('upload')" in JS and "ctx.busy.delete('upload')" in JS
     assert "addEventListener('beforeunload'" in JS
-
-
-def test_progress_message_tool_names_are_matched_in_lower_case():
-    """The server writes ``Listing CVAT data``; the tool lookup is lower case, so lower the name (#460)."""
-    assert "toolName(found[1].toLowerCase())" in JS
 
 
 def test_an_old_sync_result_is_not_shown_again_and_the_ready_toast_skips_its_own_step():

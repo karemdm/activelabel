@@ -27,6 +27,15 @@ test('numbers in params follow the language number format', () => {
   assert.match(pt.errorMessage(data, 400), /1\.500/);
 });
 
+test('a counted error picks the singular for one and the plural otherwise, in both languages (#416, #2093)', () => {
+  const one = { code: 'export_images_missing', params: { count: 1, n: 1 } };
+  const many = { code: 'export_images_missing', params: { count: 3, n: 3 } };
+  assert.match(en.errorMessage(one, 409), /^1 image of this version is no longer/);
+  assert.match(en.errorMessage(many, 409), /^3 images of this version are no longer/);
+  assert.match(pt.errorMessage(one, 409), /^1 imagem /);
+  assert.match(pt.errorMessage(many, 409), /^3 imagens /);
+});
+
 test('an unknown code falls back to the server text, never to the raw key', () => {
   const answer = en.errorMessage({ code: 'brand_new_code', detail: 'Server says no' }, 400);
   assert.equal(answer, 'Server says no');
