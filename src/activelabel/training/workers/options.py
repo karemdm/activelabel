@@ -54,8 +54,10 @@ import torch
 
 try:
     from activelabel.training.workers.run_failures import DeviceError, OutOfMemory, is_out_of_memory
+    from activelabel.training.workers.thread_cap import limit_threads
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     from run_failures import DeviceError, OutOfMemory, is_out_of_memory  # type: ignore[no-redef]
+    from thread_cap import limit_threads  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers.scheduling import Precision
@@ -136,6 +138,24 @@ def reproducibility(seed: int, deterministic: bool) -> dict[str, Any]:
 
 
 def pick_device(torch: Any, choice: str = "auto") -> str:
+    """The torch device of a choice, with the threads of a CPU worker capped (``thread_cap.limit_threads``).
+
+    Args:
+        torch: the torch module.
+        choice: ``auto``, ``cpu``, ``cuda`` (the first GPU), ``cuda:N`` or ``mps``.
+
+    Returns:
+        The device name (``cpu``, ``mps``, ``cuda`` or ``cuda:N``).
+
+    Raises:
+        DeviceError: the device asked for does not exist here, or the choice is not a device.
+    """
+    device = resolve_device(torch, choice)
+    limit_threads(torch, device)
+    return device
+
+
+def resolve_device(torch: Any, choice: str = "auto") -> str:
     """The torch device of a choice: ``auto`` takes CUDA, then MPS (Apple), then the CPU.
 
     Args:

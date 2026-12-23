@@ -39,8 +39,21 @@ class _Cuda(_Backend):
 
 class _Torch:
     def __init__(self, gpus=0, mps=False):
+        self.threads = None
         self.cuda = _Cuda(gpus)
         self.backends = type("Backends", (), {"mps": _Backend(mps)})()
+
+
+def _set_threads(self, count):
+    self.threads = count
+
+
+def _get_threads(self):
+    return 8
+
+
+_Torch.set_num_threads = _set_threads
+_Torch.get_num_threads = _get_threads
 
 
 class _Gpu:
@@ -79,6 +92,14 @@ class _Loader:
 
 def _loss(model, batch):
     return model(batch).sum()
+
+
+def test_pick_device_caps_the_threads_of_a_cpu_worker(options, monkeypatch):
+    monkeypatch.setenv("ACTIVELABEL_CPU_THREADS", "3")
+    cpu, gpu = _Torch(), _Torch(gpus=1)
+    options.pick_device(cpu, "cpu")
+    options.pick_device(gpu, "auto")
+    assert (cpu.threads, gpu.threads) == (3, None)
 
 
 def test_pick_device_auto_and_explicit(options):
