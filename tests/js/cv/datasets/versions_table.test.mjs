@@ -94,3 +94,15 @@ test('versionsTable: the split, the origin and the note are columns of their own
   const secondary = [...box.querySelectorAll('thead th.dt-secondary')].map((h) => h.textContent);
   assert.ok(!secondary.includes('Requested split') && !secondary.includes('Note'), 'shown on every width but a phone');
 });
+
+test('versionsTable: a regression version shows its targets, not a class balance of the target (#2234)', () => {
+  const { fm, env } = stepOf();
+  env.open.add(1);
+  const per = { images: 30, objects: { brightness: 28 } };
+  const targets = [{ target: 'brightness', edges: [0, 1], parts: {}, outliers: [] }];
+  const withClasses = versionsTable(fm, [version(1, { stats: { train: per, val: per, test: per } })], env);
+  assert.ok(withClasses.querySelector('#ds-v1 .ds-card-balance'), 'a detection version keeps the class balance');
+  const regression = versionsTable(fm, [version(1, { type: 'regression', stats: { train: per, val: per, test: per, targets } })], env);
+  const summaries = [...regression.querySelectorAll('#ds-v1 .ds-card-balance summary')].map((s) => s.textContent);
+  assert.ok(!summaries.includes(en['dist.balance_title']), summaries.join('|'));
+});
