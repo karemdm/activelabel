@@ -102,11 +102,12 @@ function runColumns(o) {
   const tagChips = (r) => ((r.tags || []).length
     ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static', translate: 'no' }, tag)))
     : null);
-  return [
+  return withoutEmpty(o.runs || [], [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
       cell: (r) => (o.comparable(r) ? el('span', { class: 'rt-cmp' },
         compareCheck({ id: `run-${r.number}-tcmp`, label: runName(r.number), checked: o.chosen.has(r.number), onChange: (on) => o.onChoose(r.number, on) }),
-        o.colorOf && o.colorOf(r.number) ? el('span', { class: `tr-swatch ${o.colorOf(r.number)}`, 'aria-hidden': 'true' }) : null) : null) },
+        /* the colour of the run in the charts; its place is kept while it is not chosen, so choosing moves nothing (#2246) */
+        el('span', { class: `tr-swatch ${(o.colorOf && o.colorOf(r.number)) || 'off'}`, 'aria-hidden': 'true' })) : null) },
     { key: 'number', label: t('rt.run'), numeric: true, value: (r) => r.number,
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
     { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
@@ -126,5 +127,19 @@ function runColumns(o) {
     { key: 'created', label: t('rt.created'), secondary: true, value: (r) => r.created || null, cell: (r) => (r.created ? fmtDate(r.created) : '—') },
     { key: 'saved', label: t('rt.col_saved'), cell: o.saved },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')), cell: o.menu },
-  ];
+  ]);
+}
+
+/** The columns a run fills only when the person gave it one: left out while no run has one (#2246). */
+const OPTIONAL = { name: (r) => !!r.name || (r.tags || []).length > 0, note: (r) => !!r.note };
+
+/**
+ * The columns without the optional ones no run fills (a name, a note), so the table fits without scrolling sideways.
+ *
+ * @param {object[]} runs The runs shown.
+ * @param {import('../../shell/data_table.js').Column[]} columns Every column.
+ * @returns {import('../../shell/data_table.js').Column[]} The columns to draw.
+ */
+export function withoutEmpty(runs, columns) {
+  return columns.filter((c) => !OPTIONAL[c.key] || runs.some(OPTIONAL[c.key]));
 }

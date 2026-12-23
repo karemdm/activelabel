@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { runsTable, updateRunCells } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
+const { runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
 setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}', 'tr.folds_done': '{n} of {k} folds' }, 'en');
 /** What the step gives the table besides the runs. */
@@ -57,6 +57,19 @@ test('#866: a compared run shows the colour of its curves beside its checkbox', 
   });
   assert.ok(table.querySelector('tr[data-key="3"] .rt-cmp .tr-swatch.r1'));
   assert.ok(table.querySelector('tr[data-key="1"] .rt-cmp .tr-swatch.r2'));
+});
+
+test('#2246: a run not chosen keeps the place of its colour, and a name or note column nobody filled is left out', () => {
+  const table = runsTable({
+    runs: RUNS, sort: null, onSort: () => {}, chosen: new Set(), comparable: (r) => r.status === 'done', onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
+    colorOf: () => null,
+  });
+  assert.ok(table.querySelector('tr[data-key="3"] .rt-cmp .tr-swatch.off'));
+  const cols = [{ key: 'number' }, { key: 'name' }, { key: 'note' }];
+  assert.deepEqual(withoutEmpty(RUNS, cols).map((c) => c.key), ['number', 'name', 'note']);
+  assert.deepEqual(withoutEmpty([{ number: 4, name: '', tags: [], note: '' }], cols).map((c) => c.key), ['number']);
+  assert.deepEqual(withoutEmpty([{ number: 4, tags: ['a'] }], cols).map((c) => c.key), ['number', 'name']);
 });
 
 test('#1772: the live cells of a run are drawn again in place; the rest of the row, and its open menu, stays', () => {
