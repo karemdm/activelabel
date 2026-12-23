@@ -12,6 +12,7 @@
 import { el, fill, setAttrs } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
+import { isPrediction } from '../../common/labels.js';
 import { withClass } from './box_geometry.js';
 import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
 import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';
@@ -19,9 +20,6 @@ import { DRAG_SLOP } from './shape_drag.js';
 import { pointOnImage } from './shape_draw.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Whether a label is a model's guess (drawn dashed). */
-const isPrediction = (/** @type {{score?: number|null, model?: string|null}} */ lb) => lb.score != null || lb.model != null;
 
 /**
  * The name of a point: the project's name for it, or its number.

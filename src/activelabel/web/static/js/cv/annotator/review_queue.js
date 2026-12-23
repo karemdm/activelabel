@@ -5,7 +5,7 @@
  * `score`: the label becomes ground truth and only a person's action does it. The queue comes a page at a time with
  * how many predictions wait in each image; "above the threshold" is counted from the score summary of the whole
  * queue, kept up to date as the person decides (#1810). Nothing here calls the server. */
-import { isPrediction } from './annotator_queue.js';
+import { isPrediction } from '../common/labels.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';

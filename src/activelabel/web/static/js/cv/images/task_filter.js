@@ -2,7 +2,7 @@
 /* The filter of the gallery of step 1: a task picker and, for a task of several jobs, a job picker (#1701: searched and
  * read from the server a page at a time, the tasks used last first; "All tasks" clears the filter), and the chips of a dataset part or of a list of
  * images; each chip takes its part of the filter away. */
-import { jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
+import { jobCount, jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { partName } from '../common/names.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { scrollToNode } from '../../shell/motion.js';
@@ -88,8 +88,6 @@ function pickers(step) {
   }
   return { tasks: step.taskPicker, jobs: step.jobPicker };
 }
-/** How many jobs the chosen task has (0 when not known). */
-const jobCount = (task) => (task ? Number(task.job_count ?? (task.jobs || []).length) || 0 : 0);
 
 /** A chip that clears part of the filter. */
 function chip(id, text, clearId, clearLabel, onClear) {

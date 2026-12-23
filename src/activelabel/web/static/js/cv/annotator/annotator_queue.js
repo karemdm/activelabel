@@ -2,6 +2,7 @@
 /* The queue of the full-screen annotator (#1419), as plain functions: which images the address asks for (a task, one
  * of its jobs, a round of active learning, or every active image of the project), how many of them have a confirmed label (a model's guess waits
  * for review and does not count; the progress is worked out from the labels each time, never stored), the rows the queue filter keeps and where "next" and "previous" go. */
+import { isPrediction } from '../common/labels.js';
 
 /** The queue filters, in the order of the menu. */
 export const FILTERS = ['all', 'todo', 'done'];
@@ -68,13 +69,6 @@ export function listPath(projectId, scope, offset, limit = PAGE) {
   if (scope.round != null) q.set('round', String(scope.round));
   return `/projects/${projectId}/images?${q}`;
 }
-
-/**
- * Whether a label is a model's guess waiting for review (it has a score or a model).
- * @param {{score?: number|null, model?: string|null}} label The label.
- * @returns {boolean} True for a pre-annotation.
- */
-export const isPrediction = (label) => label.score != null || label.model != null;
 
 /**
  * Whether an image has a confirmed label and nothing left to review. The image list gives `classes` from the

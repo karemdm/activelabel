@@ -12,6 +12,7 @@ import { SMALL_QUERY } from '../../../shell/breakpoints.js';
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
+import { isPrediction } from '../../common/labels.js';
 import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
@@ -25,9 +26,6 @@ export const NARROW = SMALL_QUERY;
  * How a label looks: its tag and whether it is dimmed (a review below the threshold).
  * @typedef {(label: import('./box_geometry.js').ShapeLabel, place: number) => {tag: string, dim?: boolean}} Look
  */
-
-/** Whether a label is a model's guess (drawn dashed). */
-const isPrediction = (/** @type {{score?: number|null, model?: string|null}} */ lb) => lb.score != null || lb.model != null;
 
 /**
  * The style of a box element: its place on the image (percent) and its colour.

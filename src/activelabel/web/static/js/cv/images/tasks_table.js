@@ -11,10 +11,8 @@ import { el, icon } from '../../shell/dom.js';
 import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { jobCount } from '../../shell/task_picker.js';
 import { progressBar } from '../../shell/widgets.js';
-
-/** How many jobs a task has: `job_count` of a page of tasks (#1701), else its list of jobs. */
-export const jobCount = (task) => Number(task.job_count ?? (task.jobs || []).length) || 0;
 
 /** A progress bar of the thin kind (jobs and tasks). */
 const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
