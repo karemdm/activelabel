@@ -4349,7 +4349,7 @@
   "similar.needs_map": "Esta lista usa os embeddings do mapa de semelhança.",
   "similar.none": "Nenhum grupo de imagens parecidas.",
   "lc.title": "Verificação de rótulos",
-  "lc.intro": "Um modelo salvo faz previsões nas imagens anotadas e as previsões são comparadas com os rótulos (a classe de cada imagem): as imagens cujos rótulos podem estar errados aparecem na lista abaixo. Nada é alterado sem a sua escolha.",
+  "lc.intro": "Um modelo salvo faz previsões nas imagens anotadas e as previsões são comparadas com os rótulos (classes, caixas, máscaras ou pontos, conforme o tipo do projeto): as imagens cujos rótulos podem estar errados aparecem na lista abaixo. Nada é alterado sem a sua escolha.",
   "lc.model": "Modelo",
   "lc.model_auto": "Automático",
   "lc.estimate": "Estimativa inicial: feita a partir do mapa de semelhança, sem um modelo treinado. Quando houver um modelo treinado, a verificação usa o modelo e este aviso desaparece.",

@@ -268,3 +268,9 @@ def test_open_keypoints_help_does_not_quote_the_button_of_the_fiftyone_plugin():
     """#2158: the plugin button follows the server language, so the interface text must not quote it."""
     assert "Editar no ActiveLabel" not in load("en")["open.fo_keypoints"]
     assert "Edit in ActiveLabel" not in load("pt")["open.fo_keypoints"]
+
+
+def test_label_check_intro_is_not_about_the_class_of_an_image_only():
+    """#2156: one text serves every project type: the label is not only the class of an image."""
+    for lang, text in (("en", load("en")["lc.intro"]), ("pt", load("pt")["lc.intro"])):
+        assert "class of each image" not in text and "classe de cada imagem" not in text, lang
