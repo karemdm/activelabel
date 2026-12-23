@@ -2,7 +2,6 @@
 /* The dataset versions of the Data split step as the table of the collections (#1433): one row of 44 px per version
  * with its number, date, type, split, parts, images, checks, the button that trains with it and a menu; the details
  * (balance, warnings, leaks, export) unfold under the row. */
-import { taskBadge } from '../common/names.js';
 import { barLabel, normSizes, partItems, partsBar, curationRan, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
@@ -82,7 +81,6 @@ export function versionsTable(step, versions, env) {
   const columns = [
     { key: 'version', label: t('ds.col_version'), value: (v) => v.version, cell: (v) => versionCell(v, env) },
     { key: 'created', label: t('ds.col_created'), value: (v) => String(v.created || ''), cell: (v) => dateCell(v.created) },
-    { key: 'type', label: t('ds.col_type'), secondary: true, cell: (v) => (v.type ? taskBadge(v.type) : '—') },
     { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
     { key: 'parts', label: t('ds.col_parts'), secondary: true, cell: partsCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
