@@ -175,3 +175,17 @@ test('#1807: Enter and Space on a focused button or link press it and fire no sh
   link.remove();
   keys.destroy();
 });
+
+test('the help names only the digit keys that reach a class: 1–3 with three classes, 1 with one, no Shift line without recent classes', () => {
+  const keys = fresh();
+  let classes = 3;
+  let recent = 0;
+  keys.register('annotator', [...digitBindings(() => {}, () => 'Class', false, () => classes), ...digitBindings(() => {}, () => 'Recent', true, () => recent)]);
+  keys.activate('annotator');
+  assert.deepEqual(keys.list().map((i) => i.label), ['1–3']);
+  classes = 1; recent = 3;
+  assert.deepEqual(keys.list().map((i) => i.label), ['1', '⇧1–3']);
+  classes = 12;
+  assert.equal(keys.list()[0].label, '1–9');
+  keys.destroy();
+});

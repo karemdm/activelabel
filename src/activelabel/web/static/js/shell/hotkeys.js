@@ -49,8 +49,9 @@ const SYMBOLS = { Slash: '/', Comma: ',', Period: '.', Minus: '-', Equal: '=', S
  * @property {boolean} [repeat] Also fire while the key is held down (arrows); the default is once per press.
  * @property {boolean} [inField] Also fire while a text field has the focus (a `mod` shortcut such as Save).
  * @property {string} [label] What the help shows as the key; the default is worked out from `codes`.
- * @property {string} [listLabel] The key as the help shows it when several bindings share one line ("1–9"): the first of them
- *   is listed with this label and the others are left out.
+ * @property {string|(() => string)} [listLabel] The key as the help shows it when several bindings share one line ("1–9"): the
+ *   first of them is listed with this label and the others are left out. A function is asked each time the help opens
+ *   and may answer '' to leave the line out.
  * @property {() => string} description The meaning, translated each time it is listed.
  * @property {(event: KeyboardEvent) => void} handler What to do.
  */
@@ -115,11 +116,15 @@ export function matches(b, e) {
  * @param {(n: number) => void} onDigit Called with 1 to 9.
  * @param {() => string} description The meaning, in the help.
  * @param {boolean} [shift] With Shift held (the recent classes, ⇧1 to ⇧3, use the same keys); the label says so.
+ * @param {() => number} [count] How many of the keys reach something now; the help names only those ("1–3", "1" for one,
+ *   no line for none). Default: all nine.
  * @returns {Binding[]} Nine bindings.
  */
-export function digitBindings(onDigit, description, shift = false) {
+export function digitBindings(onDigit, description, shift = false, count = () => 9) {
+  const mark = shift ? '⇧' : '';
+  const range = () => { const n = Math.min(9, count()); return n < 1 ? '' : `${mark}1${n > 1 ? `–${n}` : ''}`; };
   return Array.from({ length: 9 }, (_, i) => ({
-    id: `${shift ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${shift ? '⇧' : ''}${i + 1}`, listLabel: `${shift ? '⇧' : ''}1–9`, description, handler: () => onDigit(i + 1),
+    id: `${mark ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${mark}${i + 1}`, listLabel: range, description, handler: () => onDigit(i + 1),
   }));
 }
 
@@ -199,7 +204,7 @@ export function createHotkeys(o = {}) {
     },
     list() {
       const seen = new Set();
-      const shown = (b) => b.listLabel || labelOf(b);
+      const shown = (b) => (typeof b.listLabel === 'function' ? b.listLabel() : b.listLabel || labelOf(b));
       return current()
         .filter(({ binding: b }) => shown(b) !== '' && !seen.has(shown(b)) && seen.add(shown(b)))
         .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: shown(b), description: b.description() }));

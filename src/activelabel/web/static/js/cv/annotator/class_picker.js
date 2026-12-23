@@ -82,9 +82,12 @@ export function filterClasses(classes, query) {
  *   setCurrent: (name: string|null) => void,
  *   pickByNumber: (n: number) => boolean,
  *   pickRecent: (n: number) => boolean,
+ *   keyedCount: () => number,
+ *   recentCount: () => number,
  *   visible: () => string[],
  * }} `element`: the panel; `pickByNumber(n)`: picks the n-th class of the project (1 to 9) and says whether there was
- *   one; `pickRecent(n)`: the same for the n-th recent one; `visible()`: the names on the list now.
+ *   one; `pickRecent(n)`: the same for the n-th recent one; `keyedCount()` and `recentCount()`: how many
+ *   number keys (1 to 9) and Shift+number keys reach a class now; `visible()`: the names on the list now.
  */
 export function createClassPicker(o) {
   counter += 1;
@@ -119,6 +122,8 @@ export function createClassPicker(o) {
     setCurrent: (name) => { s.current = name; render(s); },
     pickByNumber: (n) => { const name = n >= 1 && n <= KEYED ? s.classes[n - 1] : undefined; if (name !== undefined) pick(s, name, 'number'); return name !== undefined; },
     pickRecent: (n) => { const name = recentNames(s)[n - 1]; if (name !== undefined) pick(s, name, 'recent'); return name !== undefined; },
+    keyedCount: () => Math.min(s.classes.length, KEYED),
+    recentCount: () => recentNames(s).length,
     visible: () => [...s.shown],
   };
 }
