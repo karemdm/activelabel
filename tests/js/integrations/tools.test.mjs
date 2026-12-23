@@ -166,3 +166,17 @@ test('#419: the CVAT setup starts with an empty address and shows the example as
   assert.equal(url.getAttribute('placeholder'), tools.DEFAULT_URLS.cvat);
   dlg.remove();
 });
+
+test('#2302: a test with no address says so and shows no "Testing…", and sends nothing', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push(`${init.method} ${url}`); return { ok: true, status: 200, text: async () => '{}' }; };
+  tools.openToolSetup('cvat', {}, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'annotate.test').click();
+  await settle();
+  assert.equal(dlg.querySelector('#tool-url-error').hidden, false);
+  assert.equal(dlg.querySelector('#tool-result').textContent, '');
+  assert.deepEqual(calls, []);
+  dlg.remove();
+  delete globalThis.fetch;
+});

@@ -184,8 +184,8 @@ function setupControls(tool, entry) {
   const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });
   const closeBtn = el('button', { type: 'button', class: 'btn' }, t('common.cancel'));
   const secretHelp = el('p', { id: 'tool-secret-help', class: 'hint' }, entry.configured ? t('annotate.secret_saved') : t('annotate.secret_help'));
-  const saveBtn = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
-  const testBtn = el('button', { type: 'button', class: 'btn' }, t('annotate.test'));
+  const saveBtn = el('button', { type: 'submit', class: 'btn' }, t('common.save'));
+  const testBtn = el('button', { type: 'button', class: 'btn primary' }, t('annotate.test'));
   const forgetBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('annotate.forget'));
   forgetBtn.hidden = !entry.configured;
   return { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn };
@@ -284,6 +284,7 @@ export function openToolSetup(tool, entry, onChange) {
     } catch (err) { showError(err); } finally { busy(false); }
   });
   testBtn.addEventListener('click', async () => {
+    if (!urlInput.value.trim()) { showError(Object.assign(new Error(t('annotate.url_required')), { urlField: true })); return; }   // nothing is sent: no "Testing…"
     busy(true);
     message.className = 'test-result';
     message.textContent = t('annotate.testing');

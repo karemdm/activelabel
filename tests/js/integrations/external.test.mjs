@@ -41,12 +41,16 @@ test('the CVAT and FiftyOne tabs load the tools, sessions, tasks, pre-annotation
     const block = annotateBlock(page);
     assert.ok(block.cvatSection && block.fiftyoneSection);
     await block.mount();
-    // #1432: without a connection the section leads to the one in the settings, with no form and no second "CVAT" title
+    // #1432, #2302: without a connection the section opens the setup dialog right here, with no form and no second "CVAT" title
     const cta = block.cvatSection.querySelector('#cvat-setup');
-    assert.equal(cta.tagName, 'A');
-    assert.equal(cta.getAttribute('href'), '/settings#integrations');
+    assert.equal(cta.tagName, 'BUTTON');
+    const proto = window.HTMLDialogElement.prototype;
+    if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+    cta.click();
+    assert.ok(document.querySelector('dialog #tool-url'), 'the connection is set up in the project');
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
     assert.equal(block.cvatSection.querySelector('.blocked-title'), null);
-    assert.equal(block.cvatSection.querySelector('.cvat-card button[id="cvat-connection"]'), null);
+    assert.ok(block.cvatSection.querySelector('#cvat-connection').closest('[hidden]'), 'the card with the connection stays hidden until CVAT is set up');
   } finally {
     globalThis.fetch = real;
   }

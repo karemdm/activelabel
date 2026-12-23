@@ -97,6 +97,7 @@ export function leadSession(sessions, edited) {
  * @property {() => void} [drawScope] Draws the choice of images again.
  * @property {() => void} [drawSend] Draws the buttons that send again.
  * @property {() => Promise<void>} [loadSessions] Reads the sessions again.
+ * @property {() => Promise<void>} [loadTools] Reads the saved logins again.
  */
 
 /** The CVAT and FiftyOne tabs of the Annotations step (tasks to annotate, edit sessions, the sync block).
@@ -110,6 +111,7 @@ export function annotateBlock(page) {
   block.drawScope = () => drawScope(block);
   block.drawSend = () => drawSend(block);
   block.loadSessions = () => loadSessions(block);
+  block.loadTools = () => loadTools(block);
   block.ctx.cvatDraw = (force) => cvatDraw(block, force);   /* redraws the CVAT card only when what it shows changed (keeps the focus) */
   /* the sessions and the count came (here, or when the person came back to the window): draw them */
   block.ctx.editedWatchers = block.ctx.editedWatchers || [];
