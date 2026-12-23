@@ -66,10 +66,11 @@ button.tr-badge:hover { filter: brightness(0.96); }
    a hairline and no zebra, numbers on the right in tabular figures, the head in view while the box scrolls */
 .dt-wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 table.dt { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-table.dt th, table.dt td { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; white-space: nowrap; }
-table.dt thead th { height: 36px; position: sticky; top: 0; z-index: 2; background: var(--bg-surface-2); color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
-table.dt tbody tr:last-child td { border-bottom: 0; }
-table.dt tbody tr:hover { background: var(--bg-hover); }
+/* only the cells of the table itself: a table inside a row's detail (the evaluation of a model) keeps its own (#2360) */
+table.dt > :where(thead, tbody) > tr > :where(th, td) { height: 44px; padding: 0 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; white-space: nowrap; }
+table.dt > thead > tr > th { height: 36px; position: sticky; top: 0; z-index: 2; background: var(--bg-surface-2); color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+table.dt > tbody > tr:last-child > td { border-bottom: 0; }
+table.dt > tbody > tr:hover { background: var(--bg-hover); }
 table.dt tbody tr.is-chosen td { background: var(--accent-soft); }
 table.dt th.num, table.dt td.num { text-align: right; }
 table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
@@ -309,8 +310,9 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-by-size .tr-table th[scope="row"] { max-width: none; overflow: visible; }   /* "Tiny (under 1%)" is a text of the app, not a class name: never cut it */
 .tr-confusion td, .tr-confusion th { text-align: center; }
 .tr-confusion th[scope="row"] { text-align: left; }
-.tr-cell { background: color-mix(in srgb, var(--accent) var(--share, 0%), var(--bg-surface)); }
-.tr-cell.diag { font-weight: 700; }
+/* errors in the danger colour, hits in the success one: a full cell off the diagonal reads as a problem (#2360) */
+.tr-cell { background: color-mix(in srgb, var(--danger) var(--share, 0%), var(--bg-surface)); }
+.tr-cell.diag { font-weight: 700; background: color-mix(in srgb, var(--success) var(--share, 0%), var(--bg-surface)); }
 .tr-cell.zero { color: var(--text-secondary); }
 @media (max-width: 480px) { .tr-actions .btn.small { flex: 1 1 auto; } }
 
@@ -345,22 +347,25 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 /* the page already scrolls: the models table grows with its rows, and with the evaluation of a model open, instead of scrolling inside */
 .dt-wrap:has(.models-table) { max-height: none; }
 @media (max-width: 767px) {   /* a phone: name, result, Current or its button, and the menu */
-  .models-table th, .models-table td { padding: 0 4px; }
+  table.models-table > :where(thead, tbody) > tr > :where(th, td) { padding: 0 4px; }
   .models-table .md-current { font-size: 0; gap: 0; padding-inline: var(--space-1); }   /* the star alone; the word stays for screen readers */
   .models-table [data-act="current"] { display: none; }   /* "Make current" is in the menu of the row */
-  .models-table td:first-child { width: 36px; }
-  .models-table th:nth-child(4), .models-table td:nth-child(4) { display: none; }
+  table.models-table > tbody > tr > td:first-child { width: 36px; }
+  table.models-table > :where(thead, tbody) > tr > :nth-child(4) { display: none; }   /* not the 4th column of an evaluation's table */
 }
 .md-eval { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border-default); min-width: 0; }
 .md-eval h4 { margin: 0; }
 .md-eval p { margin: 0; }
 .md-eval-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4) var(--space-6); align-items: start; }
 .md-eval-scroll { max-height: 18rem; overflow: auto; }
+.md-eval-grid .tr-table { width: 100%; }   /* the tables use the width of their column, not 40% of it (#2360) */
+.md-eval-few { display: flex; gap: var(--space-1); align-items: flex-start; }
+.md-eval-few .icon { color: var(--warning-text); flex: none; margin-top: 0.15rem; }
 .md-eval-actions { margin-top: var(--space-1); }
 .md-eval-thumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-sm); }
-.md-eval-parts { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
-.md-eval-parts legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
-.md-eval-tta { display: flex; flex-direction: column; gap: var(--space-1); }
+.md-eval-parts, .md-eval-tta { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+:is(.md-eval-parts, .md-eval-tta) legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
+.md-eval-tta { margin-top: var(--space-3); }   /* a group of its own, apart from the parts (#2360) */
 .md-note { display: flex; align-items: center; gap: 0.35rem; margin: var(--space-1) 0 var(--space-2); min-width: 0; }
 .md-note > span { overflow-wrap: anywhere; }
 .md-export { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -538,6 +543,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-kind.kind-trained { background: var(--accent-soft); color: var(--accent-text); }
 .md-detail .tr-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.25rem; color: var(--text-secondary); }
 .md-detail .tr-facts strong { font-weight: var(--weight-medium); color: var(--text-primary); }
+.md-part-name { font-weight: 400; }
 .md-metric-v { font-size: var(--text-xl); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .md-mapping { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .md-public-list { display: grid; gap: 0.4rem; }

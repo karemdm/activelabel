@@ -71,6 +71,19 @@ def test_the_classes_are_listed_with_the_most_frequent_first():
     rows = ef.per_class(report)
     assert [r["class"] for r in rows] == ["a", "b", "c"]
     assert rows[0] == {"class": "a", "precision": 1.0, "recall": 0.5, "f1": 0.666667, "support": 4}
+    no_image = {"class": "c", "precision": None, "recall": None, "f1": None, "support": 0}  # (#2360)
+    assert rows[2] == no_image
+
+
+def test_the_macro_f1_leaves_out_the_classes_without_images():
+    report = {
+        "a": {"precision": 1.0, "recall": 1.0, "f1-score": 1.0, "support": 1},
+        "b": {"precision": 0.0, "recall": 0.0, "f1-score": 0.0, "support": 1},
+        "pug": {"precision": 0.0, "recall": 0.0, "f1-score": 0.0, "support": 0},  # only predicted
+        "macro avg": {"precision": 0.33, "recall": 0.33, "f1-score": 0.333333, "support": 2},
+    }
+    assert ef.macro_f1(report) == 0.5
+    assert ef.macro_f1({"macro avg": {"f1-score": 0.4, "support": 0}}) == 0.0
 
 
 def test_the_confusion_matrix_keeps_the_frequent_classes_and_sums_the_rest(monkeypatch):

@@ -306,7 +306,7 @@ test('a model card offers each export format it has and downloads the finished o
 });
 
 test('a K-fold model card says its value is the best fold and shows the mean over the folds (#257)', async () => {
-  setMessages({ 'md.best_fold': 'best fold', 'md.mean_folds_value': 'mean {v}', 'tr.metric.accuracy': 'Accuracy', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.test_value': 'test {v}', 'md.test_no_selection': 'no selection', 'tr.folds_optimistic': 'Optimistic.', 'tr.folds_test_plain': 'Trust the test.' }, 'en');
+  setMessages({ 'md.best_fold': 'best fold', 'md.mean_folds_value': 'mean {v}', 'tr.metric.accuracy': 'Accuracy', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.test_value': 'test {v}', 'md.val_label': 'validation', 'md.test_no_selection': 'no selection', 'tr.folds_optimistic': 'Optimistic.', 'tr.folds_test_plain': 'Trust the test.' }, 'en');
   const ctx = { project: { id: 6, task: 'classification' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
   const base = { model: 'resnet18', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'accuracy', size: 10, classes: ['a'] };
@@ -322,7 +322,7 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
     await settle();
     unfoldAll(panel);
     await settle();
-    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/);
+    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy: validation 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/, '#2360: the metric named once, each number with its part');
     // the mean says why it is optimistic, and that the test value is the one to trust (#980)
     assert.equal(panel.node.querySelector('#model-1 [data-testid="md-folds-mean"]').title, 'Optimistic. Trust the test.');
     assert.doesNotMatch(panel.node.querySelector('#model-2 .tr-facts').textContent, /best fold|mean/);
@@ -442,7 +442,7 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
     const kind = (n) => panel.node.querySelector(`tr[data-key="${n}"] .md-kind`);
     assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
     assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
-    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95 0\.612/);
+    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95: md\.val_label 0\.612/);
     assert.ok(!panel.node.querySelector('#model-2 .tr-meta').textContent.includes('Public'), 'the kind is said once, in the chip');
     /* #1433: the row has the name, the compare box (trained only) and Current or Make current */
     assert.deepEqual([1, 2, 3].map((n) => panel.node.querySelector(`tr[data-key="${n}"] .md-name strong`).textContent), ['m1', 'm2', 'm3']);

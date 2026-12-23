@@ -21,6 +21,7 @@ def test_worker_metrics(scores):
     assert ev["per_class"]["c"]["f1"] == 0
     assert ev["macro_f1"] == pytest.approx((0.5 + 0.8 + 0.0) / 3)
     assert scores.macro_f1([[2, 0], [0, 0]]) == 1.0  # a class absent everywhere does not count
+    assert scores.macro_f1([[1, 1], [0, 0]]) == pytest.approx(2 / 3)  # nor one only predicted (#2360)
     assert scores.accuracy([[0, 0], [0, 0]]) == 0.0
 
 
