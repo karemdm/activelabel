@@ -275,35 +275,12 @@
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
 .cur-similar .cur-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-/* #865, #2248: the problems with the compact similarity map beside them (a column that grows with the screen and
-   never scrolls by itself); the folded thresholds take the whole width above. Under 1280 px the map sits above the
-   problems as one line that opens Explore, and on a phone it is left out (Explore has the map) */
-.cur-split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 480px); gap: var(--space-4); align-items: start; }
-.cur-split-solo { grid-template-columns: minmax(0, 1fr); }
-.cur-side { display: flex; flex-direction: column; gap: var(--space-3); position: sticky; top: calc(var(--topbar-h) + var(--space-3)); }
-.cur-side-map, .cur-limits { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
-.cur-side-map { padding: var(--space-3) var(--space-4); }
-.cur-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-.cur-side-head h3 { margin: 0; font-size: var(--text-md); }
-.cur-side-map .sim-canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--bg-sunken); }
-.cur-side-empty { margin: 0; font-size: var(--text-sm); }
-.cur-side-legend { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
-.cur-side-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--text-primary); box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3px var(--border-strong); }
+/* #865, #2251: the folded thresholds above the problems, which take the whole width (one map only, in Explore) */
+.cur-limits { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-limits summary { display: flex; align-items: center; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .cur-limits .cur-limits-box { padding: 0 var(--space-4) var(--space-3); }
 .cur-limits { margin-bottom: var(--space-3); }
 .cur-limits .hists { margin-top: 0; }
-@media (max-width: 1279px) {
-  .cur-split { grid-template-columns: minmax(0, 1fr); }
-  .cur-side { order: -1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; position: static; max-height: none; overflow: visible; }
-  /* above the problems the map is one line, its title and the way to Explore: a page-wide square would push the
-     problems out of the screen (#2248) */
-  .cur-side-map .cur-side-body { display: none; }
-  .cur-side-map .cur-side-head { margin-bottom: 0; }
-}
-.cur-side-head { flex-wrap: wrap; }
-.cur-side-head .btn { white-space: nowrap; }
-@media (max-width: 480px) { .cur-side { grid-template-columns: minmax(0, 1fr); } .cur-side-map { display: none; } }
 @media (max-width: 480px) { .cur-group-image img { width: 88px; height: 88px; } .cur-group-name { max-width: 88px; } }
 .chip-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h-sm); padding: 0 10px; border-radius: var(--radius-full); border: 1px solid var(--border-default); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-xs); font-weight: var(--weight-medium); cursor: pointer; }
 .chip-btn:hover:not(:disabled) { background: var(--bg-hover); }
@@ -327,6 +304,8 @@
 .sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
 .sim-empty { display: grid; justify-items: center; align-content: center; min-height: 14rem; text-align: center; }
 .sim-empty .ds-empty { padding: var(--space-4); }
+.sim-empty .ds-empty p { max-width: 60ch; }
+.sim-empty .ds-empty .sim-empty-note { max-width: 52ch; margin: var(--space-3) 0 0; font-size: var(--text-xs); }
 dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .sim-models { margin: var(--space-3) 0; padding: 0; border: 0; min-width: 0; }
 .sim-models legend { padding: 0; margin-bottom: var(--space-1); font-weight: var(--weight-medium); }

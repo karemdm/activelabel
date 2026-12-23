@@ -492,7 +492,9 @@ function emptyPanel(block, status) {
     return errorState(status, el('button', { type: 'button', class: 'btn', id: 'sim-retry', onclick: (e) => start(block, e.currentTarget) }, t('sim.retry')),
       el('a', { class: 'btn', href: '/activity' }, t('sim.details')));
   }
-  return el('div', { class: 'sim-empty' }, emptyState('grid', { text: status && block.state.status === 'cancelled' ? status : t('sim.empty'), compact: true }, compute),
+  const empty = emptyState('grid', { text: status && block.state.status === 'cancelled' ? status : t('sim.empty') }, compute);
+  empty.append(el('p', { class: 'muted sim-empty-note' }, t('sim.empty_note')));   // the licence comes before any download, the images stay here (#2251)
+  return el('div', { class: 'sim-empty' }, empty,
     few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) })) : null);
 }
 /** The bar of a finished map, with the model it was made with and the licence of its weights in the menu. @param {SimilarityBlock} block The block. */

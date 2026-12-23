@@ -9,8 +9,6 @@ import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton } from '../../shell/features.js';
 import { issueName } from '../common/names.js';
-import { mapCanvas } from '../map/map_canvas.js';
-import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
 import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
@@ -76,10 +74,6 @@ const SETTLE_MS = 600;
  * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
  * @property {HTMLElement} limitsBox Where the limits form is drawn.
  * @property {HTMLDetailsElement} limitsPanel The folded Limits panel.
- * @property {ReturnType<typeof mapCanvas>} sideCanvas The canvas of the map preview.
- * @property {HTMLElement} sideMap The preview of the map.
- * @property {HTMLElement} split The grid and the column beside it (the Problems tab).
- * @property {HTMLElement} side The column beside the grid: the map preview and the limits, which only apply to the active images.
  * @property {string} limitsSig What the limits form was drawn from.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding.
  * @property {HTMLElement} distBox Where the distribution is drawn.
@@ -99,7 +93,6 @@ const SETTLE_MS = 600;
  * @property {HTMLButtonElement} openFoBtn The button that opens FiftyOne.
  * @property {HTMLButtonElement} pullFoBtn The button that pulls the exclusions of FiftyOne.
  * @property {ReturnType<CurationPage['tabsView']>} sections The tabs.
- * @property {{summary: object|null, issue: string, ids: Set<string>}|null} [marked] The images the map preview marks, and what they were read for.
  */
 
 /**
@@ -130,8 +123,6 @@ export function curationPanel(page) {
     limitsBox,
     /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
     limitsPanel: el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true }, el('summary', null, t('cur.limits')), limitsBox),
-    sideCanvas: mapCanvas(),
-    sideMap: el('div', { class: 'cur-side-body' }),
     limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
     suggestedCount: null,
     distBox: el('div', { class: 'dist-box' }),
@@ -199,16 +190,11 @@ function buildPanel(state) {
   state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   state.sections = state.tabsView('curation', t('cur.sections'), [
-    /* the limits take the whole width above the problems, their histograms side by side; beside the grid only the
-       compact map, which fits the screen without a scroll of its own (#2248) */
+    /* the limits take the whole width above the problems, their histograms side by side; the grid takes the rest:
+       one map only, in Explore (#2248, #2251), which "Show on the map" opens with the images of the problem */
     /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel, state.split = el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node),
-      state.side = el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
-        el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
-          el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
-            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(state) }, t('cur.side_map_open'))),
-          state.sideMap)))] },
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node)] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [state.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [state.distBox] },
   ], 'problems');
@@ -245,11 +231,19 @@ function similarIn(state) {
   const map = exploreOf(state);
   return map && map.mapReady() ? (img) => map.showSimilar(img) : null;
 }
-/** "Open in Explore": the map tab of step 2. @param {CurationState} state The step. */
-function openMap(state) {
-  const tabs = state.ctx.subtabs && state.ctx.subtabs.explore;
-  if (tabs) tabs.select('map');
-  state.page.showTab('explore');
+/**
+ * "Show on the map" (#2251): the images of the chosen problem become the selection of the one map, in Explore.
+ * @param {CurationState} state The step.
+ * @returns {Promise<void>} Resolves once Explore was asked.
+ */
+async function showOnMap(state) {
+  const map = exploreOf(state);
+  if (!map || !state.issue) return;
+  const params = new URLSearchParams({ status: 'active', issue: state.issue === ANY ? 'any' : state.issue, ids_only: 'true', limit: '1' });
+  try {
+    const answer = await api('GET', `/projects/${state.projectId}/images?${params}`);
+    await map.showPicks((answer && answer.ids) || []);
+  } catch (e) { toastError(e); }
 }
 /** @param {CurationState} state The step. */
 function analyzeBtn(state, recompute) {
@@ -313,8 +307,8 @@ async function load(state) {
 async function loadMap(state) {
   const map = exploreOf(state);
   if (!map) return;
-  if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawSide(state); state.labelCheck.refresh(); }); }
-  try { await map.loadMap(); } finally { drawSide(state); state.labelCheck.refresh(); }
+  if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawToolbar(state); state.labelCheck.refresh(); }); }
+  try { await map.loadMap(); } finally { drawToolbar(state); state.labelCheck.refresh(); }
 }
 /** @param {CurationState} state The step. */
 function draw(state) {
@@ -327,9 +321,6 @@ function draw(state) {
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
   state.chipsBox.hidden = !analyzed(state) || state.view !== 'active';
-  state.side.hidden = state.view !== 'active';   // the map preview and the limits are about the active images (#1742)
-  state.split.classList.toggle('cur-split-solo', state.view !== 'active');
-  drawSide(state);
 }
 /**
  * The line of what was measured, only when images wait for the analysis (#2275): "50 of 50 measured" says nothing.
@@ -438,7 +429,7 @@ function choose(state, key) {
   if (state.view !== 'active') { state.view = 'active'; draw(state); }
   state.lowOn = key === LOW;
   state.issue = key === LOW ? '' : key;
-  drawChips(state); drawGroups(state); drawSide(state); state.grid.reload();
+  drawChips(state); drawGroups(state); drawToolbar(state); state.grid.reload();
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }
@@ -451,42 +442,6 @@ function drawLimits(state) {
     summary: state.summary, projectId: state.projectId, open: () => { state.limitsPanel.open = true; },
     saved: async (summary) => { state.summary = summary; await load(state); },
   }));
-}
-/** The preview of the map beside the problems (#865): the images of the chosen problem stand out on it
- *  (map_side.js). The map itself is drawn in Explore (#1397).
- * @param {CurationState} state The step.
- */
-function drawSide(state) {
-  const map = exploreOf(state);
-  if (!map || !map.mapReady()) {
-    fill(state.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
-    return;
-  }
-  const problem = state.view !== 'active' ? null : sideMarked(state);
-  const view = sideView(map.points(), ALL, map.mapInfo(), problem);
-  state.sideCanvas.show(map.points(), view.marked, view.look);
-  fill(state.sideMap, state.sideCanvas, el('p', { class: 'cur-side-legend' },
-    view.count ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null, view.legend));
-}
-/**
- * The images of the chosen problem the map preview marks (#865): read from the image list once per problem and
- * summary (#1743), the preview drawn again when they come.
- * @param {CurationState} state The step.
- * @returns {Set<string>} The ids (empty while they are read).
- */
-function sideMarked(state) {
-  if (!state.issue) return new Set();
-  const kept = state.marked;
-  if (kept && kept.summary === state.summary && kept.issue === state.issue) return kept.ids;
-  const want = { summary: state.summary, issue: state.issue, ids: new Set() };
-  state.marked = want;
-  const params = new URLSearchParams({ status: 'active', issue: state.issue === ANY ? 'any' : state.issue, ids_only: 'true', limit: '1' });
-  api('GET', `/projects/${state.projectId}/images?${params}`).then((answer) => {
-    if (state.marked !== want) return;
-    want.ids = new Set((answer && answer.ids) || []);
-    drawSide(state);
-  }, toastError);
-  return want.ids;
 }
 /** Opens the Active or the Excluded tab (the other filters of the step are left). @param {CurationState} state The step. */
 function openView(state, v) {
@@ -515,6 +470,16 @@ function drawTabs(state) {
         onclick: () => openView(state, v),
       }, v === 'active' ? t('cur.tab_active') : `${t('cur.tab_excluded')} (${num(excluded)})`)));
 }
+/**
+ * "Show on the map", while a problem is chosen and the map exists (#2251).
+ * @param {CurationState} state The step.
+ * @returns {HTMLElement|null} The button, or null.
+ */
+function onMapButton(state) {
+  const map = exploreOf(state);
+  if (!state.issue || !state.filterTotal || !map || !map.mapReady()) return null;
+  return el('button', { type: 'button', class: 'btn', 'data-act': 'on-map', title: t('cur.on_map_hint'), onclick: once(() => showOnMap(state)) }, t('cur.on_map'));
+}
 /** @param {CurationState} state The step. */
 function drawToolbar(state) {
   const n = state.grid.selected.size;
@@ -524,6 +489,7 @@ function drawToolbar(state) {
   if (state.view === 'active') {
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
+      onMapButton(state),
       el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(state) || state.suggestedCount === 0, 'aria-describedby': analyzed(state) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })));
     if (n) {
       buttons.push(

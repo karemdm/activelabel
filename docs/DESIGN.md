@@ -587,10 +587,9 @@ and a panel that opens over the page (the queue, the search) close it.
      While the grid shows the near duplicates, the duplicate groups (`duplicate_groups`) list their thumbnails, the
      image kept first with its reason (`keep_reasons`) and *Manter esta* on the others (`POST /curation/keep`). Below, the step
      tabs (`tabsView`, remembered per project): *Problems* (chips, grid), *Similarity map*, *Uniqueness* (and the
-     video clips), *Distribution* (annotation distribution) and *Text search*. Beside the problems (#865, `.cur-side`,
-     sticky; above them under 1100 px, the map hidden on a phone) sit the compact similarity map, which marks the
-     images of the chosen filter (`markedIds`, drawn last and larger by `drawMap`) with *Open map* to its tab, and the
-     folded *Thresholds* panel (`details#cur-limits`).
+     video clips), *Distribution* (annotation distribution) and *Text search*. The problems take the whole width under the
+     folded *Thresholds* panel (`details#cur-limits`); there is one map only, in Explore (#2251): with a problem chosen,
+     *Show on the map* opens it with the images of that problem as the selection.
      The actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
      *Open in FiftyOne*, *Bring exclusions from FiftyOne* (the last two, and the *Thresholds* panel, only after the analysis); then chips with
      counts per issue (one radio group: one Tab stop, arrow keys move between them; filter the
