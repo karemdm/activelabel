@@ -68,7 +68,7 @@ def test_progress_message_shapes_match_what_the_server_writes():
 def test_every_error_param_the_page_names_is_a_param_the_server_sends():
     """The ``ERROR_PARAMS`` table and what main.js adds with ``nameErrorParams`` only name params that some
     error really carries."""
-    named = object_keys(modules()["shell/api.js"], "export const ERROR_PARAMS =")
+    named = object_keys(modules()["shell/api.js"], "const ERROR_PARAMS =")
     named |= object_keys(modules()["main.js"], "nameErrorParams(")
     assert {"runs", "file", "task", "tool", "status"} <= named
     sent: set[str] = set()
