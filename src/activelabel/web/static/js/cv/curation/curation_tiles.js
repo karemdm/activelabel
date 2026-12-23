@@ -1,6 +1,7 @@
 // @ts-check
-/* Step 3, Curation, the pure parts: the limits and the chips of the filter, the problem tiles with their counts, the
- * lines of the histograms, and the reason a duplicate is kept. */
+/* Step 3, Curation, the pure parts: the limits, the chips of the problems with their counts, the lines of the
+ * histograms, and the reason a duplicate is kept. */
+import { INFORMATIVE, ISSUES } from '../common/names.js';
 
 /** Pairs of limits where the first must not be above the second (the server refuses them too, #340). */
 const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
@@ -11,15 +12,6 @@ const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
  * @returns {string[]|null} The `[low, high]` names of the pair, or null when none contradict.
  */
 export const contradictoryLimits = (values) => ORDERED.find(([low, high]) => values[low] > values[high]) || null;
-
-/**
- * Whether a filter chip is left out: no image has the issue (the chip "all" and the filter now chosen stay).
- * @param {string} key The filter of the chip ('' for "all").
- * @param {number|undefined} count How many images have the issue.
- * @param {string} current The filter chosen now.
- * @returns {boolean} True when the chip is not shown.
- */
-export const chipIsOff = (key, count, current) => key !== '' && key !== current && !(count > 0);
 
 /** The limits shown under each histogram (#340); the others (size, aspect, duplicates) stay in "Other limits". */
 export const HIST_LIMITS = {
@@ -64,67 +56,39 @@ export function nextChip(keys, current, key) {
 }
 
 
-/**
- * The problems the tiles at the top count (#865), with their icon, tone and what they open: `issue` is the server
- * filter of the grid (several flags separated by commas; `exact_duplicate` is the part of the near duplicates that
- * are exact copies), `uniqueness` the "below" filter of the uniqueness, `tab` a tab of the step (the label check).
- */
-const TILES = [
-  { key: 'exact_duplicates', icon: 'copy', tone: 'danger', issue: 'exact_duplicate' },
-  { key: 'near_duplicate', icon: 'images', tone: 'warning', issue: 'near_duplicate' },
-  { key: 'blurry', icon: 'warning', tone: 'warning', issue: 'blurry' },
-  { key: 'dark_bright', icon: 'moon', tone: 'warning', issue: 'dark,bright' },
-  { key: 'suspicious_annotations', icon: 'error', tone: 'danger', tab: 'labelcheck' },
-  { key: 'low_uniqueness', icon: 'chart', tone: 'accent', uniqueness: true },
-];
+/** The filter of the low-uniqueness chip: not a flag of the image but the "below" filter of the uniqueness (#865). */
+export const LOW = 'low';
+
+/** The checks every analysis runs: their chips stay, at 0 disabled, so the row says what was checked (#2275). */
+const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'];
 
 /**
- * The tiles of an analysis: each problem with its count and its share of the active images (0..1). A count the
- * server sends as null (no label check run, no uniqueness computed) leaves its tile out.
- *
- * @param {object|null} summary The curation summary (`issues`, `counts`, `totals.active`).
- * @returns {{key: string, icon: string, tone: string, issue: string|null, uniqueness: boolean, tab: string|null, count: number, share: number}[]}
- *   One per tile shown, in order.
+ * The chips of the problems of an analysis, after "All" and "Only with issues" (#2275): the one way to filter the
+ * grid by problem. The core checks always show (0 is disabled); a rarer flag, an informative one and the low
+ * uniqueness show when an image has it (#1735), or when it is the filter chosen.
+ * @param {object|null} summary The curation summary (`issues`, `counts`).
+ * @param {string} current The filter chosen now (a flag, `LOW`, or keys joined by commas from an old address).
+ * @returns {{key: string, count: number, info: boolean}[]} One per chip, in order; `info` for an informative check.
  */
-export function issueTiles(summary) {
+export function problemChips(summary, current) {
   const flags = (summary && summary.issues) || {};
   const counts = (summary && summary.counts) || {};
-  const active = (summary && summary.totals && summary.totals.active) || 0;
-  const countOf = {
-    exact_duplicates: counts.exact_duplicates || 0,
-    near_duplicate: flags.near_duplicate || 0,
-    blurry: flags.blurry || 0,
-    dark_bright: (flags.dark || 0) + (flags.bright || 0),
-    suspicious_annotations: counts.suspicious_annotations,
-    low_uniqueness: counts.low_uniqueness,
-  };
-  return TILES.filter((x) => countOf[x.key] != null).map((x) => ({
-    key: x.key, icon: x.icon, tone: x.tone, issue: x.issue || null, uniqueness: !!x.uniqueness, tab: x.tab || null,
-    count: countOf[x.key], share: active ? Math.min(1, countOf[x.key] / active) : 0,
-  }));
+  const countOf = (k) => (k === 'exact_duplicate' ? counts.exact_duplicates || 0 : k === LOW ? counts.low_uniqueness : flags[k] || 0);
+  const others = ISSUES.concat(Object.keys(flags)).filter((k, i, all) => !CORE.includes(k) && all.indexOf(k) === i);
+  const keys = [...CORE, ...others.filter((k) => !INFORMATIVE.includes(k)), ...others.filter((k) => INFORMATIVE.includes(k)), LOW]
+    .filter((k) => CORE.includes(k) || k === current || (k === LOW ? countOf(k) != null : countOf(k) > 0));
+  const chips = keys.map((k) => ({ key: k, count: countOf(k) || 0, info: INFORMATIVE.includes(k) }));
+  if (current && current !== '*' && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address
+  return chips;
 }
 
 /**
- * The tile whose filter is `issue`, for the chip of a filter no chip of one problem stands for (#2249): "Dark or
- * bright" filters `dark,bright` and "Exact copies" `exact_duplicate`, so the chosen filter always has a pressed chip
- * with its count, and the grid never looks empty under "All".
- * @param {object|null} summary The curation summary.
- * @param {string} issue The filter chosen (a key, or keys joined by commas).
- * @returns {{key: string, count: number}|null} The tile and its count, or null when no tile filters it.
- */
-export function tileOfIssue(summary, issue) {
-  const tile = issueTiles(summary).find((x) => x.issue === issue);
-  return tile ? { key: tile.key, count: tile.count } : null;
-}
-
-/**
- * Whether a tile can be pressed (#2249): a tile that filters the grid and has no image would only empty it, so it is
- * disabled, unless it is the one pressed (pressing it again shows every image); a tile that opens a tab always works.
- * @param {{tab: string|null, count: number}} tile The tile.
- * @param {boolean} pressed Whether it is the one pressed.
+ * Whether a chip can be pressed (#2249): one without images would only empty the grid, unless it is the one chosen.
+ * @param {{count: number}} chip The chip.
+ * @param {boolean} chosen Whether it is the filter chosen now.
  * @returns {boolean} Whether the button is enabled.
  */
-export const tileEnabled = (tile, pressed) => !!tile.tab || pressed || tile.count > 0;
+export const chipEnabled = (chip, chosen) => chosen || chip.count > 0;
 
 /**
  * The text of why the image of a duplicate group is kept, in the language of the page.

@@ -2,13 +2,13 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { chipIsOff, issueTiles, nextChip, tileEnabled, tileOfIssue } from './curation_tiles.js';
+import { LOW, chipEnabled, nextChip, problemChips } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton } from '../../shell/features.js';
-import { INFORMATIVE, ISSUES, issueName } from '../common/names.js';
+import { issueName } from '../common/names.js';
 import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';
@@ -66,12 +66,11 @@ const SETTLE_MS = 600;
  * @property {Record<string, any>|null} summary The answer of the Curation endpoint.
  * @property {Record<string, any>|null} dists The distributions of the annotations.
  * @property {string} issue The problem chosen as filter (a key, ANY, or empty).
- * @property {boolean} lowOn Whether the low-uniqueness tile is pressed.
+ * @property {boolean} lowOn Whether the low-uniqueness chip is chosen.
  * @property {string} view The tab of the grid: active or excluded.
  * @property {boolean} firstLoad Whether the step was not read yet.
  * @property {HTMLElement} noticeBox The line about the analysis.
- * @property {HTMLElement} chipsBox The chips of the problems.
- * @property {HTMLElement} tilesBox The tiles of the problems.
+ * @property {HTMLElement} chipsBox The chips of the problems: the one filter of the grid by problem (#2275).
  * @property {HTMLElement} groupsBox The groups of duplicates.
  * @property {number} groupsShown How many groups are shown.
  * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
@@ -119,12 +118,11 @@ export function curationPanel(page) {
     summary: null,
     dists: null,
     issue: '',
-    lowOn: false, // the low-uniqueness tile is pressed: the grid keeps the images below the summary's `low_uniqueness_below` (#865)
+    lowOn: false, // the low-uniqueness chip is chosen: the grid keeps the images below the summary's `low_uniqueness_below` (#865)
     view: 'active',
     firstLoad: true,
     noticeBox: el('div', { class: 'cur-notice' }),
     chipsBox: el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') }),
-    tilesBox: el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true }),
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
     groupsShown: GROUPS_PAGE,
     /* the file names of the images in the groups shown (#1165), read from the images list by id */
@@ -187,7 +185,7 @@ function buildPanel(state) {
   });
   state.chipsBox.addEventListener('keydown', (e) => {
     const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled)'))].map((b) => b.dataset.issue);
-    const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : state.issue;
+    const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : chosenChip(state);
     const to = nextChip(keys, at, e.key);
     if (to == null) return;
     e.preventDefault();
@@ -200,7 +198,8 @@ function buildPanel(state) {
   state.sections = state.tabsView('curation', t('cur.sections'), [
     /* the limits take the whole width above the problems, their histograms side by side; beside the grid only the
        compact map, which fits the screen without a scroll of its own (#2248) */
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, state.limitsPanel, state.split = el('div', { class: 'cur-split' },
+    /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel, state.split = el('div', { class: 'cur-split' },
       el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node),
       state.side = el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
@@ -212,9 +211,7 @@ function buildPanel(state) {
   ], 'problems');
   add(state.node,
     el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
-    state.actionsBar,
     state.nextBox,
-    state.tilesBox,
     state.sections.node);
   onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
   /** The Images step sends the person here when every image is excluded. */
@@ -222,8 +219,9 @@ function buildPanel(state) {
   /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
   state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
   state.panel.mount = () => {
-    const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the tile pressed (the problem, low uniqueness or Excluded)
+    const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the chip chosen (the problem, low uniqueness or Excluded)
     if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, firstLoad: false }); state.selLine.draw(); }
+    reserve(state);
     return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state)]);   // a skeleton shows meanwhile (#1103)
   };
   /** Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid. */
@@ -320,7 +318,6 @@ function draw(state) {
   drawNotice(state);
   drawActions(state);
   drawChips(state);
-  drawTiles(state);
   drawGroups(state);
   drawLimits(state);
   drawTabs(state);
@@ -366,70 +363,67 @@ function labelFiftyOne(state) {
   state.pullFoBtn.textContent = t('cur.pull_fo');
   if (!state.pullFoBtn.classList.contains('is-unavailable')) state.pullFoBtn.title = t('cur.fo_hint');   // else it says how to install
 }
+/**
+ * Before the summary comes, the blocks above the grid take the place they will have once it is read, from what the
+ * project already says (#2318): the grid and the map beside it do not jump down while the tab loads.
+ * @param {CurationState} state The step.
+ */
+function reserve(state) {
+  if (state.summary || !state.ctx.project || (state.ctx.project.steps || {}).curation === 'not_analyzed') return;
+  state.limitsPanel.hidden = false;
+  state.chipsBox.hidden = state.view !== 'active';
+}
+/** The chip chosen now: the low uniqueness, or the problem filter. @param {CurationState} state The step. @returns {string} Its key. */
+const chosenChip = (state) => (state.lowOn ? LOW : state.issue);
+/**
+ * The name of a problem chip.
+ * @param {string} key The filter of the chip.
+ * @param {boolean} info Whether the check only describes the image.
+ * @returns {string} The name.
+ */
+function chipName(key, info) {
+  if (key === 'exact_duplicate') return t('cur.tile.exact_duplicates');
+  if (key === LOW) return t('cur.tile.low_uniqueness');
+  const name = key.split(',').map(issueName).join(' / ');
+  return info ? t('cur.chip_info', { name }) : name;
+}
+/**
+ * Help of a problem chip.
+ * @param {string} key The filter of the chip.
+ * @returns {string|null} The text, or null.
+ */
+function chipHelp(key) {
+  if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
+  if (key === LOW) return tr('cur.tile.low_uniqueness.help', '') || null;
+  return tr(`issue.${key}.help`, '') || null;
+}
+/* the one filter of the grid by problem (#2275): "All", "Only with issues", then a chip per check with its count. One
+   radio group: a single Tab stop (the chosen chip) and the arrow keys move between the chips (#340) */
 /** @param {CurationState} state The step. */
 function drawChips(state) {
   const totals = (state.summary && state.summary.totals) || {};
-  const counts = (state.summary && state.summary.issues) || {};
-  /* one radio group: a single Tab stop (the chosen chip) and the arrow keys move between the chips (#340) */
-  const mk = (key, label, n, help) =>
+  const counts = (state.summary && state.summary.counts) || {};
+  const current = chosenChip(state);
+  const mk = (key, label, n, help, enabled = true) =>
     el('button', {
-      type: 'button', role: 'radio', class: `chip-btn${state.issue === key ? ' active' : ''}`, 'aria-checked': state.issue === key ? 'true' : 'false',
-      tabindex: state.issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key,
+      type: 'button', role: 'radio', class: `chip-btn${current === key ? ' active' : ''}`, 'aria-checked': current === key ? 'true' : 'false',
+      tabindex: current === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: !enabled,
       onclick: () => choose(state, key),
     }, el('span', null, label), el('span', { class: 'count' }, num(n)));
   const flagged = flaggedCount(state);
-  /* a filter no image has is left out (#1735), unless it is the one chosen */
-  const keys = ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue));
-  /* the filter of a tile no single chip stands for ("Dark or bright", "Exact copies") gets its own pressed chip (#2249) */
-  const tile = state.issue && state.issue !== ANY && !keys.includes(state.issue) ? tileOfIssue(state.summary, state.issue) : null;
   redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
-    flagged || state.issue === ANY ? mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help')) : null,
-    ...keys.map((k) => mk(k, INFORMATIVE.includes(k) ? t('cur.chip_info', { name: issueName(k) }) : issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))),
-    tile ? mk(state.issue, t(`cur.tile.${tile.key}`), tile.count, tr(`cur.tile.${tile.key}.help`, '')) : null);
-}
-/* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip (the label
-   check opens its tab), and pressing the chosen one again shows every image */
-/** @param {CurationState} state The step. */
-function drawTiles(state) {
-  state.tilesBox.hidden = !analyzed(state);
-  if (state.tilesBox.hidden) return;
-  const tiles = issueTiles(state.summary);
-  state.tilesBox.style.setProperty('--cur-tiles', String(tiles.length));   // one row, never a lone tile below (#1735)
-  redraw(state.tilesBox, ...tiles.map((x) => tileButton(state, x)));
+    mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help'), flagged > 0 || current === ANY),
+    ...problemChips(state.summary, current).map((c) => mk(c.key, chipName(c.key, c.info), c.count, chipHelp(c.key), chipEnabled(c, current === c.key))));
   state.sections.setCount('problems', flaggedCount(state) || null);
-}
-/**
- * The button of one tile.
- * @param {CurationState} state The step.
- * @param {ReturnType<typeof issueTiles>[number]} x The tile.
- * @returns {HTMLElement} The button.
- */
-function tileButton(state, x) {
-  const pressed = x.uniqueness ? state.lowOn : !!x.issue && state.issue === x.issue;
-  return el('button', {
-    type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': x.tab ? null : String(pressed), 'data-tile': x.key,
-    disabled: !tileEnabled(x, pressed),   // a tile without images would only empty the grid (#2249)
-    title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
-    onclick: () => {
-      if (x.tab) { state.sections.select(x.tab, false, true); return; }
-      if (state.view !== 'active') { state.view = 'active'; draw(state); }
-      if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
-        state.issue = ''; state.lowOn = !pressed; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
-      } else {
-        choose(state, pressed ? '' : /** @type {string} */ (x.issue));
-      }
-      state.sections.select('problems', false, true);
-      /** @type {HTMLElement} */ (state.tilesBox.querySelector(`[data-tile="${x.key}"]`)).focus();
-    },
-  },
-  el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
-  el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn('cur.tile_images', x.count))),
-  el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })));
+  state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
 }
 /** @param {CurationState} state The step. */
 function choose(state, key) {
-  state.issue = key; drawChips(state); drawTiles(state); drawGroups(state); drawSide(state); state.grid.reload();
+  if (state.view !== 'active') { state.view = 'active'; draw(state); }
+  state.lowOn = key === LOW;
+  state.issue = key === LOW ? '' : key;
+  drawChips(state); drawGroups(state); drawSide(state); state.grid.reload();
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }

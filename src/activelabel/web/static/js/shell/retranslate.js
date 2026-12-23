@@ -28,7 +28,6 @@ const MARKS = /^([\s▾▸▴▼▲→←›»+×✓·]*)(.*?)([\s▾▸▴▼�
  * the tag "Pequena" of an image, the filter "Pequenas"): the first selector the text sits in picks the key group. */
 export const CONTEXT_KEYS = [
   ['.tag, .thumb-tags', 'tag.'],
-  ['.cur-tile', 'cur.tile.'],
   ['#tasks-progress', 'tasks.progress_'],
   ['.job-state', 'tasks.job_state.'],
   ['.cpair', 'cpair.'],
