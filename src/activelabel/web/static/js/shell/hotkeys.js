@@ -35,7 +35,7 @@ export function storeOneKey(on, storage = undefined) {
 }
 
 /** The scope whose shortcuts are always active. */
-export const GLOBAL = 'global';
+const GLOBAL = 'global';
 
 const SYMBOLS = { Slash: '/', Comma: ',', Period: '.', Minus: '-', Equal: '=', Semicolon: ';', Backquote: '`', Space: 'Space', Escape: 'Esc', Delete: 'Del', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
 

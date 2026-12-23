@@ -11,7 +11,7 @@ import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** The longest tag, as the server takes it. */
-export const TAG_MAX = 50;
+const TAG_MAX = 50;
 
 /**
  * @typedef {{projectId: number, onDone: () => void, onCheck: (scope: string, name: string) => void,

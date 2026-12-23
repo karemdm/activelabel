@@ -5,8 +5,8 @@ import { setAttrs, SVG_NS } from '../../shell/dom.js';
 import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 
 export const MIN_POINTS = 3;     // corners of an outline
-export const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
-export const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
+const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
+const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
 export const VIEW = 400;         // the side of the overlay, as the square the map is laid out on
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
 

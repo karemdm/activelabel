@@ -7,7 +7,7 @@ import { t } from '../../shell/i18n.js';
 import { openInView } from '../../shell/in_view.js';
 
 /** The palette has this many colours (--cat-1..12); the next class repeats the first one with a round chip. */
-export const PALETTE = 12;
+const PALETTE = 12;
 const HEX = /^#[0-9a-f]{6}$/i;
 const NEUTRAL = 'var(--cls-none)';   // a class the project does not list
 

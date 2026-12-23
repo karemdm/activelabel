@@ -8,12 +8,12 @@
 import { redate } from './retranslate_dates.js';
 
 /** The attributes that carry a text the person reads. */
-export const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'aria-description', 'aria-roledescription'];
+const TEXT_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'aria-description', 'aria-roledescription'];
 /** The elements whose text is never an interface text (code, scripts, what the person types). */
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE', 'SVG', 'NOSCRIPT']);
 /** What the pages put on an element whose text and tooltips the person wrote (a project's name, a class, a file): the
  * standard `translate="no"`. The swap never goes into it, whatever the words are. */
-export const USER_TEXT = '[translate="no"]';
+const USER_TEXT = '[translate="no"]';
 /** The separators the pages put between two interface texts in one line ("Images · 3 selected"). */
 const SEPARATORS = /( · | — | – | \| |: )/;
 /** Where one sentence ends and the next starts ("Class a is missing. Only 3 images."): two texts the pages joined. */
@@ -26,7 +26,7 @@ const MARKS = /^([\s▾▸▴▼▲→←›»+×✓·]*)(.*?)([\s▾▸▴▼�
 
 /** Where an English or Portuguese word has one text for two keys that read differently in the other language ("Small":
  * the tag "Pequena" of an image, the filter "Pequenas"): the first selector the text sits in picks the key group. */
-export const CONTEXT_KEYS = [
+const CONTEXT_KEYS = [
   ['.tag, .thumb-tags', 'tag.'],
   ['#tasks-progress', 'tasks.progress_'],
   ['.job-state', 'tasks.job_state.'],
@@ -35,7 +35,7 @@ export const CONTEXT_KEYS = [
   ['.mgal-title, #mgal-exclude', 'mgal.'],
 ];
 /** The texts a placeholder of a key holds come from this group of keys ("Finding: {names}" lists the tags of an image). */
-export const VALUE_KEYS = [['grid.finding', 'tag.']];
+const VALUE_KEYS = [['grid.finding', 'tag.']];
 /** What a size on the page looks like ("761.2 KB"): the number changes separator, the unit stays. */
 const SIZE = /^(\d[\d.,]*)(\s?(?:B|KB|MB|GB|TB))$/;
 

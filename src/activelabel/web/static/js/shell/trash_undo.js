@@ -10,7 +10,7 @@ import { readJson, removeItem, writeJson } from './storage.js';
 import { toast, toastError } from './toast.js';
 
 /** The session key of the project just deleted (or just restored), for the next page. */
-export const DELETED_KEY = 'al-deleted-project';
+const DELETED_KEY = 'al-deleted-project';
 /** Where the Trash is: a section of the settings. */
 export const TRASH_HREF = '/settings#trash';
 
@@ -46,7 +46,7 @@ export function focusNeighbour(root) {
  * @param {() => void} reload Reads the page again.
  * @returns {Promise<void>} Done when the project is back (or the failure was shown).
  */
-export async function undoDelete(item, button, reload) {
+async function undoDelete(item, button, reload) {
   button.disabled = true;
   try {
     const back = await api('POST', `/trash/${encodeURIComponent(item.trash)}/restore`);

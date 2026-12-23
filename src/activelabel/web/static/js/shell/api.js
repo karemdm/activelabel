@@ -4,7 +4,7 @@ import { I18N, nf, t, tn, tr } from './i18n.js';
 import { setConnected } from './online.js';
 
 /* how the interface names the values an error carries (the server sends raw ids, names and numbers) */
-export const ERROR_PARAMS = {
+const ERROR_PARAMS = {
   runs: (n) => `#${n}`,   // as the screens name the runs (#1772)
   versions: (n) => `v${n}`,
   models: (n) => `m${n}`,

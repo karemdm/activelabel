@@ -33,7 +33,7 @@ export function infoOf(block) {
   return { ...scopeInfo(block.state), drawn: drawnInTask(block.drawn, taskOf(block), mapPoints(block).ids) };
 }
 /** The points the canvas draws: the map's own, with the colour of each dot when it is coloured by annotation or class. @param {SimilarityBlock} block The block. */
-export function paintedPoints(block) {
+function paintedPoints(block) {
   const points = mapPoints(block);
   const project = projectOf(block);
   const kept = block.painted;

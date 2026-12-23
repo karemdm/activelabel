@@ -128,7 +128,7 @@ function cancellingBlock(m, fmt) {
  * @param {string} fmt The format.
  * @returns {HTMLElement|null} The line, or null when there is nothing to say.
  */
-export function exportBlock(state, m, fmt) {
+function exportBlock(state, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
   const format = FORMAT_NAMES[fmt] || fmt;
   if ((e.status === 'queued' || e.status === 'running') && e.cancelling) return cancellingBlock(m, fmt);
@@ -158,7 +158,7 @@ export function exportBlocks(state, m) {
  * Downloads a file of the server, as a link with `download` does.
  * @param {string} href Its address.
  */
-export function fetchFile(href) {
+function fetchFile(href) {
   const a = el('a', { href, download: '', hidden: '' });
   document.body.appendChild(a);
   a.click();

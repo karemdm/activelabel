@@ -72,7 +72,7 @@ export function versionNote(model, version, imported) {
  * @param {boolean} imported Whether the model came from another project.
  * @returns {string} The text.
  */
-export function versionLabel(version, model, imported) {
+function versionLabel(version, model, imported) {
   if (imported || version.version !== model.dataset) return t('tr.dataset_short', { n: version.version });
   return t(version.deleted ? 'md.eval_version_trained_deleted' : 'md.eval_version_trained', { n: version.version });
 }

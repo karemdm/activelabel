@@ -74,7 +74,7 @@ const section = (title, rows) => el('section', { class: 'act-menu-section' }, el
  * @param {boolean} failed Whether the queue could not be read (the whole list then).
  * @returns {string} The address.
  */
-export function seeAllHref(rows, failed) {
+function seeAllHref(rows, failed) {
   if (failed) return '/activity';
   return rows.length ? '/activity?status=running' : '/activity';
 }

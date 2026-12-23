@@ -111,7 +111,7 @@ function metricCards(result) {
  * @param {string[]} order The classes of the project.
  * @returns {T[]} The same rows in that order.
  */
-export function projectOrder(rows, order) {
+function projectOrder(rows, order) {
   const rank = (c) => { const at = order.indexOf(c); return at < 0 ? order.length : at; };
   return rows.map((row, i) => ({ row, i })).sort((a, b) => rank(a.row.class) - rank(b.row.class) || a.i - b.i).map((x) => x.row);
 }

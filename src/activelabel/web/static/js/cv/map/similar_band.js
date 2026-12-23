@@ -15,7 +15,7 @@ import { pager } from '../../shell/pager.js';
 /** Groups per page. */
 export const PAGE = 12;
 /** The pause, in milliseconds, after the last move of the cut-off before the groups are asked again. */
-export const CUTOFF_PAUSE_MS = 300;
+const CUTOFF_PAUSE_MS = 300;
 /** Steps of the cut-off slider between its lowest and highest value. */
 const STEPS = 100;
 

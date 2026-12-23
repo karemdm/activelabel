@@ -14,9 +14,9 @@ import { queuedText } from '../../shell/queued.js';
 /** Parts of the dataset version the images come from. */
 export const PARTS = ['val', 'test'];
 /** Which images of the part: the first ones, only those the model gets wrong, or images named one by one. */
-export const PICKS = ['first', 'wrong', 'names'];
+const PICKS = ['first', 'wrong', 'names'];
 /** Most images of one set of maps (the server refuses more). */
-export const MAX_COUNT = 24;
+const MAX_COUNT = 24;
 
 /**
  * Whether a model can have maps: the server says so (a classifier trained in this project whose family has

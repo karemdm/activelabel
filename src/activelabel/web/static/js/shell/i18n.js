@@ -12,7 +12,7 @@ export let nf = new Intl.NumberFormat(LOCALE);
 /** A number with at most one decimal. */
 export let nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** A number with exactly one decimal (the sizes of files: 49,0 KB and 132,4 KB in one panel). */
-export let nf1fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+let nf1fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** A number with exactly two decimals. */
 export let nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** A number with at most three decimals. */
@@ -20,7 +20,7 @@ export let nf3 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 /** Three decimals always (0,410 and 0,612 in one column), for the results of the training runs. */
 export let nf3fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 /** A score or confidence: two decimals, three when the third is not zero (0,50 and 0,502 stay different). */
-export let nfScore = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+let nfScore = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 /** A number with at most four decimals. */
 export let nf4 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 /** A metric value (mAP, accuracy, F1, loss...): always three decimals, so 0,400 and 0,274 line up wherever it is shown.

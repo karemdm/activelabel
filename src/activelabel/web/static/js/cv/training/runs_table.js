@@ -10,7 +10,7 @@ import { datasetText, foldsDoneText } from './run_format.js';
 
 /** The columns of a training run that change on every read (its progress and the time it has taken): they are
  *  drawn again in their cells instead of the whole table (#1772). */
-export const LIVE_COLUMNS = ['status', 'duration'];
+const LIVE_COLUMNS = ['status', 'duration'];
 
 /**
  * Draws the runs table.

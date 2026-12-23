@@ -12,7 +12,7 @@ import { toast, toastError } from '../../shell/toast.js';
 
 export const MAX_CELLS = 400;   // cells of a timeline strip: longer videos are shown in buckets of frames
 /* saved views of the FiftyOne video dataset (curation/video_fiftyone.py) */
-export const FRAMES_VIEW = 'video - frames';
+const FRAMES_VIEW = 'video - frames';
 export const OBJECTS_VIEW = 'video - clips with objects';
 
 /** The saved FiftyOne view of the clips with objects of one class. */

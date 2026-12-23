@@ -68,7 +68,7 @@ export function keepInTask(selected, inTask) {
  * @param {number} task The task.
  * @returns {Promise<Set<string>>} Their ids.
  */
-export async function taskIds(projectId, task) {
+async function taskIds(projectId, task) {
   const data = await api('GET', `/projects/${projectId}/images?status=all&task=${task}&ids_only=true&limit=1`);
   return new Set(data.ids || []);
 }

@@ -66,7 +66,7 @@ export function showDetails(item) {
  * @param {{id: number, name: string}[]} projects The projects (to name the job's one).
  * @returns {object} The line.
  */
-export function lineOfJob(job, projects) {
+function lineOfJob(job, projects) {
   const project = projects.find((p) => p.id === job.project_id);
   const seconds = job.started && job.finished ? (Date.parse(job.finished) - Date.parse(job.started)) / 1000 : NaN;
   return {

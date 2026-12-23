@@ -11,7 +11,7 @@ import { readItem, removeItem, writeItem } from '../../shell/storage.js';
 export const COLUMNS = { min: 4, max: 12 };
 
 /** The narrowest thumbnail of the automatic layout, in pixels, and the gap between thumbnails (the grid's `--space-3`). */
-export const AUTO_TILE = 112;
+const AUTO_TILE = 112;
 const GAP = 12;
 const PREF_KEY = 'al-gallery-cols';
 

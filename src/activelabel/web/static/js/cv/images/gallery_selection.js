@@ -34,7 +34,7 @@ export function drawSelection(step) {
 }
 /** Selects every image of the gallery filter, on every page (one request for the ids, #855).
  *  @param {ImagesStep} step */
-export async function selectAllImages(step) {
+async function selectAllImages(step) {
   try {
     const ids = await step.grid.allIds();
     if (ids) step.grid.setSelected(ids);
@@ -42,7 +42,7 @@ export async function selectAllImages(step) {
 }
 /** Excludes the images selected (the Excluded tab of Curation can restore them).
  *  @param {ImagesStep} step */
-export async function excludeSelected(step) {
+async function excludeSelected(step) {
   await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', done: () => {
     step.grid.reload();
     step.refreshCounts();

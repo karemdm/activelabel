@@ -281,7 +281,7 @@ export async function readDetails(p) {
  * @returns {{known: Map<number, {details: object, model: string}>, details: (p: object) => Promise<{details: object, model: string}>, cover: (p: object) => Promise<object|null>}}
  *   `known` holds the details already read; `details` and `cover` read once and answer the same promise after.
  */
-export function detailsCache() {
+function detailsCache() {
   const known = new Map();
   const reads = new Map();
   const covers = new Map();

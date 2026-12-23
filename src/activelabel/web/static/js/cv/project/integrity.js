@@ -61,7 +61,7 @@ export function reportNodes(report) {
 }
 
 /** One line per task that lists images the project does not have. */
-export function taskRow(task) {
+function taskRow(task) {
   return `${task.name}: ${tn('integrity.task_missing', task.missing)}`;
 }
 

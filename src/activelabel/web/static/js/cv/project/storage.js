@@ -9,7 +9,7 @@ import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { TRASH_HREF } from '../../shell/trash_undo.js';
 
-export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'downloads', 'backups', 'analyses', 'other'];
+const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'downloads', 'backups', 'analyses', 'other'];
 const DEFAULT_DAYS = 30;
 
 /**

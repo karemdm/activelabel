@@ -13,8 +13,8 @@ import { openInView } from './in_view.js';
 /** The browser's key for the ids of the projects opened last, newest first. */
 export const RECENT_KEY = 'al-recent-projects';
 /** How many recent projects the popover lists, and the most a search lists. */
-export const RECENT_LIMIT = 5;
-export const MATCH_LIMIT = 8;
+const RECENT_LIMIT = 5;
+const MATCH_LIMIT = 8;
 
 /**
  * The ids of the projects opened last.

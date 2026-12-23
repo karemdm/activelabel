@@ -13,7 +13,7 @@ import { onLanguage } from '../shell/language.js';
 import { paramFields } from './job_result.js';
 
 /** The parameter of the address that names the job whose drawer is open. */
-export const JOB_PARAM = 'job';
+const JOB_PARAM = 'job';
 
 /**
  * The address of the page with (or without) a job's drawer open.
