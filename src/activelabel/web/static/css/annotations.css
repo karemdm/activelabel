@@ -143,5 +143,10 @@
   .annot-table .task-progress-text { display: none; }
 }
 .target-map .field { margin: 0 0 var(--space-3); max-width: 28rem; }
+/* the classes the project does not have, each with the class it goes to (#2155): as many columns as fit */
+.class-map-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+.class-map-rows .field { margin: 0; min-width: 0; }
+.class-map-rows .field select { width: 100%; }
+.class-map-rows label strong { overflow-wrap: anywhere; }
 .fo-prefs { margin: var(--space-2) 0; }
 .fo-prefs-help { margin: 0.2rem 0 0 1.6rem; max-width: 60ch; }   /* the help of the checkbox on its own line (#2088) */

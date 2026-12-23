@@ -563,6 +563,39 @@ test('#1771: a regression column the project lacks is imported into the target c
   });
 });
 
+test('#2155: a class of the file the project lacks is imported into the class chosen for it, and the previews follow', async () => {
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project = { ...page.ctx.project, task: 'keypoints', classes: ['person'], counts: { annotated: 1 } };
+  const report = mkReport({
+    format: 'yolo', inferred_task: 'keypoints', can_import: true, options: ['import', 'discard'], token: 'abc',
+    classes_found: ['class_0'], classes_new: ['class_0'], counts: { labels_total: 8, labels_per_class: { class_0: 8 } },
+  });
+  const asked = [];
+  const applied = [];
+  await withFetch((url, init) => {
+    if (url.endsWith('/previews')) { asked.push(JSON.parse(init.body)); return {}; }
+    if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return {}; }
+    return { report };
+  }, async () => {
+    const panel = await mountPanel(page);
+    const select = panel.node.querySelector('[data-role=class-map] select');
+    assert.ok(select, 'the class the project lacks gets a choice of class');
+    select.value = 'person';
+    select.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.deepEqual(asked, [{ classes: { class_0: 'person' } }]);
+    assert.ok(panel.node.querySelector('[data-role=classes-found] [data-role=mapped]'), 'the chip shows where it goes');
+    const add = panel.node.querySelector('input[name=ann-mode][value=add]');
+    add.checked = true;
+    add.dispatchEvent(new window.Event('change'));
+    panel.node.querySelector('[data-action=import]').click();
+    await wait();
+    assert.deepEqual(applied, [{ action: 'import', mode: 'add', classes: { class_0: 'person' } }]);
+    panel.node.remove();
+  });
+});
+
 test('the import report takes the place of the drop zone; with nothing usable its way on is another file, not only Discard (#2093)', async () => {
   setMessages({ 'ann.choose_other': 'Choose other files', 'ann.nothing_usable': 'Nothing in this file can be used.', 'option.discard': 'Discard' }, 'en');
   const withLabels = reportPage();
