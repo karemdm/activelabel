@@ -13,6 +13,7 @@ import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
+import { can } from '../../shell/capabilities.js';
 
 /** The text of a run in the list: its number, model and task.
  *  @param {{number: number, model: number, model_label: string, task_name: string}} r A run with confidences.
@@ -98,7 +99,7 @@ function hasObjects(block) {
 }
 /** @param {NextImagesState} block */
 function canFiftyone(block) {
-  return !fiftyoneMissing() && !!block.ctx.project && !['keypoints', 'regression'].includes(block.ctx.project.task);
+  return !fiftyoneMissing() && can(block.ctx.project, 'fiftyone_edit');
 }
 /** @param {NextImagesState} block */
 async function load(block) {
