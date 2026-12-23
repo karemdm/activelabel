@@ -1,12 +1,14 @@
 // @ts-check
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
- * the colour of their class (a prediction dashed, dimmed under the review threshold), the handles of the selected one
- * (its vertices and a dot on each edge) and the status line. */
+ * the colour of their class (a prediction dashed, dimmed under the review threshold), their holes cut out of them and
+ * outlined (#1663), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
+ * status line. */
 import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
+import { allRings, cutPath } from './polygon_holes.js';
 
 /** @typedef {import('./polygon_editor.js').PolygonEditorState} PolygonEditorState */
 
@@ -30,12 +32,19 @@ export function render(s) {
     const lb = s.labels[place];
     const { dim = false } = s.look(lb, place);
     const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
+    const clip = holesOf(s, svg, lb, place);
     lb.polygons.forEach((ring, index) => {
       if (!isRing(ring)) return;
-      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index) };
+      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), ...(clip ? { 'clip-path': clip } : {}) };
       if (s.editable) Object.assign(attrs, { tabindex: '0', role: 'button', 'aria-label': t(s.semantic ? 'shapes.region' : 'shapes.polygon', { label: lb.label, n: place + 1 }) });
       const node = document.createElementNS(SVG_NS, 'polygon');
       setAttrs(node, attrs);
+      svg.append(node);
+    });
+    allRings(lb).forEach((ring, index) => {
+      if (index < lb.polygons.length || !isRing(ring)) return;
+      const node = document.createElementNS(SVG_NS, 'polygon');
+      setAttrs(node, { class: `shape-hole${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), 'aria-hidden': 'true' });
       svg.append(node);
     });
   }
@@ -49,6 +58,26 @@ export function render(s) {
     /** @type {HTMLElement|null} */ (s.canvas.element.querySelector(find))?.focus({ preventScroll: true });
     s.restoring = false;
   }
+}
+
+/**
+ * Adds the clip path that cuts the holes of a label out of its fill and outline.
+ * @param {PolygonEditorState} s The state.
+ * @param {SVGElement} svg The drawing.
+ * @param {any} lb The label.
+ * @param {number} place Its place.
+ * @returns {string|null} The `clip-path` of its rings, or null when it has no hole.
+ */
+function holesOf(s, svg, lb, place) {
+  if (!(lb.holes ?? []).some(isRing)) return null;
+  const id = `${s.uid}-cut-${place}`;
+  const clip = document.createElementNS(SVG_NS, 'clipPath');
+  setAttrs(clip, { id, clipPathUnits: 'userSpaceOnUse', 'data-place': String(place) });
+  const path = document.createElementNS(SVG_NS, 'path');
+  setAttrs(path, { d: cutPath(lb.holes), 'clip-rule': 'evenodd' });
+  clip.append(path);
+  svg.append(clip);
+  return `url(#${id})`;
 }
 
 /**
@@ -84,7 +113,7 @@ export function drawHandles(s, rings = null) {
   const layer = s.canvas.layer('handles');
   if (!layer) return;
   const lb = s.selected === null ? null : s.labels[s.selected];
-  const around = rings || (lb && hasRings(lb) ? lb.polygons : null);
+  const around = rings || (lb && hasRings(lb) ? allRings(lb) : null);
   if (!s.editable || !around) { fill(layer); return; }
   const list = handlesOf(around);
   const drawn = /** @type {HTMLElement[]} */ ([...layer.children]);
@@ -123,9 +152,10 @@ export function status(s) {
   const label = s.selected === null ? null : s.labels[s.selected];
   let text = '';
   if (!s.editable) text = '';
-  else if (s.tool === 'polygon' && s.drawer.refused?.()) text = t('shapes.poly_crosses');
-  else if (s.tool === 'polygon') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
-  else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: label.polygons[s.vertex.ring].length });
+  else if (s.drawer.refused?.()) text = t(s.drawer.reason?.() === 'outside' ? 'shapes.hole_outside' : 'shapes.poly_crosses');
+  else if (s.tool === 'hole' && !s.drawer.active()) text = t('shapes.hole_start');
+  else if (s.tool === 'polygon' || s.tool === 'hole') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
+  else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: allRings(label)[s.vertex.ring].length });
   s.status.textContent = text;
   s.status.hidden = !text;
 }

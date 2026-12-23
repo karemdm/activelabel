@@ -1,6 +1,7 @@
 // @ts-check
 /* The tools of the shape layer (#1423) and their keys. A tool is an entry of TOOLS (its id, key and name); the tool
- * column of the annotator lists them and a key picks one. Select (V), Box (B, detection), Point (P, keypoints) and Polygon (G, segmentation); a drawing tool is added as a new
+ * column of the annotator lists them and a key picks one. Select (V), Box (B, detection), Point (P, keypoints), Polygon (P, segmentation) and Hole (M, segmentation: a ring
+ * cut out of a polygon, #1663; M again goes back to Polygon); a drawing tool is added as a new
  * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
  * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. */
@@ -23,6 +24,7 @@ export const TOOLS = [
   { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', icon: 'box', tasks: ['detection'] },
   { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', icon: 'point', tasks: ['keypoints'] },
   { id: 'polygon', code: 'KeyP', label: 'P', text: 'shapes.tool_polygon', icon: 'polygon', tasks: ['segmentation'] },
+  { id: 'hole', code: 'KeyM', label: 'M', text: 'shapes.tool_hole', icon: 'hole', tasks: ['segmentation'] },
 ];
 
 /**

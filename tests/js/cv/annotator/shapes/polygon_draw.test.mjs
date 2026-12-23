@@ -109,3 +109,16 @@ test('#1663: a polygon that crosses itself is not closed: it stays open, says so
   assert.equal(drawer.finish(), true);
   assert.equal(done.length, 1, 'a plain square closes');
 });
+
+test('#1663: a ring that `fits` turns down stays open and says why; one that fits is handed over', () => {
+  const canvas = fakeCanvas();
+  const done = [];
+  let ok = false;
+  const drawer = createPolygonDrawer({ canvas, size: () => ({ width: 200, height: 100 }), done: (ring) => done.push(ring), fits: () => ok });
+  for (const [x, y] of [[20, 20], [100, 20], [60, 80]]) drawer.down(click(x, y));
+  assert.equal(drawer.finish(), true);
+  assert.deepEqual([done.length, drawer.refused(), drawer.reason(), drawer.count()], [0, true, 'outside', 3]);
+  ok = true;
+  drawer.finish();
+  assert.deepEqual([done.length, drawer.refused(), drawer.reason()], [1, false, null]);
+});

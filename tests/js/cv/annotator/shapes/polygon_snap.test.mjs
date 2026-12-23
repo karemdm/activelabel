@@ -7,6 +7,7 @@ test('#1663: the targets are every vertex of every polygon of the image; boxes a
   const labels = [{ polygons: [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]], [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6]]] }, { bbox: [0, 0, 1, 1] }];
   assert.equal(s.snapTargets(labels).length, 6);
   assert.deepEqual(s.snapTargets([]), []);
+  assert.equal(s.snapTargets([{ ...labels[0], holes: [[[0.12, 0.12], [0.15, 0.12], [0.15, 0.15]]] }]).length, 9, 'and of their holes');
 });
 
 test('#1663: a point snaps to the nearest target within the distance on screen, else stays', () => {

@@ -7,12 +7,12 @@
 export const SNAP = 8;
 
 /**
- * The vertices a new vertex may snap to: every vertex of every polygon of the image.
- * @param {Array<{polygons?: number[][][]}>} labels The labels of the image.
+ * The vertices a new vertex may snap to: every vertex of every polygon of the image, holes included.
+ * @param {Array<{polygons?: number[][][], holes?: number[][][]}>} labels The labels of the image.
  * @returns {number[][]} The vertices, relative.
  */
 export function snapTargets(labels) {
-  return labels.flatMap((lb) => (lb.polygons ?? []).flat());
+  return labels.flatMap((lb) => [...(lb.polygons ?? []), ...(lb.holes ?? [])].flat());
 }
 
 /**

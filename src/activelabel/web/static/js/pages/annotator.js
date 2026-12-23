@@ -191,9 +191,10 @@ function addTools(a) {
   a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id) });
 }
 
-/** A tool picked (by a click or its key): the column and the shape layer follow. */
+/** A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon. */
 function pickTool(a, id) {
-  a.tool = id;
+  a.tool = id === 'hole' && a.tool === 'hole' ? 'polygon' : id;
+  id = a.tool;
   a.tools.setCurrent(id);
   a.shapes.setTool(id);
 }

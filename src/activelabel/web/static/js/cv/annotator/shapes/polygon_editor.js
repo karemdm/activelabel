@@ -7,7 +7,9 @@
  * vertex is selected), I adds a vertex after the selected one, Delete takes the selected vertex away (the polygon
  * when no vertex is selected, and a triangle's last vertex takes the ring with it) and Shift+Delete the whole polygon.
  * The Polygon tool draws a new one of the current class: a click per vertex, Enter, a double click or a click on the
- * first vertex closes it, Backspace takes the last vertex back, Esc lets it go (polygon_draw.js). Like the other
+ * first vertex closes it, Backspace takes the last vertex back, Esc lets it go (polygon_draw.js). The Hole tool draws
+ * the same way and cuts the ring out of the selected polygon, or of the top one it lies in (#1663, polygon_holes.js);
+ * the vertices of a hole are handles like the others, and a hole moves and is copied with its polygon. Like the other
  * editors (shape_editor.js, point_editor.js) it keeps no copy of the labels beyond the image shown: every finished
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The
  * format is in polygon_geometry.js. In a semantic project each polygon is a region of its class (no copy of it). Below
@@ -18,10 +20,14 @@ import { t } from '../../../shell/i18n.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
 import { snapTargets } from './polygon_snap.js';
-import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
+import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withNewPolygon, withPolygonCopy } from './polygon_geometry.js';
+import { allRings, cutPath, cutTarget, withAllRings, withHole, withVertexAdded, withVertexRemoved } from './polygon_holes.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { change, flush, NUDGE_WAIT } from './shape_editor.js';
+
+/** How many polygon layers were made (it numbers the ids of their clip paths). */
+let editors = 0;
 
 /**
  * The state of a polygon layer, shared by its helpers (and by polygon_layer.js, which draws it).
@@ -34,7 +40,8 @@ import { change, flush, NUDGE_WAIT } from './shape_editor.js';
  * @property {(label: any, place: number) => {dim?: boolean}} look Whether a polygon is dimmed.
  * @property {() => string|null} currentClass The class a new polygon gets.
  * @property {boolean} semantic Whether the project is semantic.
- * @property {string} tool The tool: `select` or `polygon`.
+ * @property {string} tool The tool: `select`, `polygon` or `hole`.
+ * @property {string} uid What makes the ids of this layer's clip paths unique on the page.
  * @property {*} drawer The drawer of new polygons (polygon_draw.js).
  * @property {any[]} labels The labels of the image shown.
  * @property {string|null} key The image they belong to.
@@ -58,7 +65,7 @@ import { change, flush, NUDGE_WAIT } from './shape_editor.js';
  */
 function select(s, place, vertex = null) {
   const next = place !== null && s.labels[place] && hasRings(s.labels[place]) ? place : null;
-  const ring = next !== null && vertex ? s.labels[next].polygons[vertex.ring] : null;
+  const ring = next !== null && vertex ? allRings(s.labels[next])[vertex.ring] : null;
   const picked = vertex && ring && ring[vertex.index] ? { ring: vertex.ring, index: vertex.index } : null;
   const moved = next !== s.selected;
   if (!moved && picked?.ring === s.vertex?.ring && picked?.index === s.vertex?.index) return;
@@ -92,7 +99,7 @@ function show(s, labels, o = {}) {
   const before = s.selected;
   const vertex = same && wanted === s.selected ? s.vertex : null;
   s.selected = wanted !== null && labels[wanted] && hasRings(/** @type {any} */ (labels[wanted])) ? wanted : null;
-  s.vertex = s.selected !== null && vertex && /** @type {any} */ (labels[s.selected]).polygons[vertex.ring]?.[vertex.index] ? vertex : null;
+  s.vertex = s.selected !== null && vertex && allRings(/** @type {any} */ (labels[s.selected]))[vertex.ring]?.[vertex.index] ? vertex : null;
   render(s);
   if (s.selected !== before || !same) s.onSelect(s.selected);
 }
@@ -117,13 +124,13 @@ function commit(s, labels) {
  */
 function nudge(s, px, py) {
   if (!s.editable || s.selected === null) return false;
-  const rings = s.labels[s.selected].polygons;
+  const rings = allRings(s.labels[s.selected]);
   let next;
   if (s.vertex) {
     const p = rings[s.vertex.ring][s.vertex.index];
     next = moveVertex(rings, s.vertex.ring, s.vertex.index, p[0] + px / (s.size?.width || 1000), p[1] + py / (s.size?.height || 1000));
   } else next = nudgeRings(rings, px, py, s.size);
-  s.labels = withRings(s.labels, s.selected, next);
+  s.labels = withAllRings(s.labels, s.selected, next);
   render(s);
   clearTimeout(s.pending);
   s.pending = setTimeout(() => change(s, s.labels), NUDGE_WAIT);
@@ -155,7 +162,7 @@ function remove(s) {
   if (!s.editable || s.selected === null) return false;
   if (!s.vertex) return removePolygon(s);
   const place = s.selected;
-  const gone = withoutVertex(s.labels, place, s.vertex.ring, s.vertex.index);
+  const gone = withVertexRemoved(s.labels, place, s.vertex.ring, s.vertex.index);
   s.vertex = null;
   if (gone.length < s.labels.length) { s.selected = null; commit(s, gone); s.onSelect(null); } else commit(s, gone);
   return true;
@@ -169,7 +176,7 @@ function remove(s) {
 function insertAfter(s) {
   if (!s.editable || s.selected === null || !s.vertex) return false;
   const { ring, index } = s.vertex;
-  commit(s, withInsertedVertex(s.labels, s.selected, ring, index));
+  commit(s, withVertexAdded(s.labels, s.selected, ring, index));
   select(s, s.selected, { ring, index: index + 1 });
   return true;
 }
@@ -201,11 +208,19 @@ function duplicate(s) {
 }
 
 /**
- * Adds a drawn polygon, in the current class, and selects it.
+ * Adds a drawn polygon, in the current class, and selects it; with the Hole tool the ring is cut out of a polygon
+ * instead, and that polygon is selected.
  * @param {PolygonEditorState} s The state.
  * @param {number[][]} ring The outline.
  */
 function addPolygon(s, ring) {
+  if (s.tool === 'hole') {
+    const place = cutTarget(s.labels, /** @type {any} */ (ring), s.selected);
+    if (place === null || !s.editable) return;
+    commit(s, withHole(s.labels, place, /** @type {any} */ (ring)));
+    select(s, place);
+    return;
+  }
   const name = s.currentClass() ?? s.classes[0];
   if (name === undefined || !s.editable) return;
   commit(s, withNewPolygon(s.labels, name, /** @type {any} */ (ring)));
@@ -213,14 +228,14 @@ function addPolygon(s, ring) {
 }
 
 /**
- * Picks the tool in use (`select` or `polygon`); a polygon in progress is let go.
+ * Picks the tool in use (`select`, `polygon` or `hole`); a polygon in progress is let go.
  * @param {PolygonEditorState} s The state.
  * @param {string} id The tool.
  */
 function setTool(s, id) {
   s.drawer.cancel();
   s.tool = id;
-  s.canvas.element.classList.toggle('is-drawing-polygon', id === 'polygon');
+  s.canvas.element.classList.toggle('is-drawing-polygon', id === 'polygon' || id === 'hole');
   status(s);
 }
 
@@ -244,10 +259,13 @@ function setEditable(s, on) {
  * @param {number[][][]} rings Where its rings are now.
  */
 function paintLive(s, place, rings) {
-  for (const node of s.canvas.layer('labels')?.querySelectorAll(`.shape-poly[data-place="${place}"]`) || []) {
+  const layer = s.canvas.layer('labels');
+  for (const node of layer?.querySelectorAll(`.shape-poly[data-place="${place}"], .shape-hole[data-place="${place}"]`) || []) {
     const ring = rings[Number(node.getAttribute('data-ring'))];
     if (ring) node.setAttribute('points', pointsOf(ring));
   }
+  const outer = (s.labels[place]?.polygons ?? []).length;
+  layer?.querySelector(`clipPath[data-place="${place}"] path`)?.setAttribute('d', cutPath(rings.slice(outer)));
   drawHandles(s, rings);
 }
 
@@ -280,7 +298,7 @@ function onUp(s, event, keep) {
   if (!d || d.pointer !== event.pointerId) return;
   s.drag = null;
   for (const [type, fn] of d.listeners) window.removeEventListener(type, fn);
-  if (keep && (d.moved || d.inserted)) commit(s, withRings(s.labels, d.place, d.now));
+  if (keep && (d.moved || d.inserted)) commit(s, withAllRings(s.labels, d.place, d.now));
   else if (d.moved || d.inserted) { if (d.inserted) s.vertex = null; render(s); }
 }
 
@@ -301,7 +319,7 @@ function onDown(s, event) {
   if (place === null || !s.labels[place]) return;
   const ring = handle ? Number(/** @type {HTMLElement} */ (handle).dataset.ring) : null;
   let index = handle ? Number(/** @type {HTMLElement} */ (handle).dataset.index) : null;
-  let rings = s.labels[place].polygons;
+  let rings = allRings(s.labels[place]);
   const inserted = Boolean(handle?.classList.contains('shape-midpoint'));
   if (inserted && ring !== null && index !== null) {  // the new vertex is on the screen only until the drag ends
     rings = insertVertex(rings, ring, index);
@@ -341,7 +359,7 @@ function onKey(s, event) {
 function listen(s) {
   const { element } = s.canvas;
   for (const name of ['labels', 'handles']) s.canvas.layer(name)?.addEventListener('pointerdown', (/** @type {PointerEvent} */ event) => onDown(s, event));
-  const drawing = () => s.editable && s.tool === 'polygon';
+  const drawing = () => s.editable && (s.tool === 'polygon' || s.tool === 'hole');
   element.addEventListener('pointerdown', (/** @type {PointerEvent} */ event) => {  // before the canvas pans and before a polygon below is grabbed
     if (drawing() && s.drawer.down(event)) { event.stopPropagation(); event.preventDefault(); status(s); }
   }, true);
@@ -395,12 +413,13 @@ function listen(s) {
 export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
   /** @type {PolygonEditorState} */
   const s = {
-    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
+    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
     selected: /** @type {number|null} */ (null), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
-  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels) });
+  const fits = (/** @type {number[][]} */ ring) => s.tool !== 'hole' || cutTarget(s.labels, /** @type {any} */ (ring), s.selected) !== null;
+  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels), fits });
   listen(s);
   s.notice.hidden = s.editable;
   return {

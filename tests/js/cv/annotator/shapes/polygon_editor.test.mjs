@@ -13,6 +13,7 @@ const { NUDGE_WAIT } = await import('../../../../../src/activelabel/web/static/j
 setMessages({
   'shapes.polygon': '{label}, polygon {n}', 'shapes.region': '{label}, region {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.read_only': 'Read only here',
   'shapes.poly_start': 'Start a {label}', 'shapes.poly_crosses': 'Crosses itself', 'shapes.poly_drawing_one': '{n} vertex', 'shapes.poly_drawing_other': '{n} vertices', 'shapes.poly_vertex': 'Vertex {n} of {total}',
+  'shapes.hole_start': 'Draw a hole', 'shapes.hole_outside': 'Hole outside',
 }, 'en');
 
 /** A stand-in canvas: the image is 200 × 100 px on screen. */
@@ -276,4 +277,54 @@ test('#1663: Enter on a polygon that crosses itself saves nothing and the status
   assert.equal(editor.status.textContent, 'Crosses itself');
   key('Escape');
   assert.equal(editor.status.textContent, 'Start a cat');
+});
+
+const holes = (canvas) => [...canvas.layers.labels.querySelectorAll('.shape-hole')];
+
+test('#1663: the Hole tool cuts the ring out of the selected polygon; the hole is drawn, clipped out, moved and copied with it', () => {
+  const { canvas, editor, changes } = make();
+  editor.select(1);
+  editor.setTool('hole');
+  assert.equal(editor.status.textContent, 'Draw a hole');
+  assert.ok(canvas.element.classList.contains('is-drawing-polygon'));
+  for (const [x, y] of [[130, 65], [150, 65], [140, 75]]) pointer('pointerdown', canvas.element, x, y);
+  key('Enter');
+  assert.equal(changes.length, 1);
+  const cut = changes[0].labels[1];
+  assert.deepEqual(cut.holes, [[[0.65, 0.65], [0.75, 0.65], [0.7, 0.75]]]);
+  assert.deepEqual([cut.polygons, cut.bbox, cut.score, cut.model], [LABELS[1].polygons, LABELS[1].bbox, 0.8, 'm'], 'the rest is kept');
+  assert.equal(editor.tool(), 'hole');
+  assert.equal(editor.selected(), 1);
+  assert.equal(holes(canvas).length, 1);
+  assert.equal(holes(canvas)[0].getAttribute('points'), '65,65 75,65 70,75');
+  const ring = polys(canvas).find((p) => p.dataset.place === '1');
+  const clip = canvas.layers.labels.querySelector(ring.getAttribute('clip-path').slice(4, -1));
+  assert.equal(clip.querySelector('path').getAttribute('d'), 'M0 0H100V100H0ZM65 65L75 65L70 75Z');
+  assert.equal(vertices(canvas).length, 7, 'the vertices of the hole are handles too');
+  editor.setTool('select');
+  pointer('pointerdown', ring, 125, 62);
+  pointer('pointermove', ring, 145, 72);
+  pointer('pointerup', ring, 145, 72);
+  assert.deepEqual(changes[1].labels[1].holes[0][0], [0.75, 0.75], 'the hole moves with its polygon');
+  editor.duplicate();
+  assert.equal(changes[2].labels.at(-1).holes.length, 1, 'a copy keeps the hole');
+});
+
+test('#1663: a hole outside every polygon is not cut: the ring stays open and the status says why; Delete on a hole vertex takes the hole away', () => {
+  const { canvas, editor, changes } = make();
+  editor.setTool('hole');
+  for (const [x, y] of [[20, 2], [40, 2], [30, 12]]) pointer('pointerdown', canvas.element, x, y);
+  key('Enter');
+  assert.equal(changes.length, 0);
+  assert.equal(editor.status.textContent, 'Hole outside');
+  key('Escape');
+  for (const [x, y] of [[130, 65], [150, 65], [140, 75]]) pointer('pointerdown', canvas.element, x, y);
+  key('Enter');
+  assert.equal(changes.length, 1, 'no polygon selected: the one it lies in');
+  editor.setTool('select');
+  vertices(canvas).find((v) => v.dataset.ring === '1').focus();
+  assert.equal(editor.status.textContent, 'Vertex 1 of 3');
+  editor.remove();
+  assert.equal('holes' in changes[1].labels[1], false);
+  assert.equal(holes(canvas).length, 0);
 });
