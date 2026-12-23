@@ -634,3 +634,20 @@ def test_the_light_routes_copy_no_label_and_follow_a_label_save(tmp_path, monkey
     summary = client.get("/api/projects/1/annotations").json()
     assert summary["labels_per_class"] == {"car": 1, "dog": 1} and summary["images_empty"] == 0
     assert client.get("/api/projects/1").json()["counts"]["labels"] == 2
+
+
+def test_the_classes_the_person_mapped_reach_the_previews_and_the_import(tmp_path):
+    """#2155: ``class_0`` of YOLO labels without names can go to a class the project already has."""
+    client, state = setup_project(tmp_path)
+    state.store.update(1, classes=["person"])
+    files = [("files", ("0.txt", b"0 0.5 0.5 0.2 0.2\n")), ("files", ("1.txt", b"1 0.5 0.5 0.2 0.2\n"))]
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    assert sorted(report["classes_new"]) == ["class_0", "class_1"]
+    url = f"/api/projects/1/annotations/{report['token']}"
+    bad = client.post(f"{url}/previews", json={"classes": {"class_0": "car"}})
+    assert bad.status_code == 400 and bad.json()["code"] == "class_map_unknown"
+    assert client.post(f"{url}/previews", json={"classes": {"class_0": "person"}}).status_code == 200
+    summary = client.post(f"{url}/apply", json={"action": "import", "classes": {"class_0": "person"}})
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["classes_added"] == ["class_1"]
+    assert client.get("/api/projects/1").json()["classes"] == ["person", "class_1"]

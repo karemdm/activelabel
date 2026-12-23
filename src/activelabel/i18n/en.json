@@ -3233,6 +3233,7 @@
   "error.values_not_regression": "Only a regression project has values per image.",
   "error.target_unknown": "\"{target}\" is not a target of this project.",
   "error.target_map_unknown": "\"{target}\" is not a target of this project.",
+  "error.class_map_unknown": "\"{name}\" is not a class of this project.",
   "error.value_invalid": "A value must be a finite number: \"{target}\" was not.",
   "error.cvat_not_for_regression": "CVAT keeps shapes and class tags, not a number per image. Use a CSV or JSON file with the values.",
   "error.tool_unsupported": "Sessions of {tool} are no longer supported: close this session.",

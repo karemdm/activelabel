@@ -701,3 +701,77 @@ def test_a_suggestion_does_not_take_the_place_of_a_label_of_the_file(proj, mode)
     final = load_annotations(store.dir(project.id)).images
     assert final[ids["a.png"]] == [Label("cat", bbox=[0, 0, 0.5, 0.5])]  # the repeated suggestion goes
     assert [(lb.label, lb.model) for lb in final[ids["b.png"]]] == [("cat", None), ("dog", "m1")]
+
+
+def _nameless_yolo():
+    """YOLO labels without data.yaml: the classes come as ``class_0``, ``class_1`` (#2155)."""
+    return [
+        ("labels/a.txt", io.BytesIO(b"0 0.5 0.5 0.2 0.2\n1 0.3 0.3 0.2 0.2\n")),
+        ("labels/b.txt", io.BytesIO(b"0 0.4 0.4 0.2 0.2\n")),
+    ]
+
+
+def _person_project(tmp_path):
+    return make_project(tmp_path, ["a.png", "b.png"], task="detection", classes=["person"])
+
+
+def test_a_class_of_the_file_mapped_to_one_of_the_project_takes_its_labels(tmp_path):
+    """#2155: ``class_0`` of a YOLO without names was always created as a new class."""
+    store, project, manifest = _person_project(tmp_path)
+    token = stage(store.dir(project.id), _nameless_yolo())
+    chosen = {"CLASS_0": "Person", "class_1": ""}  # case does not matter; empty: a new class
+    summary = apply(store, project.id, manifest, token, "import", classes=chosen)
+    assert store.get(project.id).classes == ["person", "class_1"]  # class_0 is not created, class_1 is
+    assert summary["classes_added"] == ["class_1"]
+    saved = load_annotations(store.dir(project.id))
+    names = sorted(lb.label for items in saved.images.values() for lb in items)  # type: ignore[union-attr]
+    assert names == ["class_1", "person", "person"]
+
+
+def test_without_a_mapping_the_classes_of_the_file_stay_new(tmp_path):
+    store, project, manifest = _person_project(tmp_path)
+    apply(store, project.id, manifest, stage(store.dir(project.id), _nameless_yolo()), "import")
+    assert store.get(project.id).classes == ["person", "class_0", "class_1"]
+
+
+def test_the_previews_and_the_add_mode_count_the_labels_under_the_mapped_class(tmp_path):
+    """A box of ``class_0`` the image already has as ``person`` is the same box once mapped."""
+    store, project, manifest = _person_project(tmp_path)
+    first = next(r.id for r in manifest.all() if r.name == "a.png")
+    box = Label("person", bbox=[0.4, 0.4, 0.2, 0.2])
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, ["person"], {first: [box]}, {}))
+    token = stage(store.dir(project.id), _nameless_yolo())
+    chosen = {"class_0": "person", "class_1": "person"}
+    assert mapped_previews(store, project.id, manifest, token, {})["addition"]["objects_added"] == 3
+    mapped = mapped_previews(store, project.id, manifest, token, {}, chosen)
+    assert mapped["addition"] == {"objects_added": 2, "objects_skipped": 1}
+    summary = apply(store, project.id, manifest, token, "import", mode="add", classes=chosen)
+    assert summary["labels_imported"] == 2 and summary["classes_added"] == []
+    assert store.get(project.id).classes == ["person"]
+
+
+def test_the_class_map_of_the_summary_names_the_mapped_class(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection", classes=["fruit"])
+    token = stage(store.dir(project.id), _ordered_yolo())
+    chosen = {"apple": "fruit", "mango": "fruit"}
+    summary = apply(store, project.id, manifest, token, "import", classes=chosen)
+    assert store.get(project.id).classes == ["fruit", "zebra"]
+    assert summary["class_map"] == [
+        {"id": 0, "class": "zebra"},
+        {"id": 1, "class": "fruit"},
+        {"id": 2, "class": "fruit"},
+    ]
+
+
+@pytest.mark.parametrize("call", ["apply", "previews"])
+def test_a_class_mapped_to_one_the_project_does_not_have_is_refused(tmp_path, call):
+    store, project, manifest = _person_project(tmp_path)
+    token = stage(store.dir(project.id), _nameless_yolo())
+    with pytest.raises(CodedError) as err:
+        if call == "apply":
+            apply(store, project.id, manifest, token, "import", classes={"class_0": "car"})
+        else:
+            mapped_previews(store, project.id, manifest, token, {}, {"class_0": "car"})
+    assert err.value.code == "class_map_unknown"
+    assert load_annotations_readonly(store.dir(project.id)) is None  # nothing written
+    assert store.get(project.id).classes == ["person"]
