@@ -9,7 +9,7 @@
 import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
 import { modelName } from '../models/model_picker.js';
 import { checklistPanel, isNewProject } from './overview_checklist.js';
-import { PROGRESS_STEPS, stepState } from './stepper.js';
+import { OVERVIEW, PROGRESS_STEPS, stepState } from './stepper.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -136,16 +136,20 @@ export function overviewPanel(page) {
       drawCards();
     });
   }
+  /* the way on goes in the title row of the page when the page has a place for it (`ctx.primarySlot`), else it stays in the panel */
   const draw = () => {
     const p = ctx.project;
     if (!p) return;
     const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
+    const next = action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
+      action.label, icon('chevron', 14)) : null;
+    const slot = typeof ctx.primarySlot === 'function' && ctx.tab === OVERVIEW ? ctx.primarySlot() : null;
+    if (slot) fill(slot, ...(next ? [next] : []));
     fill(node,
-      el('div', { class: 'ov-head' },
-        el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
+      el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
+      p.description || (next && !slot) ? el('div', { class: 'ov-head' },
         p.description ? el('p', { class: 'ov-desc', title: p.description, translate: 'no' }, p.description) : null,
-        action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
-          action.label, icon('chevron', 14)) : null),
+        slot ? null : next) : null,
       isNewProject(ctx) ? checklistPanel(ctx) : null,
       cards);
     const key = JSON.stringify([p.counts || {}, p.classes || []]);

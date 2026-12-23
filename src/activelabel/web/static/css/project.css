@@ -5,7 +5,7 @@
    is at the right (.step-primary) */
 .step-head { margin-bottom: var(--space-3); }
 .step-title-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-height: 32px; }
-.step-title-row h1 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.step-title-row h1 { margin: 0; overflow-wrap: anywhere; }
 .step-primary { margin-left: auto; display: flex; gap: var(--space-2); }
 .step-primary:empty { display: none; }
 .side-project .step-settings { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }

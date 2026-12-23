@@ -63,6 +63,8 @@ export interface Ctx {
   stopPolling: () => void;
   /** Redraws the step header (project.js writes; stepper.js calls it on a step change). */
   renderHeader: () => void;
+  /** The title row slot of the page for the way on of the overview (project.js writes; null when the page has none). */
+  primarySlot: () => HTMLElement | null;
   /** Opens the settings of the project (project.js writes; the sidebar button calls it). */
   /** The mounted step panels by name (stepper.js writes; all read). */
   panels: Record<string, Panel>;

@@ -147,6 +147,7 @@ function newContext(projectId) {
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
     renderHeader: () => {},  // redraws the header (set by buildPage; the stepper calls it when the step changes)
+    primarySlot: () => null,  // the place for the way on in the title row (set by buildPage)
     panels: {},
     subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
@@ -191,6 +192,7 @@ function newContext(projectId) {
 function buildPage(view) {
   view.headerBox = el('header', { class: 'step-head' });
   view.ctx.renderHeader = () => { if (view.ctx.project) renderHeader(view); };
+  view.ctx.primarySlot = () => view.headerBox.querySelector('.step-primary');
   /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
   view.sideSlot = document.getElementById('side-project');
   const stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
@@ -338,6 +340,8 @@ function renderHeader(view) {
     editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }),
     /* annotation files that came with the images or were checked and not imported: the step that decides shows them itself */
     view.ctx.tab === 'annotations' ? null : pendingNotice(view.ctx.pendingAnnotations, () => { view.showTab('annotations', true); view.ctx.panels.annotations.openFiles(); }));
+  const overview = view.ctx.panels && view.ctx.panels[OVERVIEW];
+  if (view.ctx.tab === OVERVIEW && overview && overview.mounted) overview.refresh();   // its way on sits in the title row, which was just drawn again
 }
 // ---- what the steps share
 /**
