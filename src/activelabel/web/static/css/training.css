@@ -305,6 +305,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
   table.rt-table thead th { white-space: normal; }
 }
 .tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.tr-by-size .tr-table th[scope="row"] { max-width: none; overflow: visible; }   /* "Tiny (under 1%)" is a text of the app, not a class name: never cut it */
 .tr-confusion td, .tr-confusion th { text-align: center; }
 .tr-confusion th[scope="row"] { text-align: left; }
 .tr-cell { background: color-mix(in srgb, var(--accent) var(--share, 0%), var(--bg-surface)); }
