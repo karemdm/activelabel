@@ -364,3 +364,20 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
     queued = similarity_job.start(runner, state.project(1), state.store.dir(1))
     assert (queued["done"], queued["total"]) == (0, 0)  # the queue shows no count of the previous map
     wait_for(finished(state))
+
+
+def test_the_queue_shows_no_count_while_the_map_is_built(setup, monkeypatch):
+    """#2278: the bar read 100% (all the images read) while the map was still being built."""
+    client, state, runner, _ = setup
+    seen = []
+    build = similarity.build_map
+
+    def spy(ids, vectors):
+        items = runner.scheduler.snapshot(1)["items"]
+        seen.extend((i["done"], i["total"]) for i in items if i["status"] == "running")
+        return build(ids, vectors)
+
+    monkeypatch.setattr(similarity, "build_map", spy)
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert wait_for(finished(state))["status"] == "done"
+    assert seen == [(0, 0)]
