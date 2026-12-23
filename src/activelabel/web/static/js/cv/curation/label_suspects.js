@@ -28,7 +28,7 @@ export function pageQuery(view) {
   return q.toString();
 }
 
-/** @typedef {object} SuspectsList What the list keeps: the page's `projectId`, `task()` and `onChange()`,
+/** @typedef {object} SuspectsList What the list keeps: the page's `projectId`, `task()`, `classification()` and `onChange()`,
  *  its `node`, the class picker, the `page` and the class (`label`) shown, and the server's answer (`data`). */
 
 /** Reads the page shown, and the page before it when a decision emptied the last one. @param {SuspectsList} s The list. */
@@ -67,7 +67,7 @@ async function keep(s, row) {
 /** The buttons of a row. @param {SuspectsList} s The list. */
 function actions(s, row) {
   const task = s.task();
-  const canAccept = !!row.suggested && task === 'classification';
+  const canAccept = !!row.suggested && s.classification();   // the suggestion replaces the class of the image
   return el('span', { class: 'lcs-actions' },
     canAccept ? el('button', { type: 'button', class: 'btn small primary', 'data-act': 'accept', onclick: () => accept(s, row) }, t('lcs.accept')) : null,
     el('button', { type: 'button', class: 'btn small', 'data-act': 'keep', onclick: () => keep(s, row) }, t('lcs.keep')),
@@ -113,7 +113,8 @@ function draw(s) {
 
 /**
  * The list of the images under suspicion.
- * @param {{projectId: number, task: () => string, onChange?: () => void}} page The project, its type (`ctx.project.task`)
+ * @param {{projectId: number, task: () => string, classification: () => boolean, onChange?: () => void}} page The
+ *   project, its type (`ctx.project.task`), whether it has one class per image (a suggested class can be accepted)
  *   and what to call after a decision (the counts of the step are read again).
  * @returns {{node: HTMLElement, load: () => Promise<void>}} The list (hidden while there is nothing to review) and how to
  *   read it again (after a check).
@@ -121,7 +122,7 @@ function draw(s) {
 export function suspectsList(page) {
   /** @type {SuspectsList} */
   const s = {
-    projectId: page.projectId, task: page.task, onChange: page.onChange, page: 0, label: null, data: null,
+    projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange, page: 0, label: null, data: null,
     node: el('section', { class: 'lcs', 'aria-labelledby': 'h-lcs', hidden: true }), picker: null,
   };
   s.picker = classPicker({

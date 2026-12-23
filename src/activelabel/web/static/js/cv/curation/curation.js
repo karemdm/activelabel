@@ -160,7 +160,7 @@ function buildParts(state) {
   state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : scopeLabel('', ALL, null)) }); // above the grid (#1293)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
-    task: () => (state.ctx.project ? state.ctx.project.task : 'classification'),
+    task: () => (state.ctx.project ? state.ctx.project.task : ''),
     mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
     compute: (button) => { const map = exploreOf(state); if (map) map.compute(button); },
   });

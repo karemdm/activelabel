@@ -18,7 +18,6 @@ from activelabel.labels.model import AnnotationSet, has_pending
 from activelabel.labels.tasks import Task
 
 #: Tasks whose objects have a box (the box sizes are shown for them).
-BOX_TASKS = (Task.DETECTION, Task.SEGMENTATION, Task.KEYPOINTS)
 
 
 def _count_histogram(counts: list[int]) -> list[dict[str, Any]]:
@@ -90,14 +89,15 @@ def distributions(
         image_ids: keep only these images (a part of a dataset version); None keeps every active image.
 
     Returns:
-        ``{"task", "images", "annotated", "preannotated", "without_annotations", "classes": [{"name",
-        "objects", "images"}] (most objects first), "objects_per_image": [...] or None, "box_area": [...] or
-        None, "boxes"}``.
+        ``{"task", "single_class", "images", "annotated", "preannotated", "without_annotations", "classes":
+        [{"name", "objects", "images"}] (most objects first), "objects_per_image": [...] or None, "box_area":
+        [...] or None, "boxes"}``.
     """
     keep = None if image_ids is None else set(image_ids)
     active = [r.id for r in manifest.all() if r.status == ACTIVE and (keep is None or r.id in keep)]
     labels = annotations.images if annotations else {}
-    regression = task is Task.REGRESSION
+    caps = task.capabilities  # what the task is made of lives in one place (#1915)
+    regression = caps.numeric_targets
     objects: Counter[str] = Counter()
     images: Counter[str] = Counter()
     per_image: list[int] = []
@@ -109,7 +109,7 @@ def distributions(
         if has_pending(found):  # a suggestion is not ground truth: the image waits for review (#1806)
             waiting += 1
             continue
-        if task is Task.CLASSIFICATION:
+        if caps.single_class:
             found = found[:1]
         without += not found
         per_image.append(len(found))
@@ -121,15 +121,15 @@ def distributions(
     names = [] if regression else list(classes) + [c for c in objects if c not in classes]
     rows = [{"name": c, "objects": objects.get(c, 0), "images": images.get(c, 0)} for c in names]
     rows.sort(key=_by_objects)
-    counted = task not in (Task.CLASSIFICATION, Task.REGRESSION)
     return {
         "task": task.value,
+        "single_class": caps.single_class,
         "images": len(active),
         "annotated": len(active) - without - waiting if not regression else 0,
         "preannotated": waiting,
         "without_annotations": without if not regression else 0,
         "classes": rows,
-        "objects_per_image": _count_histogram(per_image) if counted else None,
-        "box_area": _area_histogram(areas) if task in BOX_TASKS else None,
+        "objects_per_image": _count_histogram(per_image) if caps.objects else None,
+        "box_area": _area_histogram(areas) if caps.objects else None,
         "boxes": len(areas),
     }

@@ -44,11 +44,11 @@ test('the score reads as a percentage, the labels joined and the query pages by 
 
 test('the list shows each suspect with its thumbnail, labels, suggestion and score, and stays hidden when empty', async () => {
   serve(() => page([], 0));
-  const empty = suspectsList({ projectId: 3, task: () => 'classification' });
+  const empty = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await empty.load();
   assert.equal(empty.node.hidden, true);
   serve(() => page(rows));
-  const list = suspectsList({ projectId: 3, task: () => 'classification' });
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await list.load();
   assert.equal(list.node.hidden, false);
   assert.match(list.node.querySelector('#h-lcs').textContent, /120 suspicious labels/);
@@ -65,7 +65,7 @@ test('the list shows each suspect with its thumbnail, labels, suggestion and sco
 test('Accept relabels the image, Keep keeps it, and both read the list and the counts again', async () => {
   const calls = serve(() => page(rows));
   let changes = 0;
-  const list = suspectsList({ projectId: 3, task: () => 'classification', onChange: () => { changes += 1; } });
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true, onChange: () => { changes += 1; } });
   await list.load();
   list.node.querySelector('[data-act="accept"]').click();
   await wait();
@@ -82,7 +82,7 @@ test('Accept relabels the image, Keep keeps it, and both read the list and the c
 
 test('a project the annotator cannot open has no Open, and other types cannot accept a class', async () => {
   serve(() => page(rows));
-  const list = suspectsList({ projectId: 3, task: () => 'unknown' });
+  const list = suspectsList({ projectId: 3, task: () => 'unknown', classification: () => false });
   await list.load();
   assert.equal(list.node.querySelector('[data-act="open"]'), null);
   assert.equal(list.node.querySelector('[data-act="accept"]'), null);
@@ -91,7 +91,7 @@ test('a project the annotator cannot open has no Open, and other types cannot ac
 
 test('an emptied last page falls back to the page before it', async () => {
   const calls = serve((url) => (url.includes(`offset=${PAGE_SIZE}`) ? page([]) : page(rows)));
-  const list = suspectsList({ projectId: 3, task: () => 'classification' });
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await list.load();
   list.node.querySelector('#lcs-pager button[data-page="1"], #lcs-pager [aria-label*="ext"], #lcs-pager button:last-child').click();
   await wait();

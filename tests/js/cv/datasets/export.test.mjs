@@ -18,9 +18,10 @@ setMessages({
 }, 'en');
 
 test('a classification export is named by its class folders, not YOLO (#1771)', () => {
-  assert.equal(formatName('yolo', 'classification'), 'Class folders');
-  assert.equal(formatName('yolo', 'detection'), 'YOLO');
-  const row = exportRow({ projectId: 1 }, { version: 2, type: 'classification', export_formats: CAPABILITIES.classification.export_formats });
+  assert.equal(formatName('yolo', { single_class: CAPABILITIES.classification.single_class }), 'Class folders');
+  assert.equal(formatName('yolo', { single_class: CAPABILITIES.detection.single_class }), 'YOLO');
+  assert.equal(formatName('coco', {}), 'COCO');
+  const row = exportRow({ projectId: 1 }, { version: 2, type: 'classification', export_formats: CAPABILITIES.classification.export_formats, single_class: true });
   assert.deepEqual([...row.querySelectorAll('button')].map((b) => [b.dataset.format, b.textContent]), [['yolo', 'Class folders']]);
 });
 

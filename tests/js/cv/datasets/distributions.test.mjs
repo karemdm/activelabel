@@ -46,7 +46,7 @@ test('a detection project shows classes, objects per image and box sizes', () =>
 
 test('a classification project shows images per class only', () => {
   const classes = Array.from({ length: SHOWN + 2 }, (_, i) => ({ name: `c${i}`, objects: 3, images: 3 }));
-  const block = distributionsBlock({ task: 'classification', images: 30, annotated: 30, without_annotations: 0, classes, objects_per_image: null, box_area: null });
+  const block = distributionsBlock({ task: 'classification', single_class: true, images: 30, annotated: 30, without_annotations: 0, classes, objects_per_image: null, box_area: null });
   assert.equal(block.querySelectorAll('figure').length, 1);
   assert.equal(block.querySelector('figcaption').textContent, 'Images per class');
   assert.equal(block.querySelectorAll('li').length, SHOWN);
@@ -80,7 +80,7 @@ test('#1104: a rare class that rounds to 0% reads "<1%" with a sliver of bar; a 
 });
 
 test('#2080: a class bar takes the colour of its class when the caller gives it', () => {
-  const data = { task: 'classification', images: 3, annotated: 3, without_annotations: 0, classes: [{ name: 'cat', objects: 2, images: 2 }, { name: 'dog', objects: 1, images: 1 }], objects_per_image: [] };
+  const data = { task: 'classification', single_class: true, images: 3, annotated: 3, without_annotations: 0, classes: [{ name: 'cat', objects: 2, images: 2 }, { name: 'dog', objects: 1, images: 1 }], objects_per_image: [] };
   const fills = [...distributionsBlock(data, (name) => (name === 'cat' ? 'red' : 'blue')).querySelectorAll('.bar-fill')];
   assert.deepEqual(fills.map((f) => f.style.background), ['red', 'blue']);
   assert.equal(distributionsBlock(data).querySelector('.bar-fill').style.background, '', 'without colours the accent paints it');

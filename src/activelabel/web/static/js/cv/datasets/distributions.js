@@ -72,7 +72,7 @@ export function distributionsBlock(data, colourOf) {
  * @param {DistributionsBlock} block The block.
  */
 function fillBars(block) {
-  block.classification = block.data.task === 'classification';
+  block.classification = !!block.data.single_class;
   block.classes = block.data.classes || [];
   block.all = false;
   block.classBox = el('div');
