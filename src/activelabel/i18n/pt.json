@@ -3707,7 +3707,7 @@
   "sim.tip_other": "{name} · {n} imagens · clique para escolher",
   "sim.map_keys": "Use as setas para percorrer os clusters, Enter para escolher e Esc para limpar. V, B e L trocam a ferramenta: Mover, Caixa e Laço (o Laço desenha um grupo).",
   "open.fo_regression": "Edite os valores no ActiveLabel (Imagens); o FiftyOne serve para olhar.",
-  "open.fo_keypoints": "O FiftyOne só mostra os pontos. Para editar, abra a imagem e use Editar pontos (no FiftyOne: Editar no ActiveLabel).",
+  "open.fo_keypoints": "O FiftyOne só mostra os pontos. Para editar, abra a imagem no ActiveLabel e use Editar pontos.",
   "dist.empty_no_images": "Adicione imagens ao projeto primeiro: a distribuição das anotações depende delas.",
   "dist.empty_no_annotations": "A distribuição aparece quando houver imagens com anotações. Anote imagens na etapa Anotar primeiro.",
   "dist.title": "Distribuição das anotações",
