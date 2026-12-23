@@ -1564,7 +1564,6 @@
   "ds.caption": "Split versions",
   "ds.col_version": "Version",
   "ds.col_created": "Created",
-  "ds.col_type": "Type",
   "ds.col_split_asked": "Requested split",
   "ds.col_parts": "Parts",
   "ds.col_images": "Images",

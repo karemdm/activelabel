@@ -56,7 +56,7 @@ test('versionsTable: the checks cell counts the warnings, says a version is inco
   const empty = version(2, { sizes: { train: 30, val: 0, test: 15 } });
   const incomplete = version(1, { incomplete: true });
   const box = versionsTable(fm, [warned, empty, incomplete], env);
-  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(7)`);
+  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(6)`);
   assert.match(cell(3).querySelector('.ds-badge.warn').textContent, /\d/);
   assert.ok(cell(3).querySelector('.ds-badge.warn').title.length > 0);
   assert.ok(cell(1).querySelector('.ds-badge.bad'));

@@ -387,27 +387,31 @@ export function versionDetail(step, v) {
   return el('div', { class: 'ds-detail', id },
     v.incomplete ? el('p', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
     v.note ? el('p', { class: 'ds-note', translate: 'no' }, v.note) : null,
-    bg > 0 ? el('p', { class: 'muted ds-meta' }, t('ds.background_count', { n: num(bg) })) : null,   /* the split asked is the column of the row (#2294) */
-    partsBar(items, barLabel(items)),
-    legend(items),
-    (v.stats || {}).targets ? null : cardBalance(items, v.stats), // a regression version has its targets instead (#2234)
-    cardTargets(items, v.stats, step.projectId),
-    cardPixels(items, v.stats),
-    warns.length ? el('details', { class: 'ds-warn-group' },
-      el('summary', null, icon('warning', 14), warnSummary(cleaned)),
-      el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
-    sharedAlert(sharedVideos(v.warnings)),
-    leakPanel(v.leaks, step.projectId, true),
-    infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
-    noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
-    stale ? el('div', { class: 'ds-stale', role: 'status' },
-      el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
-      el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
-    el('div', { class: 'ds-view' },
-      el('span', { class: 'muted' }, t('ds.see_images')),
-      ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
-        onclick: () => { step.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); step.showTab('images', true); } }, x.label))),
-    exportRow(step.page, v));
+    /* the parts and the balance on the left; what to know and do about the version on the right (#2271) */
+    el('div', { class: 'ds-detail-cols' },
+      el('div', { class: 'ds-detail-main' },
+        bg > 0 ? el('p', { class: 'muted ds-meta' }, t('ds.background_count', { n: num(bg) })) : null,   /* the split asked is the column of the row (#2294) */
+        partsBar(items, barLabel(items)),
+        legend(items),
+        (v.stats || {}).targets ? null : cardBalance(items, v.stats), // a regression version has its targets instead (#2234)
+        cardTargets(items, v.stats, step.projectId),
+        cardPixels(items, v.stats)),
+      el('div', { class: 'ds-detail-side' },
+        warns.length ? el('details', { class: 'ds-warn-group' },
+          el('summary', null, icon('warning', 14), warnSummary(cleaned)),
+          el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
+        sharedAlert(sharedVideos(v.warnings)),
+        leakPanel(v.leaks, step.projectId, true),
+        infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
+        noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
+        stale ? el('div', { class: 'ds-stale', role: 'status' },
+          el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
+          el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
+        el('div', { class: 'ds-view' },
+          el('span', { class: 'muted' }, t('ds.see_images')),
+          ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
+            onclick: () => { step.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); step.showTab('images', true); } }, x.label))),
+        exportRow(step.page, v))));
 }
 /* the newest version leads on to training while the project has no run yet; after that "New version" is the
    primary and every "Train with this version" is outlined (#336) */
