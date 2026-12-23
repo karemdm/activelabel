@@ -233,6 +233,7 @@ function buildPanel(state) {
     await state.refreshCounts();   // not refreshProject: that one ends by opening this step again (#2053)
     if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
     else drawTabs(state);
+    curationToUrl({ issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad });   // the address was cleared on leaving the step (#2281)
   };
   state.panel.refresh = () => { load(state); state.labelCheck.load(); loadMap(state); };
 }

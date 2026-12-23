@@ -40,6 +40,15 @@ export function withCuration(search, state) {
 }
 
 /**
+ * The query string without the step's parameters: the other steps do not carry the filter of Curation (#2281).
+ * @param {string} search The query string now (`location.search`).
+ * @returns {string} The query string: empty, or starting with `?`.
+ */
+export function withoutCuration(search) {
+  return withCuration(search, { issue: '', low: false, view: 'active', decided: false });
+}
+
+/**
  * The filter of the step an address asks for.
  * @param {string} search The query string (`location.search`).
  * @returns {CurationAddress|null} The filter, or null when the address says nothing about it (the step starts as always).
