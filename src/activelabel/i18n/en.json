@@ -502,6 +502,8 @@
   "ann.classes_found": "Classes found",
   "ann.new": "new",
   "ann.no_classes": "No class found.",
+  "ann.targets_found": "Targets found",
+  "ann.no_targets": "No target found.",
   "ann.classes_unused_one": "{n} class of the file has no annotation and will not be created in the project.",
   "ann.classes_unused_other": "{n} classes of the file have no annotation and will not be created in the project.",
   "ann.problems": "Problems",

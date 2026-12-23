@@ -308,8 +308,8 @@ function renderValidation(view, report) {
       report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
         ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
         : null,
-      nothing ? null : el('h4', null, t('ann.classes_found')),
-      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t('ann.no_classes')),
+      nothing ? null : el('h4', null, t(proj === 'regression' ? 'ann.targets_found' : 'ann.classes_found')),
+      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t(proj === 'regression' ? 'ann.no_targets' : 'ann.no_classes')),
       nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
       el('h4', null, t('ann.problems')),
       (report.problems || []).length
