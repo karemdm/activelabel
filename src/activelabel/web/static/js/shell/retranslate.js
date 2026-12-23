@@ -17,9 +17,25 @@ const SEPARATORS = /( · | — | – | \| |: )/;
 const SENTENCES = /(?<=[.!?…])\s+(?=\S)/u;
 const PLACEHOLDER = /\{(\w+)\}/g;
 /** What a number looks like on the page (digits and the separators of the locales). */
-const NUMBER = /^\d[\d.,\u00a0\u202f ]*$/;
+const NUMBER = /^\d[\d.,\u00a0\u202f ]*%?$/;
 /** A mark the pages put around a text (a menu's arrow, an ellipsis...), kept as it is. */
-const MARKS = /^([\s▾▸▴▼▲→←›»+×✓]*)(.*?)([\s▾▸▴▼▲→←›»]*)$/su;
+const MARKS = /^([\s▾▸▴▼▲→←›»+×✓·]*)(.*?)([\s▾▸▴▼▲→←›»]*)$/su;
+
+/** Where an English or Portuguese word has one text for two keys that read differently in the other language ("Small":
+ * the tag "Pequena" of an image, the filter "Pequenas"): the first selector the text sits in picks the key group. */
+export const CONTEXT_KEYS = [
+  ['.tag, .thumb-tags', 'tag.'],
+  ['.cur-tile', 'cur.tile.'],
+  ['#tasks-progress', 'tasks.progress_'],
+  ['.job-state', 'tasks.job_state.'],
+  ['.cpair', 'cpair.'],
+  ['.storage-box', 'storage.'],
+  ['.mgal-title, #mgal-exclude', 'mgal.'],
+];
+/** The texts a placeholder of a key holds come from this group of keys ("Finding: {names}" lists the tags of an image). */
+export const VALUE_KEYS = [['grid.finding', 'tag.']];
+/** What a size on the page looks like ("761.2 KB"): the number changes separator, the unit stays. */
+const SIZE = /^(\d[\d.,]*)(\s?(?:B|KB|MB|GB|TB))$/;
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -31,7 +47,8 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * @returns {string} The new text, or the text as it was when it is not a plain number.
  */
 export function renumber(text, from, to) {
-  if (!/^\d[\d.,\u00a0\u202f ]*$/.test(text)) return text;
+  if (!NUMBER.test(text)) return text;
+  if (text.endsWith('%')) { const num = renumber(text.slice(0, -1), from, to); return num === text.slice(0, -1) ? text : `${num}%`; }
   const decimal = new Intl.NumberFormat(from).format(1.5).charAt(1);
   const dot = text.lastIndexOf(decimal);
   const digits = dot < 0 ? 0 : text.length - dot - 1;
@@ -66,17 +83,17 @@ function eachPiece(pieces, glue, single, kept = false) {
  * @param {Record<string, string>} to The texts of the language to show.
  * @param {string} fromLocale The locale of the numbers on the page.
  * @param {string} toLocale The locale of the numbers to show.
- * @returns {(text: string) => string|null} Gives the new text, or null when the text is not an interface text.
+ * @returns {(text: string, place?: Element|null) => string|null} Gives the new text, or null when the text is not an interface text (`place`: the element the text is in).
  */
 export function makeTranslator(from, to, fromLocale, toLocale) {
-  /** @type {Map<string, string>} */
-  const plain = new Map();
+  /** @type {Map<string, Array<{key: string, target: string}>>} */
+  const variants = new Map();
   /** @type {Array<{prefix: string, suffix: string, names: string[], rx: RegExp, key: string, literal: number}>} */
   const templated = [];
   for (const [key, text] of Object.entries(from)) {
     const target = to[key];
     if (target == null || target === text || !text.trim()) continue;
-    if (!PLACEHOLDER.test(text)) { PLACEHOLDER.lastIndex = 0; if (!plain.has(text)) plain.set(text, target); continue; }
+    if (!PLACEHOLDER.test(text)) { PLACEHOLDER.lastIndex = 0; variants.set(text, [...(variants.get(text) || []), { key, target }]); continue; }
     PLACEHOLDER.lastIndex = 0;
     const names = [...text.matchAll(PLACEHOLDER)].map((m) => m[1]);
     const parts = text.split(PLACEHOLDER).filter((_, i) => i % 2 === 0);
@@ -84,12 +101,42 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     templated.push({ prefix: parts[0], suffix: parts[parts.length - 1], names, rx, key, literal: parts.join('').length });
   }
   templated.sort((a, b) => b.literal - a.literal);  // the most specific text first
+  /** The text with one translation: the one most keys give (the first on a tie). @type {Map<string, string>} */
+  const plain = new Map();
+  /** The texts that two keys translate differently: the screen's own place tells which one fits. @type {Map<string, Array<{key: string, target: string}>>} */
+  const ambiguous = new Map();
+  for (const [text, list] of variants) {
+    const counts = new Map();
+    for (const { target } of list) counts.set(target, (counts.get(target) || 0) + 1);
+    plain.set(text, [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]);
+    if (counts.size > 1) ambiguous.set(text, list);
+  }
   /** @type {Map<string, string|null>} */
   const cache = new Map();
 
+  /** The translation of a text that two keys give differently, by where it sits; null when no place decides. */
+  const byPlace = (text, place) => {
+    const list = ambiguous.get(text);
+    if (!list || !place) return null;
+    for (const [selector, prefix] of CONTEXT_KEYS) {
+      if (!place.closest(selector)) continue;
+      const hit = list.find(({ key }) => key.startsWith(prefix));
+      if (hit) return hit.target;
+    }
+    return null;
+  };
+  /** A value inside a placeholder that is itself an interface text, or a list of them ("Blurry, Small"). */
+  const inner = (value, key) => {
+    const group = VALUE_KEYS.find(([start]) => key.startsWith(start))?.[1];
+    const pick = (item) => (group && ambiguous.get(item)?.find((v) => v.key.startsWith(group))?.target) || plain.get(item);
+    if (plain.has(value)) return pick(value);
+    const items = value.split(', ');
+    if (items.length < 2) return null;
+    return items.some((item) => plain.has(item)) ? items.map((item) => pick(item) ?? item).join(', ') : null;
+  };
   /** Fills the key of the new language with what the old text had in its placeholders. */
   const fillTemplate = (entry, match) => {
-    const values = Object.fromEntries(entry.names.map((name, i) => [name, renumber(match[i + 1], fromLocale, toLocale)]));
+    const values = Object.fromEntries(entry.names.map((name, i) => [name, inner(match[i + 1], entry.key) ?? renumber(match[i + 1], fromLocale, toLocale)]));
     return to[entry.key].replace(PLACEHOLDER, (whole, name) => (name in values ? values[name] : whole));
   };
   /* a placeholder never holds two interface texts ("Images · 3 selected" is not "{n} selected"), and the singular
@@ -97,8 +144,8 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   const fits = (entry, match) => !match.slice(1).some((v) => SEPARATORS.test(v) || SENTENCES.test(v))
     && (!entry.key.endsWith('_one') || entry.names.every((name, i) => name !== 'n' || match[i + 1] === '1'))
     && (entry.prefix || entry.suffix || match.slice(1).every((v) => NUMBER.test(v)));   // "{n} de {total}" is not every name with a "de" (a project's name)
-  const whole = (text) => {
-    if (plain.has(text)) return plain.get(text) ?? null;
+  const whole = (text, place) => {
+    if (plain.has(text)) return byPlace(text, place) ?? plain.get(text) ?? null;
     for (const entry of templated) {
       if (text.length < entry.prefix.length + entry.suffix.length || !text.startsWith(entry.prefix) || !text.endsWith(entry.suffix)) continue;
       const match = entry.rx.exec(text);
@@ -106,20 +153,24 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     }
     return null;
   };
-  /** A text, or the same text between marks, or a date. */
-  const single = (text) => {
-    const found = whole(text) ?? redate(text, fromLocale, toLocale);
+  /** A text, or the same text between marks, or a date, or a size. */
+  const single = (text, place) => {
+    const found = whole(text, place) ?? redate(text, fromLocale, toLocale);
     if (found != null) return found;
+    if (NUMBER.test(text)) { const next = renumber(text, fromLocale, toLocale); return next === text ? null : next; }   // a number or a percentage on its own
+    const size = SIZE.exec(text);
+    if (size) { const next = `${renumber(size[1], fromLocale, toLocale)}${size[2]}`; return next === text ? null : next; }
     const m = MARKS.exec(text);
-    const core = m && m[2] !== text ? whole(m[2]) : null;
+    const core = m && m[2] !== text ? whole(m[2], place) : null;
     return core == null || !m ? null : `${m[1]}${core}${m[3]}`;
   };
-  return (text) => {
-    if (cache.has(text)) return cache.get(text) ?? null;
-    let result = single(text);
-    if (result == null && SEPARATORS.test(text)) result = eachPiece(text.split(SEPARATORS), '', single, true);   // "Images · 3 selected"
-    if (result == null && SENTENCES.test(text)) result = eachPiece(text.split(SENTENCES), ' ', single);   // two sentences joined
-    cache.set(text, result);
+  return (text, place) => {
+    const key = ambiguous.has(text) ? null : text;   // what depends on the place is not remembered by its text
+    if (key != null && cache.has(key)) return cache.get(key) ?? null;
+    let result = single(text, place);
+    if (result == null && SEPARATORS.test(text)) result = eachPiece(text.split(SEPARATORS), '', (piece) => single(piece, place), true);   // "Images · 3 selected"
+    if (result == null && SENTENCES.test(text)) result = eachPiece(text.split(SENTENCES), ' ', (piece) => single(piece, place));   // two sentences joined
+    if (key != null) cache.set(key, result);
     return result;
   };
 }
@@ -132,7 +183,7 @@ function retranslateAttributes(element, translate) {
     ? [...TEXT_ATTRIBUTES, 'value'] : TEXT_ATTRIBUTES;
   for (const name of names) {
     const value = element.getAttribute(name);
-    const next = value ? translate(value) : null;
+    const next = value ? translate(value, element) : null;
     if (next != null) { element.setAttribute(name, next); changed += 1; }
   }
   return changed;
@@ -141,7 +192,7 @@ function retranslateAttributes(element, translate) {
 /**
  * Swaps the texts under a node for the new language.
  * @param {Node} root The part of the page to change (the whole body, normally).
- * @param {(text: string) => string|null} translate From `makeTranslator`.
+ * @param {(text: string, place?: Element|null) => string|null} translate From `makeTranslator`.
  * @returns {number} How many texts and tooltips changed.
  */
 export function retranslate(root, translate) {
@@ -149,7 +200,7 @@ export function retranslate(root, translate) {
   if (root.nodeType === 3) {
     const raw = root.nodeValue || '';
     const text = raw.trim();
-    const next = text ? translate(text) : null;
+    const next = text ? translate(text, root.parentElement) : null;
     if (next == null) return 0;
     root.nodeValue = raw.replace(text, () => next);
     return 1;
