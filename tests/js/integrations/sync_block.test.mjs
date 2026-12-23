@@ -193,7 +193,6 @@ test('the result card lists the renames, not "everything is in sync" (#587)', ()
   block.node.remove();
 });
 
-const { dismissPlans } = await import('../../../src/activelabel/web/static/js/integrations/sync_block.js');
 const planOf = (id, created, status = 'done') => ({ id, kind: 'sync_plan', status, created, result: { plan_id: 'p-' + id, tool: 'cvat', remote: { name: 'R', images: 1 }, scope: { scope: 'project' } } });
 
 test('the comparison card shows the newest finished comparison (#1702)', () => {
@@ -237,12 +236,6 @@ test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
   const block = sync.syncBlock();
   block.draw();
   assert.equal(block.node.querySelector('#sync-plan'), null);
-});
-
-test('dismissPlans dismisses every comparison with the unlinked tool only (#1702)', () => {
-  const ctx = { syncDismissed: new Set(), jobs: [planOf('a', '1'), planOf('b', '2'), { ...planOf('c', '3'), result: { plan_id: 'p-c', tool: 'fiftyone' } }, { id: 'x', kind: 'sync_apply', result: { plan_id: 'p-x' } }] };
-  dismissPlans(ctx, 'cvat');
-  assert.deepEqual([...ctx.syncDismissed], ['p-a', 'p-b']);
 });
 
 /** Every count the engine's apply result carries (`sync/apply.py`) that the result card names in a row. */

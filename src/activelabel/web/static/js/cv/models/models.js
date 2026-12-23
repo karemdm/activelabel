@@ -19,7 +19,7 @@ import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api, readOnce } from '../../shell/api.js';
-import { confirmDialog, openModal, dialogCancelButton } from '../../shell/dialogs.js';
+import { confirmDialog, once, openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -413,7 +413,7 @@ function ownMeta(m) {
  */
 function ownActions(state, m) {
   if (checking(m)) {
-    return [el('button', { type: 'button', class: 'btn small', 'data-act': 'own-cancel', onclick: async () => { await cancelCheck(state.projectId, m); await load(state, true); } }, t('md.own_check_cancel'))];
+    return [el('button', { type: 'button', class: 'btn small', 'data-act': 'own-cancel', onclick: once(async () => { await cancelCheck(state.projectId, m); await load(state, true); }) }, t('md.own_check_cancel'))];
   }
   /* what an own model still needs is filled only on the current model, the one pre-annotation would use (#336) */
   const lead = (blockers) => (m.current && blockers.includes(m.blocker) ? 'btn small primary' : 'btn small');
@@ -421,7 +421,7 @@ function ownActions(state, m) {
     onclick: (e) => ownSettingsDialog({ projectId: state.projectId, model: m, catalog: state.catalog, projectClasses: (state.ctx.project.classes || []), archName: (x) => state.labels[x.id] || x.id, trigger: e.currentTarget, onSaved: () => load(state, true) }) },
   icon('edit', 14), t('md.own_settings'));
   const check = el('button', { type: 'button', class: lead(['check']), 'data-act': 'own-check',
-    onclick: async () => { await startCheck(state.projectId, m); await load(state, true); } }, t((m.check || {}).status === 'done' ? 'md.own_check_again' : 'md.own_check'));
+    onclick: once(async () => { await startCheck(state.projectId, m); await load(state, true); }) }, t((m.check || {}).status === 'done' ? 'md.own_check_again' : 'md.own_check'));
   return [settings, check];
 }
 /**

@@ -5,12 +5,12 @@ import { cvatOpenRow, cvatProjectGone } from './open.js';
 import { isHttp, openCvatAudit, openToolSetup, serverName, toolName } from './tools.js';
 import { jobPicker, taskPicker } from '../shell/task_picker.js';
 import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
+import { once } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, rangeText, t } from '../shell/i18n.js';
-import { toast, toastError } from '../shell/toast.js';
+import { toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
-import { dismissPlans } from './sync_block.js';
+import { unlinkTool } from './unlink.js';
 import { keepEven } from '../shell/even.js';
 
 /** @typedef {import('./external.js').ExternalState} ExternalState */
@@ -158,19 +158,10 @@ function drawCvatInfo(block) {
   fill(block.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
     el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
       el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('ps.cvat_connect_button'))))));
-  const unlink = el('button', { type: 'button', class: 'btn small', onclick: async () => {
-    const ok = await confirmDialog({ title: t('sync.unlink_title', { tool: name }), text: t('sync.unlink_text', { tool: name }), confirmLabel: t('sync.unlink') });
-    if (!ok) return;
-    try {
-      await api('DELETE', `/projects/${block.projectId}/links/cvat`);
-      dismissPlans(block.ctx, 'cvat');   // its comparisons no longer hold (#1702)
-      toast(t('sync.unlinked', { tool: name }), 'success', 4000);
-      await block.refreshProject();
-      block.sync.draw();
-      drawCvatInfo(block);
-      drawCvatSend(block);
-    } catch (err) { toastError(err); }
-  } }, t('sync.unlink'));
+  const unlink = el('button', { type: 'button', class: 'btn small', onclick: once(() => unlinkTool({
+    projectId: block.projectId, tool: 'cvat', ctx: block.ctx, refreshProject: () => block.refreshProject(),
+    redraw: () => { block.sync.draw(); drawCvatInfo(block); drawCvatSend(block); },
+  })) }, t('sync.unlink'));
   const head = el('div', { class: 'cvat-head' },
     keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,

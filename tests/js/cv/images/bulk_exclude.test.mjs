@@ -78,6 +78,17 @@ test('the toast after an exclusion undoes it: the images it excluded come back a
   assert.equal(document.querySelector('[data-act="undo-exclude"]'), null);   // the toast goes with the undo
 });
 
+test('a double click on Undo restores once and shows one toast (#2351)', async () => {
+  const calls = await withFetch([{ changed: 1 }], async () => {
+    await excludeWithUndo({ projectId: 3, send: async () => ({ changed: 1, ids: ['a'] }), done: () => {} });
+    const undo = document.querySelector('[data-act="undo-exclude"]');
+    undo.click();
+    undo.click();
+    await settle();
+  });
+  assert.deepEqual(calls, [['/projects/3/images/restore', { ids: ['a'] }]]);
+});
+
 test('one image is excluded without asking; several ask first', async () => {
   const one = await withFetch([{ changed: 1, ids: ['a'] }], () => excludeIds({ projectId: 3, ids: ['a'], reason: 'manual', done: () => {} }));
   assert.deepEqual(one[0], ['/projects/3/images/exclude', { ids: ['a'], reason: 'manual' }]);
