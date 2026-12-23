@@ -27,6 +27,7 @@ export const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(n: number) => void} o.onOpen Opens the details of a run.
  * @param {(r: object) => (Node|null)} o.saved The button that saves a run as a model, or the link to its model.
  * @param {(r: object) => (string|null)} o.foldNote Why the best result of a run over the folds is optimistic (null for other runs).
+ * @param {(r: object) => (Node|null)} [o.alerts] The badge with the count of a run's quality alerts (its own column).
  * @param {(r: object) => Node} o.menu The menu of a run's row.
  * @param {(r: object) => (Node|null)} o.notes What is written under a run's row, if anything.
  * @param {(r: object) => Node} o.status The badge of a run (with its progress while it trains).
@@ -113,6 +114,7 @@ function runColumns(o) {
     { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
       cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', { translate: 'no' }, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
     { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
+    { key: 'alerts', label: el('span', { class: 'sr-only' }, t('tr.alerts')), cell: (r) => (o.alerts ? o.alerts(r) : null) },
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
     /* the star marks the run the figure above names best (one rule, #1934): finished, one metric for every run */
@@ -131,10 +133,10 @@ function runColumns(o) {
 }
 
 /** The columns a run fills only when the person gave it one: left out while no run has one (#2246). */
-const OPTIONAL = { name: (r) => !!r.name || (r.tags || []).length > 0, note: (r) => !!r.note };
+const OPTIONAL = { alerts: (r) => r.status === 'done' && (r.alerts || []).length > 0, name: (r) => !!r.name || (r.tags || []).length > 0, note: (r) => !!r.note };
 
 /**
- * The columns without the optional ones no run fills (a name, a note), so the table fits without scrolling sideways.
+ * The columns without the optional ones no run fills (a name, a note, alerts), so the table fits without scrolling sideways.
  *
  * @param {object[]} runs The runs shown.
  * @param {import('../../shell/data_table.js').Column[]} columns Every column.

@@ -620,3 +620,8 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .gc-figure figcaption .link-btn { margin-top: 0; min-height: 0; padding: 0; }   /* the image's name opens it in the grid (#1763) */
 .pre-row-buttons { display: inline-flex; gap: var(--space-2); }
 .pre-log { max-height: 60vh; overflow: auto; margin: 0; padding: var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the model column: the save button and the link to the model take one width, so the column reads as one (#2272) */
+.rt-table td[data-col="saved"] .btn { min-width: 11rem; justify-content: center; }
+.rt-table td[data-col="alerts"] { width: 1%; white-space: nowrap; }
+.rt-alerts { margin: 0; }
