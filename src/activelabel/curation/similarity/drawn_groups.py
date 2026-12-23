@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import known_fields, read_json, write_json
 
@@ -33,23 +33,13 @@ PAD = 0.01  # half the side of the outline of a group of fewer than three distin
 _lock_for = folder_lock_registry()
 
 
-class GroupNotFound(NotFoundError, KeyError):
-    """No drawn group with this id.
+class GroupNotFound(RecordNotFound):
+    """No drawn group with this id."""
 
-    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``group_not_found``.
-    """
-
-    def __init__(self, ref: object = "") -> None:
-        """Build the error with its fixed code and text.
-
-        Args:
-            ref: what was looked up (kept for the log, not in the text).
-        """
-        super().__init__("group_not_found", "That group does not exist.")
-        self.ref = ref
+    KIND = ("group_not_found", "That group does not exist.")
 
 
-class GroupNameTaken(CodedError):
+class GroupNameTaken(ConflictError):
     """Another group of the project has this name (HTTP 409)."""
 
 

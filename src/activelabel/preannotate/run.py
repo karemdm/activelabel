@@ -31,7 +31,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, NotFoundError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, now, read_json, write_json
 from activelabel.datasets.plan import common_count
@@ -647,20 +647,10 @@ def unreviewed_images(project_dir: Path, task_id: int | None = None) -> list[str
     ]
 
 
-class RunNotFound(NotFoundError, KeyError):
-    """No pre-annotation run with this number.
+class RunNotFound(RecordNotFound):
+    """No pre-annotation run with this number."""
 
-    Still a ``KeyError`` for code that looks a record up; the web layer sends 404 ``preannotation_not_found``.
-    """
-
-    def __init__(self, ref: object = "") -> None:
-        """Build the error with its fixed code and text.
-
-        Args:
-            ref: what was looked up (kept for the log, not in the text).
-        """
-        super().__init__("preannotation_not_found", "This pre-annotation does not exist.")
-        self.ref = ref
+    KIND = ("preannotation_not_found", "This pre-annotation does not exist.")
 
 
 class PreannotationStore:

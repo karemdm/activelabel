@@ -19,7 +19,7 @@ from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
-from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import Job, Progress
@@ -305,8 +305,6 @@ def curation_distributions(
     if dataset is not None:
         try:
             members = DatasetStore(project_dir).image_ids(dataset, part, fold)
-        except DatasetNotFound:
-            raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
         except ValueError as error:
             raise bad_request(error) from None
     if members is not None:

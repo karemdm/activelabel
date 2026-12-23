@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import file_sha256, now, read_json, write_json
 from activelabel.datasets.plan import common_count
@@ -37,39 +37,16 @@ OWN_FILES = frozenset(OWN_FILE_NAMES.values())  # what an own model's weights ma
 _lock_for = folder_lock_registry()
 
 
-class ModelNotFound(NotFoundError, KeyError):
-    """No model with this number.
+class ModelNotFound(RecordNotFound):
+    """No model with this number."""
 
-    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``model_not_found``.
-    """
-
-    def __init__(
-        self,
-        ref: object = "",
-        code: str = "model_not_found",
-        message: str = "This model does not exist.",
-    ) -> None:
-        """Build the error with its code and text (fixed, unless a subclass gives its own).
-
-        Args:
-            ref: what was looked up (kept for the log, not in the text).
-            code: stable code the interface translates.
-            message: English text.
-        """
-        super().__init__(code, message)
-        self.ref = ref
+    KIND = ("model_not_found", "This model does not exist.")
 
 
 class ModelFileMissing(ModelNotFound):
     """The model has no such file (unknown model, a name that is not one of its files, or not exported)."""
 
-    def __init__(self, ref: object = "") -> None:
-        """Build the error with its fixed code and text.
-
-        Args:
-            ref: what was looked up (kept for the log, not in the text).
-        """
-        super().__init__(ref, "model_file_missing", "This file does not exist (export the model first).")
+    KIND = ("model_file_missing", "This file does not exist (export the model first).")
 
 
 class ModelError(CodedError):

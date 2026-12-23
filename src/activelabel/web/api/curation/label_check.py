@@ -11,14 +11,13 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import Field
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.label_check import suspects
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.models.store import ModelNotFound
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.map_scope import Scope, scope_image_ids
@@ -109,10 +108,7 @@ def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> d
         ApiError: 404 ``model_not_found``.
     """
     state.project(project_id)
-    try:
-        return label_check_folds.offer(state.store.dir(project_id), model)
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+    return label_check_folds.offer(state.store.dir(project_id), model)
 
 
 @router.post("/projects/{project_id}/curation/mistakenness")
@@ -156,10 +152,10 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
             if model is None:
                 return label_estimate_job.start(state.runner, project, project_dir, scope)
             return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:
         raise ApiError(400, error.code or "mistakenness_model_unusable", str(error), **error.params) from None
+    except NotFoundError:
+        raise  # an unknown model is a 404 (central handler), not a refused start
     except CodedError as error:
         raise ApiError(409, error.code, str(error), **error.params) from None
 

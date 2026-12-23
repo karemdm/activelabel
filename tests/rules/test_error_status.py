@@ -51,8 +51,6 @@ def test_the_pending_list_only_names_modules_that_still_need_it() -> None:
 
 #: Modules that still translate a ``...NotFound`` error to a 404 by hand; the list only shrinks (#1916).
 MANUAL_NOT_FOUND = {
-    "api/curation/curation.py",
-    "api/curation/label_check.py",
     "api/workspace/tasks.py",
     "core/state.py",
 }
