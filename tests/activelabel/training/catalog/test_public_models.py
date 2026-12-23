@@ -19,6 +19,7 @@ from activelabel.training.catalog.public_models import (
     get_public,
     public_for,
     suggest_mapping,
+    suggest_names,
 )
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.licences import licences_of_packages
@@ -228,6 +229,16 @@ FAKE_OPEN_PREDICT = textwrap.dedent(
     print(json.dumps({"event": "done", "results": {"images": len(spec["items"])}}), flush=True)
     """
 )
+
+
+def test_numbered_classes_follow_the_position_of_the_coco_category():
+    """#2299: a project of YOLO ids (``class_N``) maps to the COCO category at position N; names still win."""
+    detector = next(m for m in PUBLIC_MODELS if m.task_kind == "detection" and not m.open_vocabulary)
+    found = suggest_mapping(detector, ["class_0", "class_2", "class_79", "class_80", "cat"])
+    assert found["person"] == "class_0" and found["car"] == "class_2" and found["toothbrush"] == "class_79"
+    assert found["cat"] == "cat", "an exact name wins over the position"
+    assert "class_80" not in found.values()
+    assert suggest_names(["a", "b"], ["class_1"]) == {}, "the position counts only where it is the COCO order"
 
 
 def test_open_vocabulary_entries_need_transformers_and_no_mapping():

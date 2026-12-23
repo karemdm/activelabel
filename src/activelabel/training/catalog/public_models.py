@@ -28,6 +28,7 @@ semantic one from :meth:`PublicModel.build` (``workers/segmentation.py``).
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -48,6 +49,10 @@ COCO_CATEGORIES = (
     "cell phone", "microwave", "oven", "toaster", "sink", "refrigerator", "N/A", "book", "clock", "vase",
     "scissors", "teddy bear", "hair drier", "toothbrush",
 )  # fmt: skip
+#: The 80 COCO categories a detector names, without the background and the unused indexes (YOLO ids).
+COCO80 = 80
+#: The name a class gets when a YOLO file has no names: the id of the category.
+NUMBERED = re.compile(r"class_(\d+)")
 COCO_KEYPOINTS = (
     "nose", "left_eye", "right_eye", "left_ear", "right_ear", "left_shoulder", "right_shoulder",
     "left_elbow", "right_elbow", "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee",
@@ -371,24 +376,33 @@ def public_for(project_type: str | None) -> list[PublicModel]:
     return [m for m in PUBLIC_MODELS if project_type is None or PROJECT_TYPE.get(m.task_kind) == project_type]
 
 
-def suggest_names(categories: list[str], project_classes: list[str]) -> dict[str, str]:
+def suggest_names(
+    categories: list[str], project_classes: list[str], by_index: bool = False
+) -> dict[str, str]:
     """Model category → project class for names that match (public and own models).
 
     A name matches ignoring case, accents, spaces and underscores, or as the Portuguese name of a COCO
-    category (``gato`` for ``cat``). An exact name wins over a translation.
+    category (``gato`` for ``cat``). An exact name wins over a translation. With ``by_index``, a class named
+    ``class_N`` (the id of a YOLO file without names) stands for the category at position ``N``.
 
     Args:
         categories: The model's categories.
         project_classes: The classes of the project.
+        by_index: Whether ``class_N`` names stand for the category at that position.
 
     Returns:
         ``{category: project class}`` for every category that a class stands for.
     """
     exact = {name_key(c): c for c in project_classes}
     translated = {coco: c for c in project_classes if (coco := coco_name(c))}
+    numbered = {
+        categories[int(m[1])]: c
+        for c in project_classes
+        if by_index and (m := NUMBERED.fullmatch(c)) and int(m[1]) < len(categories)
+    }
     mapping = {}
     for category in categories:
-        chosen = exact.get(name_key(category)) or translated.get(category)
+        chosen = exact.get(name_key(category)) or translated.get(category) or numbered.get(category)
         if chosen:
             mapping[category] = chosen
     return mapping
@@ -404,4 +418,8 @@ def suggest_mapping(model: PublicModel, project_classes: list[str]) -> dict[str,
     Returns:
         ``{category: project class}`` for every category of the model that a class stands for.
     """
-    return suggest_names(model.classes(), project_classes)
+    categories = model.classes()
+    coco80 = (
+        len(categories) == COCO80 and categories[0] == "person"
+    )  # the ids of a YOLO file are its positions
+    return suggest_names(categories, project_classes, by_index=coco80)
