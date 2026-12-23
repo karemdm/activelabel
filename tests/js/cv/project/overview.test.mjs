@@ -60,6 +60,20 @@ test('#1394: the panel has no step strip and no meta line, and one primary: Cont
   panel.node.remove();
 });
 
+test('#2265: with a place in the title row the way on goes there, not on a line of its own', () => {
+  const slot = document.createElement('div');
+  const ctx = { tab: 'overview', project: project({ active: 3, annotated: 3 }), primarySlot: () => slot };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  assert.equal(slot.querySelector('[data-act="overview-next"]').textContent, 'Continue: Curation');
+  assert.equal(panel.node.querySelector('[data-act="overview-next"]'), null);
+  assert.equal(panel.node.querySelector('.ov-head'), null);   // no description, no empty row
+  assert.ok(panel.node.querySelector('#ov-title'));
+  ctx.tab = 'images';
+  panel.refresh();
+  assert.ok(panel.node.querySelector('[data-act="overview-next"]'));   // another step owns the title row: the button stays in the panel
+});
+
 test('#1393: a new project shows the checklist and no Continue; its current row holds the only primary', () => {
   const ctx = { project: project({ active: 3 }) };
   const panel = overviewPanel({ ctx, showTab: () => {} });

@@ -21,7 +21,7 @@ RULES = [
     (".stepper", "flex-direction", "column", ""),
     (".step.current .step-metric", "color", "var(--shell-text)", ""),
     (".step-title", "text-overflow", "ellipsis", ""),
-    (".step-title-row h1", "font-size", "20px", ""),
+    ("h1", "font-size", "24px", ""),  # the title of every page, the project's included (#2265)
     (".dialog-body .form-actions", "position", "sticky", ""),
     (".import-job", "max-width", "none", ""),
     (".result-facts > div", "display", "block", ""),
@@ -43,8 +43,8 @@ def test_the_style_rules_of_the_interface_keep_their_declarations():
     assert wrong == {}, "style rules changed: these now declare another value (or none)"
 
 
-def test_the_step_number_is_mono_and_the_review_table_shrinks_on_a_phone():
-    assert "var(--font-mono)" in (css_value(CSS, ".step-metric", "font") or "")
+def test_the_step_number_is_sans_with_tabular_digits_and_the_review_table_shrinks_on_a_phone():
+    assert "var(--font-sans)" in (css_value(CSS, ".step-metric", "font") or "")
     for cell in (".diff-table th", ".diff-table td"):
         assert css_value(CSS, cell, "padding", PHONE), cell
     assert css_value(CSS, '.step-tabs[data-more~="end"]', "mask-image"), "the tab bar fades where it scrolls"

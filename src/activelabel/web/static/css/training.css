@@ -404,7 +404,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 /* the overview of a project (#861): the one way on, then the checklist of a new project and the cards with data */
 .overview { display: flex; flex-direction: column; gap: var(--space-4); }
 .ov-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.ov-head .btn .icon { transform: rotate(-90deg); }
+.ov-head .btn .icon, .step-primary .btn .icon { transform: rotate(-90deg); }
 .ov-desc { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-head .btn.primary { margin-left: auto; }
 .ov-checklist { padding: var(--space-3) var(--space-4); }
