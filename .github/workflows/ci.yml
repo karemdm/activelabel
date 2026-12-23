@@ -346,7 +346,7 @@ jobs:
     # without blocking the rest. The browsers are downloaded by Playwright (the runner has only Chrome).
     name: ui (firefox + webkit)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -363,7 +363,7 @@ jobs:
       - name: Install the Node tools
         run: npm ci --no-audit --no-fund
       - name: Install the system libraries of Firefox and WebKit
-        timeout-minutes: 10
+        timeout-minutes: 20   # apt on the runner took more than 10 minutes in one run
         run: npx playwright install-deps firefox webkit
       - name: Download Firefox and WebKit
         # the download from Playwright's CDN sometimes stalls (the first run hung at 70%): a stalled try is
