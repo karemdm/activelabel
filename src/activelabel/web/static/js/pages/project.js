@@ -328,7 +328,7 @@ function renderHeader(view) {
      settings have them). */
   fill(view.headerBox,
     el('div', { class: 'step-title-row' },
-      el('h1', { title: p.description || null, translate: view.ctx.tab === OVERVIEW ? 'no' : null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
+      el('h1', { title: view.ctx.tab === OVERVIEW ? p.description || null : null, translate: view.ctx.tab === OVERVIEW ? 'no' : null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
       view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
       el('div', { class: 'step-primary' })),

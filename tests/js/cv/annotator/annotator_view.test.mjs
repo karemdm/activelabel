@@ -195,3 +195,10 @@ test('#2064: the annotator has one heading that names the screen and the project
   assert.equal(headings.length, 1);
   assert.equal(headings[0].textContent, 'Annotator: Cats');
 });
+
+test('#2201: the name of the project in the top bar is marked as the person\'s, the words around it are the interface', () => {
+  const bar = v.topBar({ back: '/', compare: '/', project: 'Explore', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+  const named = [...bar.element.querySelectorAll('[translate="no"]')].map((n) => n.textContent);
+  assert.deepEqual(named, ['Explore', 'Explore']);
+  assert.equal(bar.element.querySelector('h1').hasAttribute('translate'), false);
+});

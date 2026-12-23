@@ -79,7 +79,7 @@ export function annotateTable(projectId, tasks) {
   return dataTable({
     caption: t('annot_tab.caption'), className: 'annot-table', rows: tasks, rowKey: (x) => String(x.id),
     columns: [
-      { key: 'name', label: t('tasks.col_name'), cell: (x) => el('span', { class: 'task-name' }, x.name) },
+      { key: 'name', label: t('tasks.col_name'), cell: (x) => el('span', { class: 'task-name', translate: 'no' }, x.name) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
       { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
       { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(projectId, x, x.waiting || 0), annotateHere(projectId, x)) : null) },

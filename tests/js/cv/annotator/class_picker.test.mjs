@@ -157,3 +157,9 @@ test('#2111: the tooltip of a row says what the number beside the name counts, t
   assert.equal(row.getAttribute('title'), 'dog, 4 labels');
   assert.equal(row.getAttribute('title'), row.getAttribute('aria-label'));
 });
+
+test('#2201: the name of a class in the list is marked as the person\'s', () => {
+  const { picker } = make(['Save', 'Images']);
+  const marks = [...picker.element.querySelectorAll('.picker-name')].map((n) => n.getAttribute('translate'));
+  assert.deepEqual(marks, ['no', 'no']);
+});

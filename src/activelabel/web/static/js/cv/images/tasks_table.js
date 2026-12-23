@@ -69,7 +69,7 @@ function taskTitle(task, env, cid, filtered, src) {
     view.focusAfter = `#${cid}-name`;
   } else {
     title = el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => env.select(task.id, null) },
-      src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, task.name);
+      src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, el('span', { translate: 'no' }, task.name));
   }
   return title;
 }

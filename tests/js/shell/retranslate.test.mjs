@@ -115,3 +115,11 @@ test('#2201: what the person wrote (translate="no") keeps its words, even when t
   assert.equal(retranslate(name, translate), 0, 'a text node alone is checked against its ancestors');
   assert.equal(name.nodeValue, 'Save');
 });
+
+test('#2201: a placeholder holds what the person wrote, so a name equal to an interface text is not translated; the tags of a finding are', () => {
+  const en = { size: 'Size {a} of {b}', 'grid.finding': 'Finding: {names}', 'tag.small': 'Small' };
+  const pt = { size: 'Tamanho {a} de {b}', 'grid.finding': 'Achado: {names}', 'tag.small': 'Pequena' };
+  const toPt = makeTranslator(en, pt, 'en', 'pt-BR');
+  assert.equal(toPt('Size Small of Small'), 'Tamanho Small de Small');
+  assert.equal(toPt('Finding: Small'), 'Achado: Pequena');
+});

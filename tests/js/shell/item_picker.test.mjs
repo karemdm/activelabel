@@ -135,3 +135,17 @@ test('#2016: the label of the search box follows the language (the name of what 
   assert.equal(box.getAttribute('placeholder'), 'Buscar projeto');
   setMessages({ 'item_picker.search': 'Search {what}' }, 'en');
 });
+
+test('#2201: the name of the item picked, and the names in the list, are marked as the person\'s; the empty text is the interface', async () => {
+  const { picker, node } = make();
+  assert.equal(node.querySelector('.ipk-value').hasAttribute('translate'), false, 'the "All tasks" text is the interface');
+  picker.setValue({ id: 3, name: 'Explore' });
+  assert.equal(node.querySelector('.ipk-value').getAttribute('translate'), 'no');
+  picker.setValue(null);
+  assert.equal(node.querySelector('.ipk-value').hasAttribute('translate'), false);
+  picker.open();
+  await settle();
+  const names = [...node.querySelectorAll('.ipk-name')];
+  assert.equal(names[0].hasAttribute('translate'), false, 'the "all" row');
+  assert.ok(names.slice(1).every((n) => n.getAttribute('translate') === 'no'));
+});

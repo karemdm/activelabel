@@ -215,3 +215,11 @@ test('the open icon of a job opens its own menu: the step is asked for the items
   assert.deepEqual(asked.at(-1), ['t1', null], 'the row menu of the task asks for the items of the task alone');
   table.remove();
 });
+
+test('#2201: the name of a task is marked as the person\'s, the tooltip around it is the interface', () => {
+  const { env } = envOf();
+  const row = rowOf(tasksTable([task()], env));
+  const mark = row.querySelector('.task-title [translate="no"]');
+  assert.equal(mark?.textContent, task().name);
+  assert.equal(row.querySelector('.task-title').hasAttribute('translate'), false);
+});
