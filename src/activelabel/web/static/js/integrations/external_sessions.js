@@ -4,7 +4,7 @@ import { sessionEdited } from './edited.js';
 import { taskName } from './task_names.js';
 import { SESSION_TOOLS, TOOLS, imagesOf, isHttp, statusLabel, toolName } from './tools.js';
 import { api } from '../shell/api.js';
-import { openModal } from '../shell/dialogs.js';
+import { once, openModal } from '../shell/dialogs.js';
 import { el, externalLink, icon } from '../shell/dom.js';
 import { fmtDateTime, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -40,10 +40,9 @@ function sessionScope(block, s) {
  */
 function actionButton(block, label, cls, fn) {
   const b = el('button', { type: 'button', class: `btn ${cls}` }, label);
-  b.addEventListener('click', async () => {
-    b.disabled = true;
-    try { await fn(); } catch (err) { b.disabled = false; toastError(err); await reloadIfChanged(block, err); }
-  });
+  b.addEventListener('click', once(async () => {
+    try { await fn(); } catch (err) { toastError(err); await reloadIfChanged(block, err); }
+  }));
   return b;
 }
 

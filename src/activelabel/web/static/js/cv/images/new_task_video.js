@@ -5,6 +5,7 @@ import { fmtClock, parseFrame } from './video_time.js';
 import { dropEntries } from './upload_report.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, errorMessage } from '../../shell/api.js';
+import { once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
@@ -285,7 +286,7 @@ function drawRun(dialog, job) {
   fill(dialog.vRun,
     el('div', { class: 'upload-line' },
       el('strong', null, t('video.creating')),
-      el('button', { type: 'button', class: 'btn small', onclick: async () => { try { await api('POST', `/jobs/${job.id}/cancel`); } catch (e) { toastError(e); } } }, t('jobs.stop'))),
+      el('button', { type: 'button', class: 'btn small', onclick: once(async () => { try { await api('POST', `/jobs/${job.id}/cancel`); } catch (e) { toastError(e); } }) }, t('jobs.stop'))),
     progressBar(job.done, job.total, t('video.creating')),
     job.message ? el('p', { class: 'muted job-msg' }, jobMessage(job)) : null);
 }

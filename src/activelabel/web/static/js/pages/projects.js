@@ -139,12 +139,6 @@ function projectList(host, state, first) {
   return { nodes: [toolbar.node, status, none, tableBox, grid, pagerBox], show: (answer) => (pastTheEnd(answer) ? go(lastPage(answer.total)) : paint(answer)) };
 }
 
-/** A function that runs its work the first time `start` is called, and never again. */
-function once(work) {
-  let started = false;
-  return { start: () => { if (!started) { started = true; work(); } } };
-}
-
 /**
  * The address of the project the list shows next to this one (the one after it, or before when it is the last).
  * @param {number} id The project.

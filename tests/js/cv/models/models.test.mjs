@@ -766,3 +766,35 @@ test('#2274: the list opens folded with the current model unfolded, and no size 
     assert.equal(open.panel.node.querySelector('tr[data-key="1"] td[data-col="size"]').textContent, '—');
   } finally { open.restore(); }
 });
+
+test('#2351: a double click on "Check" of an own model asks for one check', async () => {
+  setMessages({ 'md.own_check': 'Check' }, 'en');
+  const ctx = { project: { id: 6, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const own = { number: 3, current: true, source: 'own', format: 'onnx', model: '', licence: 'MIT', mapping: { a: 'a' }, check: { status: 'pending' }, blocker: 'check', settings: {}, kinds: ['classification'], metric: 'accuracy', size: 10, classes: ['a'], results: {} };
+  const posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    let body = { models: [] };
+    if (init.method === 'POST') posts.push(String(url));
+    else if (String(url).endsWith('/models')) body = { models: [own], current: 3 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await settle();
+    unfoldAll(panel);
+    await settle();
+    const check = panel.node.querySelector('[data-act="own-check"]');
+    check.click();
+    check.click();
+    await settle();
+    assert.equal(posts.filter((u) => u.endsWith('/check')).length, 1);
+  } finally {
+    panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

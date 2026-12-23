@@ -3,13 +3,13 @@
  * keeps its state in one object (`block`) that each function receives. */
 import { planCard } from './sync_plan.js';
 import { learnTaskNames } from './task_names.js';
+import { unlinkTool } from './unlink.js';
 import { TOOLS, isHttp, toolName } from './tools.js';
-import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
+import { once } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { scrollToNode } from '../shell/motion.js';
-import { toast, toastError } from '../shell/toast.js';
+import { toastError } from '../shell/toast.js';
 import { errorState } from '../shell/widgets.js';
 
 const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
@@ -86,15 +86,6 @@ function planJob(block) {
   return later ? null : job;
 }
 /**
- * Dismisses every comparison with a tool: after an unlink none of them holds any more (#1702).
- * @param {{jobs: object[], syncDismissed: Set<string>}} ctx The project page's shared state.
- * @param {string} tool The tool unlinked.
- */
-export function dismissPlans(ctx, tool) {
-  ctx.jobs.filter((j) => j.kind === 'sync_plan' && j.result && j.result.plan_id && (j.result.tool || tool) === tool)
-    .forEach((j) => ctx.syncDismissed.add(j.result.plan_id));
-}
-/**
  * The tools a comparison is running for now.
  * @param {SyncBlockState} block The sync block's state.
  */
@@ -111,26 +102,11 @@ function linkCard(block, link) {
   const open = isHttp(link.url)
     ? el('a', { href: link.url, target: '_blank', rel: 'noopener' }, link.remote_name || toolName(tool), ' ', icon('external', 14))
     : el('span', null, link.remote_name || toolName(tool));
-  const run = link.supported === false ? null : el('button', { type: 'button', class: 'btn primary', disabled: planning, title: planning ? t('sync.compare_busy_any') : null, onclick: async (e) => {
-    const b = e.currentTarget;
-    b.disabled = true;
-    try { await block.sync.startSync(tool); } catch (err) { b.disabled = false; toastError(err); }
-  } }, t('sync.run'));
+  const run = link.supported === false ? null : el('button', { type: 'button', class: 'btn primary', disabled: planning, title: planning ? t('sync.compare_busy_any') : null, onclick: once(async () => {
+    try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
+  }) }, t('sync.run'));
   const removed = link.supported === false;
-  const unlink = el('button', { type: 'button', class: 'btn danger-outline', onclick: async () => {
-    const ok = await confirmDialog(removed
-      ? { title: t('sync.unlink_title_removed'), text: t('sync.unlink_text_removed'), confirmLabel: t('sync.unlink') }
-      : { title: t('sync.unlink_title', { tool: toolName(tool) }), text: t('sync.unlink_text', { tool: toolName(tool) }), confirmLabel: t('sync.unlink') });
-    if (!ok) return;
-    try {
-      await api('DELETE', `/projects/${block.sync.projectId}/links/${tool}`);
-      dismissPlans(block.sync.ctx, tool);
-      toast(removed ? t('sync.unlinked_removed') : t('sync.unlinked', { tool: toolName(tool) }), 'success', 4000);
-      await block.sync.refreshProject();
-      draw(block, true);
-      if (block.sync.ctx.cvatDraw) block.sync.ctx.cvatDraw(true);  // the CVAT card stops showing the link (#684)
-    } catch (err) { toastError(err); }
-  } }, t('sync.unlink'));
+  const unlink = el('button', { type: 'button', class: 'btn danger-outline', onclick: once(() => unlinkFrom(block, tool, { removed })) }, t('sync.unlink'));
   return el('li', { class: 'link-card card', 'data-tool': tool },
     el('div', { class: 'session-head' },
       el('span', { class: 'session-tool' }, icon(TOOLS.includes(tool) ? tool : 'info', 22), el('strong', null, toolName(tool)))),
@@ -140,6 +116,22 @@ function linkCard(block, link) {
       el('div', null, el('dt', null, t('sync.last')), el('dd', null, link.last_sync ? fmtDateTime(link.last_sync) : t('sync.never')))),
     removed ? el('p', { class: 'muted' }, t('sync.link_unsupported')) : null,
     el('div', { class: 'session-actions' }, run, unlink));
+}
+/**
+ * Unlinks the project from a tool and redraws the cards that showed the link.
+ * @param {SyncBlockState} block The sync block's state.
+ * @param {string} tool The tool.
+ * @param {{removed?: boolean, ask?: boolean}} [how] `removed`: the tool is gone from the app; `ask: false`: no question first.
+ * @returns {Promise<boolean>} True when the link was removed.
+ */
+function unlinkFrom(block, tool, how = {}) {
+  return unlinkTool({
+    projectId: block.sync.projectId, tool, ctx: block.sync.ctx, refreshProject: () => block.sync.refreshProject(), ...how,
+    redraw: () => {
+      draw(block, true);
+      if (block.sync.ctx.cvatDraw) block.sync.ctx.cvatDraw(true);  // the CVAT card stops showing the link (#684)
+    },
+  });
 }
 /**
  * The last apply that finished and was not dismissed, or null (a comparison that failed afterwards makes it old news).
@@ -186,23 +178,15 @@ function failedCard(block, job) {
   const close = () => { block.sync.ctx.syncDismissed.add(job.id); draw(block, true); };
   let actions;
   if (block.sync.isStale(job)) {
-    actions = [el('button', { type: 'button', class: 'btn primary', onclick: async () => {
+    actions = [el('button', { type: 'button', class: 'btn primary', onclick: once(async () => {
       block.sync.ctx.syncDismissed.add(job.id);
       try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
       draw(block, true);
-    } }, t('sync.again'))];
+    }) }, t('sync.again'))];
   } else if (block.sync.isRemoteGone(job)) {
-    actions = [el('button', { type: 'button', class: 'btn danger-outline', onclick: async () => {
-      try {
-        await api('DELETE', `/projects/${block.sync.projectId}/links/${tool}`);
-      dismissPlans(block.sync.ctx, tool);
-        block.sync.ctx.syncDismissed.add(job.id);
-        toast(t('sync.unlinked', { tool: toolName(tool) }), 'success', 4000);
-        await block.sync.refreshProject();
-        draw(block, true);
-        if (block.sync.ctx.cvatDraw) block.sync.ctx.cvatDraw(true);  // the CVAT card stops showing the link (#684)
-      } catch (err) { toastError(err); }
-    } }, t('sync.unlink')), el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
+    actions = [el('button', { type: 'button', class: 'btn danger-outline', onclick: once(async () => {
+      if (await unlinkFrom(block, tool, { ask: false })) block.sync.ctx.syncDismissed.add(job.id);
+    }) }, t('sync.unlink')), el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
   } else {
     actions = [el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
   }
