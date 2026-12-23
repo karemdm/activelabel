@@ -471,7 +471,7 @@ export function openRunDetail(env, number, section = '') {
   const linked = enterRun(number);   // the dialog has its own address (#2304)
   dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); leaveRun(number, linked); d.load(true); });
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: () => !!(d.labels && d.labels.dirty()) });   // Esc, the X and Back ask while the name, tags or note hold unsaved text (#2350)
   add(body, el('p', { class: 'muted' }, t('common.loading')));
   d.refresh().then(() => {
     const heading = section ? dlg.querySelector(`#${section}`) : null;

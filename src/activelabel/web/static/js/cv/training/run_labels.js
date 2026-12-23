@@ -23,6 +23,7 @@ export function parseTags(text) {
  * @property {boolean} editing Whether the form is open.
  * @property {HTMLElement} node The block.
  * @property {(() => void)|null} editFn Opens the form (set once the block exists).
+ * @property {(() => boolean)|null} changed Whether the open form holds text that was not saved (null while closed).
  */
 
 /**
@@ -32,16 +33,17 @@ export function parseTags(text) {
  * @param {object} o.run The run (`name`, `tags`, `note`).
  * @param {(fields: {name: string, tags: string[], note: string}) => Promise<object>} o.save Sends the fields and
  *   returns the run as saved; throws an error with the message to show.
- * @returns {{node: HTMLElement, update: (run: object) => void}} The block, and a way to show a newer run (ignored
- *   while the form is open, so a poll does not erase what is being typed).
+ * @returns {{node: HTMLElement, update: (run: object) => void, dirty: () => boolean}} The block, a way to show a newer run
+ *   (ignored while the form is open, so a poll does not erase what is being typed) and whether the form has unsaved text.
  */
 export function runLabels({ run, save }) {
   /** @type {LabelsState} */
-  const labels = { save, current: run, editing: false, node: el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' }), editFn: null };
+  const labels = { save, current: run, editing: false, node: el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' }), editFn: null, changed: null };
   labels.editFn = () => edit(labels);
   view(labels);
   return {
     node: labels.node,
+    dirty: () => !!(labels.editing && labels.changed && labels.changed()),
     update(r) {
       if (labels.editing || !r) return;
       const same = r.name === labels.current.name && r.note === labels.current.note && JSON.stringify(r.tags || []) === JSON.stringify(labels.current.tags || []);
@@ -57,6 +59,7 @@ export function runLabels({ run, save }) {
  * @param {LabelsState} labels The block's state.
  */
 function view(labels) {
+  labels.changed = null;
   const r = labels.current;
   const tags = Array.isArray(r.tags) ? r.tags : [];
   const editBtn = el('button', { type: 'button', class: 'btn small', 'data-act': 'edit-labels', onclick: labels.editFn }, icon('edit', 14), t('rl.edit'));
@@ -109,6 +112,7 @@ function edit(labels) {
     }
   });
   fill(labels.node, el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title'))), form);
+  labels.changed = () => name.value !== (r.name || '') || tags.value !== (r.tags || []).join(', ') || note.value !== (r.note || '');
   name.focus();
 }
 /**

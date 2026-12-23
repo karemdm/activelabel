@@ -52,3 +52,18 @@ test('#866: an error code from the server is shown under the form, which stays o
   box.node.querySelector('[data-act="cancel-labels"]').click();
   assert.equal(box.node.querySelector('[data-testid="rl-name"]').textContent, 'a');
 });
+
+test('#2350: the block says it has unsaved text only while the form holds a change', () => {
+  const box = runLabels({ run: { number: 3, name: 'a', tags: ['x'], note: '' }, save: async (f) => f });
+  document.body.append(box.node);
+  assert.equal(box.dirty(), false, 'closed form');
+  box.node.querySelector('[data-act="edit-labels"]').click();
+  assert.equal(box.dirty(), false, 'opened, nothing typed');
+  box.node.querySelector('#rl-note').value = 'text';
+  assert.equal(box.dirty(), true);
+  box.node.querySelector('#rl-note').value = '';
+  assert.equal(box.dirty(), false, 'back to the saved text');
+  box.node.querySelector('[data-act="cancel-labels"]').click();
+  assert.equal(box.dirty(), false);
+  box.node.remove();
+});
