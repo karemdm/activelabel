@@ -109,13 +109,23 @@ test('a click picks a class; the number keys pick the n-th class of the project,
   assert.equal(picker.element.querySelector('input').value, '');
 });
 
+test('the recent row keeps its space before the first class is used, so the list does not move (#2297)', () => {
+  const { picker } = make(many, { recent: [] });
+  const row = picker.element.querySelector('.picker-recent');
+  assert.equal(row.hidden, false);
+  assert.equal(row.classList.contains('is-empty'), true);
+  picker.setRecent(['class 3']);
+  assert.equal(row.classList.contains('is-empty'), false);
+});
+
 test('the recent classes show only with more than nine classes and no text typed, and Shift plus a number picks one', () => {
   const { picker, picks } = make(many, { recent: ['class 14', 'gone', 'class 3'] });
   const items = () => [...picker.element.querySelectorAll('.picker-recent-item')].map((b) => b.getAttribute('data-name'));
   assert.deepEqual(items(), ['class 14', 'class 3']);
   assert.equal(picker.element.querySelector('.picker-recent').hidden, false);
   type(picker, 'class');
-  assert.equal(picker.element.querySelector('.picker-recent').hidden, true);
+  assert.deepEqual(items(), []);
+  assert.equal(picker.element.querySelector('.picker-recent').classList.contains('is-empty'), true); // the row keeps its space (#2297)
   type(picker, '');
   assert.equal(picker.pickRecent(2), true);
   assert.equal(picker.pickRecent(3), false);
