@@ -22,10 +22,11 @@ import { loadFeatures } from '../shell/features.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { createSplitter } from '../cv/annotator/side_splitter.js';
+import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
@@ -140,7 +141,7 @@ function build(root, project, queue, scope, back) {
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a) });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => a.shapes.select(place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); } }) : null;
   const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
@@ -192,6 +193,7 @@ function addTools(a) {
 
 /** A tool picked (by a click or its key): the column and the shape layer follow. */
 function pickTool(a, id) {
+  a.tool = id;
   a.tools.setCurrent(id);
   a.shapes.setTool(id);
 }
@@ -324,6 +326,12 @@ async function goBy(a, where) {
   if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
 }
 
+/** Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them. */
+async function goTo(a, at) {
+  if (at >= a.items.length) await a.rest;
+  if (at !== a.at && at >= 0 && at < a.items.length) go(a, at);
+}
+
 /** Shows the class of the image now on the canvas and in the list. */
 function showClass(a, name) {
   a.picker.setCurrent(name);
@@ -433,15 +441,18 @@ function openHelp(a) {
  */
 export function annotatorKeys(a) {
   const keys = createHotkeys();
+  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [
     ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
     ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
+    ...endBindings((where) => goBy(a, where)),
     { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
     { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
     { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
+    ...a.view.bindings,
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected

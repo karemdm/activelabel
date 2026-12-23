@@ -22,7 +22,7 @@ export const TOOLS = [
   { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select', icon: 'pointer' },
   { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', icon: 'box', tasks: ['detection'] },
   { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', icon: 'point', tasks: ['keypoints'] },
-  { id: 'polygon', code: 'KeyG', label: 'G', text: 'shapes.tool_polygon', icon: 'polygon', tasks: ['segmentation'] },
+  { id: 'polygon', code: 'KeyP', label: 'P', text: 'shapes.tool_polygon', icon: 'polygon', tasks: ['segmentation'] },
 ];
 
 /**
@@ -79,7 +79,8 @@ export function shapeBindings(editor, { remove = true } = {}) {
   }));
   const out = [...nudges,
     { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
-  if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], label: 'H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
+  // Shift + H: H alone hides every shape, as in the Continuous Learning (#1662)
+  if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
   if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
   if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: '⇧ Del', description: () => t('shapes.key_delete_pose'), handler: () => { editor.removePose?.(); } });

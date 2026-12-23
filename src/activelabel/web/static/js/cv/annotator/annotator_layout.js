@@ -43,3 +43,15 @@ export function viewBindings({ fit, full }) {
     { id: 'annotator.full', codes: ['KeyF'], label: 'F', description: () => t('annotator.key_full'), handler: () => full() },
   ];
 }
+
+/**
+ * The keys of the ends of the queue (#1662): Home goes to the first image, End to the last.
+ * @param {(where: 'first'|'last') => void} go What they do.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function endBindings(go) {
+  return [
+    { id: 'annotator.first', codes: ['Home'], label: 'Home / End', description: () => t('annotator.key_ends'), handler: () => go('first') },
+    { id: 'annotator.last', codes: ['End'], label: 'End', listLabel: () => '', description: () => t('annotator.key_ends'), handler: () => go('last') },
+  ];
+}

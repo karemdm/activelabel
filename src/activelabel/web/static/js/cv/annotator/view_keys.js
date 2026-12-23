@@ -1,0 +1,184 @@
+// @ts-check
+/* The view keys of the annotator, as in the Continuous Learning (#1662): Space held drags the image whatever the tool,
+   H hides every shape (a tap turns them off or on, a key held shows them again when it is let go), O turns the fill of
+   the shapes on or off, Tab / Shift + Tab go through the shapes of the image and Esc goes back to the Select tool once
+   nothing is drawn or selected. The state is kept on the canvas as `data-shapes` and `data-fill`, which the style reads. */
+import { isTypingTarget } from '../../shell/hotkeys.js';
+import { t } from '../../shell/i18n.js';
+
+/** @type {number} A press of H longer than this (ms) is a hold: the shapes come back when the key is let go. */
+export const HOLD_MS = 300;
+
+/**
+ * Whether a key press comes from the canvas or from no control at all (the page itself), where Tab may take the shapes.
+ * @param {KeyboardEvent} event The key press.
+ * @returns {boolean} True on the page body or inside the canvas.
+ */
+export function onCanvas(event) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return true;
+  return target === target.ownerDocument.body || target.closest('.canvas') !== null;
+}
+
+/**
+ * The shape Tab goes to.
+ * @param {number} count How many shapes the image has.
+ * @param {number|null} current The selected one, or null.
+ * @param {boolean} back Shift + Tab: the one before.
+ * @returns {number|null} Its place (round the list), or null when there is none.
+ */
+export function nextPlace(count, current, back) {
+  if (count < 1) return null;
+  if (current === null || current < 0 || current >= count) return back ? count - 1 : 0;
+  return (current + (back ? -1 : 1) + count) % count;
+}
+
+/**
+ * Whether the fill starts on for a project type: polygons are filled, boxes are not.
+ * @param {string} task The project type.
+ * @returns {boolean} True for every type but detection.
+ */
+export const fillAtStart = (task) => task !== 'detection';
+
+/**
+ * Writes the state on the canvas.
+ * @param {object} s The state.
+ */
+function apply(s) {
+  s.canvas.element.dataset.shapes = s.hidden ? 'hidden' : 'shown';
+  s.canvas.element.dataset.fill = s.fill ? 'on' : 'off';
+}
+
+/**
+ * Hides or shows the shapes.
+ * @param {object} s The state.
+ * @param {boolean} [say] Whether to tell it (a hold let go says nothing: the person sees the shapes again).
+ */
+function toggleHidden(s, say = true) {
+  s.hidden = !s.hidden;
+  apply(s);
+  if (say) s.announce(t(s.hidden ? 'annotator.shapes_hidden' : 'annotator.shapes_shown'));
+}
+
+/**
+ * Turns the fill on or off.
+ * @param {object} s The state.
+ */
+function toggleFill(s) {
+  s.fill = !s.fill;
+  apply(s);
+  s.announce(t(s.fill ? 'annotator.fill_on' : 'annotator.fill_off'));
+}
+
+/**
+ * Turns the pan on or off.
+ * @param {object} s The state.
+ * @param {boolean} on Whether Space is held.
+ */
+function setPan(s, on) {
+  if (s.panning === on) return;
+  s.panning = on;
+  s.canvas.setPan(on);
+}
+
+/**
+ * Selects the next or previous shape and puts the focus on it, so the keys of a selected shape follow.
+ * @param {object} s The state.
+ * @param {boolean} back Shift + Tab.
+ */
+function stepShape(s, back) {
+  const place = nextPlace(s.shapes.labels().length, s.shapes.selected(), back);
+  if (place === null) return;
+  s.shapes.select(place);
+  /** @type {HTMLElement|null} */ (s.canvas.element.querySelector(`[data-place="${place}"][tabindex]`))?.focus({ preventScroll: true });
+}
+
+/**
+ * Space pressed on a shape: the shape is a button, which the shortcuts leave alone for Space, so the pan is taken here.
+ * @param {object} s The state.
+ * @param {KeyboardEvent} event The key press.
+ */
+function onSpaceDown(s, event) {
+  if (event.code !== 'Space' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!s.enabled() || isTypingTarget(event.target) || !(event.target instanceof HTMLElement) || !event.target.closest('.canvas')) return;
+  event.preventDefault();
+  setPan(s, true);
+}
+
+/**
+ * A key let go: Space ends the pan, H held long enough shows the shapes again.
+ * @param {object} s The state.
+ * @param {KeyboardEvent} event The key release.
+ */
+function onKeyUp(s, event) {
+  if (event.code === 'Space') setPan(s, false);
+  if (event.code === 'KeyH' && s.pressed) {
+    if (s.now() - s.pressed >= HOLD_MS) toggleHidden(s, false);
+    s.pressed = 0;
+  }
+}
+
+/**
+ * The bindings of the shapes: H, O, Tab and Esc.
+ * @param {object} s The state.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings; none without shapes.
+ */
+function shapeKeys(s) {
+  if (!s.shapes) return [];
+  const anyShape = (/** @type {KeyboardEvent} */ e) => onCanvas(e) && s.shapes.labels().length > 0;
+  const out = [
+    { id: 'annotator.hide', codes: ['KeyH'], label: 'H', description: () => t('annotator.key_hide'), handler: () => { toggleHidden(s); s.pressed = s.now(); } },
+    { id: 'annotator.shape_next', codes: ['Tab'], label: 'Tab', listLabel: 'Tab / ⇧Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, false) },
+    { id: 'annotator.shape_prev', codes: ['Tab'], shift: true, label: '⇧Tab', listLabel: 'Tab / ⇧Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, true) },
+    { id: 'annotator.tool_back', codes: ['Escape'], label: 'Esc', when: () => s.tool() !== 'select', description: () => t('annotator.key_tool_back'), handler: () => s.pickTool('select') },
+  ];
+  if (s.task !== 'keypoints') out.push({ id: 'annotator.fill', codes: ['KeyO'], label: 'O', description: () => t('annotator.key_fill'), handler: () => toggleFill(s) });
+  return out;
+}
+
+/**
+ * Makes the view keys of an annotator.
+ * @param {object} o What they act on.
+ * @param {{element: HTMLElement, setPan: (on: boolean) => void}} o.canvas The canvas.
+ * @param {string} o.task The project type (O is not offered for keypoints).
+ * @param {{labels: () => unknown[], selected: () => number|null, select: (place: number|null) => void}} [o.shapes] The
+ *   shape editor; without it only Space is offered.
+ * @param {() => string} [o.tool] The tool now.
+ * @param {(id: string) => void} [o.pickTool] Picks a tool.
+ * @param {(text: string) => void} [o.announce] Says a change to a screen reader.
+ * @param {() => boolean} [o.enabled] Whether the one-key shortcuts are on.
+ * @param {Document} [o.doc] The document.
+ * @param {() => number} [o.now] The clock (ms).
+ * @returns {{bindings: import('../../shell/hotkeys.js').Binding[], hidden: () => boolean, fill: () => boolean,
+ *   destroy: () => void}} The bindings to register on the page, the state and a way to stop listening.
+ */
+export function createViewKeys(o) {
+  const s = {
+    canvas: o.canvas, task: o.task, shapes: o.shapes, tool: o.tool || (() => 'select'), pickTool: o.pickTool || (() => {}),
+    announce: o.announce || (() => {}), enabled: o.enabled || (() => true), now: o.now || Date.now,
+    hidden: false, fill: fillAtStart(o.task), pressed: 0, panning: false,
+  };
+  const doc = o.doc || document;
+  apply(s);
+  const down = (/** @type {KeyboardEvent} */ event) => onSpaceDown(s, event);
+  const up = (/** @type {KeyboardEvent} */ event) => onKeyUp(s, event);
+  const blur = () => { setPan(s, false); s.pressed = 0; };
+  doc.addEventListener('keydown', down, true);
+  doc.addEventListener('keyup', up);
+  doc.defaultView?.addEventListener('blur', blur);
+  const bindings = [
+    { id: 'annotator.pan', codes: ['Space'], label: 'Space', listLabel: () => t('annotator.key_space'), description: () => t('annotator.key_pan'), handler: () => setPan(s, true) },
+    ...shapeKeys(s),
+  ];
+  return {
+    bindings,
+    hidden: () => s.hidden,
+    fill: () => s.fill,
+    destroy() {
+      doc.removeEventListener('keydown', down, true);
+      doc.removeEventListener('keyup', up);
+      doc.defaultView?.removeEventListener('blur', blur);
+      setPan(s, false);
+    },
+  };
+}

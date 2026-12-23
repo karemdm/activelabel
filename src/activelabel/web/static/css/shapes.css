@@ -74,3 +74,9 @@
 .shape-draft-dot.is-first { width: 14px; height: 14px; background: var(--accent); }
 .is-drawing-polygon { cursor: crosshair; }
 .is-drawing-polygon .shape-poly, .is-drawing-polygon .shape-vertex, .is-drawing-polygon .shape-midpoint { cursor: crosshair; }
+
+/* the view keys (#1662): H hides the shapes, O turns their fill on or off, Space held drags the image */
+.canvas[data-shapes="hidden"] .canvas-layer:not([data-layer="image"]) { visibility: hidden; }
+.canvas[data-fill="on"] .shape-box { background: color-mix(in srgb, var(--c) 18%, transparent); }
+.canvas[data-fill="off"] .shape-poly, .canvas[data-fill="off"] .shape-poly.is-selected { fill: transparent; }
+.canvas.is-panning, .canvas.is-panning .shape-box, .canvas.is-panning .shape-poly, .canvas.is-panning .shape-handle, .canvas.is-panning .shape-point { cursor: grab; }

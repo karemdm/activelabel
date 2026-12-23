@@ -52,6 +52,8 @@ const SYMBOLS = { Slash: '/', Comma: ',', Period: '.', Minus: '-', Equal: '=', S
  * @property {string|(() => string)} [listLabel] The key as the help shows it when several bindings share one line ("1–9"): the
  *   first of them is listed with this label and the others are left out. A function is asked each time the help opens
  *   and may answer '' to leave the line out.
+ * @property {(event: KeyboardEvent) => boolean} [when] Fires only when this answers true for the key press (Tab takes
+ *   the shapes only while the focus is on the canvas); otherwise the key goes on to the next binding or the page.
  * @property {() => string} description The meaning, translated each time it is listed.
  * @property {(event: KeyboardEvent) => void} handler What to do.
  */
@@ -179,7 +181,7 @@ export function createHotkeys(o = {}) {
       if (!b.mod && !enabled) return false;
       if ((typing && !(b.inField && b.mod)) || (dialog && !b.inField)) return false;
       if (!b.mod && pressesControl(e)) return false;
-      return matches(b, e);
+      return matches(b, e) && (!b.when || b.when(e));
     });
     if (!hit) return;
     e.preventDefault();

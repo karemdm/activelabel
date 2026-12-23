@@ -87,12 +87,14 @@ test('#1425: the tools follow the project type, and a pose editor adds H, N and 
   assert.equal(all.find((b) => b.id === 'shapes.delete_pose').shift, true);
   assert.equal(tools.shapeBindings(editor, { remove: false }).some((b) => b.id === 'shapes.delete_pose'), false);
   assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id === 'shapes.visibility'), false);
+  const visibility = tools.shapeBindings(editor).find((b) => b.id === 'shapes.visibility');
+  assert.deepEqual([visibility.codes, visibility.shift, visibility.label], [['KeyH'], true, '⇧H'], '#1662: H alone hides every shape');
 });
 
-test('#1426: the Polygon tool is for segmentation projects (G), and a polygon editor adds I (add a vertex) to the keys', () => {
+test('#1426, #1662: the Polygon tool is for segmentation projects (P), and a polygon editor adds I (add a vertex) to the keys', () => {
   assert.deepEqual(tools.toolsFor('segmentation').map((x) => x.id), ['select', 'polygon']);
   const picked = [];
-  tools.toolBindings((id) => picked.push(id), tools.toolsFor('segmentation')).find((x) => x.codes[0] === 'KeyG').handler();
+  tools.toolBindings((id) => picked.push(id), tools.toolsFor('segmentation')).find((x) => x.codes[0] === 'KeyP').handler();
   assert.deepEqual(picked, ['polygon']);
   const seen = [];
   const all = tools.shapeBindings({ nudge() {}, remove() {}, select() {}, insertVertex: () => seen.push('insert') });

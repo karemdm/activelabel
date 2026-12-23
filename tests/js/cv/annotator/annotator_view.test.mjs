@@ -73,7 +73,8 @@ test('#1419: the floating bar shows the place and the zoom, and Undo is off with
   bar.setPosition(0, 5);
   bar.setZoom(1.4);
   bar.setUndo(false, false);
-  assert.match(bar.element.textContent, /1\/5/);
+  assert.equal(bar.element.querySelector('.annot-pos-input').value, '1');
+  assert.match(bar.element.textContent, /\/5/);
   assert.match(bar.element.textContent, /140%/);
   assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
   for (const b of bar.element.querySelectorAll('button:not(.annot-full)')) b.click();

@@ -36,3 +36,14 @@ test('#1661: 0 fits the image and F enters full screen, as in Continuous Learnin
   for (const b of keys) b.handler(new window.KeyboardEvent('keydown'));
   assert.deepEqual(done, ['fit', 'full']);
 });
+
+test('#1662: Home goes to the first image and End to the last; the help lists them on one line', () => {
+  setMessages({ 'annotator.key_ends': 'First / last image' }, 'en');
+  const went = [];
+  const [home, end] = l.endBindings((where) => went.push(where));
+  home.handler();
+  end.handler();
+  assert.deepEqual(went, ['first', 'last']);
+  assert.deepEqual([home.codes, home.label, end.codes, end.listLabel()], [['Home'], 'Home / End', ['End'], ''], 'End has no line of its own');
+  assert.equal(home.description(), 'First / last image');
+});
