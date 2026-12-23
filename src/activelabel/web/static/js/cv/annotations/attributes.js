@@ -108,7 +108,7 @@ function classPicker(row, n, getClasses) {
         row.classes = [...boxes.querySelectorAll('input:checked')].map((b) => b.value);
         say();
       });
-      return el('label', { class: 'ds-check' }, box, el('span', null, c));
+      return el('label', { class: 'ds-check' }, box, el('span', { translate: 'no' }, c));
     }) : [el('p', { class: 'hint' }, t('attr.no_classes'))]));
   };
   const node = el('details', { class: 'attr-classes' },

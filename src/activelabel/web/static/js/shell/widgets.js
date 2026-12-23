@@ -74,7 +74,7 @@ export function chipsInput(id, initial) {
         el(
           'li',
           { class: 'chip' },
-          el('span', null, name),
+          el('span', { translate: 'no' }, name),
           el('button', {
             type: 'button',
             class: 'chip-x',
@@ -130,7 +130,7 @@ const CLASSES_SHOWN = 12;
  * @returns {HTMLElement} The paragraph.
  */
 export function classList(classes) {
-  const chip = (c) => el('span', { class: 'chip static' }, c);
+  const chip = (c) => el('span', { class: 'chip static', translate: 'no' }, c);
   const box = el('p', { class: 'class-list' }, el('span', { class: 'muted' }, `${t('field.classes')} (${num(classes.length)}): `),
     ...classes.slice(0, CLASSES_SHOWN).map(chip));
   if (classes.length > CLASSES_SHOWN) {

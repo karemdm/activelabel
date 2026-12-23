@@ -206,7 +206,7 @@ function stats(pairs) {
 /** One bar of the class mix. */
 function mixRow(name, share, colour, extra = '') {
   return el('li', { class: extra },
-    el('span', { class: 'mix-name', title: name }, name),
+    el('span', { class: 'mix-name', title: name, translate: 'no' }, name),
     el('span', { class: 'mix-bar', 'aria-hidden': 'true' }, el('i', { style: `--w:${(share || 0) * 100}%;--c:${colour}` })),
     el('span', { class: 'mix-pct' }, pct(share)));
 }

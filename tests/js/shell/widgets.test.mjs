@@ -231,3 +231,11 @@ test('fieldError marks the field and keeps its own description until the field c
   assert.equal(note.hidden, true);
   box.remove();
 });
+
+test('#2201: the class names in the chips and in the list of classes are marked as the person\'s', () => {
+  setMessages({ 'field.classes': 'Classes', 'common.remove': 'Remove {name}' }, 'en');
+  const chips = chipsInput('c-mark', ['Save', 'Images']);
+  assert.deepEqual([...chips.node.querySelectorAll('li.chip > span')].map((s) => s.getAttribute('translate')), ['no', 'no']);
+  const list = classList(['Save', 'Images']);
+  assert.deepEqual([...list.querySelectorAll('.chip')].map((s) => s.getAttribute('translate')), ['no', 'no']);
+});
