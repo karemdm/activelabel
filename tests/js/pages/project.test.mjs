@@ -11,7 +11,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { diffView, initProject } = await import('../../../src/activelabel/web/static/js/pages/project.js');
+const { diffView, initProject, planIsEmpty } = await import('../../../src/activelabel/web/static/js/pages/project.js');
 
 setMessages({ 'project.gone_title': 'This project no longer exists', 'annotate.diff_class': 'Class' }, 'en');
 
@@ -201,4 +201,22 @@ test('#2055: a project with a map says so in the sidebar on any entry, without o
     root.remove();
     if (page) page.id = 'project-root';
   }
+});
+
+test('diffView names the per-class table once, as its heading and not also as a caption (#459)', () => {
+  const view = diffView(3, { images_changed: 1, per_class: { cat: { added: 2, removed: 0, edited: 1 } } });
+  const named = [...view.querySelectorAll('h4, caption')].filter((node) => node.textContent === 'annotate.diff_per_class');
+  assert.deepEqual(named.map((node) => node.tagName), ['H4'], 'the same text read twice in a card is noise');
+  assert.equal(view.querySelector('table').getAttribute('aria-label'), 'annotate.diff_per_class', 'the table is still named for screen readers');
+});
+
+test('planIsEmpty: a comparison with only renames (a task, a class or the project) is not empty, so Apply shows (#587)', () => {
+  assert.equal(planIsEmpty({}), true);
+  assert.equal(planIsEmpty({ pull: [], push: 0, conflicts: [], tasks_rename: [] }), true);
+  for (const key of ['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local', 'tasks_create', 'tasks_new', 'tasks_delete']) {
+    assert.equal(planIsEmpty({ [key]: [{ id: 1 }] }), false, key);
+  }
+  assert.equal(planIsEmpty({ tasks_rename: [{ id: 1, name: 'B' }] }), false, 'a task renamed');
+  assert.equal(planIsEmpty({ renamed_classes: [['a', 'b']] }), false, 'a class renamed');
+  assert.equal(planIsEmpty({ project_rename: { local: 'A', remote: 'B' } }), false, 'the project renamed');
 });

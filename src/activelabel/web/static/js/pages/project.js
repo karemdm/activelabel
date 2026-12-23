@@ -338,10 +338,13 @@ function renderHeader(view) {
     view.ctx.tab === 'annotations' ? null : pendingNotice(view.ctx.pendingAnnotations, () => { view.showTab('annotations', true); view.ctx.panels.annotations.openFiles(); history.replaceState(null, '', '#annotations/sync'); }));
 }
 // ---- what the steps share
-/* whether a comparison found nothing to review: nothing to bring, send, rename or decide */
-/* a plan with only renames (a task, a class or the project renamed on one side) is not empty: Apply sends
-   or takes the names (#587) */
-function planIsEmpty(plan) {
+/**
+ * Whether a comparison found nothing to bring, send, rename or decide. A plan with only renames (a task, a class or
+ * the project renamed on one side) is not empty: Apply sends or takes the names (#587).
+ * @param {Object<string, *>} plan The comparison with the other tool.
+ * @returns {boolean} True when there is nothing to apply.
+ */
+export function planIsEmpty(plan) {
   const n = (x) => (Array.isArray(x) ? x.length : x && typeof x === 'object' ? 1 : Number(x) || 0);
   return !['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local',
     'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_rename', 'renamed_classes', 'project_rename'].some((k) => n(plan[k]));

@@ -253,6 +253,18 @@ test('#339: Exclude and Include in the lightbox use the exclude and restore call
   } finally { globalThis.fetch = real; }
 });
 
+test('the viewer shows the class of a classification image under its own heading, and nothing for an image without one (#2093)', () => {
+  setMessages({ 'lightbox.classes': 'Classes' }, 'en');
+  openLightbox(3, [{ id: 'k0', name: 'a.png', issues: [], classes: ['cat', 'tabby'] }, { id: 'k1', name: 'b.png', issues: [], classes: [] }], 0);
+  const box = document.querySelector('dialog.lightbox');
+  const heading = [...box.querySelectorAll('.lightbox-side h3')].find((h) => h.textContent === 'Classes');
+  assert.ok(heading, 'the heading names the classes');
+  assert.deepEqual([...heading.nextElementSibling.querySelectorAll('.chip')].map((c) => c.textContent), ['cat', 'tabby']);
+  box.querySelector('[data-nav="next"]').click();
+  assert.ok(![...box.querySelectorAll('.lightbox-side h3')].some((h) => h.textContent === 'Classes'), 'no classes: no heading');
+  box.close();
+});
+
 test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
   // a module of its own: a test above took the shared lightbox out of the page
   const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?annotate');
