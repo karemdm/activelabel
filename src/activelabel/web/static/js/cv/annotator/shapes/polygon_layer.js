@@ -123,6 +123,7 @@ export function status(s) {
   const label = s.selected === null ? null : s.labels[s.selected];
   let text = '';
   if (!s.editable) text = '';
+  else if (s.tool === 'polygon' && s.drawer.refused?.()) text = t('shapes.poly_crosses');
   else if (s.tool === 'polygon') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
   else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: label.polygons[s.vertex.ring].length });
   s.status.textContent = text;

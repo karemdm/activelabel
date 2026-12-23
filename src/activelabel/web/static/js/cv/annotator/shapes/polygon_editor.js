@@ -17,6 +17,7 @@ import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
+import { snapTargets } from './polygon_snap.js';
 import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
@@ -399,7 +400,7 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
-  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s) });
+  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels) });
   listen(s);
   s.notice.hidden = s.editable;
   return {

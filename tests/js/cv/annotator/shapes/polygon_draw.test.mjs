@@ -16,11 +16,11 @@ function fakeCanvas() {
 }
 const click = (x, y) => ({ button: 0, clientX: x, clientY: y, target: document.createElement('div') });
 
-function make(size = { width: 200, height: 100 }) {
+function make(size = { width: 200, height: 100 }, snapTo = () => []) {
   const canvas = fakeCanvas();
   const done = [];
   const counts = [];
-  const drawer = createPolygonDrawer({ canvas, size: () => size, done: (ring) => done.push(ring), onChange: (n) => counts.push(n) });
+  const drawer = createPolygonDrawer({ canvas, size: () => size, done: (ring) => done.push(ring), onChange: (n) => counts.push(n), snapTo });
   return { canvas, done, counts, drawer };
 }
 
@@ -74,4 +74,38 @@ test('#1426: a polygon too small is dropped like a stray click, and another butt
   drawer.finish();
   assert.deepEqual(done, [], 'under 4 image pixels on a side (the image is 40 px wide)');
   assert.equal(drawer.active(), false);
+});
+
+test('#1663: a vertex near a vertex of another polygon snaps to it; with Ctrl it stays where it was put', () => {
+  const { done, drawer } = make(undefined, () => [[0.5, 0.5], [0.9, 0.9]]);
+  drawer.down(click(104, 52));   // 4 and 2 screen pixels from (100, 50)
+  drawer.down({ ...click(184, 88), ctrlKey: true });   // as near (180, 90), with Ctrl
+  drawer.down(click(20, 80));
+  drawer.finish();
+  assert.deepEqual(done[0][0], [0.5, 0.5], 'snapped');
+  assert.deepEqual(done[0][1], [0.92, 0.88], 'Ctrl: not snapped');
+});
+
+test('#1663: a polygon that crosses itself is not closed: it stays open, says so, and Backspace lets it be fixed', () => {
+  const { done, drawer } = make();
+  for (const [x, y] of [[20, 20], [180, 80], [180, 20], [20, 80]]) drawer.down(click(x, y));   // a bow tie
+  assert.equal(drawer.finish(), true, 'the key is taken');
+  assert.equal(done.length, 0, 'nothing saved');
+  assert.equal(drawer.refused(), true);
+  assert.equal(drawer.count(), 4, 'the vertices are kept');
+  drawer.back();
+  assert.equal(drawer.refused(), false);
+  drawer.down(click(20, 60));
+  assert.equal(drawer.refused(), false);
+  drawer.finish();
+  assert.equal(done.length, 0, 'still crossing: refused again');
+  drawer.back();
+  drawer.back();
+  drawer.down(click(180, 20));
+  drawer.down(click(180, 80));
+  drawer.down(click(20, 80));
+  drawer.cancel();
+  for (const [x, y] of [[20, 20], [180, 20], [180, 80], [20, 80]]) drawer.down(click(x, y));
+  assert.equal(drawer.finish(), true);
+  assert.equal(done.length, 1, 'a plain square closes');
 });
