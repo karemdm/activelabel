@@ -338,11 +338,14 @@ test('a finished run with quality alerts shows a badge on the card and the list 
     panel.mount();
     await settle();
   });
-  const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
-  assert.equal(badge.textContent, '2 quality alerts');
+  /* #2272: the badge is the count in a column of its own, not a line under the row */
+  const badge = panel.node.querySelector('tr[data-key="3"] td[data-col="alerts"] .tr-badge.alert');
+  assert.equal(badge.textContent, '2');
+  assert.equal(badge.getAttribute('aria-label'), '2 quality alerts');
+  assert.equal(panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert'), null);
   assert.match(badge.title, /Class car was never found\./);
-  assert.equal(panel.node.querySelector('tr[data-detail="2"] .tr-badge.alert'), null);
-  assert.equal(panel.node.querySelector('tr[data-detail="1"] .tr-badge.alert'), null);  // only a finished run has them
+  assert.equal(panel.node.querySelector('tr[data-key="2"] .tr-badge.alert'), null);
+  assert.equal(panel.node.querySelector('tr[data-key="1"] .tr-badge.alert'), null);  // only a finished run has them
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
 });
@@ -361,7 +364,7 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
   await withApi(async () => {
     panel.mount();
     await settle();
-    const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
+    const badge = panel.node.querySelector('tr[data-key="3"] .tr-badge.alert');
     assert.equal(badge.tagName, 'BUTTON');
     badge.click();
     await settle();

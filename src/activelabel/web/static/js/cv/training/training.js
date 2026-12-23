@@ -196,16 +196,17 @@ function warningsBlock(state, r) {
     : null;
 }
 /**
- * The button that opens a run's details at its quality alerts, or null when it has none.
+ * The button of the alerts column: the warning icon with the count of a run's quality alerts (the texts are its tooltip), which opens the details at them; null when it has none.
  *
  * @param {TrainingState} state The panel's state.
  */
 function alertsBadge(state, r) {
   const list = state.alertsOf(r);
   return list.length
-    ? el('p', { class: 'tr-alerts' }, el('button', {
-      type: 'button', class: 'tr-badge alert', 'data-act': 'alerts', title: list.map(state.alertText).join(' · '), onclick: () => state.openDetail(r.number, 'trd-alerts'),
-    }, icon('warning', 14), tn('tr.alerts_badge', list.length)))
+    ? el('button', {
+      type: 'button', class: 'tr-badge alert rt-alerts', 'data-act': 'alerts', title: list.map(state.alertText).join(' · '),
+      'aria-label': tn('tr.alerts_badge', list.length), onclick: () => state.openDetail(r.number, 'trd-alerts'),
+    }, icon('warning', 14), String(list.length))
     : null;
 }
 /**
@@ -230,7 +231,7 @@ function alertsBlock(state, r) {
  */
 const noWeights = (state, r) => savable(r) && !r.model_number && (r.has_weights === false || state.ctx.weightless.has(r.number));
 /**
- * The notes under a run's row: what it says while it runs, why it failed, its warnings and alerts (null when it has none).
+ * The notes under a run's row: what it says while it runs, why it failed, its warnings (null when it has none).
  *
  * @param {TrainingState} state The panel's state.
  */
@@ -240,7 +241,6 @@ function runNotes(state, r) {
     state.configError(r),
     r.status === 'failed' && state.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, state.runError(r))) : null,
     warningsBlock(state, r),
-    alertsBadge(state, r),
     noWeights(state, r) ? el('p', { class: 'muted tr-msg tr-noweights' }, icon('info', 14), t('md.no_weights')) : null,
   ].filter(Boolean);
   return parts.length ? el('div', { class: 'rt-notes' }, ...parts) : null;
@@ -359,7 +359,7 @@ function tableParts(state, shown, metrics, slots, lead) {
     modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(r.best.test_value != null, r.best.fold_epoch === 'last')}` : null),
-    saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => (state.deleting.has(r.number) ? null : runMenu(state, r)), notes: (r) => runNotes(state, r),
+    saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => (state.deleting.has(r.number) ? null : runMenu(state, r)), notes: (r) => runNotes(state, r), alerts: (r) => alertsBadge(state, r),
   };
 }
 /**
