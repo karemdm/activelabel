@@ -289,6 +289,15 @@ def test_shutdown_keeps_what_was_queued_in_queue_json(tmp_path):
     assert waiting.status == QUEUED  # it never started
 
 
+def test_jobs_of_the_same_second_are_listed_newest_first():
+    jobs = JobManager()
+    kinds = ("sync_plan", "sync_apply", "sync_plan")
+    made = [wait(jobs.submit(1, kind, lambda progress: {})) for kind in kinds]
+    for job in made:
+        job.created = "2026-12-23T15:00:00+00:00"  # the time is in whole seconds
+    assert [j.id for j in jobs.list(1)] == [j.id for j in reversed(made)]
+
+
 def test_a_stage_moves_the_bar_inside_its_share_of_the_scale():
     jobs = JobManager()
     seen = []
