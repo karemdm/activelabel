@@ -378,8 +378,8 @@ function openHelp(a) {
 export function annotatorKeys(a) {
   const keys = createHotkeys();
   keys.register('annotator', [
-    ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class')),
-    ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true),
+    ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
+    ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
     { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
