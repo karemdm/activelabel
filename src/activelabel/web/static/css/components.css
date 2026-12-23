@@ -35,6 +35,9 @@ a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoratio
 .form { max-width: none; }
 .field { margin: 0 0 1.25rem; padding: 0; border: 0; min-width: 0; }
 .field label, .field legend { display: block; font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
+/* sibling buttons of one row share the width of the widest (#2243, js/shell/even.js); a row that does not fit wraps */
+.btn-even { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.btn-even > :is(button, .btn) { min-width: var(--even-w, auto); justify-content: center; }
 .hint { color: var(--text-secondary); font-size: var(--text-sm); margin: 0.35rem 0 0; }
 .field-error { color: var(--danger-text); font-size: var(--text-sm); font-weight: 600; margin: 0.35rem 0 0; }
 .seg-mode-note { color: var(--warning-text); }

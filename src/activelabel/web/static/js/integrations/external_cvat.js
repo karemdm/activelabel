@@ -11,6 +11,7 @@ import { fmtDateTime, num, rangeText, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
 import { dismissPlans } from './sync_block.js';
+import { keepEven } from '../shell/even.js';
 
 /** @typedef {import('./external.js').ExternalState} ExternalState */
 
@@ -171,10 +172,10 @@ function drawCvatInfo(block) {
     } catch (err) { toastError(err); }
   } }, t('sync.unlink'));
   const head = el('div', { class: 'cvat-head' },
-    el('div', { class: 'cvat-head-actions' },
+    keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
       link ? unlink : null,
-      el('a', { class: 'btn small', id: 'cvat-connection', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: name }) }, t('annotate.settings'))));
+      el('a', { class: 'btn small', id: 'cvat-connection', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: name }) }, t('annotate.settings')))));
   const entry = block.state.tools.cvat || {};
   /* the task list asks CVAT: when it did not answer, the connection is set up but not "connected" now (#602) */
   const down = (cvatTask(block) || {}).cvat === 'unreachable';

@@ -106,7 +106,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-model-box { margin: 0 0 var(--space-3); }
 .tr-model-summary { margin: 0; font-weight: 600; }
 @media (max-width: 480px) { .tr-sizes { grid-template-columns: repeat(var(--n-phone), minmax(44px, 1fr)); } }
-.tr-seg { max-width: 100%; flex-wrap: wrap; }
+.tr-seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .tr-seg .seg-opt { white-space: normal; }
 .tr-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 var(--space-4); align-items: start; }
 .tr-param { margin-bottom: 0.9rem; }
@@ -503,7 +503,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-form .field { margin: 0; }
 .pre-form select, .pre-form input[type="number"] { width: 100%; }
 .pre-scope { border: 0; padding: 0; min-width: 0; }
-.pre-scope .seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+.pre-scope .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .pre-scope .seg-opt { white-space: nowrap; }
 .pre-scope .seg-opt .count { margin-left: 0.35rem; }
 .pre-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-top: 0.9rem; }
