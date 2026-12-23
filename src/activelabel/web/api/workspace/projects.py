@@ -227,7 +227,14 @@ def _damaged_overview(project_id: int, message: str, project: Project | None = N
         0,
     )
     steps = {"images": "empty", "annotations": "none", "curation": "not_analyzed"}
-    return {**base, "origin": None, "counts": counts, "steps": steps, "damaged": message}
+    damaged: dict[str, Any] = {
+        "origin": None,
+        "notes_everywhere": [],
+        "counts": counts,
+        "steps": steps,
+        "damaged": message,
+    }
+    return {**base, **damaged}
 
 
 def _safe_overview(state: AppState, project: Project) -> dict[str, Any]:

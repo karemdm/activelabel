@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from activelabel.images.curation_record import has_problem
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.curation_record import INFORMATIVE, has_problem
+from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
 from activelabel.web.core.state import AppState
@@ -60,6 +60,25 @@ def project_overview_cached(state: AppState, project: Project) -> dict[str, Any]
     return dict(kept[1])
 
 
+def notes_everywhere(active: list[ImageRecord]) -> list[str]:
+    """The informative checks every active image has (#2292): said once for the project, not on each card.
+
+    Args:
+        active: The active images.
+
+    Returns:
+        The checks, sorted; empty without images or when one image lacks each of them.
+    """
+    if not active:
+        return []
+    common = set(INFORMATIVE)
+    for record in active:
+        common &= set(record.issues)
+        if not common:
+            break
+    return sorted(common)
+
+
 def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     """Project with counts and the status of each step (what the stepper shows).
 
@@ -94,6 +113,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         "capabilities": project.task.capabilities.as_dict(),  # what the task supports (#1915)
         "segmentation_mode": project.effective_segmentation_mode(),  # the default shows for an old project
         "origin": read_origin(project_dir),  # where an imported project came from (None otherwise)
+        "notes_everywhere": notes_everywhere(active),
         "counts": {
             "images": len(records),
             "active": len(active),
