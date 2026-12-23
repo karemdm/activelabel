@@ -44,6 +44,7 @@ class LabelIn(Body):
     label: str
     bbox: list[float] | None = None
     polygons: list[list[list[float]]] | None = None
+    holes: list[list[list[float]]] | None = None
     keypoints: list[list[float]] | None = None
     track: int | None = None
     score: float | None = None

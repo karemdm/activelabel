@@ -49,3 +49,16 @@ def test_add_labels_regression_adds_only_the_missing_targets():
         Task.REGRESSION, current, [Label("Age", value=4.0), Label("size", value=1.0)]
     )
     assert [lb.label for lb in entering] == ["size"] and skipped == 1
+
+
+def test_a_polygon_with_a_hole_is_not_the_same_as_the_full_one():
+    full = Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]])
+    holed = Label(
+        "cat",
+        polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        holes=[[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]],
+    )
+    assert same_object(
+        holed, Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], holes=holed.holes)
+    )
+    assert not same_object(full, holed)

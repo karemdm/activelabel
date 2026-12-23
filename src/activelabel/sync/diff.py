@@ -72,6 +72,26 @@ def _similarity(a: Label, b: Label) -> float:
     return box_iou(box_a, box_b) if box_a and box_b else 0.0
 
 
+def _rings_moved(a: list[list[list[float]]], b: list[list[list[float]]]) -> bool:
+    """Whether two lists of rings differ in shape or by more than :data:`TOLERANCE` at some point.
+
+    Args:
+        a: the old rings.
+        b: the new rings.
+
+    Returns:
+        True when the number of rings or of points differs, or a point moved.
+    """
+    if [len(r) for r in a] != [len(r) for r in b]:
+        return True
+    return any(
+        abs(p[i] - q[i]) > TOLERANCE
+        for ra, rb in zip(a, b, strict=True)
+        for p, q in zip(ra, rb, strict=True)
+        for i in (0, 1)
+    )
+
+
 def _moved(a: Label, b: Label) -> bool:
     """Whether the geometry of two matched labels differs by more than :data:`TOLERANCE`.
 
@@ -80,7 +100,7 @@ def _moved(a: Label, b: Label) -> bool:
         b: the new label.
 
     Returns:
-        True when keypoints, polygons or box moved (or keypoint visibility changed).
+        True when keypoints, polygons (or their holes) or box moved (or keypoint visibility changed).
     """
     if a.keypoints and b.keypoints:
         for p, q in zip(a.keypoints, b.keypoints, strict=True):
@@ -90,14 +110,7 @@ def _moved(a: Label, b: Label) -> bool:
                 return True
         return False
     if a.polygons and b.polygons:
-        if [len(r) for r in a.polygons] != [len(r) for r in b.polygons]:
-            return True
-        return any(
-            abs(p[i] - q[i]) > TOLERANCE
-            for ra, rb in zip(a.polygons, b.polygons, strict=True)
-            for p, q in zip(ra, rb, strict=True)
-            for i in (0, 1)
-        )
+        return _rings_moved(a.polygons, b.polygons) or _rings_moved(a.holes or [], b.holes or [])
     if a.bbox and b.bbox:
         return any(abs(x - y) > TOLERANCE for x, y in zip(a.bbox, b.bbox, strict=True))
     return False

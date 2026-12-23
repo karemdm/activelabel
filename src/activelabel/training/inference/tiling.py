@@ -224,14 +224,16 @@ def tile_objects(
         min_visible: smallest share of an object that must be inside the tile.
 
     Returns:
-        The objects of the tile, with their shape relative to it.
+        The objects of the tile, with their shape (and the holes left inside it) relative to it.
     """
     out = []
     for obj in objects:
         if obj.get("polygons"):
             rings = clip_polygons(obj["polygons"], width, height, tile)
             if rings is not None and rings[1] >= min_visible:
-                out.append({**obj, "polygons": rings[0]})
+                holes = clip_polygons(obj.get("holes") or [], width, height, tile)
+                kept = {k: v for k, v in obj.items() if k != "holes"}
+                out.append({**kept, "polygons": rings[0], **({"holes": holes[0]} if holes else {})})
         elif obj.get("bbox"):
             box = clip_box(obj["bbox"], width, height, tile)
             if box is not None and box[1] >= min_visible:

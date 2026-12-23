@@ -160,3 +160,16 @@ def test_the_exif_rotation_is_applied_before_cutting(tmp_path):
     out = tiling.cut(spec, tmp_path / "tiles")
     assert out["parts"]["val"][0]["objects"][0]["bbox"] == pytest.approx([0.1, 0.3, 0.1, 0.15])
     assert len(out["parts"]["val"]) == 3
+
+
+def test_holes_are_clipped_with_their_object_and_dropped_outside_the_tile():
+    ring = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+    inside, outside = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]], [[0.8, 0.8], [0.9, 0.8], [0.9, 0.9]]
+    (kept,) = tiling.tile_objects(
+        [{"label": 0, "polygons": [ring], "holes": [inside, outside]}], 200, 200, (0, 0, 100, 100), 0.1
+    )
+    assert kept["holes"] == [[[0.2, 0.2], [0.4, 0.2], [0.4, 0.4]]]
+    (bare,) = tiling.tile_objects(
+        [{"label": 0, "polygons": [ring], "holes": [outside]}], 200, 200, (0, 0, 100, 100), 0.1
+    )
+    assert "holes" not in bare

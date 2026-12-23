@@ -145,3 +145,15 @@ def test_a_classification_dataset_has_one_folder_per_class_in_each_part(yolo_dat
     assert yolo_data.prepare_classification(spec, root, ["train", "val"], 64, "stretch") == root
     assert sorted(p.name for p in (root / "train").iterdir()) == ["0000", "0001"]
     assert len(list((root / "val" / "0001").iterdir())) == 1
+
+
+def test_instance_line_keeps_the_hole_and_the_fit_moves_it(yolo_data):
+    obj = {
+        "label": 0,
+        "polygons": [[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        "holes": [[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+    }
+    (line,) = yolo_data.label_lines([obj], "instance", 0)
+    assert len(line.split()) == 1 + 2 * 10  # 4 + 4 points and the two ends of the bridge
+    moved = yolo_data.move_object(obj, (50, 100, 25, 0), 100)
+    assert moved["holes"][0][0] == pytest.approx([0.25 + 0.4 * 0.5, 0.4])

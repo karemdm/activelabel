@@ -61,7 +61,7 @@ def _corners(label: Label) -> list[float]:
 
 
 def _mask(label: Label) -> Any:
-    """The mask of an object on a ``MASK_SIZE`` square: its polygons, or its box when it has none.
+    """The mask of an object on a ``MASK_SIZE`` square: its polygons less its holes, or its box without them.
 
     Args:
         label: An object.
@@ -76,6 +76,9 @@ def _mask(label: Label) -> Any:
     for ring in rings:
         if len(ring) >= 3:
             draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=255)
+    for ring in label.holes or [] if label.polygons else []:
+        if len(ring) >= 3:
+            draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=0)
     return np.asarray(image)
 
 

@@ -364,3 +364,10 @@ def test_recorded_packages_are_the_pinned_ones_pillow_numpy_and_opencv():
 def test_environment_text_is_a_sorted_freeze():
     assert runs_spec.environment_text({"b": "2", "A": "1"}) == "A==1\nb==2\n"
     assert runs_spec.environment_text({}) == ""
+
+
+def test_segmentation_objects_carry_their_holes():
+    ring, hole = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]], [[0.3, 0.15], [0.45, 0.15], [0.45, 0.3]]
+    own = [{"label": "cat", "polygons": [ring], "holes": [hole]}]
+    for kind in ("instance", "semantic"):
+        assert _objects(own, ["cat"], kind, None) == [{"label": 0, "polygons": [ring], "holes": [hole]}]

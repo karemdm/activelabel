@@ -13,26 +13,26 @@ from activelabel.labels.tasks import Task
 SAME_IOU = 0.95  # boxes and polygons with this much overlap (and the same class) are the same object
 POINT_TOLERANCE = 0.01  # keypoints closer than this (relative units) are at the same place
 MASK_SIZE = 256  # polygons are compared as masks of this many pixels per side
-Rings = list[list[list[float]]]
 
 
-def _mask_iou(a: Rings, b: Rings) -> float:
-    """Intersection over union of the areas two sets of polygon rings cover.
+def _mask_iou(a: Label, b: Label) -> float:
+    """Intersection over union of the areas the polygons of two objects cover, less their holes.
 
     Args:
-        a: rings of the first object (relative ``[x, y]`` points).
-        b: rings of the second object.
+        a: the first object (relative ``[x, y]`` points).
+        b: the second object.
 
     Returns:
         A value from 0 to 1; 0 when either covers no area.
     """
     masks = []
-    for rings in (a, b):
+    for label in (a, b):
         mask = Image.new("L", (MASK_SIZE, MASK_SIZE), 0)
         draw = ImageDraw.Draw(mask)
-        for ring in rings:
-            if len(ring) >= 3:
-                draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=255)
+        for rings, fill in ((label.polygons or [], 255), (label.holes or [], 0)):
+            for ring in rings:
+                if len(ring) >= 3:
+                    draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=fill)
         masks.append(mask)
     inter = ImageChops.multiply(masks[0], masks[1]).histogram()[255]
     union = ImageChops.lighter(masks[0], masks[1]).histogram()[255]
@@ -75,7 +75,7 @@ def same_object(a: Label, b: Label) -> bool:
     if a.keypoints or b.keypoints:
         return _same_points(a, b)
     if a.polygons and b.polygons:
-        return _mask_iou(a.polygons, b.polygons) >= SAME_IOU
+        return _mask_iou(a, b) >= SAME_IOU
     box_a, box_b = label_box(a), label_box(b)
     return bool(box_a and box_b and box_iou(box_a, box_b) >= SAME_IOU)
 

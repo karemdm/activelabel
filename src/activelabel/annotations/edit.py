@@ -59,7 +59,7 @@ MAX_LISTED = 20  # problems listed in the error; the count covers all of them
 ALLOWED = {  # the shapes a label of each project type may carry
     Task.CLASSIFICATION: set(),
     Task.DETECTION: {"bbox"},
-    Task.SEGMENTATION: {"bbox", "polygons"},
+    Task.SEGMENTATION: {"bbox", "polygons", "holes"},
     Task.KEYPOINTS: {"bbox", "keypoints"},
 }
 
@@ -175,15 +175,18 @@ def _shape_ok(label: Label) -> bool:
         label: the label.
 
     Returns:
-        True when the box has 4 numbers, every polygon point 2 and every keypoint 3 (``[x, y, visibility]``,
-        visibility 0, 1 or 2).
+        True when the box has 4 numbers, every polygon and hole point 2 and every keypoint 3 (``[x, y,
+        visibility]``, visibility 0, 1 or 2), and holes come with the polygons they are cut from.
     """
     if label.bbox is not None and not _numbers(label.bbox, 4):
         return False
-    rings = label.polygons
-    if rings is not None and not (
-        isinstance(rings, list) and all(isinstance(r, list) and all(_numbers(p, 2) for p in r) for r in rings)
-    ):
+    for rings in (label.polygons, label.holes):
+        if rings is not None and not (
+            isinstance(rings, list)
+            and all(isinstance(r, list) and all(_numbers(p, 2) for p in r) for r in rings)
+        ):
+            return False
+    if label.holes and not label.polygons:
         return False
     points = label.keypoints
     if points is not None and not (isinstance(points, list) and all(_numbers(p, 3) for p in points)):
@@ -210,13 +213,13 @@ def _outside(label: Label) -> bool:
         label: a label whose shape passed :func:`_shape_ok`.
 
     Returns:
-        True when the box, a polygon point or a labelled keypoint lies outside the image.
+        True when the box, a polygon or hole point or a labelled keypoint lies outside the image.
     """
     if label.bbox:
         x, y, w, h = label.bbox
         if not all(_inside(v) for v in (x, y, x + w, y + h)):
             return True
-    points = [p for ring in label.polygons or [] for p in ring]
+    points = [p for ring in (label.polygons or []) + (label.holes or []) for p in ring]
     points += [p for p in label.keypoints or [] if p[2] > 0]
     return any(not (_inside(p[0]) and _inside(p[1])) for p in points)
 
@@ -257,7 +260,8 @@ def label_problem(task: Task, label: Label, points: int | None) -> str | None:
     """
     if not _shape_ok(label):
         return SHAPE_INVALID
-    present = {name for name in ("bbox", "polygons", "keypoints") if getattr(label, name) is not None}
+    shapes = ("bbox", "polygons", "holes", "keypoints")
+    present = {name for name in shapes if getattr(label, name) is not None}
     if present - ALLOWED[task]:
         return GEOMETRY_NOT_FOR_TASK
     problem = saved_geometry_problem(task, label, points)  # a box to segment can be saved (#1932)

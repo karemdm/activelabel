@@ -150,3 +150,24 @@ def test_a_segmentation_plan_has_the_pixel_stats_and_warns_on_background(tmp_pat
     p = plan(pdir, project, kfold=3)
     assert set(p.stats["pixels"]["parts"]) == {"fold0", "fold1", "fold2", "test"}
     assert "background_heavy" in codes(p) and p.stats["pixels"]["tiny"] == {"a": 12}
+
+
+def test_object_pixels_take_the_holes_out_like_the_training():
+    plain = object_pixels(Label("a", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]]), 10, 10)
+    holed = object_pixels(
+        Label(
+            "a",
+            polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+            holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+        ),
+        10,
+        10,
+    )
+    assert plain[:2] == holed[:2] == (1, 1)
+    assert int(plain[2].sum()) - int(holed[2].sum()) == 4
+    assert (
+        fill_window([[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], 10, 10, [[[0.4, 0.4], [0.5, 0.5]]])[
+            2
+        ].sum()
+        == plain[2].sum()
+    )

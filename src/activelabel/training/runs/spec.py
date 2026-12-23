@@ -184,8 +184,8 @@ def _objects(
 ) -> list[dict[str, Any]]:
     """Objects of an image for the spec: the class index and the one shape this kind of model trains on.
 
-    A box for detection, polygons (3 or more points each) for instance segmentation (a box stands in
-    for the polygon only in semantic segmentation), points for pose (all with ``keypoints`` points).
+    A box for detection, polygons (3 or more points each, with their holes) for instance segmentation (a box
+    stands in for the polygon only in semantic segmentation), points for pose (all with ``keypoints`` points).
     Labels of another class or without that shape are left out. The geometry is the truth: an instance
     object carries no stored box (the worker takes the extent of its polygons, so box and mask agree),
     and a pose box always holds the visible points (:func:`pose_box`).
@@ -213,7 +213,8 @@ def _objects(
             box = pose_box(item)
             shapes = {"keypoints": label["keypoints"], **({"bbox": box} if box else {})}
         else:
-            names = {"detection": ("bbox",), "instance": ("polygons",), "semantic": ("polygons",)}
+            rings = ("polygons", "holes")
+            names = {"detection": ("bbox",), "instance": rings, "semantic": rings}
             shapes = {k: label[k] for k in names[kind] if label.get(k)}
         out.append({"label": classes.index(label["label"]), **shapes})
     return out

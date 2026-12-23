@@ -483,3 +483,20 @@ def test_apply_stores_the_cleaned_attribute_values_and_counts_them(with_attribut
     assert counts["attributes"] == 2 and counts["edited"] == 0
     saved = load_annotations(folder).images[ids[0]]
     assert [x.attributes for x in saved] == [{"color": "blue"}, {"age": 4.0}]
+
+
+def test_a_hole_added_or_moved_is_an_edit():
+    plain = Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]])
+    holed = Label(
+        "cat",
+        polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+    )
+    assert d._moved(plain, holed) and d._moved(holed, plain)
+    assert not d._moved(holed, holed.copy())
+    shifted = Label(
+        "cat",
+        polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]],
+        holes=[[[0.45, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+    )
+    assert d._moved(holed, shifted)
