@@ -2,7 +2,8 @@
 /* The images the label check put under suspicion (#1742), a page at a time and the highest score first: each with its
  * thumbnail, its labels now, the class the check suggests and its score. A row is fixed in place: "Accept" gives the
  * image the suggested class, "Keep" says its label is right (both take it out of the list), and "Open" shows it in
- * the annotator. The list can keep the images of one class only (the class picker). */
+ * the annotator. The list can keep the images of one class only (the class picker) and starts from a lowest score
+ * that keeps about one page (#2305): a large project does not open on dozens of pages. */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
@@ -21,15 +22,30 @@ export const scoreText = (score) => `${nf1.format((Number(score) || 0) * 100)}%`
 /** The labels of a row now, joined; a dash for an image without one. */
 export const labelsText = (labels) => (labels && labels.length ? [...new Set(labels)].join(', ') : '—');
 
-/** The query of one page of the list. @param {{page: number, label: string|null}} view The page and the class chosen. */
+/** How long the toast with "Undo" stays (ms). */
+const UNDO_MS = 10000;
+
+/**
+ * The query of one page of the list.
+ * @param {{page: number, label: string|null, minScore?: number|null}} view The page, the class chosen and the lowest
+ *   score (null lets the server start from the level that keeps one page).
+ * @returns {string} The query string.
+ */
 export function pageQuery(view) {
   const q = new URLSearchParams({ offset: String(view.page * PAGE_SIZE), limit: String(PAGE_SIZE) });
   if (view.label) q.set('label', view.label);
+  if (view.minScore != null) q.set('min_score', String(view.minScore));
   return q.toString();
 }
 
+/** The text of one level of the lowest-score picker: "All (1,524)" or "≥ 90% (37)". @param {[number, number]} level */
+export function levelText([score, count]) {
+  return score > 0 ? t('lcs.level', { score: scoreText(score), n: num(count) }) : t('lcs.level_all', { n: num(count) });
+}
+
 /** @typedef {object} SuspectsList What the list keeps: the page's `projectId`, `task()`, `classification()` and `onChange()`,
- *  its `node`, the class picker, the `page` and the class (`label`) shown, and the server's answer (`data`). */
+ *  its `node`, the class picker, the `page`, the class (`label`) and the lowest score (`minScore`) shown, and the
+ *  server's answer (`data`). */
 
 /** Reads the page shown, and the page before it when a decision emptied the last one. @param {SuspectsList} s The list. */
 async function load(s) {
@@ -37,6 +53,7 @@ async function load(s) {
     s.data = await api('GET', `/projects/${s.projectId}/curation/mistakenness/suspects?${pageQuery(s)}`);
   } catch (err) { toastError(err); return; }
   if (!(s.data.items || []).length && s.page > 0) { s.page -= 1; await load(s); return; }
+  if (s.data.min_score != null) s.minScore = s.data.min_score;
   draw(s);
 }
 
@@ -49,10 +66,40 @@ function changed(s) {
 /** "Accept": the image gets the suggested class in place of its labels. @param {SuspectsList} s The list. */
 async function accept(s, row) {
   try {
-    await api('POST', `/projects/${s.projectId}/labels/bulk`, { json: { ids: [row.id], label: row.suggested, mode: 'replace' } });
-    toast(t('lcs.accepted', { name: row.name, label: row.suggested }), 'success', 4000);
+    const r = await api('POST', `/projects/${s.projectId}/labels/bulk`, { json: { ids: [row.id], label: row.suggested, mode: 'replace' } });
+    toast(undoToast(s, t('lcs.accepted', { name: row.name, label: row.suggested }), r && r.undo), 'success', UNDO_MS);
     changed(s);
   } catch (err) { toastError(err); }
+}
+
+/** The toast after a label was changed, with "Undo" when the server gave a token (#2305). @param {SuspectsList} s The list. */
+function undoToast(s, text, token) {
+  if (!token) return text;
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo', onclick: () => undo(s, token, button) }, t('bulk.undo'));
+  return el('span', { class: 'bulk-toast' }, text, ' ', button);
+}
+
+/** Puts the labels back; the image comes back to the list. @param {SuspectsList} s The list. */
+async function undo(s, token, button) {
+  button.disabled = true;
+  try {
+    const r = await api('POST', `/projects/${s.projectId}/labels/bulk/undo`, { json: { token } });
+    const spent = button.closest('.toast');
+    if (spent) spent.remove();   // its Undo is spent
+    toast(tn('bulk.undone', r.restored), 'success', 4000);
+    changed(s);
+  } catch (err) { button.disabled = false; toastError(err); }
+}
+
+/** The picker of the lowest score shown, each level with its count. @param {SuspectsList} s The list. */
+function levelPicker(s) {
+  const levels = s.data.levels || [];
+  if (!levels.length) return null;
+  const select = el('select', {
+    id: 'lcs-level', 'aria-label': t('lcs.level_label'),
+    onchange: () => { s.minScore = Number(select.value); s.page = 0; load(s); },
+  }, ...levels.map((level) => el('option', { value: String(level[0]), selected: level[0] === s.minScore }, levelText(level))));
+  return el('label', { class: 'lcs-level' }, el('span', null, t('lcs.level_label')), select);
 }
 
 /** "Keep": the label is right; the image leaves the list until the next check. @param {SuspectsList} s The list. */
@@ -78,7 +125,7 @@ function actions(s, row) {
 export function suggestionCell(row) {
   if (!row.suggested) return '—';
   return row.confidence == null ? row.suggested
-    : el('span', null, row.suggested, el('span', { class: 'muted', title: t('lcs.confidence_help') }, ` · ${scoreText(row.confidence)}`));
+    : el('span', null, row.suggested, ' ', el('span', { class: 'muted', title: t('lcs.confidence_help') }, scoreText(row.confidence)));
 }
 
 /** The columns of the table. @param {SuspectsList} s The list. */
@@ -103,7 +150,7 @@ function draw(s) {
   fill(s.node,
     el('div', { class: 'lcs-head' },
       el('h4', { id: 'h-lcs' }, tn('lcs.title', d.all, { n: num(d.all) })),
-      s.picker.node),
+      el('span', { class: 'lcs-filters' }, levelPicker(s), s.picker.node)),
     el('p', { class: 'hint' }, t('lcs.help')),
     d.items.length
       ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t('lcs.caption'), className: 'lcs-table', presorted: true })
@@ -122,13 +169,14 @@ function draw(s) {
 export function suspectsList(page) {
   /** @type {SuspectsList} */
   const s = {
-    projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange, page: 0, label: null, data: null,
+    projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange, page: 0, label: null,
+    minScore: null, data: null,
     node: el('section', { class: 'lcs', 'aria-labelledby': 'h-lcs', hidden: true }), picker: null,
   };
   s.picker = classPicker({
     id: 'lcs-class', label: t('lcs.class'), classes: () => Object.keys((s.data && s.data.classes) || {}).sort(),
     counts: async () => ((s.data && s.data.classes) || {}), allText: t('lcs.all_classes'),
-    onPick: (name) => { s.label = name; s.page = 0; load(s); },
+    onPick: (name) => { s.label = name; s.page = 0; s.minScore = null; load(s); },   // a class starts from its own level
   });
   return { node: s.node, load: () => load(s) };
 }

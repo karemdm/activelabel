@@ -171,6 +171,7 @@ def label_check_suspects(
     label: str | None = None,
     offset: int = Query(0, ge=0),
     limit: int = Query(suspects.PAGE_SIZE, ge=1, le=suspects.MAX_PAGE),
+    min_score: float | None = Query(None, ge=0, le=1),
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """One page of the images the last check put under suspicion and are still to review (#1742).
@@ -180,17 +181,18 @@ def label_check_suspects(
         label: Only the images that have this class now; all when not given.
         offset: The first row of the page.
         limit: How many rows.
+        min_score: Only the rows whose score reaches it; when not given, the lowest level that fits one page.
         state: The shared state of the application.
 
     Returns:
-        ``{items, total, all, classes}`` (see :func:`suspects.page_of`), the highest score first; every
-        number is 0 before the first check.
+        ``{items, total, all, classes, levels, min_score}`` (see :func:`suspects.page_of`), the highest score
+        first; every number is 0 before the first check.
     """
     state.project(project_id)
     manifest = state.manifest(project_id)
     rows = suspects.pending(state.store.dir(project_id), manifest) or []
     names = {r.id: r.name for r in manifest.active()}
-    return suspects.page_of(rows, names, label or None, offset, limit)
+    return suspects.page_of(rows, names, label or None, offset, limit, min_score)
 
 
 @router.post("/projects/{project_id}/curation/mistakenness/keep")

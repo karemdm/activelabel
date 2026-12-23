@@ -204,7 +204,8 @@ def checked(state, rows, **extra):
 def test_the_suspects_are_listed_by_score_with_their_labels_and_filtered_by_class(client):
     """#1742: the check found suspicious labels, but no screen listed them."""
     test_client, state = client
-    assert test_client.get(f"{URL}/suspects").json() == {"items": [], "total": 0, "all": 0, "classes": {}}
+    empty = test_client.get(f"{URL}/suspects").json()
+    assert (empty["items"], empty["total"], empty["all"], empty["classes"]) == ([], 0, 0, {})
     ids = state.manifest(1).ids()
     given = {
         i: [lb.label for lb in labels] for i, labels in load_annotations(state.store.dir(1)).images.items()
@@ -228,6 +229,9 @@ def test_the_suspects_are_listed_by_score_with_their_labels_and_filtered_by_clas
     assert ids[0] in [r["id"] for r in one["items"]] and one["all"] == 2 and page["classes"][label] >= 1
     assert len(test_client.get(f"{URL}/suspects", params={"offset": 1, "limit": 1}).json()["items"]) == 1
     assert test_client.get(f"{URL}/suspects", params={"limit": 500}).status_code == 422
+    high = test_client.get(f"{URL}/suspects", params={"min_score": 0.8}).json()  # #2305: from a lowest score
+    assert [r["id"] for r in high["items"]] == [ids[1]] and high["min_score"] == 0.8 and high["all"] == 2
+    assert test_client.get(f"{URL}/suspects", params={"min_score": 2}).status_code == 422
 
 
 def test_a_kept_or_accepted_label_leaves_the_list_and_the_count(client):

@@ -356,8 +356,14 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .lcs[hidden] { display: none; }
 .lcs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .lcs-head h4 { margin: 0; }
+.lcs-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.lcs-level { display: inline-flex; align-items: center; gap: var(--space-2); }
 .lcs-head .ipk-pop { left: auto; right: 0; }   /* the picker ends the row: its list opens towards the page */
 .lcs-image { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .lcs-image img { width: 64px; height: 64px; object-fit: cover; flex: none; border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .lcs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24ch; }
+/* long class names wrap in their cells, so the table fits and the thumbnail is never scrolled out of sight (#2305) */
+.lcs-table td[data-col="labels"], .lcs-table td[data-col="suggested"] { white-space: normal; overflow-wrap: anywhere; min-width: 12ch; text-align: left; }
+.lcs-table td[data-col="suggested"] .muted { display: block; }   /* the probability goes under the class */
+.lcs-table .lcs-name { max-width: 14ch; }
 .lcs-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }
