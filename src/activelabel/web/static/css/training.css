@@ -297,10 +297,10 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
-/* below a wide screen the version and the date fold away; on a laptop with the side menu open the other secondary
-   columns (name, duration, note) too, as in the other tables, while the model stays (#1772) */
-@media (max-width: 1439px) { .rt-table :is(th, td):is([data-col="version"], [data-col="created"]) { display: none; } }
-@media (max-width: 1439px) { .rt-table .dt-secondary { display: none; } }   /* (#1902) a status such as "Treinando, epoch 1/10" must not widen the table */
+/* the version and the duration stay down to a 1280px laptop, to find a run among many (#2295); the name, the note and the
+   date (in the details) fold away below a wide screen, while the model stays (#1772) */
+@media (max-width: 1439px) { .rt-table :is(th, td):is([data-col="name"], [data-col="note"], [data-col="created"]) { display: none; } }
+@media (max-width: 1199px) { .rt-table :is(th, td):is([data-col="version"], [data-col="duration"]) { display: none; } }   /* a small laptop: in the details */
 /* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
