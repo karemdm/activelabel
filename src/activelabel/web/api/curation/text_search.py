@@ -115,7 +115,7 @@ def _refuse_while_busy(state: AppState, project_id: int, kind: str) -> None:
     project_dir = state.store.dir(project_id)
     if text_search_job.state(state.runner, project_dir, kind).get("status") in text_search_job.ACTIVE:
         raise ApiError(409, f"{kind}_running", "This is already being computed.")
-    active = {r.id for r in state.manifest(project_id).active()}
+    active = set(state.manifest(project_id).active_ids())
     if similarity_job.state(state.runner, project_dir, active).get("status") in similarity_job.ACTIVE:
         raise ApiError(409, "similarity_running", "The similarity map is being computed.")
 
@@ -159,7 +159,7 @@ def _suggestion_counts(state: AppState, project_id: int) -> dict[str, int]:
         and active images with a suggestion and no label at all (0 outside a classification project).
     """
     project_dir = state.store.dir(project_id)
-    active = {r.id for r in state.manifest(project_id).active()}
+    active = set(state.manifest(project_id).active_ids())
     suggested = {i: s for i, s in text_search.suggestions(project_dir).items() if i in active}
     annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}

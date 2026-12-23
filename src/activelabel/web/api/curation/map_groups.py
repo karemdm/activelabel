@@ -230,7 +230,7 @@ def _summary_of(state: AppState, project_id: int, ids: list[str], task: int | No
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
     data = similarity_job.state(state.runner, project_dir, set())
-    active = {r.id for r in state.manifest(project_id).active()}
+    active = set(state.manifest(project_id).active_ids())
     annotations = load_annotations_readonly(project_dir)
     if task is not None:
         keep = task_image_ids(state, project_id, task)

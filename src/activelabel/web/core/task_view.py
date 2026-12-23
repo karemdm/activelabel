@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import cached_build
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_path, is_preannotation, load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids
 from activelabel.web.core.state import AppState
@@ -88,7 +88,7 @@ def _sets(project_dir: Path) -> tuple[frozenset[str], frozenset[str], frozenset[
     Returns:
         ``(active image ids, annotated image ids, active images with a pre-annotation to review)``.
     """
-    active = frozenset(r.id for r in Manifest(project_dir).all() if r.status == ACTIVE)
+    active = frozenset(Manifest(project_dir).active_ids())
     annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
     waiting = frozenset(i for i in active if any(is_preannotation(lb) for lb in images.get(i, [])))

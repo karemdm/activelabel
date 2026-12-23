@@ -53,7 +53,7 @@ def _active_ids(state: AppState, project_id: int) -> set[str]:
     Returns:
         The ids.
     """
-    return {r.id for r in state.manifest(project_id).active()}
+    return set(state.manifest(project_id).active_ids())  # no record built per image (#2142)
 
 
 @router.get("/projects/{project_id}/curation/similarity/requirements")

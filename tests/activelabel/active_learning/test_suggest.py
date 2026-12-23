@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 from api_client import make_client, upload
@@ -10,7 +12,7 @@ from activelabel.core.storage import write_json
 from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
-from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore
@@ -528,3 +530,22 @@ def test_suggest_typical_needs_the_clusters_of_the_map(project):
     with pytest.raises(CodedError) as error:
         suggest.suggest(project_dir, None, "", "typical", 3)
     assert error.value.code == "similarity_map_needed"
+
+
+def test_pool_and_review_order_are_the_callers_own_and_follow_a_change(project):
+    """#2142: both are kept while the files do not change; a caller changing its copy changes nothing else."""
+    project_dir, ids = project
+    old = 1_600_000_000
+    for name in ("images.json", "annotations.json"):  # old files: the answers are kept
+        os.utime(project_dir / name, (old, old))
+    todo, done = suggest.pool(project_dir)
+    todo.clear()
+    done.add("x")
+    order = suggest.review_order(project_dir)
+    order.append({"id": "x"})
+    assert suggest.pool(project_dir) == ([ids[1], *ids[3:]], {ids[0], ids[2]})
+    assert {"id": "x"} not in suggest.review_order(project_dir)
+    annotations = load_annotations(project_dir)
+    annotations.images[ids[3]] = [Label("a")]
+    save_annotations(project_dir, annotations)
+    assert ids[3] in suggest.pool(project_dir)[1]

@@ -133,7 +133,7 @@ def suggest_images(project_id: int, body: SuggestBody, state: AppState = STATE) 
         )
     except CodedError as error:
         raise bad_request(error) from None
-    names = {r.id: r.name for r in state.manifest(project_id).all()}
+    names = {r.id: r.name for r in state.manifest(project_id).all_readonly()}
     for item in result["items"]:
         item["name"] = names.get(item["id"], item["id"])
     return {**result, "strategy": strategy if body.run is not None else ""}
@@ -159,7 +159,7 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
-    records = state.manifest(project_id).load()
+    records = {r.id: r for r in state.manifest(project_id).all_readonly()}
     images = list(dict.fromkeys(body.images))
     if not images or len(images) > suggest.MAX_COUNT:
         raise ApiError(400, "al_images_invalid", "Give the images of the batch.", most=suggest.MAX_COUNT)

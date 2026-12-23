@@ -299,7 +299,7 @@ def get_project(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         The project (see :func:`project_overview`).
     """
-    return project_overview(state, state.project(project_id))
+    return project_overview_cached(state, state.project(project_id))  # made again only on change (#2142)
 
 
 @router.patch("/projects/{project_id}")

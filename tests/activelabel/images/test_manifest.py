@@ -197,3 +197,12 @@ def test_a_stored_file_outside_the_project_is_never_read_or_removed(tmp_path, fi
     assert manifest.file_problem(bad) == "missing"
     assert manifest.delete(["ab"]) == 1
     assert outside.read_text() == "keep"
+
+
+def test_active_ids_are_the_ids_of_the_active_images_without_records(tmp_path, monkeypatch):
+    """#2142: the light routes ask only which images are active; no record is built for that."""
+    manifest = Manifest(tmp_path)
+    manifest.add([record("a"), record("b"), record("c")])
+    manifest.set_status(["b"], EXCLUDED, "blurry")
+    monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was built"))
+    assert manifest.active_ids() == ["a", "c"]

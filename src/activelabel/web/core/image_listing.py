@@ -227,7 +227,7 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
     records = images_query.flagged(records, query.status, issue, query.ids)
     if exact:
         copies = curation_record.exact_copies(
-            curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active()
+            curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active_readonly()
         )
         records = [r for r in records if r.id in copies]
     return images_query.named(records, query.name)

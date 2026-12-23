@@ -159,7 +159,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     project_dir = state.store.dir(project_id)
     evaluations = evaluation_job.store(project_dir).read().get("models", {})
     annotations = load_annotations_readonly(project_dir)
-    active = (r.id for r in state.manifest(project_id).active())
+    active = iter(state.manifest(project_id).active_ids())
     pending = pending_by_model(annotations.images if annotations else {}, active)
     versions = DatasetStore(project_dir)
     models = [

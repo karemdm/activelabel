@@ -36,7 +36,7 @@ def _shown(state: AppState, project_id: int) -> dict[str, Any]:
     scored = data.get("scores")
     outdated = False
     if data.get("status") == "done" and isinstance(scored, dict):  # images without embeddings are `missing`
-        active = {r.id for r in state.manifest(project_id).active()}  # only once done (#902)
+        active = set(state.manifest(project_id).active_ids())  # only once done (#902)
         outdated = bool(set(scored) - active) or len(active - set(scored)) != data.get("missing", 0)
     data = {k: v for k, v in data.items() if k != "scores"}
     data["scored"] = len(scored) if isinstance(scored, dict) else 0

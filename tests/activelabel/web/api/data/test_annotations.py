@@ -611,3 +611,26 @@ def test_the_check_says_what_add_objects_does_and_apply_adds_them(tmp_path):
     assert summary["labels_imported"] == 1 and summary["labels_skipped"] == 1
     final = load_annotations(state.store.dir(1)).images
     assert len(final[ids[0]]) == 1 and len(final[ids[1]]) == 1
+
+
+def test_the_light_routes_copy_no_label_and_follow_a_label_save(tmp_path, monkeypatch):
+    """#2142: the summary, the overview, the videos and active learning only read the shared labels."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cars", "task": "detection", "classes": ["car", "dog"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    _save_labels(state, [[Label("car", bbox=[0.1, 0.1, 0.3, 0.3])], []])
+    old = 1_600_000_000
+    for name in ("project.json", "images.json", "annotations.json"):  # old files: the summary is kept
+        os.utime(state.store.dir(1) / name, (old, old))
+    with monkeypatch.context() as patched:
+        patched.setattr(Label, "copy", lambda self: pytest.fail("a label was copied"))
+        for route in ("", "/annotations", "/curation/video", "/active-learning", "/delete-impact"):
+            assert client.get(f"/api/projects/1{route}").status_code == 200, route
+        assert client.get("/api/projects/1/annotations").json()["labels_per_class"] == {"car": 1}
+    image_id = state.manifest(1).ids()[1]
+    read = client.get(f"/api/projects/1/images/{image_id}/labels").json()
+    body = {"revision": read["revision"], "labels": [{"label": "dog", "bbox": [0.2, 0.2, 0.1, 0.1]}]}
+    assert client.put(f"/api/projects/1/images/{image_id}/labels", json=body).status_code == 200
+    summary = client.get("/api/projects/1/annotations").json()
+    assert summary["labels_per_class"] == {"car": 1, "dog": 1} and summary["images_empty"] == 0
+    assert client.get("/api/projects/1").json()["counts"]["labels"] == 2
