@@ -74,7 +74,6 @@
 
 /* tasks tab: Update + New task together; stage and assignee of a CVAT job under its row */
 .tasks-head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.job-row .job-who { grid-column: 1 / -1; }
 
 /* #86: settings of a pre-annotation, folded under one line above the start button */
 .pre-settings { margin-top: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }

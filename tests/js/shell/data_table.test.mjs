@@ -55,3 +55,16 @@ test('#1433, #2160: dateCell writes the moment as fmtDateTime does, with the ful
   assert.equal(dateCell('nope'), '—');
   assert.equal(dateCell(null), '—');
 });
+
+test('#2270: subRows put rows under a row with a cell under each head, or one box over all of them', () => {
+  const table = dataTable({
+    columns: [name, score], rows: [{ name: 'a', score: 1 }, { name: 'b', score: 2 }], rowKey: (r) => r.name,
+    subRows: (r) => (r.name === 'a' ? [{ key: '1', className: 'x', cells: { score: '1/2' } }, { key: 'more', full: 'more' }] : null),
+  });
+  assert.deepEqual([...table.querySelectorAll('tbody tr')].map((tr) => tr.dataset.key || `sub:${tr.dataset.sub}`), ['a', 'sub:1', 'sub:more', 'b']);
+  const [first, more] = table.querySelectorAll('tr.dt-sub');
+  assert.equal(first.querySelectorAll('td').length, 2);
+  assert.equal(first.querySelector('[data-col="score"]').textContent, '1/2');
+  assert.equal(first.querySelector('[data-col="name"]').textContent, '');
+  assert.equal(more.querySelector('td').getAttribute('colspan'), '2');
+});

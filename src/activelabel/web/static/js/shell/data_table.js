@@ -19,6 +19,14 @@ import { fmtDateTime, fmtMomentFull, t } from './i18n.js';
  */
 
 /**
+ * @typedef {object} SubRow A row under another that keeps the columns of the table.
+ * @property {string} key Written on the row (`data-sub`).
+ * @property {string} [className] More classes for the row.
+ * @property {Record<string, Node|string|null>} [cells] What each column shows, by the key of the column (the others stay empty).
+ * @property {Node} [full] One box over all the columns, instead of `cells`.
+ */
+
+/**
  * The cell of a date: the date and time as `fmtDateTime` writes them everywhere, with the full moment as the tooltip.
  * @param {string|null|undefined} iso The moment as the server writes it.
  * @returns {Node|string} The cell's content, a dash when there is no readable moment.
@@ -78,12 +86,14 @@ export function nextSort(sort, column) {
  * @param {(row: object) => string} [o.rowClass] A class for a row.
  * @param {(row: object) => (Node|null)} [o.rowDetail] A box under a row, over all the columns (a row unfolded to show
  *   its parts); null for a row without one.
+ * @param {(row: object) => (SubRow[]|null)} [o.subRows] Rows under a row that reuse the columns of the table (the jobs of a
+ *   task, so their numbers sit under the same heads); null for a row without any.
  * @param {string} [o.caption] Says what the table holds (for screen readers).
  * @param {string} [o.className] More classes for the table.
  * @param {boolean} [o.presorted] The rows come sorted (by the server, a page at a time): `sort` only marks the head.
  * @returns {HTMLElement} The scrolling box with the table.
  */
-export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, caption = '', className = '', presorted = false }) {
+export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, subRows = null, caption = '', className = '', presorted = false }) {
   const sorted = sort && !presorted ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
   const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
   const head = el('tr', null, ...columns.map((c) => {
@@ -100,9 +110,15 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
       const star = c.starred && c.starred(row) ? el('span', { class: 'dt-best', title: t('dt.best'), 'aria-label': t('dt.best') }, '★') : null;
       return el('td', { class: kind(c), 'data-col': c.key }, shown, star);
     }));
+  const subRow = (sub) => el('tr', { class: `dt-sub${sub.className ? ` ${sub.className}` : ''}`, 'data-sub': sub.key },
+    ...(sub.full ? [el('td', { colspan: String(columns.length) }, sub.full)]
+      : columns.map((c) => el('td', { class: kind(c), 'data-col': c.key }, (sub.cells || {})[c.key] ?? null))));
   const body = sorted.flatMap((row) => {
     const detail = rowDetail ? rowDetail(row) : null;
-    return detail ? [bodyRow(row), el('tr', { class: 'dt-detail', 'data-detail': rowKey ? rowKey(row) : null }, el('td', { colspan: String(columns.length) }, detail))] : [bodyRow(row)];
+    const subs = subRows ? subRows(row) || [] : [];
+    return [bodyRow(row),
+      ...(detail ? [el('tr', { class: 'dt-detail', 'data-detail': rowKey ? rowKey(row) : null }, el('td', { colspan: String(columns.length) }, detail))] : []),
+      ...subs.map(subRow)];
   });
   return el('div', { class: 'tr-table-wrap dt-wrap' },
     el('table', { class: `tr-table dt${className ? ` ${className}` : ''}` },

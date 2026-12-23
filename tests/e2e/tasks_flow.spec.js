@@ -83,7 +83,7 @@ test('#1869: a shortcut that opens another tab puts it in the address (job image
   await addTask(request, id, 'Jobs task', 6, 2);
   await page.goto(`/projects/${id}#images/tasks`);
   await page.locator('#tab-images-tasks-pane tbody tr').filter({ hasText: 'Jobs task' }).first().locator('button[aria-expanded]').first().click();
-  await page.locator('#tab-images-tasks-pane .task-jobs button[aria-label*="2"]').first().click();
+  await page.locator('#tab-images-tasks-pane tr.dt-sub button.job-row[aria-label*="2"]').first().click();
   await expect(page.locator('#tab-images-gallery')).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/#images\/gallery$/);
 });
@@ -93,7 +93,7 @@ test('#1917: the language switch keeps the job opened from Tasks and jobs', asyn
   await addTask(request, id, 'Jobs task', 5, 2);
   await page.goto(`/projects/${id}#images/tasks`);
   await page.locator('#tab-images-tasks-pane tbody tr').filter({ hasText: 'Jobs task' }).first().locator('button[aria-expanded]').first().click();
-  await page.locator('#tab-images-tasks-pane .task-jobs button[aria-label*="2"]').first().click();
+  await page.locator('#tab-images-tasks-pane tr.dt-sub button.job-row[aria-label*="2"]').first().click();
   await expect(page).toHaveURL(/task=\d+&job=2/);
   await page.locator('.lang-switch a[data-lang="en"]').click();
   await expect(page).toHaveURL(/task=\d+&job=2/);

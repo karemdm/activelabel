@@ -598,10 +598,10 @@ test('#853, #1701: a job row of a task with several jobs filters the gallery by 
   const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }];
   const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
   try {
-    assert.equal(panel.node.querySelector('.task-jobs'), null);
+    assert.equal(panel.node.querySelector('tr.dt-sub'), null);
     const toggle = panel.node.querySelector('.task-toggle');
     toggle.click();
-    assert.ok(panel.node.querySelector('.task-jobs'));
+    assert.ok(panel.node.querySelector('tr.dt-sub'));
     await settle();   // the jobs are read when the task unfolds (#1701)
     assert.ok(seen.some(([, url]) => url.includes('/tasks/7/jobs')));
     assert.equal(panel.node.querySelector('.task-toggle').getAttribute('aria-expanded'), 'true');
