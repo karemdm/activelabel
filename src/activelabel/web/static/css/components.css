@@ -117,6 +117,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .picker-scroll { overflow-y: auto; min-height: 0; }
 .picker-recent, .picker-list { list-style: none; margin: 0; padding: 0; }
 .picker-recent { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); margin-bottom: var(--space-2); }
+.picker-recent { min-height: calc(var(--control-h-sm) + var(--space-2) + 1px); align-content: flex-start; }
+.picker-recent.is-empty { visibility: hidden; }
 .picker-recent-item { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: var(--bg-surface); color: var(--text-primary); font-size: var(--text-sm); cursor: pointer; }
 .picker-recent-item:hover { background: var(--bg-hover); }
 .picker-option { display: grid; grid-template-columns: 1.25rem 0.75rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-xs); cursor: pointer; }

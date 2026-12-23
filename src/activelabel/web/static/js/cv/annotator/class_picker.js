@@ -176,7 +176,8 @@ function render(s) {
     return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, title: name, onclick: () => pick(s, name, 'recent') },
       el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));
-  s.recentBox.hidden = recent.length === 0;
+  s.recentBox.hidden = s.classes.length <= KEYED; // with more than nine classes the row keeps its space, so the list never moves (#2297)
+  s.recentBox.classList.toggle('is-empty', recent.length === 0);
   fill(s.list, ...s.shown.map((name) => option(s, name)));
   s.empty.hidden = s.shown.length > 0;
   s.status.textContent = s.query ? tn('picker.matches', s.shown.length) : '';
