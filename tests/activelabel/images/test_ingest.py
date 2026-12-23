@@ -402,6 +402,21 @@ def test_an_empty_file_and_an_archive_inside_an_archive_get_their_own_reasons(ma
     }
 
 
+def test_a_project_package_is_refused_instead_of_becoming_loose_images(manifest, tmp_path):
+    """The zip "Export project" writes is not new images: nothing is stored, the reason names it (#2287)."""
+    package = _zip(
+        {
+            "package.json": b"{}",
+            "format.json": b"{}",
+            "project/project.json": b"{}",
+            "project/images/a.jpg": _bytes(tmp_path, "a.jpg", seed=4),
+        }
+    )
+    report = ingest_files(manifest, [("Det.zip", package)])
+    assert report.added == 0
+    assert report.rejected == [{"name": "Det.zip", "reason": "project_package"}]
+
+
 def _encoded(image: Image.Image, fmt: str, **kw) -> io.BytesIO:
     out = io.BytesIO()
     image.save(out, format=fmt, **kw)
