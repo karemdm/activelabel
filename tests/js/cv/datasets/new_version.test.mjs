@@ -190,3 +190,111 @@ test('#1987: the language switch draws the warnings of the preview again, so no 
     document.querySelectorAll('dialog').forEach((d) => d.close());
   }
 });
+
+const SPLIT = { train: 70, val: 20, test: 10 };
+const ANSWER = { sizes: { train: 5, val: 2, test: 1 }, options: {}, warnings: [], empty_parts: [], map_groups: 0, max_kfold: 4 };
+
+/**
+ * Opens the form, starting from `from`, with the API answering each preview with `answer(body)` (a plain answer or
+ * `{status, body}` for an error), and records the previews asked and the versions created.
+ * @param {object|null} from The version the new one starts from, or null.
+ * @param {(body: any) => any} [answer] The answer to a preview.
+ * @returns {Promise<{dialog: any, previews: any[], created: any[], close: () => void}>} The dialog and what it asked.
+ */
+async function session(from, answer = () => ANSWER) {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const real = globalThis.fetch;
+  const previews = [];
+  const created = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url);
+    let out = {};
+    let status = 200;
+    if (path.endsWith('/tasks')) out = { tasks: [{ id: 't1', name: 'Task 1', active: 8, images: 8, jobs: [] }] };
+    else if (path.endsWith('/datasets/preview')) {
+      const body = JSON.parse(init.body);
+      previews.push(body);
+      const given = answer(body);
+      if (given && given.status) { status = given.status; out = given.body; } else out = given;
+    } else if (init.method === 'POST' && path.endsWith('/datasets')) { created.push(JSON.parse(init.body)); out = { version: 9 }; }
+    return { ok: status < 400, status, text: async () => JSON.stringify(out) };
+  };
+  const fm = {
+    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+  };
+  await openNewVersion(fm, document.body, from);
+  await until(() => previews.length > 0, { message: 'the first preview is asked' });
+  return { dialog: document.querySelector('dialog'), previews, created, close: () => { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.close()); } };
+}
+
+test('the safety gap is a switch, on with 0.5 s by default; off sends 0 and warns, and a version made from one without a gap starts with it off (#2093)', async () => {
+  const fresh = await session(null);
+  try {
+    const box = fresh.dialog.querySelector('#ds-gap-on');
+    assert.equal(box.checked, true);
+    assert.equal(fresh.dialog.querySelector('#ds-gap').value, '0.5');
+    assert.equal(fresh.previews[0].gap_seconds, 0.5);
+    assert.equal(fresh.dialog.querySelector('.ds-gap-off').hidden, true);
+    box.checked = false;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(fresh.dialog.querySelector('.ds-gap-off').hidden, false, 'the warning shows');
+    assert.equal(fresh.dialog.querySelector('.ds-gap-field').hidden, true, 'the field goes');
+    await until(() => fresh.previews.length > 1, { message: 'the preview is asked again' });
+    assert.equal(fresh.previews.at(-1).gap_seconds, 0);
+    box.checked = true;
+    box.dispatchEvent(new window.Event('change'));
+    fresh.dialog.querySelector('#ds-gap').value = '1,5';   // the decimal comma of Portuguese
+    fresh.dialog.querySelector('#ds-gap').dispatchEvent(new window.Event('input'));
+    await until(() => fresh.previews.at(-1).gap_seconds === 1.5, { message: 'the gap typed with a comma is read' });
+  } finally { fresh.close(); }
+  const off = await session({ version: 4, options: { gap_seconds: 0, split: SPLIT } });
+  try {
+    assert.equal(off.dialog.querySelector('#ds-gap-on').checked, false);
+    assert.equal(off.dialog.querySelector('.ds-gap-off').hidden, false);
+    assert.equal(off.previews[0].gap_seconds, 0);
+  } finally { off.close(); }
+  const two = await session({ version: 4, options: { gap_seconds: 2, split: SPLIT } });
+  try {
+    assert.equal(two.dialog.querySelector('#ds-gap-on').checked, true);
+    assert.equal(two.dialog.querySelector('#ds-gap').value, '2');
+    assert.equal(two.previews[0].gap_seconds, 2);
+  } finally { two.close(); }
+});
+
+test('a version with an empty training or validation part is created only after "create anyway", and then sends allow_empty (#2093)', async () => {
+  const s = await session(null, () => ({ ...ANSWER, sizes: { train: 8, val: 0, test: 0 }, empty_parts: ['val', 'test'] }));
+  try {
+    await until(() => s.dialog.querySelector('.ds-blocked'), { message: 'the preview says a part is empty' });
+    const create = s.dialog.querySelector('.ds-form button[type="submit"]');
+    assert.equal(create.disabled, true);
+    create.click();
+    await settle();
+    assert.equal(s.created.length, 0, 'nothing is created without the choice');
+    const allow = s.dialog.querySelector('.ds-blocked input[type="checkbox"]');
+    allow.checked = true;
+    allow.dispatchEvent(new window.Event('change'));
+    assert.equal(create.disabled, false);
+    create.click();
+    await until(() => s.created.length > 0, { message: 'the version is created' });
+    assert.equal(s.created[0].allow_empty, true);
+  } finally { s.close(); }
+  const fine = await session(null);
+  try {
+    assert.equal(fine.dialog.querySelector('.ds-blocked'), null, 'a split with every part filled asks nothing');
+    await until(() => !fine.dialog.querySelector('.ds-form button[type="submit"]').disabled, { message: 'Create is on' });
+    fine.dialog.querySelector('.ds-form button[type="submit"]').click();
+    await until(() => fine.created.length > 0, { message: 'the version is created' });
+    assert.equal('allow_empty' in fine.created[0], false);
+  } finally { fine.close(); }
+});
+
+test('a K-fold the groups cannot support brings K down to the number of groups and asks the preview again (#2093)', async () => {
+  const s = await session({ version: 4, options: { kfold: 5, split: { test: 10 } } }, (body) => (body.kfold > 2
+    ? { status: 409, body: { code: 'kfold_too_few_groups', detail: 'too few', params: { groups: 2 } } }
+    : { ...ANSWER, sizes: { folds: [4, 4], test: 1 } }));
+  try {
+    await until(() => s.previews.some((b) => b.kfold === 2), { message: 'the preview is asked again with the folds allowed' });
+    assert.equal(s.dialog.querySelector('#ds-k').value, '2');
+  } finally { s.close(); }
+});

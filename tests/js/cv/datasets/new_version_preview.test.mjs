@@ -8,7 +8,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
+const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
 
 const { blockedParts, drawReport } = await import('../../../../src/activelabel/web/static/js/cv/datasets/new_version_preview.js');
 
@@ -25,4 +26,48 @@ test('drawReport fills the preview box with the table and the sizes', () => {
   drawReport(host, d, sizes, [{ key: 'train', label: 'Train', n: 7, cls: 'train' }, { key: 'val', label: 'Validation', n: 2, cls: 'val' }]);
   assert.ok(previewBox.querySelector('table.ds-table'));
   assert.ok(previewBox.querySelector('.ds-ok'));
+});
+
+const ITEMS = [{ key: 'train', label: 'Train', n: 30, cls: 'train' }, { key: 'val', label: 'Validation', n: 15, cls: 'val' }, { key: 'test', label: 'Test', n: 15, cls: 'test' }];
+
+/** Draws the preview of a split with these class counts and warnings, and returns the box. */
+function previewOf(stats, warnings = [], items = ITEMS) {
+  const previewBox = document.createElement('div');
+  const host = { step: { projectId: 1, ctx: { project: { task: 'detection' } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+  drawReport(host, { options: {}, stats, warnings, leaks: null }, { train: 30, val: 15, test: 15 }, items);
+  return previewBox;
+}
+const STATS = {
+  train: { images: 30, objects: { common: 500, rare: 400, tiny: 2 } },
+  val: { images: 15, objects: { common: 200, rare: 0, tiny: 1 } },
+  test: { images: 15, objects: { common: 200, rare: 400, tiny: 1 } },
+};
+
+test('the preview ranks the classes with a part that lacks them first and marks that 0 with an icon and a hidden text (#867)', () => {
+  const box = previewOf(STATS);
+  const rows = [...box.querySelectorAll('tr')].filter((r) => r.querySelector('th[scope=row]') && ['common', 'rare', 'tiny'].includes(r.querySelector('th').textContent));
+  assert.deepEqual(rows.map((r) => r.querySelector('th').textContent), ['rare', 'tiny', 'common'], 'rare is missing from validation: it leads although tiny has fewer in all');
+  const zero = rows[0].querySelector('td.ds-zero');
+  assert.ok(zero, 'the cell of the missing class is marked');
+  assert.equal(zero.querySelector('strong').textContent, '0');
+  assert.ok(zero.querySelector('svg'), 'with an icon, not by colour alone');
+  assert.equal(zero.querySelector('.sr-only').textContent.trim(), en['ds.zero_sr']);
+  assert.equal(zero.title, en['ds.zero_help'].replace('{class}', 'rare').replace('{part}', 'Validation'));
+  assert.equal(rows[0].classList.contains('ds-rare'), true);
+  assert.equal(rows[2].querySelectorAll('td.ds-zero').length, 0);
+});
+
+test('a preview where parts of one video would be on both sides of the split shows the optimistic-scores alert (#2093)', () => {
+  assert.equal(previewOf(STATS).querySelector('.ds-shared'), null);
+  const alert = previewOf(STATS, [{ code: 'video_parts_shared', video: 'a.mp4' }]).querySelector('.ds-shared');
+  assert.equal(alert.getAttribute('role'), 'alert');
+  assert.equal(alert.textContent, en['ds.w_video_parts_shared']);
+});
+
+test('a 0 in a part that has no images is not marked: nobody lacks a class there (#867)', () => {
+  const empty = ITEMS.map((x) => (x.key === 'val' ? { ...x, n: 0 } : x));
+  const stats = { ...STATS, val: { images: 0, objects: {} } };
+  const box = previewOf(stats, [], empty);
+  assert.equal(box.querySelectorAll('td.ds-zero').length, 0);
+  assert.deepEqual([...box.querySelectorAll('tr.ds-rare')].map((r) => r.querySelector('th').textContent), []);
 });

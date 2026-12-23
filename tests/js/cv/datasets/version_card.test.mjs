@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings, statsList } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -113,4 +113,60 @@ test('statsList: the parts only, not the reports about the whole split (#978)', 
   const stats = { train: { background: 2 }, test: { background: 1 }, pixels: { background: 0.97 }, targets: { targets: [] } };
   assert.deepEqual(statsList(stats), [{ background: 2 }, { background: 1 }]);
   assert.deepEqual(statsList({ folds: [{ n: 1 }], test: { n: 2 }, pixels: {} }), [{ n: 1 }, { n: 2 }]);
+});
+
+/** A step stand-in for a card: it records what the card asks of it. */
+function stepOf() {
+  const calls = [];
+  return { calls, projectId: 7, ctx: { project: { id: 7, task: 'detection' }, panels: {} }, showTab: () => {}, openNew: (...a) => calls.push(['new', ...a]) };
+}
+const BASE = { version: 4, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] };
+
+test('a version whose images or labels changed afterwards says so and offers a new version made from it (#2093)', () => {
+  const step = stepOf();
+  const fresh = versionDetail(step, BASE);
+  assert.equal(fresh.querySelector('.ds-stale'), null, 'nothing changed: no warning');
+  const v = { ...BASE, stale: { changed_images: 3 } };
+  const card = versionDetail(step, v);
+  const stale = card.querySelector('.ds-stale');
+  assert.equal(stale.getAttribute('role'), 'status');
+  assert.equal(stale.querySelector('strong').textContent, en['ds.stale_other'].replace('{n}', '3'));
+  stale.querySelector('.ds-new-from').click();
+  assert.deepEqual(step.calls, [['new', null, v]], 'the new version starts from this one');
+});
+
+test('a version with parts of one video on both sides of the split flags it in an alert, and only then (#2093)', () => {
+  const step = stepOf();
+  assert.equal(versionDetail(step, BASE).querySelector('.ds-shared'), null);
+  const card = versionDetail(step, { ...BASE, warnings: [{ code: 'video_parts_shared', video: 'a.mp4' }] });
+  const alert = card.querySelector('.ds-shared');
+  assert.equal(alert.getAttribute('role'), 'alert');
+  assert.equal(alert.textContent, en['ds.w_video_parts_shared']);
+});
+
+test('the class balance of a card puts first a class that is missing from a part with images, however many it has in all (#867)', () => {
+  const stats = {
+    train: { images: 30, objects: { common: 500, rare: 400, tiny: 2 } },
+    val: { images: 15, objects: { common: 200, rare: 0, tiny: 1 } },
+    test: { images: 15, objects: { common: 200, rare: 400, tiny: 1 } },
+  };
+  const card = versionDetail(stepOf(), { ...BASE, stats });
+  assert.deepEqual([...card.querySelectorAll('.dist-balance-row .bar-label')].map((x) => x.textContent), ['rare', 'tiny', 'common'], 'rare has a zero in validation: it comes before tiny, which has fewer in all');
+});
+
+test('a class missing only from a part that has no images is not a reason to rank it first, a real zero still is (#867)', () => {
+  const stats = {
+    train: { images: 30, objects: { common: 500, rare: 400, tiny: 2, gap: 900 } },
+    val: { images: 0, objects: {} },
+    test: { images: 15, objects: { common: 200, rare: 400, tiny: 1 } },
+  };
+  const card = versionDetail(stepOf(), { ...BASE, sizes: { train: 30, val: 0, test: 15 }, stats });
+  assert.deepEqual([...card.querySelectorAll('.dist-balance-row .bar-label')].map((x) => x.textContent), ['gap', 'tiny', 'common', 'rare'], 'only a zero in a part with images counts; the empty validation part is nobody\'s fault');
+});
+
+test('a video split says the gap used for that video, and nothing when none was used (#2093)', () => {
+  const w = { video: 'a.mp4', name: 'a.mp4', parts: ['train', 'val'], segments: 2, gap: 1 };
+  assert.match(videoText(w, [{ video: 'a.mp4', gap_seconds: 0.5 }]), /Gap used: 0\.5 s\./);
+  assert.doesNotMatch(videoText(w, [{ video: 'a.mp4', gap_seconds: 0 }]), /Gap used/);
+  assert.doesNotMatch(videoText(w, [{ video: 'b.mp4', gap_seconds: 0.5 }]), /Gap used/);
 });

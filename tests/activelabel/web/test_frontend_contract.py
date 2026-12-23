@@ -113,42 +113,6 @@ def test_the_steps_mark_their_state_in_the_sidebar():
     assert "stepper.scrollLeft" not in JS  # no sideways bar to scroll any more
 
 
-def test_a_dataset_version_leads_on_to_training_and_groups_its_warnings():
-    """A card offers "train with this version" (the dialog opens on it) and one line for all its warnings."""
-    assert "panel.startWith" in JS and "ctx.panels.training.startWith(v.version)" in JS
-
-
-def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
-    """The API's ``stale`` counts become a warning (icon and text) with a "new version from this" action; the
-    training dialog warns too, and the warning does not disable the start button."""
-    api = DATASETS_SOURCE
-    assert '"stale"' in api and "changed_images" in api and "changed_images" in JS
-    start = JS.index("function versionDetail")
-    card = JS[start : JS.index("\nfunction ", start + 20)]
-    assert "staleCount(v)" in card and "ds-new-from" in card and "step.openNew(null, v)" in card
-    assert "drawStale(state)" in JS and "tr-dataset-stale" in JS
-
-
-def test_the_split_preview_ranks_classes_by_rarity_and_marks_zero_cells():
-    """Rare classes come first; a 0 in a part with images has an icon and a hidden text; each cell shows
-    the class's share; a missing-class warning says whether the class could have been in every part."""
-    api = DATASETS_SOURCE
-    assert '"available"' in api and '"avoidable"' in api
-    assert "avoidable" in JS and "available" in JS and "ds-zero" in JS and "ds.zero_sr" in JS
-    assert "Number(b.zero) - Number(a.zero)" in JS and "a.sum - b.sum" in JS
-
-
-def test_the_safety_gap_is_a_switch_and_shared_video_parts_are_flagged():
-    """The gap is an on-by-default switch (off sends 0 and warns), "new version from this" restores it, and
-    the ``video_parts_shared`` warning and the per-video ``gap_seconds`` are shown."""
-    assert "ds-gap-on" in JS
-    assert (
-        "gapBox.checked ? parseFloat(String(state.gapInput.value).replace(',', '.')) : 0" in JS
-    )  # "0,5" in pt
-    assert "gapBox.checked = gapSeconds > 0" in JS
-    assert "video_parts_shared" in JS and "gap_seconds" in JS and "sharedAlert(" in JS
-
-
 def test_the_training_settings_are_closed_with_a_line_for_what_is_not_the_default():
     """The hyperparameters sit in a closed section whose line lists only the changed values."""
     assert "changedLine(state" in JS and "tr.params_default" in JS
@@ -424,14 +388,6 @@ def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_s
     ).group(0)
     assert "al-scope-" in JS
     assert "perClass[c] != null ?" not in JS
-
-
-def test_the_split_total_is_red_for_an_invalid_value_and_the_error_names_the_field():
-    """#431: a negative part is not "100%"; the video warning is only for a group made of video frames."""
-    assert "ds.err_sum'" not in JS, "one generic sum error hid which field was wrong"
-    assert "ds.err_pct_range" in JS and "ds.err_sum_is" in JS and "ds.err_train_min" in JS
-    assert re.search(r"const raw = ", JS) and "Math.max(0, Math.min(100" in JS
-    assert "(cause === 'video' ? ''" in JS and "driftReason(w.cause)" in JS and "'_generic'" in JS
 
 
 def test_the_devices_have_one_shared_namer():
