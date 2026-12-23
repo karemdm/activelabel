@@ -47,7 +47,7 @@ test('an idle project asks for the name with the numbers and deletes inside the 
   const sent = [];
   globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`.trim()); return { ok: true, status: 200, text: async () => JSON.stringify(init.method === 'DELETE' ? { deleted: 4, trash: '4-20261223T101500000000' } : IMPACT) }; };
   try {
-    const done = confirmDeleteProject({ id: 4, name: 'Birds' });
+    const done = confirmDeleteProject({ id: 4, name: 'Birds', next: '/projects/5' });
     await wait();
     const dlg = document.querySelector('dialog[open]');
     assert.match(dlg.querySelector('p').textContent, /120 images/);
@@ -57,7 +57,7 @@ test('an idle project asks for the name with the numbers and deletes inside the 
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(await done, true);
     assert.deepEqual(sent, ['GET /api/projects/4/delete-impact', 'DELETE /api/projects/4 {"confirm_name":"Birds"}']);
-    assert.deepEqual(JSON.parse(sessionStorage.getItem('al-deleted-project')), { trash: '4-20261223T101500000000', name: 'Birds' }, 'kept for the Undo of the next page');
+    assert.deepEqual(JSON.parse(sessionStorage.getItem('al-deleted-project')), { trash: '4-20261223T101500000000', name: 'Birds', next: '/projects/5' }, 'kept for the Undo of the next page');
   } finally { globalThis.fetch = real; sessionStorage.clear(); document.querySelectorAll('dialog').forEach((d) => d.remove()); }
 });
 
