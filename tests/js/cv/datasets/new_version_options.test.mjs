@@ -46,3 +46,10 @@ test('options builds the body of a split, or says what is wrong', () => {
   assert.ok(options(stateWith({ train: { value: '60', setAttribute() {} } })).error);
   assert.ok(options(stateWith({ st: { tasks: new Set() } })).error);
 });
+
+test('options names the part with an invalid share and asks for at least 1% of training', () => {
+  const bad = options(stateWith({ val: { value: 'x', setAttribute() {} } }));
+  assert.match(bad.error, /0 to 100/);
+  const none = options(stateWith({ train: { value: '0', setAttribute() {} }, val: { value: '60', setAttribute() {} }, test: { value: '40', setAttribute() {} } }));
+  assert.match(none.error, /at least 1%/);
+});

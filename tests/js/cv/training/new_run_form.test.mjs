@@ -72,6 +72,17 @@ test('drawStale: no note while the labels did not change after the version', asy
   assert.equal(state.staleNote.hidden, true);
 });
 
+test('drawStale: a version whose images changed gets a warning that does not disable the start button', async () => {
+  const state = await builtState();
+  state.versions[0].stale = { changed_images: 2 };
+  state.datasetSel.value = String(state.versions[0].version);
+  state.st.dataset = state.versions[0].version;
+  drawStale(state);
+  assert.equal(state.staleNote.hidden, false);
+  assert.match(state.staleNote.textContent, /2 images changed after v/);
+  assert.notEqual(state.create.disabled, true);
+});
+
 test('the dialog asks for the family first, then the architecture, then the size; only families with a model for the type are listed (#537, #601, #632)', async () => {
   const saved = catalog.models;
   catalog.models = [model('frcnn', 'torchvision'), model('vit', 'timm')];   // no model of Ultralytics for this type
