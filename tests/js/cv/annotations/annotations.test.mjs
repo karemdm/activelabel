@@ -480,6 +480,7 @@ test('openFiles shows the report the server kept after an upload in step 1 (#873
     panel.openFiles();
     await wait();
     assert.ok(panel.node.querySelector('.ann-report').textContent.includes('Check of the files'));
+    assert.equal(window.location.hash, '#annotations/sync');   // the address names the tab that opened (#2288)
     panel.node.remove();
   });
 });

@@ -152,7 +152,11 @@ function wirePanel(view) {
   view.panel.refresh = () => { placeTabs(view); loadGt(view); loadVideoTasks(view); view.annotate.refresh(); };
   view.panel.show = view.annotate.show;
   /* from step 1, after a zip with annotation files: open "Load files" on the report the server kept for them */
-  view.panel.openFiles = () => { view.annTabs.select('sync', true); loadPending(view, true); };
+  view.panel.openFiles = () => {
+    view.annTabs.select('sync', true);
+    history.replaceState(null, '', '#annotations/sync');   // the step was opened on the tab left before: the address names this one
+    loadPending(view, true);
+  };
   /* a finished activity opens the tab it belongs to, then its card */
   view.panel.preannotateWith = (number) => {
     view.pre.choose(number);
