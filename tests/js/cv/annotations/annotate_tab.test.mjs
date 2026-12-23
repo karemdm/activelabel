@@ -43,8 +43,7 @@ test('#1420: "Annotate here" of a task and of a job opens the annotator on that 
 
 test('#1420: the tab lists the tasks with the progress of confirmed labels, and the jobs of a task with several', async () => {
   const node = await mount({ task: 'classification', counts: { active: 13, preannotated: 5 } });
-  assert.equal(node.querySelector('#annotate-open').getAttribute('href'), '/projects/7/annotate?from=annotations%2Fannotate');
-  assert.equal(node.querySelector('#annotate-open').textContent, 'Open the annotator');
+  assert.equal(node.querySelector('#annotate-open'), null, 'one Annotate per row, no second button for the whole project');
   const rows = [...node.querySelectorAll('tbody tr[data-key]')];
   assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2'], 'a task without images is left out');
   assert.match(rows[0].textContent, /4\/10/);
@@ -64,13 +63,10 @@ test('#1420: the review link shows the images waiting, and goes to review mode; 
   assert.equal(node.querySelector('#annotate-review'), null);
 });
 
-test('#1420: another project type says what the screen labels, and no images keeps the primary from opening', async () => {
-  let node = await mount({ task: 'regression', counts: { active: 3 } });
+test('#1420: another project type says what the screen labels', async () => {
+  const node = await mount({ task: 'regression', counts: { active: 3 } });
   assert.equal(node.querySelector('#annotate-open'), null);
   assert.match(node.textContent, /classification, detection, polygon and keypoints/);
-  node = await mount({ task: 'classification', counts: { active: 0 } });
-  assert.equal(node.querySelector('#annotate-open').getAttribute('aria-disabled'), 'true');
-  assert.equal(node.querySelector('#annotate-open').getAttribute('href'), null);
 });
 
 test('#1485: a CVAT project with unsent changes shows the count with a link to compare; otherwise no notice', async () => {
