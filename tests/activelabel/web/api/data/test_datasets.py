@@ -522,6 +522,23 @@ def test_deleting_a_task_used_by_a_version_is_refused_and_lists_it(tmp_path):
     assert len(state.manifest(1).all()) == 36
 
 
+def test_the_delete_impact_of_a_task_names_its_versions_runs_and_models_before_asking(tmp_path):
+    """#1826: the question reads what the deletion takes, so the person confirms once."""
+    client, state = _two_tasks(tmp_path)
+    runs = RunStore(state.store.dir(1))
+    runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}, metric="accuracy"))
+    runs.update(1, status="done")
+    model = state.store.dir(1) / "models" / "m1"
+    model.mkdir(parents=True)
+    config = '{"number": 1, "run": 9, "dataset": 1}'  # its run is gone
+    (model / "model.json").write_text(config, encoding="utf-8")
+    used = client.get("/api/projects/1/tasks/1/delete-impact").json()
+    assert used["versions"] == [1] and used["images"] == 30 and used["runs"] == [1] and used["models"] == [1]
+    assert client.get("/api/projects/1/tasks/2/delete-impact").json()["versions"] == []
+    assert client.get("/api/projects/1/tasks/9/delete-impact").status_code == 404
+    assert len(state.manifest(1).all()) == 36  # asking deletes nothing
+
+
 def test_a_task_that_no_version_uses_is_deleted_as_before(tmp_path):
     client, state = _two_tasks(tmp_path)
     reply = client.request("DELETE", "/api/projects/1/tasks/2", json={"confirm": True})
