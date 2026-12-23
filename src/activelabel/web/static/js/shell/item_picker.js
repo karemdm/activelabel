@@ -188,7 +188,7 @@ function draw(p) {
     if (c.group === 'found' && i > 0 && p.rows[i - 1].group === 'recent') rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.results')));
     const meta = c.item && p.o.meta ? p.o.meta(c.item) : '';
     rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option', title: p.o.hover && c.item ? `${p.o.text(c.item)}${meta ? ` (${meta})` : ''}` : null, 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
-      el('span', { class: 'ipk-name' }, c.item ? p.o.text(c.item) : p.o.allText),
+      el('span', { class: 'ipk-name', translate: c.item ? 'no' : null }, c.item ? p.o.text(c.item) : p.o.allText),
       meta ? el('span', { class: 'ipk-meta muted' }, meta) : null));
   });
   fill(p.list, ...rows);
@@ -200,6 +200,7 @@ function draw(p) {
 /** Shows the item chosen (or the empty text) on the button; with `hover`, its full name is the tooltip. */
 function show(p, item) {
   p.value.textContent = item ? p.o.text(item) : p.empty;
+  if (item) p.value.setAttribute('translate', 'no'); else p.value.removeAttribute('translate');   // the name of what is picked is the person's
   if (p.o.hover && item) p.value.title = p.o.text(item); else p.value.removeAttribute('title');
 }
 

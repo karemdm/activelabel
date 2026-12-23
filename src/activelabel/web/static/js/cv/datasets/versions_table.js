@@ -87,7 +87,7 @@ export function versionsTable(step, versions, env) {
     { key: 'parts', label: t('ds.col_parts'), secondary: true, cell: partsCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
     { key: 'checks', label: t('ds.col_checks'), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v).length), cell: checksCell },
-    { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note }, v.note) : '—') },
+    { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note, translate: 'no' }, v.note) : '—') },
     { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },
   ];

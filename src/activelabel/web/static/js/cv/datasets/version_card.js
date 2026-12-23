@@ -382,7 +382,7 @@ export function versionDetail(step, v) {
   const stale = staleCount(v);
   return el('div', { class: 'ds-detail', id },
     v.incomplete ? el('p', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
-    v.note ? el('p', { class: 'ds-note' }, v.note) : null,
+    v.note ? el('p', { class: 'ds-note', translate: 'no' }, v.note) : null,
     el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
     partsBar(items, barLabel(items)),
     legend(items),

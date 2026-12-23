@@ -119,8 +119,8 @@ export function toggled(f, group, value, on) {
 /**
  * One option of a group: a checkbox (or radio) with its label and the number of images.
  * @param {{type: string, name: string, id: string, checked: boolean, label: string, count: number|null, colour?: string, chip?: string,
- *   dot?: HTMLElement|null, onchange: (on: boolean) => void}} o The option (`dot`: a swatch of its own, instead of
- *   the colour).
+ *   user?: boolean, dot?: HTMLElement|null, onchange: (on: boolean) => void}} o The option (`dot`: a swatch of its own, instead of
+ *   the colour; `user`: the label is a name the person wrote, so a change of language leaves it).
  * @returns {HTMLElement} The row.
  */
 function option(o) {
@@ -128,7 +128,7 @@ function option(o) {
   return el('label', { class: `gf-opt${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
     input,
     o.dot || (o.colour ? el('span', { class: `gf-dot ${o.chip || ''}`.trim(), style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
-    el('span', { class: 'gf-label', title: o.label }, o.label),
+    el('span', { class: 'gf-label', title: o.label, translate: o.user ? 'no' : null }, o.label),
     o.count != null ? el('span', { class: 'gf-count' }, num(o.count)) : null);
 }
 
@@ -191,7 +191,7 @@ function scopeGroupBox(f, info, choose, counted) {
     : drawnOf(value, info) ? scopeSwatch(value, info) : null);
   return group('gf-h-scope', t('scope.label'), f.scope !== ALL, () => choose(ALL), [
     el('div', { class: 'gf-scroll' }, ...scopeChoices(info).map((c) => option({
-      type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, count: counted(c.value) ?? c.count, dot: dot(c.value),
+      type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, user: c.kind === 'drawn', count: counted(c.value) ?? c.count, dot: dot(c.value),
       colour: c.kind === 'cluster' ? groupColour(scopeCluster(c.value) ?? 0) : undefined, onchange: () => choose(c.value),
     }))),
   ]);
@@ -329,7 +329,7 @@ function draw(filters) {
           classes, ui: filters.classUi, count: (c) => counted(filters, 'classes', c), checked: (c) => filters.f.classes.includes(c),
           row: (c, i) => {
             const { color, dashed } = classColour({ classes, class_colors: colors }, c);
-            return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: filters.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(filters, 'classes', c), onchange: (on) => change(filters, toggled(filters.f, 'classes', c, on)) });
+            return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: filters.f.classes.includes(c), label: c, user: true, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(filters, 'classes', c), onchange: (on) => change(filters, toggled(filters.f, 'classes', c, on)) });
           },
         })])
       : null,

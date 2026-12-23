@@ -128,9 +128,11 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     }
     return null;
   };
-  /** A value inside a placeholder that is itself an interface text, or a list of them ("Blurry, Small"). */
+  /** A value inside a placeholder that is itself an interface text, or a list of them ("Blurry, Small"): only for the
+   * keys that say so (`VALUE_KEYS`); any other placeholder holds what the person wrote (#2201: "Actions of task Save"). */
   const inner = (value, key) => {
     const group = VALUE_KEYS.find(([start]) => key.startsWith(start))?.[1];
+    if (!group) return null;
     const pick = (item) => (group && ambiguous.get(item)?.find((v) => v.key.startsWith(group))?.target) || plain.get(item);
     if (plain.has(value)) return pick(value);
     const items = value.split(', ');

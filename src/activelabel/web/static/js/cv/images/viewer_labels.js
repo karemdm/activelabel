@@ -124,8 +124,8 @@ export function annotationLayer(shapes) {
       s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, 'data-label': s.label, title: p.name || null, style: `${style};left:${p.x}%;top:${p.y}%` })));
     }
     const at = anchorOf(s);
-    if (at) layer.appendChild(el('span', { class: `lb-chip${s.pre ? ' is-pre' : ''}${at.y < 8 ? ' is-low' : ''}${at.x > 70 ? ' is-right' : ''}`, 'data-label': s.label, style: `${style};left:${at.x}%;top:${at.y}%` }, chipText(s)));
-    else if (s.kind === 'class') corner.appendChild(el('span', { class: `lb-chip static${s.pre ? ' is-pre' : ''}`, 'data-label': s.label, style }, chipText(s)));
+    if (at) layer.appendChild(el('span', { class: `lb-chip${s.pre ? ' is-pre' : ''}${at.y < 8 ? ' is-low' : ''}${at.x > 70 ? ' is-right' : ''}`, translate: 'no', 'data-label': s.label, style: `${style};left:${at.x}%;top:${at.y}%` }, chipText(s)));
+    else if (s.kind === 'class') corner.appendChild(el('span', { class: `lb-chip static${s.pre ? ' is-pre' : ''}`, translate: 'no', 'data-label': s.label, style }, chipText(s)));
   }
   if (corner.childNodes.length) layer.appendChild(corner);
   return layer;

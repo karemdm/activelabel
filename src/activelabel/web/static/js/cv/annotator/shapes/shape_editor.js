@@ -47,7 +47,7 @@ function boxElement(s, place) {
   const cls = `shape-box${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}${selected ? ' is-selected' : ''}`;
   const props = { class: cls, style: boxStyle(lb.bbox, color), 'data-place': String(place) };
   if (s.editable) Object.assign(props, { tabindex: '0', role: 'button', 'aria-pressed': String(selected), 'aria-label': t('shapes.box', { label: lb.label, n: place + 1 }) });
-  return el('div', props, el('span', { class: 'shape-tag' }, tag));
+  return el('div', props, el('span', { class: 'shape-tag', translate: 'no' }, tag));
 }
 
 /**
