@@ -274,3 +274,9 @@ def test_label_check_intro_is_not_about_the_class_of_an_image_only():
     """#2156: one text serves every project type: the label is not only the class of an image."""
     for lang, text in (("en", load("en")["lc.intro"]), ("pt", load("pt")["lc.intro"])):
         assert "class of each image" not in text and "classe de cada imagem" not in text, lang
+
+
+def test_one_key_help_does_not_list_keys_that_depend_on_the_project_type():
+    """#2157: the paragraph is shared by every project type, so it names no tool key (L, V, B)."""
+    for lang in ("en", "pt"):
+        assert "L, V, B" not in load(lang)["hotkeys.one_key_help"], lang

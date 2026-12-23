@@ -4816,7 +4816,7 @@
   "hotkeys.one_key": "One-key shortcuts",
   "hotkeys.on": "on",
   "hotkeys.off": "off",
-  "hotkeys.one_key_help": "Commands made of one key (1-9, A, D, F, L, V, B, /, ?). Turned off, only the ones with Ctrl or Command and the buttons on the screen work. Kept in this browser.",
+  "hotkeys.one_key_help": "Commands made of a single key. Turned off, only the ones with Ctrl or Command and the buttons on the screen work. Kept in this browser.",
   "annotator.announce_place": "{n} of {total}",
   "annotator.announce_class": "class {name}",
   "annotator.announce_no_class": "no class"
