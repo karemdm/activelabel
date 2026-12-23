@@ -125,6 +125,20 @@ def forget_gpus() -> None:
     _GPU_CACHE.clear()
 
 
+def warm_up(workspace: Path) -> None:
+    """Read the GPUs and the packages of the training environment now, so the first screen that asks is quick.
+
+    Reading them starts ``nvidia-smi`` and the Python of the environment, which takes seconds the first time
+    (#1929); the server does it in the background when it starts.
+
+    Args:
+        workspace: The workspace folder.
+    """
+    env = TrainingEnvironment(workspace)
+    machine_gpus(env)
+    installed_packages(env.path, env)
+
+
 def _measure(path: Path, signature: tuple[int, ...]) -> None:
     """Measure the environment folder (the body of the thread of :func:`environment_bytes`).
 

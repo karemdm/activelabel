@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import mimetypes
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
@@ -68,7 +69,7 @@ from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.api.workspace import queue as queue_api
 from activelabel.web.api.workspace import storage as storage_api
 from activelabel.web.api.workspace import tasks as tasks_api
-from activelabel.web.core import pages
+from activelabel.web.core import features_report, pages
 from activelabel.web.core.access import TokenGate
 from activelabel.web.core.body_limit import MB, BodyLimit, upload_folders
 from activelabel.web.core.compress import Compress
@@ -208,6 +209,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     state.store.purge_trash()  # projects whose deletion Windows could not finish
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     clear_imports(state.settings.workspace)  # and the unpacking of a project import that was cut short
+    threading.Thread(target=features_report.warm_up, args=(state.settings.workspace,), daemon=True).start()
     await asyncio.to_thread(pages.warm_up)  # hashing the static files takes seconds: not in the first request
     yield
     state.jobs.shutdown()
