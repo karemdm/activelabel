@@ -10,9 +10,10 @@ const GALLERY = '#tab-images-gallery-pane';
 for (const { lang, locale } of LANGS) {
   test.describe(`phone viewport (${lang})`, () => {
     test.use({ locale, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // skipped before the browser context is made: Firefox refuses `isMobile` there
+    test.skip(({ browserName }) => browserName === 'firefox', 'Firefox has no mobile emulation (isMobile) in Playwright');
 
-    test('home, menu drawer and gallery fit in 390 px and the steps open from the drawer', async ({ page, request, browserName }) => {
-      test.skip(browserName === 'firefox', 'Firefox has no mobile emulation (isMobile) in Playwright');
+    test('home, menu drawer and gallery fit in 390 px and the steps open from the drawer', async ({ page, request }) => {
       const { id, name } = await makeProject(request, `Phone ${lang}`);
       await addImages(request, id, 3, 'phone');
 

@@ -31,12 +31,18 @@ function tr(lang, key, params = {}) {
   return text.replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
 }
 
+/** WebKit reports a fetch that the page abandons (a navigation or F5 with requests in flight) as an uncaught error. */
+const WEBKIT_ABORTED_FETCH = /due to access control checks\.?$/;
+
 /** Every test fails when the page throws or logs a console error (a missing import shows up only like this). */
 const test = base.test.extend({
   consoleGuard: [
-    async ({ page }, use) => {
+    async ({ page, browserName }, use) => {
       const errors = [];
-      page.on('pageerror', (err) => errors.push(`page error: ${err.message}`));
+      page.on('pageerror', (err) => {
+        if (browserName === 'webkit' && WEBKIT_ABORTED_FETCH.test(err.message)) return;
+        errors.push(`page error: ${err.message}`);
+      });
       page.on('console', (msg) => {
         if (msg.type() === 'error') errors.push(`console error: ${msg.text()}`);
       });
