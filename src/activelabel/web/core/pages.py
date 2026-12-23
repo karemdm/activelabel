@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import threading
 from collections.abc import Callable
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
+from jinja2.utils import htmlsafe_json_dumps
+from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
@@ -24,9 +27,11 @@ LANG_COOKIE = "al-lang"
 ONE_YEAR = 365 * 24 * 3600
 #: Where the modules of a page are served with the version of the static files in the path (``app.py``).
 VERSIONED_PREFIX = "/static/v"
+WATCH_ENV = "ACTIVELABEL_WATCH_STATIC"  # 1 while editing the static files: a change is noticed per request
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
+templates.env.auto_reload = os.environ.get(WATCH_ENV) == "1"  # else every page would stat each template
 
 
 def compute_asset_version() -> str:
@@ -47,23 +52,36 @@ _VERSION: dict[str, Any] = {"stamp": None, "value": ""}
 _VERSION_LOCK = threading.Lock()
 
 
-def asset_version() -> str:
-    """:func:`compute_asset_version`, computed again only when a static file changed.
+def _static_stamp() -> tuple[tuple[str, int, int], ...]:
+    """Name, modification time and size of every static file (one ``stat`` each: about a second on Windows).
 
-    The static files are served from disk, so after an update of the code (``git pull``) a running
-    server already serves the new ones; their URLs must change too, or browsers keep old copies.
+    Returns:
+        The stamp that changes when a static file is added, removed or edited.
+    """
+    stamp = []
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file():
+            info = path.stat()
+            stamp.append((path.as_posix(), info.st_mtime_ns, info.st_size))
+    return tuple(stamp)
+
+
+def asset_version() -> str:
+    """:func:`compute_asset_version`, computed once (at start-up) and then reused by every page.
+
+    The static files only change with an update of the code, which restarts the server, so walking the
+    ~900 files on every request (1.4 to 2.2 s per page) is not needed. While editing the static files,
+    ``ACTIVELABEL_WATCH_STATIC=1`` makes each call compare the stamp of the files again.
 
     Returns:
         The version stamp of the static files.
     """
-    stamp = tuple(
-        (p.as_posix(), p.stat().st_mtime_ns, p.stat().st_size)
-        for p in sorted(STATIC_DIR.rglob("*"))
-        if p.is_file()
-    )
+    watch = os.environ.get(WATCH_ENV) == "1"
     with _VERSION_LOCK:
-        if _VERSION["stamp"] != stamp:
-            _VERSION.update(stamp=stamp, value=compute_asset_version())
+        if watch or _VERSION["stamp"] is None:
+            stamp = _static_stamp()
+            if _VERSION["stamp"] != stamp:
+                _VERSION.update(stamp=stamp, value=compute_asset_version(), modules=None)
         return str(_VERSION["value"])
 
 
@@ -87,6 +105,58 @@ def js_modules(version: str) -> list[str]:
         f"{VERSIONED_PREFIX}/{version}/js/{p.relative_to(base).as_posix()}"
         for p in sorted(base.rglob("*.js"))
     ]
+
+
+def cached_js_modules(version: str) -> list[str]:
+    """:func:`js_modules`, listed once per version (the ~230 modules are not listed again for each page).
+
+    Args:
+        version: The version stamp of the static files (:func:`asset_version`).
+
+    Returns:
+        The versioned addresses of the modules.
+    """
+    with _VERSION_LOCK:
+        cached = _VERSION.get("modules")
+        if cached is None or cached[0] != version:
+            cached = (version, js_modules(version))
+            _VERSION["modules"] = cached
+        return list(cached[1])
+
+
+@cache
+def messages_json(lang: str) -> str:
+    """The texts of one language as JSON, serialised once (about 330 KB).
+
+    Args:
+        lang: Language code.
+
+    Returns:
+        The JSON text of the map of key to text.
+    """
+    return htmlsafe_json_dumps(messages(lang))
+
+
+def boot_json(lang: str, vl: dict[str, Any]) -> Markup:
+    """The data block of a page (``{"messages": ..., "vl": ...}``), safe inside a ``<script>`` tag.
+
+    Args:
+        lang: Language code.
+        vl: The small per-page values.
+
+    Returns:
+        The JSON text, marked safe so the template does not escape it again.
+    """
+    return Markup(f'{{"messages": {messages_json(lang)}, "vl": {htmlsafe_json_dumps(vl)}}}')
+
+
+def warm_up() -> None:
+    """Compute what every page needs (version, modules, texts) so the first request is not slow."""
+    cached_js_modules(asset_version())
+    for lang in SUPPORTED:
+        messages_json(lang)
+    for name in templates.env.list_templates(extensions=["html"]):
+        templates.get_template(name)  # compiled now, not by the first person who opens the page
 
 
 def _translate_in(lang: str, key: str, **values: Any) -> str:
@@ -134,15 +204,15 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
         query, request.cookies.get(LANG_COOKIE), request.headers.get("accept-language"), default
     )
     version = asset_version()
+    vl = {"lang": lang, "locale": "pt-BR" if lang == "pt" else "en", **extra.pop("vl", {})}
     context = {
         "lang": lang,
         "languages": SUPPORTED,
         "t": _bound_translate(lang),
-        "messages": messages(lang),
         "asset_version": version,
-        "modules": js_modules(version),
+        "boot_json": boot_json(lang, vl),
+        "modules": cached_js_modules(version),
         "entry": f"{VERSIONED_PREFIX}/{version}/js/main.js",
-        "vl": {"lang": lang, "locale": "pt-BR" if lang == "pt" else "en", **extra.pop("vl", {})},
         **extra,
     }
     response = templates.TemplateResponse(request, template, context, status_code=status_code)

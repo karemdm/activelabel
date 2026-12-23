@@ -24,7 +24,7 @@
   </div>
   <div id="toasts" class="toasts"></div>
   {#- data only: the browser never runs it (shell/boot_data.js reads it), so the policy allows it -#}
-  <script type="application/json" id="al-boot">{{ {"messages": messages, "vl": vl}|tojson }}</script>
+  <script type="application/json" id="al-boot">{{ boot_json }}</script>
   <script type="module" src="{{ entry }}"></script>
 </body>
 </html>

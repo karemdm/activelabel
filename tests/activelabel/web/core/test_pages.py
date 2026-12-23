@@ -148,15 +148,44 @@ def test_js_modules_lists_only_js_modules(tmp_path, monkeypatch):
     assert pages.js_modules("abc") == ["/static/v/abc/js/a.js", "/static/v/abc/js/shell/b.js"]
 
 
-def test_asset_version_follows_changed_files(tmp_path, monkeypatch):
-    """After an update under a running server, the URLs change so browsers fetch the new files."""
+def test_asset_version_is_computed_once(tmp_path, monkeypatch):
+    """The ~900 static files are not walked again for every page (#2140): one version for the whole run."""
     (tmp_path / "app.js").write_text("one", encoding="utf-8")
     monkeypatch.setattr(pages, "STATIC_DIR", tmp_path)
     monkeypatch.setattr(pages, "_VERSION", {"stamp": None, "value": ""})
+    monkeypatch.delenv(pages.WATCH_ENV, raising=False)
+    first = pages.asset_version()
+    walks = []
+    monkeypatch.setattr(pages, "_static_stamp", lambda: walks.append(1))
+    (tmp_path / "app.js").write_text("two!", encoding="utf-8")
+    assert pages.asset_version() == first
+    assert walks == []
+
+
+def test_asset_version_follows_changed_files_when_watching(tmp_path, monkeypatch):
+    """While editing the static files, a change gives new URLs so browsers fetch the new files."""
+    (tmp_path / "app.js").write_text("one", encoding="utf-8")
+    monkeypatch.setattr(pages, "STATIC_DIR", tmp_path)
+    monkeypatch.setattr(pages, "_VERSION", {"stamp": None, "value": ""})
+    monkeypatch.setenv(pages.WATCH_ENV, "1")
     first = pages.asset_version()
     assert pages.asset_version() == first
     (tmp_path / "app.js").write_text("two!", encoding="utf-8")
     assert pages.asset_version() != first
+
+
+def test_modules_and_texts_are_built_once(monkeypatch):
+    """Pages reuse the list of modules (per version) and the serialised texts (per language)."""
+    monkeypatch.setattr(pages, "_VERSION", {"stamp": None, "value": ""})
+    pages.warm_up()
+    version = pages.asset_version()
+    built = []
+    monkeypatch.setattr(pages, "js_modules", lambda v: built.append(v) or [])
+    assert pages.cached_js_modules(version) == pages.cached_js_modules(version) != []
+    assert built == []
+    assert pages.messages_json("pt") is pages.messages_json("pt")
+    boot = json.loads(pages.boot_json("en", {"projectId": 3}))
+    assert boot["messages"]["app.name"] == pages.messages("en")["app.name"] and boot["vl"] == {"projectId": 3}
 
 
 def test_language_cookie_and_default(client):
