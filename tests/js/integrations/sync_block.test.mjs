@@ -228,3 +228,29 @@ test('dismissPlans dismisses every comparison with the unlinked tool only (#1702
   dismissPlans(ctx, 'cvat');
   assert.deepEqual([...ctx.syncDismissed], ['p-a', 'p-b']);
 });
+
+/** Every count the engine's apply result carries (`sync/apply.py`) that the result card names in a row. */
+const ENGINE_COUNTS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
+  'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
+
+test('the result card has a row, with its text in both languages, for each count the engine sends', async () => {
+  const { readFileSync } = await import('node:fs');
+  const result = Object.fromEntries(ENGINE_COUNTS.map((key, i) => [key, i + 1]));
+  for (const lang of ['en', 'pt']) {
+    const texts = JSON.parse(readFileSync(new URL(`../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    setMessages(texts, lang);
+    const { ctx, sync } = makePage();
+    ctx.jobs = [{ id: 'a1', kind: 'sync_apply', status: 'done', created: '2026-11-26T10:00:00', result }];
+    const block = sync.syncBlock();
+    document.body.append(block.node);
+    block.draw(true);
+    const rows = [...block.node.querySelectorAll('#sync-result .dir-row')];
+    assert.equal(rows.length, ENGINE_COUNTS.length, `${lang}: one row per count`);
+    rows.forEach((row, i) => {
+      assert.doesNotMatch(row.firstChild.textContent, /^sync\.res_/, `${lang}: ${ENGINE_COUNTS[i]} has its text`);
+      assert.equal(row.querySelector('strong').textContent, String(i + 1));
+    });
+    block.node.remove();
+  }
+  setMessages({}, 'en');
+});

@@ -363,3 +363,10 @@ def test_two_concurrent_syncs_queue_one_job_and_answer_409_busy_to_the_other(env
     assert sorted(a.status_code for a in answers) == [200, 409]
     assert next(a for a in answers if a.status_code == 409).json()["code"] == "busy"
     assert len(env.state.jobs.list(env.pid)) == 1
+
+
+def test_applying_a_comparison_that_does_not_exist_answers_404(tmp_path):
+    """404 tells the page the comparison is gone, so it offers to compare again (409: a job is running)."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    assert client.post("/api/projects/1/sync/cvat/unknown/apply", json={}).status_code == 404

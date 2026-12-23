@@ -33,6 +33,33 @@ def test_nothing_changed(env):
     assert p["diff_pull"]["images_changed"] == 0 and p["diff_push"]["images_changed"] == 0
 
 
+#: The counts the result card has a row for (``RESULT_KEYS`` in ``integrations/sync_block.js``;
+#: tests/js/integrations/sync_block.test.mjs checks the rows and their texts with the same list).
+RESULT_COUNTS = (
+    "pulled",
+    "pushed",
+    "images_new",
+    "labels_new",
+    "removed_remote",
+    "removed_local",
+    "restored_remote",
+    "restored_local",
+    "tasks_created",
+    "tasks_imported",
+    "tasks_deleted",
+    "tasks_kept_remote",
+    "tasks_renamed",
+    "project_renamed",
+    "conflicts_left",
+)
+
+
+def test_the_result_carries_every_count_the_result_card_shows(env):
+    """An apply answers each count the interface names, even when it is zero."""
+    result = apply(env, plan(env)["plan_id"])
+    assert not [key for key in RESULT_COUNTS if key not in result]
+
+
 def test_pull_changed_remote(env):
     set_remote(env, "img1.png", CAT + [box("cat", 0.6, 0.6)])
     p = plan(env)
