@@ -400,6 +400,7 @@
   "reason.empty": "empty file",
   "reason.empty_archive": "zip with no files",
   "reason.nested_archive": "an archive inside an archive (send the images or the archives separately)",
+  "reason.project_package": "a project package of ActiveLabel (use New project › From a .zip package)",
   "reason.corrupt": "corrupt file",
   "reason.unsupported": "unsupported type",
   "reason.video": "a video: send it in the Video tab",

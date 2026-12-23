@@ -69,7 +69,8 @@ class IngestReport:
         duplicate_of: for each name of ``duplicates``, the name of the image it repeats (empty when unknown).
         rejected: ``{"name": ..., "reason": ...}`` for files that were not stored
             a code, never a phrase: ``empty``, ``empty_archive``, ``corrupt``, ``too_small``, ``too_large``,
-            ``unsupported``, ``video``, ``nested_archive``, ``unsafe_path``, ``invalid_name``, ...; the screen
+            ``unsupported``, ``video``, ``nested_archive``, ``project_package``, ``unsafe_path``,
+            ``invalid_name``, ...; the screen
             translates ``reason.<code>``).
         other_files: names of annotation files (json, txt, xml, yaml) sent with the images or inside archives.
         ids: ids of the images stored by this import, in order (not part of :meth:`as_dict`).
@@ -111,6 +112,18 @@ class _ZipTooLarge(Exception):
 #: Pillow modes of images with more than 8 bits per channel that it cannot turn into RGB faithfully (#620);
 #: 16-bit colour PNGs open as 8-bit RGB and are fine. CMYK, palette and alpha images convert well.
 HIGH_DEPTH_MODES = frozenset({"I;16", "I;16B", "I;16L", "I;16N", "I", "F"})
+
+
+def _is_project_package(names: set[str]) -> bool:
+    """Whether an archive is the package of a whole project (the zip "Export project" writes).
+
+    Args:
+        names: the entry names of the archive.
+
+    Returns:
+        True when the package marker files are at its root: its images are not new images of the project.
+    """
+    return {"package.json", "format.json", "project/project.json"} <= names
 
 
 def _clean_name(name: str) -> str | None:
@@ -440,6 +453,9 @@ class _Ingester:
             return
         with archive:
             infos = archive.infolist()
+            if _is_project_package({i.filename for i in infos}):
+                self.reject(archive_name, "project_package")
+                return
             if len(infos) > MAX_ZIP_ENTRIES:
                 self.reject(archive_name, "too_many_entries")
                 return
