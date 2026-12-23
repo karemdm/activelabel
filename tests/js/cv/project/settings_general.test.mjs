@@ -16,7 +16,7 @@ const { generalChanged, generalSection } = await import('../../../../src/activel
 
 setMessages({ 'ps.general': 'General', 'ps.save': 'Save', 'field.name': 'Name', 'field.task': 'Type', 'field.description': 'Description', 'project.saved': 'Saved', 'project.rename_cvat': 'Goes to CVAT.',
   'task.segmentation': 'Segmentation', 'task.detection': 'Detection', 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions', 'segmode.instance.help': 'i', 'segmode.semantic.help': 's',
-  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'new.name_required': 'Name needed' }, 'en');
+  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'error.project_name_empty': 'Name needed' }, 'en');
 
 
 test('the General form is changed by a new name, description or segmentation mode only', () => {

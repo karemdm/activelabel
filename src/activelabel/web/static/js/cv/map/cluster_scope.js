@@ -237,7 +237,7 @@ export function scopeChip(scope, onRemove, info = null) {
   const name = scopeDrawn(scope) ? t('scope.chip_group', { name: scopeName(scope, info) }) : scopeName(scope);
   const remove = (e) => { if (e.type === 'click' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onRemove(); } };
   return el('span', { class: 'chip filter-chip', 'data-scope': scope }, scopeSwatch(scope, info), name,
-    el('button', { type: 'button', class: 'chip-x', 'aria-label': t('scope.remove', { name }), title: t('scope.remove', { name }), onclick: remove, onkeydown: remove }, icon('close', 14)));
+    el('button', { type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name }), title: t('gal.remove', { name }), onclick: remove, onkeydown: remove }, icon('close', 14)));
 }
 
 /**

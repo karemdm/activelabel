@@ -23,7 +23,7 @@ export const percent = (value) => `${num(Math.round((value || 0) * 100))}%`;
 /** The line that says where a search (`kind` 'search') or a classification (`kind` 'zs') is. */
 export function statusText(state, kind) {
   if (!state || !state.status) return '';
-  if (state.status === 'queued') return t('ts.queued');
+  if (state.status === 'queued') return t('uniq.queued');
   if (state.status === 'running') return tr(`ts.phase.${state.phase || 'text'}`, t('ts.phase.text'));
   if (state.status === 'failed') return t(`ts.${kind}_failed`, { error: state.error === 'interrupted' ? t('ts.interrupted') : state.error || '' });
   if (state.status === 'cancelled') return t('ts.cancelled');
@@ -178,7 +178,7 @@ function load(block) {
 /** @param {TextSearchBlock} block The block. */
 async function startSearch(block, e) {
   e.preventDefault();
-  if (!block.query.trim()) { toast(t('ts.query_empty'), 'error', 4000); return; }
+  if (!block.query.trim()) { toast(t('error.text_query_empty'), 'error', 4000); return; }
   try {
     block.data.search = await api('POST', `/projects/${block.projectId}/curation/text-search`, { json: { query: block.query } });
     toast(t('ts.started'), 'info', 3000);

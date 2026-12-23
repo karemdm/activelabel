@@ -221,7 +221,7 @@ function drawScope(block) {
       row('all', t('annotate.scope_all'), el('span', { class: 'count' }, num(counts(block).active || 0))),
       row('unlabeled', t('annotate.scope_unlabeled'), el('span', { class: 'count' }, num(unlabeledCount(block))), t('annotate.scope_unlabeled_none')),
       /* the other choices only appear when they apply (no greyed-out cards) */
-      scopeAvailable(block, 'preannotated') ? row('preannotated', t('annotate.scope_preannotated'), el('span', { class: 'count' }, num(block.state.pre || 0))) : null,
+      scopeAvailable(block, 'preannotated') ? row('preannotated', t('annotate.scope.preannotated'), el('span', { class: 'count' }, num(block.state.pre || 0))) : null,
       scopeAvailable(block, 'selected') ? row('selected', t('annotate.scope_selected'), el('span', { class: 'count' }, num(selectedIds(block).length))) : null,
       scopeAvailable(block, 'issue') ? row('issue', t('annotate.scope_issue'), issueSelect) : null),
     el('p', { class: 'hint' }, t('annotate.scope_more'))));

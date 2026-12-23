@@ -12,7 +12,7 @@ const VALUE_TEXTS = {
   'pre.accept_text': 'pre.accept_text_values',
   'pre.classes_all': 'pre.classes_all_values',
   'pre.classes_count': 'pre.classes_count_values',
-  'pre.classes_none': 'pre.classes_none_values',
+  'error.no_class_selected': 'pre.classes_none_values',
   'pre.classes_none_btn': 'pre.classes_none_btn_values',
   'pre.classes_title': 'pre.classes_title_values',
   'pre.form_intro': 'pre.form_intro_values',

@@ -22,7 +22,7 @@ setMessages({
   'uniq.phase.fiftyone': 'Sending to FiftyOne',
   'uniq.failed': 'Failed: {error}',
   'uniq.interrupted': 'closed',
-  'uniq.cancelled': 'Cancelled',
+  'sim.cancelled': 'Cancelled',
   'uniq.summary_one': '{n} image scored.', 'uniq.summary_other': '{n} images scored.',
   'uniq.missing': '{n} are not on the map.',
   'uniq.outdated': 'Outdated scores',

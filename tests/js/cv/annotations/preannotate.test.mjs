@@ -84,7 +84,7 @@ test('#712: a regression project pre-annotates values: targets, no confidence, r
 });
 
 test('the confidence field counts its steps from a multiple of the step, and "no class" is said once (#663)', async () => {
-  setMessages({ 'pre.classes_none': 'Choose at least one class', 'pre.classes_none_btn': 'None' }, 'en');
+  setMessages({ 'error.no_class_selected': 'Choose at least one class', 'pre.classes_none_btn': 'None' }, 'en');
   const model = {
     number: 1, supported: true, current: true, label: 'Faster R-CNN', kind: 'detection',
     options: [{ name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' }],

@@ -293,7 +293,7 @@ function modelDetail(state, m) {
         el('span', { class: 'md-phone-only' }, ` · ${fmtDateTime(m.created)}`)),   // the Created column has it, except on a phone (#2087)
     isOwn(m) ? checkLine(m) : null,
     isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
-    m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('md.cannot_predict')}`) : null,
+    m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('error.model_family_unsupported')}`) : null,
     (isPublic(m) || isOwn(m)) && Object.keys(m.mapping || {}).length
       ? el('details', { class: 'md-mapping' }, el('summary', null, tn('md.classes_n', new Set(Object.values(m.mapping || {})).size)),
         el('p', null, el('span', { class: 'muted' }, `${t('md.mapping')}: `),

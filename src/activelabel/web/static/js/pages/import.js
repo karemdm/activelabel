@@ -193,7 +193,7 @@ function drawMain(page) {
   };
   const draw = () => {
     const rows = visible(page);
-    fill(tableBox, rows.length ? table(rows) : emptyState('info', { text: page.state.items.length ? t('import.empty_search') : t('import.empty', { tool: name }), compact: true }));
+    fill(tableBox, rows.length ? table(rows) : emptyState('info', { text: page.state.items.length ? t('projects.none_found') : t('import.empty', { tool: name }), compact: true }));
   };
   search.addEventListener('input', () => { page.state.search = search.value; draw(); });
   draw();
@@ -246,7 +246,7 @@ function drawSide(page, side) {
     e.preventDefault();
     if (sayFiftyoneMissing()) return;
     const name = nameInput.value.trim();
-    if (!name) { nameError.show(t('new.name_required')); return; }
+    if (!name) { nameError.show(t('error.project_name_empty')); return; }
     go.disabled = true;
     const json = { tool: page.state.tool, remote_id: item.id, kind: item.kind || 'project', name };
     /* an empty description becomes the (translated) example shown in the field */

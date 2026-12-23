@@ -30,7 +30,7 @@ export function isActive(s) {
  */
 export function statusText(s) {
   if (!s || !s.status) return s && s.waiting ? tn('bp.waiting', s.waiting, { n: num(s.waiting) }) : '';
-  if (s.status === 'queued') return t('bp.queued');
+  if (s.status === 'queued') return t('gc.queued');
   if (s.status === 'running') {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('bp.running', { done: num(s.done || 0), total: num(s.total || s.images || 0) });

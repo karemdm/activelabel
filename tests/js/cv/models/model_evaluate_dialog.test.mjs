@@ -16,7 +16,7 @@ setMessages({
   'md.eval_version_trained': 'Split v{n} (the training one)', 'tr.dataset_short': 'Split v{n}',
   'md.eval_version_trained_deleted': 'Split v{n} (the training one, deleted)', 'error.evaluation_version_deleted': 'v{version} was deleted',
   'md.eval_part_images_one': '{part} · {n} image', 'md.eval_part_images_other': '{part} · {n} images',
-  'md.eval_no_part': 'No part', 'md.eval_no_version': 'No version', 'md.eval_tta': 'Mirror (TTA)', 'md.eval_tta_help': 'Twice as long',
+  'md.eval_no_part': 'No part', 'error.no_dataset_version': 'No version', 'md.eval_tta': 'Mirror (TTA)', 'md.eval_tta_help': 'Twice as long',
   'md.eval_other_version': 'Trained on v{n}', 'md.eval_imported_note': 'Imported', 'md.evaluate': 'Evaluate', 'common.cancel': 'Cancel',
   'ds.part_test': 'Test', 'ds.part_val': 'Val', 'ds.fold': 'Fold {n}',
 }, 'en');

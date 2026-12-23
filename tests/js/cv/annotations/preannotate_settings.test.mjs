@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const settings = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate_settings.js');
 
-setMessages({ 'pre.opt_fix': 'Fix the values', 'pre.classes_none': 'Choose a class' }, 'en');
+setMessages({ 'pre.opt_fix': 'Fix the values', 'error.no_class_selected': 'Choose a class' }, 'en');
 
 const MODEL = {
   number: 1,

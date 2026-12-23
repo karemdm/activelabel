@@ -148,7 +148,7 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
       el('p', { class: 'muted' }, t('md.eval_help')),
       versions.length
         ? el('div', { class: 'field' }, el('label', { for: 'md-eval-version' }, t('md.eval_version')), dx.version)
-        : el('p', { class: 'muted' }, t('md.eval_no_version')),
+        : el('p', { class: 'muted' }, t('error.no_dataset_version')),
       dx.note, dx.parts,
       /* an option of how to predict, not a part: its own group (#2360) */
       el('fieldset', { class: 'md-eval-tta' }, el('legend', null, t('md.eval_tta_title')),

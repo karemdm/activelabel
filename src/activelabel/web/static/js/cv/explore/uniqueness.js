@@ -40,7 +40,7 @@ export function statusText(state) {
   if (state.status === 'queued') return t('uniq.queued');
   if (state.status === 'running') return tr(`uniq.phase.${state.phase || 'scoring'}`, t('uniq.phase.scoring'));
   if (state.status === 'failed') return t('uniq.failed', { error: state.error === 'interrupted' ? t('uniq.interrupted') : state.error || '' });
-  if (state.status === 'cancelled') return t('uniq.cancelled');
+  if (state.status === 'cancelled') return t('sim.cancelled');
   return '';
 }
 

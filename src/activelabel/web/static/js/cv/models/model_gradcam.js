@@ -183,7 +183,7 @@ export async function start(gx) {
   const count = countOf(gx.count.value);
   const names = namesOf(gx.names.value);
   if (count == null || (gx.pick.value === 'names' && !names.length)) {
-    gx.error = count == null ? t('gc.count_invalid', { max: num(MAX_COUNT) }) : t('error.gradcam_no_names');
+    gx.error = count == null ? t('error.gradcam_count_invalid', { max: num(MAX_COUNT) }) : t('error.gradcam_no_names');
     draw(gx);
     return;
   }

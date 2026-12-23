@@ -14,7 +14,7 @@ setMessages({
   'groups.select': 'Select', 'groups.draw': 'Draw group', 'groups.mode': 'Map mode', 'common.cancel': 'Cancel',
   'groups.editing': 'Editing "{name}"', 'groups.edit_count_one': '{before} → {n} image', 'groups.edit_count_other': '{before} → {n} images',
   'groups.edit_keys': 'keys', 'groups.undo_change': 'Undo', 'groups.save_outline': 'Save outline',
-  'groups.outline_min': 'At least 3 points.', 'groups.corner': 'Point {n} of {total}', 'error.group_outline_empty': 'No image inside.',
+  'error.group_outline_small': 'At least 3 points.', 'groups.corner': 'Point {n} of {total}', 'error.group_outline_empty': 'No image inside.',
 }, 'en');
 
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];

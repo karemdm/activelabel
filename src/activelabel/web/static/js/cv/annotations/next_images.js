@@ -144,7 +144,7 @@ function blocker(block) {
   if (!block.data.pool) return t('al.all_done');
   if (block.form.run == null && !block.data.embeddings) return t('al.needs_something');
   if (block.form.run == null && block.form.diversity === 'none') return t('al.needs_diversity');
-  if (parseCount(block.form.count, block.data.max_count) == null) return t('al.count_invalid', { most: num(block.data.max_count) });
+  if (parseCount(block.form.count, block.data.max_count) == null) return t('error.al_count_invalid', { most: num(block.data.max_count) });
   return null;
 }
 /** @param {NextImagesState} block */

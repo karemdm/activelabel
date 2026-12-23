@@ -158,7 +158,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
   setMessages({
     'md.evaluate': 'Evaluate', 'md.eval_help': 'Help', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_where': '{part} of version {version}',
     'md.eval_worst': 'Worst ({n})', 'md.eval_images_n_one': '{n} image', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test',
-    'md.eval_started': 'Started', 'md.eval_queued': 'Queued', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
+    'md.eval_started': 'Started', 'sim.queued': 'Queued', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
     'md.eval_classes': 'Classes', 'md.eval_class': 'Class', 'md.eval_support_images': 'Images', 'md.eval_open_fo': 'Open', 'md.eval_fo_hint': '{key}',
     'tr.metric.precision': 'P', 'tr.metric.recall': 'R', 'tr.metric.f1': 'F1', 'tr.confusion': 'Confusion', 'tr.confusion_help': 'Rows', 'tr.actual_vs_pred': 'R/P',
     'md.gradcam_aria': 'Heat maps of model m{n}',
@@ -458,7 +458,7 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
 });
 
 test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA button and says why', async () => {
-  setMessages({ 'md.preannotate': 'Pre-annotate', 'md.cannot_predict': 'Cannot predict here' }, 'en');
+  setMessages({ 'md.preannotate': 'Pre-annotate', 'error.model_family_unsupported': 'Cannot predict here' }, 'en');
   const ctx = { project: { id: 7, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 7, renderStepper: () => {}, showTab: () => {} });
   const trained = (number, canPredict) => ({ number, model: 'yolo26n', task_kind: 'detection', metric: 'map50_95', classes: ['car'], results: {}, can_predict: canPredict });
