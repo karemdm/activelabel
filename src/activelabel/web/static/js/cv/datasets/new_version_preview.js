@@ -9,7 +9,7 @@ import { pixelPanel } from './pixel_stats.js';
 import { targetPanel } from './target_stats.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { lower, num, t, tn } from '../../shell/i18n.js';
-import { barLabel, cleanWarnings, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
+import { barLabel, classReasonList, cleanWarnings, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
 import { can } from '../../shell/capabilities.js';
 
 /**
@@ -157,6 +157,17 @@ function emptyPartNote(host, blocked, reason) {
 }
 
 /**
+ * One warning line of the report: its text and, for classes missing from a part, the reason of each (#2294).
+ * @param {Record<string, any>} w The warning.
+ * @param {ClassTable['items']} items The parts shown.
+ * @returns {HTMLElement} The line's content.
+ */
+function warnLine(w, items) {
+  const reasons = classReasonList(w);
+  return el('span', null, warnText(w, items, false, !!reasons), reasons);
+}
+
+/**
  * The warning lines of the report, and the information lines (videos, the version it started from).
  * @param {ReportHost} host The dialog.
  * @param {Record<string, any>} d The answer of the preview.
@@ -169,7 +180,7 @@ function warningLines(host, d, items, blocked, driftSaid) {
   const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
     .filter((w) => !(driftSaid && w.code === 'drift'))  // the real shares are said under the fields
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
-    .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, items)));
+    .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnLine(w, items)));
   const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
   if (d.inherit) infos.unshift(el('li', { class: 'report-line ds-info' }, icon('info'), inheritText(d.inherit)));
   return { warns, infos };
