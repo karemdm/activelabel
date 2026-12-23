@@ -72,12 +72,30 @@ function leaveAddress(jobId) {
   else history.replaceState(null, '', jobHref(location.href, ''));
 }
 
-/** Fills the lower part of the drawer with what the server still knows of the job. */
+/* the newest read of each box: an older answer (before a language switch) is dropped */
+const reads = new WeakMap();
+
+/**
+ * Fills the lower part of the drawer with what the server still knows of the job: only a 404 says the job left the
+ * history; any other failure (offline, a server error) says so, with a button to read it again.
+ * @param {string} jobId The job.
+ * @param {HTMLElement} box The lower part of the drawer.
+ * @returns {Promise<void>} Resolves once the box is filled.
+ */
 async function readJob(jobId, box) {
+  const mine = (reads.get(box) || 0) + 1;
+  reads.set(box, mine);
   let job = null;
-  try { job = await api('GET', `/jobs/${encodeURIComponent(jobId)}`); } catch { /* the job left the history of the server */ }
-  if (!box.isConnected) return;
+  let failure = null;
+  try { job = await api('GET', `/jobs/${encodeURIComponent(jobId)}`); } catch (err) { if (err && err.status !== 404) failure = err; }
+  if (!box.isConnected || reads.get(box) !== mine) return;
   box.classList.remove('muted');
+  if (failure) {
+    box.classList.add('muted');
+    fill(box, el('p', null, failure.message),
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'retry', onclick: () => { box.classList.add('muted'); fill(box, t('common.loading')); readJob(jobId, box); } }, t('activity.retry')));
+    return;
+  }
   if (!job) { box.classList.add('muted'); fill(box, t('activity.job_gone')); return; }
   const params = paramFields(job.params, job.kind);
   const log = [job.message, job.error].filter(Boolean).join('\n');

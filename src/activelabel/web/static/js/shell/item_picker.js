@@ -148,8 +148,10 @@ async function search(p, query) {
     if (gen !== p.gen) return;
     p.items = [];
     p.total = 0;
-    p.foot.textContent = t('item_picker.failed');
+    p.active = -1;
     p.loading = false;
+    draw(p);   // the list of the search before no longer stands: Enter must not choose from it
+    p.foot.textContent = t('item_picker.failed');
     return;
   }
   p.loading = false;
@@ -165,8 +167,9 @@ async function loadMore(p) {
     const page = await p.o.load(p.query, p.items.length);
     if (gen === p.gen) p.items = [...p.items, ...page.items];
   } catch { /* the button stays: a later scroll or click tries again */ }
+  if (gen !== p.gen) return;   // a newer search is under way: its loading state is not ours to end
   p.loading = false;
-  if (gen === p.gen) draw(p);
+  draw(p);
 }
 
 /**
