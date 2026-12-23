@@ -95,6 +95,7 @@ function createParts(view) {
    * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
   view.pre = preannotateBlock(view.page, {
     reviewCvat: (taskId) => { view.annTabs.select('sync', false, true); view.annotate.focusCvatTask(taskId); },
+    cvatReady: () => view.annotate.cvatReady(),
     reviewFiftyone: () => { view.annTabs.select('sync', false, true); view.annotate.focusScope('preannotated'); },
     reviewImages: (taskId) => { view.ctx.panels.images.showTask(taskId); view.page.showTab('images', true); },   // suggested values (#712)
     changed: () => { loadGt(view); view.refreshProject(); },

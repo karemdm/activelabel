@@ -13,7 +13,7 @@ import { scrollToNode } from '../shell/motion.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 import { cvatDraw, drawCvatDirection, drawCvatScope, drawCvatSend, readCvatTask } from './external_cvat.js';
-import { defaultScope, issueEntries, rememberScope, scopeAvailable, scopeCount, selectedIds, counts, unlabeledCount } from './external_scope.js';
+import { defaultScope, isReady, issueEntries, rememberScope, scopeAvailable, scopeCount, selectedIds, counts, unlabeledCount } from './external_scope.js';
 import { sessionCard } from './external_sessions.js';
 
 /** The id of the edit session whose next step is the FiftyOne tab's one primary button (#336): the first one to bring
@@ -121,6 +121,8 @@ export function annotateBlock(page) {
     mount: async () => { block.sync.draw(); await Promise.all([loadTools(block), loadIssues(block), loadTasks(block), loadPre(block), loadPrefs(block)]); await loadSessions(block); },
     refresh: async () => { block.sync.draw(); await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); await loadSessions(block); },
     show: async () => { await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); drawScope(block); drawSend(block); },
+    /** whether the CVAT login is saved (the pre-annotation review button needs it) */
+    cvatReady: () => isReady(block, 'cvat'),
     /** the CVAT tab with one task chosen (review of its pre-annotations) */
     focusCvatTask: async (taskId) => { block.state.cvat.scope = 'task'; block.state.cvat.task = taskId; block.state.cvat.job = null; try { await readCvatTask(block); } catch (err) { toastError(err); } drawScope(block); drawSend(block); },
     /** the FiftyOne tab with a scope chosen */

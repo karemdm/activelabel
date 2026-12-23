@@ -2678,6 +2678,8 @@
   "pre.opt_hint.tile_full_image": "With tiles, also runs the model on the whole image, which finds the large objects the tiles cut.",
   "pre.repeat": "Repeat with these settings",
   "pre.repeat_aria": "Fill the form with the settings of run {n}",
+  "pre.result_partial": "{empty} of {total} images got no label: the model did not reach {v} confidence on them.",
+  "pre.repeat_lower": "Repeat with confidence {v}",
   "pre.repeat_done": "The form has the settings of run {n}: check them and start.",
   "pre.accept_text_one": "The labels of {n} image stay as the model made them and count as reviewed (they can go into a training).",
   "pre.accept_text_other": "The labels of {n} images stay as the model made them and count as reviewed (they can go into a training).",

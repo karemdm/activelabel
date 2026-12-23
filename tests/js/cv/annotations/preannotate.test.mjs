@@ -552,8 +552,10 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
   const count = () => pre.node.querySelector('#pre-scope-unlabeled + *, label[for="pre-scope-unlabeled"] .count').textContent;
   try {
     await pre.load();
-    assert.equal(pre.node.querySelector('#pre-task').value, '2');   // the last task with images to do
-    assert.equal(pre.node.querySelector('#pre-job'), null);         // a task of one job has no job choice
+    assert.equal(pre.node.querySelector('#pre-task').value, 'all');   // several tasks: all of them, as the list says (#2307)
+    assert.equal(pre.node.querySelector('#pre-job'), null);           // every task: no job choice
+    await choose('#pre-task', '2');
+    assert.equal(pre.node.querySelector('#pre-job'), null);           // a task of one job has no job choice
     await choose('#pre-task', 'all');
     assert.equal(count(), '7');
     pre.node.querySelector('#pre-start').click();
@@ -767,4 +769,30 @@ test('#86: Repeat on a run of the list fills the form with its model, scope, par
     await start(1);
     assert.deepEqual([sent[0].model, sent[0].scope, sent[0].options, sent[0].classes], [1, 'unlabeled', { confidence: 0.4 }, ['a']]);
   } finally { done(); }
+});
+
+test('#2307: a run that left images without a label says how many and offers a lower confidence; Review in CVAT is off without CVAT', async () => {
+  setMessages({ 'pre.result_partial': '{empty} of {total} got no label at {v}', 'pre.repeat_lower': 'Repeat at {v}', 'pre.review_cvat': 'Review in CVAT', 'open.cvat_not_configured': 'CVAT is not set up', 'pre.task_unlabeled_one': '{n}', 'pre.task_unlabeled_other': '{n}', 'pre.result_done': 'Done', 'pre.start_one': 'Go {n}', 'pre.start_other': 'Go {n}' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [{ name: 'confidence', default: 0.25, min: 0, max: 1, type: 'float' }], classes: [{ name: 'cat', in_project: true }] };
+  const run = { number: 1, status: 'done', model: 1, threshold: 0.5, options: { confidence: 0.5 }, scope: 'unlabeled', task: null, counts: { images: 9, empty: 44, objects: 9 } };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 5, unreviewed: 2 }];
+  const real = globalThis.fetch;
+  let runs = [];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs }) });
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, cvatReady: () => false });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    runs = [run];   // the run ended during this visit
+    await pre.load();
+    assert.match(pre.node.textContent, /44 of 53 got no label at 0\.5/);
+    const lower = pre.node.querySelector('[data-act=repeat-lower]');
+    assert.equal(lower.textContent, 'Repeat at 0.25');
+    const cvat = [...pre.node.querySelectorAll('button')].find((b) => b.textContent.includes('Review in CVAT'));
+    assert.equal(cvat.disabled, true);
+    assert.equal(cvat.title, 'CVAT is not set up');
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
 });
