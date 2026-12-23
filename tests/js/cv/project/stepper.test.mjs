@@ -50,6 +50,29 @@ test('without images the data steps show the card that sends the person to step 
   stepper.remove();
 });
 
+test('the models step is not gated by images: a model can be added to a project with none (#860)', () => {
+  const { ctx, stepper, mounted, parts } = makeStepper({});
+  parts.showTab('models');
+  assert.equal(parts.gateNode.hidden, true);
+  assert.equal(ctx.panels.models.node.hidden, false);
+  assert.deepEqual(mounted, ['models']);
+  stepper.remove();
+});
+
+test('a step the person opens is a new history entry; the first one and a redraw of the same step are not', () => {
+  history.replaceState(null, '', '/projects/1');
+  const { stepper, parts } = makeStepper({ active: 3 });
+  const before = history.length;
+  parts.showTab('images');
+  assert.equal(history.length, before, 'the first step replaces the address');
+  parts.showTab('curation');
+  assert.equal(history.length, before + 1, 'Back goes to the previous step');
+  parts.showTab('curation');
+  assert.equal(history.length, before + 1, 'showing it again adds nothing');
+  stepper.remove();
+  history.replaceState(null, '', '/projects/1');
+});
+
 test('every step button has an accessible name, its summary for screen readers and no project name (it is in the breadcrumb)', () => {
   setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done', 'status.not_analyzed': 'Not analyzed' }, 'en');
   const { ctx, stepper, parts } = makeStepper({ active: 3 });

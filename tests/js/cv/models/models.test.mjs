@@ -678,3 +678,52 @@ test('#2112: the step bar count and the first read of the panel share one reques
   }
   assert.equal(asked.filter((u) => u === '/api/projects/8/models').length, 1);
 });
+
+/** The Models step over a stand-in API: `models` is the list, `publicCount` what the public catalogue holds. */
+async function openModels(models, publicCount, showTab = () => {}, annotations = {}) {
+  const ctx = { project: { id: 4, task: 'detection', classes: ['car'] }, jobs: [], panels: { annotations }, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 4, renderStepper: () => {}, showTab });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).includes('public-catalog') ? { models: [], count: publicCount }
+      : String(url).endsWith('/models') ? { models, current: models.length ? models[0].number : null } : { active: null, models: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  document.body.appendChild(panel.node);
+  panel.mount();
+  await settle();
+  return { panel, restore: () => { globalThis.fetch = real; panel.node.remove(); } };
+}
+
+test('with no model, the empty state carries the ways to get one, and says when the type has no public model (#860)', async () => {
+  setMessages({ 'md.empty_title': 'No model yet', 'md.empty': 'Train one or add one.', 'md.empty_no_public': 'No public model for this type.', 'md.go_training': 'Go to Training' }, 'en');
+  const open = await openModels([], 3);
+  try {
+    const box = open.panel.node.querySelector('.ds-empty');
+    assert.equal(box.querySelector('p').textContent, 'Train one or add one.');
+    assert.ok(box.querySelector('.add-model-menu'), 'the add menu is in the empty state');
+    assert.equal(box.querySelector('a.btn').getAttribute('href'), '#training');
+  } finally { open.restore(); }
+  const none = await openModels([], 0);
+  try {
+    assert.equal(none.panel.node.querySelector('.ds-empty p').textContent, 'No public model for this type.');
+    none.panel.node.querySelector('.add-model-menu').click();
+    assert.equal(none.panel.node.querySelector('[role="menuitem"]').getAttribute('aria-disabled'), 'true', 'the Public entry is off');
+  } finally { none.restore(); }
+});
+
+test('a public model card keeps its class list closed behind a count, and Pre-annotate opens that model there (#728)', async () => {
+  setMessages({ 'md.classes_n_one': '{n} class', 'md.classes_n_other': '{n} classes', 'md.mapping': 'Mapping', 'md.preannotate': 'Pre-annotate' }, 'en');
+  const opened = [];
+  const steps = [];
+  const model = { number: 1, source: 'public', model: 'yolo', current: true, mapping: { car: 'vehicle', truck: 'vehicle', bus: 'bus' }, kinds: ['detection'], created: '2026-11-28T10:00:00Z' };
+  const open = await openModels([model], 1, (step) => steps.push(step), { preannotateWith: (n) => opened.push(n) });
+  try {
+    const details = open.panel.node.querySelector('#model-1 details.md-mapping');
+    assert.equal(details.open, false, 'the list opens on demand');
+    assert.equal(details.querySelector('summary').textContent, '2 classes', 'the categories counted once each');
+    open.panel.node.querySelector('#model-1 [data-act="preannotate"]').click();
+    assert.deepEqual(steps, ['annotations']);
+    assert.deepEqual(opened, [1]);
+  } finally { open.restore(); }
+});

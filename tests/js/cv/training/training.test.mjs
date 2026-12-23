@@ -201,6 +201,53 @@ test('a value out of range keeps Start off and says which setting to fix (#635)'
   panel.node.remove();
 });
 
+test('the settings sit in a closed section whose line lists only what is not the default, and a wrong value opens it', async () => {
+  setMessages({ 'tr.params_default': 'default values', 'tr.params_changed': 'changed', 'tr.params_invalid_one': '{n} to fix', 'tr.params_invalid_other': '{n} to fix', 'tr.p.epochs': 'Epochs' }, 'en');
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.startWith(1);
+    await settle();
+  });
+  const box = document.querySelector('dialog[open] details.tr-adv');
+  const line = box.querySelector('.tr-adv-line');
+  const epochs = document.getElementById('tr-p-epochs');
+  const type = (value) => { epochs.value = value; epochs.dispatchEvent(new window.Event('input')); };
+  assert.equal(box.open, false, 'closed: the defaults are enough to start');
+  assert.equal(line.textContent, 'default values');
+  type('3');
+  assert.match(line.textContent, /Epochs.*3/);
+  assert.equal(box.open, false);
+  type('10');
+  assert.equal(line.textContent, 'default values', 'back to the default: nothing listed');
+  type('0');
+  assert.equal(box.open, true, 'the field with the problem comes into view');
+  assert.match(line.textContent, /to fix/);
+  document.querySelector('dialog[open]').close();
+  panel.node.remove();
+});
+
+test('with no run, the step shows its empty state with the button that opens the new-run dialog', async () => {
+  setMessages({ 'tr.empty_title': 'No run yet', 'tr.empty': 'Train a model.', 'tr.new': 'New run' }, 'en');
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.mount();
+    await settle();
+  });
+  assert.equal(panel.node.querySelector('.ds-empty p').textContent, 'Train a model.');
+  assert.equal(panel.node.querySelector('#tr-new').hidden, true, 'the header button waits: the empty state has its own');
+  const button = panel.node.querySelector('.ds-empty .btn.primary');
+  assert.equal(button.textContent, 'New run');
+  await withApi(async () => {
+    button.click();
+    await settle();
+  });
+  assert.ok(document.querySelector('dialog[open]'), 'the dialog opened');
+  document.querySelector('dialog[open]').close();
+  panel.node.remove();
+});
+
 test('a size that must be a multiple of 32 is checked in the dialog like on the server (#635)', async () => {
   setMessages({ 'tr.blocked_fields': 'To start, fix: {fields}.', 'tr.p.image_size': 'Image size', 'tr.err_multiple': '{v} is not a multiple of {n}.' }, 'en');
   const models = ANSWERS['/api/training/catalog'].models;

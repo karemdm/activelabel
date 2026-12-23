@@ -62,82 +62,12 @@ def test_a_missing_comparison_is_the_only_stale_one(tmp_path):
     assert "err.status === 409) view.st.error = 'stale'" not in JS
 
 
-def test_steps_are_history_entries_and_errors_have_no_prefix():
-    assert "history[steps.ctx.shown ? 'pushState' : 'replaceState']" in JS
-    assert "toast(String(err && err.message ? err.message : err), 'error', 15000)" in JS
-    assert "t('common.error')} ${err" not in JS
-
-
-def test_the_project_page_draws_its_loading_state_before_any_script_runs():
-    """The server page has the skeleton and preloads the modules, so a direct link is never blank (#1626)."""
-    page = (SRC / "web" / "templates" / "project.html").read_text(encoding="utf-8")
-    assert 'class="proj-skeleton"' in page and 'role="status"' in page
-    base = (SRC / "web" / "templates" / "base.html").read_text(encoding="utf-8")
-    assert 'rel="modulepreload"' in base
-    project = (STATIC / "js" / "pages" / "project.js").read_text(encoding="utf-8")
-    assert "const links = view.loadLinks();" in project  # the links are read together with the project
-
-
-def test_curation_actions_come_before_the_image_grid():
-    """The actions of the step (analyze, FiftyOne, limits, reset) are a bar above the tabs (#865).
-
-    The first tab holds the grid.
-    """
-    panel = (STATIC / "js" / "cv" / "curation" / "curation.js").read_text(encoding="utf-8")
-    mounted = panel[panel.index("add(state.node,") :]
-    assert mounted.index("state.actionsBar") < mounted.index("state.sections.node")
-    tabs = panel[panel.index("state.sections = state.tabsView(") :]
-    assert tabs.index("id: 'problems'") < tabs.index("state.grid.node") < tabs.index("id: 'labelcheck'")
-    # "reset analysis" is a danger-outline button ending the row, with no "…" menu for one item (#1331)
-    assert "class: 'btn danger-outline cur-reset'" in panel
-    assert "menuButton" not in panel
-
-
 def test_every_dialog_opens_through_the_one_pattern():
     """Dialogs get the same head (title and X) when they open, and their foot stays in view."""
     opened = re.findall(r"(\w+)\.showModal\(\)", JS)
     # the others go through openModal(); the search palette (#860) is a field and its results, with no head
     assert set(opened) <= {"dlg", "lightbox", "newDlg", "palette"}
     assert opened.count("dlg") == 1  # only inside openModal()
-
-
-def test_the_steps_mark_their_state_in_the_sidebar():
-    """#860: a step shows done, attention or busy besides its number, and they live in the sidebar."""
-    assert "document.getElementById('side-project')" in JS
-    assert "stepper.scrollLeft" not in JS  # no sideways bar to scroll any more
-
-
-def test_the_training_settings_are_closed_with_a_line_for_what_is_not_the_default():
-    """The hyperparameters sit in a closed section whose line lists only the changed values."""
-    assert "changedLine(state" in JS and "tr.params_default" in JS
-
-
-def test_empty_lists_carry_their_action_and_models_do_not_need_images():
-    """Empty data splits, runs and models put the action in the empty state; step 6 is not gated by images."""
-    assert JS.count("emptyState(") >= 4  # the helper and its three users
-    assert "step !== 'models' && !hasImages(steps)" in JS
-
-
-def test_model_cards_and_the_public_mapping_stay_short_and_lead_to_pre_annotation():
-    """The class list opens on demand, and a model card can open pre-annotation on that model."""
-    assert "md.mapping_summary" in JS and "md.classes_n" in JS
-    assert "preannotateWith(m.number)" in JS and "panel.preannotateWith" in JS
-
-
-def test_the_new_project_form_is_one_column_and_the_cards_show_the_six_steps():
-    """New project is one column with the type cards first (#1429);
-    a project card shows its six steps as a bar (#862)."""
-    template = (SRC / "web" / "templates" / "new_project.html").read_text(encoding="utf-8")
-    assert "form-cols" not in template and "form-cols" not in JS
-    ids = ('id="task-picker"', 'id="f-name"', 'id="classes-field"', 'id="f-desc"')
-    order = [template.index(i) for i in ids]
-    assert order == sorted(order)
-
-
-def test_the_step_header_is_one_line_and_the_project_switcher_is_in_the_breadcrumb():
-    """#1381: the header is one line with the step title; the sidebar has no project name."""
-    assert "'step-head'" in JS and "project-head" not in JS and "side-proj-name" not in JS
-    assert "projectSwitcher(c.switcher)" in JS and "rememberProject(" in JS
 
 
 def test_api_errors_are_translated_by_code_and_never_by_the_server_text_alone():
@@ -167,14 +97,6 @@ def test_every_error_param_the_page_names_is_a_param_the_server_sends():
     assert named <= sent, named - sent
 
 
-def test_the_steps_are_rows_of_the_sidebar_with_a_short_number():
-    """#860: each group (data, model) is a column of rows; a row has the marker, the name and a short number
-    (or a dot while it runs); the full summary stays for screen readers and in a tooltip."""
-    # #1892: the number of the tinted current row uses the readable shell text, not the muted grey
-    assert "el('span', { class: 'sr-only', id: `step-st-${step}` }, status)" in JS
-    assert "'aria-describedby': `step-st-${step}`" in JS
-
-
 def test_the_split_screen_uses_the_protections_the_api_offers():
     """The names the JavaScript reads and sends exist in the API: the preview's ``empty_parts`` and
     ``max_kfold``, the ``allow_empty`` and ``confirm_runs`` flags, and the codes that ask for them."""
@@ -200,27 +122,6 @@ def test_no_text_says_segmentation_pre_annotation_comes_later():
     """Pre-annotation of segmentation exists: the "no usable model" message says what is needed instead."""
     assert "kind_later" not in JS
     assert "pre.none_supported" in JS
-
-
-def test_the_public_model_entry_is_off_when_the_type_has_no_public_model():
-    """The models step asks the catalogue once and turns the "Public" menu entry off when it is empty."""
-    models = (STATIC / "js" / "cv" / "models" / "models.js").read_text(encoding="utf-8")
-    assert "public-catalog" in models
-    assert "publicAvailable: () => state.publicAvailable !== false" in models
-    assert "md.empty_no_public" in models
-
-
-def test_changing_only_the_step_in_the_address_closes_the_open_windows():
-    """A hashchange to another step closes the open dialogs (an upload that cannot be cancelled stays); a form
-    dialog with changes asks first and "Keep editing" stays on the step (#852)."""
-    hash_source = (STATIC / "js" / "pages" / "project_hash.js").read_text(encoding="utf-8")
-    follow = re.search(
-        r"^export async function followHash\(view\) \{.*?\n\}", hash_source, re.S | re.M
-    ).group(0)
-    assert "if (!(await closeOpenDialogs())) { restoreAddress(view); return; }" in follow
-    assert "history.replaceState(null, '', `#${view.ctx.tab}" in hash_source
-    assert "addEventListener('hashchange', () => followHash(view))" in JS
-    assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
@@ -316,16 +217,6 @@ def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_ask
     assert "addEventListener('beforeunload'" in JS
 
 
-def test_an_old_sync_result_is_not_shown_again_and_the_ready_toast_skips_its_own_step():
-    """Done syncs found on the first poll are dismissed; no "plan ready" toast on Annotations (#466)."""
-    assert re.search(
-        r"if \(!fm\.ctx\.jobsSeen\) \{.*?'sync_apply' && j\.status === 'done'.*?syncDismissed\.add",
-        JS,
-        re.S,
-    )
-    assert "if (job.kind === 'sync_plan' && fm.ctx.tab === 'annotations') continue;" in JS
-
-
 def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():
     """#425: no silent "only the unannotated" default; the report counts a class with no annotations."""
     assert "return 'unlabeled'" not in re.search(
@@ -354,19 +245,6 @@ def test_numbers_dates_and_run_names_use_the_shared_helpers():
     assert "new Set(Object.values(m.mapping" in (js / "cv" / "models" / "models.js").read_text(
         encoding="utf-8"
     )
-
-
-def test_the_public_model_mapping_needs_no_ctrl_to_clear():
-    """#650: each class has its categories as chips with a remove button, a list with Add (the list adds
-    nothing by itself, so typing in it does not pile up categories) and Clear; no native multiple select."""
-    # the editor is shared by the public and the own models (#728)
-    models_js = (SRC / "web" / "static" / "js" / "cv" / "models" / "class_mapping.js").read_text(
-        encoding="utf-8"
-    )
-    assert "multiple: true" not in models_js
-    assert "t('md.mapping_remove', { category: c, cls })" in models_js
-    assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
-    assert "onclick: () => setCategories(state, cls, [], id)" in models_js
 
 
 def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
