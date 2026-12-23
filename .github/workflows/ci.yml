@@ -372,7 +372,7 @@ jobs:
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "30000"
           # the default CDN stalled at 70 % three times in a row: Microsoft's own download host
-          PLAYWRIGHT_DOWNLOAD_HOST: https://playwright.download.prss.microsoft.com
+          PLAYWRIGHT_DOWNLOAD_HOST: https://playwright.download.prss.microsoft.com/dbazure/download/playwright
         run: |
           for attempt in 1 2; do
             timeout 360 npx playwright install firefox webkit && exit 0
