@@ -19,6 +19,7 @@ from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate
 from activelabel.preannotate import signals
 from activelabel.training.environment.processes import RunnerError
+from activelabel.training.inference import prediction
 from activelabel.training.inference.prediction import Predictor
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs import store as runs
@@ -793,3 +794,24 @@ def test_a_run_whose_worker_sends_no_confidence_keeps_no_file(pre):
     wait_for(lambda: client.get("/api/projects/1/preannotations").json()["runs"][0]["status"] == "done")
     assert signals.load(state.store.dir(1), number) is None
     assert not signals.path(state.store.dir(1), number).exists()
+
+
+def test_keep_written_logs_a_flush_that_fails_and_still_ends_the_run(caplog):
+    ended = {}
+
+    class Writer:
+        def flush(self):
+            raise OSError("disk full")
+
+        def totals(self):
+            return {"a": 1}
+
+    class Runs:
+        def update(self, number, **fields):
+            ended.update(number=number, **fields)
+
+    events = type("Events", (), {"writer": Writer()})()
+    with caplog.at_level("WARNING", logger=prediction.LOG.name):
+        prediction._keep_written(Runs(), 3, events, "failed", "boom")
+    assert ended["status"] == "failed" and ended["counts"] == {"a": 1} and ended["number"] == 3
+    assert any(r.exc_info and "could not be written" in r.getMessage() for r in caplog.records)

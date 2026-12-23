@@ -8,6 +8,7 @@ the training environment on a model checked for the project (:class:`Predictor`)
 from __future__ import annotations
 
 import json
+import logging
 import tempfile
 import time
 from collections.abc import Callable
@@ -44,6 +45,7 @@ from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 
+LOG = logging.getLogger(__name__)
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
 
 
@@ -187,8 +189,8 @@ def _keep_written(
     if events is not None and events.writer is not None:
         try:
             events.writer.flush()
-        except Exception:  # noqa: BLE001 - the project changed meanwhile: the waiting chunk is not written
-            pass
+        except Exception:  # noqa: BLE001 - the run ends anyway; the waiting chunk is lost, and logged
+            LOG.warning("The last predictions of run %s could not be written", number, exc_info=True)
         counts = events.writer.totals()
     fields: dict[str, Any] = {"counts": counts} if counts else {}
     runs.update(

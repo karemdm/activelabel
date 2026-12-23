@@ -59,7 +59,7 @@ def test_stop_if_orphan_ends_only_a_worker_whose_server_is_gone(monkeypatch):
     assert ended == [parent_watch.EXIT_CODE]
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the posix wait checks the parent of this process")
+@pytest.mark.skipif(sys.platform != "win32", reason="wait_windows uses the Windows API")
 def test_wait_windows_returns_for_an_ended_process():
     parent_watch.wait_windows(_ended_pid())
 
