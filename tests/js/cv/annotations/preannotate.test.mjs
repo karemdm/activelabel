@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { settle, until, wait } from '../../helpers/wait.mjs';
+import { settle as drain, until, wait, pause } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -19,6 +19,9 @@ if (!proto.close) {
 const { LANGUAGE_EVENT } = await import('../../../../src/activelabel/web/static/js/shell/language.js');
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate.js');
+
+/** The tab draws again after a change once the event is over (a zero-delay timer, #1809): `drain` alone can end before it. */
+const settle = async () => { await drain(); await pause(5); };
 
 setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
 
@@ -272,21 +275,20 @@ test('#625: an open-vocabulary model has a search text per chosen class, sent wi
     assert.match(pre.node.querySelector('.pre-settings summary').textContent, /1 class with its own search text/);
     light.value = 'a traffic light on a pole';
     light.dispatchEvent(new window.Event('change'));
-    await settle();
+    await until(() => pre.node.querySelectorAll('.pre-prompts textarea')[1] !== light, { message: 'the form is drawn again' });
     pre.node.querySelector('#pre-start').click();
     await until(() => sent.length > 0, { message: 'the run is sent' });
     assert.deepEqual(sent[0].prompts, { cat: 'a cat, kitten', 'traffic light': 'a traffic light on a pole' });
     const empty = pre.node.querySelectorAll('.pre-prompts textarea')[1];
     empty.value = ' , ';
     empty.dispatchEvent(new window.Event('change'));
-    await settle();
+    await until(() => pre.node.querySelectorAll('.pre-prompts textarea')[1] !== empty, { message: 'the form is drawn again' });
     const field = pre.node.querySelectorAll('.pre-prompts textarea')[1];
     assert.equal(field.getAttribute('aria-invalid'), 'true');
     assert.equal(pre.node.querySelector(`#${field.getAttribute('aria-describedby')}`).textContent, 'Write at least one text');
     assert.equal(pre.node.querySelector('#pre-start').disabled, true);
     [...pre.node.querySelectorAll('.pre-prompts .pre-reset')].find((b) => b.closest('.field').contains(field)).click();
-    await settle();
-    assert.equal(pre.node.querySelectorAll('.pre-prompts textarea')[1].value, 'traffic light');
+    await until(() => pre.node.querySelectorAll('.pre-prompts textarea')[1].value === 'traffic light', { message: 'the text is back to the class name' });
     assert.equal(pre.node.querySelector('#pre-start').disabled, false);
   } finally {
     globalThis.fetch = real;
@@ -414,8 +416,7 @@ test('#1809: the form is not drawn again while a button is pressed, only once it
     await settle();
     assert.equal(pre.node.querySelector('#pre-start'), start, 'the button under the pointer is still there');
     window.dispatchEvent(new window.Event('pointerup'));
-    await settle();
-    assert.notEqual(pre.node.querySelector('#pre-start'), start);
+    await until(() => pre.node.querySelector('#pre-start') !== start, { message: 'the form is drawn again once the pointer is up' });
     assert.equal(pre.node.querySelector('#pre-opt-confidence').value, '0.4');
   } finally {
     pre.node.remove();
