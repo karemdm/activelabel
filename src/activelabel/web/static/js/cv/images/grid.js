@@ -1,7 +1,7 @@
 // @ts-check
 /* The thumbnail grid of a project's images: paged, filterable and selectable, with the editable values of a
  * regression image on its card. */
-import { issueTag } from '../common/names.js';
+import { issueName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -258,6 +258,7 @@ function infoLine(img, project) {
  * @property {(() => string[])|null} classes The classes of the project.
  * @property {(() => boolean)|null} single Whether each image has one class (classification): then a card shows no count of labels.
  * @property {(() => Record<string, string>)|null} colors The colour each class was given.
+ * @property {(() => string[])|null} quiet The informative checks every image has: said once over the grid, not on each card (#2292).
  * @property {Set<string>} selected The ids marked.
  * @property {any[]} items The images of the page.
  * @property {number} total The images of the filter.
@@ -285,14 +286,14 @@ function infoLine(img, project) {
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
  *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
  *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null,
- *   single?: (function(): boolean)|null}} options
+ *   single?: (function(): boolean)|null, quiet?: (function(): string[])|null}} options
  *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
  *   shows the last), `page()` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null }) {
   /** @type {ImageGrid} */
-  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single });
+  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet });
   buildGrid(grid);
   return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
 }
@@ -412,9 +413,7 @@ function card(grid, img, index) {
       el('span', { class: 'thumb-name', title: img.name }, img.name),
       grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false }) : null,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
-      !grid.classes && (img.issues || []).length
-        ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
-        : null,
+      tagsOf(grid, img),
       img.status === 'excluded' && img.excluded_reason
         ? el('span', { class: 'thumb-uniq thumb-reason' }, exclusionReason(img.excluded_reason))   // why it left the dataset (#1742)
         : null,
@@ -429,13 +428,29 @@ function card(grid, img, index) {
         : null));
   return li;
 }
-/** The line over the grid ("1–60 of 1,100"), in the language and number format of the page.
+/**
+ * The tags of a card: its findings, but not the informative ones every image has (#2292).
+ * @param {ImageGrid} grid The grid.
+ * @param {*} img The image.
+ * @returns {HTMLElement|null} The tags, or null when none is left.
+ */
+function tagsOf(grid, img) {
+  const quiet = grid.quiet ? grid.quiet() : [];
+  const issues = (img.issues || []).filter((i) => !quiet.includes(i));
+  return !grid.classes && issues.length
+    ? el('span', { class: 'thumb-tags' }, ...issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
+    : null;
+}
+/** The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the informative
+ *  checks every image has, said once here instead of on each card (#2292).
  *  @param {ImageGrid} grid */
 function drawInfo(grid) {
   const from = grid.page * grid.size + 1;
-  grid.info.textContent = grid.items.length
+  const quiet = grid.items.length && grid.quiet ? grid.quiet() : [];
+  const range = grid.items.length
     ? t('grid.range', { from: num(from), to: num(from + grid.items.length - 1), total: num(grid.total) })
     : (grid.query().emptyText || t('grid.empty'));
+  grid.info.textContent = quiet.length ? `${range} · ${t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') })}` : range;
 }
 /** @param {ImageGrid} grid */
 function renderPager(grid) {

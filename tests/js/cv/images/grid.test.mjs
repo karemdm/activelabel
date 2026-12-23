@@ -617,3 +617,17 @@ test('#1870: reload(page) opens the page an address names, page() says where the
   });
   assert.deepEqual(offsetsOf(asked), [60, 0, 540, 120]);
 });
+
+test('#2292: an informative check every image has is said once over the grid, not on each card', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.everywhere': 'every image: {names}', 'cur.chip_info': '{name} (info)', 'issue.small': 'Small', 'tag.small': 'Small', 'tag.blurry': 'Blurry' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: ['small', 'blurry'] }, { id: 'b', name: 'b.png', issues: ['small'] }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), quiet: () => ['small'] });
+    await grid.reload();
+    const cards = [...grid.node.querySelectorAll('.thumb')];
+    assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-tags') || {}).textContent || null), ['Blurry', null]);
+    assert.match(grid.node.textContent, /1–2 of 2 · every image: Small \(info\)/);
+  } finally { globalThis.fetch = real; }
+});

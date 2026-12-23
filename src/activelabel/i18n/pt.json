@@ -829,6 +829,7 @@
   "gate.need_images": "Adicione imagens na etapa 1 primeiro.",
   "gate.go_images": "Ir para Imagens",
   "grid.range": "{from}–{to} de {total}",
+  "grid.everywhere": "todas as imagens: {names}",
   "grid.pages": "Páginas",
   "grid.per_page": "Por página",
   "grid.prev": "Página anterior",

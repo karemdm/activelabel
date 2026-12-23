@@ -193,6 +193,7 @@ function buildPanel(state) {
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
     onValue: () => state.page.refreshProject(),
+    quiet: () => (state.ctx.project && state.ctx.project.notes_everywhere) || [],   // said once, not on each card (#2292)
   });
   clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
   state.sections = state.page.tabsView('explore', t('explore.sections'), [

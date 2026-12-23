@@ -177,6 +177,7 @@ function buildPanel(state) {
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
     onValue: () => state.refreshProject(),
+    quiet: () => (state.view === 'active' && state.ctx.project && state.ctx.project.notes_everywhere) || [],   // #2292
   });
   state.ctx.curationSelected = () => [...state.grid.selected];
   clearOnEscape({ node: state.node, grid: state.grid });   // Esc clears the selection (#1334)
