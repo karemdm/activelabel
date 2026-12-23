@@ -1,29 +1,34 @@
 // @ts-check
 /* Deleting a project (#1826), from the list of projects and from its settings: first what goes with it and
- * whether an activity blocks it, then the name to type, then the request inside the dialog. */
+ * whether an activity blocks it, then the name to type, then the request inside the dialog. The project goes to the
+ * trash (#1911): the next page offers Undo (shell/trash_undo.js). */
 import { api } from './api.js';
 import { jobName } from './activity_format.js';
 import { choiceDialog, confirmDialog } from './dialogs.js';
 import { fmtBytes, t, tn } from './i18n.js';
+import { rememberDeleted } from './trash_undo.js';
 
 /** The kinds of things a project holds that the question counts: [field of the impact, plural text]. */
 const ITEMS = [
   ['images', 'delete.n_images'], ['labels', 'delete.n_labels'], ['tasks', 'delete.n_tasks'], ['videos', 'delete.n_videos'],
-  ['versions', 'delete.n_versions'], ['runs', 'delete.n_runs'], ['models', 'delete.n_models'], ['exports', 'delete.n_exports'],
+  ['versions', 'delete.n_versions'], ['runs', 'delete.n_runs'], ['models', 'delete.n_models'],
 ];
 
 /**
- * The question of the dialog: what the project holds (counted) and the disk it frees.
+ * The question of the dialog: what goes to the trash with the project (counted), the disk it takes there, and the
+ * export zips, which are removed (they are not part of the project).
  * @param {string} name The name of the project.
  * @param {Record<string, any>|null} impact GET /projects/<id>/delete-impact, or null when it could not be read.
  * @returns {string} The text.
  */
 export function deleteText(name, impact) {
-  if (!impact) return t('delete.text', { name });
+  const ask = t('delete.type_to_confirm');
+  if (!impact) return `${t('delete.text', { name })} ${ask}`;
   const items = ITEMS.filter(([field]) => impact[field] > 0).map(([field, key]) => tn(key, impact[field]));
   if (impact.fiftyone) items.push(t('delete.n_fiftyone'));
-  if (!items.length) return t('delete.text_empty', { name });
-  return t('delete.text_impact', { name, items: items.join(', '), size: fmtBytes(impact.bytes || 0) });
+  const what = items.length ? t('delete.text_impact', { name, items: items.join(', '), size: fmtBytes(impact.bytes || 0) }) : t('delete.text_empty', { name });
+  const zips = impact.exports > 0 ? `${tn('delete.n_exports_removed', impact.exports)} ` : '';
+  return `${what} ${zips}${ask}`;
 }
 
 /**
@@ -42,8 +47,9 @@ async function explainBusy(busy, what = 'project') {
 }
 
 /**
- * Asks to delete a project and deletes it: a project with an activity running is refused before its name is
- * asked; otherwise the dialog counts what goes with it and the request runs inside it.
+ * Asks to delete a project and moves it to the trash: a project with an activity running is refused before its name
+ * is asked; otherwise the dialog counts what goes with it and the request runs inside it. The caller then leaves or
+ * reloads the page, whose list of projects shows the toast with Undo.
  * @param {{id: number, name: string}} project The project.
  * @returns {Promise<boolean>} True when the project was deleted; false when it was not (cancelled or busy).
  */
@@ -53,7 +59,10 @@ export async function confirmDeleteProject(project) {
   if (impact && impact.busy) { await explainBusy(impact.busy); return false; }
   return confirmDialog({
     title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'), requireText: project.name,
-    work: () => api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } }),
+    work: async () => {
+      const answer = await api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } });
+      if (answer && answer.trash) rememberDeleted({ trash: answer.trash, name: project.name });
+    },
   });
 }
 
