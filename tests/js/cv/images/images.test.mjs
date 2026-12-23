@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, wait } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -20,7 +21,7 @@ setMessages({ 'step.images': 'Images' }, 'en');
 /** The page object with a tabs stand-in that records what is selected. */
 function makePage(hasImages) {
   const selected = [];
-  const ctx = { project: { id: 2, task: 'detection', classes: [], counts: {} }, jobs: [], panels: {}, watchers: [], busy: new Set() };
+  const ctx = { project: { id: 2, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} }, jobs: [], panels: {}, watchers: [], busy: new Set() };
   const page = {
     ctx, projectId: 2, hasImages: () => hasImages, jobStarted: async () => {}, refreshCounts: async () => {},
     refreshProject: async () => true, showTab: () => {},

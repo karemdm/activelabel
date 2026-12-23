@@ -11,6 +11,7 @@ import { num, t, tn } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { dropZone, progressBar } from '../../shell/widgets.js';
+import { can } from '../common/capabilities.js';
 
 /**
  * The state of the New task dialog, shared by its helpers and by the Video tab (new_task_video.js).
@@ -283,7 +284,7 @@ async function startUpload(dialog, entries) {
 /** A classification project whose new images came in class folders: preview the classes, then use them (#568).
  *  @param {NewTaskDialog} dialog */
 async function offerClassFolders(dialog) {
-  if (!dialog.ctx.project || dialog.ctx.project.task !== 'classification') return;
+  if (!can(dialog.ctx.project, 'single_class')) return;
   let report = null;
   try {
     report = await checkClassFolders(dialog.projectId);

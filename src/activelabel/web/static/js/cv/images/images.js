@@ -24,6 +24,7 @@ import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { can, targetsOf } from '../common/capabilities.js';
 
 /**
  * The state of the Images step, shared by its helpers.
@@ -159,7 +160,7 @@ function createParts(step) {
 
 /** One class per image (classification): the count of objects says nothing, so the card and the order leave it out (#1685).
  *  @param {ImagesStep} step */
-const isSingleClass = (step) => !!step.ctx.project && step.ctx.project.task === 'classification';
+const isSingleClass = (step) => can(step.ctx.project, 'single_class');
 /** Takes "Most objects" out of the order of a classification project, and back to the default when it was chosen.
  *  @param {ImagesStep} step */
 function syncSort(step) {
@@ -196,7 +197,7 @@ function buildGallery(step) {
       emptyText: step.side.query().name ? t('gal.search_empty', { name: step.side.query().name }) : step.side.active() ? t('gal.empty') : step.filter.task != null || step.filter.dataset || step.filter.ids ? t('tasks.filter_empty') : allExcluded(step) ? t('images.none_active') : t('grid.no_images'),
     }),
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
-    targets: () => (step.ctx.project && step.ctx.project.task === 'regression' ? step.ctx.project.classes : null),
+    targets: () => targetsOf(step.ctx.project),
     onValue: () => step.refreshCounts(),
     onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,

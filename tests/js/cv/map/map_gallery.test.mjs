@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { flush } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div><main id="host"></main></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -149,7 +150,7 @@ test('the class goes to the marked images only, with the cluster as origin, and 
   let changed = 0;
   const g = openMapGallery({
     projectId: 3, ids: names, title: 'Cluster 1', host: document.getElementById('host'),
-    bulk: { project: () => ({ task: 'classification', classes: ['cat', 'dog'] }), changed: () => { changed += 1; } },
+    bulk: { project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat', 'dog'] }), changed: () => { changed += 1; } },
   });
   await flush();
   g.node.querySelector('[data-id="a2"]').click();
@@ -256,7 +257,7 @@ test('#1743: the info of the class bar is read a few pages at once', async () =>
   };
   const g = openMapGallery({
     projectId: 3, ids: ids(1000), title: 'Cluster 1', host: document.getElementById('host'),
-    bulk: { project: () => ({ task: 'classification', classes: ['cat'] }), changed: () => {} },
+    bulk: { project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat'] }), changed: () => {} },
   });
   for (let n = 0; n < 6; n++) await flush();
   assert.equal(most, 4);

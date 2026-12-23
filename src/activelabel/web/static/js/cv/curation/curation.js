@@ -27,6 +27,7 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
+import { can, targetsOf } from '../common/capabilities.js';
 
 const ANY = '*'; // the quick filter "only with issues": the server filter issue=any
 
@@ -158,7 +159,7 @@ export function curationPanel(page) {
 function buildParts(state) {
   state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : scopeLabel('', ALL, null)) }); // above the grid (#1293)
   state.labelCheck = labelCheckBlock({
-    projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || state.ctx.project.task === 'classification',
+    projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
     task: () => (state.ctx.project ? state.ctx.project.task : 'classification'),
     mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
     compute: (button) => { const map = exploreOf(state); if (map) map.compute(button); },
@@ -174,7 +175,7 @@ function buildPanel(state) {
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
     onLoad: (total) => { state.filterTotal = total; drawToolbar(state); curationToUrl({ issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad }); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
-    targets: () => (state.ctx.project && state.ctx.project.task === 'regression' ? state.ctx.project.classes : null),
+    targets: () => targetsOf(state.ctx.project),
     onValue: () => state.refreshProject(),
   });
   state.ctx.curationSelected = () => [...state.grid.selected];

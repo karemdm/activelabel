@@ -12,11 +12,14 @@ import { downloadFile } from '../../shell/download.js';
 /** Kind of the job that writes the zip of a version. */
 export const EXPORT_KIND = 'dataset_export';
 
-/** The export formats a version of this task can have: a regression version (a number per image) only as CSV,
- *  which holds nothing else, and COCO has no label for a whole image (classification). */
-export function exportFormats(task) {
-  if (task === 'regression') return ['csv'];
-  return task === 'classification' ? ['yolo'] : ['yolo', 'coco'];
+/**
+ * The export formats of a version, as the server says for its task (#1915): a regression version (a number per
+ * image) only as CSV, which holds nothing else, and COCO has no label for a whole image (classification).
+ * @param {{export_formats?: string[]}} version The version summary.
+ * @returns {string[]} The formats, in the order of the buttons.
+ */
+export function exportFormats(version) {
+  return version.export_formats || [];
 }
 
 /**
@@ -56,7 +59,7 @@ async function start(page, version, format, name) {
 /** The row "Export: YOLO, COCO" of a version card (CSV for regression). `page` gives the
  *  project id and `jobStarted` of the activity panel. */
 export function exportRow(page, v) {
-  const formats = exportFormats(v.type);
+  const formats = exportFormats(v);
   return el('div', { class: 'ds-view ds-export' },
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     ...formats.map((format) => el('button', {

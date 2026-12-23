@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, wait } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -186,7 +187,7 @@ test('#613: "Show similar" filters the grid by the image and "Show all" clears i
 
 test('#969: a classification project lists its confused class pairs; a pair shows its border in the grid, in order', async () => {
   setMessages({ 'cpair.border_of': 'Border {a}/{b}: {n}', 'cpair.show': 'Show border', 'cur.similar_clear': 'Show all' }, 'en');
-  const ctx = { project: { id: 6, task: 'classification', counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
+  const ctx = { project: { id: 6, task: 'classification', capabilities: CAPABILITIES.classification, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
   const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   const asked = [];
@@ -219,7 +220,7 @@ test('#969: a classification project lists its confused class pairs; a pair show
     globalThis.fetch = real;
     panel.node.remove();
   }
-  const other = explorePanel({ ctx: { ...ctx, project: { id: 6, task: 'detection', counts: {} } }, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const other = explorePanel({ ctx: { ...ctx, project: { id: 6, task: 'detection', capabilities: CAPABILITIES.detection, counts: {} } }, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '{}' });
   try { await other.mount(); } finally { globalThis.fetch = real; }
   assert.equal(other.node.querySelector('.cpair').hidden, true);

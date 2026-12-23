@@ -1,0 +1,65 @@
+{
+  "classification": {
+    "export_formats": [
+      "yolo"
+    ],
+    "cvat": true,
+    "fiftyone_edit": true,
+    "numeric_targets": false,
+    "single_class": true,
+    "objects": false,
+    "keypoint_schema": false,
+    "segmentation_mode": false
+  },
+  "detection": {
+    "export_formats": [
+      "yolo",
+      "coco"
+    ],
+    "cvat": true,
+    "fiftyone_edit": true,
+    "numeric_targets": false,
+    "single_class": false,
+    "objects": true,
+    "keypoint_schema": false,
+    "segmentation_mode": false
+  },
+  "segmentation": {
+    "export_formats": [
+      "yolo",
+      "coco"
+    ],
+    "cvat": true,
+    "fiftyone_edit": true,
+    "numeric_targets": false,
+    "single_class": false,
+    "objects": true,
+    "keypoint_schema": false,
+    "segmentation_mode": true
+  },
+  "keypoints": {
+    "export_formats": [
+      "yolo",
+      "coco"
+    ],
+    "cvat": true,
+    "fiftyone_edit": false,
+    "numeric_targets": false,
+    "single_class": false,
+    "objects": true,
+    "keypoint_schema": true,
+    "segmentation_mode": false
+  },
+  "regression": {
+    "export_formats": [
+      "csv"
+    ],
+    "cvat": false,
+    "fiftyone_edit": false,
+    "numeric_targets": true,
+    "single_class": false,
+    "objects": false,
+    "keypoint_schema": false,
+    "segmentation_mode": false
+  }
+}
