@@ -49,13 +49,6 @@ def test_the_pending_list_only_names_modules_that_still_need_it() -> None:
     assert stale == []
 
 
-#: Modules that still translate a ``...NotFound`` error to a 404 by hand; the list only shrinks (#1916).
-MANUAL_NOT_FOUND = {
-    "api/workspace/tasks.py",
-    "core/state.py",
-}
-
-
 def _name_of(node: ast.expr) -> str:
     """The last name of an exception type (``a.b.C`` gives ``C``).
 
@@ -108,9 +101,5 @@ def _manual_not_found() -> dict[str, int]:
 
 
 def test_a_not_found_error_reaches_the_central_handler() -> None:
-    """A domain ``NotFound`` is a ``NotFoundError``: routes do not turn it into a 404 by hand."""
-    assert set(_manual_not_found()) - MANUAL_NOT_FOUND == set()
-
-
-def test_the_manual_list_only_names_modules_that_still_need_it() -> None:
-    assert MANUAL_NOT_FOUND - set(_manual_not_found()) == set()
+    """A domain ``NotFound`` is a ``NotFoundError``: no route turns it into a 404 by hand."""
+    assert _manual_not_found() == {}

@@ -78,10 +78,7 @@ def _find(store: TaskStore, task_id: int) -> ImageTask:
     Returns:
         The task.
     """
-    try:
-        return store.get(task_id)
-    except TaskNotFound:
-        raise ApiError(404, "task_not_found", "This task does not exist.") from None
+    return store.get(task_id)
 
 
 @router.get("/projects/{project_id}/tasks", dependencies=[QUERY_ONLY_KNOWN])
