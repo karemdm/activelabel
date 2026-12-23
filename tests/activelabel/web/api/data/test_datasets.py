@@ -311,6 +311,16 @@ def test_the_delete_question_names_the_saved_models_trained_on_the_version(tmp_p
     assert usage["models"] == {"models": [1], "count": 1}
 
 
+def test_the_delete_question_names_a_model_whose_run_was_deleted_since(tmp_path):
+    """#1826: a model trained on the version stays in the list of models that keep working without its run."""
+    client, state, _ = _setup(tmp_path)
+    assert client.post(BASE, json={"seed": 1}).status_code == 200
+    models = ModelStore(state.store.dir(1))
+    models.path(1).mkdir(parents=True)
+    write_json(models.path(1) / "model.json", {"number": 1, "created": "t", "run": 7, "dataset": 1})
+    assert client.get(BASE + "/1/runs").json()["models"] == {"models": [1], "count": 1}
+
+
 def _export(client, number=1, **body):
     """Start an export, wait for its job and return the finished job."""
     started = client.post(f"{BASE}/{number}/export", json={"format": "yolo", **body})

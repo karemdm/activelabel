@@ -2,7 +2,7 @@
 /* Step 3, Curation: what the buttons of the grid do on the server: exclude, restore and delete images, and the
  * FiftyOne view of the problems. Each one asks the step to read itself again when it is done. */
 import { askExclusion, excludeIds, excludeWithUndo } from '../images/bulk_exclude.js';
-import { api } from '../../shell/api.js';
+import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
@@ -60,15 +60,36 @@ export async function restore(state) {
   } catch (err) { toastError(err); }
 }
 /**
- * Deletes the images selected in the Excluded tab, after a confirmation.
+ * What the confirmation of "Delete permanently" says: the files that go and, when split versions hold some of the
+ * images, which versions are left incomplete and which runs and models that touches (#1826).
+ * @param {number} count How many images.
+ * @param {{versions?: number[], images?: number, runs?: number[], models?: number[]}} impact The answer of the server.
+ * @returns {string} The text.
+ */
+export function deleteText(count, impact) {
+  const versions = impact.versions || [];
+  const runs = impact.runs || [];
+  const models = impact.models || [];
+  return [
+    tn('cur.delete_text', count),
+    versions.length ? tn('cur.delete_versions', versions.length, { n: num(impact.images || 0), ...errorParams({ versions }) }) : null,
+    runs.length ? tn('tasks.delete_versions_runs', runs.length, errorParams({ runs })) : null,
+    models.length ? tn('tasks.delete_versions_models', models.length, errorParams({ models })) : null,
+    t('cur.delete_undo'),
+  ].filter(Boolean).join(' ');
+}
+/**
+ * Deletes the images selected in the Excluded tab, after a confirmation that names the split versions they leave
+ * incomplete.
  * @param {CurationState} state The step.
  */
 export async function remove(state) {
   const ids = [...state.grid.selected];
   let deleted = 0;
   try {
+    const impact = await api('POST', `/projects/${state.projectId}/images/delete-impact`, { json: { ids } });
     const ok = await confirmDialog({
-      title: t('cur.delete_title'), text: tn('cur.delete_text', ids.length), confirmLabel: t('cur.delete_confirm'),
+      title: t('cur.delete_title'), text: deleteText(ids.length, impact || {}), confirmLabel: t('cur.delete_confirm'),
       /* in parts, so that the button says how far it went instead of only "Working…" */
       work: async (report) => {
         for (let at = 0; at < ids.length; at += DELETE_CHUNK) {

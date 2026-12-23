@@ -25,9 +25,8 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
-from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import Body
-from activelabel.web.core.dataset_usage import runs_using
+from activelabel.web.core.dataset_usage import models_using, runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.export_jobs import export_zip
 from activelabel.web.core.state import AppState, get_state
@@ -344,11 +343,7 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
     """
     _store(state, project_id).read(number)
     active, finished = runs_using(state, project_id, number)
-    saved = [
-        m["number"]
-        for m in reversed(ModelStore(state.store.dir(project_id)).list())
-        if m.get("run") in finished
-    ]
+    saved = models_using(state, project_id, [number], finished)
     return {
         "active": {"runs": active[:SHOWN_RUNS], "count": len(active)},
         "finished": {"runs": finished[:SHOWN_RUNS], "count": len(finished)},

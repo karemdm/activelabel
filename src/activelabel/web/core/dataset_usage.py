@@ -36,6 +36,25 @@ def runs_using(state: AppState, project_id: int, version: int) -> tuple[list[int
     return active, finished
 
 
+def models_using(state: AppState, project_id: int, versions: list[int], runs: list[int]) -> list[int]:
+    """Numbers of the saved models trained on some versions, also when their run was deleted since.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        versions: Numbers of the dataset versions.
+        runs: Numbers of the runs that used them (a model saved from one of those runs counts too).
+
+    Returns:
+        The model numbers, newest first.
+    """
+    return [
+        m["number"]
+        for m in reversed(ModelStore(state.store.dir(project_id)).list())
+        if m.get("run") in runs or m.get("dataset") in versions
+    ]
+
+
 def versions_using_images(state: AppState, project_id: int, image_ids: set[str]) -> dict[str, Any]:
     """The dataset versions that hold any of the images, with the runs and models that depend on them.
 
@@ -68,9 +87,7 @@ def versions_using_images(state: AppState, project_id: int, image_ids: set[str])
         active += now
         finished += done
     runs = sorted(set(finished))
-    models = [
-        m["number"] for m in reversed(ModelStore(state.store.dir(project_id)).list()) if m.get("run") in runs
-    ]
+    models = models_using(state, project_id, [d["version"] for d in details], runs)
     return {
         "versions": [d["version"] for d in details],
         "details": details,
