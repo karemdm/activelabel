@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body><main id="m"><section i
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, history: window.history, requestAnimationFrame: (fn) => fn() })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { activeSection, subnav } = await import('../../../src/activelabel/web/static/js/shell/subnav.js');
+const { activeSection, holdSection, subnav } = await import('../../../src/activelabel/web/static/js/shell/subnav.js');
 
 const ITEMS = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C', danger: true }];
 /** Puts the sections at these tops (px on screen) and returns the scrolled-to ids. */
@@ -140,4 +140,26 @@ test('#2105: a short section followed by its link or opened by the address keeps
   window.dispatchEvent(new window.Event('scroll'));
   assert.deepEqual(current(nav), ['c'], 'once its title has left the top the page decides again');
   destroy();
+});
+
+test('holdSection keeps the section of the address at the top while the page grows, and lets go when the person acts', () => {
+  const watchers = [];
+  globalThis.ResizeObserver = class {
+    constructor(fn) { this.fn = fn; this.on = true; watchers.push(this); }
+    observe() {}
+    disconnect() { this.on = false; }
+  };
+  const scrolled = place({ a: 0, b: 500, c: 900 });
+  const picked = [];
+  const host = document.getElementById('m');
+  const release = holdSection(host, document.getElementById('b'), { update() {}, pick: (id) => picked.push(id) }, 60000);
+  watchers[0].fn();
+  assert.deepEqual(scrolled, ['b']);
+  assert.deepEqual(picked, ['b']);
+  window.dispatchEvent(new window.Event('wheel'));
+  assert.equal(watchers[0].on, false, 'a wheel turn takes the page back');
+  watchers[0].fn();
+  release();
+  delete globalThis.ResizeObserver;
+  assert.equal(typeof holdSection(host, host, { update() {}, pick() {} })(), 'undefined', 'without ResizeObserver it does nothing');
 });
