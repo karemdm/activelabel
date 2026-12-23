@@ -163,7 +163,7 @@ test.describe('keyboard', () => {
     await page.keyboard.press('Digit1');
     const notice = page.locator('.annot-notice');
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText('Esta imagem mudou em outro lugar.');
+    await expect(notice).toContainText('"ann5.png" mudou em outro lugar e não foi salva.');
     await notice.getByRole('button', { name: 'Recarregar a imagem' }).click();
     await expect(notice).toBeHidden();
     await expect(page.locator('.annot-tag')).toHaveText('b');
