@@ -118,4 +118,4 @@ async function addTask(request, id, name, count, jobSize) {
   return (await made.json()).task.id;
 }
 
-module.exports = { test, expect, LANGS, tr, makeProject, addImages, addDarkImage, expectPosition, labelImages, addTask };
+module.exports = { test, expect, WEBKIT_ABORTED_FETCH, LANGS, tr, makeProject, addImages, addDarkImage, expectPosition, labelImages, addTask };

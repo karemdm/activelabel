@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { writePng } = require('./png');
+const { WEBKIT_ABORTED_FETCH } = require('./flow');
 
 // Raw translation keys that show on screen when a text is missing (for example "step.curation", "error.x").
 const RAW_KEY = /\b(?:step|error|project|nav|common|task)\.[a-z_]+/;
@@ -25,9 +26,12 @@ const STEPS = [
 ];
 
 /** Collects the page's uncaught errors and console errors (a missing import shows up only as one of these). */
-function watchErrors(page) {
+function watchErrors(page, browserName) {
   const errors = [];
-  page.on('pageerror', (err) => errors.push(`page error: ${err.message}`));
+  page.on('pageerror', (err) => {
+    if (browserName === 'webkit' && WEBKIT_ABORTED_FETCH.test(err.message)) return;   // see flow.js
+    errors.push(`page error: ${err.message}`);
+  });
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`console error: ${msg.text()}`);
   });
@@ -50,8 +54,8 @@ test.describe.serial('main path', () => {
   let images = [];
   let errors = [];
 
-  test.beforeEach(({ page }) => {
-    errors = watchErrors(page);
+  test.beforeEach(({ page, browserName }) => {
+    errors = watchErrors(page, browserName);
   });
 
   test.afterEach(() => {
