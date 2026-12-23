@@ -979,7 +979,7 @@
   "annotate.secret_saved": "One is already saved. Leave this empty to keep it; if you change the server, give the password again.",
   "annotate.connected_as": "Connected to {server} as {user}.",
   "annotate.connected_down": "Set up for {server} as {user}, but CVAT did not answer just now.",
-  "annotate.test": "Save and test connection",
+  "annotate.test": "Save and test",
   "annotate.testing": "Testing… (the values are saved first)",
   "annotate.test_ok": "The connection works.",
   "annotate.test_connected": "Connected to {url} as {user}.",

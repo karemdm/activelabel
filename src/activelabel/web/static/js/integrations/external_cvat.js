@@ -2,7 +2,7 @@
 /* Annotating in an external tool from the Annotations step: the CVAT card, with its link, the scope and the direction
  * of a synchronisation, and the button that compares. */
 import { cvatOpenRow, cvatProjectGone } from './open.js';
-import { INTEGRATIONS_URL, isHttp, openCvatAudit, serverName, toolName } from './tools.js';
+import { isHttp, openCvatAudit, openToolSetup, serverName, toolName } from './tools.js';
 import { jobPicker, taskPicker } from '../shell/task_picker.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -157,7 +157,7 @@ function drawCvatInfo(block) {
   /* no title of its own: the panel above already names CVAT (#1432) */
   fill(block.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
     el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
-      el('div', { class: 'blocked-actions' }, el('a', { class: 'btn primary', id: 'cvat-setup', href: INTEGRATIONS_URL }, t('ps.cvat_connect_button'))))));
+      el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('ps.cvat_connect_button'))))));
   const unlink = el('button', { type: 'button', class: 'btn small', onclick: async () => {
     const ok = await confirmDialog({ title: t('sync.unlink_title', { tool: name }), text: t('sync.unlink_text', { tool: name }), confirmLabel: t('sync.unlink') });
     if (!ok) return;
@@ -175,7 +175,7 @@ function drawCvatInfo(block) {
     keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
       link ? unlink : null,
-      el('a', { class: 'btn small', id: 'cvat-connection', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: name }) }, t('annotate.settings')))));
+      el('button', { type: 'button', class: 'btn small', id: 'cvat-connection', 'aria-label': t('annotate.setup_for', { tool: name }), onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('annotate.settings')))));
   const entry = block.state.tools.cvat || {};
   /* the task list asks CVAT: when it did not answer, the connection is set up but not "connected" now (#602) */
   const down = (cvatTask(block) || {}).cvat === 'unreachable';
@@ -251,7 +251,7 @@ export function cvatDraw(block, force) {
  * @param {ExternalState} block The step's state.
  */
 async function syncCvat(block, button) {
-  if (!isReady(block, 'cvat')) { location.href = INTEGRATIONS_URL; return; }
+  if (!isReady(block, 'cvat')) { openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()); return; }
   normaliseCvat(block);
   const c = block.state.cvat;
   const body = { scope: c.scope, direction: c.direction };
