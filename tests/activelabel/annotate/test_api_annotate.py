@@ -42,7 +42,7 @@ class FakeTool:
     def pull(self, dataset, image_ids, project, settings, ref):
         return {i: self.pulled.get(i, []) for i in image_ids}
 
-    def applied(self, dataset, image_ids, project, labels):
+    def applied(self, dataset, image_ids, project, labels, marks=None):
         self.told = ("applied", list(image_ids))
 
     def discarded(self, dataset, image_ids, project, labels):

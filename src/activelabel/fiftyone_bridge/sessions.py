@@ -397,8 +397,10 @@ def public(session: dict[str, Any]) -> dict[str, Any]:
         session: a stored session.
 
     Returns:
-        A copy of the session without ``image_ids``, ``ref``, ``base``, ``image_tags`` and ``origins``.
+        A copy of the session without ``image_ids``, ``ref``, ``base``, ``image_tags``, ``origins``/``marks``.
     """
     return {
-        k: v for k, v in session.items() if k not in ("image_ids", "ref", "base", "image_tags", "origins")
+        k: v
+        for k, v in session.items()
+        if k not in ("image_ids", "ref", "base", "image_tags", "origins", "marks")
     }

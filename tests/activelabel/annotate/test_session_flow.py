@@ -24,7 +24,7 @@ class Tool:
     def pull(self, dataset, image_ids, project, settings, ref):
         return Pulled(self.labels, set(image_ids))
 
-    def applied(self, dataset, image_ids, project, labels):
+    def applied(self, dataset, image_ids, project, labels, marks=None):
         self.told.append("applied")
 
     def discarded(self, dataset, image_ids, project, labels):

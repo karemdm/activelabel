@@ -178,6 +178,27 @@ def test_mark_applied_refs_the_labels_read_exactly_as_project_labels(tmp_path, p
     assert not _sample(dataset, "i1")[fields.LABEL_REFS]
 
 
+def test_mark_applied_leaves_an_image_edited_after_the_pull_still_edited(tmp_path, project):
+    manifest = build(tmp_path, 2)
+    cat, dog = Label("cat", bbox=[0.1, 0.1, 0.2, 0.2]), Label("dog", bbox=[0.5, 0.5, 0.2, 0.2])
+    dataset = push.sync_dataset(
+        project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], {"i0": [cat], "i1": [dog]}, {})
+    )
+    for image_id in ("i0", "i1"):  # edited in the App, then pulled
+        sample = _sample(dataset, image_id)
+        sample[fields.GROUND_TRUTH].detections[0].bounding_box = [0.6, 0.6, 0.2, 0.2]
+        sample.save()
+    marks = edits.fingerprints(dataset, ["i0", "i1"], Task.DETECTION)
+    sample = _sample(dataset, "i1")  # a second edit after the pull
+    sample[fields.GROUND_TRUTH].detections[0].bounding_box = [0.8, 0.8, 0.1, 0.1]
+    sample.save()
+    taken = Label("cat", bbox=[0.6, 0.6, 0.2, 0.2])
+    count = edits.mark_applied(dataset, ["i0", "i1"], Task.DETECTION, {"i0": [taken], "i1": [dog]}, marks)
+    assert count == 1
+    assert edits.edited_images(dataset, ["i0", "i1"], Task.DETECTION) == {"i1"}
+    assert _sample(dataset, "i0")[fields.WRITTEN_LABELS] == label_hash([taken])
+
+
 # -- pre-annotations in their own field (#701) ---------------------------------------------
 def test_pre_annotations_are_written_to_predictions_with_score_and_model(tmp_path, project):
     manifest = build(tmp_path, 2)

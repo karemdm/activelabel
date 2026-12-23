@@ -115,6 +115,7 @@ class FiftyOneTool:
         """
         need_dataset(dataset)
         dataset.reload()
+        marks = edits.fingerprints(dataset, image_ids, project.task)  # before reading: a later edit shows
         wanted = set(image_ids)
         out: dict[str, list[Label]] = {i: [] for i in image_ids}
         problems: dict[str, dict[str, int]] = {}
@@ -135,10 +136,15 @@ class FiftyOneTool:
         written = edits.written_labels(dataset, image_ids)
         tags = edits.sample_tags(dataset, image_ids)
         origins = edits.label_origins(dataset, image_ids, project.task)
-        return Pulled(out, edited, written, problems, tags, origins)
+        return Pulled(out, edited, written, problems, tags, origins, marks)
 
     def applied(
-        self, dataset: Any, image_ids: list[str], project: Project, labels: dict[str, list[Label]]
+        self,
+        dataset: Any,
+        image_ids: list[str],
+        project: Project,
+        labels: dict[str, list[Label]],
+        marks: dict[str, str] | None = None,
     ) -> None:
         """Mark the session images as equal to the project, so they no longer count as edited.
 
@@ -147,9 +153,11 @@ class FiftyOneTool:
             image_ids: ids of the images of the applied session.
             project: the project (its task tells how labels are read).
             labels: the project labels after the apply, by image id.
+            marks: the fingerprint of each image when it was pulled; one that changed since was edited after
+                the pull, was not applied and stays edited.
         """
         if dataset is not None:
-            edits.mark_applied(dataset, image_ids, project.task, labels)
+            edits.mark_applied(dataset, image_ids, project.task, labels, marks)
 
     def discarded(
         self, dataset: Any, image_ids: list[str], project: Project, labels: dict[str, list[Label]]

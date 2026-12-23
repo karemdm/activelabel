@@ -92,6 +92,8 @@ class Pulled(dict[str, list[Label]]):
         tags: the tags of each image in the tool, by image id; None when the tool has no image tags.
         origins: for the labels of each image, the ``label_hash`` of the project label each one was written
             from (None for a label made in the tool), by image id; images without such labels are absent.
+        marks: a fingerprint of what the tool showed of each image when it was read, by image id (None when
+            the tool has none): an apply only marks as agreeing the images still showing it.
     """
 
     def __init__(
@@ -102,6 +104,7 @@ class Pulled(dict[str, list[Label]]):
         problems: dict[str, dict[str, int]] | None = None,
         tags: dict[str, list[str]] | None = None,
         origins: dict[str, list[str | None]] | None = None,
+        marks: dict[str, str] | None = None,
     ) -> None:
         """Wrap the labels of a pull.
 
@@ -112,6 +115,7 @@ class Pulled(dict[str, list[Label]]):
             problems: problem counts by image id.
             tags: the image tags in the tool by image id, or None.
             origins: the origin of each label by image id, or None.
+            marks: the fingerprint of each image as read, by image id, or None.
         """
         super().__init__(labels)
         self.edited = set(edited)
@@ -119,6 +123,7 @@ class Pulled(dict[str, list[Label]]):
         self.problems = dict(problems or {})
         self.tags = None if tags is None else dict(tags)
         self.origins = dict(origins or {})
+        self.marks = None if marks is None else dict(marks)
 
 
 class AnnotationTool(Protocol):
@@ -201,7 +206,12 @@ class AnnotationTool(Protocol):
         ...
 
     def applied(
-        self, dataset: Any, image_ids: list[str], project: Project, labels: dict[str, list[Label]]
+        self,
+        dataset: Any,
+        image_ids: list[str],
+        project: Project,
+        labels: dict[str, list[Label]],
+        marks: dict[str, str] | None = None,
     ) -> None:
         """Tell the tool that a session was applied: its copy of those images now equals the project.
 
@@ -210,6 +220,8 @@ class AnnotationTool(Protocol):
             image_ids: ids of the images of the session.
             project: the project (task and classes).
             labels: the project labels after the apply, by image id.
+            marks: ``Pulled.marks`` of the pull that was applied, or None: an image the tool shows differently
+                now was edited after the pull and is not marked as agreeing.
         """
         ...
 

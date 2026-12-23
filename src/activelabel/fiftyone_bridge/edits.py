@@ -254,8 +254,28 @@ def written_labels(dataset: fo.Dataset, image_ids: list[str]) -> dict[str, str]:
     return {image_id: value for image_id, value in pairs if value}
 
 
+def fingerprints(dataset: fo.Dataset, image_ids: list[str], task: Task) -> dict[str, str]:
+    """What the samples of these images show now, as a fingerprint each (see :func:`sample_fingerprint`).
+
+    Args:
+        dataset: the project's dataset.
+        image_ids: the images to look at (those without a sample are left out).
+        task: task of the project.
+
+    Returns:
+        The fingerprint by image id.
+    """
+    view = dataset.match(F("image_id").is_in(list(image_ids)))
+    fields = fields_of(dataset)
+    return {s["image_id"]: sample_fingerprint(s, task, fields) for s in view.iter_samples()}
+
+
 def mark_applied(
-    dataset: fo.Dataset, image_ids: list[str], task: Task, labels: dict[str, list[Label]]
+    dataset: fo.Dataset,
+    image_ids: list[str],
+    task: Task,
+    labels: dict[str, list[Label]],
+    marks: dict[str, str] | None = None,
 ) -> int:
     """Record that FiftyOne and the project agree on these images after a session was applied.
 
@@ -268,6 +288,9 @@ def mark_applied(
         image_ids: the images of the applied session.
         task: task of the project.
         labels: the project labels after the apply, by image id (a missing image has none).
+        marks: the fingerprint of each image when it was pulled (:func:`fingerprints`), or None. A sample
+            that shows something else now was edited after the pull: the apply did not take that edit, so
+            the sample is left as it is (still edited, a later pull brings it back).
 
     Returns:
         How many samples were updated.
@@ -277,7 +300,10 @@ def mark_applied(
     count = 0
     for sample in view.iter_samples(autosave=True):
         mine = labels.get(sample["image_id"], [])
-        sample[WRITTEN] = sample_fingerprint(sample, task, fields)
+        shown = sample_fingerprint(sample, task, fields)
+        if marks is not None and marks.get(sample["image_id"], shown) != shown:
+            continue  # edited after the pull: not part of what was applied
+        sample[WRITTEN] = shown
         sample[WRITTEN_LABELS] = label_hash(mine)
         sample[LABEL_REFS] = matching_refs(task, sample, mine) if task is not Task.REGRESSION else {}
         count += 1
