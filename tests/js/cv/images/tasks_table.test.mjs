@@ -53,7 +53,7 @@ test('tasksTable: a row has the name, the numbers and the progress; the name fil
   assert.equal(row.querySelectorAll('td')[1].textContent, '10');
   assert.equal(row.querySelectorAll('td')[2].textContent, '2');
   assert.match(row.querySelector('.task-progress-text').textContent, /4\/10/);
-  assert.equal(table.querySelector('.task-jobs'), null, 'folded: no list under the row');
+  assert.equal(table.querySelector('tr.dt-sub'), null, 'folded: no rows under the row');
   row.querySelector('.task-title').click();
   row.querySelector('.task-toggle').click();
   assert.deepEqual(calls, [['select', 't1', null], ['redraw']]);
@@ -80,10 +80,10 @@ test('tasksTable: an unfolded task shows its jobs under the row, and a job row f
   const { env, calls } = envOf({ filter: () => ({ task: 't1', job: 2 }) });
   env.expanded.add('t1');
   const table = tasksTable([task()], env);
-  const rows = [...table.querySelectorAll('.task-jobs .job-row')];
+  const rows = [...table.querySelectorAll('tr.dt-sub .job-row')];
   assert.deepEqual(rows.map((r) => r.getAttribute('aria-pressed')), ['false', 'true']);
   assert.ok(rowOf(table).classList.contains('is-chosen'), 'the task filtered by the gallery is marked');
-  assert.ok(table.querySelector('tr.dt-detail .task-jobs'));
+  assert.equal(table.querySelectorAll('tr.dt-sub').length, 2);
   rows[0].click();
   assert.deepEqual(calls, [['select', 't1', 1]]);
 });
@@ -108,7 +108,7 @@ test('tasksTable: while renaming the row shows the form, keeps the text typed an
   const input = table.querySelector('input');
   assert.equal(input.value, 'Draft');
   assert.equal(table.querySelector('.task-menu'), null);
-  assert.equal(table.querySelector('.task-jobs'), null, 'one job: no list');
+  assert.equal(table.querySelector('tr.dt-sub'), null, 'one job: no rows');
   assert.equal(env.view.focusAfter, '#task-t1-name');
   input.value = 'Other';
   input.dispatchEvent(new window.Event('input'));
@@ -222,4 +222,21 @@ test('#2201: the name of a task is marked as the person\'s, the tooltip around i
   const mark = row.querySelector('.task-title [translate="no"]');
   assert.equal(mark?.textContent, task().name);
   assert.equal(row.querySelector('.task-title').hasAttribute('translate'), false);
+});
+
+test('#2270: the jobs are rows with the columns of the table, in the same format as their task, and every name starts at the same place', () => {
+  const { env } = envOf({ canAnnotate: () => true });
+  env.expanded.add('t2');
+  const table = tasksTable([task({ id: 't1', jobs: [job(1, 1, 10)] }), task({ id: 't2', name: 'Task 2' })], env);
+  const heads = table.querySelectorAll('thead th').length;
+  const subs = [...table.querySelectorAll('tr.dt-sub')];
+  assert.equal(subs.length, 2);
+  for (const sub of subs) assert.equal(sub.querySelectorAll('td').length, heads, 'a job row has a cell under every head');
+  const progress = (tr) => tr.querySelector('[data-col="progress"] .task-progress-text').textContent;
+  assert.equal(progress(subs[0]), en['tasks.progress'].replace('{done}', '0').replace('{total}', '5'));
+  assert.equal(progress(rowOf(table, 't2')), en['tasks.progress'].replace('{done}', '4').replace('{total}', '10'));
+  assert.ok(subs[0].querySelector('[data-col="annotate"] .annotate-here'));
+  assert.ok(subs[0].querySelector('[data-col="menu"] .menu-wrap'));
+  assert.ok(rowOf(table, 't1').querySelector('.task-toggle-spacer'), 'a task without jobs keeps the room of the arrow');
+  assert.equal(rowOf(table, 't1').querySelector('.task-toggle'), null);
 });

@@ -113,7 +113,7 @@ test('unfolding a task reads its first page of jobs, and "Show more jobs" the ne
   step.taskQuery.q = '';
   await loadTasks(step);
   step.tasksBox.querySelector('tr[data-key="1"] .task-toggle').click();
-  assert.ok(step.tasksBox.querySelector('.task-jobs'), 'a loading line first');
+  assert.ok(step.tasksBox.querySelector('tr.dt-sub'), 'a loading line first');
   await settle();
   assert.equal(step.tasksBox.querySelectorAll('.job-row').length, 50);
   assert.ok(asked.some((u) => u.includes('/tasks/1/jobs?offset=0')));

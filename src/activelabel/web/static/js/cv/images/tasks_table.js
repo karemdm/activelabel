@@ -129,43 +129,45 @@ function singleJobState(task) {
 }
 
 /**
- * The list of the jobs of a task, with the progress of each and its state in the linked CVAT project; the jobs are
- * read when the task unfolds, a page at a time (#1701), with "Show more jobs" under them while there are more.
+ * The jobs of a task as rows under it, in the columns of the table: the name (with its range and its state in the linked
+ * CVAT project), the images, the progress, "Annotate here" and the open menu. They are read when the task unfolds, a page
+ * at a time (#1701), with "Show more jobs" under them while there are more.
  * @param {object} task The task.
  * @param {object} env What `tasksTable` receives.
- * @param {string} cid The id of the card.
  * @param {boolean} filtered Whether the gallery is filtered by this task.
- * @param {boolean} open Whether the list is unfolded.
- * @returns {HTMLElement|null} The list, or null for a task with one job.
+ * @returns {import('../../shell/data_table.js').SubRow[]|null} The rows, or null for a task with one job or folded.
  */
-function jobsList(task, env, cid, filtered, open) {
-  if (jobCount(task) < 2) return null;
+function jobRows(task, env, filtered) {
+  if (jobCount(task) < 2 || !env.expanded.has(task.id)) return null;
   const page = env.jobsOf ? env.jobsOf(task) : { jobs: task.jobs || [], total: (task.jobs || []).length };
-  if (!page) return el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open, 'aria-busy': 'true' }, el('li', { class: 'muted small' }, t('item_picker.loading')));
-  return el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open },
-      ...page.jobs.map((j) => {
-        const on = filtered && env.filter().job === j.n;
-        /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
-        const rj = j.remote || (task.remote && (task.remote.jobs || []).find((x) => x.n === j.n));
-        const badge = stateBadge(rj);
-        const who = whoText(rj);
-        return el('li', { class: 'job-li' },
-          el('button', { type: 'button', class: `job-row${on ? ' is-filtered' : ''}${badge ? ' has-state' : ''}`, 'aria-pressed': on ? 'true' : 'false',
-            'aria-label': t('tasks.see_images_job', { n: j.n, name: task.name }), onclick: () => env.select(task.id, j.n) },
-          el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
-          el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
-          thinBar(j.annotated, j.active, t('tasks.progress', { done: num(j.annotated), total: num(j.active) })),
-          el('span', { class: 'job-count' }, `${num(j.annotated)}/${num(j.active)}`),
-          badge,
-          j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
-          who ? el('span', { class: 'job-who muted small' }, who) : null),
-          j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n, 'images/tasks') : null,
-          openMenu(task, env, j.n));
-      }),
-      page.jobs.length < page.total
-        ? el('li', { class: 'job-more' }, el('span', { class: 'muted small' }, t('item_picker.showing', { shown: num(page.jobs.length), total: num(page.total) })),
-          el('button', { type: 'button', class: 'btn small', onclick: () => env.moreJobs(task) }, t('tasks.more_jobs')))
-        : null);
+  if (!page) return [{ key: 'loading', className: 'job-li', full: el('span', { class: 'muted small', 'aria-busy': 'true' }, t('item_picker.loading')) }];
+  const rows = page.jobs.map((j) => {
+    const on = filtered && env.filter().job === j.n;
+    /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
+    const rj = j.remote || (task.remote && (task.remote.jobs || []).find((x) => x.n === j.n));
+    const who = whoText(rj);
+    const progress = t('tasks.progress', { done: num(j.annotated), total: num(j.active) });
+    return { key: String(j.n), className: `job-li${on ? ' is-chosen' : ''}`, cells: {
+      name: el('span', { class: 'task-name job-name-cell' },
+        el('button', { type: 'button', class: `job-row${on ? ' is-filtered' : ''}`, 'aria-pressed': on ? 'true' : 'false',
+          'aria-label': t('tasks.see_images_job', { n: j.n, name: task.name }), onclick: () => env.select(task.id, j.n) },
+        el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
+        el('span', { class: 'job-range muted' }, rangeText(j.first, j.last))),
+        stateBadge(rj),
+        j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
+        who ? el('span', { class: 'job-who muted small' }, who) : null),
+      images: num(j.active),
+      progress: el('span', { class: 'task-progress' }, thinBar(j.annotated, j.active, progress), el('span', { class: 'task-progress-text' }, progress)),
+      annotate: j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n, 'images/tasks') : null,
+      menu: openMenu(task, env, j.n),
+    } };
+  });
+  if (page.jobs.length < page.total) {
+    rows.push({ key: 'more', className: 'job-more', full: el('span', { class: 'job-more-line' },
+      el('span', { class: 'muted small' }, t('item_picker.showing', { shown: num(page.jobs.length), total: num(page.total) })),
+      el('button', { type: 'button', class: 'btn small', onclick: () => env.moreJobs(task) }, t('tasks.more_jobs'))) });
+  }
+  return rows;
 }
 
 /** The menu of a row: where to open the task, rename it and delete it (after a separator). */
@@ -183,7 +185,7 @@ function rowMenu(task, env) {
 /** The button that unfolds the jobs of a task (a task with one job has none). */
 function toggleButton(task, env, cid, open) {
   const { view } = env;
-  return el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `${cid}-jobs`,
+  return el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false',
     'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
     onclick: () => {
       if (env.expanded.has(task.id)) env.expanded.delete(task.id); else env.expanded.add(task.id);
@@ -192,12 +194,12 @@ function toggleButton(task, env, cid, open) {
     } }, icon('chevron', 16));
 }
 
-/** The name cell: the unfold button, the name (or the rename form) and a warning for a task cut off midway (#434). */
+/** The name cell: the unfold button (or its room), the name (or the rename form) and a warning for a task cut off midway (#434). */
 function nameCell(task, env, cid, filtered, open) {
   const src = task.source && task.source.video ? task.source : null;
   const renaming = env.view.renaming === task.id;
   return el('span', { class: 'task-name' },
-    jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : null,
+    jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }),   // the room of the arrow, so every name starts at the same place
     taskTitle(task, env, cid, filtered, src),
     singleJobState(task),
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
@@ -278,6 +280,6 @@ export function tasksTable(tasks, env) {
     onSort: env.onSort || ((sort) => { env.view.sort = sort; env.redraw(); }),
     rowKey: (x) => String(x.id),
     rowClass: (x) => [env.filter().task === x.id ? 'is-chosen' : '', isBusy(env, x) ? 'is-busy' : ''].filter(Boolean).join(' '),
-    rowDetail: (x) => (env.expanded.has(x.id) ? jobsList(x, env, `task-${x.id}`, env.filter().task === x.id, true) : null),
+    subRows: (x) => jobRows(x, env, env.filter().task === x.id),
   });
 }
