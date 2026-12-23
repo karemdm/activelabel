@@ -23,13 +23,14 @@ export function exportFormats(version) {
 }
 
 /**
- * The name of a format on its button: a classification "YOLO" export is a folder per class, so it says so (#1771).
+ * The name of a format on its button: the "YOLO" export of a version with one class per image is a folder per class,
+ * so it says so (#1771).
  * @param {string} format The format (`yolo`, `coco` or `csv`).
- * @param {string} task The task of the version.
+ * @param {{single_class?: boolean}} version The version, as the server sent it.
  * @returns {string} The name shown.
  */
-export function formatName(format, task) {
-  return format === 'yolo' && task === 'classification' ? t('ds.fmt_class_folders') : format.toUpperCase();
+export function formatName(format, version) {
+  return format === 'yolo' && version.single_class ? t('ds.fmt_class_folders') : format.toUpperCase();
 }
 
 /** Where the zip of a finished export job is served. */
@@ -68,7 +69,7 @@ export function exportRow(page, v) {
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     ...formats.map((format) => el('button', {
       type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete,
-      'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v.type) }),
-      onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v.type)); } catch (err) { toastError(err); } }),
-    }, icon('download', 14), formatName(format, v.type))));
+      'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v) }),
+      onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v)); } catch (err) { toastError(err); } }),
+    }, icon('download', 14), formatName(format, v))));
 }

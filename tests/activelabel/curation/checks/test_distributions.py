@@ -24,6 +24,7 @@ def test_detection_counts_classes_objects_and_box_sizes(tmp_path):
     manifest = build(tmp_path)
     ids, annotations = detection(manifest)
     data = distributions(annotations, manifest, annotations.classes, Task.DETECTION)
+    assert data["single_class"] is False  # objects: the class bars count objects (#1915)
     assert data["images"] == 7 and data["annotated"] == 3 and data["without_annotations"] == 4
     rows = {r["name"]: r for r in data["classes"]}
     assert rows["a"] == {"name": "a", "objects": 14, "images": 2}
@@ -82,6 +83,7 @@ def test_classification_counts_images_per_class_only(tmp_path):
         {"name": "dog", "objects": 0, "images": 0},
     ]
     assert data["objects_per_image"] is None and data["box_area"] is None and data["without_annotations"] == 5
+    assert data["single_class"] is True  # the interface counts images per class (#1915)
 
 
 def test_regression_has_no_classes(tmp_path):

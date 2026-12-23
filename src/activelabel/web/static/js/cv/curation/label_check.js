@@ -203,7 +203,7 @@ export function labelCheckBlock(page) {
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null, list: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
-  lc.list = suspectsList({ projectId: page.projectId, task: page.task, onChange: page.onChange });
+  lc.list = suspectsList({ projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange });
   draw(lc);
   return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name, task = null) => start(lc, null, { scope, name, task }) };
 }

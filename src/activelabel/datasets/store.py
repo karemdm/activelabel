@@ -67,7 +67,8 @@ def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> di
         ``leaks`` is the leak report frozen with the version (None for a version made before #609);
         ``inherit`` says what came from the version it started from (None without one, #975). The options
         count the images of a CSV of groups instead of listing them (see :func:`summary_options`);
-        ``export_formats`` are the formats the task of the version exports to.
+        ``export_formats`` are the formats the task of the version exports to and ``single_class`` whether it
+        has one class per image (its YOLO export is a folder per class).
     """
     return {
         "version": data["version"],
@@ -75,6 +76,7 @@ def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> di
         "note": data.get("note", ""),
         "type": data["type"],
         "export_formats": list(Task(data["type"]).capabilities.export_formats),  # #1915
+        "single_class": Task(data["type"]).capabilities.single_class,
         "classes": data["classes"],
         "options": summary_options(data["options"]),
         "sizes": sizes_of(data),
