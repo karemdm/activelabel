@@ -2,7 +2,7 @@
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- import a project ---- */
 .head-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-.import-intro { margin: var(--space-1) 0 0; max-width: 60rem; }
+.import-intro { margin: var(--space-1) 0 0; max-width: var(--measure); }
 #import-root { display: grid; gap: var(--space-4); }
 #import-root [hidden] { display: none; }
 .import-source h2, .import-list h2, .import-side h2 { margin-top: 0; font-size: var(--text-lg); }

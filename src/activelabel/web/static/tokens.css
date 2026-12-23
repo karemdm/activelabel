@@ -124,6 +124,7 @@
   --control-h-lg: 40px;
   --sidebar-w: 248px;
   --topbar-h: 52px;
+  --measure: 160ch;   /* the one cap of a description: it uses the width of its block and stops only on a very wide one */
 
   /* ---------- layout ---------- */
   --gutter: clamp(0.75rem, 2.2vw, 2.5rem);
