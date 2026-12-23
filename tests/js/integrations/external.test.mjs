@@ -169,6 +169,32 @@ test('#706: "Review before applying" shows the saved choice and saves a change',
   }
 });
 
+test('#2356: a project the App only shows (values, keypoints) has no review choice, image choice or sessions on the FiftyOne tab', async () => {
+  setMessages({ 'annotate.review_first': 'Review before applying', 'open.fo_view': 'Open in {tool}' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: ANSWERS[url] !== undefined, status: ANSWERS[url] !== undefined ? 200 : 404, text: async () => JSON.stringify(ANSWERS[url] ?? {}) });
+  try {
+    for (const [capabilities, hidden] of [[{ fiftyone_edit: false, numeric_targets: true }, true], [{ fiftyone_edit: true }, false]]) {
+      const project = { id: 2, task: hidden ? 'regression' : 'detection', classes: ['cat'], counts: { active: 3 }, capabilities };
+      const ctx = { project, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
+      const page = {
+        ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
+        startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+        diffView: () => null, issueName: (x) => x,
+      };
+      const block = annotateBlock(page);
+      document.body.append(block.fiftyoneSection);
+      await block.mount();
+      await settle();
+      const shown = (selector) => !block.fiftyoneSection.querySelector(selector).closest('[hidden]');
+      assert.deepEqual(['.fo-prefs', '#annotate-choose', '#annotate-sessions'].map(shown), [!hidden, !hidden, !hidden]);
+      document.body.replaceChildren();
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('#706: an applied session can be undone from its card', async () => {
   setMessages({ 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.undo': 'Undo', 'annotate.undone': 'Apply undone', 'annotate.scope_single_image': 'One image' }, 'en');
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };

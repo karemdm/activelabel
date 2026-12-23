@@ -53,11 +53,13 @@ test('a regression project names its classes field Targets (#619)', () => {
   const input = form.querySelector('input[value="regression"]');
   input.checked = true;
   input.dispatchEvent(new window.Event('change', { bubbles: true }));
-  assert.equal(label.textContent, 'Targets');
+  assert.equal(label.textContent, 'Targets *');
+  assert.equal(label.querySelector('.req').textContent, '*', 'required, marked like the name (#2358)');
   const back = form.querySelector('input[value="classification"]');
   back.checked = true;
   back.dispatchEvent(new window.Event('change', { bubbles: true }));
   assert.equal(label.textContent, 'Classes');
+  assert.equal(label.querySelector('.req'), null, 'classes are optional');
 });
 
 test('without a name nothing is sent and the form says why', () => {

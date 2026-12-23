@@ -124,6 +124,25 @@ def test_regression_unknown_target_is_a_coded_problem_and_not_a_found_class(tmp_
     assert report.can_import and report.targets_unknown == {"height": 1}
 
 
+def test_regression_report_counts_targets_and_gives_the_range_of_each(tmp_path):
+    """#2356: the problem counted values (x3), not targets; the scale of each target could not be checked."""
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="regression", classes=["age"])
+    first, second = (r.id for r in manifest.all())
+    labels = {
+        first: [Label("age", value=3.0), Label("peso", value=70.5), Label("altura", value=1.7)],
+        second: [Label("age", value=9.0), Label("peso", value=62.0), Label("altura", value=1.5)],
+    }
+    result = ParseResult("regression", labels, ["age", "peso", "altura"], ["v.csv"], 2)
+    report = validate(result, project)
+    problem = next(p for p in report.problems if p.code == "target_unknown")
+    assert problem.count == 2 and problem.examples == ["peso", "altura"]
+    assert report.targets_found == {
+        "age": {"values": 2, "min": 3.0, "max": 9.0},
+        "peso": {"values": 2, "min": 62.0, "max": 70.5},
+        "altura": {"values": 2, "min": 1.5, "max": 1.7},
+    }
+
+
 def test_regression_targets_are_free_while_the_project_has_none(tmp_path):
     store, project, manifest = make_project(tmp_path, ["a.png"], task="regression")
     report = validate(regression_result(manifest, ["age", "height"]), project)

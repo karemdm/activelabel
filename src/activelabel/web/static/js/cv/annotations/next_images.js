@@ -55,7 +55,7 @@ export function choiceText(entry) {
  * The state of the Next images block.
  * @typedef {object} NextImagesState
  * @property {{ctx: object, projectId: number, jobStarted: (job: object) => Promise<void>}} page The project page.
- * @property {{openImages: (ids: string[], text: string) => void, preannotate: () => void,
+ * @property {{openImages: (ids: string[], text: string) => void, preannotate: () => void, train: () => void,
  *   computeMap: (button: HTMLButtonElement) => void, showOnMap?: (ids: string[]) => void}} ways What the block opens.
  * @property {*} ctx The context of the project page (`project`, `openWhenDone`, ...).
  * @property {number} projectId The project.
@@ -70,7 +70,7 @@ export function choiceText(entry) {
  * @property {*} roundSort How the table of rounds is sorted; null for the default.
  */
 
-/** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate(), computeMap(button)}. Returns {node, load}. */
+/** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate(), train(), computeMap(button)}. Returns {node, load}. */
 export function nextImagesBlock(page, ways) {
   /** @type {NextImagesState} */
   const block = {
@@ -251,15 +251,25 @@ function missingPrerequisite(block) {
  *  @param {NextImagesState} block */
 function prerequisiteNode(block) {
   return el('div', { class: 'al-missing', id: 'al-missing' },
-    el('p', null, t('al.missing')),
+    el('p', null, t(needsTraining(block) ? 'al.missing_train' : 'al.missing')),
     el('div', { class: 'pre-actions' }, ...prerequisiteButtons(block)));
 }
-/** The two ways to fix it: compute the map (the primary one) or pre-annotate.
+/** A regression project that has no trained model yet: there is no public model to pre-annotate with, so the way
+ *  to rank by uncertainty is to train one first (#2358).
+ *  @param {NextImagesState} block */
+function needsTraining(block) {
+  return can(block.ctx.project, 'numeric_targets') && block.ctx.modelCount === 0;
+}
+/** The two ways to fix it: compute the map (the primary one), and pre-annotate with a model or, when a regression
+ *  project has none, train one.
  *  @param {NextImagesState} block */
 function prerequisiteButtons(block) {
+  const train = needsTraining(block);
   return [
     el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
-    el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate')),
+    train
+      ? el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train'))
+      : el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate')),
   ];
 }
 /** @param {NextImagesState} block */
@@ -298,7 +308,9 @@ function formNode(block) {
       field('al-diversity', t('al.diversity'), methodSel, diversityHint(block)),
       emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
       field('al-count', t('al.count'), countInput, null)),
-    !block.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
+    !block.data.runs.length ? el('p', { class: 'hint' }, needsTraining(block)
+      ? el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.train }, t('al.go_train'))
+      : el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
     el('div', { class: 'pre-actions' },
       el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('target', 16), t('al.suggest')),
       stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
@@ -382,7 +394,7 @@ function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
     /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
-    fill(block.node, emptyState('target', { title: t('al.title'), text: t('al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
+    fill(block.node, emptyState('target', { title: t('al.title'), text: t(needsTraining(block) ? 'al.missing_train' : 'al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
     return;
   }
   fill(block.node,

@@ -13,6 +13,7 @@
 .progress-fill { height: 100%; background: var(--accent); transition: width 0.3s; }
 .report, .ann-report { margin-top: var(--space-4); }
 .report-card h3 { margin-bottom: var(--space-3); }
+.report-card .stat-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }   /* the numbers of the import report share the row (3 in a row, not 2 + 1 with a gap) (#2356) */
 #class-folders .chips { margin: var(--space-3) 0; }
 #class-folders .row-actions { margin-top: var(--space-3); }
 .report-line { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 0.6rem; }

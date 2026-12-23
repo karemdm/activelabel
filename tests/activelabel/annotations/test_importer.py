@@ -161,6 +161,45 @@ def _yolo_files(names, lines):
     ]
 
 
+def _regression_with_heights(tmp_path):
+    store, project, manifest = make_project(
+        tmp_path, ["a.png", "b.png", "c.png"], task="regression", classes=["height", "width"]
+    )
+    ids = {r.name: r.id for r in manifest.all()}
+    current = {
+        ids["a.png"]: [Label("height", value=12.5), Label("width", value=3.0)],
+        ids["b.png"]: [Label("height", value=7.0)],
+    }
+    save_annotations(store.dir(project.id), AnnotationSet(Task.REGRESSION, ["height", "width"], current, {}))
+    return store, project, manifest, ids
+
+
+def test_update_mode_replaces_the_values_of_the_file_and_keeps_the_rest(tmp_path):
+    """#2356: an image that already had a height was left out; "update" gives it the value of the file."""
+    store, project, manifest, ids = _regression_with_heights(tmp_path)
+    rows = "image,height\na.png,13\nb.png,7\nc.png,9\n"
+    token = stage(store.dir(project.id), [regression_file(rows)])
+    previews = mapped_previews(store, project.id, manifest, token, {})
+    assert previews["update"] == {"values_updated": 1, "values_added": 1, "values_unchanged": 1}
+    summary = apply(store, project.id, manifest, token, "import", mode="update")
+    assert summary["labels_imported"] == 2 and summary["images_kept"] == 1 and summary["labels_skipped"] == 1
+    images = load_annotations(store.dir(project.id)).images  # type: ignore[union-attr]
+    values = {name: {lb.label: lb.value for lb in images[i]} for name, i in ids.items()}
+    assert values == {
+        "a.png": {"width": 3.0, "height": 13.0},
+        "b.png": {"height": 7.0},
+        "c.png": {"height": 9.0},
+    }
+
+
+def test_update_mode_is_only_for_regression(proj):
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [coco_file("det")])
+    with pytest.raises(CodedError) as err:
+        apply(store, project.id, manifest, token, "import", mode="update")
+    assert err.value.code == "annotation_mode_unknown"
+
+
 def test_classes_without_names_take_the_names_typed_and_only_those_used_are_created(tmp_path):
     store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
     lines = "7 0.5 0.5 0.2 0.4\n3 0.2 0.2 0.1 0.1\n"

@@ -533,13 +533,13 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
 });
 
 test('mapping a column to a target recounts the modes and the line beside Import (previews after the mapping)', async () => {
-  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_add': 'Add objects', 'ann.mode_merge': 'Complete', 'ann.addition_objects_one': '{n} objects added', 'ann.addition_objects_other': '{n} objects added', 'ann.addition_skipped_one': '{n} objects skipped', 'ann.addition_skipped_other': '{n} objects skipped', 'ann.summary_add_one': 'Adds {n} objects', 'ann.summary_add_other': 'Adds {n} objects' }, 'en');
+  setMessages({ 'ann.mode_title_values': 'Has values', 'ann.mode_add_values': 'Add values', 'ann.mode_merge_values': 'Complete', 'ann.addition_objects_values_one': '{n} objects added', 'ann.addition_objects_values_other': '{n} objects added', 'ann.addition_skipped_values_one': '{n} objects skipped', 'ann.addition_skipped_values_other': '{n} objects skipped', 'ann.summary_add_values_one': 'Adds {n} objects', 'ann.summary_add_values_other': 'Adds {n} objects' }, 'en');
   window.sessionStorage.clear();
   const page = reportPage();
   page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brilho', 'verde'], counts: { annotated: 3 } };
   const report = mkReport({
     format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'], token: 'abc',
-    counts: { labels_total: 2 }, targets_unknown: { value: 2 }, addition: { objects_added: 2, objects_skipped: 0 },
+    counts: { labels_total: 2 }, targets_unknown: { value: 2 }, targets_found: { value: { values: 2, min: 1, max: 2 } }, addition: { objects_added: 2, objects_skipped: 0 },
   });
   const asked = [];
   await withFetch((url, init) => {
@@ -569,10 +569,10 @@ test('#1771: a regression column the project lacks is imported into the target c
   page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brilho', 'verde'] };
   const report = mkReport({
     format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'],
-    counts: { labels_total: 2 }, targets_unknown: { value: 2 },
+    counts: { labels_total: 2 }, targets_unknown: { value: 2 }, targets_found: { value: { values: 2, min: 1, max: 2 } },
   });
   const applied = [];
-  await withFetch((url, init) => { if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return {}; } return { report }; }, async () => {
+  await withFetch((url, init) => { if (url.endsWith('/apply')) { applied.push(JSON.parse(init.body)); return { images_imported: 2, labels_imported: 2 }; } return { report }; }, async () => {
     const panel = annotationsPanel(page);
     document.body.append(panel.node);
     panel.mount();
@@ -583,6 +583,7 @@ test('#1771: a regression column the project lacks is imported into the target c
     panel.node.querySelector('[data-action=import]').click();
     await wait();
     assert.deepEqual(applied, [{ action: 'import', mode: 'replace', targets: { value: 'brilho' } }]);
+    assert.match(panel.node.querySelector('.ann-report').textContent, /summary\.labels_imported_values/, 'a regression summary says values, not annotations (#2356)');
     panel.node.remove();
   });
 });
@@ -594,6 +595,7 @@ test('#2155: a class of the file the project lacks is imported into the class ch
   const report = mkReport({
     format: 'yolo', inferred_task: 'keypoints', can_import: true, options: ['import', 'discard'], token: 'abc',
     classes_found: ['class_0'], classes_new: ['class_0'], counts: { labels_total: 8, labels_per_class: { class_0: 8 } },
+    addition: { objects_added: 8, objects_skipped: 0 },
   });
   const asked = [];
   const applied = [];
@@ -657,7 +659,7 @@ test('#2191: the list of the import report is "Targets found" in a regression pr
     page.ctx.project = { ...page.ctx.project, task, capabilities: CAPABILITIES[task], classes: ['width'] };
     const report = mkReport({
       format: task, inferred_task: task, can_import: true, options: ['import', 'discard'],
-      counts: { labels_total: 40, labels_per_class: { width: 40 } }, classes_found: ['width'],
+      counts: { labels_total: 40, labels_per_class: { width: 40 } }, classes_found: ['width'], targets_found: { width: { values: 40, min: 1, max: 9 } },
     });
     await withFetch(() => ({ report }), async () => {
       const panel = await mountPanel(page);
@@ -699,6 +701,32 @@ test('the safety copies are a list with each copy\'s reason and size, and Restor
     await wait();
     assert.deepEqual(restored, ['/api/projects/1/annotations/backups/classes-1.bak.json/restore']);
     document.querySelectorAll('dialog').forEach((d) => d.remove());
+    panel.node.remove();
+  });
+});
+
+test('#2356: Import stays off when the mode chosen would write nothing, and the line beside it says so', async () => {
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['height'], counts: { annotated: 3 } };
+  const report = mkReport({
+    format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'], token: 'abc',
+    counts: { labels_total: 2 }, targets_found: { height: { values: 2, min: 1, max: 2 } },
+    completion: { images_skipped: 2, labels_skipped: 2 }, addition: { objects_added: 0, objects_skipped: 2 },
+    update: { values_updated: 1, values_added: 0, values_unchanged: 1 }, replacement: { labels_removed: 3, images_removed: 3, labels_entering: 2 },
+  });
+  await withFetch(() => ({ report }), async () => {
+    const panel = await mountPanel(page);
+    const importButton = panel.node.querySelector('[data-action=import]');
+    const pickMode = (mode) => { const r = panel.node.querySelector(`input[name=ann-mode][value=${mode}]`); r.checked = true; r.dispatchEvent(new window.Event('change')); };
+    assert.equal(importButton.disabled, true, 'Complete: every image is annotated already');
+    pickMode('add');
+    assert.equal(importButton.disabled, true, 'Add missing values: none is missing');
+    pickMode('update');
+    assert.equal(importButton.disabled, false, 'Update values: one value changes');
+    pickMode('replace');
+    assert.equal(importButton.disabled, false, 'Replace removes the current values');
+    assert.ok(panel.node.querySelector('input[name=ann-mode][value=update]'), 'regression offers Update values');
     panel.node.remove();
   });
 });
