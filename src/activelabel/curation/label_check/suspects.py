@@ -23,6 +23,10 @@ SUSPICIOUS_MISTAKENNESS = 0.5
 PAGE_SIZE = 50
 #: The most rows one page may ask for.
 MAX_PAGE = 200
+#: Below this probability a suggested class is a guess, not a suggestion: the row keeps no suggestion (#2305).
+MIN_SUGGESTION = 0.2
+#: The lowest scores the list can start from (0 shows every row).
+LEVELS = (0.0, 0.6, 0.7, 0.8, 0.9, 0.95)
 
 
 def is_suspect(row: Any) -> bool:
@@ -57,7 +61,8 @@ def open_rows(
 
     Returns:
         ``{id, labels, suggested, confidence, score, missing, spurious}`` per row, sorted by score (then id);
-        ``confidence`` is the probability of the suggestion (``None`` without one or in an older check).
+        ``confidence`` is the probability of the suggestion (``None`` without one or in an older check); a
+        suggestion less likely than :data:`MIN_SUGGESTION` is left out.
     """
     done = set(kept)
     rows: list[dict[str, Any]] = []
@@ -67,12 +72,15 @@ def open_rows(
         suggested = row.get("suggested")
         if suggested and suggested in labels[image_id]:
             continue  # the suggestion was accepted
+        confidence = row.get("confidence") if suggested else None
+        if confidence is not None and float(confidence) < MIN_SUGGESTION:
+            suggested, confidence = None, None
         rows.append(
             {
                 "id": image_id,
                 "labels": list(labels[image_id]),
                 "suggested": suggested or None,
-                "confidence": row.get("confidence") if suggested else None,
+                "confidence": confidence,
                 "score": float(row.get("mistakenness") or 0),
                 "missing": int(row.get("missing") or 0),
                 "spurious": int(row.get("spurious") or 0),
@@ -102,10 +110,27 @@ def pending(project_dir: Path, manifest: Manifest) -> list[dict[str, Any]] | Non
     return open_rows(scores, labels, data["kept"])
 
 
+def first_level(counts: Mapping[float, int]) -> float:
+    """The level the list starts from: the lowest that keeps one page of rows or fewer (#2305).
+
+    Args:
+        counts: Each level of :data:`LEVELS` to how many rows reach it.
+
+    Returns:
+        The lowest level with at most :data:`PAGE_SIZE` rows, or the highest level when every one has more.
+    """
+    return next((level for level in LEVELS if counts.get(level, 0) <= PAGE_SIZE), LEVELS[-1])
+
+
 def page_of(
-    rows: list[dict[str, Any]], names: Mapping[str, str], label: str | None, offset: int, limit: int
+    rows: list[dict[str, Any]],
+    names: Mapping[str, str],
+    label: str | None,
+    offset: int,
+    limit: int,
+    min_score: float | None = None,
 ) -> dict[str, Any]:
-    """One page of the rows, of one class or all.
+    """One page of the rows, of one class or all, from a lowest score.
 
     Args:
         rows: The rows (:func:`open_rows`).
@@ -113,16 +138,28 @@ def page_of(
         label: Keep the images that have this class now; None keeps all.
         offset: The first row of the page.
         limit: How many rows (at most :data:`MAX_PAGE`).
+        min_score: Keep the rows whose score reaches it; None starts from :func:`first_level`.
 
     Returns:
-        ``{items, total, all, classes}``: the rows of the page with their ``name``, how many match, how many
-        there are in all, and how many rows each class has (for the class filter).
+        ``{items, total, all, classes, levels, min_score}``: the rows of the page with their ``name``, how
+        many match, how many there are in all, how many rows each class has (for the class filter),
+        ``[level, count]`` for each level of :data:`LEVELS` (of the class chosen) and the lowest score used.
     """
     classes: dict[str, int] = {}
     for row in rows:
         for name in set(row["labels"]):
             classes[name] = classes.get(name, 0) + 1
-    chosen = rows if label is None else [r for r in rows if label in r["labels"]]
+    of_class = rows if label is None else [r for r in rows if label in r["labels"]]
+    counts = {level: sum(1 for r in of_class if r["score"] >= level) for level in LEVELS}
+    floor = first_level(counts) if min_score is None else min_score
+    chosen = [r for r in of_class if r["score"] >= floor]
     start = max(0, offset)
     items = [{**r, "name": names.get(r["id"], r["id"])} for r in chosen[start : start + min(limit, MAX_PAGE)]]
-    return {"items": items, "total": len(chosen), "all": len(rows), "classes": classes}
+    return {
+        "items": items,
+        "total": len(chosen),
+        "all": len(rows),
+        "classes": classes,
+        "levels": [[level, counts[level]] for level in LEVELS],
+        "min_score": floor,
+    }

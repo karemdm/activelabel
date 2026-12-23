@@ -10,11 +10,13 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE_SIZE, labelsText, pageQuery, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+const { PAGE_SIZE, labelsText, levelText, pageQuery, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
 
 setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
   'lcs.open': 'Open', 'lcs.accepted': '{name}: now {label}', 'lcs.kept': '{name}: kept', 'lcs.none_of_class': 'None here',
+  'lcs.level': '≥ {score} ({n})', 'lcs.level_all': 'All ({n})', 'lcs.level_label': 'Lowest suspicion', 'bulk.undo': 'Undo',
+  'bulk.undone_one': '{n} restored', 'bulk.undone_other': '{n} restored',
 }, 'en');
 
 
@@ -103,7 +105,45 @@ test('an emptied last page falls back to the page before it', async () => {
 
 test('#1936: the suggestion shows its probability; an older check shows the class alone, none shows a dash', () => {
   const cell = suggestionCell({ suggested: 'tulip', confidence: 0.625 });
-  assert.equal(cell.textContent, `tulip · ${scoreText(0.625)}`);
+  assert.equal(cell.textContent, `tulip ${scoreText(0.625)}`);   // #2305: the probability goes under the class
   assert.equal(suggestionCell({ suggested: 'tulip' }), 'tulip');
   assert.equal(suggestionCell({ suggested: null, confidence: null }), '—');
+});
+
+test('#2305: the list starts from the level the server chose, and another level reads the list from there', async () => {
+  const levels = [[0, 1524], [0.9, 120], [0.95, 37]];
+  const calls = serve((url) => ({ ...page(rows, 37), levels, min_score: url.includes('min_score=0.9') && !url.includes('0.95') ? 0.9 : 0.95 }));
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  assert.ok(!calls[0][1].includes('min_score'));   // the first read lets the server pick the level
+  const select = /** @type {HTMLSelectElement} */ (list.node.querySelector('#lcs-level'));
+  assert.deepEqual([...select.options].map((o) => o.textContent), ['All (1,524)', '≥ 90% (120)', '≥ 95% (37)']);
+  assert.equal(select.value, '0.95');
+  select.value = '0.9';
+  select.dispatchEvent(new window.Event('change'));
+  await wait();
+  assert.match(calls.at(-1)[1], /min_score=0\.9(&|$)/);
+  assert.equal(list.node.querySelector('#lcs-level').value, '0.9');
+  assert.equal(levelText([0, 3]), 'All (3)');
+});
+
+test('#2305: Accept shows Undo, which puts the labels back and reads the list again', async () => {
+  document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push([init.method || 'GET', url, init.body ? JSON.parse(init.body) : null]);
+    const body = url.includes('/suspects') ? page(rows) : url.endsWith('/undo') ? { restored: 1 } : { changed: 1, undo: 'tok' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  list.node.querySelector('[data-act="accept"]').click();
+  await wait();
+  document.querySelector('#toasts [data-act="undo"]').click();
+  await wait();
+  const undo = calls.find((c) => c[1].endsWith('/labels/bulk/undo'));
+  assert.deepEqual(undo[2], { token: 'tok' });
+  assert.equal(document.querySelector('#toasts [data-act="undo"]'), null);   // the spent toast is gone
+  assert.ok(calls.slice(calls.indexOf(undo)).some((c) => c[1].includes('/suspects')));
+  document.getElementById('toasts').remove();
 });

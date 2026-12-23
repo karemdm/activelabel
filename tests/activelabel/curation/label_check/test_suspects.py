@@ -57,3 +57,32 @@ def test_a_page_has_the_names_the_class_counts_and_the_class_filter():
     assert page["items"] == [{**rows[2], "name": "c"}]  # an unknown name shows the id
     assert (page["total"], page["all"], page["classes"]) == (2, 3, {"cat": 2, "dog": 1})
     assert len(suspects.page_of(rows, {}, None, 0, 10_000)["items"]) == 3
+
+
+def test_a_suggestion_the_check_hardly_believes_is_left_out_of_the_row():
+    """#2305: a suggestion at 0.3% was still offered to accept."""
+    scores = {
+        "a": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.003},
+        "b": {"mistakenness": 0.8, "suggested": "dog", "confidence": suspects.MIN_SUGGESTION},
+    }
+    rows = suspects.open_rows(scores, {"a": ["cat"], "b": ["cat"]}, kept=[])
+    assert [(r["id"], r["suggested"], r["confidence"]) for r in rows] == [
+        ("a", None, None),
+        ("b", "dog", suspects.MIN_SUGGESTION),
+    ]
+
+
+def test_the_list_starts_from_the_lowest_score_that_keeps_one_page():
+    """#2305: 1,524 suspects meant 31 pages; the list now opens on a few dozen, the highest scores."""
+    many = {
+        f"i{n:04d}": {"mistakenness": 0.5 + n / 2200} for n in range(1000)
+    }  # 10 at 0.95 or more, 120 at 0.9
+    rows = suspects.open_rows(many, {i: ["cat"] for i in many}, kept=[])
+    page = suspects.page_of(rows, {}, None, 0, 50)
+    levels = dict(page["levels"])
+    assert page["min_score"] == 0.95 and page["total"] == levels[0.95] <= suspects.PAGE_SIZE
+    assert levels[0.0] == page["all"] == 1000 and levels[0.9] > suspects.PAGE_SIZE
+    chosen = suspects.page_of(rows, {}, None, 0, 50, min_score=0.0)
+    assert chosen["min_score"] == 0.0 and chosen["total"] == 1000
+    assert suspects.first_level({level: 999 for level in suspects.LEVELS}) == suspects.LEVELS[-1]
+    assert suspects.first_level({}) == 0.0
