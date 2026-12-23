@@ -292,6 +292,7 @@ function renderValidation(view, report) {
   const mapping = () => ({ targets: targetMap.value(), classes: classMap.value() });
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
   if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
+  if (Object.keys(classMap.value()).length) { chips.mark(classMap.value()); remap({ classes: classMap.value() }); }   // a default choice counts as a choice
 
   const optionList = el('ul', { class: 'options' },
     nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
@@ -317,6 +318,9 @@ function renderValidation(view, report) {
       nothing ? null : el('h4', null, t(targets ? 'ann.targets_found' : 'ann.classes_found')),
       nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t(targets ? 'ann.no_targets' : 'ann.no_classes')),
       nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
+      /* a project with no classes yet creates them all: the preview says how many, as the result will */
+      nothing || targets || (view.ctx.project.classes || []).length || !classes.length ? null
+        : el('p', { class: 'hint', 'data-role': 'class-map-summary' }, tn('ann.class_map_created', classes.length)),
       el('h4', null, t('ann.problems')),
       (report.problems || []).length
         ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
@@ -384,7 +388,11 @@ function renderSummary(view, s, report) {
       el('p', { class: 'muted' }, t('summary.class_map')),
       el('ul', { class: 'plain' }, ...s.class_map.map((row) => el('li', null, `${row.id} → ${row.class}`)))) : null,
     /* the problems of the check stay in view: the summary counts them and points here */
-    (report.problems || []).length ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow)) : null));
+    (report.problems || []).length ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow)) : null,
+    /* the way on: see what came in, or check it */
+    el('div', { class: 'row-actions' },
+      el('button', { type: 'button', class: 'btn', 'data-act': 'after-images', onclick: () => view.page.showTab('images', true) }, t('ann.after_images')),
+      el('button', { type: 'button', class: 'btn', 'data-act': 'after-curation', onclick: () => view.page.showTab('curation', true) }, t('ann.after_curation')))));
 }
 /** the safety copies of the annotations: a closed list under the summary, each with Restore
  *  @param {AnnotationsView} view */

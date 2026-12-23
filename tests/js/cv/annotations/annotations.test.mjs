@@ -196,7 +196,7 @@ test('classes the file names with no label are not listed, and a hint counts the
       const names = [...panel.node.querySelectorAll('.ann-report .chip.static')].map((li) => li.firstChild.textContent);
       assert.deepEqual(names, ['cat']);
       assert.equal(names.length, chips);
-      const hints = [...panel.node.querySelectorAll('.ann-report p.hint')].map((p) => p.textContent);
+      const hints = [...panel.node.querySelectorAll('.ann-report p.hint:not([data-role])')].map((p) => p.textContent);
       if (hint) assert.deepEqual(hints, [hint]); else assert.deepEqual(hints, []);
       panel.node.remove();
     });
@@ -485,6 +485,28 @@ test('openFiles shows the report the server kept after an upload in step 1 (#873
   });
 });
 
+test('#2289: a project with no classes says how many the import creates; the result leads on to the images and Curation', async () => {
+  setMessages({ 'ann.class_map_created_other': '{n} new classes will be created.' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  const shown = [];
+  page.showTab = (step) => shown.push(step);
+  const report = mkReport({
+    format: 'yolo', can_import: true, options: ['import', 'discard'], token: 'abc', classes_found: ['a', 'b', 'c'],
+    counts: { labels_total: 6, labels_per_class: { a: 2, b: 2, c: 2 } },
+  });
+  await withFetch((url) => (url.endsWith('/apply') ? { images_imported: 2, labels_imported: 6, classes_added: ['a', 'b', 'c'] } : { report }), async () => {
+    const panel = await mountPanel(page);
+    assert.match(panel.node.querySelector('[data-role=class-map-summary]').textContent, /3/);
+    panel.node.querySelector('[data-action=import]').click();
+    await wait();
+    panel.node.querySelector('[data-act=after-curation]').click();
+    panel.node.querySelector('[data-act=after-images]').click();
+    assert.deepEqual(shown, ['curation', 'images']);
+    panel.node.remove();
+  });
+});
+
 test('#1401: the tabs are simple, and the import report counts in stat tiles', async () => {
   setMessages({ 'ann.matched': 'Matched', 'ann.unlabeled': 'Without labels', 'ann.labels': 'Labels' }, 'en');
   let seen = null;
@@ -583,8 +605,7 @@ test('#2155: a class of the file the project lacks is imported into the class ch
     const panel = await mountPanel(page);
     const select = panel.node.querySelector('[data-role=class-map] select');
     assert.ok(select, 'the class the project lacks gets a choice of class');
-    select.value = 'person';
-    select.dispatchEvent(new window.Event('change'));
+    assert.equal(select.value, 'person', 'one class on each side: they are linked by default (#2289)');
     await wait();
     assert.deepEqual(asked, [{ classes: { class_0: 'person' } }]);
     assert.ok(panel.node.querySelector('[data-role=classes-found] [data-role=mapped]'), 'the chip shows where it goes');
