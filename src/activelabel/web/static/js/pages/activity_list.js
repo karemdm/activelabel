@@ -18,16 +18,17 @@ export const newList = () => /** @type {HTMLUListElement} */ (el('ul', { class: 
  * @param {HTMLElement} list The `ul` made by newList.
  * @param {object[]} lines The lines to show, in order (each with an `id`).
  * @param {(line: object) => (() => object[])} itemsOf Gives the lazy menu entries of a line.
+ * @param {(line: object) => (() => void)} openOf Gives what opens the details of a line.
  * @returns {void}
  */
-export function syncList(list, lines, itemsOf) {
+export function syncList(list, lines, itemsOf, openOf) {
   const old = new Map([...list.children].map((li) => [/** @type {HTMLElement} */ (li).dataset.job, /** @type {HTMLElement} */ (li)]));
   const keep = new Set(lines.map((line) => String(line.id)));
   old.forEach((li, id) => { if (!keep.has(String(id))) li.remove(); });
   let cursor = list.firstElementChild;
   for (const line of lines) {
     let li = old.get(String(line.id));
-    if (!li) li = jobRow(line, itemsOf(line));
+    if (!li) li = jobRow(line, itemsOf(line), openOf(line));
     else if (li.dataset.sig !== rowSig(line)) patchRow(li, line);
     if (li !== cursor) list.insertBefore(li, cursor);
     else cursor = cursor.nextElementSibling;

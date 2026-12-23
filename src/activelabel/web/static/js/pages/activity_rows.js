@@ -1,13 +1,13 @@
 // @ts-check
 /* The rows of the Activity page (#1590): a job or an event as one line, the same for both. On the left the name in
- * the language of the interface (a link when the work has a screen) and the date and time; in the middle the
+ * the language of the interface (the one control that opens its details) and the date and time; in the middle the
  * project; on the right the status, with the progress of a running job, and the menu of the row. */
 import { clockText } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
-import { jobLabel, kindHref, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
+import { jobLabel, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
 
 /**
  * A row of the queue as a line of the list.
@@ -72,19 +72,20 @@ function actions(name, items) {
 }
 
 /**
- * One line of the list.
+ * One line of the list. Its name is the one control that opens the details (a second "See details" button said the
+ * same, #2085); the menu only holds what the name does not do: moving and cancelling a job that runs or waits.
  * @param {object} item A line (fromQueue or fromEvent).
  * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @param {() => void} open Opens the details of the line.
  * @returns {HTMLElement} The list item.
  */
-export function jobRow(item, items) {
-  const href = kindHref(item.kind, item);
-  const name = href ? el('a', { class: 'act-name', href }, item.name) : el('span', { class: 'act-name' }, item.name);
+export function jobRow(item, items, open) {
+  const name = el('button', { type: 'button', class: 'link-btn act-name', onclick: open }, item.name);
   return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item) },
     el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),
     el('div', { class: 'act-state' }, stateCell(item)),
-    el('div', { class: 'act-actions' }, actions(item.name, items)));
+    el('div', { class: 'act-actions' }, items().length ? actions(item.name, items) : null));
 }
 
 /**
