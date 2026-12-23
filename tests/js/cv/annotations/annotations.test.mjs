@@ -177,6 +177,7 @@ test('discarding a report removes the kept one (#651)', async () => {
     discard.click();
     await wait();
     assert.equal(window.sessionStorage.getItem(KEY), null);
+    assert.equal(panel.node.querySelector('#ann-drop').hidden, false, 'the drop zone is back for another file');
     panel.node.remove();
   });
 });
@@ -251,6 +252,16 @@ test('the summary shows how many labels have each value of an attribute, a bool 
     const [color, parked] = [...box.querySelectorAll('.ann-attr')].map((a) => a.textContent);
     assert.match(color, /red.*2.*blue.*1/);
     assert.match(parked, /yes.*1.*no.*3/);
+    panel.node.remove();
+  });
+});
+
+test('the summary counts the annotated images, the objects and the classes with annotations (loadGt reads what the API sends)', async () => {
+  setMessages({ 'ann.tile_images': 'Annotated images', 'ann.tile_labels': 'Annotated objects', 'ann.tile_classes': 'Classes with annotations' }, 'en');
+  await withFetch((url) => (url.endsWith('/annotations') ? summaryOf({}) : {}), async () => {
+    const panel = await mountPanel();
+    const tiles = Object.fromEntries([...panel.node.querySelectorAll('.stat-tile')].map((tile) => [tile.querySelector('dt').textContent, tile.querySelector('dd').textContent]));
+    assert.deepEqual(tiles, { 'Annotated images': '2', 'Annotated objects': '4', 'Classes with annotations': '2' });
     panel.node.remove();
   });
 });
@@ -548,6 +559,36 @@ test('#1771: a regression column the project lacks is imported into the target c
     panel.node.querySelector('[data-action=import]').click();
     await wait();
     assert.deepEqual(applied, [{ action: 'import', mode: 'replace', targets: { value: 'brilho' } }]);
+    panel.node.remove();
+  });
+});
+
+test('the import report takes the place of the drop zone; with nothing usable its way on is another file, not only Discard (#2093)', async () => {
+  setMessages({ 'ann.choose_other': 'Choose other files', 'ann.nothing_usable': 'Nothing in this file can be used.', 'option.discard': 'Discard' }, 'en');
+  const withLabels = reportPage();
+  await withFetch(() => ({ report: mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 4 } }) }), async () => {
+    const panel = annotationsPanel(withLabels);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const other = panel.node.querySelector('[data-action=other]');
+    assert.equal(other.classList.contains('primary'), false, 'with usable labels the way on is Import');
+    assert.doesNotMatch(panel.node.textContent, /Nothing in this file can be used/);
+    assert.ok(panel.node.querySelector('.stat-tiles'));
+    panel.node.remove();
+  });
+  const empty = reportPage();
+  await withFetch(() => ({ report: mkReport({ can_import: false, options: ['discard'], counts: { labels_total: 0 } }) }), async () => {
+    const panel = annotationsPanel(empty);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const other = panel.node.querySelector('[data-action=other]');
+    assert.equal(other.textContent, 'Choose other files');
+    assert.equal(other.classList.contains('primary'), true, 'nothing usable: another file is the main action');
+    assert.match(panel.node.querySelector('.options').textContent, /Nothing in this file can be used\./);
+    assert.equal(panel.node.querySelector('.stat-tiles'), null, 'no tiles of zeros');
+    assert.ok(panel.node.querySelector('[data-action=discard]'), 'Discard is still there');
     panel.node.remove();
   });
 });

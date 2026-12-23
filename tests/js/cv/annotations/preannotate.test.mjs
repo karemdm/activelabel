@@ -658,3 +658,112 @@ test('#1987: the language switch draws the tab again, so a hint that joins two t
   pre.node.remove();
   document.dispatchEvent(new window.CustomEvent(LANGUAGE_EVENT, { detail: { language: 'en' } }));   // gone from the page: no error
 });
+
+window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};   // jsdom has none
+
+/** A tab for `models` (and `runs`) whose API records the POSTs; returns the tab, the bodies sent and a `done` that restores everything. */
+async function openTab({ models, runs = [], devices = ['auto', 'cpu'] }) {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models, tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs, devices }) };
+  };
+  const pre = preannotateBlock({ projectId: 77 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await pre.load();
+  await settle();
+  const start = async (count) => { pre.node.querySelector('#pre-start').click(); await until(() => sent.length >= count, { message: 'the run is sent' }); };
+  const done = () => { globalThis.fetch = real; pre.node.remove(); localStorage?.removeItem?.('al-pre-settings'); };
+  return { pre, sent, start, done };
+}
+const OPTION = (name, level, def = 0.5) => ({ name, type: 'float', default: def, min: 0.01, max: 0.99, step: 0.01, level });
+const MODEL = (extra = {}) => ({ number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [OPTION('confidence', 'basic', 0.25)], classes: ['a', 'b', 'c'].map((name) => ({ name, in_project: true })), ...extra });
+
+test('#553: the tab offers the devices of the training dialog and sends the one chosen as the device of the run', async () => {
+  setMessages({ 'tr.device_gpu': 'GPU {n}', 'tr.device_cpu': 'CPU', 'tr.device_auto': 'Automatic' }, 'en');
+  const { pre, sent, start, done } = await openTab({ models: [MODEL()], devices: ['auto', 'cpu', 'cuda:0'] });
+  try {
+    const select = pre.node.querySelector('#pre-device');
+    assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['auto', 'Automatic'], ['cpu', 'CPU'], ['cuda:0', 'GPU 0']]);
+    await start(1);
+    assert.equal(sent[0].device, 'auto');
+    select.value = 'cuda:0';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settle();
+    await start(2);
+    assert.equal(sent[1].device, 'cuda:0');
+  } finally { done(); }
+});
+
+test('#86: the classes are chips up to twelve and a searchable list of at most a hundred above; only a chosen subset is sent, and Invert flips it', async () => {
+  setMessages({ 'pre.classes_invert': 'Invert', 'pre.classes_all': 'All', 'pre.classes_partial': 'Showing {n} of {total}', 'pre.classes_search': 'Search classes' }, 'en');
+  const { pre, sent, start, done } = await openTab({ models: [MODEL()] });
+  try {
+    const chip = (name) => [...pre.node.querySelectorAll('.pre-chips .chip-btn')].find((b) => b.textContent === name);
+    assert.equal(pre.node.querySelector('#pre-class-search'), null, 'a few classes: chips, no search');
+    await start(1);
+    assert.equal('classes' in sent[0], false, 'every class chosen: nothing is sent');
+    chip('b').click();
+    await settle();
+    assert.equal(chip('b').getAttribute('aria-pressed'), 'false');
+    await start(2);
+    assert.deepEqual(sent[1].classes, ['a', 'c']);
+    [...pre.node.querySelectorAll('.pre-set-tools button')].find((b) => b.textContent === 'Invert').click();
+    await settle();
+    await start(3);
+    assert.deepEqual(sent[2].classes, ['b']);
+    [...pre.node.querySelectorAll('.pre-set-tools button')].find((b) => b.textContent === 'All').click();
+    await settle();
+    await start(4);
+    assert.equal('classes' in sent[3], false);
+  } finally { done(); }
+  const names = Array.from({ length: 150 }, (_, i) => `class${i}`);
+  const many = await openTab({ models: [MODEL({ classes: names.map((name) => ({ name, in_project: true })) })] });
+  try {
+    assert.equal(many.pre.node.querySelector('.pre-chips'), null, 'over twelve classes: a list');
+    assert.equal(many.pre.node.querySelectorAll('.pre-class-items li').length, 100);
+    assert.match(many.pre.node.querySelector('.pre-class-list .hint').textContent, /Showing 100 of 150/);
+    const search = many.pre.node.querySelector('#pre-class-search');
+    search.value = 'class14';
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await settle();
+    assert.equal(many.pre.node.querySelectorAll('.pre-class-items li').length, 11, 'class14 and class140 to class149');
+  } finally { many.done(); }
+});
+
+test('#86: the settings show the basic parameters and keep the others folded, which open when one is changed', async () => {
+  setMessages({ 'pre.params_more': 'More parameters', 'pre.set_changed': 'changed' }, 'en');
+  const model = MODEL({ options: [OPTION('confidence', 'basic', 0.25), OPTION('nms', 'advanced', 0.5)] });
+  const first = await openTab({ models: [model] });
+  try {
+    const more = first.pre.node.querySelector('.pre-more');
+    assert.equal(more.open, false);
+    assert.equal(first.pre.node.querySelector('.pre-more > summary').textContent, 'More parameters');
+    assert.equal(first.pre.node.querySelector('#pre-threshold'), null, 'the confidence is one of the settings, not a field of its own');
+    assert.equal(first.pre.node.querySelectorAll('.pre-opts')[0].querySelector('#pre-opt-nms'), null, 'an advanced parameter is not among the basic ones');
+    assert.ok(more.querySelector('#pre-opt-nms'));
+    const nms = more.querySelector('#pre-opt-nms');
+    nms.value = '0.7';
+    nms.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await settle();
+    assert.equal(first.pre.node.querySelector('.pre-more').open, true, 'a changed advanced parameter is not hidden');
+    assert.ok(first.pre.node.querySelector('.pre-settings .pre-changed'));
+    await first.start(1);
+    assert.deepEqual(first.sent[0].options, { nms: 0.7 });
+  } finally { first.done(); }
+});
+
+test('#86: Repeat on a run of the list fills the form with its model, scope, parameters and classes', async () => {
+  setMessages({ 'pre.repeat': 'Repeat', 'pre.repeat_aria': 'Repeat run {n}' }, 'en');
+  const run = { number: 3, model: 1, model_label: 'M', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'done', threshold: 0.4, options: { confidence: 0.4 }, classes: ['a'], counts: { images: 2, objects: 4 } };
+  const { pre, sent, start, done } = await openTab({ models: [MODEL()], runs: [run] });
+  try {
+    pre.node.querySelector('.pre-repeat').click();
+    await settle();
+    assert.equal(pre.node.querySelector('#pre-opt-confidence').value, '0.4');
+    assert.equal(pre.node.querySelector('.pre-chips .chip-btn.active').textContent, 'a');
+    await start(1);
+    assert.deepEqual([sent[0].model, sent[0].scope, sent[0].options, sent[0].classes], [1, 'unlabeled', { confidence: 0.4 }, ['a']]);
+  } finally { done(); }
+});

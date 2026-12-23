@@ -160,3 +160,39 @@ test('#1056: a pending setup is a neutral notice, not an error', async () => {
   const notice = root.querySelector('.callout[role="status"]');
   assert.ok(notice && notice.textContent.includes('import.not_configured'));
 });
+
+test('the result of an import says whether the link to CVAT allows Open in CVAT, Compare and sync right away (#567)', async () => {
+  setMessages({ 'import.linked': 'Linked: Open in CVAT and Compare work.', 'import.not_linked': 'Not linked: no sync yet.', 'import.another': 'Import another', 'import.start': 'Import' }, 'en');
+  for (const [linked, line, cls] of [[true, 'Linked: Open in CVAT and Compare work.', 'ok'], [false, 'Not linked: no sync yet.', 'warn'], [undefined, null, null]]) {
+    const root = document.createElement('div');
+    root.id = 'import-root';
+    document.body.appendChild(root);
+    const result = { name: 'Streets', images_added: 2, labels: 3, classes: ['car'], project_id: 5, ...(linked === undefined ? {} : { linked }) };
+    const routes = {
+      '/api/annotation-tools': [{ tool: 'cvat', configured: true }],
+      '/api/import/cvat/projects': { items: [{ id: 3, name: 'Streets', kind: 'project', images: 9, classes: ['car'] }] },
+      '/api/import': { id: 'j1', status: 'done', result },
+    };
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) });
+    try {
+      initImport();
+      await settle();
+      window.matchMedia = () => ({ matches: false });
+      root.querySelector('.import-table tbody tr').click();
+      root.querySelector('#import-side form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+      await settle();
+      const report = root.querySelector('.report-line');
+      if (line === null) assert.equal(report, null, 'an import that does not say: no line');
+      else {
+        assert.equal(report.textContent, line);
+        assert.ok(report.classList.contains(cls));
+      }
+      assert.equal(root.querySelector('a.btn.primary').getAttribute('href'), '/projects/5');
+      [...root.querySelectorAll('button')].find((b) => b.textContent === 'Import another').click();
+    } finally {
+      globalThis.fetch = real;
+      root.remove();
+    }
+  }
+});

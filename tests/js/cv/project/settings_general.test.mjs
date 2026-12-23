@@ -48,6 +48,8 @@ test('a project of another type has no mode field and sends none; the name hint 
     assert.deepEqual(sent, [{ name: 'Cars 2', description: '' }]);
     const linked = generalSection({ ...page, ctx: { ...page.ctx, links: [{ tool: 'cvat' }] } }, 'settings/general');
     assert.equal(linked.node.querySelector('#ps-name-hint').textContent, 'Goes to CVAT.');
+    assert.equal(linked.node.querySelector('#ps-name').getAttribute('aria-describedby'), 'ps-name-hint', 'the hint is read with the field');
+    assert.equal(section.node.querySelector('#ps-name').getAttribute('aria-describedby'), null);
   } finally { globalThis.fetch = real; }
 });
 

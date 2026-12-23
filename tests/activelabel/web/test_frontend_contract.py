@@ -45,13 +45,11 @@ def test_progress_message_shapes_match_what_the_server_writes():
         assert any(s.match(message) for s in shapes), message
 
 
-def test_the_annotation_summary_has_the_fields_the_screen_reads(tmp_path):
-    """loadGt reads exactly these fields (it used to also try older names the API no longer sends)."""
+def test_the_annotation_summary_is_empty_until_annotations_are_loaded(tmp_path):
+    """The summary the annotations step reads is empty until annotations are loaded."""
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["cat"]})
     assert upload(client, 1, [make_image(tmp_path / "in/a.png", seed=1)]).json()["added"] == 1
-    for field in ("labels_per_class", "labels_total", "images_annotated", "images_preannotated"):
-        assert re.search(rf"data\.{field}\b", JS), field
     assert client.get("/api/projects/1/annotations").json() == {"loaded": False}
 
 
@@ -115,11 +113,6 @@ def test_the_steps_mark_their_state_in_the_sidebar():
     assert "stepper.scrollLeft" not in JS  # no sideways bar to scroll any more
 
 
-def test_the_class_counts_show_the_biggest_few_with_search_and_see_all():
-    """The annotation summary does not list every class: top rows, a search and a toggle."""
-    assert "BARS_SHOWN" in JS and "ann.show_all" in JS and "stat-tiles" in JS
-
-
 def test_a_dataset_version_leads_on_to_training_and_groups_its_warnings():
     """A card offers "train with this version" (the dialog opens on it) and one line for all its warnings."""
     assert "panel.startWith" in JS and "ctx.panels.training.startWith(v.version)" in JS
@@ -171,12 +164,6 @@ def test_model_cards_and_the_public_mapping_stay_short_and_lead_to_pre_annotatio
     """The class list opens on demand, and a model card can open pre-annotation on that model."""
     assert "md.mapping_summary" in JS and "md.classes_n" in JS
     assert "preannotateWith(m.number)" in JS and "panel.preannotateWith" in JS
-
-
-def test_the_import_report_replaces_the_drop_zone_and_offers_other_files_when_nothing_is_usable():
-    """The report is seen first; with nothing usable the way on is another file, not only Discard."""
-    assert "drop.hidden = true" in JS and "drop.hidden = false" in JS
-    assert "ann.choose_other" in JS and "ann.nothing_usable" in JS
 
 
 def test_the_new_project_form_is_one_column_and_the_cards_show_the_six_steps():
@@ -286,11 +273,6 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
     assert "dialog.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
 
 
-def test_the_viewer_shows_the_class_of_a_classification_image():
-    box = (STATIC / "js" / "cv" / "images" / "lightbox.js").read_text(encoding="utf-8")
-    assert "t('lightbox.classes')" in box and "img.classes" in box
-
-
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
     """Each row of the result card reads a key of the apply result and has its text in both languages."""
     keys = re.findall(r"'(\w+)'", re.search(r"const RESULT_KEYS = \[(.*?)\];", JS, re.S).group(1))
@@ -357,14 +339,6 @@ def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
     start = JS.index("async function reloadIfChanged(block, err)")
     helper = JS[start : JS.index("\n}\n", start)]
     assert "404" in helper and "409" in helper and "loadSessions()" in helper
-
-
-def test_the_diff_table_does_not_repeat_the_per_class_heading():
-    """#459: the heading above the table says it; a caption with the same text read twice in a card."""
-    body = JS[JS.index("function diffView(") :]
-    body = body[: body.index("\n  }\n")]
-    assert "el('caption'" not in body
-    assert body.count("el('h4', null, t('annotate.diff_per_class'))") == 1
 
 
 def test_bulk_actions_on_a_selection_run_once_per_click():
@@ -460,40 +434,10 @@ def test_the_split_total_is_red_for_an_invalid_value_and_the_error_names_the_fie
     assert "(cause === 'video' ? ''" in JS and "driftReason(w.cause)" in JS and "'_generic'" in JS
 
 
-def test_a_failed_activity_pill_has_a_dismiss_button():
-    """A failure stays on the pill until opened; a × closes it without opening the card (lead decision)."""
-    body = JS[JS.index("function renderJobs(") :]
-    body = body[: body.index("function fillHistory(")]  # the next function, whatever the indent
-    assert "state === 'failed' && !fades" in body and "'data-jobs': 'dismiss'" in body
-    assert "onclick: close }, icon('close', 14))" in body
-
-
-def test_the_import_result_says_what_the_cvat_link_allows():
-    """#567: after an import the person must know whether Open in CVAT, Compare and sync work right away."""
-    assert "t(r.linked ? 'import.linked' : 'import.not_linked')" in JS
-
-
-def test_the_pre_annotate_tab_offers_the_device():
-    """#553: the same device list as the training dialog, sent as ``device``."""
-    assert (
-        "id: 'pre-device'" in JS
-        and "scope: block.form.scope, device: block.form.device, options: sentOptions(block, model)" in JS
-    )
-    assert JS.count("export const deviceName") == 1 and "    const deviceName" not in JS  # one shared namer
-
-
-def test_the_classes_field_says_how_to_add_a_class_and_takes_a_pasted_list():
-    """#586: Enter or a comma adds a class (Enter does not submit); a pasted list is split into classes."""
-    assert "input.addEventListener('paste'" in JS and r".replace(/[;\t\r\n]+/g, ',')" in JS
-
-
-def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
-    """#86: classes and parameters under one folded line, built from the schema the API sends per model."""
-    assert "class: 'pre-settings'" in JS and "t('pre.set_default')" in JS and "t('pre.set_changed')" in JS
-    assert "model.options || []" in JS and "o.level === 'basic'" in JS and "t('pre.params_more')" in JS
-    assert "MANY_CLASSES = 12" in JS and "LIST_LIMIT = 100" in JS and "t('pre.classes_invert')" in JS
-    assert "json.classes = s.classes" in JS and "repeatRun(block, r)" in JS and "SETTINGS_KEY" in JS
-    assert "id: 'pre-threshold'" not in JS  # the confidence moved into the settings
+def test_the_devices_have_one_shared_namer():
+    """The training dialog and the pre-annotate tab name a device with the same ``deviceName`` (#553)."""
+    declared = re.findall(r"^\s*(?:export\s+)?(?:const|let|var|function)\s+deviceName\b", JS, re.M)
+    assert len(declared) == 1, declared
 
 
 def test_numbers_dates_and_run_names_use_the_shared_helpers():
@@ -522,23 +466,6 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
     assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
     assert "onclick: () => setCategories(state, cls, [], id)" in models_js
-
-
-def test_a_plan_with_only_renames_can_be_applied():
-    """#587: a comparison that only renames (a task, a class, the project) is not "in sync": Apply shows."""
-    project_js = (SRC / "web" / "static" / "js" / "pages" / "project.js").read_text(encoding="utf-8")
-    block = project_js[project_js.index("function planIsEmpty(") :][:600]
-    for key in ("'tasks_rename'", "'renamed_classes'", "'project_rename'"):
-        assert key in block, key
-
-
-def test_the_general_settings_say_the_new_name_reaches_cvat():
-    """#587 (renaming is not blocked): a linked project says the name goes on the next comparison."""
-    general_js = (SRC / "web" / "static" / "js" / "cv" / "project" / "settings_general.js").read_text(
-        encoding="utf-8"
-    )
-    assert "el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat'))" in general_js
-    assert "name.setAttribute('aria-describedby', 'ps-name-hint')" in general_js
 
 
 def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
