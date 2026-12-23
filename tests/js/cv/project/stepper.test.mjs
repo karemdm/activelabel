@@ -11,7 +11,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { OVERVIEW, PROGRESS_STEPS, STEPS, STEP_GROUPS, createStepper, hashParts, routeOf, stepMetric, stepState, stepStatus } = await import('../../../../src/activelabel/web/static/js/cv/project/stepper.js');
+const { OVERVIEW, PROGRESS_STEPS, STEPS, STEP_GROUPS, STEP_ICONS, createStepper, hashParts, routeOf, stepMetric, stepState, stepStatus } = await import('../../../../src/activelabel/web/static/js/cv/project/stepper.js');
 
 setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first', 'gate.go_images': 'Go to Images' }, 'en');
 
@@ -236,8 +236,13 @@ test('#1397: seven steps in three groups, Explore second and Curation before Ann
   assert.deepEqual(PROGRESS_STEPS, ['images', 'curation', 'annotations', 'datasets', 'training', 'models']);
   const { stepper, parts } = makeStepper({ active: 3 });
   parts.renderStepper();
-  const numbers = [...stepper.querySelectorAll('.step:not(.step-overview)')].map((b) => [b.dataset.step, b.querySelector('.step-num').textContent]);
-  assert.deepEqual(numbers.slice(1, 4), [['explore', '2'], ['curation', '3'], ['annotations', '4']]);
+  const order = [...stepper.querySelectorAll('.step:not(.step-overview)')].map((b) => b.dataset.step);
+  assert.deepEqual(order.slice(1, 4), ['explore', 'curation', 'annotations']);
+  assert.equal(stepper.querySelectorAll('.step-num svg').length, 8, 'every step and the overview show an icon (#2241)');
+  assert.ok([...stepper.querySelectorAll('.step-num')].every((n) => n.textContent.trim() === ''), 'no number or "!" inside an icon (#2241)');
+  assert.deepEqual(Object.keys(STEP_ICONS), STEPS);
+  assert.equal(stepper.querySelector('.step[data-step="images"] .step-metric').textContent, '3');
+  assert.equal(stepper.querySelector('.step[data-step="models"] .step-metric').textContent, '–', 'a step with nothing yet shows a dash');
   assert.equal(stepper.querySelectorAll('.step-group').length, 3);
   stepper.remove();
 });

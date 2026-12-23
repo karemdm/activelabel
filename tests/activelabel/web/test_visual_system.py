@@ -112,13 +112,17 @@ def test_a_step_is_the_page_and_not_a_card():
 
 
 def test_step_markers_carry_the_state_in_the_shape():
-    """Done is a filled check, to do an outlined number, attention an amber "!", busy a pulsing dot; the
-    current step is the highlighted row of the sidebar."""
+    """Each step keeps its own icon (#2241): done fills its ring, to do is an outlined ring, attention an
+    amber ring with a dot, busy a pulsing dot; the current step is the highlighted row of the sidebar."""
     assert re.search(r"^\.step-num \{[^}]*background: transparent", CSS, re.M)
     assert re.search(r"^\.step\.is-done \.step-num \{[^}]*background: var\(--shell-accent-solid\)", CSS, re.M)
     assert re.search(r"^\.step\.current \{[^}]*background: var\(--shell-active\)", CSS, re.M)
     assert re.search(r"^\.step-pulse \{[^}]*animation: step-pulse", CSS, re.M)
-    assert "state === 'done' ? icon('check', 12) : state === 'attention' ? '!'" in JS
+    assert re.search(
+        r"^\.step\.is-attention \.step-num::after \{[^}]*background: var\(--shell-attention\)", CSS, re.M
+    )
+    assert "el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 12))" in JS
+    assert "state === 'attention' ? '!'" not in JS  # no number nor "!" inside a step icon
     assert "t(`step.state_${state}`)" in JS  # the state as hidden text for screen readers
 
 

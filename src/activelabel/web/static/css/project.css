@@ -44,12 +44,14 @@
 .step:hover { background: var(--shell-hover); color: var(--shell-on-active); }
 .step:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -2px; }
 .step.current { background: var(--shell-active); color: var(--shell-active-text); }
-.step-num { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--shell-text-muted); font-size: var(--text-2xs); font-weight: var(--weight-semibold); border: 1.5px solid var(--shell-text-muted); }
+.step-num { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--shell-text-muted); font-size: var(--text-2xs); font-weight: var(--weight-semibold); border: 1.5px solid var(--shell-text-muted); }
 .step.is-done .step-num { background: var(--shell-accent-solid); border-color: var(--shell-accent-solid); color: var(--shell-on-active); }
-.step.is-attention .step-num { color: var(--shell-attention); border-color: var(--shell-attention); }
+.step.is-attention .step-num { position: relative; color: var(--shell-attention); border-color: var(--shell-attention); }
+.step.is-attention .step-num::after { content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-attention); }   /* attention is a dot as well as a colour (#2241) */
 .step.is-busy .step-num { border-color: var(--shell-busy); color: var(--shell-busy); }
 .step.current:not(.is-done) .step-num { border-color: var(--shell-accent); color: var(--shell-on-active); }
 .step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-metric.is-none { opacity: 0.6; }
 .step-metric { flex: none; font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--shell-text-muted); }
 .step.current .step-metric { color: var(--shell-text); }   /* #1892: the muted grey is under 4.5:1 on the current step's tint */
 .step-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-busy); animation: step-pulse 1.4s ease-in-out infinite; }

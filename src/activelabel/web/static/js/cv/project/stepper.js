@@ -1,6 +1,6 @@
 // @ts-check
-/* The steps of the project page in the sidebar (seven steps in three groups, each with its state and a short
- * number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
+/* The steps of the project page in the sidebar (seven steps in three groups, each with its icon, its state and a
+ * short number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from '../common/names.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
@@ -16,6 +16,10 @@ import { can } from '../../shell/capabilities.js';
 /** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
 export const STEP_GROUPS = [['data', ['images', 'explore', 'curation']], ['labels', ['annotations']], ['model', ['datasets', 'training', 'models']]];
+
+/** The icon of each step (#2241): the same one in every state, like the items of the main menu; the state is the
+ *  fill of its ring (done), an amber ring with a dot (attention) or a pulse (busy), never a number inside it. */
+export const STEP_ICONS = { images: 'images', explore: 'search', curation: 'star', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
 
 /** The seven steps of a project page, in order (they are also the addresses #images … #models). */
 export const STEPS = STEP_GROUPS.flatMap(([, steps]) => steps);
@@ -190,7 +194,6 @@ export function createStepper(page) {
 /** @param {Stepper} steps */
 function renderStepper(steps) {
   const item = (step) => {
-    const i = steps.STEPS.indexOf(step);
     const state = stepState(step, steps.ctx);
     const metric = stepMetric(step, steps.ctx);
     const status = stepStatus(step, steps.ctx);
@@ -205,9 +208,10 @@ function renderStepper(steps) {
       title: step === 'annotations' ? `${t(`step.${step}`)} · ${t('step.optional')} · ${status}` : `${t(`step.${step}`)} · ${status}`,
       onclick: () => showTab(steps, step),
     },
-      el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 12) : state === 'attention' ? '!' : String(i + 1)),
+      el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 12)),
       el('span', { class: 'step-title' }, t(`step.${step}`)),
-      state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : metric ? el('span', { class: 'step-metric', 'aria-hidden': 'true' }, metric) : null,
+      /* every step has its number at the right, a dash while it has nothing yet (#2241) */
+      state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : el('span', { class: `step-metric${metric ? '' : ' is-none'}`, 'aria-hidden': 'true' }, metric || '–'),
       el('span', { class: 'sr-only', id: `step-st-${step}` }, status));
   };
   const p = steps.ctx.project;
