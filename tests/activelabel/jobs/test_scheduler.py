@@ -326,6 +326,20 @@ def test_listeners_are_called_and_a_failing_one_does_not_break_the_queue():
     assert len(calls) >= 2  # also after finished(), even though the first listener raised
 
 
+def test_a_failing_finish_listener_is_logged_and_the_next_job_still_starts(caplog):
+    scheduler = Scheduler()
+    scheduler.on_finished(boom)
+    probe = Probe(scheduler)
+    probe.add(FakeJob("a"))
+    probe.add(FakeJob("b"))
+    probe.wait_started(1)
+    with caplog.at_level("ERROR", logger="activelabel.jobs.scheduler"):
+        probe.release("a")
+        assert probe.wait_started(2) == ["a", "b"]
+    probe.release("b")
+    assert any("finish listener failed" in r.getMessage() for r in caplog.records)
+
+
 def test_close_stops_dispatch_and_writing(tmp_path):
     path = tmp_path / "queue.json"
     scheduler = Scheduler(path)

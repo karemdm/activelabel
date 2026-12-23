@@ -193,9 +193,14 @@ class Scheduler:
             self._running = [j for j in self._running if j.id != job.id]
             self._ended[job.project_id] = self._ended.get(job.project_id, 0) + 1
             listeners = list(self._finish_listeners)
-        for listener in listeners:
-            listener(job)
-        self._dispatch()
+        try:
+            for listener in listeners:
+                try:
+                    listener(job)
+                except Exception:
+                    LOG.exception("A finish listener failed for job %s", job.id)
+        finally:
+            self._dispatch()
 
     def on_finished(self, listener: Callable[[Queued], None]) -> None:
         """Call a function with every job that ends (done, failed or cancelled), outside the queue's lock.
