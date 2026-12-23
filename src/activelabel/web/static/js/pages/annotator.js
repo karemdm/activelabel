@@ -7,7 +7,8 @@
  * picked goes to the selected box; each change is saved the same way. In keypoints the poses are edited on the canvas
  * the same way (cv/annotator/shapes/point_editor.js: select and move a point, hide it, place the missing points in order); in segmentation the polygons are edited on the canvas
  * (cv/annotator/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
- * queue every time. Nothing is sent to CVAT here; the top bar only says how
+ * queue every time. The side panel has the tabs Classes, Shapes (the shapes of the image, for the types with shapes)
+ * and Info, with a divider to make it wider; F enters full screen and 0 fits the image (#1661). Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
@@ -21,6 +22,11 @@ import { loadFeatures } from '../shell/features.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
+import { queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
+import { mountFullscreen } from '../cv/annotator/fullscreen.js';
+import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
+import { createSplitter } from '../cv/annotator/side_splitter.js';
+import { classColour } from '../cv/common/class_colors.js';
 import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
@@ -132,22 +138,28 @@ function build(root, project, queue, scope, back) {
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
+  a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo') });
-  a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a) });
+  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => a.shapes.select(place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); } }) : null;
+  const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
+  a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
   const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
+  const body = el('div', { class: 'annot-body' });
+  a.splitter = createSplitter({ layout: body });
+  fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);
   root.removeAttribute('aria-busy');
-  fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  fill(root, a.top.element, a.notice, body, bottomBar((where) => goBy(a, where)));
+  a.toggleFull = mountFullscreen({ root, button: a.float.full });
   a.float.setUndo(false, false);
   refreshUnsent(a);
   refreshPending(a);
-  if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a); // the queue opens over the canvas there
+  setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));   // on a narrower screen it opens over the canvas
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   loadRest(a);
@@ -156,20 +168,20 @@ function build(root, project, queue, scope, back) {
 
 /** The shape layer of a detection project: the boxes on the canvas and the tool column. */
 function addShapes(a) {
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
 /** The shape layer of a keypoints project: the poses on the canvas and the tool column. */
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
-  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
 /** The shape layer of a segmentation project: the polygons on the canvas and the tool column. */
 function addPolygons(a) {
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
@@ -184,9 +196,18 @@ function pickTool(a, id) {
   a.shapes.setTool(id);
 }
 
-/** A box or pose selected (or let go): its keys follow, and the class list shows its class. */
+/** Draws the Shapes tab again: the rows of the shapes of the image now and the one selected. */
+function drawShapes(a) {
+  if (!a.list) return;
+  const item = a.items[a.at];
+  a.list.update(shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null), a.shapes.selected());
+  a.panel.refresh();
+}
+
+/** A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class. */
 function selectBox(a, place) {
   a.follow?.(place);
+  drawShapes(a);
   if (place === null) return;
   a.cls = a.shapes.labels()[place]?.label ?? a.cls;
   a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
@@ -194,7 +215,7 @@ function selectBox(a, place) {
 
 /** Shows the labels of the image now: its boxes (detection) or its class. */
 function showLabels(a, item, labels, arrived = false) {
-  if (a.shapes) a.shapes.show(labels, { key: item.id, size: item.width ? item : null });
+  if (a.shapes) { a.shapes.show(labels, { key: item.id, size: item.width ? item : null }); drawShapes(a); }
   else showClass(a, classOf(labels));
   if (arrived) a.announce.textContent = imageAnnouncement(a, item, a.shapes ? undefined : classOf(labels));
 }
@@ -286,6 +307,7 @@ async function go(a, at) {
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.shapes?.show([], { key: item.id });
+  drawShapes(a);
   drawQueue(a);
   try {
     const data = await a.session.read(item.id);
@@ -385,11 +407,9 @@ async function travel(a, way) {
   if (at >= 0 && at !== a.at) go(a, at);
 }
 
-/** Shows or hides the queue column. */
+/** Shows or hides the queue column; on a wide screen the choice is kept for the next visit. */
 function toggleQueue(a) {
-  const open = a.queue.element.hidden;
-  a.queue.element.hidden = !open;
-  a.top.setQueueOpen(open);
+  setQueueOpen(a.queue, a.float, a.queue.element.hidden, { remember: !window.matchMedia?.(MEDIUM_QUERY).matches });
 }
 
 /** Hides or shows the class names over the shapes (an image with many boxes, #1957); the selected shape keeps its name. */
@@ -421,7 +441,7 @@ export function annotatorKeys(a) {
     { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
     { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
     { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
-    { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
+    ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
@@ -13,16 +13,17 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
-  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.scope': 'Queue scope',
+  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.scope': 'Queue scope',
 }, 'en');
 
-test('#1419: the top bar shows the place, the progress and the save state, with Try again only after a failure', () => {
+test('#1419: the top bar shows the progress and the save state, with Try again only after a failure', () => {
   globalThis.fetch = async () => { throw new Error('offline'); };   // the task keeps the name the bar gives it
   let retried = 0;
   const scopes = [];
   const bar = v.topBar({ back: '/projects/1#images', compare: '/projects/1#annotations', project: 'Cats', projectId: 1, scope: { task: 2, job: null }, scopeName: (s) => (s.task === null ? 'All' : s.job === null ? `Task ${s.task}` : `Task ${s.task} · Job ${s.job}`), onScope: (s) => scopes.push(s), onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
   bar.setProgress(36, 120, 31);
-  assert.match(bar.element.textContent, /37 \/ 120/);
+  assert.doesNotMatch(bar.element.textContent, /37/, 'the place is said once, in the floating bar (#2081)');
+  assert.equal(bar.element.querySelector('.annot-queue-btn'), null, 'the queue button sits in the floating bar, also in full screen');
   assert.match(bar.element.textContent, /31 labeled/);
   assert.equal(bar.element.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '26');
   assert.equal(bar.element.querySelector('.annot-back').getAttribute('href'), '/projects/1#images');
@@ -75,8 +76,21 @@ test('#1419: the floating bar shows the place and the zoom, and Undo is off with
   assert.match(bar.element.textContent, /1\/5/);
   assert.match(bar.element.textContent, /140%/);
   assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
-  for (const b of bar.element.querySelectorAll('button')) b.click();
+  for (const b of bar.element.querySelectorAll('button:not(.annot-full)')) b.click();
   assert.deepEqual(went, ['first', 'prev', 'next', 'last', -1, 1, 'fit']);
+  assert.equal(bar.element.querySelector('.annot-queue-btn'), null, 'no queue button without onQueue');
+});
+
+test('#1661, #2081: the floating bar has the queue button (pressed while the queue is open) and the full screen button', () => {
+  let toggled = 0;
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, onQueue: () => { toggled += 1; } });
+  const queue = bar.element.querySelector('.annot-queue-btn');
+  queue.click();
+  assert.equal(toggled, 1);
+  bar.setQueueOpen(false);
+  assert.equal(queue.getAttribute('aria-pressed'), 'false');
+  assert.equal(queue.getAttribute('aria-controls'), 'annot-queue');
+  assert.equal(bar.full.closest('.annot-float'), bar.element);
 });
 
 test('#1630: the floating bar has a Redo button, on only when there is something to redo', () => {
@@ -95,10 +109,12 @@ test('#1630: the floating bar has a Redo button, on only when there is something
 });
 
 test('#1419: the panel switches between Classes and Info and keeps the "next after labeling" choice', () => {
+  localStorage.clear();
   const choices = [];
   const panel = v.sidePanel({ picker: document.createElement('div'), advance: true, onAdvance: (on) => choices.push(on) });
   const [classes, info] = panel.element.querySelectorAll('[role="tab"]');
   assert.equal(classes.getAttribute('aria-selected'), 'true');
+  assert.equal(panel.element.querySelectorAll('[role="tab"]').length, 2, 'no Shapes tab without shapes');
   info.click();
   assert.equal(info.getAttribute('aria-selected'), 'true');
   assert.equal(panel.element.querySelector('#annot-tab-classes').hidden, true);
@@ -108,6 +124,24 @@ test('#1419: the panel switches between Classes and Info and keeps the "next aft
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.deepEqual(choices, [false]);
+  localStorage.clear();
+});
+
+test('#1661: with a shape list the panel has Classes | Shapes (with its count) | Info, and no "next" choice without onAdvance', () => {
+  localStorage.clear();
+  let count = 0;
+  const list = { element: document.createElement('ul'), count: () => count };
+  const panel = v.sidePanel({ picker: document.createElement('div'), shapes: list });
+  const tabs = [...panel.element.querySelectorAll('[role="tab"]')];
+  assert.deepEqual(tabs.map((b) => b.textContent), ['Classes', 'Shapes', 'Info']);
+  assert.equal(panel.element.querySelector('#annot-advance'), null);
+  count = 4;
+  panel.refresh();
+  assert.equal(tabs[1].textContent, 'Shapes4');
+  tabs[1].click();
+  assert.equal(panel.element.querySelector('#annot-tab-shapes').hidden, false);
+  assert.ok(panel.element.querySelector('#annot-tab-shapes').contains(list.element));
+  localStorage.clear();
 });
 
 test('#1419: the conflict notice offers to read the image again', () => {

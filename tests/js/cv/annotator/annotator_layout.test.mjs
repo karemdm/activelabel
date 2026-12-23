@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const l = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_layout.js');
+
+setMessages({ 'annotator.fit_named': 'Fit (0)', 'annotator.key_full': 'Full screen' }, 'en');
+
+test('#1661: the queue opens at the start only on a wide screen, as the person left it there', () => {
+  localStorage.clear();
+  assert.equal(l.queueOpenAtStart(true), false);
+  assert.equal(l.queueOpenAtStart(false), true);
+  const queue = { element: document.createElement('aside') };
+  const states = [];
+  const float = { setQueueOpen: (open) => states.push(open) };
+  l.setQueueOpen(queue, float, false, { remember: true });
+  assert.equal(queue.element.hidden, true);
+  assert.equal(l.queueOpenAtStart(false), false, 'closed on a wide screen: closed at the next visit');
+  l.setQueueOpen(queue, float, true);
+  assert.equal(l.queueOpenAtStart(false), false, 'a narrow screen does not change the choice');
+  l.setQueueOpen(queue, float, true, { remember: true });
+  assert.equal(l.queueOpenAtStart(false), true);
+  assert.deepEqual(states, [false, true, true]);
+  localStorage.clear();
+});
+
+test('#1661: 0 fits the image and F enters full screen, as in Continuous Learning', () => {
+  const done = [];
+  const keys = l.viewBindings({ fit: () => done.push('fit'), full: () => done.push('full') });
+  assert.deepEqual(keys.map((b) => [b.label, b.codes]), [['0', ['Digit0', 'Numpad0']], ['F', ['KeyF']]]);
+  for (const b of keys) b.handler(new window.KeyboardEvent('keydown'));
+  assert.deepEqual(done, ['fit', 'full']);
+});

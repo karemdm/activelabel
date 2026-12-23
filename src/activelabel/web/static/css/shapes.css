@@ -1,7 +1,7 @@
 /* The shape layer of the annotator (#1423): boxes drawn over the image in the colour of their class (a prediction
    dashed, dimmed under the review threshold), the selected one with a white halo and 8 handles of 10 px, white with
    a dark border. The layers above the boxes let the pointer through; sizes are divided by the zoom so lines and
-   handles keep their size on screen. The tool column (48 px) sits between the queue and the canvas. On a phone the
+   handles keep their size on screen. The tool column (52 px) sits between the queue and the canvas. On a phone the
    shapes are read only, with a notice, and the tool column is hidden. */
 .annot-stage .canvas-layer { pointer-events: none; }
 .shape-box { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
@@ -20,21 +20,18 @@
 .shape-handle.is-e, .shape-handle.is-w { cursor: ew-resize; }
 .shape-notice { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); text-align: center; }
 
-.shape-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--bg-surface); border-right: 1px solid var(--border-default); }
-.shape-tool { width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
-.shape-tool:hover { background: var(--bg-hover); }
-.shape-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
-.annot-body:has(.shape-tools) { grid-template-columns: 200px 48px minmax(0, 1fr) 300px; }
-.annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: 48px minmax(0, 1fr) 300px; }
+.shape-tools { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--bg-surface); border-right: 1px solid var(--border-default); }
+/* a tool is its icon with the letter of its key in the corner (#2081), as in Continuous Learning */
+.shape-tool { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.shape-tool:hover { background: var(--bg-hover); color: var(--text-primary); }
+.shape-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 2px 0 0 var(--accent); }
+.shape-tool:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -1px; }
+.shape-tool-key { position: absolute; right: 2px; bottom: 1px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-tertiary); }
+.shape-tool[aria-pressed="true"] .shape-tool-key { color: var(--accent-text); }
 
-/* medium: the queue opens over the canvas, so the grid has the tools, the canvas and the panel */
-@media (max-width: 1279px) {
-  .annot-body:has(.shape-tools), .annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: 48px minmax(0, 1fr) 280px; }
-}
 /* phone: the shapes are read only, so there are no tools */
 @media (max-width: 767px) {
   .shape-tools { display: none; }
-  .annot-body:has(.shape-tools), .annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
 .shape-draft { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) dashed var(--mark-edge); background: color-mix(in srgb, var(--mark-edge) 12%, transparent); pointer-events: none; }
 .is-drawing-box { cursor: crosshair; }
