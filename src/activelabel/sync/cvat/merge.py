@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.exporting.masks import cvat_mask_fits
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -21,6 +22,9 @@ from activelabel.sync.cvat.shapes import (
     skeleton_elements,
 )
 from activelabel.sync.cvat.tracks import TRACKABLE
+
+#: Shape types read into the project: those of tracks and masks (a polygon with holes, #1663).
+CONVERTED = (*TRACKABLE, "mask")
 
 SAME_SHAPE = links.TOLERANCE  # relative to the image side: shapes closer than this are the same shape
 MATCH_IOU = 0.5  # an edited shape is the old one of the same class and type that overlaps it more than this
@@ -50,9 +54,10 @@ def _same_shape(
 
     Returns:
         True when type and class match and every coordinate differs by at most ``SAME_SHAPE`` of the side
-        (a turned rectangle is compared by its enclosing box, which is what the project has of it); points
-        must also have the same visibility (:func:`visibility_of`), skeletons the same parts, and with
-        ``attrs`` the values of the project attributes must be the same (:meth:`AttributeMap.differs`).
+        (a turned rectangle is compared by its enclosing box, which is what the project has of it); masks
+        must have the same pixels; points must also have the same visibility (:func:`visibility_of`),
+        skeletons the same parts, and with ``attrs`` the values of the project attributes must be the same
+        (:meth:`AttributeMap.differs`).
     """
     if old.get("type") != new.get("type") or not same_class(
         old.get("label_id"), new.get("label_id"), aliases
@@ -73,6 +78,9 @@ def _same_shape(
             )
             for k in ea
         )
+    if old.get("type") == "mask":
+        mine = [round(float(v)) for v in new.get("points") or []]
+        return [round(float(v)) for v in old.get("points") or []] == mine
     a, b = seen_points(old), [float(v) for v in new.get("points") or []]
     if len(a) != len(b):
         return False
@@ -319,7 +327,7 @@ def merge_frame(
     convertible: list[dict[str, Any]] = []
     for s in old_shapes:
         lid = int(s.get("label_id") or -1)  # -1: no label (never a CVAT id)
-        kind_ok = s.get("type") in TRACKABLE or (s.get("type") == "skeleton" and lid in parts)
+        kind_ok = s.get("type") in CONVERTED or (s.get("type") == "skeleton" and lid in parts)
         mine = not classification and kind_ok and lid in known
         converted = shape_to_label(s, "x", w, h, vis.get(lid), parts.get(lid)) if mine else None
         mine = converted is not None and _visible(task, converted)
@@ -438,15 +446,17 @@ def not_converted_reason(shape: dict[str, Any], task: Task, parts: dict[int, lis
         parts: The sublabels of each skeleton label.
 
     Returns:
-        The shape type when ActiveLabel does not convert it (``ellipse``, ``mask``, ``polyline``,
-        ``cuboid``, or ``skeleton`` outside keypoints projects / without parts), ``rotated_rectangle`` for
-        a turned rectangle read as its enclosing box, else None.
+        The shape type when ActiveLabel does not convert it (``ellipse``, ``polyline``, ``cuboid``, a
+        ``mask`` without pixels or that does not fill its box, or ``skeleton`` outside keypoints projects /
+        without parts), ``rotated_rectangle`` for a turned rectangle read as its enclosing box, else None.
     """
     kind = str(shape.get("type"))
     if kind == "skeleton":
         return None if task is Task.KEYPOINTS and shape.get("label_id") in parts else kind
-    if kind not in TRACKABLE:
+    if kind not in CONVERTED:
         return kind
+    if kind == "mask":
+        return None if cvat_mask_fits([float(v) for v in shape.get("points") or []]) else kind
     return "rotated_rectangle" if kind == "rectangle" and shape.get("rotation") else None
 
 

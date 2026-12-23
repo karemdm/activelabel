@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.exporting.masks import cvat_mask_points
 from activelabel.images.manifest import ACTIVE, ImageRecord
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, load_annotations
@@ -46,26 +47,56 @@ def _side(labels: list[Label]) -> dict[str, Any]:
 
 
 def their_labels(
-    project: Project, labels: list[Label], mine: list[Label], base: list[Label] | None
+    project: Project, item: RemoteItem, mine: list[Label], base: list[Label] | None
 ) -> list[Label]:
     """The labels read from the tool, cleaned, as this project compares them.
 
     Pose objects whose points did not change take the box this side has for them (the tool may have no
     box for a pose, see :func:`links.carry_pose_boxes`): the project's box first, then the last sync's.
     Parts of an object the tool has as separate objects (sent before objects of several parts were
-    grouped) are joined like the project's object (:func:`links.rejoin_parts`).
+    grouped) are joined like the project's object (:func:`links.rejoin_parts`). A polygon with holes the
+    tool keeps as a mask (CVAT, #1663) comes back traced along its pixels: when it has the pixels of a
+    polygon this side has, it takes that polygon (:func:`_carry_traced`).
 
     Args:
         project: The project whose classes and task apply.
-        labels: The labels of the item in the tool.
+        item: The image in the tool, with its labels and size.
         mine: The labels of the image in the project.
         base: The labels at the last synchronisation, or None when unknown.
 
     Returns:
-        The cleaned labels, with the boxes of unchanged poses carried over.
+        The cleaned labels, with the boxes of unchanged poses and the polygons of unchanged masks carried
+        over.
     """
-    cleaned = links.rejoin_parts(mine, clean_project_labels(project, labels))
+    cleaned = links.rejoin_parts(mine, clean_project_labels(project, item.labels))
+    cleaned = _carry_traced([*mine, *(base or [])], cleaned, item.width, item.height)
     return links.carry_pose_boxes([*mine, *(base or [])], cleaned)
+
+
+def _carry_traced(reference: list[Label], labels: list[Label], width: int, height: int) -> list[Label]:
+    """The labels, each polygon with holes replaced by a reference polygon that covers the same pixels.
+
+    Args:
+        reference: The labels this side has (the project's first, then the last sync's).
+        labels: The labels read from the tool.
+        width: Width of the image in pixels.
+        height: Height of the image in pixels.
+
+    Returns:
+        The labels; one with holes whose mask (:func:`cvat_mask_points`) is the mask of a reference label
+        of the same class with holes gets that label's polygons, holes and box.
+    """
+    if width <= 0 or height <= 0 or not any(lb.holes for lb in labels):
+        return labels
+    masks = [(ref, cvat_mask_points(ref, width, height)) for ref in reference if ref.polygons and ref.holes]
+    out = []
+    for label in labels:
+        mask = cvat_mask_points(label, width, height) if label.polygons and label.holes else None
+        ref = next((r for r, m in masks if mask is not None and r.label == label.label and m == mask), None)
+        if ref is not None:
+            label = replace(label, polygons=ref.copy().polygons, holes=ref.copy().holes, bbox=ref.bbox)
+        out.append(label)
+    return out
 
 
 def local_labels(project_dir: Path) -> dict[str, list[Label]]:
@@ -292,7 +323,7 @@ def _compare_one(
     there = item is not None
     mine = sides.local.get(image_id, []) if rec is not None else []
     base = links.base_labels(entry) if entry else None
-    theirs = their_labels(sides.project, item.labels, mine, base) if item is not None else []
+    theirs = their_labels(sides.project, item, mine, base) if item is not None else []
     action, kind = _image_action(sides.project, item, entry, base, mine, theirs, here, rec is not None)
     if direction != BOTH:  # one side wins: no conflicts, every difference goes one way
         action, kind = _directed(action, kind, direction, rec is not None, there), ""

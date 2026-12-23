@@ -4,6 +4,7 @@ import pytest
 from cvat_remote_cases import attr_map
 
 from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.sync.cvat import merge
 from activelabel.sync.cvat import shapes as cvat_shapes
 
@@ -93,3 +94,44 @@ def test_a_project_without_attributes_writes_no_attributes() -> None:
     labels = [Label("cat", bbox=[0, 0, 1, 1], attributes={"color": "blue"}), Label("cat")]
     shapes, tags = cvat_shapes.labels_to_cvat(labels, {"cat": 3}, 0, 100, 100)
     assert shapes[0]["attributes"] == [] and tags[0]["attributes"] == []
+
+
+# -- polygons with holes go as masks (#1663) ----------------------------------------------------------
+HOLED = Label(
+    "cat",
+    bbox=[0.2, 0.2, 0.6, 0.6],
+    polygons=[[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]],
+    holes=[[[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
+)
+
+
+def test_a_polygon_with_holes_is_one_mask_and_comes_back_with_its_holes() -> None:
+    plain = Label("cat", bbox=HOLED.bbox, polygons=HOLED.polygons)
+    (mask, polygon), _ = cvat_shapes.labels_to_cvat([HOLED, plain], {"cat": 4}, 0, 10, 10)
+    assert (mask["type"], polygon["type"]) == ("mask", "polygon") and mask["points"][-4:] == [2, 2, 7, 7]
+    assert cvat_shapes.seen_points(mask) == [2, 2, 8, 8]
+    back = cvat_shapes.shape_to_label(mask, "cat", 10, 10)
+    assert back is not None and back.bbox == pytest.approx([0.2, 0.2, 0.6, 0.6])
+    assert back.polygons == [[[0.2, 0.2], [0.2, 0.8], [0.8, 0.8], [0.8, 0.2]]]
+    assert back.holes == [[[0.4, 0.4], [0.4, 0.6], [0.6, 0.6], [0.6, 0.4]]]
+
+
+def test_a_mask_without_holes_comes_back_as_a_plain_polygon() -> None:
+    plain = Label("cat", polygons=HOLED.polygons, holes=[])
+    shape = {"type": "mask", "points": [0, 36, 2, 2, 7, 7]}
+    back = cvat_shapes.shape_to_label(shape, "cat", 10, 10)
+    assert (
+        back is not None
+        and back.holes is None
+        and back.polygons == [[[0.2, 0.2], [0.2, 0.8], [0.8, 0.8], [0.8, 0.2]]]
+    )
+    assert cvat_shapes.labels_to_cvat([plain], {"cat": 4}, 0, 10, 10)[0][0]["type"] == "polygon"
+    assert cvat_shapes.shape_to_label({"type": "mask", "points": [4, 0, 0, 1, 1]}, "cat", 10, 10) is None
+
+
+def test_masks_are_converted_and_matched_by_their_pixels() -> None:
+    (mask,), _ = cvat_shapes.labels_to_cvat([HOLED], {"cat": 4}, 0, 10, 10)
+    assert merge.not_converted_reason(mask, Task.SEGMENTATION, {}) is None
+    assert merge._same_shape({**mask, "id": 3}, mask, 10, 10)  # noqa: SLF001
+    moved = {**mask, "points": [*mask["points"][:-4], 3, 2, 8, 7]}
+    assert not merge._same_shape(moved, mask, 10, 10)  # noqa: SLF001

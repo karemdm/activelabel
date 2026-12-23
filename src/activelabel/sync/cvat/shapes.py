@@ -1,10 +1,15 @@
-"""Conversion between internal labels and CVAT shapes, skeletons and classes."""
+"""Conversion between internal labels and CVAT shapes, skeletons and classes.
+
+A polygon with holes (#1663) goes to CVAT as a ``mask`` shape, since a CVAT polygon has no hole, and a CVAT
+mask comes back as the rings and holes of its pixels (:mod:`activelabel.exporting.masks`).
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from activelabel.annotations.geometry import enclosing_box
+from activelabel.exporting.masks import cvat_mask_points, cvat_mask_rings
 from activelabel.labels.model import MISSING_CORNER, Label, clamp01
 from activelabel.sync.cvat.attributes import AttributeMap, read_attributes, visibility_attrs, visibility_of
 
@@ -38,9 +43,26 @@ def seen_points(shape: dict[str, Any]) -> list[float]:
     if shape.get("type") == "skeleton":
         return [c for x, y, v in skeleton_elements(shape).values() if v > 0 for c in (x, y)]
     pts = [float(p) for p in shape.get("points") or []]
+    if shape.get("type") == "mask":
+        return _mask_corners(pts)
     if shape.get("type") == "rectangle" and len(pts) >= 4 and shape.get("rotation"):
         return enclosing_box(pts, float(shape["rotation"]))
     return pts
+
+
+def _mask_corners(points: list[float]) -> list[float]:
+    """The corners of the box of a CVAT mask (its last four points name the first and last pixel).
+
+    Args:
+        points: The points of a ``mask`` shape.
+
+    Returns:
+        ``[left, top, right + 1, bottom + 1]`` in pixels, or ``[]`` for a mask without its box.
+    """
+    if len(points) < 5:
+        return []
+    left, top, right, bottom = points[-4:]
+    return [left, top, right + 1, bottom + 1]
 
 
 def skeleton_parts(rows: list[dict[str, Any]]) -> dict[int, list[int]]:
@@ -177,6 +199,8 @@ def _shape_geometry(
         return Label(
             name, bbox=bounding_box(xs, ys), polygons=[[[x, y] for x, y in zip(xs, ys, strict=True)]]
         )
+    if kind == "mask":
+        return _mask_to_label(shape, name, w, h)
     if kind == "points" and len(pts) >= 2:
         vis = visibility_of(shape, len(xs), spec)
         kps = [
@@ -187,6 +211,26 @@ def _shape_geometry(
         box = bounding_box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
         return Label(name, bbox=box, keypoints=kps)
     return None
+
+
+def _mask_to_label(shape: dict[str, Any], name: str, w: int, h: int) -> Label | None:
+    """A CVAT mask -> one label with the rings and holes of its pixels (#1663).
+
+    Args:
+        shape: A CVAT ``mask`` shape.
+        name: The class name to give the label.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+
+    Returns:
+        The label (``holes`` only when the mask has some), or None for a mask without pixels.
+    """
+    polygons, holes = cvat_mask_rings([float(p) for p in shape.get("points") or []], w, h)
+    if not polygons:
+        return None
+    xs = [p[0] for ring in polygons for p in ring]
+    ys = [p[1] for ring in polygons for p in ring]
+    return Label(name, bbox=bounding_box(xs, ys), polygons=polygons, holes=holes or None)
 
 
 def join_parts(shapes: list[dict[str, Any]], labels: list[Label | None]) -> list[Label]:
@@ -250,7 +294,7 @@ def _shape_payload(kind: str, frame: int, label_id: int, points: list[float]) ->
     """A new CVAT shape with the default fields (no attributes, not occluded, manual source).
 
     Args:
-        kind: The CVAT shape type (``rectangle``, ``polygon`` or ``points``).
+        kind: The CVAT shape type (``rectangle``, ``polygon``, ``mask`` or ``points``).
         frame: Index of the frame in the task.
         label_id: The CVAT id of the label (class).
         points: Flat ``[x0, y0, x1, y1, ...]`` in pixels.
@@ -334,7 +378,8 @@ def labels_to_cvat(
     """Internal labels -> ``(shapes, tags)`` of one frame, in pixels (unknown classes are skipped).
 
     An object with several polygon parts is written as one polygon per part that share a CVAT ``group``
-    (numbered from ``first_group``), so that :func:`join_parts` gives it back as one object.
+    (numbered from ``first_group``), so that :func:`join_parts` gives it back as one object. An object with
+    holes is written as one ``mask`` shape (:func:`activelabel.exporting.masks.cvat_mask_points`).
 
     Args:
         labels: The labels of the frame (relative 0..1 geometry).
@@ -363,7 +408,10 @@ def labels_to_cvat(
         if lid is None:
             continue
         mine = attrs.payload(lid, lb) if attrs is not None else []
-        if lb.polygons:
+        mask = cvat_mask_points(lb, w, h) if lb.polygons and lb.holes else None
+        if mask is not None:
+            shapes.append({**_shape_payload("mask", frame, lid, mask), "attributes": list(mine)})
+        elif lb.polygons:
             rings = [ring for ring in lb.polygons if len(ring) >= 3]
             for ring in rings:
                 points = [v for p in ring for v in (p[0] * w, p[1] * h)]
