@@ -150,7 +150,7 @@ test.describe('keyboard', () => {
     await page.locator('.annot-stage .canvas').hover();
     await page.mouse.wheel(0, -400);
     await expect(zoom).not.toHaveText('100%');
-    await page.keyboard.press('f');
+    await page.keyboard.press('0');   // 0 fits the image (F is full screen, as in Continuous Learning)
     await expect(zoom).toHaveText('100%');
     for (const key of ['Digit1', 'Digit2', 'Digit1', 'Digit2', 'Digit1']) await page.keyboard.press(key);
     await expect(progress).toContainText('5 anotadas');
