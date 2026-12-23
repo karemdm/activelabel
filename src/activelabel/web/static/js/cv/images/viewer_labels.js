@@ -3,7 +3,7 @@
    classes with the colour of their class, a legend, and pre-annotations (dashed, with their score) told apart
    from ground truth. The geometry and colour logic is plain functions; the DOM parts only place what they return. */
 import { api } from '../../shell/api.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, setAttrs } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
 import { classColour } from '../common/class_colors.js';
@@ -96,7 +96,7 @@ export const chipText = (shape) => (shape.pre ? `${shape.label} ${Math.round(sha
 
 const svg = (tag, attrs) => {
   const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  setAttrs(node, attrs);
   return node;
 };
 

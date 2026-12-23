@@ -25,7 +25,7 @@ test('a few classes show all their bars, scaled to the biggest, with no search a
   assert.equal(node.querySelector('h4').textContent, 'Classes');
   assert.deepEqual(labels(node), ['cat', 'dog']);
   const widths = [...node.querySelectorAll('.bar-fill')].map((f) => f.getAttribute('style'));
-  assert.deepEqual(widths, ['width:100%;background:red', 'width:50%;background:red']);
+  assert.deepEqual(widths, ['width: 100%; background: red;', 'width: 50%; background: red;']);
   assert.equal(node.querySelector('.bars-search').hidden, true);
   assert.equal(node.querySelector('button').hidden, true);
 });

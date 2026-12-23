@@ -53,9 +53,9 @@ test('#863: a card with labels gets its shapes in the colour of the class; a car
     await tick(); await tick();
     assert.deepEqual(asked, ['a']);
     const layer = li.querySelector('.thumb-labels');
-    assert.equal(layer.getAttribute('style'), 'left:0%;top:25%;width:100%;height:50%');
+    assert.equal(layer.getAttribute('style'), 'left: 0%; top: 25%; width: 100%; height: 50%;');
     const rect = layer.querySelector('rect');
-    assert.equal(rect.getAttribute('style'), '--c:var(--cat-1-dark)');
+    assert.equal(rect.getAttribute('style'), '--c: var(--cat-1-dark);');
     assert.equal(layer.querySelectorAll('.lb-corner').length, 0);   // a class of the whole image is not drawn on the thumbnail
   } finally {
     globalThis.fetch = real;

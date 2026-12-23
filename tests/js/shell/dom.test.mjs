@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { esc, el, externalLink, fill, add, redraw, icon, safeHref } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
+const { esc, el, externalLink, fill, add, redraw, icon, safeHref, setAttrs } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
 
 test('esc escapes the characters that matter in HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -79,4 +79,16 @@ test('externalLink opens a safe address in a new tab and leaves an unsafe one as
     assert.equal(link.className, 'btn');
     assert.equal(link.textContent, 'Open');
   }
+});
+
+test('a style is set through the CSSOM, never as a style attribute the Content-Security-Policy would refuse', () => {
+  const span = el('span', { style: '--c: red; left: 5%' });
+  assert.equal(span.style.getPropertyValue('--c').trim(), 'red');
+  assert.equal(span.style.left, '5%');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  setAttrs(line, { class: 'x', style: 'stroke-width: 2px', x1: 3, hidden: null });
+  assert.equal(line.getAttribute('class'), 'x');
+  assert.equal(line.getAttribute('x1'), '3');
+  assert.equal(line.style.strokeWidth, '2px');
+  assert.ok(!line.hasAttribute('hidden'));
 });

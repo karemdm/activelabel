@@ -9,7 +9,7 @@
  * next. Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The format
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
-import { el, fill } from '../../../shell/dom.js';
+import { el, fill, setAttrs } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { withClass } from './box_geometry.js';
@@ -49,7 +49,7 @@ const pointCount = (s) => s.names.length || s.labels.find(isPose)?.keypoints.len
 function lineElement(place, { ends, points }, cls, color) {
   const line = document.createElementNS(SVG_NS, 'line');
   const attrs = { class: cls, style: `--c:${color}`, 'data-place': place, 'data-a': ends[0], 'data-b': ends[1], 'vector-effect': 'non-scaling-stroke', x1: points[0][0] * 100, y1: points[0][1] * 100, x2: points[1][0] * 100, y2: points[1][1] * 100 };
-  for (const [k, v] of Object.entries(attrs)) line.setAttribute(k, String(v));
+  setAttrs(line, attrs);
   return line;
 }
 

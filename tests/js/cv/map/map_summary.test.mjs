@@ -53,7 +53,7 @@ test('#1289: a cluster shows its numbers, its class mix, its typical image and i
   assert.equal(node.querySelector('h3').textContent, 'Cluster 2');
   assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['30', '50%', '90%']);
   assert.equal(node.querySelector('.mix-name').textContent, 'cat');
-  assert.match(node.querySelector('.mix-bar i').getAttribute('style'), /--w:75%/);
+  assert.match(node.querySelector('.mix-bar i').getAttribute('style'), /--w: 75%;/);
   assert.equal(node.querySelector('.thumb-name').textContent, 'cam/a.jpg');
   assert.equal(node.querySelectorAll('.sim-strip img').length, 2);
   node.querySelector('.thumb-img').click();

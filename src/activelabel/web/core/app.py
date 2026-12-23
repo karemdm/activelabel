@@ -7,7 +7,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -110,6 +110,48 @@ class RevalidatedStaticFiles(StaticFiles):
         """
         response = super().file_response(full_path, stat_result, scope, status_code)
         response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+class VersionedStaticFiles(StaticFiles):
+    """The modules of the pages under ``/static/v/<version>/`` (``pages.js_modules``), kept for a year.
+
+    The version part only names a state of the files: the file served is the current one. A changed file has
+    a new version and so a new address, so the browser never needs to ask again for an address it has.
+    """
+
+    def get_path(self, scope: Scope) -> str:
+        """The path of the file asked for, without its version part.
+
+        Args:
+            scope: The ASGI scope of the request.
+
+        Returns:
+            The path under the static folder (empty when the address has nothing after the version).
+        """
+        parts = PurePath(super().get_path(scope)).parts
+        return str(PurePath(*parts[1:])) if len(parts) > 1 else ""
+
+    def file_response(
+        self,
+        full_path: str | os.PathLike[str],
+        stat_result: os.stat_result,
+        scope: Scope,
+        status_code: int = 200,
+    ) -> Response:
+        """Answer with the file and a cache header of one year.
+
+        Args:
+            full_path: Path of the file on disk.
+            stat_result: The file's ``os.stat`` result.
+            scope: The ASGI scope of the request.
+            status_code: Status of a full answer.
+
+        Returns:
+            The response of :class:`StaticFiles` with ``Cache-Control: public, max-age=31536000, immutable``.
+        """
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
 
@@ -238,5 +280,7 @@ def create_app(
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(pages.router)
+    # the versioned address goes first: ``/static`` would take it as a file named ``v/...``
+    app.mount(pages.VERSIONED_PREFIX, VersionedStaticFiles(directory=STATIC_DIR), name="versioned")
     app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
     return app

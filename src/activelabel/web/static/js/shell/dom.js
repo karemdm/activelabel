@@ -51,18 +51,35 @@ export function externalLink(url, props, ...kids) {
   return el('a', { ...props, href, target: href ? '_blank' : null, rel: href ? 'noopener' : null, 'aria-disabled': href ? null : 'true' }, ...kids);
 }
 
-/** Builds a DOM element. Strings become text nodes, so server text is never parsed as HTML. */
+/** Builds a DOM element. Strings become text nodes, so server text is never parsed as HTML. `style` goes through
+ *  the CSSOM (the Content-Security-Policy refuses a style attribute, #2102). */
 export function el(tag, props, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k === 'class') node.className = v;
     else if (k === 'html') node.innerHTML = v; // only used with fixed, trusted markup (icons)
+    else if (k === 'style') node.style.cssText = v; // through the CSSOM: the Content-Security-Policy refuses a style attribute
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (v === true) node.setAttribute(k, '');
     else node.setAttribute(k, v);
   }
   return append(node, kids);
+}
+
+/**
+ * Sets the attributes of an element (an SVG one too), skipping null ones. `style` goes through the CSSOM: the
+ * Content-Security-Policy refuses a style attribute (#2102).
+ * @param {Element} node The element.
+ * @param {Record<string, any>} attrs The attributes.
+ * @returns {void}
+ */
+export function setAttrs(node, attrs) {
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    if (k === 'style') /** @type {HTMLElement | SVGElement} */ (node).style.cssText = String(v);
+    else node.setAttribute(k, String(v));
+  }
 }
 
 /** Replaces a node's children. Optional parts are written `cond ? node : null`: like el(), this skips them

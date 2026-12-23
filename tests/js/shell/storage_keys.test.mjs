@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-const page = readFileSync(new URL('../../../src/activelabel/web/templates/base.html', import.meta.url), 'utf8');
-const script = /<script>\s*\(function \(\) \{([\s\S]*?)\}\)\(\);\s*<\/script>/.exec(page)[1];
+const script = readFileSync(new URL('../../../src/activelabel/web/static/js/shell/theme_init.js', import.meta.url), 'utf8');
 
 /** Runs the script at the top of every page on a browser that holds `stored` and shows `url`. */
 function run(stored, url = 'http://localhost/') {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url, runScripts: 'outside-only' });
   for (const [key, value] of Object.entries(stored)) dom.window.localStorage.setItem(key, value);
-  dom.window.eval(`(function () {${script}})();`);
+  dom.window.eval(script);
   return dom.window;
 }
 const keys = (window) => Object.fromEntries(Array.from({ length: window.localStorage.length }, (_, i) => [window.localStorage.key(i), window.localStorage.getItem(window.localStorage.key(i))]));

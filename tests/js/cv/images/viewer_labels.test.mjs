@@ -101,7 +101,7 @@ test('#339: the layer draws boxes, polygons and keypoints, dashed when pre-annot
   assert.deepEqual([...layer.querySelectorAll('.lb-chip')].map((c) => c.textContent), ['cat', 'dog 90%', 'cat', 'cat']);
   assert.ok(layer.querySelector('.lb-corner .lb-chip.static'));   // the class of the whole image
   assert.equal(layer.getAttribute('aria-hidden'), 'true');
-  assert.equal(layer.querySelector('rect').getAttribute('style'), '--c:var(--cat-1-dark)');
+  assert.equal(layer.querySelector('rect').getAttribute('style'), '--c: var(--cat-1-dark);');
 });
 
 test('#339: the layer is placed over the drawn image, not over its letterboxed box', () => {
@@ -205,7 +205,7 @@ test('#315: the layer draws one line per skeleton line (dashed for a pre-annotat
   const lines = [...layer.querySelectorAll('line.lb-line')];
   assert.equal(lines.length, 6);
   assert.deepEqual(['x1', 'y1', 'x2', 'y2'].map((a) => lines[0].getAttribute(a)), ['20', '20', '40', '20']);
-  assert.equal(lines[0].getAttribute('style'), '--c:var(--cat-1-dark)');
+  assert.equal(lines[0].getAttribute('style'), '--c: var(--cat-1-dark);');
   assert.ok(lines.slice(3).every((l) => l.getAttribute('class').includes('is-pre')));
   assert.equal(lines[0].getAttribute('vector-effect'), 'non-scaling-stroke');
   assert.deepEqual([...layer.querySelectorAll('.lb-dot')].slice(0, 3).map((d) => d.getAttribute('title')), ['nose', 'left_eye', 'right_eye']);
