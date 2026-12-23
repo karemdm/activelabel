@@ -232,7 +232,12 @@ async function loadPending(view, force = false) {
   report = report || lastKept(view);
   if (report && !view.busy && (force || !view.reportBox.childNodes.length)) renderValidation(view, report);
 }
-/* one number of the import report as a stat tile (#867) */
+/**
+ * One number of the import report as a stat tile (#867)
+ * @param {string} label What is counted.
+ * @param {number} value The count.
+ * @returns {HTMLElement} The tile.
+ */
 function factTile(label, value) {
   return el('div', { class: 'stat-tile' }, el('dd', null, num(value || 0)), el('dt', null, label));
 }

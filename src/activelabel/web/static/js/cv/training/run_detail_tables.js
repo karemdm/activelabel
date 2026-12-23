@@ -34,6 +34,11 @@ export function confusionTable(matrix, classes) {
     confusedList(matrix, classes));
 }
 
+/**
+ * The table of the metrics per class, or null when there are none.
+ * @param {any} per The metrics, by class name.
+ * @returns {HTMLElement|null} The table.
+ */
 export function perClassTable(per) {
   const rows = Object.entries(per || {}).filter(([, v]) => v && typeof v === 'object');
   if (!rows.length) return null;
@@ -50,6 +55,12 @@ export function perClassTable(per) {
       el('tbody', null, ...shown.map(([name, v]) => el('tr', null, el('th', { scope: 'row', title: name }, name), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k])))))))));
 }
 
+/**
+ * The results of one part (validation or test): the metrics, their intervals, the per-class table and the matrix.
+ * @param {any} part The results of the part.
+ * @param {string} [selection] The metric that chose the best epoch.
+ * @returns {HTMLElement} The block.
+ */
 export function partResults(part, selection = '') {
   const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold');   // in the curves
   const classes = part.classes || Object.keys(part.per_class || {});
@@ -91,12 +102,23 @@ export function replicasTable(rep) {
 }
 
 // ---------------------------------------------------------------- YAML (built here from the config object)
+/**
+ * One value as it is written in YAML.
+ * @param {any} v The value.
+ * @returns {string} The text.
+ */
 function yamlScalar(v) {
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean' || typeof v === 'number') return String(v);
   const s = String(v);
   return /^[A-Za-z][\w.-]*$/.test(s) && !/^(true|false|null|yes|no|on|off|y|n)$/i.test(s) ? s : JSON.stringify(s);
 }
+/**
+ * An object as YAML text, as the config of a run is shown.
+ * @param {object} obj The object.
+ * @param {string} [pad] The indent.
+ * @returns {string} The text.
+ */
 export function toYaml(obj, pad = '') {
   const lines = [];
   for (const [k, v] of Object.entries(obj)) {

@@ -56,7 +56,12 @@ function rangeOf(state, spec) {
   return scale === 'linear' || scale === 'log' ? scale : null;
 }
 
-/* a range is a minimum and a maximum, the minimum below it (above zero on a log scale), as the server checks it */
+/**
+ * A range is a minimum and a maximum, the minimum below it (above zero on a log scale), as the server checks it
+ * @param {number[]} list The two numbers read.
+ * @param {string} range The kind of scale (`log` or linear).
+ * @returns {any} The range, or `{error}` with the text of the problem.
+ */
 function readRange(list, range) {
   if (list.length !== 2) return { error: t('tr.err_range_two') };
   if (list[0] >= list[1]) return { error: t('tr.err_range_order') };
@@ -82,7 +87,13 @@ function scaleHint(state, spec) {
   return t(key, { example: listExample(spec.kind === 'int') });
 }
 
-/* a stored value as the field shows it: a text field (a grid, or a decimal) writes a plain number with the language's decimal sign */
+/**
+ * A stored value as the field shows it: a text field (a grid, or a decimal) writes a plain number with the
+ * language's decimal sign
+ * @param {any} value The value.
+ * @param {boolean} grid Whether the field is a grid.
+ * @returns {string} The text of the field.
+ */
 export function fieldText(value, grid) {
   const text = String(value == null ? '' : value);
   return grid && /^-?\d+\.\d+$/.test(text) ? text.replace('.', decimalSign()) : text;
@@ -153,6 +164,10 @@ function dropStaleErrors(state) {
   for (const key of [...state.st.augBad]) if (!state.st.aug[key.split('.')[0]]) state.st.augBad.delete(key);
 }
 
+/**
+ * Switches the augmentation to the custom one, in the state and in its select.
+ * @param {any} state The state of the form.
+ */
 function toCustom(state) {
   state.st.sel.augmentation = ['custom'];
   state.st.augLevel = 'custom';

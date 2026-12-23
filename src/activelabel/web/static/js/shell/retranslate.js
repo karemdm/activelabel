@@ -39,6 +39,11 @@ const VALUE_KEYS = [['grid.finding', 'tag.']];
 /** What a size on the page looks like ("761.2 KB"): the number changes separator, the unit stays. */
 const SIZE = /^(\d[\d.,]*)(\s?(?:B|KB|MB|GB|TB))$/;
 
+/**
+ * The text with the characters that mean something in a regular expression escaped.
+ * @param {string} s The text.
+ * @returns {string} The escaped text.
+ */
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**

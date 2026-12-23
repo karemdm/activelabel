@@ -36,6 +36,11 @@ export function dateCell(iso) {
   return text ? el('span', { class: 'dt-date', title: fmtMomentFull(iso || '') }, text) : '—';
 }
 
+/**
+ * Whether a cell value counts as empty (null, an empty text or NaN), which sorts last.
+ * @param {any} v The value.
+ * @returns {boolean} True when it is empty.
+ */
 const empty = (v) => v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));
 
 /**

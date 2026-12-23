@@ -26,7 +26,13 @@ export function barList(rows, max = Math.max(1, ...rows.map((r) => r.value))) {
       el('span', { class: 'bar-value' }, r.text != null ? r.text : num(r.value)))));
 }
 
-/* a titled chart with its list of bars and a note under it */
+/**
+ * A titled chart with its list of bars and a note under it
+ * @param {string} title The title.
+ * @param {any[]} rows The bars.
+ * @param {string|null} note The note under the chart.
+ * @returns {HTMLElement} The figure.
+ */
 function chart(title, rows, note) {
   return el('figure', { class: 'dist-chart' },
     el('figcaption', null, el('strong', null, title)),

@@ -162,10 +162,16 @@ export function progressBar(done, total, label) {
   return bar;
 }
 
-/* An empty list says what is missing and puts the action in the same place; the header button is hidden then.
- * The one pattern of every screen (#2084): icon, title, one sentence, one primary action, a minimum height.
- * `content` is the text, or { text, title, level, card, compact }: a heading (level 1-6, default 2), a card around
- * it, or the compact note (icon beside the text) for a small panel. */
+/**
+ * An empty list says what is missing and puts the action in the same place; the header button is hidden then. The
+ * one pattern of every screen (#2084): icon, title, one sentence, one primary action, a minimum height. `content`
+ * is the text, or { text, title, level, card, compact }: a heading (level 1-6, default 2), a card around it, or
+ * the compact note (icon beside the text) for a small panel.
+ * @param {string} iconName The icon.
+ * @param {string|object} content The text, or `{text, title, level, compact, card}`.
+ * @param {...any} actions The buttons or links under the text.
+ * @returns {HTMLElement} The block.
+ */
 export function emptyState(iconName, content, ...actions) {
   const o = typeof content === 'object' && content !== null ? content : { text: content };
   const heading = o.title ? el(`h${o.level || 2}`, { class: 'ds-empty-title' }, o.title) : null;
@@ -211,8 +217,13 @@ export function dropZone(o, onDrop, ...actions) {
   return zone;
 }
 
-/* A failure says what went wrong, in the danger colour, and may put the way out (retry, back) beside it. It is an
- * alert, so a screen reader reads it when it appears. `content` is the message, or { text, title, card }. */
+/**
+ * A failure says what went wrong, in the danger colour, and may put the way out (retry, back) beside it. It is an
+ * alert, so a screen reader reads it when it appears. `content` is the message, or { text, title, card }.
+ * @param {string|object} content The message, or `{text, title, card}`.
+ * @param {...any} actions The buttons or links.
+ * @returns {HTMLElement} The block.
+ */
 export function errorState(content, ...actions) {
   const o = typeof content === 'object' && content !== null ? content : { text: content };
   return el('div', { class: `error-state${o.card ? ' card' : ''}`, role: 'alert' },

@@ -153,6 +153,11 @@ function startBox(dw) {
   paint(dw);
 }
 
+/**
+ * Starts the box of the box tool on the pointer going down.
+ * @param {any} dw The state of the drawing tool.
+ * @param {PointerEvent} e The event.
+ */
 function boxDown(dw, e) {
   if (e.button) return;
   dw.boxA = pointerOn(dw.overlay, e, viewOfTool(dw));
@@ -161,6 +166,11 @@ function boxDown(dw, e) {
   paint(dw);
 }
 
+/**
+ * Moves the far corner of the box with the pointer.
+ * @param {any} dw The state of the drawing tool.
+ * @param {PointerEvent} e The event.
+ */
 function boxMove(dw, e) {
   if (!dw.boxA) return;
   dw.boxB = pointerOn(dw.overlay, e, viewOfTool(dw));
@@ -270,6 +280,11 @@ function onClick(dw, e) {
   if (!near(dw.pts[dw.pts.length - 1])) addPoint(dw, p);
 }
 
+/**
+ * Adds a point to the outline, kept inside the image.
+ * @param {any} dw The state of the drawing tool.
+ * @param {number[]} p The relative `[x, y]`.
+ */
 function addPoint(dw, p) {
   dw.pts.push([Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))]);
   setInside(dw);
@@ -277,6 +292,10 @@ function addPoint(dw, p) {
   paint(dw);
 }
 
+/**
+ * Takes the last point off the outline.
+ * @param {any} dw The state of the drawing tool.
+ */
 function undo(dw) {
   if (!dw.pts.length) return;
   dw.pts.pop();

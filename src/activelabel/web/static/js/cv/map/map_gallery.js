@@ -210,6 +210,10 @@ function sizeTiles(g) {
   g.grid.style.setProperty('--mg-tile', `${DENSITIES[g.density]}px`);
 }
 
+/**
+ * Keeps the density of the gallery in this browser.
+ * @param {any} g The state of the gallery.
+ */
 function save(g) {
   writeItem(DENSITY_KEY, String(g.density));
 }

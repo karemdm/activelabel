@@ -7,7 +7,11 @@ import { el, fill, icon, safeHref } from '../shell/dom.js';
 import { I18N, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
-/* "Imported from CVAT"; the remote name is the tooltip. */
+/**
+ * "Imported from CVAT"; the remote name is the tooltip.
+ * @param {any} origin Where the project was imported from (`tool`, `remote_name`).
+ * @returns {HTMLElement|null} The badge, or null for a project not imported.
+ */
 export const originBadge = (origin) => {
   if (!origin || !origin.tool) return null;
   const known = TOOLS.includes(origin.tool);
@@ -16,7 +20,11 @@ export const originBadge = (origin) => {
     icon(known ? origin.tool : 'info', 14), label);
 };
 
-/* "Linked to CVAT"; the remote project name is the tooltip. */
+/**
+ * "Linked to CVAT"; the remote project name is the tooltip.
+ * @param {any} link The link to the tool (`tool`, `remote_name`).
+ * @returns {HTMLElement} The badge.
+ */
 export const linkBadge = (link) => {
   const known = TOOLS.includes(link.tool);
   const label = known ? t('project.linked_to', { tool: toolName(link.tool) }) : t('project.link_removed');
@@ -36,7 +44,11 @@ export const INTEGRATIONS_URL = '/settings#integrations';
 /** The address the form of a tool proposes (by tool); a tool without one asks for it. */
 export const DEFAULT_URLS = { cvat: 'https://app.cvat.ai' };
 
-/* a tool this version no longer has (an old workspace may still mention one) is named generically */
+/**
+ * A tool this version no longer has (an old workspace may still mention one) is named generically
+ * @param {string} tool The tool.
+ * @returns {string} The text.
+ */
 export const toolName = (tool) => (TOOLS.includes(tool) ? tr(`annotate.tool.${tool}`, tool) : t('annotate.tool_removed'));
 
 /**
@@ -110,11 +122,22 @@ export function openCvatAudit() {
   api('GET', '/cvat/audit').then((data) => show(body, data), (err) => fill(body, el('p', { class: 'test-result bad' }, icon('error'), err.message)));
 }
 
+/**
+ * The list of tasks of a group of the audit, each a link when it has an address.
+ * @param {any[]} tasks The tasks.
+ * @returns {HTMLElement} The list.
+ */
 function taskList(tasks) {
   return el('ul', { class: 'plain audit-tasks' }, ...tasks.map((x) => el('li', null,
   isHttp(x.url) ? el('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.name || `#${x.id}`) : el('span', null, x.name),
   el('span', { class: 'muted small' }, tn('annotate.images_n', x.size)))));
 }
+/**
+ * One group of the audit: its summary and the tasks in it.
+ * @param {any[]} summary The nodes of the summary line.
+ * @param {any[]} tasks The tasks of the group.
+ * @returns {HTMLElement} The details element.
+ */
 function group(summary, tasks) {
   return el('details', { class: 'audit-group' },
   el('summary', null, ...summary, el('span', { class: 'count' }, tn('audit.tasks_n', tasks.length))),

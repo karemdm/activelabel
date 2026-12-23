@@ -48,7 +48,11 @@ export function configFields(config, modelOf) {
   return out;
 }
 
-/* a custom augmentation technique with its settings: "Rotation (degrees 15)" */
+/**
+ * A custom augmentation technique with its settings: "Rotation (degrees 15)"
+ * @param {any} entry The technique (`name`, `params`).
+ * @returns {string} The text.
+ */
 function augText(entry) {
   const settings = Object.entries(entry.params || {}).map(([k, v]) => `${paramName(k)} ${paramValueText(k, v)}`).join(', ');
   const name = tr(`tr.aug.${entry.name}`, String(entry.name));
@@ -95,6 +99,11 @@ export function dataVerdict(cols, { versionOf, foldOf, staleOf = null }) {
   return { versions: versions.length > 1 ? versions : [], folds: folds.length > 1 ? folds : [], stale };
 }
 
+/**
+ * The name of a fold of a comparison.
+ * @param {any} f The fold: null for none, `all`, or its index.
+ * @returns {string} The text.
+ */
 const foldLabel = (f) => (f == null ? t('cmp.no_fold') : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
 
 /**

@@ -20,6 +20,12 @@ import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 
+/**
+ * Saves the name, note and tags of the run and keeps the saved values.
+ * @param {any} d The state of the run detail.
+ * @param {object} fields The fields to save.
+ * @returns {Promise<void>} Resolves when saved.
+ */
 async function saveLabels(d, fields) {
   const saved = await api('PATCH', `/projects/${d.projectId}/runs/${d.number}`, { json: fields });
   d.data = { ...d.data, name: saved.name, note: saved.note, tags: saved.tags };
@@ -27,17 +33,32 @@ async function saveLabels(d, fields) {
   return d.data;
 }
 
-/* a searched setting of a random search: its list, or its range and scale */
+/**
+ * A searched setting of a random search: its list, or its range and scale
+ * @param {any} v The searched setting.
+ * @returns {string} The text.
+ */
 function searchedText(v) {
   return Array.isArray(v) ? `[${v.map(paramText).join(', ')}]` : `${paramText(v.min)}–${paramText(v.max)}${v.scale === 'log' ? ' (log)' : ''}`;
 }
 
-/* the settings the "What the training used" section already shows with the values really used */
+/**
+ * The settings the "What the training used" section already shows with the values really used
+ * @param {any} r The run.
+ * @param {string} key The setting.
+ * @returns {boolean} True when it is shown there.
+ */
 function usedShown(r, key) {
   const su = r.setup || {};
   return (key === 'amp' && su.amp != null) || (key === 'resize' && !!r.resize) || (key === 'ema' && !!su.ema) || (key === 'grad_clip' && !!su.grad_clip);
 }
 
+/**
+ * The section with the configuration the run was asked for, or the error that stopped its reading.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement} The section.
+ */
 function configBlock(d, r) {
   if (r.config_error) return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' }, el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')), d.configError(r));
   const c = r.config || {};
@@ -72,8 +93,12 @@ function configBlock(d, r) {
       el('pre', { class: 'tr-pre', tabindex: '0', 'aria-label': t('tr.yaml') }, yaml)));
 }
 
-/* what the training really used, which may differ from what was asked (a halved batch, no mixed precision on
-   the CPU): recorded by the worker as `setup` (#529) */
+/**
+ * What the training really used, which may differ from what was asked (a halved batch, no mixed precision on the
+ * CPU): recorded by the worker as `setup` (#529)
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The section, or null when nothing was recorded.
+ */
 function setupBlock(r) {
   const su = r.setup || {};
   if (!Object.keys(su).length && !r.resize && !r.tiling && !r.downloads) return null;
@@ -106,8 +131,13 @@ function logButton(d, r) {
   return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget) }, t('tr.log'));
 }
 
-/* "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from the
-   table (#1106, #1772) */
+/**
+ * "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from
+ * the table (#1106, #1772)
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The buttons.
+ */
 function actionsBlock(d, r) {
   const done = savable(r);
   if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), logButton(d, r));
@@ -118,6 +148,12 @@ function actionsBlock(d, r) {
   return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
 }
 
+/**
+ * The progress of a run that is active; for a failed run, the error.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement} The block.
+ */
 function progressBlock(d, r) {
   if (!isActiveJob(r)) return el('div', null, r.status === 'failed' && d.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, d.runError(r))) : null, d.warningsBlock(r));
   const pct = percentOf(r);
@@ -146,6 +182,12 @@ function childLabel(d, c) {
   return [values, c.fold != null ? t('ds.fold', { n: Number(c.fold) + 1 }) : ''].filter(Boolean).join(' · ') || c.id;
 }
 
+/**
+ * Shows one training of a run over folds, reading it; without an id, the run itself again.
+ * @param {any} d The state of the run detail.
+ * @param {string|null} id The training.
+ * @returns {Promise<void>} Resolves when drawn.
+ */
 async function showChild(d, id) {
   if (!id) { d.childSel = null; d.childData = null; d.sig = ''; render(d); return; }
   try {
@@ -219,6 +261,12 @@ function foldsTable(d, r, row, metric) {
     el('tbody', null, ...rows, total));
 }
 
+/**
+ * The list of the trainings of a run over folds, with their results; null for a single training.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The block.
+ */
 function trainingsBlock(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
@@ -285,6 +333,12 @@ function trainingsBlock(d, r) {
       el('thead', null, head), el('tbody', null, ...rows))));
 }
 
+/**
+ * The note that says which training the page shows; null for a single training.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The note.
+ */
 function viewingNote(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
@@ -297,6 +351,12 @@ function viewingNote(d, r) {
     d.childSel ? el('button', { type: 'button', class: 'btn small', onclick: () => showChild(d, null) }, t(isActiveJob(r) ? 'tr.view_current' : overFolds(r) ? 'tr.view_folds' : 'tr.view_best')) : null);
 }
 
+/**
+ * The curves of the run per epoch; null while it has no metrics.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The block.
+ */
 function chartsBlock(d, r) {
   const rows = r.metrics || [];
   if (!rows.length) return null;
@@ -320,6 +380,12 @@ function chartsBlock(d, r) {
     el('div', { class: 'tr-charts' }, loss, score, lr));
 }
 
+/**
+ * The results of the run on its validation and test images; null without results.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The block.
+ */
 function resultsBlock(d, r) {
   const res = r.results;
   if (!res) return null;
@@ -339,6 +405,10 @@ function resultsBlock(d, r) {
     pick, partResults(res[d.part], res.selection));
 }
 
+/**
+ * Draws the whole detail of the run from the data read.
+ * @param {any} d The state of the run detail.
+ */
 function render(d) {
   const r = d.data;
   const view = d.childSel && d.childData ? { ...d.childData, number: r.number } : r;
@@ -361,6 +431,11 @@ function render(d) {
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }
 }
 
+/**
+ * Reads the run, and the training chosen, from the server and draws them.
+ * @param {any} d The state of the run detail.
+ * @returns {Promise<any>} Resolves when drawn.
+ */
 async function read(d) {
   try {
     d.data = await api('GET', `/projects/${d.projectId}/runs/${d.number}`);

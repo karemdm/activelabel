@@ -32,6 +32,11 @@ export function createActivities(page) {
   return { isActive: isActive, isRemoteGone: isRemoteGone, isStale: (job) => isStale(fm, job), jobError: jobFailure, jobStarted: (job) => jobStarted(fm, job), kindActive: (...args) => kindActive(fm, ...args), pollJobs: () => pollJobs(fm), renderJobs: () => renderJobs(fm), syncJobTool: (job) => syncJobTool(fm, job), stopPolling: fm.poller.stop, isPolling: () => fm.poller.running };
 }
 
+/**
+ * First half of the set-up of the strip: takes what it needs from the page, reads the saved choices of this
+ * project and creates the poller.
+ * @param {any} fm The state of the activity strip.
+ */
 function stage1(fm) {
   fm.ctx = fm.page.ctx;
   fm.jobsBox = fm.page.jobsBox;
@@ -66,24 +71,50 @@ function stage1(fm) {
   document.addEventListener(QUEUE_ROWS, fm.onQueueRead);
 }
 
-/* the toasts stack above the strip, never over it (#868): its height, with a gap, while it shows */
+/**
+ * The toasts stack above the strip, never over it (#868): its height, with a gap, while it shows
+ * @param {any} fm The state of the strip.
+ */
 function placeToasts(fm) {
   const h = fm.jobsBox.isConnected && !fm.jobsBox.hidden ? Math.ceil(fm.jobsBox.getBoundingClientRect().height) : 0;
   document.documentElement.style.setProperty('--jobs-h', h ? `${h + TOAST_GAP}px` : '0px');
 }
-/* a failed job's text is the one of its code (jobFailure): a stale comparison says what changed, here or in the tool */
+/**
+ * A failed job's text is the one of its code (jobFailure): a stale comparison says what changed, here or in the
+ * tool
+ * @param {any} fm The state of the strip.
+ * @param {any} job The job.
+ * @returns {boolean} True for a stale comparison.
+ */
 function isStale(fm, job) {
   return job.kind === 'sync_apply' && STALE_CODES.has(job.error_code);
 }
-/* the linked project was deleted in the tool: say so plainly and how to go on */
+/**
+ * The linked project was deleted in the tool: say so plainly and how to go on
+ * @param {any} job The job.
+ * @returns {boolean} True when it is gone.
+ */
 function isRemoteGone(job) {
   return /^sync_/.test(job.kind) && job.error_code === 'remote_gone';
 }
+/**
+ * The tool a sync job talks to, from the job or the answers of the server.
+ * @param {any} fm The state of the activity strip.
+ * @param {any} job The job.
+ * @returns {string} The tool name, or an empty text.
+ */
 function syncJobTool(fm, job) {
   const r = job.result || {};
   const x = fm.ctx.syncTool[job.id] || job.tool || r.tool || (job.params && job.params.tool) || (job.meta && job.meta.tool);
   return typeof x === 'string' ? x : '';
 }
+/**
+ * The name of a kind of job, with the tool for a sync.
+ * @param {any} fm The state of the activity strip.
+ * @param {string} kind The kind of the job.
+ * @param {any} job The job, when there is one.
+ * @returns {string} The text.
+ */
 function kindText(fm, kind, job) {
   if (kind === 'sync_plan') {
     const tool = job ? syncJobTool(fm, job) : '';
@@ -91,9 +122,19 @@ function kindText(fm, kind, job) {
   }
   return jobName(kind);
 }
+/**
+ * Whether a job still waits or runs.
+ * @param {any} job The job.
+ * @returns {boolean} True when it is queued or running.
+ */
 function isActive(job) {
   return job.status === 'queued' || job.status === 'running';
 }
+/**
+ * The step of the project a job belongs to, to open it from the strip.
+ * @param {any} job The job.
+ * @returns {string} The step.
+ */
 function jobStep(job) {
   const kind = String(job.kind || '');
   if (/^sync_/.test(kind)) return 'annotations';
@@ -107,17 +148,31 @@ function jobStep(job) {
   if (/annot/.test(kind)) return 'annotations';
   return 'images';
 }
-/* where a finished job left the App: the address of a view (`url`) or the link of an edit session */
+/**
+ * Where a finished job left the App: the address of a view (`url`) or the link of an edit session
+ * @param {any} job The job.
+ * @returns {string} The address, or an empty text.
+ */
 function appAddress(job) {
   const r = job.result || {};
   const link = (r.links || []).find((l) => l && isHttp(l.url));
   return isHttp(r.url) ? r.url : (link ? link.url : '');
 }
+/**
+ * The id of the session a job opened, wherever its result holds it.
+ * @param {any} job The job.
+ * @returns {any} The id, or undefined.
+ */
 function jobSessionId(job) {
   const s = job.result && job.result.session;
   return s && typeof s === 'object' ? s.id : s;
 }
-/* one job row (used by the bar and by the history dialog) */
+/**
+ * One job row (used by the bar and by the history dialog)
+ * @param {any} fm The state of the strip.
+ * @param {any} job The job.
+ * @returns {HTMLElement} The row.
+ */
 function jobRow(fm, job) {
   const active = isActive(job);
   const step = jobStep(job);
@@ -143,9 +198,17 @@ function jobRow(fm, job) {
     !active && job.status === 'done' && jobResult(job) ? el('div', { class: 'muted job-msg' }, jobResult(job)) : null,
     job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobFailure(job)}`) : null);
 }
+/**
+ * Remembers in this browser whether the strip is minimised and which finished jobs were closed.
+ * @param {any} fm The state of the activity strip.
+ */
 function saveJobsPrefs(fm) {
   writeJson(fm.jobsKey, { min: fm.jobsPrefs.min, closed: [...fm.jobsPrefs.closed].slice(-200) });
 }
+/**
+ * Draws the strip again from the jobs read last.
+ * @param {any} fm The state of the activity strip.
+ */
 function renderJobs(fm) {
   if (fm.ctx.syncDraw) fm.ctx.syncDraw();
   fm.ctx.watchers.forEach((watch) => watch());
@@ -201,6 +264,10 @@ function renderJobs(fm) {
   if (fm.jobsFocus) { const b = fm.jobsBox.querySelector(`[data-jobs="${fm.jobsFocus}"]`); if (b) b.focus(); fm.jobsFocus = null; }
   if (fm.historyDlg && fm.historyDlg.open) fillHistory(fm);
 }
+/**
+ * Fills the history dialog with the finished jobs, newest first, and its Clear button.
+ * @param {any} fm The state of the activity strip.
+ */
 function fillHistory(fm) {
   const finished = [...fm.ctx.jobs].filter((j) => !isActive(j))
     .sort((a, b) => String(b.created).localeCompare(String(a.created)));
@@ -218,19 +285,37 @@ function fillHistory(fm) {
       finished.length ? clear : null,
       el('button', { type: 'button', class: 'btn', onclick: () => closeHistory(fm) }, t('common.close')))));
 }
+/**
+ * Opens the history dialog (created on first use).
+ * @param {any} fm The state of the activity strip.
+ */
 function openHistory(fm) {
   if (!fm.historyDlg) { fm.historyDlg = el('dialog', { class: 'dialog wide', 'aria-label': t('jobs.history_title') }); document.body.appendChild(fm.historyDlg); }
   fillHistory(fm);
   openModal(fm.historyDlg);
 }
+/**
+ * Closes the history dialog when it is open.
+ * @param {any} fm The state of the activity strip.
+ */
 function closeHistory(fm) { if (fm.historyDlg && fm.historyDlg.open) fm.historyDlg.close(); }
-/* one line saying what a finished job changed */
+/**
+ * Cancels a job and reads the jobs again; a failure shows as a toast.
+ * @param {any} fm The state of the strip.
+ * @param {any} job The job.
+ * @returns {Promise<void>} Resolves when done.
+ */
 async function cancelJob(fm, job) {
   try {
     await api('POST', `/jobs/${job.id}/cancel`);
     await pollJobs(fm);
   } catch (err) { toastError(err); }
 }
+/**
+ * Reads the jobs of the project and draws them; the poller calls it.
+ * @param {any} fm The state of the activity strip.
+ * @returns {Promise<void>} Resolves when the strip is drawn.
+ */
 async function readJobs(fm) {
   const data = await api('GET', `/projects/${fm.projectId}/jobs`);
   fm.readAt = Date.now();
@@ -273,16 +358,33 @@ async function readJobs(fm) {
   }
   return jobs.some(isActive);
 }
-/* a failing read is said once and tried again every 5 s; a 404 means the project was deleted (maybe in another tab) */
+/**
+ * A failing read is said once and tried again every 5 s; a 404 means the project was deleted (maybe in another
+ * tab)
+ * @param {any} fm The state of the strip.
+ * @param {any} err The error.
+ * @returns {boolean} False when the project is gone (the poll stops).
+ */
 function readFailed(fm, err) {
   if (err.status === 404) { fm.showMissing(); return false; }
   if (!fm.ctx.pollFailing) toastError(err);
   fm.ctx.pollFailing = true;
   return undefined;
 }
+/**
+ * Reads the jobs now and keeps polling.
+ * @param {any} fm The state of the activity strip.
+ * @returns {any} What the poller returns.
+ */
 function pollJobs(fm) {
   return fm.poller.start();
 }
+/**
+ * Reacts to a read of the queue: reads the jobs of this project when the poll is idle, and stops listening when
+ * the page was left.
+ * @param {any} fm The state of the activity strip.
+ * @param {any} e The queue event.
+ */
 function onQueueRead(fm, e) {
   fm.shown = fm.shown || fm.jobsBox.isConnected;
   if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, fm.onQueueRead); return; }   // the page was left
@@ -295,6 +397,12 @@ function onQueueRead(fm, e) {
   const fresh = !fm.endedNews && (fm.readAt === undefined || Date.now() - fm.readAt < FRESH_MS);
   if (!fm.poller.running && !fresh) pollJobs(fm);
 }
+/**
+ * Notes a job just started by a step and reads the jobs, so the buttons that wait for it are disabled.
+ * @param {any} fm The state of the activity strip.
+ * @param {any} job The job.
+ * @returns {Promise<void>} Resolves after the read.
+ */
 async function jobStarted(fm, job) {
   if (job && job.id) {
     fm.ctx.jobStatus.set(job.id, job.status || 'queued');
@@ -302,6 +410,12 @@ async function jobStarted(fm, job) {
   }
   await pollJobs(fm);  // so the buttons that wait for this job are disabled when the caller redraws
 }
+/**
+ * Whether a job of one of the kinds is queued or running.
+ * @param {any} fm The state of the activity strip.
+ * @param {...string[]} kinds The kinds.
+ * @returns {boolean} True when one is active.
+ */
 function kindActive(fm, ...kinds) {
   return fm.ctx.jobs.some((j) => kinds.includes(j.kind) && isActive(j));
 }

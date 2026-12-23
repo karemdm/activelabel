@@ -124,6 +124,11 @@ export function fiftyoneError(err) {
   return true;
 }
 
+/**
+ * The card of FiftyOne: whether it is installed and, if not, how to install it.
+ * @param {any} fo What the server tells of FiftyOne (`installed`, `version`, `provides`, `install`).
+ * @returns {HTMLElement} The card.
+ */
 function fiftyoneCard(fo) {
   const installed = !!fo.installed;
   return el('section', { class: 'card feature-card', 'aria-labelledby': 'feat-fo' },
@@ -139,6 +144,12 @@ function fiftyoneCard(fo) {
     installed ? null : el('p', { class: 'hint' }, t('features.fo_restart')));
 }
 
+/**
+ * The card of the training environment: its packages and size, and the button that removes it.
+ * @param {any} env What the server tells of the environment.
+ * @param {Function} redraw Draws the page again after the environment changed.
+ * @returns {HTMLElement} The card.
+ */
 function environmentCard(env, redraw) {
   const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const packages = Object.entries(env.packages || {});

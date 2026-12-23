@@ -231,6 +231,14 @@ async function review(block) {
     block.ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
   } catch (err) { toastError(err); }
 }
+/**
+ * A form field: label, control and optional hint tied to it.
+ * @param {string} id The id of the control.
+ * @param {string} label The label.
+ * @param {HTMLElement} control The control.
+ * @param {string|null} hint The hint.
+ * @returns {HTMLElement} The field.
+ */
 function field(id, label, control, hint) {
   return el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
 }
@@ -324,6 +332,12 @@ function reviewNode(block) {
       el('span', null, tn('al.review_text', block.data.review)),
       el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: () => review(block) }, t('al.review_open'))));
 }
+/**
+ * A metric as its name and value, a dash when it has no value.
+ * @param {string} metric The metric.
+ * @param {any} value The value.
+ * @returns {string} The text.
+ */
 function metricText(metric, value) {
   return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
 }

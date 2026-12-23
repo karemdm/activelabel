@@ -47,7 +47,12 @@ export const SETTINGS = 'settings';
 /** The counts of the project, empty before it is read. */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 
-/* where the last tab of a step is remembered, per project */
+/**
+ * Where the last tab of a step is remembered, per project
+ * @param {any} projectId The project.
+ * @param {string} key The step.
+ * @returns {string} The storage key.
+ */
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
 /**

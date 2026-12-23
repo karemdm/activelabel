@@ -18,6 +18,12 @@ import { emptyState, statusBadge } from '../../shell/widgets.js';
 import { can } from '../../shell/capabilities.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
+/**
+ * A part of a whole as a percent with one decimal, a dash for an empty whole.
+ * @param {number} part The part.
+ * @param {number} whole The whole.
+ * @returns {string} The text.
+ */
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
 
 /**

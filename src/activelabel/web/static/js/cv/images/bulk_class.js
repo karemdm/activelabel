@@ -175,6 +175,10 @@ async function exactPreview(bar, ids, name) {
   }
 }
 
+/**
+ * Hides and empties the notice of the bar, and forgets its conflict.
+ * @param {any} bar The state of the bar.
+ */
 function hideNotice(bar) {
   bar.conflict = null;
   bar.notice.hidden = true;

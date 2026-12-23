@@ -251,6 +251,10 @@ const SECTIONS = [
   ['trash', 'settings.nav_trash'],
 ];
 
+/**
+ * Draws the settings page: one section after another with a navigation that follows the scroll. Does nothing
+ * without `#settings-root`.
+ */
 export function initSettings() {
   const root = document.getElementById('settings-root');
   if (!root) return;

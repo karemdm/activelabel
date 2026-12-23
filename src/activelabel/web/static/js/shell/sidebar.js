@@ -87,6 +87,10 @@ function bindDrawer(state) {
   if (state.wide && state.wide.addEventListener) state.wide.addEventListener('change', (e) => { if (!e.matches) close(state, false); });
 }
 
+/**
+ * Whether the navigation drawer is open.
+ * @returns {boolean} True when it is open.
+ */
 function isOpen() {
   return document.body.classList.contains('nav-open');
 }

@@ -61,10 +61,25 @@ export const mergeReport = (acc, r) => {
   }
 };
 
-/* the server's rejection reasons are codes (`unsafe_path`, `too_large`...): the text is `reason.<code>`, the code itself when the server is newer */
+/**
+ * The server's rejection reasons are codes (`unsafe_path`, `too_large`...): the text is `reason.<code>`, the code
+ * itself when the server is newer
+ * @param {any} reason The code of the reason.
+ * @returns {string} The text.
+ */
 const reasonText = (reason) => tr(`reason.${reason}`, String(reason));
+/**
+ * The name of a file in a report, which may be the name itself or an object with `name`.
+ * @param {any} x The entry.
+ * @returns {string} The name, or an empty text.
+ */
 const nameOf = (x) => (typeof x === 'string' ? x : (x && x.name) || '');
 
+/**
+ * A list that opens and closes, its summary telling which of the two a click does.
+ * @param {HTMLElement[]} rows The items.
+ * @returns {HTMLElement} The details element.
+ */
 function expandable(rows) {
   const summary = el('summary', null, t('images.show_list'));
   const details = el('details', { class: 'expand' }, summary, el('ul', { class: 'plain scroll-box' }, ...rows));

@@ -76,6 +76,13 @@ export function tableRows(curves, name, step = TABLE_STEP) {
     .filter((_, i) => i % step === 0 || i === curves.confidence.length - 1);
 }
 
+/**
+ * Creates an SVG element with its attributes and children (texts or nodes).
+ * @param {string} tag The tag.
+ * @param {object|null} attrs The attributes.
+ * @param {...any} kids The children.
+ * @returns {SVGElement} The element.
+ */
 function svg(tag, attrs, ...kids) {
   const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
@@ -83,8 +90,15 @@ function svg(tag, attrs, ...kids) {
   return n;
 }
 
-/* A chart with both axes from 0 to 1 (the title names y first, then x). series: [{name, points: [[x, y], ...]}]; `mark` draws a dotted vertical
-   rule at x = mark.x with its legend text. */
+/**
+ * A chart with both axes from 0 to 1 (the title names y first, then x). series: [{name, points: [[x, y], ...]}];
+ * `mark` draws a dotted vertical rule at x = mark.x with its legend text.
+ * @param {string} title The title.
+ * @param {string} xName The name of the x axis.
+ * @param {any[]} series The series.
+ * @param {any|null} mark The rule to draw.
+ * @returns {HTMLElement} The chart.
+ */
 function unitChart(title, xName, series, mark) {
   const W = 440;
   const H = 230;
@@ -113,6 +127,13 @@ function unitChart(title, xName, series, mark) {
       mark ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), mark.label) : null));
 }
 
+/**
+ * The values of the curves of the chosen class as a table in a details element.
+ * @param {any} curves The curves.
+ * @param {string} name The class ('' for all).
+ * @param {string} label The title of the table.
+ * @returns {HTMLElement} The element.
+ */
 function curveTable(curves, name, label) {
   const fmt = (v) => (Number.isFinite(v) ? nf3.format(v) : '–');
   return el('details', { class: 'tr-curve-table' },
@@ -124,6 +145,12 @@ function curveTable(curves, name, label) {
         el('th', { scope: 'row' }, nf2.format(r.confidence)), el('td', null, fmt(r.precision)), el('td', null, fmt(r.recall)), el('td', null, fmt(r.f1))))))));
 }
 
+/**
+ * The charts of the curves of a part for the class chosen ('' for all of them).
+ * @param {any} part The part.
+ * @param {string} name The class.
+ * @returns {any[]} The charts.
+ */
 function charts(part, name) {
   const { curves } = part;
   const choice = curveChoices(curves).find((c) => c.value === name) || curveChoices(curves)[0];

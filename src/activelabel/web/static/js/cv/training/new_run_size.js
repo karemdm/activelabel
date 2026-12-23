@@ -12,7 +12,19 @@ export const SMALL_OBJECT_PX = 16;
 /** A median shorter side below this share of the model's input size is well below it. */
 const SMALL_IMAGE_SHARE = 0.5;
 
+/**
+ * A value rounded up to a multiple.
+ * @param {number} v The value.
+ * @param {number} m The multiple.
+ * @returns {number} The rounded value.
+ */
 const roundUp = (v, m) => Math.ceil(v / m) * m;
+/**
+ * Whether a parameter still has its default value.
+ * @param {any} spec The parameter.
+ * @param {any} values The values typed.
+ * @returns {boolean} True when it is the default.
+ */
 const unchanged = (spec, values) => String(values[spec.name] ?? spec.default).trim() === String(spec.default);
 
 /**

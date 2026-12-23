@@ -9,6 +9,13 @@ import { nf3, t } from '../../shell/i18n.js';
 const W = 440;
 const H = 210;
 
+/**
+ * Creates an SVG element with its attributes and children (texts or nodes).
+ * @param {string} tag The tag.
+ * @param {object|null} attrs The attributes.
+ * @param {...any} kids The children.
+ * @returns {SVGElement} The element.
+ */
 function svg(tag, attrs, ...kids) {
   const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
@@ -16,7 +23,17 @@ function svg(tag, attrs, ...kids) {
   return n;
 }
 
+/**
+ * The points whose value is a finite number.
+ * @param {number[][]} points The `[epoch, value]` points.
+ * @returns {number[][]} The finite ones.
+ */
 const finite = (points) => points.filter(([, y]) => Number.isFinite(y));
+/**
+ * A value rounded to three decimals and written in the language of the page.
+ * @param {number} v The value.
+ * @returns {string} The text.
+ */
 const threeDecimals = (v) => nf3.format(Math.round(v * 1000) / 1000);
 
 /**
@@ -219,6 +236,12 @@ function bindPointer(state) {
   });
 }
 
+/**
+ * The style class of a series: its own, or one by position.
+ * @param {any} s The series.
+ * @param {number} i Its position.
+ * @returns {string} The class.
+ */
 function cls(s, i) {
   return s.cls || `s${i + 1}`;
 }

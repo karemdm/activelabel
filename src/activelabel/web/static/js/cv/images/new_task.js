@@ -191,6 +191,11 @@ function guardClose(dialog) {
   });
 }
 
+/**
+ * The entries that are not files to skip (such as the system files of a folder).
+ * @param {any[]} entries The entries.
+ * @returns {any[]} The usable ones.
+ */
 function usable(entries) {
   return entries.filter((e) => !SKIP_FILES.has(e.name.split('/').pop().toLowerCase()));
 }

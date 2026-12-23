@@ -43,6 +43,12 @@ export function groupLeakLine(report) {
   return el('p', { class: 'leak-groups' }, el('strong', null, tn('leaks.groups', g.count, { n: num(g.count) })), examples ? ` ${examples}` : '');
 }
 
+/**
+ * The thumbnail of an image of the project, loaded when it comes into view.
+ * @param {any} projectId The project.
+ * @param {any} id The image.
+ * @returns {HTMLElement} The picture.
+ */
 const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
 
 /** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found. */

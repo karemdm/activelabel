@@ -9,7 +9,11 @@ import { openInView } from './in_view.js';
 /* the form dialogs that ask before closing with changes: dialog -> { dirty, asking } */
 const guards = new WeakMap();
 
-/* the values of the fields of a dialog, to tell whether something was changed since it opened */
+/**
+ * The values of the fields of a dialog, to tell whether something was changed since it opened
+ * @param {any} dlg The dialog.
+ * @returns {string} The values as one text.
+ */
 function fieldValues(dlg) {
   return JSON.stringify([...dlg.querySelectorAll('input, select, textarea')].map((f) => {
     if (f.type === 'checkbox' || f.type === 'radio') return f.checked;

@@ -40,6 +40,14 @@ let lightbox = null;  // one lightbox dialog, reused
 /** The position the lightbox says ("9 of 105"): `items` is one page of the grid, which starts at `offset` among
  *  `total` images (all of them when `total` is not given). */
 export const lightboxPosition = (offset, index, count, total = null) => ({ n: (offset || 0) + index + 1, total: total ?? count });
+/**
+ * The position of the image in the lightbox, as the text of its two numbers.
+ * @param {number} offset Images before this page.
+ * @param {number} index The index in the page.
+ * @param {number} count Images in the page.
+ * @param {number|null} total Images in all.
+ * @returns {object} The position and the total.
+ */
 const lightboxPositionText = (offset, index, count, total) => {
   const p = lightboxPosition(offset, index, count, total);
   return { n: num(p.n), total: num(p.total) };

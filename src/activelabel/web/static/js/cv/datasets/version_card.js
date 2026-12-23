@@ -46,11 +46,20 @@ export function isClassification(step) {
   return can(step.ctx.project, 'single_class');
 }
 
-/* sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists */
+/**
+ * Sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists
+ * @param {any} x A count or a list of ids.
+ * @returns {number} How many.
+ */
 function count(x) {
   return (Array.isArray(x) ? x.length : Number(x) || 0);
 }
 
+/**
+ * The sizes of the parts of a version as counts, from a version or from the preview (counts or lists of ids).
+ * @param {any} d The version or preview.
+ * @returns {any} `{train, val, test}` or `{test, folds}`.
+ */
 export function normSizes(d) {
   if (d.sizes) return d.sizes;
   const src = d.parts || d;
@@ -61,7 +70,12 @@ export function normSizes(d) {
 }
 
 /* one entry per part to draw: {key, label, n, cls, part, fold}; folds take the series colours in turn */
-/* parts to show: the ones with images, and the ones that were asked for even if they ended up empty */
+/**
+ * Parts to show: the ones with images, and the ones that were asked for even if they ended up empty
+ * @param {any} sizes The sizes of the parts.
+ * @param {any} options The options the version was asked with.
+ * @returns {any[]} The parts to show.
+ */
 export function partItems(sizes, options) {
   const asked = ((options || {}).split) || {};
   const wanted = (p) => count(sizes[p]) > 0 || p === 'train' || Number(asked[p]) > 0;
@@ -76,15 +90,30 @@ export function partItems(sizes, options) {
   return items;
 }
 
+/**
+ * How many images the parts hold together.
+ * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
+ * @returns {number} The sum.
+ */
 export function totalOf(items) {
   return items.reduce((a, x) => a + x.n, 0);
 }
 
+/**
+ * A part of a whole as a whole percent (0 for an empty whole).
+ * @param {number} n The part.
+ * @param {number} total The whole.
+ * @returns {number} The percent.
+ */
 export function pctOf(n, total) {
   return (total > 0 ? Math.round((n / total) * 100) : 0);
 }
 
-/* the shares of the parts, rounded so that they add up to 100 (largest remainder, #636) */
+/**
+ * The shares of the parts, rounded so that they add up to 100 (largest remainder, #636)
+ * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
+ * @returns {number[]} The percent of each part.
+ */
 function pctsOf(items) {
   return sharesOf(items.map((x) => x.n));
 }
@@ -131,17 +160,33 @@ function cardPixels(items, stats) {
   return panel ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('px.title')), panel) : null;
 }
 
+/**
+ * The bar whose segments are as wide as the parts; parts with no images have none.
+ * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
+ * @param {string} label The text for screen readers.
+ * @returns {HTMLElement} The bar.
+ */
 export function partsBar(items, label) {
   return el('div', { class: 'ds-bar', role: 'img', 'aria-label': label },
     ...items.filter((x) => x.n > 0).map((x) => el('span', { class: `ds-seg ds-${x.cls}`, style: `flex-grow:${x.n}`, title: `${x.label}: ${num(x.n)}` })));
 }
 
+/**
+ * The legend of the bar: each part with its count and percent.
+ * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
+ * @returns {HTMLElement} The list.
+ */
 export function legend(items) {
   return el('ul', { class: 'ds-legend' }, ...items.map((x) => el('li', null,
   el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), `${x.label}: `, el('strong', null, num(x.n)),
   el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))));
 }
 
+/**
+ * The parts and their counts as one text, for the label of the bar.
+ * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
+ * @returns {string} The text.
+ */
 export function barLabel(items) {
   return items.map((x) => `${x.label} ${num(x.n)}`).join(', ');
 }
@@ -150,15 +195,31 @@ export function barLabel(items) {
 /** Keys of a version's stats that are reports about the whole split, not parts (#961, #978). */
 const REPORT_KEYS = new Set(['targets', 'pixels']);
 
+/**
+ * The statistics of every part of a version, whether it was cut in folds or in parts.
+ * @param {any} stats The statistics of the version.
+ * @returns {any[]} The statistics of each part.
+ */
 export function statsList(stats) {
   const parts = stats && !Array.isArray(stats.folds) ? Object.entries(stats).filter(([k]) => !REPORT_KEYS.has(k)).map(([, s]) => s) : [];
   return (stats ? (Array.isArray(stats.folds) ? [...stats.folds, stats.test] : parts).filter((s) => s && typeof s === 'object') : []);
 }
 
+/**
+ * How many images without objects the parts hold.
+ * @param {any} stats The statistics of the version.
+ * @returns {number} The count.
+ */
 function backgroundOf(stats) {
   return statsList(stats).reduce((a, s) => a + (Number(s.background) || 0), 0);
 }
 
+/**
+ * The statistics of one part or fold of the version.
+ * @param {any} stats The statistics of the version.
+ * @param {any} item The part or fold.
+ * @returns {any} Its statistics, or an empty object.
+ */
 export function statFor(stats, item) {
   if (!stats) return {};
   if (item.fold != null) return (Array.isArray(stats.folds) ? stats.folds[item.fold] : stats[`fold${item.fold + 1}`] || stats[`fold_${item.fold + 1}`] || stats[`fold${item.fold}`]) || {};
@@ -167,6 +228,13 @@ export function statFor(stats, item) {
 /* one warning per fact: an empty part says so once (not "class missing" for every class), and the
    proportion drift is said once */
 
+/**
+ * The warnings of a version as they are shown: each once, a missing class of an empty part as an empty part, the
+ * drift of the proportions as one warning, and the classes missing from one part together.
+ * @param {any[]|null} warnings The warnings of the version.
+ * @param {any[]} items The parts.
+ * @returns {any[]} The warnings to show.
+ */
 export function cleanWarnings(warnings, items) {
   const empty = new Set(items.filter((x) => x.n === 0).map((x) => (x.fold != null ? `fold${x.fold}` : x.part)));
   const seen = new Set();
@@ -209,7 +277,11 @@ export function cleanWarnings(warnings, items) {
     ? { code: 'class_missing', part: w.part, fold: w.fold, class: w.classes[0], available: w.available[0], avoidable: w.avoidable[0], groups: w.groups[0], parts: w.parts } : w));
 }
 
-/* why a hold-out version cannot train a model (an empty training or validation part), or null */
+/**
+ * Why a hold-out version cannot train a model (an empty training or validation part), or null
+ * @param {any} sizes The sizes of the parts.
+ * @returns {string|null} The reason, or null when it can train.
+ */
 export function trainBlockReason(sizes) {
   if (Array.isArray(sizes.folds)) return null;
   if (!count(sizes.train)) return t('ds.cannot_train_train');
@@ -217,23 +289,48 @@ export function trainBlockReason(sizes) {
   return null;
 }
 
-/* information about the videos that were cut into segments (not a warning) */
+/**
+ * Information about the videos that were cut into segments (not a warning)
+ * @param {any[]|null} warnings The warnings.
+ * @returns {any[]} The notes of the cut videos.
+ */
 export function videoInfos(warnings) {
   return (warnings || []).filter((w) => w.code === 'video_split');
 }
 
-/* parts of one video sit in training and in validation/test: the scores may be optimistic (shown prominently) */
+/**
+ * Parts of one video sit in training and in validation/test: the scores may be optimistic (shown prominently)
+ * @param {any[]|null} warnings The warnings.
+ * @returns {any|null} The warning, or null.
+ */
 export function sharedVideos(warnings) {
   return (warnings || []).find((w) => w.code === 'video_parts_shared') || null;
 }
 
+/**
+ * The alert that parts of one video are in different parts of the version.
+ * @param {any|null} w The warning of the shared videos.
+ * @param {string} [tag] The element to build.
+ * @returns {HTMLElement|null} The alert, or null without the warning.
+ */
 export function sharedAlert(w, tag = 'div') {
   return (w ? el(tag, { class: 'ds-shared', role: 'alert' }, icon('warning', 16), el('strong', null, t('ds.w_video_parts_shared'))) : null);
 }
 
-/* the gap actually used for a video, from the version's or the preview's video list */
+/**
+ * The gap actually used for a video, from the version's or the preview's video list
+ * @param {any} w The warning of the video.
+ * @param {any[]|null} videos The videos of the version.
+ * @returns {number} The seconds, or 0.
+ */
 function gapSecondsOf(w, videos) { const v = (videos || []).find((x) => x.video === w.video); return v && Number(v.gap_seconds) > 0 ? Number(v.gap_seconds) : 0; }
 
+/**
+ * The text of the note on a video that was cut into segments, with the gap kept between them.
+ * @param {any} w The note.
+ * @param {any[]|null} [videos] The videos of the version.
+ * @returns {string} The text.
+ */
 export function videoText(w, videos = null) {
   const parts = (w.parts || []).map((p) => (p === 'fold' ? t('ds.folds_word') : partName(p))).join(t('ds.and'));
   const vars = { name: w.name || w.video, parts, gap: num(w.gap || 0) };
@@ -243,10 +340,20 @@ export function videoText(w, videos = null) {
   return tn(key, w.segments, vars) + gapNote;
 }
 
-/* a class with images enough for every part, but in fewer groups of images that stay together than parts (#1935) */
+/**
+ * A class with images enough for every part, but in fewer groups of images that stay together than parts (#1935)
+ * @param {number|null} groups The groups of images that stay together.
+ * @param {number} available The images of the class.
+ * @param {number|null} parts The parts.
+ * @returns {boolean} True when there are fewer groups than parts.
+ */
 const fewGroups = (groups, available, parts) => groups != null && parts != null && groups < parts && available >= parts;
 
-/* whether a missing class could have been in every part (the API says; older versions do not) */
+/**
+ * Whether a missing class could have been in every part (the API says; older versions do not)
+ * @param {any} w The warning.
+ * @returns {string} The text, or an empty one.
+ */
 function avoidText(w) {
   if (w.code === 'class_missing') {
     if (w.avoidable == null) return '';
@@ -286,8 +393,14 @@ export function classReasonList(w) {
   return el('ul', { class: 'ds-class-reasons' }, ...reasons.map(([c, why]) => el('li', null, el('strong', null, c), ': ', why)));
 }
 
-/* warnings in plain words; short = for the badges on a card; reasonsApart = the reason of each missing class is listed
-   apart (#2294), so the line does not sum them up */
+/**
+ * Warnings in plain words; short = for the badges on a card; reasonsApart = the reason of each missing class is
+ * listed apart (#2294), so the line does not sum them up
+ * @param {any} w The warning.
+ * @param {any[]} items The parts.
+ * @param {boolean} [short] The short text of a badge.
+ * @returns {string} The text.
+ */
 export function warnText(w, items, short = false, reasonsApart = false) {
   const part = w.fold != null ? t('ds.fold', { n: w.fold + 1 }) : partName(w.part);
   const code = String(w.code || '');
@@ -346,10 +459,20 @@ export function warnText(w, items, short = false, reasonsApart = false) {
 
 // ---------------------------------------------------------------- list
 
+/**
+ * The group a warning is counted in.
+ * @param {any} w The warning.
+ * @returns {string} The group.
+ */
 function warnGroup(w) {
   return WARN_GROUP[w.code] || (/drift|group/.test(String(w.code)) ? 'balance' : 'other');
 }
 
+/**
+ * The count of the warnings by group, as one line.
+ * @param {any[]} list The warnings.
+ * @returns {string} The text.
+ */
 export function warnSummary(list) {
   const count = new Map();
   list.forEach((w) => count.set(warnGroup(w), (count.get(warnGroup(w)) || 0) + 1));
