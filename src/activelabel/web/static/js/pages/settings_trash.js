@@ -7,6 +7,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtBytes, fmtDateTime, t, tn } from '../shell/i18n.js';
+import { onLanguage } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 
 /**
@@ -177,6 +178,7 @@ function focusAfter(body, focus, index) {
 export function trashSection() {
   const body = el('div', { class: 'trash-body' }, el('p', { class: 'muted' }, t('common.loading')));
   drawTrash(body);
+  onLanguage(body, () => { drawTrash(body); });   // each row joins its type, date and size: drawn again, not swapped
   return el('section', { class: 'card settings-section', id: 'trash', 'aria-labelledby': 'trash-title' },
     el('h2', { id: 'trash-title', tabindex: '-1' }, t('trash.title')),
     el('p', { class: 'muted' }, t('trash.help')),

@@ -75,3 +75,20 @@ test('the link to the Trash counts its projects and stays hidden while it is emp
     assert.equal(link.hidden, true);
   });
 });
+
+test('the link to the Trash is written again, with its number, when the language changes', async () => {
+  const pt = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  await withApi({ 'GET /api/trash?sizes=false': { projects: [{ id: 'a' }, { id: 'b' }], bytes: 0 } }, async () => {
+    const link = document.body.appendChild(u.trashLink());
+    await settle();
+    setMessages(pt, 'pt');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    assert.equal(link.textContent, 'Lixeira (2)');
+    assert.equal(link.hidden, false);
+    setMessages(en, 'en');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'en' } }));
+    assert.equal(link.textContent, 'Trash (2)');
+    link.remove();
+  });
+});

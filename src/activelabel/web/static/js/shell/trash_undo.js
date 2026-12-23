@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { el } from './dom.js';
 import { t } from './i18n.js';
+import { onLanguage } from './language.js';
 import { readJson, removeItem, writeJson } from './storage.js';
 import { toast, toastError } from './toast.js';
 
@@ -62,10 +63,15 @@ export function showDeletedToast(reload = () => location.reload()) {
  */
 export function trashLink() {
   const link = /** @type {HTMLAnchorElement} */ (el('a', { href: TRASH_HREF, class: 'btn', 'data-act': 'open-trash', hidden: true }));
+  let count = 0;
+  const paint = () => {
+    link.textContent = t('trash.link', { n: count });
+    link.hidden = !count;
+  };
   api('GET', '/trash?sizes=false').then((answer) => {
-    const n = answer.projects.length;
-    link.textContent = t('trash.link', { n });
-    link.hidden = !n;
+    count = answer.projects.length;
+    paint();
   }).catch(() => { /* no link: the Trash is still in the settings */ });
+  onLanguage(link, paint);   // the number is inside the text: written again, not swapped
   return link;
 }
