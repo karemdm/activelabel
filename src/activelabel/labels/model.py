@@ -14,6 +14,7 @@ import json
 import math
 import threading
 from collections import Counter, OrderedDict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -510,8 +511,9 @@ def annotations_path(project_dir: Path) -> Path:
 _CACHE_SIZE = 8  # projects kept parsed; the least recently read one leaves first
 _CACHE: OrderedDict[Path, tuple[int, int, AnnotationSet | None]] = OrderedDict()
 _CACHE_GUARD = threading.Lock()
-# JSON text of the labels of each image of a cached set, kept with the very list it was made from (#1957):
-# a save of one image writes the text of the others again without making it again
+# JSON text of the entry of each image of a cached set (``"<id>": [labels]``), kept with the very list it was
+# made from (#1957): a save of one image writes the text of the others again without making it (nor the
+# quoted id, #2141) again
 _TEXTS: dict[Path, dict[str, tuple[list[Label], str]]] = {}
 
 
@@ -656,7 +658,9 @@ def annotations_lock(project_dir: Path) -> threading.RLock:
     return _annotation_lock_for(Path(project_dir))
 
 
-def save_annotations(project_dir: Path, annotations: AnnotationSet, handed_over: bool = False) -> None:
+def save_annotations(
+    project_dir: Path, annotations: AnnotationSet, handed_over: bool = False, changed: Collection[str] = ()
+) -> None:
     """Save the ground truth of a project (stamps ``source.saved``).
 
     The cache keeps the set built from the dict just written, so the next read does not parse the file
@@ -672,6 +676,8 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet, handed_over:
         project_dir: the project's folder.
         annotations: the set to write; its ``source`` gets the time of the save.
         handed_over: the caller gives ``annotations`` away and shares only unchanged lists with the cache.
+        changed: with ``handed_over``, the only images whose list may differ from the cached one: the text of
+            the others is taken as it is, without a pass over every image (#2141).
     """
     annotations.source = {**annotations.source, "saved": now()}
     path = annotations_path(project_dir)
@@ -680,7 +686,7 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet, handed_over:
     data: dict[str, Any] = {}
     try:
         if handed_over:
-            texts = _texts_of(key, annotations.images)
+            texts = _texts_of(key, annotations.images, changed)
             write_text(path, _annotations_text(path, annotations, texts))
         else:
             data = annotations.as_dict()
@@ -702,26 +708,51 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet, handed_over:
         _TEXTS[key] = texts  # none after a save of a set the caller keeps: its lists may still change
 
 
-def _texts_of(key: Path, images: dict[str, list[Label]]) -> dict[str, tuple[list[Label], str]]:
-    """The JSON text of the labels of each image, made again only for a list not written before.
+def _texts_of(
+    key: Path, images: dict[str, list[Label]], changed: Collection[str] = ()
+) -> dict[str, tuple[list[Label], str]]:
+    """The JSON text of the entry of each image, made again only for a list not written before.
 
     Args:
         key: the resolved path of ``annotations.json``.
         images: the labels of each image, as they are saved.
+        changed: the only images whose list may have changed, when the caller knows them; used only when
+            the texts kept cover exactly the other images.
 
     Returns:
-        image id -> (its list, the JSON text of the list).
+        image id -> (its list, the JSON text of its entry: the quoted id, ``: `` and the list).
     """
     with _CACHE_GUARD:
         known = _TEXTS.get(key, {})
+    if changed and known and (images.keys() ^ known.keys()) <= set(changed):
+        updated = dict(known)
+        for image_id in changed:
+            updated.pop(image_id, None)
+            if image_id in images:
+                updated[image_id] = _entry(image_id, images[image_id])
+        return updated
     out: dict[str, tuple[list[Label], str]] = {}
     for image_id, labels in images.items():
         kept = known.get(image_id)
         if kept is not None and kept[0] is labels:
             out[image_id] = kept
         else:
-            out[image_id] = (labels, json.dumps([lb.as_dict() for lb in labels], ensure_ascii=False))
+            out[image_id] = _entry(image_id, labels)
     return out
+
+
+def _entry(image_id: str, labels: list[Label]) -> tuple[list[Label], str]:
+    """The list of one image with the JSON text of its entry in ``annotations.json``.
+
+    Args:
+        image_id: the image.
+        labels: its labels.
+
+    Returns:
+        ``(labels, '"<id>": [...]')``.
+    """
+    text = json.dumps([lb.as_dict() for lb in labels], ensure_ascii=False)
+    return labels, f"{json.dumps(image_id, ensure_ascii=False)}: {text}"
 
 
 def _annotations_text(
@@ -732,7 +763,7 @@ def _annotations_text(
     Args:
         path: the file (for its format version, :func:`activelabel.core.storage.stamped`).
         annotations: the set.
-        texts: the JSON text of the labels of each image (:func:`_texts_of`).
+        texts: the JSON text of the entry of each image (:func:`_texts_of`).
 
     Returns:
         The JSON text.
@@ -740,7 +771,5 @@ def _annotations_text(
     head = stamped(
         path, {"task": annotations.task.value, "classes": annotations.classes, "source": annotations.source}
     )
-    images = ", ".join(
-        f"{json.dumps(image_id, ensure_ascii=False)}: {texts[image_id][1]}" for image_id in annotations.images
-    )
+    images = ", ".join([texts[image_id][1] for image_id in annotations.images])
     return f'{json.dumps(head, ensure_ascii=False)[:-1]}, "images": {{{images}}}}}'

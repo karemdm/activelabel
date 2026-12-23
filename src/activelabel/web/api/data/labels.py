@@ -68,7 +68,7 @@ def _check_image(state: AppState, project_id: int, image_id: str) -> None:
         project_id: Id of the project.
         image_id: Id of the image.
     """
-    if image_id not in state.manifest(project_id).load():
+    if not state.manifest(project_id).has(image_id):  # no record built per image (#2141)
         raise ApiError(404, "image_not_found", "This image is not in the project.")
 
 
