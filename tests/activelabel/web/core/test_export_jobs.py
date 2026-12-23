@@ -84,11 +84,31 @@ def test_deleting_a_project_removes_the_zips_of_its_exports_and_storage_counts_t
     zips = [_zip(state.settings.workspace, name) for name in ("a.zip", "b.zip", "c.zip")]
     assert zips_size(state, mine) == 4
     answer = client.get(f"/api/projects/{mine}/storage")
-    assert answer.json()["categories"]["exports"] == 4, answer.text
+    body = answer.json()
+    assert body["categories"]["downloads"] == 4 and body["categories"]["exports"] == 0, answer.text
+    assert body["export_zips"] == {"files": 2, "bytes": 4}
+    assert body["total"] == sum(body["categories"].values())
     deleted = client.request("DELETE", f"/api/projects/{mine}", json={"confirm_name": "P"})
     assert deleted.status_code == 200, deleted.text
     assert [path.exists() for path in zips] == [False, False, True]
     assert project_zips(state, other) == [zips[2]]
+
+
+def test_remove_export_zips_frees_the_project_zips_and_storage_stops_counting_them(tmp_path: Path) -> None:
+    """#2193: "Remove export zips" deletes the zips of this project only and says what it freed."""
+    client, state = make_client(tmp_path)
+    client.app.include_router(storage_api.router)
+    mine = state.store.create("P", "", "detection", ["a"]).id
+    other = state.store.create("Q", "", "detection", ["a"]).id
+    state.history.record(_RecordedJob(_job(id="j1", project_id=mine)))
+    state.history.record(_RecordedJob(_job(id="j3", project_id=other, result={"file": "c.zip"})))
+    mine_zip, other_zip = (_zip(state.settings.workspace, name) for name in ("a.zip", "c.zip"))
+    done = client.post(f"/api/projects/{mine}/storage/remove-export-zips")
+    assert done.json() == {"files": 1, "bytes": 2}, done.text
+    assert not mine_zip.exists() and other_zip.exists()
+    after = client.get(f"/api/projects/{mine}/storage").json()
+    assert after["categories"]["downloads"] == 0 and after["export_zips"] == {"files": 0, "bytes": 0}
+    assert client.post(f"/api/projects/{mine}/storage/remove-export-zips").json() == {"files": 0, "bytes": 0}
 
 
 class _RecordedJob:

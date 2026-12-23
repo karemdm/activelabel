@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from activelabel.training import storage
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.export_jobs import zips_size
+from activelabel.web.core.export_jobs import project_zips, remove_project_zips, zips_size
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -33,20 +33,22 @@ def project_storage(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{total, categories, checkpoints: {runs, bytes}, trash}``: ``categories`` has images, datasets, runs
-        (without the checkpoints), checkpoints, models (without their exports), exports (of the models, and
-        the zips of the project's exports still downloadable, #1828), backups, analyses and other;
-        ``checkpoints`` is what "remove the checkpoints" frees; ``trash`` is the disk of the deleted projects
+        ``{total, categories, checkpoints, export_zips: {files, bytes}, trash}``: ``categories``
+        has images, datasets, runs (without the checkpoints), checkpoints, models (without their exports),
+        exports (of the models), downloads (the zips of the project's own exports still downloadable, #1828,
+        #2193), backups, analyses and other; ``checkpoints`` is what "remove the checkpoints" frees;
+        ``export_zips`` is what "remove the export zips" frees; ``trash`` is the disk of the deleted projects
         in the workspace's trash (it belongs to no project, and is not in ``total``; ``GET /api/trash``).
     """
     state.project(project_id)
     folder = state.store.dir(project_id)
     categories = storage.usage(folder)
-    categories["exports"] += zips_size(state, project_id)
+    categories["downloads"] = zips_size(state, project_id)
     return {
         "total": sum(categories.values()),
         "categories": categories,
         "checkpoints": storage.checkpoints(folder),
+        "export_zips": {"files": len(project_zips(state, project_id)), "bytes": categories["downloads"]},
         "trash": storage.trash_size(state.store.root),
     }
 
@@ -84,6 +86,21 @@ def remove_checkpoints(project_id: int, state: AppState = STATE) -> dict[str, in
     """
     state.project(project_id)
     return storage.remove_checkpoints(state.store.dir(project_id))
+
+
+@router.post("/projects/{project_id}/storage/remove-export-zips")
+def remove_export_zips(project_id: int, state: AppState = STATE) -> dict[str, int]:
+    """Delete the zips of the project's exports that are still in the workspace's exports folder.
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{files, bytes}``: how many zips were removed and the disk freed.
+    """
+    state.project(project_id)
+    return remove_project_zips(state, project_id)
 
 
 @router.post("/projects/{project_id}/storage/delete-old-runs")

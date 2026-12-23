@@ -78,20 +78,38 @@ def zips_size(state: AppState, project_id: int) -> int:
     return total
 
 
-def drop_project_zips(state: AppState, project_id: int) -> None:
-    """Remove the zips of the exports of a deleted project (#1828).
+def remove_project_zips(state: AppState, project_id: int) -> dict[str, int]:
+    """Remove the zips of the exports of a project (Storage's "Remove export zips", a deleted project; #1828).
 
     A zip being downloaded (Windows keeps it open) stays until the next export or start-up removes it.
 
     Args:
         state: The shared state of the application.
-        project_id: Id of the deleted project.
+        project_id: Id of the project.
+
+    Returns:
+        ``{files, bytes}``: how many zips were removed and the disk they freed.
     """
+    files = freed = 0
     for path in project_zips(state, project_id):
         try:
-            path.unlink(missing_ok=True)
+            size = path.stat().st_size
+            path.unlink()
         except OSError:
             continue
+        files += 1
+        freed += size
+    return {"files": files, "bytes": freed}
+
+
+def drop_project_zips(state: AppState, project_id: int) -> None:
+    """Remove the zips of the exports of a deleted project (#1828).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the deleted project.
+    """
+    remove_project_zips(state, project_id)
 
 
 def download_url(workspace: Path, job: dict[str, Any]) -> str:
