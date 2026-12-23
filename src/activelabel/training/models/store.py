@@ -229,10 +229,10 @@ class ModelStore:
         """Save the best weights of a finished run (:func:`savable`) as the next model.
 
         The weights are moved, not copied: they exist once, in the model's folder (the run keeps its
-        curves, results and log), and ``last.pt`` is removed. The first model of a project becomes the
-        current one. A grid or all-folds run is saved with the configuration of its best child (the one the
-        weights were trained with: its ``config.yaml``, model and start); the run's own, with the lists of the
-        grid, is kept as ``grid.yaml``.
+        curves, results and log), and ``last.pt`` is removed. The first model that can predict here
+        (:func:`predicts_here`) becomes the current one. A grid or all-folds run is saved with the
+        configuration of its best child (the one the weights were trained with: its ``config.yaml``, model
+        and start); the run's own, with the lists of the grid, is kept as ``grid.yaml``.
 
         Args:
             run_number: number of the finished run.
@@ -612,15 +612,21 @@ class ModelStore:
     def set_current(self, number: int | None) -> None:
         """Mark a model as the current one (``None``: no current model).
 
+        Only a model that can predict here (:func:`predicts_here`) may be the current one: the curation and
+        pre-annotation use it.
+
         Args:
             number: number of the model, or ``None``.
 
         Raises:
             ModelNotFound: unknown number.
+            ModelError: ``model_cannot_predict`` for a model that cannot predict here.
         """
         with self._lock:
-            if number is not None:
-                self._require(number)
+            if number is not None and not predicts_here(read_json(self._require(number) / "model.json")):
+                raise ModelError(
+                    "model_cannot_predict", "This model cannot predict here, so it cannot be the current one."
+                )
             write_json(self.dir / "current.json", {"model": number})
 
     def file(self, number: int, name: str) -> Path:

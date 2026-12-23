@@ -3117,6 +3117,7 @@
   "error.model_not_found": "This model does not exist. It may have been deleted: reload Models and pick another.",
   "error.model_unknown": "Unknown model '{model}'.",
   "error.model_wrong_type": "The model '{model}' is not for {type} projects.",
+  "error.model_cannot_predict": "This model cannot predict here, so it cannot be the current one.",
   "error.models_not_list": "'models' must be a list of model ids.",
   "error.models_repeat": "A model is chosen twice: {models}.",
   "error.models_task_kind_mixed": "The models of a grid must do the same kind of task as {model}: {models} do not.",

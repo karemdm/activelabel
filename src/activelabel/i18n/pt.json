@@ -3117,6 +3117,7 @@
   "error.model_not_found": "Este modelo não existe. Ele pode ter sido excluído: recarregue Modelos e escolha outro.",
   "error.model_unknown": "Modelo desconhecido: '{model}'.",
   "error.model_wrong_type": "O modelo '{model}' não serve para projetos de {type}.",
+  "error.model_cannot_predict": "Este modelo não faz previsões aqui, por isso não pode ser o atual.",
   "error.models_not_list": "'models' deve ser uma lista de ids de modelos.",
   "error.models_repeat": "Um modelo foi escolhido duas vezes: {models}.",
   "error.models_task_kind_mixed": "Os modelos de uma grid devem ser do mesmo tipo que {model}: {models} não são.",

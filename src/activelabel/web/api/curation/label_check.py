@@ -130,8 +130,9 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
         The saved state, queued.
 
     Raises:
-        ApiError: 404 ``model_not_found``; 400 for a device that is not here or a model that cannot predict
-            on this project; 409 ``mistakenness_running`` when one is queued or running, 409
+        ApiError: 404 ``model_not_found``; 400 for a device that is not here; 409
+            ``mistakenness_model_unusable`` for a model that cannot predict on this project, 409
+            ``mistakenness_running`` when one is queued or running, 409
             ``no_labelled_images`` without labelled images, 409 ``out_of_fold_unavailable`` without a K-fold
             version and a model of every fold; for the estimate, 409 ``label_check_needs_model`` (not a
             classification), ``similarity_map_needed`` or ``label_estimate_not_enough`` (``classes`` and
@@ -157,7 +158,7 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
                 return label_estimate_job.start(state.runner, project, project_dir, scope)
             return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
     except RunnerError as error:
-        raise ApiError(400, error.code or "mistakenness_model_unusable", str(error), **error.params) from None
+        raise ApiError(409, error.code or "mistakenness_model_unusable", str(error), **error.params) from None
     except NotFoundError:
         raise  # an unknown model is a 404 (central handler), not a refused start
     except CodedError as error:
