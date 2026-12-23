@@ -7,7 +7,7 @@ import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, resetVideo } 
 import { api } from '../../shell/api.js';
 import { guardDialog, requestClose } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { dropZone, progressBar } from '../../shell/widgets.js';
@@ -225,6 +225,7 @@ async function startUpload(dialog, entries) {
     fill(dialog.progressBox,
       el('div', { class: 'upload-line' },
         el('strong', null, tn('images.uploading', files.length, { done: num(sent) })),
+        el('span', { class: 'muted', translate: 'no' }, stagedWhat(files)),
         el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => dialog.controller.abort() }, t('common.cancel'))),
       progressBar(sent, files.length, t('images.upload_progress')));
   };
@@ -363,6 +364,13 @@ function setStage(dialog, stage) {
   dialog.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel');  // "Fechar" only once something was done
   dialog.closeX.hidden = stage === 'uploading';
 }
+/** The name (one file) or the count, and the total size, of the files waiting: "coco.zip · 98 MB".
+ *  @param {Array<{file: File, name: string}>} files
+ *  @returns {string} */
+function stagedWhat(files) {
+  const size = fmtBytes(files.reduce((sum, e) => sum + (e.file.size || 0), 0));
+  return files.length === 1 ? `${files[0].name} · ${size}` : size;
+}
 /** @param {NewTaskDialog} dialog */
 function drawStaged(dialog) {
   dialog.stagedBox.hidden = !dialog.staged;
@@ -372,6 +380,7 @@ function drawStaged(dialog) {
   fill(dialog.stagedBox,
     icon('images', 28),
     el('strong', null, tn('images.staged', dialog.staged.length)),
+    el('span', { class: 'muted staged-what', translate: 'no' }, stagedWhat(dialog.staged)),
     el('div', { class: 'drop-actions' },
       el('button', { type: 'button', class: 'btn', onclick: () => { dialog.staged = null; drawStaged(dialog); } }, t('images.change_files'))));
 }
