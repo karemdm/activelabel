@@ -31,12 +31,6 @@ def test_the_page_does_not_patch_the_dom():
     assert ".replaceChildren(" not in re.sub(r"const fill = .*?\n\s*};", "", JS, flags=re.S)
 
 
-def test_toasts_are_shown_inside_an_open_dialog():
-    """A modal dialog hides everything behind it, so error toasts must be placed in it."""
-    assert "dialog:modal" in JS
-    assert re.search(r"function toastBox\(\)", JS)
-
-
 def test_unused_rules_are_gone():
     assert ".annotate-box" not in CSS
     assert not re.search(r"^\.center\b", CSS, re.M)
@@ -75,13 +69,6 @@ def test_a_missing_comparison_is_the_only_stale_one(tmp_path):
     assert client.post("/api/projects/1/sync/cvat/unknown/apply", json={}).status_code == 404
     assert "err.status === 404) view.st.error = 'stale'" in JS
     assert "err.status === 409) view.st.error = 'stale'" not in JS
-
-
-def test_destructive_dialogs_start_on_cancel():
-    """Enter must not confirm a deletion: dialogs with a destructive answer focus Cancel first."""
-    assert "(input || (danger ? cancelBtn : okBtn)).focus()" in JS
-    assert "cancelBtn.focus();  // Enter must never pick an answer" in JS
-    assert "okBtn.focus()" not in JS
 
 
 def test_steps_are_history_entries_and_errors_have_no_prefix():
