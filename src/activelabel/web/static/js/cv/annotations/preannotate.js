@@ -39,7 +39,7 @@ export function modelOptionText(m) {
  * @typedef {object} PreannotateState
  * @property {{projectId: number, ctx?: {project?: {task: string}, gallerySelected?: (() => string[])|null}}} page The project page
  *   (`ctx.gallerySelected`: the images selected in the gallery).
- * @property {{changed: () => void, reviewCvat: (taskId: number) => void, reviewFiftyone: () => void,
+ * @property {{changed: () => void, cvatReady?: () => boolean, reviewCvat: (taskId: number) => void, reviewFiftyone: () => void,
  *   reviewImages: (taskId: number) => void}} hooks The callbacks of the Annotations step.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The tab.
@@ -202,7 +202,8 @@ function pickDefaults(block) {
   const picked = selectedImages(block).length > 0;
   if (block.form.task === selectionTask && !picked) { block.form.task = null; block.form.scopeSeen = false; }   // the selection was cleared
   if (block.form.task === allTasks && tasks.length < 2) block.form.task = null;   // every task is offered when there are several
-  if (block.form.task !== allTasks && block.form.task !== selectionTask && !tasks.some((x) => x.id === block.form.task)) { block.form.job = null; block.form.task = ((tasks.slice().reverse().find((x) => x.unlabeled > 0)) || tasks[tasks.length - 1] || {}).id || null; block.form.scopeSeen = false; }
+  /* several tasks: all of them, said in the list, not the last one */
+  if (block.form.task !== allTasks && block.form.task !== selectionTask && !tasks.some((x) => x.id === block.form.task)) { block.form.job = null; block.form.task = tasks.length > 1 ? allTasks : (tasks[0] || {}).id || null; block.form.scopeSeen = false; }
   const running = (block.data.runs || []).find(isActiveJob);
   const runTask = running && (running.selection ? selectionTask : running.task == null ? allTasks : running.task);
   const whole = runTask === allTasks || (runTask === selectionTask && picked);   // a selection run is shown while its images are still selected
@@ -343,12 +344,13 @@ function runSettings(block, r) {
   return [conf, prompts ? tn('pre.set_prompts', prompts) : null, ...rest].filter(Boolean).join(' · ') || t('pre.set_default');
 }
 /** @param {PreannotateState} block */
-function repeatRun(block, r) {
+function repeatRun(block, r, override = {}) {
   const model = (block.data.models || []).find((m) => m.number === r.model && m.supported);
   if (!model) return;
   const options = {};
   for (const o of model.options || []) if (r.options && o.name in r.options && Number(r.options[o.name]) !== Number(o.default)) options[o.name] = r.options[o.name];
   if (!r.options && r.threshold != null && Number(r.threshold) !== Number((model.options || []).find((o) => o.name === 'confidence')?.default)) options.confidence = r.threshold;
+  Object.assign(options, override);
   const usable = usableClasses(model);
   const classes = r.classes ? usable.filter((c) => r.classes.includes(c)) : null;
   block.settings[model.number] = { options, classes: classes && classes.length < usable.length ? classes : null };
@@ -367,9 +369,23 @@ function lastOutcome(block) {
   const c = r.counts || {};
   if (!c.images && c.empty && !regression(block)) return el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_none_long', { v: nf3.format(r.threshold || 0) }));
   const done = el('p', { class: 'pre-note ok' }, icon('check', 16), t(tk(block, 'pre.result_done'), { images: num(c.images || 0), objects: num(c.objects || 0) }));
+  /* the model was not sure enough about some images: say how many and offer to try a lower confidence (#2307) */
+  const partial = partialOutcome(block, r);
+  if (!c.at_limit) return partial ? el('div', { class: 'pre-outcome' }, done, partial) : done;
   /* the limit of objects per image cut some off: the person can raise it (#1809) */
-  if (!c.at_limit) return done;
   return el('div', { class: 'pre-outcome' }, done, el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_at_limit', { n: num(c.at_limit), total: num((c.images || 0) + (c.empty || 0)), max: num(c.max_detections || 0) })));
+}
+/** The line of a run that left images without a result, with the button that fills the form with a lower confidence.
+ *  @param {PreannotateState} block
+ *  @param {*} r The run.
+ *  @returns {HTMLElement|null} The line, or null when every image got a result (or the model has no confidence). */
+function partialOutcome(block, r) {
+  const c = r.counts || {};
+  if (!c.images || !c.empty || r.threshold == null || regression(block)) return null;
+  const lower = Math.max(0.05, Math.round(r.threshold * 50) / 100);   // half, with two decimals
+  return el('p', { class: 'pre-note warn' }, icon('warning', 16),
+    t('pre.result_partial', { empty: num(c.empty), total: num(c.images + c.empty), v: nf3.format(r.threshold) }), ' ',
+    lower < r.threshold ? el('button', { type: 'button', class: 'btn small', 'data-act': 'repeat-lower', onclick: () => repeatRun(block, r, { confidence: lower }) }, t('pre.repeat_lower', { v: nf3.format(lower) })) : null);
 }
 /** What a run that is going says: waiting, installing, or how many images are done.
  *  @param {{status: string, message?: string, done?: number, total?: number}} run
@@ -401,6 +417,13 @@ function updateLive(block, run) {
   if (bar) /** @type {HTMLProgressElement} */ (bar).value = run.total ? Math.round(((run.done || 0) / run.total) * 100) : 0;
   return true;
 }
+/** "Review in CVAT": off, with the reason in its title, until the CVAT login is saved
+ *  @param {PreannotateState} block
+ *  @param {{id: number}} x The task. */
+function cvatButton(block, x) {
+  const ready = !block.hooks.cvatReady || block.hooks.cvatReady();
+  return el('button', { type: 'button', class: 'btn small', disabled: !ready, title: ready ? null : t('open.cvat_not_configured'), onclick: () => block.hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat'));
+}
 /** the buttons of a task waiting for review: the tools, or the Images screen for suggested values (#712)
  *  @param {PreannotateState} block */
 function reviewActions(block, x) {
@@ -413,7 +436,7 @@ function reviewActions(block, x) {
   }
   return [
     el('a', { class: 'btn small pre-review-app', href: annotatorPath(block.projectId, { task: x.id }, true, 'annotations/preannotate'), 'aria-label': t('pre.review_app_aria', { name: x.name }) }, icon('edit', 14), t('pre.review_app')),
-    el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat')),
+    cvatButton(block, x),
     el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
     el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept')),
     el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => rejectTask(block, x) }, icon('close', 14), t('pre.reject')),

@@ -2678,6 +2678,8 @@
   "pre.opt_hint.tile_full_image": "Com tiles, também roda o modelo na imagem inteira, que encontra os objetos grandes que os tiles cortam.",
   "pre.repeat": "Repetir com estes ajustes",
   "pre.repeat_aria": "Preencher o formulário com os ajustes da execução {n}",
+  "pre.result_partial": "{empty} de {total} imagens ficaram sem rótulo: o modelo não chegou a {v} de confiança nelas.",
+  "pre.repeat_lower": "Repetir com confiança {v}",
   "pre.repeat_done": "O formulário tem os ajustes da execução {n}: confira e inicie.",
   "pre.accept_text_one": "Os rótulos de {n} imagem ficam como o modelo fez e passam a contar como revisados (podem entrar em um treino).",
   "pre.accept_text_other": "Os rótulos de {n} imagens ficam como o modelo fez e passam a contar como revisados (podem entrar em um treino).",
