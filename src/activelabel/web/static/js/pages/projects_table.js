@@ -9,7 +9,7 @@ import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
-import { LOCALE, num, t, tn } from '../shell/i18n.js';
+import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 
 /** How many colour dots the class cell draws; the pill beside them has the total. */
@@ -65,20 +65,14 @@ export function modelCell(line) {
 }
 
 /**
- * A moment as the Updated column writes it: the short date with the year and the time, like "4 dez 2026, 16:39".
+ * A moment as the Updated column writes it: the date (as `fmtDate` writes it) and the time, apart because the time hides
+ * on a narrow screen.
  * @param {string} iso The moment as the server writes it.
  * @returns {{date: string, time: string, full: string}} The date, the time and the exact moment with seconds for the
  *   tooltip (all empty when the moment cannot be read).
  */
 export function updatedParts(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
-  const month = new Intl.DateTimeFormat(LOCALE, { month: 'short' }).format(d).replace(/\.$/, '');
-  return {
-    date: `${d.getDate()} ${month} ${d.getFullYear()}`,
-    time: d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false }),
-    full: d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'medium', hour12: false }),
-  };
+  return { date: fmtDate(iso), time: fmtTime(iso), full: fmtMomentFull(iso) };
 }
 
 /**

@@ -90,7 +90,7 @@ test('#2015: the lists typed in the fields of a grid take the decimal sign and t
   assert.equal(back.st.vals.lr, '0,01; 0,001');
   const single = { st: { mode: 'single', vals: { lr: '0.001' } } };
   relocalize(single, 'en');
-  assert.equal(single.st.vals.lr, '0.001');   // one value is a number field: nothing to change
+  assert.equal(single.st.vals.lr, '0.001');   // a plain value is written by the language when the field is drawn
   setMessages(en, 'en');
 });
 
@@ -106,4 +106,15 @@ test('#546, #653: in Portuguese a grid reads the decimal comma, the hint names t
     assert.equal(plain(0.0001), '0,0001', 'a hyperparameter is shown exactly, with the decimal sign of the language');
     assert.match(pt['tr.mode_grid_help'], /ponto e vírgula/);
   } finally { setMessages(en, 'en'); }
+});
+
+test('#2160: a decimal typed in one field follows the language, and a plain stored value is read as a plain number', () => {
+  const lr = { name: 'lr', kind: 'float', min: 0, max: 1, default: 0.01 };
+  setMessages(en, 'en');
+  assert.deepEqual(readParam(state('single', { lr: '0.005' }), lr), { list: [0.005] });
+  assert.match(readParam(state('single', { lr: '0,005' }), lr).error, /0,005/);   // English has no decimal comma
+  const typed = { st: { mode: 'single', vals: { lr: '0,005', epochs: '20' } } };
+  relocalize(typed, 'pt-BR');   // the language went from Portuguese to English
+  assert.deepEqual(typed.st.vals, { lr: '0.005', epochs: '20' });
+  assert.equal(fieldText('0.005', true), '0.005');
 });

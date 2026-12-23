@@ -18,11 +18,11 @@ setMessages({
 const STEPS = [{ step: 'images', state: 'done' }, { step: 'annotations', state: 'todo' }];
 const P = { id: 7, name: 'Cats', task: 'detection', classes: ['a', 'b', 'c', 'd', 'e'], counts: { active: 40, annotated: 10 }, updated: '2026-03-01T14:05:00' };
 
-test('#1572: updatedParts gives the short date with the year, the time, and the exact moment for the tooltip', () => {
+test('#1572, #2160: updatedParts gives the date and the time as the other screens write them, and the exact moment for the tooltip', () => {
   const same = updatedParts('2026-03-01T14:05:09');
-  assert.equal(same.date, '1 Mar 2026');
-  assert.equal(same.time, '14:05');
-  assert.ok(same.full.includes('2026') && same.full.includes('14:05:09'));
+  assert.equal(same.date, 'Mar 1, 2026');
+  assert.equal(same.time, '2:05 PM');
+  assert.ok(same.full.includes('2026') && same.full.includes('2:05:09'));
   assert.deepEqual(updatedParts(''), { date: '', time: '', full: '' });
 });
 

@@ -9,8 +9,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { groupingLine, mapBar, modelLine, shortMoment } = await import('../../../../src/activelabel/web/static/js/cv/map/map_bar.js');
+const { fmtDateTime, setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { groupingLine, mapBar, modelLine } = await import('../../../../src/activelabel/web/static/js/cv/map/map_bar.js');
 
 setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_fo': 'FiftyOne ↗', 'sim.menu': 'More', 'sim.menu.licence': 'Licence of the model',
   'sim.grouping.auto': 'Automatic · {clusters}', 'sim.grouping.kmeans': 'k-means · {clusters}', 'sim.grouping.hdbscan': 'HDBSCAN, at least {min} · {clusters}',
@@ -19,13 +19,10 @@ setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_
 const on = () => ({ compute: () => {}, regroup: () => {}, openApp: () => {} });
 const labels = (bar) => [...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent);
 
-test('#1398: a moment is day and month with the time, and the year only when it is another one', () => {
-  const now = new Date('2026-12-15T10:00:00');
-  assert.match(shortMoment('2026-12-13T14:05:00', now), /^12\/13, 0?2:05/);
-  assert.match(shortMoment('2025-12-13T14:05:00', now), /2025/);
-  assert.equal(shortMoment('not a date', now), '');
+test('#2160: the date of the model of the map is written as every other screen writes a moment', () => {
   assert.equal(modelLine('DINOv2 ViT-S', 'bad'), 'DINOv2 ViT-S');
-  assert.match(modelLine('DINOv2 ViT-S', '2026-12-13T14:05:00'), /^DINOv2 ViT-S · /);
+  assert.equal(modelLine('DINOv2 ViT-S', '2026-12-13T14:05:00'), `DINOv2 ViT-S · ${fmtDateTime('2026-12-13T14:05:00')}`);
+  assert.match(modelLine('DINOv2 ViT-S', '2026-12-13T14:05:00'), /Dec 13, 2026, 2:05 PM$/);
 });
 
 test('#1398: the bar keeps what the step puts on the left and ends with the model and the buttons', () => {

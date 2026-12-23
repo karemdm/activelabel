@@ -105,6 +105,24 @@ export const fmtDateTime = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
 };
+/**
+ * The time of a moment as people read it (short style: "6:26 PM" in English, "18:26" in Portuguese).
+ * @param {string} iso The moment as the server writes it.
+ * @returns {string} The text, or '' when it cannot be read.
+ */
+export const fmtTime = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LOCALE, { timeStyle: 'short' });
+};
+/**
+ * A moment written in full, with the seconds, for a tooltip ("Tuesday, December 22, 2026 at 6:26:09 PM").
+ * @param {string} iso The moment as the server writes it.
+ * @returns {string} The text, or '' when it cannot be read.
+ */
+export const fmtMomentFull = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'medium' });
+};
 /** How a training run is named on every screen: `#3` (the same as the run's title). */
 export const runName = (n) => `#${n}`;
 /** The decimal sign of the interface language ("," in Portuguese, "." in English). */
