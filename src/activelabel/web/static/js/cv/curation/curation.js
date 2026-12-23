@@ -28,6 +28,7 @@ import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
+import { keepEven } from '../../shell/even.js';
 
 const ANY = '*'; // the quick filter "only with issues": the server filter issue=any
 
@@ -136,10 +137,10 @@ export function curationPanel(page) {
     limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
     suggestedCount: null,
     distBox: el('div', { class: 'dist-box' }),
-    actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
+    actionsBar: el('div', { class: 'cur-actions cur-step-actions btn-even' }),
     nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
     lastSelected: false, // whether the toolbar had a selection when the actions were drawn
-    toolbar: el('div', { class: 'toolbar' }),
+    toolbar: el('div', { class: 'toolbar btn-even' }),
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
@@ -350,6 +351,7 @@ function drawActions(state) {
   redraw(state.actionsBar,
     analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null,
     analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null, lead);   // the step's primary is the last, at the right (#2086)
+  keepEven(state.actionsBar);   // one width for the whole row (#2243)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
 /** @param {CurationState} state The step. */
@@ -520,6 +522,7 @@ function drawToolbar(state) {
   const hint = n && !needsAnalysis ? null : el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null },
     t(needsAnalysis ? 'cur.suggested_needs_analysis' : state.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
   redraw(state.toolbar, ...buttons, hint);
+  keepEven(state.toolbar);
 }
 /** @param {CurationState} state The step. */
 async function after(state) {

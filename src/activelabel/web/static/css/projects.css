@@ -10,7 +10,7 @@
 .pl-chips { display: flex; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
 .pl-sort { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
 .pl-toolbar.is-list .pl-sort { display: none; }
-.pl-view { display: inline-flex; margin-left: auto; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
+.pl-view { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-left: auto; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
 .pl-view .seg-btn { height: 34px; padding: 0 var(--space-3); border: 0; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .pl-view .seg-btn + .seg-btn { border-left: 1px solid var(--border-default); }
 .pl-view .seg-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
