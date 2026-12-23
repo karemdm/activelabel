@@ -10,7 +10,6 @@ from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.training.inference import gradcam
-from activelabel.training.models.store import ModelNotFound
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
@@ -70,20 +69,17 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             unknown model; 409 while maps are being drawn.
     """
     project = state.project(project_id)
-    try:
-        with state.starting(project.id):  # a write of the project waits or is waited for
-            return gradcam.start(
-                state.runner,
-                project,
-                state.store.dir(project.id),
-                body.model,
-                body.part,
-                body.count,
-                body.pick,
-                body.names,
-            )
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+    with state.starting(project.id):  # a write of the project waits or is waited for
+        return gradcam.start(
+            state.runner,
+            project,
+            state.store.dir(project.id),
+            body.model,
+            body.part,
+            body.count,
+            body.pick,
+            body.names,
+        )
 
 
 @router.get(URL + "/pictures/{name}")

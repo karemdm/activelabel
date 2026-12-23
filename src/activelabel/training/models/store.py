@@ -43,14 +43,33 @@ class ModelNotFound(NotFoundError, KeyError):
     Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``model_not_found``.
     """
 
+    def __init__(
+        self,
+        ref: object = "",
+        code: str = "model_not_found",
+        message: str = "This model does not exist.",
+    ) -> None:
+        """Build the error with its code and text (fixed, unless a subclass gives its own).
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+            code: stable code the interface translates.
+            message: English text.
+        """
+        super().__init__(code, message)
+        self.ref = ref
+
+
+class ModelFileMissing(ModelNotFound):
+    """The model has no such file (unknown model, a name that is not one of its files, or not exported)."""
+
     def __init__(self, ref: object = "") -> None:
         """Build the error with its fixed code and text.
 
         Args:
             ref: what was looked up (kept for the log, not in the text).
         """
-        super().__init__("model_not_found", "This model does not exist.")
-        self.ref = ref
+        super().__init__(ref, "model_file_missing", "This file does not exist (export the model first).")
 
 
 class ModelError(CodedError):
@@ -638,13 +657,17 @@ class ModelStore:
             The path of the existing file.
 
         Raises:
-            ModelNotFound: unknown model, or the file does not exist.
+            ModelFileMissing: unknown model, or the file does not exist.
         """
+        ref = f"{number}/{name}"
         if name not in (WEIGHTS, *EXPORT_FILES.values()):
-            raise ModelNotFound(f"{number}/{name}")
-        path = self._require(number) / name
+            raise ModelFileMissing(ref)
+        try:
+            path = self._require(number) / name
+        except ModelNotFound:
+            raise ModelFileMissing(ref) from None
         if not path.exists():
-            raise ModelNotFound(f"{number}/{name}")
+            raise ModelFileMissing(ref)
         return path
 
     def delete(self, number: int) -> None:

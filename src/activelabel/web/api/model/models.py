@@ -28,8 +28,7 @@ from activelabel.training.catalog.public_models import (
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
-from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
-from activelabel.training.runs.store import RunNotFound
+from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelStore
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -449,10 +448,7 @@ def change_own_model(
     """
     project = state.project(project_id)
     store = _store(state, project_id)
-    try:
-        card = store.get(number)
-    except ModelNotFound:
-        raise _missing() from None
+    card = store.get(number)
     if card.get("source") != "own":
         raise ApiError(400, "own_model_not_own", "Only a model sent as a file or Hub id has these settings.")
     given = body.model_dump(exclude_unset=True)
@@ -489,8 +485,6 @@ def check_own_model(project_id: int, number: int, state: AppState = STATE) -> di
     try:
         with state.starting(project.id):  # a write of the project waits or is waited for
             return own_checks.start(state.runner, project, state.store.dir(project_id), number)
-    except ModelNotFound:
-        raise _missing() from None
     except RunnerError as error:
         raise ApiError(400, "own_check_refused", str(error), detail=str(error)) from None
 
@@ -510,8 +504,6 @@ def save_model(project_id: int, body: SaveModel, state: AppState = STATE) -> dic
     store = _store(state, project_id)
     try:
         return store.save_run(body.run, body.note.strip()[:500])
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
     except ModelError as error:
         raise bad_request(error) from None
 
@@ -529,10 +521,7 @@ def get_model_card(project_id: int, number: int, state: AppState = STATE) -> dic
         The model with its results.
     """
     store = _store(state, project_id)
-    try:
-        return {**store.get(number), "results": store.results(number)}
-    except ModelNotFound:
-        raise _missing() from None
+    return {**store.get(number), "results": store.results(number)}
 
 
 @router.patch("/projects/{project_id}/models/{number}")
@@ -552,22 +541,19 @@ def change_model(project_id: int, number: int, body: ChangeModel, state: AppStat
         ApiError: ``note_too_long`` (HTTP 400) when the note has more than :data:`MAX_NOTE` characters.
     """
     store = _store(state, project_id)
-    try:
-        if body.note is not None:
-            note = body.note.strip()
-            if len(note) > MAX_NOTE:
-                raise ApiError(
-                    400, "note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE
-                )
-            store.update(number, note=note)
-        if body.current is not None:
-            if body.current:
-                store.set_current(number)
-            elif store.current() == number:
-                store.set_current(None)
-        return store.get(number)
-    except ModelNotFound:
-        raise _missing() from None
+    if body.note is not None:
+        note = body.note.strip()
+        if len(note) > MAX_NOTE:
+            raise ApiError(
+                400, "note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE
+            )
+        store.update(number, note=note)
+    if body.current is not None:
+        if body.current:
+            store.set_current(number)
+        elif store.current() == number:
+            store.set_current(None)
+    return store.get(number)
 
 
 @router.delete("/projects/{project_id}/models/{number}")
@@ -599,8 +585,6 @@ def delete_model(
         )
     try:
         store.delete(number)
-    except ModelNotFound:
-        raise _missing() from None
     except ModelError as error:
         raise ApiError(409, error.code, message_of(error), **error.params) from None
     except OSError:  # a file still in use (Windows): nothing was removed from the list
@@ -631,8 +615,6 @@ def export_model(project_id: int, number: int, body: ExportModel, state: AppStat
     try:
         with state.starting(project_id):
             return state.runner.enqueue_export(project_id, number, body.format)
-    except ModelNotFound:
-        raise _missing() from None
     except ModelError as error:
         raise bad_request(error) from None
 
@@ -651,10 +633,7 @@ def cancel_export(project_id: int, number: int, fmt: str, state: AppState = STAT
         The model card.
     """
     _store(state, project_id)
-    try:
-        return state.runner.cancel_export(project_id, number, fmt)
-    except ModelNotFound:
-        raise _missing() from None
+    return state.runner.cancel_export(project_id, number, fmt)
 
 
 @router.get("/projects/{project_id}/models/{number}/download/{kind}")
@@ -674,10 +653,7 @@ def download_model(project_id: int, number: int, kind: str, state: AppState = ST
     name = DOWNLOADS.get(kind)
     if name is None:
         raise ApiError(404, "download_unknown", "Unknown download.", kind=kind)
-    try:
-        card = store.get(number)
-    except ModelNotFound:
-        raise _missing() from None
+    card = store.get(number)
     if card.get("source") == "public":
         raise ApiError(
             404,
@@ -686,12 +662,7 @@ def download_model(project_id: int, number: int, kind: str, state: AppState = ST
         )
     if card.get("source") == "own":
         raise ApiError(404, "own_model_no_download", "An own model is kept as it was sent: use your copy.")
-    try:
-        path = store.file(number, name)
-    except ModelNotFound:
-        raise ApiError(
-            404, "model_file_missing", "This file does not exist (export the model first)."
-        ) from None
+    path = store.file(number, name)
     project = download_label(state.project(project_id).name)
     filename = f"{project}-m{number}-{card['model']}{path.suffix}"
     return FileResponse(path, filename=filename, media_type="application/octet-stream")
@@ -719,8 +690,6 @@ def download_package(project_id: int, number: int, state: AppState = STATE) -> F
     store = _store(state, project_id)
     try:
         target = package.write_temp(store, number)
-    except ModelNotFound:
-        raise _missing() from None
     except ModelError as error:
         raise bad_request(error) from None
     project = download_label(state.project(project_id).name)

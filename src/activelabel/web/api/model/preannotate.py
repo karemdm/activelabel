@@ -15,7 +15,7 @@ from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
-from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model.run_detail import tail_lines
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
@@ -220,10 +220,7 @@ def _usable_model(state: AppState, project_id: int, number: int) -> tuple[dict[s
             ``model_kind_mismatch`` or ``preannotation_kind_unsupported``.
     """
     project_dir = state.store.dir(project_id)
-    try:
-        card = ModelStore(project_dir).get(number)
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+    card = ModelStore(project_dir).get(number)
     info = next((m for m in _models(state, project_id) if m["number"] == number), None)
     if info and info["missing"]:
         raise ApiError(
@@ -424,11 +421,8 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
     """
     state.project(project_id)
     store = preannotate.PreannotationStore(state.store.dir(project_id))
-    try:
-        state.runner.cancel_preannotation(project_id, number)
-        return _listed(store.get(number))
-    except preannotate.RunNotFound:
-        raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
+    state.runner.cancel_preannotation(project_id, number)
+    return _listed(store.get(number))
 
 
 @router.get("/projects/{project_id}/preannotations/{number}/log")
@@ -451,10 +445,7 @@ def run_log(
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
-    try:
-        preannotate.PreannotationStore(project_dir).get(number)
-    except preannotate.RunNotFound:
-        raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
+    preannotate.PreannotationStore(project_dir).get(number)
     return {"lines": tail_lines(preannotate.log_path(project_dir, number), lines)}
 
 

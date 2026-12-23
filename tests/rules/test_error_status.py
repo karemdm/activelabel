@@ -53,13 +53,6 @@ def test_the_pending_list_only_names_modules_that_still_need_it() -> None:
 MANUAL_NOT_FOUND = {
     "api/curation/curation.py",
     "api/curation/label_check.py",
-    "api/model/batch_predict.py",
-    "api/model/evaluation.py",
-    "api/model/gradcam.py",
-    "api/model/models.py",
-    "api/model/preannotate.py",
-    "api/model/run_detail.py",
-    "api/model/training.py",
     "api/workspace/tasks.py",
     "core/state.py",
 }

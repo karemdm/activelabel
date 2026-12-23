@@ -12,7 +12,6 @@ from activelabel.i18n import pick_language
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict
-from activelabel.training.models.store import ModelNotFound
 from activelabel.web.core.api_common import UPLOADS, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
@@ -98,8 +97,6 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             return batch_predict.start(
                 state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
             )
-    except ModelNotFound:
-        raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:
         raise ApiError(
             400, error.code or "batch_prediction_model_unusable", str(error), **error.params

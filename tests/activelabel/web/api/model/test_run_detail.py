@@ -116,3 +116,38 @@ def test_the_log_is_read_by_its_end_and_downloaded_whole(tmp_path):
     assert client.get(f"{RUNS}/1/log?lines=2").json() == {"lines": ["two", "three"]}
     assert client.get(f"{RUNS}/1/log.txt").content == b"one\ntwo\nthree\n"
     assert client.get(f"{RUNS}/9/log.txt").status_code == 404
+
+
+UNKNOWN = [
+    ("GET", f"{RUNS}/9", "run_not_found", "This run does not exist."),
+    ("GET", f"{RUNS}/9/log", "run_not_found", "This run does not exist."),
+    ("GET", f"{RUNS}/9/children/c1", "child_not_found", "This training does not exist."),
+    ("DELETE", f"{RUNS}/9", "run_not_found", "This run does not exist."),
+    ("POST", f"{RUNS}/9/resume", "run_not_found", "This run does not exist."),
+    ("GET", "/api/projects/1/models/9", "model_not_found", "This model does not exist."),
+    ("GET", "/api/projects/1/models/9/download/pytorch", "model_not_found", "This model does not exist."),
+]
+
+
+def test_an_unknown_run_model_or_file_keeps_its_status_code_and_text(tmp_path):
+    client, _ = training_project(tmp_path)
+    for method, url, code, text in UNKNOWN:
+        answer = client.request(method, url, json={"confirm": True} if method == "DELETE" else None)
+        body = answer.json()
+        assert (answer.status_code, body["code"]) == (404, code), url
+        assert body["detail"].startswith(text), url
+
+
+def test_an_unknown_training_of_a_known_run_is_a_child_not_found(tmp_path):
+    client, _ = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    answer = client.get(f"{RUNS}/1/children/c9")
+    assert (answer.status_code, answer.json()["code"]) == (404, "child_not_found")
+
+
+def test_deleting_a_running_run_answers_run_running(tmp_path):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    RunStore(state.store.dir(1)).update(1, status="running")
+    answer = client.request("DELETE", f"{RUNS}/1", json={"confirm": True})
+    assert (answer.status_code, answer.json()["code"]) == (409, "run_running")

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from activelabel.annotate import credentials, edited
 from activelabel.annotate import session_flow as flow
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
+from activelabel.core.errors import CodedError
 from activelabel.fiftyone_bridge import sessions
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
@@ -257,7 +258,7 @@ def _pull_job(
         else:
             try:
                 result["applied"] = _apply_pulled(state, project.id, session_id)
-            except ApiError as exc:  # the project changed meanwhile: the review shows it
+            except (ApiError, CodedError) as exc:  # the project changed meanwhile: the review shows it
                 result["review"] = exc.code
             result["session"] = sessions.public(_session(state, project.id, session_id))
     return result
