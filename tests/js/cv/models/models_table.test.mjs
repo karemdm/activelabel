@@ -99,15 +99,15 @@ test('sortedModels: every model in the order of the sorted column, before the st
   assert.notEqual(same, models, 'a copy');
 });
 
-test('modelsTable: the Result head names the metric they share; mixed metrics are named in each cell (#1766)', () => {
-  assert.equal(resultHead([trained(1), trained(2)]), 'Result (Accuracy)');
-  assert.equal(resultHead([]), 'Result');
+test('modelsTable: the Validation head (#2360) names the metric they share; mixed metrics are named in each cell (#1766)', () => {
+  assert.equal(resultHead([trained(1), trained(2)]), 'Validation (Accuracy)');
+  assert.equal(resultHead([]), 'Validation');
   const { env, chosen } = envOf();
   const same = modelsTable(chosen, [trained(1), trained(2)], env);
-  assert.equal(same.querySelector('th[data-col="metric"]').textContent, 'Result (Accuracy)');
+  assert.equal(same.querySelector('th[data-col="metric"]').textContent, 'Validation (Accuracy)');
   assert.equal(same.querySelector('.md-metric-name'), null, 'one metric: the head says it once');
   const mixed = modelsTable(chosen, [trained(1), trained(2, { metric: 'loss', results: { val: { loss: 0.7 } } })], env);
-  assert.equal(mixed.querySelector('th[data-col="metric"]').textContent, 'Result');
+  assert.equal(mixed.querySelector('th[data-col="metric"]').textContent, 'Validation');
   assert.deepEqual([...mixed.querySelectorAll('.md-metric-name')].map((x) => x.textContent.trim()), ['Accuracy', 'Loss']);
 });
 

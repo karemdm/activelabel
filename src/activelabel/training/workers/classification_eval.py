@@ -69,7 +69,10 @@ def accuracy(matrix: list[list[int]]) -> float:
 
 
 def macro_f1(matrix: list[list[int]]) -> float:
-    """Mean F1 over the classes that appear in the truth or in the predictions.
+    """Mean F1 over the classes that have images in the part (#2360).
+
+    A class without images has no recall to measure: it is left out, as the evaluation of a saved model
+    does. The images taken for it still lower the recall of their real class.
 
     Args:
         matrix: Confusion matrix (``matrix[true][predicted]``).
@@ -82,7 +85,7 @@ def macro_f1(matrix: list[list[int]]) -> float:
     for i in range(n):
         support = sum(matrix[i])
         predicted = sum(row[i] for row in matrix)
-        if support == 0 and predicted == 0:
+        if support == 0:
             continue
         tp = matrix[i][i]
         precision, recall = ratio(tp, predicted), ratio(tp, support)

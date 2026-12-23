@@ -42,7 +42,7 @@ export function statusText(state) {
  * @returns {string} The text, or ''.
  */
 export function confidenceText(r) {
-  if (typeof r.confidence !== 'number' || ['regression', 'semantic'].includes(r.kind)) return ''; // a value, or a class per pixel
+  if (typeof r.confidence !== 'number' || ['classification', 'regression', 'semantic'].includes(r.kind)) return ''; // one class per image (#2360), a value, or a class per pixel
   if (r.metrics && typeof r.metrics.threshold === 'number') return '';
   return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
 }
@@ -68,6 +68,19 @@ export function thresholdText(r) {
 export function whereText(r) {
   const part = r.fold != null && r.part !== 'test' ? t('ds.fold', { n: r.fold + 1 }) : partName(r.part);
   return t(r.version_deleted ? 'md.eval_where_deleted' : 'md.eval_where', { part, version: r.version }); // #1827
+}
+
+/** Below this many images a result changes a lot with one image more or less (the training warns at the same size). */
+export const FEW_IMAGES = 10;
+
+/**
+ * The warning of a result measured on few images (#2360), or null.
+ * @param {{images?: number}} r The result of an evaluation.
+ * @returns {HTMLElement|null} The warning.
+ */
+export function fewImagesNote(r) {
+  if (!r.images || r.images >= FEW_IMAGES) return null;
+  return el('p', { class: 'md-eval-few', role: 'note' }, icon('warning', 14), el('span', null, tn('md.eval_few_images', r.images)));
 }
 
 /** The main numbers of a result, as the `[label, value]` pairs of the cards. */
@@ -111,6 +124,9 @@ export function projectOrder(rows, order) {
  */
 export function classTable(rows, kind, order = []) {
   if (!rows.length) return null;
+  /* a class with no image in the part has nothing to find: "—", and it stays out of the macro F1 (#2360) */
+  const score = (r, v) => (r.support === 0 || v == null ? '—' : fmtMetric(v));
+  const empty = kind === 'classification' && rows.some((r) => r.support === 0);
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_classes')),
     el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_classes') },
@@ -119,7 +135,8 @@ export function classTable(rows, kind, order = []) {
         el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
       el('tbody', null, ...projectOrder(rows, order).map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.class }, r.class),
-        el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
+        el('td', null, score(r, r.precision)), el('td', null, score(r, r.recall)), el('td', null, score(r, r.f1)), el('td', null, num(r.support))))))),
+    empty ? el('p', { class: 'muted tr-note' }, t('md.eval_no_images_class')) : null);
 }
 
 /** The table with the IoU, Dice and pixels of the background and of each class of a semantic segmentation (#1760). */
@@ -340,6 +357,7 @@ export function evaluationResult(m, state, ways) {
     el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', confidenceText(r), fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
+    fewImagesNote(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) }), thresholdText(r) ? ` ${thresholdText(r)}` : '') : null,
     r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
     r.kind === 'semantic' ? el('p', { class: 'muted tr-note' }, t('md.eval_pixels', { n: num(r.metrics.pixels || 0) })) : null,

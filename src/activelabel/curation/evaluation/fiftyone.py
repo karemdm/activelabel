@@ -162,20 +162,42 @@ def per_class(report: dict[str, Any]) -> list[dict[str, Any]]:
         report: ``results.report()``.
 
     Returns:
-        ``[{"class", "precision", "recall", "f1", "support"}]`` (at most :data:`REPORT_CLASSES`).
+        ``[{"class", "precision", "recall", "f1", "support"}]`` (at most :data:`REPORT_CLASSES`); a class
+        with no image in the part has None scores (#2360): there is nothing of it to find.
     """
     rows: list[dict[str, Any]] = [
         {
             "class": str(name),
-            "precision": round(float(row["precision"]), 6),
-            "recall": round(float(row["recall"]), 6),
-            "f1": round(float(row["f1-score"]), 6),
+            **{
+                key: round(float(row[source]), 6) if int(row["support"]) else None
+                for key, source in (("precision", "precision"), ("recall", "recall"), ("f1", "f1-score"))
+            },
             "support": int(row["support"]),
         }
         for name, row in report.items()
         if name not in _AVERAGES and isinstance(row, dict)
     ]
     return sorted(rows, key=lambda row: (-row["support"], row["class"]))[:REPORT_CLASSES]
+
+
+def macro_f1(report: dict[str, Any]) -> float:
+    """The mean F1 of the classes that have images in the part (#2360).
+
+    FiftyOne's "macro avg" also counts a class only predicted, with an F1 of 0; the training's macro F1
+    leaves it out, and so does this one.
+
+    Args:
+        report: ``results.report()``.
+
+    Returns:
+        The macro F1, 0..1 (0 without any class with images).
+    """
+    scores = [
+        float(row["f1-score"])
+        for name, row in report.items()
+        if name not in _AVERAGES and isinstance(row, dict) and int(row["support"])
+    ]
+    return round(sum(scores) / len(scores), 6) if scores else 0.0
 
 
 def confusion(
@@ -353,7 +375,7 @@ def evaluate(
     if not objects:
         metrics = {
             "accuracy": round(float(results.metrics()["accuracy"]), 6),
-            "macro_f1": round(float(report.get("macro avg", {}).get("f1-score", 0.0)), 6),
+            "macro_f1": macro_f1(report),
         }
     dataset.save_view(view_name(model), view, overwrite=True)
     return {

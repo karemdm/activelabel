@@ -150,7 +150,9 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
         ? el('div', { class: 'field' }, el('label', { for: 'md-eval-version' }, t('md.eval_version')), dx.version)
         : el('p', { class: 'muted' }, t('md.eval_no_version')),
       dx.note, dx.parts,
-      el('div', { class: 'md-eval-tta' }, el('label', { class: 'ds-check', for: 'md-eval-tta' }, dx.tta, t('md.eval_tta')), el('p', { class: 'hint' }, t('md.eval_tta_help'))),
+      /* an option of how to predict, not a part: its own group (#2360) */
+      el('fieldset', { class: 'md-eval-tta' }, el('legend', null, t('md.eval_tta_title')),
+        el('label', { class: 'ds-check', for: 'md-eval-tta' }, dx.tta, t('md.eval_tta')), el('p', { class: 'hint' }, t('md.eval_tta_help'))),
       el('div', { class: 'form-actions' }, dialogCancelButton(), dx.go)));
   dx.version.addEventListener('change', () => drawParts(dx, imported));
   dlg.querySelector('form').addEventListener('submit', (e) => {

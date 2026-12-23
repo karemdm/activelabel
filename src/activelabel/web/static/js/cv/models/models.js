@@ -300,7 +300,8 @@ function modelDetail(state, m) {
           Object.entries(m.mapping || {}).map(([from, to]) => (from === to ? from : `${from} → ${to}`)).join(', ')))
       : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
         /* the metric value leads the card in mono (#867); the words around it stay in the text font */
-        val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
+        /* one name for the metric, then the part each number comes from (#2360) */
+        val != null ? el('strong', null, `${metricName(m.metric)}: `, el('span', { class: 'muted md-part-name' }, t('md.val_label')), ' ', el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
         val != null && isImported(m) ? el('span', { class: 'muted', 'data-testid': 'md-measured-origin' }, ` (${t('md.measured_origin')})`) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,

@@ -432,3 +432,21 @@ test('#1637: the matrix of an evaluation lists the classes in the order of the p
   const table = ev.confusionTable({ classes: ['b', 'a'], other: false, missing: false, matrix: [[1, 2], [3, 4]] }, 'classification', ['a', 'b']);
   assert.deepEqual([...table.querySelectorAll('tbody th')].map((th) => th.textContent.trim().split('\n')[0]).slice(0, 2).map((x) => x[0]), ['a', 'b']);
 });
+
+test('#2360: a class with no image in the part shows — and a note; a classification has no minimum confidence', () => {
+  setMessages({ 'md.eval_no_images_class': 'No images: —, out of the macro F1.', 'md.eval_conf_from': 'minimum confidence {c}' }, 'en');
+  const rows = [{ class: 'a', precision: 1, recall: 0.5, f1: 0.667, support: 2 }, { class: 'pug', precision: null, recall: null, f1: null, support: 0 }];
+  const table = ev.classTable(rows, 'classification', ['a', 'pug']);
+  assert.equal(text(table.querySelectorAll('tbody tr')[1]), 'pug———0');
+  assert.match(text(table), /No images: —, out of the macro F1\./);
+  assert.doesNotMatch(text(ev.classTable([rows[0]], 'classification')), /macro F1/);
+  assert.equal(ev.confidenceText({ kind: 'classification', confidence: 0.05 }), '');
+  assert.equal(ev.confidenceText({ kind: 'detection', confidence: 0.05 }), 'minimum confidence 0.05');
+});
+
+test('#2360: a result on fewer images than the training trusts says so', () => {
+  setMessages({ 'md.eval_few_images_one': 'Only {n} image', 'md.eval_few_images_other': 'Only {n} images' }, 'en');
+  assert.equal(text(ev.fewImagesNote({ images: 3 })), 'Only 3 images');
+  assert.equal(ev.fewImagesNote({ images: ev.FEW_IMAGES }), null);
+  assert.equal(ev.fewImagesNote({}), null);
+});
