@@ -135,7 +135,8 @@ export function curationPanel(page) {
     limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
     suggestedCount: null,
     distBox: el('div', { class: 'dist-box' }),
-    actionsBar: el('div', { class: 'cur-actions cur-step-actions btn-even' }),
+    /* natural widths (#2275): five labels of very different lengths at one width would wrap beside the notice */
+    actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
     nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
     lastSelected: false, // whether the toolbar had a selection when the actions were drawn
     toolbar: el('div', { class: 'toolbar btn-even' }),
@@ -350,7 +351,6 @@ function drawActions(state) {
   redraw(state.actionsBar,
     analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null,
     analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null, lead);   // the step's primary is the last, at the right (#2086)
-  keepEven(state.actionsBar);   // one width for the whole row (#2243)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
 /**
