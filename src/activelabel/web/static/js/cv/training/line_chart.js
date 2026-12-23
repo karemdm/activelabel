@@ -167,6 +167,8 @@ function buildPlot(state) {
     state.kids.push(svg('text', { class: 'tr-axis', x: state.m.l - 6, y: Y(state, v) + 4, 'text-anchor': 'end' }, state.label(v)));
   }
   for (const x of state.sc.xTicks) state.kids.push(svg('text', { class: 'tr-axis', x: X(state, x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
+  /* every chart runs over the epochs: the axis says so, in the free corner under the values (#2365) */
+  state.kids.push(svg('text', { class: 'tr-axis tr-axis-name', x: state.m.l - 6, y: H - 8, 'text-anchor': 'end' }, t('cc.epoch')));
   if (state.best != null && state.best >= state.sc.x0 && state.best <= state.sc.x1) state.kids.push(svg('line', { class: 'tr-best', x1: X(state, state.best), x2: X(state, state.best), y1: state.m.t, y2: H - state.m.b }));
   state.ends = [];
   state.series.forEach((s, i) => {

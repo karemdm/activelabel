@@ -45,3 +45,40 @@ export function leaveRun(number, linked) {
   if (linked) window.history.replaceState(null, '', '#training');
   else window.history.back();
 }
+
+/* The comparison has an address too (#2365): `#training/compare/1,2` names the runs chosen, so F5, Back and a copied
+ * link bring it back. Choosing replaces the address (a click is not a step of the history). */
+const COMPARE = '#training/compare/';
+
+/**
+ * The runs an address compares.
+ * @param {string} hash The address (`location.hash`).
+ * @returns {number[]} The runs, in order (none when the address is not a comparison's).
+ */
+export function compareFromHash(hash) {
+  if (!hash.startsWith(COMPARE)) return [];
+  const numbers = hash.slice(COMPARE.length).split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return [...new Set(numbers)].sort((a, b) => a - b);
+}
+
+/**
+ * The address of a comparison.
+ * @param {Iterable<number>} numbers The runs chosen.
+ * @returns {string} `#training/compare/1,2`, or `#training` with fewer than two runs.
+ */
+export function compareAddress(numbers) {
+  const list = [...numbers].sort((a, b) => a - b);
+  return list.length >= 2 ? `${COMPARE}${list.join(',')}` : '#training';
+}
+
+/**
+ * Puts the runs chosen in the address while the page shows the list of the runs (not the detail of one, nor another step).
+ * @param {Iterable<number>} numbers The runs chosen.
+ * @returns {void}
+ */
+export function keepCompareAddress(numbers) {
+  const hash = window.location.hash;
+  if (hash !== '#training' && !hash.startsWith(COMPARE)) return;
+  const next = compareAddress(numbers);
+  if (next !== hash) window.history.replaceState(null, '', next);
+}

@@ -275,6 +275,15 @@ test('#1397: the old addresses of the tabs that moved to Explore open the new on
   assert.equal(location.hash, '#images');
 });
 
+test('#2365: the address of a comparison of runs stays whole, like the detail of a run', () => {
+  history.replaceState(null, '', '/projects/1#training/compare/1,2');
+  assert.deepEqual(hashParts(), ['training', 'compare']);
+  assert.equal(location.hash, '#training/compare/1,2');
+  history.replaceState(null, '', '/projects/1#training/run/3');
+  hashParts();
+  assert.equal(location.hash, '#training/run/3');
+});
+
 test('#1401: the old addresses of the Annotations tabs open the merged ones', () => {
   assert.deepEqual(routeOf('#annotations/next'), ['annotations', 'rounds']);
   for (const old of ['files', 'cvat', 'fiftyone']) assert.deepEqual(routeOf(`#annotations/${old}`), ['annotations', 'sync']);

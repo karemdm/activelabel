@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 5, Training: the state the panel keeps (`TrainingState`, one object that each function of the panel receives)
  * and the small functions it holds: how a run's model, metric, duration, failure, warnings and alerts are said. */
+import { compareFromHash } from './run_address.js';
 import { curveSlots } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -174,7 +175,7 @@ export function createTrainingState(page, redraw) {
   state.slotsNow = () => curveSlots(state.chosen, (n) => state.runs.some((r) => r.number === n && state.comparableRun(r)));
   state.statsSig = '';
   // ---------------------------------------------------------------- comparing the chosen runs (#214)
-  state.chosen = new Set(); // run numbers chosen for the comparison
+  state.chosen = new Set(compareFromHash(window.location.hash)); // run numbers chosen for the comparison; the address keeps them (#2365)
   state.details = new Map(); // run number -> {sig, data}: the results read for the comparison
   state.comparableRun = (r) => r.status === 'done' && !r.config_error;
   state.cmpSig = '';
