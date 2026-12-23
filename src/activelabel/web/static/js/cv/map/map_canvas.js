@@ -4,6 +4,7 @@
  * theme changes. */
 import { el } from '../../shell/dom.js';
 import { num, tn } from '../../shell/i18n.js';
+import { HOME, fromView, sameView, toView } from './map_view.js';
 
 export const GROUP_COLOURS = 8;   // the colours a drawn group may take (--group-1..8 in tokens.css)
 export const CLUSTER_COLOURS = 12;   // --group-1..12: the clusters of the map; more clusters reuse the colours (#1739)
@@ -27,26 +28,32 @@ export function dotRadius(count) {
 }
 
 /**
- * The position of a point of the map on the canvas of `size` pixels (y grows upwards on the map).
+ * The position of a point of the map on the canvas of `size` pixels (y grows upwards on the map), in the view
+ * zoomed and panned (#2251).
  * @param {number[]} point The point, `[x, y]` in 0..1.
  * @param {number} size The canvas side in pixels.
+ * @param {import('./map_view.js').MapView} [view] The zoom and the pan (the whole map by default).
  * @returns {number[]} The pixel position `[x, y]`.
  */
-export function mapPosition([x, y], size) {
+export function mapPosition([x, y], size, view = HOME) {
   const pad = MAP_PAD * size / MAP_SIZE;
-  return [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];
+  const at = [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];
+  if (view.zoom === 1) return at;   // the whole map: a zoom of 1 is never panned
+  return toView([at[0] / size, at[1] / size], view).map((f) => f * size);
 }
 
 /**
  * The point of the map under a pixel of the canvas of `size` pixels (the inverse of mapPosition).
  * @param {number[]} pixel The pixel, `[x, y]`.
  * @param {number} size The canvas side in pixels.
+ * @param {import('./map_view.js').MapView} [view] The zoom and the pan (the whole map by default).
  * @returns {number[]} The point, `[x, y]` (0..1 inside the map).
  */
-export function mapPoint([px, py], size) {
+export function mapPoint([px, py], size, view = HOME) {
   const pad = MAP_PAD * size / MAP_SIZE;
   const span = size - 2 * pad;
-  return [(px - pad) / span, (size - pad - py) / span];
+  const [sx, sy] = view.zoom === 1 ? [px, py] : fromView([px / size, py / size], view).map((f) => f * size);
+  return [(sx - pad) / span, (size - pad - sy) / span];
 }
 
 /** The colour a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
@@ -170,7 +177,7 @@ function bucketed(xy, groups, colours) {
 }
 
 /** Draws the dashed outline of the dots of the scope (a cluster with fewer than 3 dots has none). */
-function drawHull(ctx, canvas, dots, group, side) {
+function drawHull(ctx, canvas, dots, group, side, view) {
   const hull = convexHull(dots);
   if (!hull.length) return;
   ctx.globalAlpha = 1;
@@ -178,7 +185,7 @@ function drawHull(ctx, canvas, dots, group, side) {
   ctx.lineWidth = Math.max(1.5, (2 * side) / MAP_SIZE);
   ctx.setLineDash([(6 * side) / MAP_SIZE, (4 * side) / MAP_SIZE]);
   ctx.beginPath();
-  hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side, view); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
   ctx.closePath();
   ctx.stroke();
   ctx.setLineDash([]);
@@ -203,8 +210,9 @@ function drawOutlines(ctx, canvas, clusters, side, look) {
     const hull = convexHull(dots);
     if (!hull.length) continue;
     const colour = resolvedColour(groupColour(group), canvas);
+    const view = look.view || HOME;
     ctx.beginPath();
-    hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side, view); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
     ctx.closePath();
     ctx.globalAlpha = 0.08;
     ctx.fillStyle = colour;
@@ -220,17 +228,18 @@ function drawOutlines(ctx, canvas, clusters, side, look) {
  * @param {number[][]} dots The dots of the cluster (map units).
  * @param {number} side The canvas side in pixels.
  * @param {number} half Half the width of the plate, in pixels.
+ * @param {import('./map_view.js').MapView} [view] The zoom and the pan.
  * @returns {number[]} The pixel position `[x, y]` of the middle of the plate.
  */
-export function numberSpot(dots, side, half) {
+export function numberSpot(dots, side, half, view = HOME) {
   const [mx, my] = dots.reduce(([x, y], [dx, dy]) => [x + dx / dots.length, y + dy / dots.length], [0, 0]);
-  const [x, y] = mapPosition([mx, my], side);
+  const [x, y] = mapPosition([mx, my], side, view);
   return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, y))];
 }
 
 /** Draws the number of each cluster ("3" for Cluster 3) on a plate above the dots, the largest clusters first; a
  *  number that would cover one already drawn is left out, so a map of many small clusters stays readable. */
-function drawNumbers(ctx, canvas, clusters, side) {
+function drawNumbers(ctx, canvas, clusters, side, view) {
   const unit = side / MAP_SIZE;
   const line = 14 * unit;
   ctx.globalAlpha = 1;
@@ -245,7 +254,7 @@ function drawNumbers(ctx, canvas, clusters, side) {
     const label = String(group + 1);
     const measured = ctx.measureText(label);
     const half = ((measured && measured.width) || label.length * 7 * unit) / 2 + 4 * unit;
-    const [x, y] = numberSpot(dots, side, half);
+    const [x, y] = numberSpot(dots, side, half, view);
     if (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < line)) continue;
     placed.push({ x, y, half });
     ctx.fillStyle = surface;
@@ -265,7 +274,7 @@ function drawNumbers(ctx, canvas, clusters, side) {
  *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
  *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false), whether
  *  every cluster has its outline and its number (`outlines`, #2251) and the colour token of the dots that fade into
- *  the background (`quiet`, #1403). The canvas takes the size of its box, so
+ *  the background (`quiet`, #1403), and the zoom and the pan (`view`, #2251). The canvas takes the size of its box, so
  *  it stays sharp on dense screens; nothing is drawn without a 2-D context. */
 export function drawMap(canvas, points, marked = null, look = {}) {
   const { xy, group: groups, colour: colours } = mapSample(points);
@@ -276,6 +285,8 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   const ctx = canvas.getContext && canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, side, side);
+  const view = look.view || HOME;
+  const at = (dot) => mapPosition(dot, side, view);
   const buckets = bucketed(xy, groups, colours);
   const alphaOf = (b) => groupAlpha(b.group, look) * (b.token === look.quiet ? 0.4 : 1);
   const r = dotRadius(((points && points.xy) || []).length) * side / MAP_SIZE;   // the size of the whole map, sampled or not
@@ -285,17 +296,17 @@ export function drawMap(canvas, points, marked = null, look = {}) {
     ctx.globalAlpha = alphaOf({ group, token });
     ctx.fillStyle = resolvedColour(token, canvas);
     if (r <= 1.5) {   // tiny dots: squares are as good as circles and far cheaper
-      for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
+      for (const dot of dots) { const [x, y] = at(dot); ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
     } else {
       ctx.beginPath();
-      for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+      for (const dot of dots) { const [x, y] = at(dot); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
       ctx.fill();
     }
   }
   if (look.hull !== false && look.scope != null && look.scope !== NO_GROUP) {
-    drawHull(ctx, canvas, buckets.filter((b) => b.group === look.scope).flatMap((b) => b.dots), look.scope, side);
+    drawHull(ctx, canvas, buckets.filter((b) => b.group === look.scope).flatMap((b) => b.dots), look.scope, side, view);
   }
-  if (clusters.length) drawNumbers(ctx, canvas, clusters, side);
+  if (clusters.length) drawNumbers(ctx, canvas, clusters, side, view);
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
   ctx.globalAlpha = 1;
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
@@ -303,7 +314,7 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   for (const { token, dots } of markedByColour(points, marked)) {
     ctx.fillStyle = resolvedColour(token, canvas);
     ctx.beginPath();
-    for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
+    for (const dot of dots) { const [x, y] = at(dot); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
     ctx.fill();
     ctx.stroke();
   }
@@ -313,13 +324,14 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   ctx.lineWidth = Math.max(1.5, (2 * side) / MAP_SIZE);
   ctx.strokeStyle = resolvedColour('var(--warning)', canvas);
   ctx.beginPath();
-  for (const dot of ringed) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + around, y); ctx.arc(x, y, around, 0, 2 * Math.PI); }
+  for (const dot of ringed) { const [x, y] = at(dot); ctx.moveTo(x + around, y); ctx.arc(x, y, around, 0, 2 * Math.PI); }
   ctx.stroke();
 }
 
 /** Whether two looks of the map are the same (see groupAlpha). */
 const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
-  && (a.hull !== false) === (b.hull !== false) && !a.outlines === !b.outlines && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null);
+  && (a.hull !== false) === (b.hull !== false) && !a.outlines === !b.outlines && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null)
+  && sameView(a.view || HOME, b.view || HOME);
 
 /** The redraws of the map canvases in the page, called when the theme changes; a canvas out of the page leaves
  *  the set at the next change, and comes back with its next `show` (#1743). */

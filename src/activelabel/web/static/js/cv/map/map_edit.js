@@ -4,7 +4,7 @@
  * the middle of a side adds a corner there; Delete removes the focused corner (3 stay at least); Ctrl+Z takes the last
  * change back; Enter saves and Esc cancels. The bar says how many images the group has now and will have. The state
  * is the one of the drawing tool (map_draw.js), which hands the events of its overlay to this file. */
-import { MIN_POINTS, onView, pathOf, pointerOn, svg } from './map_outline.js';
+import { MIN_POINTS, onView, pathOf, pointerOn, svg, viewOfTool } from './map_outline.js';
 import { keysHint } from './map_select.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -71,7 +71,7 @@ export function editDown(dw, e) {
   if (corner >= 0) dw.drag = corner;
   else {
     dw.drag = Number(mid) + 1;
-    dw.pts.splice(dw.drag, 0, clampPoint(pointerOn(dw.overlay, e)));
+    dw.pts.splice(dw.drag, 0, clampPoint(pointerOn(dw.overlay, e, viewOfTool(dw))));
   }
   if (dw.overlay.setPointerCapture && e.pointerId != null) dw.overlay.setPointerCapture(e.pointerId);
   dw.api.paint();
@@ -84,7 +84,7 @@ export function editDown(dw, e) {
  */
 export function editMove(dw, e) {
   if (dw.drag < 0) return;
-  dw.pts[dw.drag] = clampPoint(pointerOn(dw.overlay, e));
+  dw.pts[dw.drag] = clampPoint(pointerOn(dw.overlay, e, viewOfTool(dw)));
   dw.api.paint();
 }
 
@@ -184,9 +184,10 @@ function editStatus(dw) {
 export function paintEdit(dw) {
   const focused = handleOf(dw, document.activeElement);
   const n = dw.pts.length;
-  const at = (p) => onView(p).map((v) => v.toFixed(1));
+  const view = viewOfTool(dw);
+  const at = (p) => onView(p, view).map((v) => v.toFixed(1));
   fill(dw.layer,
-    svg('polygon', { points: pathOf(dw.pts) }),
+    svg('polygon', { points: pathOf(dw.pts, view) }),
     ...dw.pts.map((p, i) => {
       const q = dw.pts[(i + 1) % n];
       const [cx, cy] = at([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);

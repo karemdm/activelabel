@@ -4,6 +4,7 @@
  * itself is kept by the step (see cluster_scope.js); the map only reports what is picked. */
 import { ALL, NONE, clusterScope, scopeChoices, scopeGroup, scopeName, scopeSize } from './cluster_scope.js';
 import { NO_GROUP, mapPoint, mapSample } from './map_canvas.js';
+import { HOME } from './map_view.js';
 import { el } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
@@ -100,7 +101,9 @@ export function groupTip(group, info, keys = false) {
 /**
  * What the picking box is given.
  * @typedef {{canvas: HTMLCanvasElement, points: () => *, info: () => import('./cluster_scope.js').ScopeInfo,
- *   scope: () => string, onPick: (scope: string) => void, draw: (hover: number|null) => void}} MapPickerOptions
+ *   scope: () => string, onPick: (scope: string) => void, draw: (hover: number|null) => void,
+ *   view?: () => import('./map_view.js').MapView, canPick?: () => boolean}} MapPickerOptions (`view`: the zoom and the
+ *   pan of the map, #2251; `canPick`: false when a click only ends a pan)
  */
 
 /**
@@ -133,7 +136,7 @@ export function mapPicker(o) {
   o.canvas.setAttribute('aria-describedby', 'sim-map-keys');
   o.canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pointAt(state, e); });
   o.canvas.addEventListener('pointerleave', () => { state.tip.hidden = true; setHover(state, null); });
-  o.canvas.addEventListener('click', (e) => o.onPick(pickedScope(groupAt(state, e), o.scope())));
+  o.canvas.addEventListener('click', (e) => { if (!o.canPick || o.canPick()) o.onPick(pickedScope(groupAt(state, e), o.scope())); });
   o.canvas.addEventListener('keydown', (e) => onKey(state, e));
   o.canvas.addEventListener('blur', () => setHover(state, null));
   return { node: state.node, hover: () => state.hover };
@@ -153,7 +156,8 @@ function groupAt(state, e) {
   const size = state.o.canvas.clientWidth;
   if (!size) return null;
   const index = indexOf(state);
-  const k = nearestPoint(index, mapPoint([e.offsetX, e.offsetY], size), PICK_RADIUS / size);
+  const view = state.o.view ? state.o.view() : HOME;
+  const k = nearestPoint(index, mapPoint([e.offsetX, e.offsetY], size, view), PICK_RADIUS / (size * view.zoom));
   return k < 0 ? null : index.group[k] ?? 0;
 }
 

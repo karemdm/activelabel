@@ -52,7 +52,7 @@ export function showMap(block) {
   const picked = liveSelection(block);
   const marked = block.drawTool.draft() || (picked ? picked.ids : null) || (group ? new Set(group.ids || []) : null);
   const points = paintedPoints(block);
-  block.canvas.show(points, marked, { scope: scopeGroup(scopeOf(block)), hover: block.picker.hover(), dim: !!marked, hull: block.clusters, outlines: block.clusters, quiet: block.painted.quiet });
+  block.canvas.show(points, marked, { scope: scopeGroup(scopeOf(block)), hover: block.picker.hover(), dim: !!marked, hull: block.clusters, outlines: block.clusters, quiet: block.painted.quiet, view: block.view });
   fill(block.legend, legendBox(legendOf(block.mode, block.marks, projectOf(block))));
   block.drawTool.outline(block.state.provisional ? [] : block.drawn, group ? group.id : '');   // the outlines belong to the saved map's layout
   drawSelection(block, picked);

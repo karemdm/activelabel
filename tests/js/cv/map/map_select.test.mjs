@@ -11,7 +11,7 @@ const { boxPolygon, idsInBox, idsInScope, idsOfCluster, keysHint, selectionBar, 
 
 setMessages({
   'sel.box_hint': 'Drag a box over the points', 'groups.draw_keys': 'Click to add a corner; Enter finishes',
-  'groups.select': 'Move', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
+  'groups.select': 'Select', 'sel.pan': 'Pan', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
   'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
@@ -36,20 +36,21 @@ test('#1538: a box or a lasso keeps only the points of the scope', () => {
   assert.deepEqual(idsInScope(all, POINTS, { group: null, drawn: new Set(['b', 'c']) }), ['b', 'c']);
 });
 
-test('#1406: V, B and L are the keys of Move, Box and Lasso', () => {
-  assert.deepEqual(['v', 'B', 'l', 'x'].map(toolOfKey), ['move', 'box', 'lasso', null]);
+test('#1406, #2251: V, B, L and H are the keys of Select, Box, Lasso and Pan', () => {
+  assert.deepEqual(['v', 'B', 'l', 'h', 'x'].map(toolOfKey), ['move', 'box', 'lasso', 'pan', null]);
 });
 
 test('#1406: the segmented control marks the tool in use and turns Box and Lasso off together', () => {
   const picked = [];
   const sw = toolSwitch((tool) => picked.push(tool));
-  assert.equal(sw.node.querySelector('[aria-pressed="true"]').textContent, 'Move');
+  assert.equal(sw.node.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Select');
+  assert.equal(sw.node.querySelectorAll('button svg').length, 4, 'each tool has its icon, as in Continuous Learning (#2251)');
   sw.node.querySelector('#sim-tool-box').click();
   sw.press('box');
   assert.deepEqual(picked, ['box']);
-  assert.equal(sw.node.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  assert.equal(sw.node.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Box');
   sw.disable(true);
-  assert.deepEqual([...sw.node.querySelectorAll('button')].map((b) => b.disabled), [false, true, true]);
+  assert.deepEqual([...sw.node.querySelectorAll('button')].map((b) => b.disabled), [false, true, true, false], 'Pan only moves the view: never off');
 });
 
 test('#1406: the bar counts the images and offers clear, view and save (no save without an outline)', () => {
@@ -77,9 +78,9 @@ test('#1410: the bar ends with the primary "Annotate N", only when the page can 
 test('#2247: the tools say what they do on hover and the keys are an info mark, not a line that pushes the bar', () => {
   const sw = toolSwitch(() => {});
   const title = (id) => sw.node.querySelector(`#sim-tool-${id}`).title;
-  assert.equal(title('move'), '');
-  assert.equal(title('box'), 'Drag a box over the points');
-  assert.equal(title('lasso'), 'Click to add a corner; Enter finishes');
+  assert.equal(title('move'), 'Select (V)');
+  assert.equal(title('box'), 'Box (B) · Drag a box over the points');
+  assert.equal(title('lasso'), 'Lasso (L) · Click to add a corner; Enter finishes');
   const mark = keysHint('Enter finishes');
   assert.equal(mark.tagName, 'SPAN');
   assert.equal(mark.id, 'sim-draw-keys', 'the overlay still names it with aria-describedby');

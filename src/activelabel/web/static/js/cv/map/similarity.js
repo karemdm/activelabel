@@ -21,6 +21,8 @@ import { drawTool } from './map_draw.js';
 import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
+import { HOME } from './map_view.js';
+import { mapZoom } from './map_zoom.js';
 import { groupingLine, mapBar, modelLine } from './map_bar.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
@@ -67,6 +69,8 @@ import { queuedText } from '../../shell/queued.js';
  * @property {boolean} loaded Whether the first read of the map is done.
  * @property {string|null} picked The embedding model the person chose (null: the map's own, else the default).
  * @property {ReturnType<typeof mapCanvas>} canvas The canvas of the map.
+ * @property {import('./map_view.js').MapView} view The zoom and the pan of the map (#2251).
+ * @property {ReturnType<typeof mapZoom>} zoom The zoom and the pan controls.
  * @property {string} mode What colours the dots: cluster, annotated or class.
  * @property {boolean} clusters Whether the outline of the cluster picked is drawn.
  * @property {Map<number, import('./map_rank.js').ClusterStat>} stats How much of each cluster is annotated.
@@ -172,6 +176,7 @@ export function similarityBlock(page) {
     loaded: false, // the first read of the map is done
     picked: null, // the embedding model the person chose (#627); null: the map's own, else the default
     canvas: mapCanvas(),
+    view: HOME, // the zoom and the pan of the map (#2251): the whole map again with each new map
     mode: readMode(page.projectId, project),   // what colours the dots (#1403): cluster, annotated or class
     clusters: readClusters(page.projectId),   // the outline of the cluster picked is drawn
     stats: new Map(), // how much of each cluster is annotated (#1404), read with the map
@@ -203,14 +208,21 @@ function mountBlock(block) {
   block.picker = mapPicker({
     canvas: block.canvas, points: block.mapPointsFn, info: () => infoOf(block), scope: () => scopeOf(block),
     onPick: (scope) => { followRow(block, scope); pick(block, scope); }, draw: () => showMap(block),
+    view: () => block.view, canPick: () => block.zoom.canPick(),
   });
   block.drawTool = drawTool({
     points: block.mapPointsFn, groups: () => block.drawn, limit: () => block.limit, onDraft: () => showMap(block),
     onSave: (body) => saveGroup(block, body), onSaveOutline: (group, polygon) => changeGroup(block.projectId, group.id, { polygon }),
     onChanged: (id) => groupsChanged(block, drawnScope(id)), onMode: (on) => { block.list?.toggleAttribute('inert', on); showMap(block); },
     onSelect: (ids, polygon) => select(block, ids, polygon),
+    view: () => block.view, onPan: (on) => block.picker.node.classList.toggle('is-pan', on),
   });
-  block.picker.node.append(block.drawTool.overlay, block.legend);
+  block.zoom = mapZoom({
+    box: block.picker.node, canvas: block.canvas, view: () => block.view, panning: () => block.drawTool.panning(),
+    setView: (view) => { block.view = view; showMap(block); block.drawTool.repaint(); },
+  });
+  /* the tools are on the bar of the map; what a tool says while it works floats over the map, so nothing moves (#2251) */
+  block.picker.node.append(block.drawTool.overlay, block.legend, block.drawTool.bar, block.zoom.node);
   block.canvas.addEventListener('keydown', (e) => { block.drawTool.toolKey(e); });   // V, B and L pick the tools (the Lasso draws, #1739)
   block.poller = poll(block.readFn, { every: 2000, node: block.node });
   draw(block);
@@ -287,7 +299,7 @@ async function read(block) {
     const before = block.map && block.map.version;
     await loadPoints(block);
     const changed = !block.map || block.map.version !== before;
-    if (block.map && changed) block.sel = null;   // a new map: the images picked are not on it
+    if (block.map && changed) { block.sel = null; block.view = HOME; }   // a new map: the images picked are not on it, and it is seen whole
     const polling = isActiveJob(block.state) || isActiveJob(block.cluster);   // a poll of a running job reads only what changed (#1743)
     if (!polling || changed || !block.marks) await loadMarks(block);
     if (!polling) block.stats = hasMap(block) && !block.state.provisional ? await loadStats(block.projectId, taskOf(block)) : new Map();
@@ -489,7 +501,7 @@ function barOf(block) {
   const made = models.find((m) => m.key === block.state.backbone);
   const few = !!block.reqs && block.reqs.images < block.reqs.min_images;
   return mapBar({
-    left: [block.page.tools || null, colourControl({
+    left: [block.drawTool.tools, block.page.tools || null, colourControl({
       mode: block.mode, modes: modesFor(projectOf(block)), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
       onClusters: (on) => { block.clusters = on; rememberClusters(block.projectId, on); showMap(block); },
     })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
@@ -516,7 +528,7 @@ function draw(block) {
     if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: block.state.fiftyone_error })));
-    body.push(block.drawTool.bar, el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
+    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, block.live);
 }

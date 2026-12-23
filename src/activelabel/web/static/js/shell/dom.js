@@ -120,6 +120,8 @@ export const ICONS = {
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
   mix: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',   // the zoom of the map (#2251)
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.2.9-1.2 1.7v.4M12 16.8v.2"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   chart: '<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
