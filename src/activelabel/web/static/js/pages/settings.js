@@ -265,4 +265,17 @@ export function initSettings() {
   if (target) holdSection(document.body, target, spy);
   if (target) spy.pick(target.id);   // a short section (Licences) opened by the address keeps the mark though the next title is above the line (#2105)
   else spy.update();
+  window.addEventListener('hashchange', () => openAddress(spy));   // the address changes on this page (back, forward, a link): the same
+}
+
+/**
+ * Takes the page to the section the address now names and marks its link, as when the page opens on it (#2277).
+ * @param {{pick: (id: string) => void}} spy The subnavigation.
+ */
+export function openAddress(spy) {
+  const hash = location.hash ? location.hash.slice(1) : '';
+  const target = hash && document.getElementById(hash === 'look' ? 'general' : hash);
+  if (!target) return;
+  target.scrollIntoView({ block: 'start' });
+  spy.pick(target.id);
 }
