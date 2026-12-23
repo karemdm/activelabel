@@ -401,3 +401,14 @@ test('the Cancel button closes a clean dialog and asks first when the form has c
   assert.equal(dlg.open, true, 'Keep editing leaves it open');
   dlg.remove();
 });
+
+test('closeOpenDialogs leaves open the dialogs the selector names (the detail the address opens, #2304)', async () => {
+  const { dlg: kept } = formDialog({ dirty: false });
+  kept.classList.add('tr-run-detail');
+  const { dlg: other } = formDialog({ dirty: false });
+  assert.equal(await closeOpenDialogs('dialog.tr-run-detail'), true);
+  assert.equal(kept.open, true);
+  assert.equal(other.open, false);
+  kept.remove();
+  other.remove();
+});
