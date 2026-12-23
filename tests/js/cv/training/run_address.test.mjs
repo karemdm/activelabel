@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1#training' });
+for (const [name, value] of Object.entries({ window, document: window.document, location: window.location, history: window.history })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { runAddress, runFromHash, enterRun, leaveRun } = await import('../../../../src/activelabel/web/static/js/cv/training/run_address.js');
+
+test('an address names a run, and only a run', () => {
+  assert.equal(runAddress(3), '#training/run/3');
+  assert.equal(runFromHash('#training/run/12'), 12);
+  for (const bad of ['#training', '#training/run', '#training/run/0', '#training/run/x', '#images/run/3']) assert.equal(runFromHash(bad), null, bad);
+});
+
+test('opening the detail adds the address, closing it takes it away (Back), and a linked dialog goes to the step', () => {
+  window.location.hash = '#training';
+  assert.equal(enterRun(4), false);
+  assert.equal(location.hash, '#training/run/4');
+  let back = 0;
+  const real = window.history.back;
+  window.history.back = () => { back += 1; };
+  leaveRun(4, false);
+  assert.equal(back, 1);
+  window.history.back = real;
+  window.location.hash = '#training/run/5';
+  assert.equal(enterRun(5), true, 'the page was there already');
+  leaveRun(5, true);
+  assert.equal(location.hash, '#training');
+  window.location.hash = '#training/run/6';
+  leaveRun(5, false);   // another address already: nothing to undo
+  assert.equal(location.hash, '#training/run/6');
+});

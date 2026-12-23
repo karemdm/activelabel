@@ -7,6 +7,7 @@ import { showRunLog } from './run_log.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
+import { enterRun, leaveRun } from './run_address.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
 import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, savable, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
@@ -309,9 +310,9 @@ function chartsBlock(d, r) {
   const loss = lineChart({ title: t('tr.chart_loss'), series: [{ name: t('tr.train'), points: pts('train_loss') }, { name: t('tr.val'), points: pts('val_loss') }], best });
   const score = keyOf ? lineChart({ title: `${metricName(metric || keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, series: [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best }) : null;
   /* the learning rate of each epoch, as the schedule and the warmup set it (#529) */
-  /* learning rates are small numbers: scientific notation keeps the axis labels short (1,5E-4) */
-  const sci = new Intl.NumberFormat(LOCALE, { notation: 'scientific', maximumSignificantDigits: 2 });
-  const lr = pts('lr').length ? lineChart({ title: paramName('lr'), series: [{ name: paramName('lr'), points: pts('lr') }], label: (v) => (v === 0 ? '0' : sci.format(v)) }) : null;
+  /* learning rates are small numbers: plain decimals (0,0005) read the same in every language; scientific notation lost its minus sign (#2273) */
+  const small = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 2, maximumFractionDigits: 8 });
+  const lr = pts('lr').length ? lineChart({ title: paramName('lr'), series: [{ name: paramName('lr'), points: pts('lr') }], label: (v) => small.format(v) }) : null;
   const csv = `/api/projects/${d.projectId}/runs/${d.number}/metrics.csv?lang=${LOCALE.slice(0, 2)}${d.childSel ? `&child=${encodeURIComponent(d.childSel)}` : ''}`;
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-curves' },
     el('div', { class: 'rl-head' }, el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),
@@ -384,7 +385,7 @@ async function read(d) {
 export function openRunDetail(env, number, section = '') {
   const body = el('div', { class: 'dialog-body tr-detail' });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  const dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.detail_title', { n: number }) }, body, live);
+  const dlg = el('dialog', { class: 'dialog wide tr-dialog tr-run-detail', 'aria-label': t('tr.detail_title', { n: number }) }, body, live);
   /* data: the run as the server sends it; labels: the name, tags and note, kept across redraws so a poll does not
      erase an open form; childSel and childData: the training of a grid whose curves and results are shown (null: the run's own) */
   const d = { ...env, number, body, live, dlg, data: null, sig: '', part: null, lastLive: '', labels: null, childSel: null, childData: null, refresh: () => {} };
@@ -392,7 +393,8 @@ export function openRunDetail(env, number, section = '') {
   d.refresh = () => poller.start();
   /* the metric names join words ("Accuracy · val") and the numbers carry the separators of the language: drawn again */
   onLanguage(dlg, () => { d.sig = ''; if (d.data) render(d); });
-  dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); d.load(true); });
+  const linked = enterRun(number);   // the dialog has its own address (#2304)
+  dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); leaveRun(number, linked); d.load(true); });
   document.body.appendChild(dlg);
   openModal(dlg);
   add(body, el('p', { class: 'muted' }, t('common.loading')));

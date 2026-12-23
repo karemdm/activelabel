@@ -871,3 +871,25 @@ test('#1987: the language switch draws the cards and the table again, so their n
     ANSWERS['/api/projects/5/runs'] = saved;
   }
 });
+
+test('#2304: an address #training/run/N opens the detail of that run, and closing it leaves the step', async () => {
+  setMessages({ 'tr.detail_title': 'Run {n}' }, 'en');
+  const run = { number: 3, status: 'done', model: 'frcnn', mode: 'single', fold: null, alerts: [], warnings: [], config: {} };
+  ANSWERS['/api/projects/5/runs'] = { runs: [run] };
+  ANSWERS['/api/projects/5/runs/3'] = run;
+  window.location.hash = '#training/run/3';
+  const panel = trainingPanel({ ctx: { ...ctx, tab: 'training' }, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.mount();
+    await settle();
+    await settle();
+  });
+  const dialog = document.querySelector('dialog.tr-run-detail');
+  assert.ok(dialog, 'the link opened the detail');
+  assert.equal(window.location.hash, '#training/run/3');
+  dialog.close();
+  assert.equal(window.location.hash, '#training', 'the address no longer names the run');
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
+});
