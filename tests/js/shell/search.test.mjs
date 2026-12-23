@@ -125,6 +125,7 @@ test('the tasks and runs of the project on screen are found by the server after 
   input.dispatchEvent(new window.Event('input'));
   input.value = 'lote 0';
   input.dispatchEvent(new window.Event('input'));   // the first key's request is dropped: one request per pause
+  assert.equal(search.palette.querySelector('.search-empty').hidden, true, 'no "nothing found" while the server answers');
   await until(() => search.palette.querySelectorAll('.is-task').length === 2);
   const asked = ASKED.filter((u) => u.includes('/tasks?'));
   assert.equal(asked.length, 1);

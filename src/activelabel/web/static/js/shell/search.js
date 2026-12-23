@@ -117,7 +117,7 @@ export function initSearch(options = {}) {
 /** Wires the input, the window and the shortcut of the search.
  *  @param {SearchState} state The search. */
 function bindSearch(state) {
-  state.input.addEventListener('input', () => { state.drawFn(); ask(state); });
+  state.input.addEventListener('input', () => { ask(state); state.drawFn(); });   // ask first: "nothing found" must not flash while the server answers (#2303)
   state.input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
