@@ -330,6 +330,7 @@
   "ovc.retry": "Try again",
   "ovc.versions": "Split versions",
   "ovc.open_versions": "Open data split",
+  "ovc.see_all": "See all {n}",
   "ovc.open_models": "Open models",
   "ovc.open_training": "Open training",
   "ovc.curve_label_one": "Validation {metric} over {n} epoch",

@@ -7,6 +7,7 @@
  * jobs of the project. Each card leads to its step; the overview draws only the cards that have data. */
 import { barList, SHOWN } from '../datasets/distributions.js';
 import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../common/names.js';
+import { LOWER_IS_BETTER } from '../models/compare.js';
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
@@ -18,6 +19,19 @@ import { can } from '../../shell/capabilities.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
+
+/**
+ * The line under a card that lists only the newest rows: "See all 4", leading to the step. Nothing when all are shown.
+ * @param {number} total How many there are.
+ * @param {string} step The step that lists them all.
+ * @param {(step: string) => void} showTab Opens a step.
+ * @returns {HTMLElement|null} The line, or null when the card shows every one.
+ */
+function seeAll(total, step, showTab) {
+  if (total <= CARD_ROWS) return null;
+  return el('p', { class: 'muted ov-more' },
+    el('button', { type: 'button', class: 'link-btn', 'data-step': step, onclick: () => showTab(step) }, t('ovc.see_all', { n: num(total) })));
+}
 
 /**
  * The head of a card: its title with an optional badge under it, and the link to its step (none in a project
@@ -197,37 +211,57 @@ export function versionsCard(versions, counts, showTab) {
     .sort((a, b) => partOrder(a.cls) - partOrder(b.cls));   // in the order of a split, whichever version has them
   return card(
     el('ul', { class: 'ov-list ov-rows' }, ...shown.map(versionRow)),
-    el('ul', { class: 'ds-legend ov-legend' }, ...kinds.map((p) => el('li', null, el('span', { class: `ds-dot ds-${p.cls}`, 'aria-hidden': 'true' }), p.label))));
+    el('ul', { class: 'ds-legend ov-legend' }, ...kinds.map((p) => el('li', null, el('span', { class: `ds-dot ds-${p.cls}`, 'aria-hidden': 'true' }), p.label))),
+    seeAll(versions.length, 'datasets', showTab));
 }
 
 /** What made a model: trained here, public or sent (own), as in the Models step. */
 const modelKind = (m) => (isOwn(m) ? 'own' : m.source === 'public' ? 'public' : 'trained');
 
-/** One model: its number, its kind, its name, "current" and its validation metric when it has one. */
-function modelRow(m) {
+/** The validation value of a model on its own metric, or undefined without one. */
+const modelValue = (m) => ((m.results || {}).val || {})[m.metric];
+
+/**
+ * The order of the models card: the current model, then the best result on the validation part (the lowest for
+ * a loss or an error), then the newest; a model with no value comes after those that have one.
+ * @param {object} a A model.
+ * @param {object} b Another.
+ * @returns {number} Negative when `a` goes first.
+ */
+function modelOrder(a, b) {
+  const [va, vb] = [modelValue(a), modelValue(b)];
+  const [na, nb] = [typeof va === 'number', typeof vb === 'number'];
+  const byValue = na && nb && va !== vb ? (LOWER_IS_BETTER.includes(a.metric) ? va - vb : vb - va) : Number(nb) - Number(na);
+  return (Number(!!b.current) - Number(!!a.current)) || byValue || b.number - a.number;
+}
+
+/** One model: its number, its kind, its name, "current" and its validation metric (named) when it has one. */
+function modelRow(m, labelOf) {
   const kind = modelKind(m);
-  const val = ((m.results || {}).val || {})[m.metric];
+  const val = modelValue(m);
+  const label = m.label || labelOf(m.model) || m.model || '';
   return el('li', null,
     el('span', { class: 'ov-key' }, `m${m.number}`),
     el('span', { class: `md-kind kind-${kind}` }, t(`md.${kind}_badge`)),
-    el('span', { class: 'ov-sub ov-name', title: m.label || m.model || '' }, m.label || m.model || ''),
+    el('span', { class: 'ov-sub ov-name', title: label }, label),
     m.current ? statusBadge('ok', t('md.current')) : null,
-    typeof val === 'number' ? el('span', { class: 'ov-n', title: tr(`tr.metric.${m.metric}`, String(m.metric)) }, fmtMetric(val)) : null);
+    typeof val === 'number' ? el('span', { class: 'ov-n' }, `${tr(`tr.metric.${m.metric}`, String(m.metric))} ${fmtMetric(val)}`) : null);
 }
 
 /**
- * The models card: the current model first, then the newest, CARD_ROWS of them.
+ * The models card: the current model first, then the best results, CARD_ROWS of them and a link to all.
  * @param {object[]} models The models of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
+ * @param {(id: string) => string} [labelOf] The catalog name of a model id, '' when unknown (the same name as the Training step).
  * @returns {HTMLElement} The card.
  */
-export function modelsCard(models, counts, showTab) {
+export function modelsCard(models, counts, showTab, labelOf = () => '') {
   const head = cardHead(t('step.models'), statusBadge('', tn('status.models', models.length)),
     counts.active > 0 ? { label: t('ovc.open_models'), step: 'models' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-models' }, head, ...body);
-  const shown = models.slice().sort((a, b) => (Number(!!b.current) - Number(!!a.current)) || b.number - a.number).slice(0, CARD_ROWS);
-  return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
+  const shown = models.slice().sort(modelOrder).slice(0, CARD_ROWS);
+  return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((m) => modelRow(m, labelOf))), seeAll(models.length, 'models', showTab));
 }
 
 const SPARK = { w: 160, h: 40, pad: 3 };   // the box of the mini curve, in its own units
@@ -319,9 +353,11 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
       el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),
       statusBadge(r.status, runState(r)),
       el('span', { class: 'ov-sub ov-name', title: modelLabel || r.model || '' }, modelLabel || r.model || ''),
-      best != null ? el('span', { class: 'ov-n', title: name }, fmtMetric(best)) : null)),
+      best != null ? el('span', { class: 'ov-n' }, `${name} ${fmtMetric(best)}`) : null)),
     curve ? el('figure', { class: 'ov-curve' }, curve,
-      el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null);
+      el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null,
+    total > 1 ? el('p', { class: 'muted ov-more' },
+      el('button', { type: 'button', class: 'link-btn', 'data-step': 'training', onclick: () => showTab('training') }, t('ovc.see_all', { n: num(total) }))) : null);
 }
 
 /**

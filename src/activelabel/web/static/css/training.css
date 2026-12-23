@@ -421,14 +421,14 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-check-act { display: flex; align-items: center; gap: var(--space-3); flex: none; }
 .ov-check-link { font-size: var(--text-sm); }
 .ov-cards:empty { display: none; }
-.ov-cards { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
-.ov-cards:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }   /* one card (no training yet): it takes the row, not 3/5 of it (#2080) */
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-4); align-items: stretch; }   /* the cards of a row are as tall as the tallest: no hole beside a short one (#2264) */
 .ov-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ov-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .ov-card-t { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .ov-card-t h3 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
 .ov-card-h .btn .icon { transform: rotate(-90deg); }
 .ov-card-h .btn { flex: none; white-space: nowrap; }
+.ov-stats:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* four numbers are two and two, not three and one alone */
 .ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .ov-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ov-stat-l { font-size: var(--text-xs); color: var(--text-secondary); }

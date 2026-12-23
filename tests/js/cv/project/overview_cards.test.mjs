@@ -21,7 +21,7 @@ setMessages({
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
   'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split',
-  'ovc.open_models': 'Open models', 'step.models': 'Models',
+  'ovc.open_models': 'Open models', 'ovc.see_all': 'See all {n}', 'step.models': 'Models',
   'status.versions_other': '{n} versions', 'status.models_other': '{n} models', 'ds.fold': 'Fold {n}',
   'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test', 'md.current': 'Current',
   'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'ovc.images_one': '{n} image',
@@ -142,10 +142,22 @@ test('#861: the models card puts the current model first, with its kind and metr
   assert.deepEqual(rows.map((li) => li.querySelector('.ov-key').textContent), ['m2', 'm4', 'm3']);
   assert.equal(rows[0].querySelector('.md-kind').textContent, 'Trained');
   assert.equal(rows[0].querySelector('.status-badge').textContent, 'Current');
-  assert.equal(rows[0].querySelector('.ov-n').textContent, '0.912');
+  assert.match(rows[0].querySelector('.ov-n').textContent, /0\.912$/);   // the metric is named before its value (#2264)
+  assert.equal(card.querySelector('.ov-more button').textContent, 'See all 4');   // four models, three rows: the rest is one click away
   assert.equal(rows[2].querySelector('.md-kind').textContent, 'Own');
   assert.equal(rows[2].querySelector('.ov-name').textContent, 'my net');
   assert.equal(rows[1].querySelector('.ov-n'), null);
+});
+
+test('#2264: the models card goes current first, then the best result (the lowest for an error), and names the model like the catalog', () => {
+  const m = (number, value, extra = {}) => ({ number, source: 'trained', model: `arch${number}`, metric: 'map50', results: { val: { map50: value } }, ...extra });
+  const order = (models) => [...modelsCard(models, { active: 5 }, () => {}).querySelectorAll('.ov-key')].map((e) => e.textContent);
+  assert.deepEqual(order([m(1, 0.1, { current: true }), m(2, 0.46), m(3, 0.2), m(4, 0.3)]), ['m1', 'm2', 'm4']);
+  assert.deepEqual(order([m(1, 3, { metric: 'mae', results: { val: { mae: 3 } } }), m(2, 1, { metric: 'mae', results: { val: { mae: 1 } } })]), ['m2', 'm1']);
+  const named = modelsCard([m(1, 0.1)], { active: 5 }, () => {}, (id) => (id === 'arch1' ? 'SSDlite 320 MobileNetV3' : ''));
+  assert.equal(named.querySelector('.ov-name').textContent, 'SSDlite 320 MobileNetV3');
+  const runs = [3, 2, 1].map((number) => ({ number, status: 'done', model: 'x' }));
+  assert.equal(trainingCard(runs, { active: 5 }, () => {}).querySelector('.ov-more button').textContent, 'See all 3');
 });
 
 test('#861: the training card shows the run going on, else the newest', () => {
@@ -182,7 +194,7 @@ test('#861: the training card has the run, its state, model, best value and curv
   assert.equal(card.querySelector('.ov-key').textContent, 'Run 2');
   assert.equal(card.querySelector('.ov-rows .status-badge').textContent, 'Training, epoch 3/10');
   assert.equal(card.querySelector('.ov-name').textContent, 'Faster R-CNN');
-  assert.equal(card.querySelector('.ov-n').textContent, '0.457');
+  assert.match(card.querySelector('.ov-n').textContent, /0\.457$/);
   assert.equal(card.querySelector('.ov-curve figcaption').textContent, 'Validation mAP50 per epoch');
   card.querySelector('[data-step="training"]').click();
   assert.deepEqual(opened, ['training']);
