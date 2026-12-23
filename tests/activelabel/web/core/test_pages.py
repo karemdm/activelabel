@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict
+from html.parser import HTMLParser
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -319,3 +320,46 @@ def test_activity_page_and_its_sidebar_link(client):
     assert '<a class="side-link" href="/activity" aria-current="page">' in side
     home = client.get("/", params={"lang": "pt"}).text
     assert '<a class="side-link" href="/activity">' in home
+
+
+class _Elements(HTMLParser):
+    """Collects the start tags of a page, in order, as ``(tag, attributes)``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[tuple[str, dict[str, str | None]]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append((tag, dict(attrs)))
+
+
+def _elements(html: str) -> list[tuple[str, dict[str, str | None]]]:
+    """Read a page's elements.
+
+    Args:
+        html: The page.
+
+    Returns:
+        The ``(tag, attributes)`` of every start tag, in document order.
+    """
+    parser = _Elements()
+    parser.feed(html)
+    return parser.tags
+
+
+def test_the_project_page_has_its_skeleton_and_preloads_the_modules_before_any_script_runs(client):
+    """A direct link is never blank: the page draws the loading shape and preloads the modules (#1626)."""
+    tags = _elements(client.get("/projects/7").text)
+    skeleton = [a for tag, a in tags if "proj-skeleton" in (a.get("class") or "").split()]
+    assert skeleton, "the loading shape is in the page itself"
+    assert any(tag == "div" and a.get("role") == "status" for tag, a in tags)
+    assert any(tag == "link" and a.get("rel") == "modulepreload" for tag, a in tags)
+
+
+def test_the_new_project_form_is_one_column_with_the_type_cards_first(client):
+    """New project is one column: type, name, classes, description, in that order (#1429)."""
+    tags = _elements(client.get("/projects/new").text)
+    ids = [a["id"] for _, a in tags if a.get("id")]
+    order = ["task-picker", "f-name", "classes-field", "f-desc"]
+    assert [i for i in ids if i in order] == order
+    assert not [a for _, a in tags if "form-cols" in (a.get("class") or "")]

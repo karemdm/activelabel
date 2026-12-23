@@ -351,3 +351,53 @@ test('a failed read of the jobs is said once; a 404 means the project is gone', 
     made.jobsBox.remove();
   }
 });
+
+/** Reads the jobs once, as the server answers them. */
+async function readOnce(acts, jobs) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(jobs) });
+  try {
+    await acts.pollJobs();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test('a sync finished before the page opened is not shown again; one that finishes while it is open is (#466)', async () => {
+  const { ctx, jobsBox, acts } = makePage();
+  const old = { id: 'old', kind: 'sync_apply', status: 'done', created: '2026-01-01T00:00:00', result: { plan_id: 'p0' } };
+  await readOnce(acts, [old]);
+  assert.ok(ctx.syncDismissed.has('old'), 'old news: its result card stays hidden');
+  const fresh = { id: 'new', kind: 'sync_apply', status: 'running', created: '2026-01-02T00:00:00' };
+  await readOnce(acts, [old, fresh]);
+  await readOnce(acts, [old, { ...fresh, status: 'done', result: { plan_id: 'p1' } }]);
+  assert.equal(ctx.syncDismissed.has('new'), false, 'a result of this visit is shown');
+  jobsBox.remove();
+});
+
+test('the toasts of a finished sync: "plan ready" is skipped on Annotations and when the plan is empty (#466)', async () => {
+  document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  setMessages({ 'sync.plan_ready': 'Plan ready', 'sync.applied': 'Applied' }, 'en');
+  const toasts = () => [...document.querySelectorAll('#toasts .toast')].map((n) => n.dataset.text);
+  const clear = () => document.querySelectorAll('#toasts .toast').forEach((n) => n.remove());
+  const plan = (id) => ({ id, kind: 'sync_plan', status: 'done', created: '2026-01-02T00:00:00', result: { pull: [{ id: 1 }] } });
+  const notified = async (tab, planIsEmpty, job) => {
+    const { ctx, jobsBox, acts } = makePage([], { planIsEmpty: () => planIsEmpty });
+    ctx.tab = tab;
+    ctx.jobsSeen = true;
+    ctx.syncNotify.add(job.id);
+    await readOnce(acts, [job]);
+    jobsBox.remove();
+  };
+  clear();
+  await notified('annotations', false, plan('a'));
+  assert.deepEqual(toasts(), [], 'the plan is already on screen');
+  await notified('images', true, plan('b'));
+  assert.deepEqual(toasts(), [], 'nothing to review');
+  await notified('images', false, plan('c'));
+  assert.deepEqual(toasts(), ['Plan ready'], 'on another step the person is told');
+  clear();
+  await notified('annotations', false, { id: 'd', kind: 'sync_apply', status: 'done', created: '2026-01-02T00:00:00', result: { plan_id: 'p' } });
+  assert.match(toasts()[0], /^Applied/, 'an applied sync is said on any step');
+  clear();
+});

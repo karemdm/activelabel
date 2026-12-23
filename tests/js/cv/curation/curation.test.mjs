@@ -252,6 +252,9 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
     await panel.mount();
     await wait();
     const tiles = panel.node.querySelector('.cur-tiles');
+    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(before(panel.node.querySelector('.cur-actions'), tiles), 'the actions of the step are a bar above the result');
+    assert.ok(before(tiles, panel.node.querySelector('.cur-split')), 'the tiles come before the grid');
     assert.equal(tiles.hidden, false);
     assert.equal(tiles.querySelectorAll('.cur-tile').length, 4);   // no label check, no uniqueness: four tiles
     const blurry = tiles.querySelector('[data-tile="blurry"]');
