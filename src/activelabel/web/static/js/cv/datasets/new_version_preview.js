@@ -10,6 +10,7 @@ import { targetPanel } from './target_stats.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { lower, num, t, tn } from '../../shell/i18n.js';
 import { barLabel, cleanWarnings, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
+import { can } from '../../shell/capabilities.js';
 
 /**
  * What the dialog gives the report: only the fields it reads (the dialog's state has them).
@@ -185,7 +186,7 @@ function warningLines(host, d, items, blocked, driftSaid) {
 export function drawReport(host, d, sizes, items, driftSaid = false) {
   const blocked = blockedParts(d);
   const emptyNote = emptyPartNote(host, blocked, trainBlockReason(sizes));
-  const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, host.step.ctx.project?.task === 'regression');
+  const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, can(host.step.ctx.project, 'numeric_targets'));
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),
