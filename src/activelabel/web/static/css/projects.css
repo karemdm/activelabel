@@ -144,6 +144,10 @@
 }
 /* the new-project form (#1429): the type cards on one full-width row, then the fields in one 720 px column on the left, with the actions sticky */
 .new-project { max-width: none; display: flex; flex-direction: column; gap: var(--space-4); }
-.new-project .task-cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+/* the five types as compact cards: one row of five on a wide screen, three and two aligned under it (app.css makes two columns for any cards) */
+@media (min-width: 768px) { .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.new-project .np-types:not(#seg-mode-field) .task-card { padding: var(--space-3); }
+.new-project .np-types:not(#seg-mode-field) .task-card-help { font-size: var(--text-xs); }
 .new-project .np-fields { width: 100%; max-width: 720px; }
 .new-project .np-actions { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-default); }

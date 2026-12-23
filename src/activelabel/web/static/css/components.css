@@ -85,9 +85,10 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .task-card-title { font-weight: 700; }
 .task-card-help { color: var(--text-secondary); font-size: var(--text-sm); }
 
-.chips-box { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0.35rem; background: var(--bg-surface); }
+.chips-box { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border: 1px solid var(--border-control); border-radius: var(--radius-sm); padding: 2px 6px; min-height: var(--control-h); background: var(--bg-surface); }   /* the height and the border of a text field (#2263) */
+.chips-box:hover { border-color: var(--border-control-hover); }
 .chips-box:focus-within { outline: 3px solid var(--border-focus); outline-offset: 1px; }
-.chips-box input { flex: 1; min-width: 12ch; border: 0; outline: 0; background: transparent; min-height: 32px; padding: 0.2rem 0.4rem; }
+.chips-box input { flex: 1; min-width: 12ch; border: 0; outline: 0; background: transparent; min-height: 28px; padding: 0 0.4rem; }
 .chips-box input:focus-visible { outline: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0; padding: 0; }
 .chip { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; min-width: 0; overflow-wrap: anywhere; text-align: left; background: var(--accent-soft); color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--radius-full); min-height: 26px; padding: 0.1rem 0.3rem 0.1rem 10px; font-size: var(--text-xs); }
