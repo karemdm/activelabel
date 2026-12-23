@@ -85,3 +85,21 @@ test('readCvatTask reads the count and only the task chosen, or the first one wh
     assert.ok(asked.every((u) => /limit=1|ids=\d+$/.test(u)), 'never every task of the project');
   } finally { globalThis.fetch = real; }
 });
+
+test('the CVAT card says "connected" only while CVAT answers; when the task list found it down, the line says so (#602)', () => {
+  setMessages({ 'annotate.connected_as': 'Connected to {server} as {user}', 'annotate.connected_down': 'Set up for {server} as {user}, not answering' }, 'en');
+  const block = (down) => makeBlock({
+    ctx: { cvatTask: down ? { id: 7, cvat: 'unreachable' } : null, links: [], jobs: [], taskNames: new Map(), project: { counts: { active: 3 } } },
+    cvatInfoBox: document.createElement('div'), cvatCtaBox: document.createElement('div'), cvatCard: document.createElement('div'),
+    cvatScopeBox: document.createElement('div'), cvatOpenBox: document.createElement('div'), cvatDirBox: document.createElement('div'), cvatSendBox: document.createElement('div'),
+    page: { ctx: { links: [] } }, sync: { draw: () => {} },
+  });
+  const line = (b) => {
+    b.state.tools.cvat = { configured: true, url: 'https://cvat.example.org/', username: 'ana' };
+    b.state.cvat.task = 7;
+    cvat.cvatDraw(b, true);
+    return b.cvatInfoBox.querySelector('.cvat-connected').textContent;
+  };
+  assert.equal(line(block(false)), 'Connected to cvat.example.org as ana');
+  assert.match(line(block(true)), /not answering/);
+});

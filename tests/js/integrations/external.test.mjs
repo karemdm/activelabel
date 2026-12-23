@@ -53,6 +53,31 @@ test('the CVAT and FiftyOne tabs load the tools, sessions, tasks, pre-annotation
   assert.deepEqual([...new Set(asked)].sort(), Object.keys(ANSWERS).sort());
 });
 
+test('the tools are opened from their own tabs: Open in CVAT on a linked project, the FiftyOne button once it is installed (#602)', async () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'open.cvat_project': 'Open project in CVAT', 'open.fo_edit': 'Edit in FiftyOne' }, 'en');
+  const link = { tool: 'cvat', url: 'https://cvat.example/projects/4', remote_name: 'P' };
+  const ctx = { project: { id: 2, task: 'classification', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [link], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
+  const page = {
+    ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    diffView: () => null, issueName: (x) => x,
+  };
+  const answers = { ...ANSWERS, '/api/annotation-tools': [{ tool: 'cvat', configured: true, url: 'https://cvat.example', username: 'u' }, { tool: 'fiftyone', configured: true }] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: answers[url] !== undefined, status: answers[url] !== undefined ? 200 : 404, text: async () => JSON.stringify(answers[url] ?? {}) });
+  try {
+    const block = annotateBlock(page);
+    document.body.append(block.cvatSection, block.fiftyoneSection);
+    await block.mount();
+    await settle();
+    assert.equal(block.cvatSection.querySelector('a#cvat-open').getAttribute('href'), link.url);
+    assert.ok(block.fiftyoneSection.querySelector('#fo-open'));
+  } finally {
+    globalThis.fetch = real;
+    document.body.replaceChildren();
+  }
+});
+
 test('an open FiftyOne session says how to edit with the mouse, a pulled one does not (#706)', async () => {
   setMessages({ 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.fo_mouse_hint': 'Click a box to select it; drag to move it.' }, 'en');
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };

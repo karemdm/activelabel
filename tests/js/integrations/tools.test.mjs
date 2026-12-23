@@ -157,3 +157,12 @@ test('the CVAT audit counts projects and tasks with the singular for one (#416, 
   second.remove();
   delete globalThis.fetch;
 });
+
+test('#419: the CVAT setup starts with an empty address and shows the example as a placeholder', () => {
+  tools.openToolSetup('cvat', {}, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  const url = dlg.querySelector('#tool-url');
+  assert.equal(url.value, '', 'no prefilled address: a saved one would be hidden behind a default');
+  assert.equal(url.getAttribute('placeholder'), tools.DEFAULT_URLS.cvat);
+  dlg.remove();
+});

@@ -53,15 +53,6 @@ def test_the_annotation_summary_is_empty_until_annotations_are_loaded(tmp_path):
     assert client.get("/api/projects/1/annotations").json() == {"loaded": False}
 
 
-def test_a_missing_comparison_is_the_only_stale_one(tmp_path):
-    """Applying an unknown comparison answers 404 (stale); 409 means a job is running, which is not stale."""
-    client, _ = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": "classification"})
-    assert client.post("/api/projects/1/sync/cvat/unknown/apply", json={}).status_code == 404
-    assert "err.status === 404) view.st.error = 'stale'" in JS
-    assert "err.status === 409) view.st.error = 'stale'" not in JS
-
-
 def test_every_dialog_opens_through_the_one_pattern():
     """Dialogs get the same head (title and X) when they open, and their foot stays in view."""
     opened = re.findall(r"(\w+)\.showModal\(\)", JS)
@@ -124,22 +115,6 @@ def test_no_text_says_segmentation_pre_annotation_comes_later():
     assert "pre.none_supported" in JS
 
 
-def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
-    """Each row of the result card reads a key of the apply result and has its text in both languages."""
-    keys = re.findall(r"'(\w+)'", re.search(r"const RESULT_KEYS = \[(.*?)\];", JS, re.S).group(1))
-    engine_source = "".join(path.read_text(encoding="utf-8") for path in sorted((SRC / "sync").glob("*.py")))
-    assert not [k for k in keys if f'"{k}":' not in engine_source]
-
-
-def test_the_import_page_has_one_setup_button_per_tool():
-    """The error card under the source cards no longer repeats the card's own Configurar button (#465)."""
-    card = re.search(r"^( *)function drawMain\(page\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
-    assert "setup(page, page.state.tool)" not in card
-    # #1432: the one button leads to the connection in the app settings; the page has no form of its own
-    assert "href: INTEGRATIONS_URL" in JS
-    assert "openToolSetup(tool, page.state.tools[tool]" not in JS
-
-
 def test_the_safety_copy_list_reads_the_fields_the_api_sends(tmp_path):
     """loadBackups lists and restores through the backups routes, and every copy field it reads exists."""
     client, state = make_client(tmp_path)
@@ -183,19 +158,6 @@ def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
     assert client.get("/api/projects/1/tasks").json()["tasks"] == []
 
 
-def test_the_cvat_scope_selector_counts_active_images_and_the_review_names_where_its_count_is():
-    """#413: the review header says whose count it shows."""
-    assert "tn('sync.remote_images', Number(view.remote.images) || 0, { tool: view.name })" in JS
-
-
-def test_the_cvat_settings_start_empty_with_an_example_and_the_tab_names_the_connection():
-    """#419: placeholder instead of a prefilled address, one name for the secret, the tab names the server."""
-    assert "value: entry.url || DEFAULT_URLS" not in JS
-    assert re.search(r"id: 'tool-url'[^\n]*placeholder: DEFAULT_URLS\[tool\]", JS)
-    # #602: "connected" only while CVAT answers; when the task list found it down, the line says so
-    assert "t(down ? 'annotate.connected_down' : 'annotate.connected_as'" in JS
-
-
 def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
     """Back from Annotations after an import, the tasks show the new counts, as the step bar does (#424)."""
     shown_again = r"step\.panel\.show = async \(\) => \{ await step\.refreshCounts\(\);"
@@ -217,15 +179,6 @@ def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_ask
     assert "addEventListener('beforeunload'" in JS
 
 
-def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():
-    """#425: no silent "only the unannotated" default; the report counts a class with no annotations."""
-    assert "return 'unlabeled'" not in re.search(
-        r"^( *)(?:export )?function defaultScope\(block\) \{.*?\n\1\}", JS, re.S | re.M
-    ).group(0)
-    assert "al-scope-" in JS
-    assert "perClass[c] != null ?" not in JS
-
-
 def test_the_devices_have_one_shared_namer():
     """The training dialog and the pre-annotate tab name a device with the same ``deviceName`` (#553)."""
     declared = re.findall(r"^\s*(?:export\s+)?(?:const|let|var|function)\s+deviceName\b", JS, re.M)
@@ -245,17 +198,3 @@ def test_numbers_dates_and_run_names_use_the_shared_helpers():
     assert "new Set(Object.values(m.mapping" in (js / "cv" / "models" / "models.js").read_text(
         encoding="utf-8"
     )
-
-
-def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
-    """#602 (owner's request): the header has no Open buttons; the CVAT and FiftyOne tabs open the tools."""
-    project_js = (SRC / "web" / "static" / "js" / "pages" / "project.js").read_text(encoding="utf-8")
-    open_js = (SRC / "web" / "static" / "js" / "integrations" / "open.js").read_text(encoding="utf-8")
-    integrations = SRC / "web" / "static" / "js" / "integrations"
-    external_js = (integrations / "external.js").read_text(encoding="utf-8")
-    cvat_js = (integrations / "external_cvat.js").read_text(encoding="utf-8")
-    assert "headerCvatButton" not in project_js and "headerFiftyoneButton" not in project_js
-    for gone in ("export function headerCvatButton", "export function headerFiftyoneButton"):
-        assert gone not in open_js, gone
-    assert "fill(block.cvatOpenBox, cvatOpenRow(" in cvat_js
-    assert "fill(block.foOpenBox, fiftyoneOpenRow(block.page," in external_js

@@ -102,3 +102,46 @@ test('planCard: only bringing from a tool with no project says there is nothing 
   assert.match(text, /Nothing to bring: CVAT has no project yet/);
   assert.doesNotMatch(text, /Everything is in sync/);
 });
+
+/** Presses Apply on a comparison with something to apply, while the API answers `status`. */
+async function applyWith(status) {
+  setMessages({ 'error.plan_not_found': 'The comparison is out of date', 'sync.again': 'Compare again', 'sync.apply_started': 'Applying' }, 'en');
+  document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  const { host } = makeHost();
+  const card = planCard(host, job({ pull: 1 }));
+  document.body.append(card);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: status < 400, status, text: async () => JSON.stringify(status < 400 ? { id: 'j2' } : { code: 'plan_not_found', detail: 'x', params: {} }) });
+  try {
+    card.querySelector('#sync-apply').click();
+    await settle();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const toasts = [...document.querySelectorAll('#toasts .toast-error')].map((n) => n.dataset.text);
+  card.remove();
+  return { card, toasts };
+}
+
+test('Apply on a comparison that no longer exists (404) says it is out of date and offers to compare again', async () => {
+  const { card, toasts } = await applyWith(404);
+  assert.match(card.querySelector('.report-line').textContent, /out of date/);
+  assert.equal([...card.querySelectorAll('button')].some((b) => b.textContent === 'Compare again'), true);
+  assert.deepEqual(toasts, []);
+});
+
+test('Apply refused because a job is running (409) is an error, not an out-of-date comparison', async () => {
+  const { card, toasts } = await applyWith(409);
+  assert.equal(card.querySelector('.report-line'), null, 'the comparison is still good');
+  assert.equal(toasts.length, 1);
+  assert.equal(card.querySelector('#sync-apply').disabled, false, 'it can be pressed again');
+});
+
+test('the header of the comparison says how many images the tool holds, with the tool named', () => {
+  setMessages({ 'sync.remote_images_one': '{n} image in {tool}', 'sync.remote_images_other': '{n} images in {tool}' }, 'en');
+  const { host } = makeHost();
+  const meta = (images) => planCard(host, { id: 'j1', kind: 'sync_plan', status: 'done', result: { plan_id: 'p1', tool: 'cvat', remote: { name: 'Remote', images }, scope: { scope: 'project' } } })
+    .querySelector('.session-meta').textContent;
+  assert.match(meta(3), /3 images in cvat/);
+  assert.match(meta(1), /1 image in cvat/);
+});
