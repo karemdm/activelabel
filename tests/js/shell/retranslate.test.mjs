@@ -64,3 +64,36 @@ test('#2016: the example text of a field changes, what is typed in it does not',
   assert.equal(document.querySelector('pre').title, 'Salvar');
   assert.equal(document.querySelector('pre').textContent, 'Save');
 });
+
+test('a word two keys read differently ("Small": the tag "Pequena", the filter "Pequenas") follows the place it sits in', () => {
+  const en = { 'issue.small': 'Small', 'tag.small': 'Small', 'grid.finding_other': 'Findings: {names}' };
+  const pt = { 'issue.small': 'Pequenas', 'tag.small': 'Pequena', 'grid.finding_other': 'Achados: {names}' };
+  document.body.innerHTML = '<div class="thumb-tags"><span class="tag">Small</span></div><button class="chip">Small</button>';
+  const toPt = makeTranslator(en, pt, 'en', 'pt-BR');
+  retranslate(document.body, toPt);
+  assert.equal(document.querySelector('.tag').textContent, 'Pequena');
+  assert.equal(document.querySelector('.chip').textContent, 'Pequenas');
+  assert.equal(toPt('Findings: Small, Small', null), 'Achados: Pequena, Pequena');   // the names an image lists are its tags
+});
+
+test('numbers with a percent sign or a unit take the separators of the language, and the "· optional" mark is a text of its own', () => {
+  const toPt = makeTranslator({ opt: 'optional' }, { opt: 'opcional' }, 'en', 'pt-BR');
+  assert.equal(toPt('83.3%'), '83,3%');
+  assert.equal(toPt('761.2 KB'), '761,2 KB');
+  assert.equal(toPt('· optional'), '· opcional');
+  assert.equal(toPt('83%'), null);
+});
+
+test('the same word of two screens ("Done" of a task filter and of a status) takes the text of the screen it is on', () => {
+  const en = { 'tasks.progress_done': 'Done', 'job.status.done': 'Done', 'job.status.done2': 'Done', 'tasks.job_state.in_progress': 'In progress', 'job.status.running': 'Running', 'job.status.running2': 'Running' };
+  const pt = { 'tasks.progress_done': 'Concluídas', 'job.status.done': 'Concluído', 'job.status.done2': 'Concluído', 'tasks.job_state.in_progress': 'Em andamento', 'job.status.running': 'Em andamento', 'job.status.running2': 'Em andamento' };
+  document.body.innerHTML = '<select id="tasks-progress"><option>Done</option></select><span class="badge">Done</span><span class="job-state">In progress</span>';
+  retranslate(document.body, makeTranslator(en, pt, 'en', 'pt-BR'));
+  assert.equal(document.querySelector('option').textContent, 'Concluídas');
+  assert.equal(document.querySelector('.badge').textContent, 'Concluído');
+  const back = makeTranslator(pt, en, 'pt-BR', 'en');
+  document.body.innerHTML = '<span class="job-state">Em andamento</span><span class="badge">Em andamento</span>';
+  retranslate(document.body, back);
+  assert.equal(document.querySelector('.job-state').textContent, 'In progress');
+  assert.equal(document.querySelector('.badge').textContent, 'Running');
+});
