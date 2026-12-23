@@ -1664,7 +1664,7 @@
   "tr.intro": "Treine um modelo com uma versão da divisão. Cada treino fica salvo e pode ser repetido.",
   "tr.new": "Novo treino",
   "tr.empty_title": "Nenhum treino ainda",
-  "tr.empty": "Comece o primeiro em uma versão do dataset.",
+  "tr.empty": "Comece o primeiro em uma versão da divisão.",
   "tr.run_n": "Treino {n}",
   "tr.dataset_short": "Divisão v{n}",
   "tr.fold": "Fold",

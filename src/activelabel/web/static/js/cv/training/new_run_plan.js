@@ -27,7 +27,7 @@ export async function showReview(state) {
     const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
     state.review = plan.review;
-    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models)));
+    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state)));
     state.reviewing = true;
     state.formMain.hidden = true;
     state.reviewBox.hidden = false;
@@ -40,6 +40,25 @@ export async function showReview(state) {
     state.formError.hidden = false;
   }
   state.create.disabled = false;
+}
+
+/**
+ * What the form chose that changes the result and the table of the review does not show: the version, how it starts,
+ * the metric of the best epoch and the device.
+ *
+ * @param {NewRunState} state The dialog's state.
+ * @returns {Array<[string, string]>} `[name, value]` pairs, as the form shows them.
+ */
+export function reviewFacts(state) {
+  const chosen = (/** @type {HTMLSelectElement|undefined} */ select) => (select && select.selectedOptions[0] ? select.selectedOptions[0].textContent || '' : '');
+  const input = state.startInputs && state.startInputs[state.st.start];
+  const start = input && input.closest('label') ? (input.closest('label')?.textContent || '').trim() : '';
+  return /** @type {Array<[string, string]>} */ ([
+    [t('tr.dataset'), chosen(state.datasetSel)],
+    [t('tr.start'), start],
+    [t('tr.select_metric'), chosen(state.metricSel)],
+    [t('tr.device_label'), chosen(state.deviceSel)],
+  ].filter(([, value]) => value));
 }
 
 /**

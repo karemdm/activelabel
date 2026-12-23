@@ -1664,7 +1664,7 @@
   "tr.intro": "Train a model on a split version. Every run is saved and can be repeated.",
   "tr.new": "New run",
   "tr.empty_title": "No runs yet",
-  "tr.empty": "Start the first one on a dataset version.",
+  "tr.empty": "Start the first one on a split version.",
   "tr.run_n": "Run {n}",
   "tr.dataset_short": "Split v{n}",
   "tr.fold": "Fold",
