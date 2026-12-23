@@ -1948,6 +1948,7 @@
   "tr.family_help": "Choose the family, then the architecture and the size; what the model learns comes from the project type.",
   "tr.family_licence": "needs its {name} license to be accepted",
   "tr.licence_open": "{family}: read and accept the {name} license",
+  "tr.licence_field": "accept the license of the chosen family",
   "tr.licence_title": "The {name} license of {package}",
   "tr.licence_text_what": "Ultralytics, the package of the YOLO models, is licensed AGPL-3.0: a copyleft license that asks more than the other training packages (PyTorch, torchvision and timm are BSD or Apache).",
   "tr.licence_text_share": "If you distribute software that uses it, or offer that software to other people as a service over a network, you must offer it under the AGPL too, with its source code.",

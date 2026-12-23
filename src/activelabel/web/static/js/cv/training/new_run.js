@@ -211,7 +211,9 @@ function changed(state) {
   const count = readCount(state, problems);
   const noData = state.st.dataset == null;   // a repeated run whose version is gone: the person picks another (#1772)
   if (noData) problems.wrong.unshift(t('tr.dataset'));
-  const blocked = drawSummary(state, count, problems.bad) || noData;
+  const noLicence = state.blocked(state.st.family);   // the family chosen waits for its licence to be accepted
+  if (noLicence) problems.wrong.unshift(t('tr.licence_field'));
+  const blocked = drawSummary(state, count, problems.bad) || noData || noLicence;
   drawLrNote(state, problems.bad);
   drawSizeNote(state);
   state.planBlocked = false;

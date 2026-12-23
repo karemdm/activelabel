@@ -54,14 +54,24 @@ test('openNewRun: reads the licences, the augmentations and the dataset versions
   dialog.close();
 });
 
-test('openNewRun: the family of a licence not yet accepted is listed but cannot be chosen', async () => {
+test('openNewRun: the licence button shows only with the family that waits for it, and Start stays off until it is accepted', async () => {
   await open();
-  const options = Object.fromEntries([...document.getElementById('tr-family').options].map((o) => [o.value, o]));
-  assert.equal(options.torchvision.disabled, false);
-  assert.equal(options.ultralytics.disabled, true);
-  const note = document.querySelector('[data-act="licence-ultralytics"]').parentElement;
-  assert.equal(note.querySelectorAll('p').length, 1);
-  assert.doesNotMatch(note.querySelector('p').textContent, /AGPL/, 'the button offers the licence: the hint does not repeat it');
+  const family = document.getElementById('tr-family');
+  const options = Object.fromEntries([...family.options].map((o) => [o.value, o]));
+  assert.equal(options.ultralytics.disabled, false, 'the family can be chosen to reach its licence');
+  assert.match(options.ultralytics.textContent, /AGPL/);
+  assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'torchvision chosen: no licence button');
+  assert.doesNotMatch(document.getElementById('tr-family-note').textContent, /AGPL|licen/i);
+  family.value = 'ultralytics';
+  family.dispatchEvent(new Event('change'));
+  const button = document.querySelector('[data-act="licence-ultralytics"]');
+  assert.ok(button, 'ultralytics chosen: the button is there');
+  assert.equal(button.parentElement.querySelectorAll('p').length, 1);
+  assert.doesNotMatch(button.parentElement.querySelector('p').textContent, /AGPL/, 'the button offers the licence: the hint does not repeat it');
+  assert.equal(document.querySelector('dialog[open] button[type="submit"]').disabled, true, 'Start is off');
+  family.value = 'torchvision';
+  family.dispatchEvent(new Event('change'));
+  assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'back to torchvision: the button is gone');
   document.querySelector('dialog[open]').close();
 });
 

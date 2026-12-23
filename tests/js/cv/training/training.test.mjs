@@ -109,9 +109,14 @@ test('the new-run dialog asks for the family first; only families with a model f
   const options = Object.fromEntries([...family.options].map((o) => [o.value, o]));
   assert.equal(options.torchvision.disabled, false);
   assert.equal(options.timm, undefined, 'timm has no detection model here, so it is not listed');
-  assert.equal(options.ultralytics.disabled, true);
+  assert.equal(options.ultralytics.disabled, false);
   assert.match(options.ultralytics.textContent, /needs its AGPL-3.0 licence/);
+  assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'torchvision is chosen: the licence is not offered');
+  family.value = 'ultralytics';
+  family.dispatchEvent(new window.Event('change'));
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]').textContent, 'Accept AGPL-3.0…');
+  family.value = 'torchvision';
+  family.dispatchEvent(new window.Event('change'));
   /* #632: the models without an architecture of their own are one architecture each */
   assert.deepEqual([...document.getElementById('tr-arch').options].map((o) => o.value), ['frcnn', 'retina']);
   document.querySelector('dialog[open]').close();
