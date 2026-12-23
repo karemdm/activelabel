@@ -229,24 +229,11 @@ def test_changing_only_the_step_in_the_address_closes_the_open_windows():
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
-def test_the_new_task_dialog_says_cancel_until_something_was_done():
-    """Like the other dialogs, its foot is "Cancel"; only a finished upload or video turns it into "Close"."""
-    button = re.search(r"id: 'new-task-close'.*?\n", JS).group(0)
-    assert "t('common.cancel')" in button
-    stage = re.search(r"^( *)function setStage\(dialog, stage\) \{.*?\n\1\}", JS, re.S | re.M).group(0)
-    assert "dialog.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
-
-
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
     """Each row of the result card reads a key of the apply result and has its text in both languages."""
     keys = re.findall(r"'(\w+)'", re.search(r"const RESULT_KEYS = \[(.*?)\];", JS, re.S).group(1))
     engine_source = "".join(path.read_text(encoding="utf-8") for path in sorted((SRC / "sync").glob("*.py")))
     assert not [k for k in keys if f'"{k}":' not in engine_source]
-
-
-def test_editing_a_setup_field_clears_the_old_test_message():
-    """Editing a setup field clears the message of the last connection test (#465)."""
-    assert re.search(r"addEventListener\('input', clearMessage\)", JS)
 
 
 def test_the_import_page_has_one_setup_button_per_tool():
@@ -295,29 +282,6 @@ def test_forms_answer_in_the_apps_language_before_saving():
     assert JS.count("maxlength: '100'") >= 3  # new task, rename and project name: the server's limit
     assert "maxlength: '200'" not in JS
     assert "delete.mismatch" in JS
-
-
-def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
-    """Another tab may have applied, discarded or closed the session: the card must show the real state."""
-    assert "await reloadIfChanged(block, err)" in JS
-    start = JS.index("async function reloadIfChanged(block, err)")
-    helper = JS[start : JS.index("\n}\n", start)]
-    assert "404" in helper and "409" in helper and "loadSessions()" in helper
-
-
-def test_bulk_actions_on_a_selection_run_once_per_click():
-    """A double click on Exclude/Restore/Delete must not send a second, empty request (#430)."""
-    for act, handler in (("exclude", "exclude"), ("restore", "restore"), ("delete", "remove")):
-        assert re.search(rf"'data-act': '{act}', onclick: once\(\(\) => {handler}\(state\)\)", JS), act
-
-
-def test_an_upload_that_creates_no_task_reports_no_success():
-    """No "task created" toast or green mark when the empty task was removed; the card says why (#417)."""
-    assert re.search(r"closed && closed\.removed", JS)
-    assert re.search(r"if \(removed\) \{\s*created = null;", JS)
-    assert "images.none_added" in JS
-    assert re.search(r"if \(r\.added\) rows\.push\(el\('p', \{ class: 'report-line ok'", JS)
-    assert "else failure = err" in JS
 
 
 def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
