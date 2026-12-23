@@ -89,3 +89,35 @@ export function subnav(items, o) {
   const pick = (id) => { picked = id; update(); };
   return { nav, update, pick, destroy: () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); } };
 }
+
+/** What the person does to take the page into their own hands: the section opened by the address stops being held. */
+const TAKE_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+
+/**
+ * Keeps a section an address opened on at the top while the page above it grows (the sections read their data after
+ * the first draw, so a section far down is pushed away from the top, or the page grows at the end and the mark is
+ * stale); the scrollspy is read again at each change. It lets go when the person scrolls, clicks or presses a key, or
+ * after `ms`.
+ * @param {HTMLElement} host The element whose size changes as the page fills (the body).
+ * @param {HTMLElement} section The section the address opened on.
+ * @param {{ update: () => void, pick: (id: string) => void }} spy The subnav, as `subnav` returns it.
+ * @param {number} [ms] How long the section is held at most.
+ * @returns {() => void} Lets go at once.
+ */
+export function holdSection(host, section, spy, ms = 4000) {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  let timer = 0;
+  const watcher = new ResizeObserver(() => {
+    section.scrollIntoView({ block: 'start' });
+    spy.pick(section.id);
+  });
+  const release = () => {
+    watcher.disconnect();
+    clearTimeout(timer);
+    TAKE_OVER.forEach((name) => window.removeEventListener(name, release));
+  };
+  TAKE_OVER.forEach((name) => window.addEventListener(name, release, { passive: true }));
+  timer = window.setTimeout(release, ms);
+  watcher.observe(host);
+  return release;
+}

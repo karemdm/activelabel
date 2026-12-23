@@ -13,7 +13,7 @@ import { oneKeySwitch } from '../shell/hotkeys_switch.js';
 import { LANGUAGE_EVENT, switchLanguage } from '../shell/language.js';
 import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
-import { subnav } from '../shell/subnav.js';
+import { holdSection, subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
 import { trashSection } from './settings_trash.js';
@@ -262,6 +262,7 @@ export function initSettings() {
   const hash = location.hash ? location.hash.slice(1) : '';
   const target = hash && (document.getElementById(hash === 'look' ? 'general' : hash));
   if (target) target.scrollIntoView({ block: 'start' });
+  if (target) holdSection(document.body, target, spy);
   if (target) spy.pick(target.id);   // a short section (Licences) opened by the address keeps the mark though the next title is above the line (#2105)
   else spy.update();
 }
