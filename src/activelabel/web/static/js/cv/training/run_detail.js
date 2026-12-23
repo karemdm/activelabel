@@ -50,7 +50,8 @@ function searchedText(v) {
  */
 function usedShown(r, key) {
   const su = r.setup || {};
-  return (key === 'amp' && su.amp != null) || (key === 'resize' && !!r.resize) || (key === 'ema' && !!su.ema) || (key === 'grad_clip' && !!su.grad_clip);
+  return (key === 'amp' && su.amp != null) || (key === 'resize' && !!r.resize) || (key === 'ema' && !!su.ema) || (key === 'grad_clip' && !!su.grad_clip)
+    || (key === 'batch_size' && su.batch_size != null);   // the batch is said once, with the one asked when they differ (#2273)
 }
 
 /**
@@ -424,8 +425,9 @@ function render(d) {
     el('div', { class: 'tr-detail-head' },
       el('h2', null, t('tr.detail_title', { n: r.number })),
       d.badge(r),
+      actionsBlock(d, r),   // the actions of the run sit in its header, not under its labels (#2273)
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => d.dlg.close() }, icon('close', 18))),
-    d.labels.node, actionsBlock(d, r), progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
+    d.labels.node, progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }

@@ -170,3 +170,13 @@ test('the Save as model button of the detail is off for a run without weights, a
   assert.equal(save(refused.dialog).disabled, true);
   refused.dialog.close();
 });
+
+test('#2273: the actions sit in the header of the run, and the batch is said once', async () => {
+  const run = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 8 } }, setup: { device: 'cpu', batch_size: 8 } };
+  const { dialog } = await open(run);
+  assert.ok(dialog.querySelector('.tr-detail-head .tr-detail-actions [data-act="log"]'), 'the log button is in the header');
+  const chips = [...dialog.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
+  assert.ok(!chips.some((c) => c.startsWith(en['tr.p.batch_size'])), 'no batch chip: "What the training used" says it');
+  assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
+  dialog.close();
+});
