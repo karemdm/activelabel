@@ -93,6 +93,12 @@ test('"Match by number" proposes the class at the same position, and "All as new
   assert.deepEqual(seen, [{ class_0: 'person', class_1: 'car' }, { class_0: 'person', class_1: 'car', class_5: 'person' }, {}]);
 });
 
+test('one class on each side is linked by default, as the one choice made (#2289)', () => {
+  const block = classMapBlock(['class_0'], { class_0: 4 }, ['person']);
+  assert.deepEqual(block.value(), { class_0: 'person' });
+  assert.equal(classMapBlock(['class_0', 'class_1'], { class_0: 1, class_1: 1 }, ['person']).value().class_0, undefined);
+});
+
 test('names that are not numbered get no "Match by number"', () => {
   const block = classMapBlock(['dog'], { dog: 1 }, ['cat']);
   assert.equal(block.node.querySelector('[data-action=class-map-number]'), null);

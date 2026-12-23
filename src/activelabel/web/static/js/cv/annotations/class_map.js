@@ -134,8 +134,9 @@ export function classMapBlock(fresh, perClass, classes, onChange = () => {}) {
     onclick: () => { for (const r of rows) r.select.value = proposal[r.name] || ''; changed(); } }, t('ann.class_map_by_number')) : null;
   const reset = el('button', { type: 'button', class: 'btn small', 'data-action': 'class-map-reset',
     onclick: () => { for (const r of rows) r.select.value = ''; changed(); } }, t('ann.class_map_reset'));
+  if (names.length === 1 && classes.length === 1) rows[0].select.value = classes[0];   // one class each side: they are the same class
   draw();
-  summary.textContent = summaryText(names, perClass, {});
+  summary.textContent = summaryText(names, perClass, value());
   const node = el('div', { class: 'class-map-choice', 'data-role': 'class-map' },
     el('div', { class: 'row-between' }, el('h4', null, t('ann.class_map_title')), search),
     el('p', { class: 'hint' }, t('ann.class_map_help')),
