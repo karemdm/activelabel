@@ -89,7 +89,7 @@ test('the Curation step shows the distribution of the annotations, also before t
   }
 });
 
-test('#340, #1735: after the analysis the chips of issues with no image are left out, and Limits refuses a contradiction', async () => {
+test('#340, #1735, #2275: after the analysis a rare check with no image is left out, a core one is disabled, and Limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -107,7 +107,8 @@ test('#340, #1735: after the analysis the chips of issues with no image are left
     await wait();
     assert.match(panel.node.querySelector('[data-issue="grayscale"] span').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
     assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] span').textContent, /info/);
-    assert.equal(panel.node.querySelector('[data-issue="dark"]'), null);
+    assert.equal(panel.node.querySelector('[data-issue="dark"]').disabled, true, '#2275: a core check with no image stays, disabled');
+    assert.equal(panel.node.querySelector('[data-issue="file_missing"]'), null, 'a rarer check with no image is left out');
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
     assert.equal(panel.node.querySelector('[data-issue=""]').disabled, false);
     const limits = panel.node.querySelector('details#cur-limits');
@@ -234,8 +235,8 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
   }
 });
 
-test('#865, #1397: the result comes first: the tiles filter the grid and the step has three tabs, problems first', async () => {
-  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'cur.tile.blurry': 'Blurry' }, 'en');
+test('#2275, #1397: one row of chips filters by problem, the actions share the line of the Problems tab, three tabs', async () => {
+  setMessages({ 'cur.tile.exact_duplicates': 'Identical copies', 'issue.blurry': 'Blurry' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -244,34 +245,31 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) asked.push(url);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2, near_duplicate: 1 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: 3, low_uniqueness: null } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
+  const chip = (key) => panel.node.querySelector(`.issue-chips [data-issue="${key}"]`);
   try {
     assert.deepEqual(SECTIONS.ids, ['problems', 'labelcheck', 'distribution']);
     await panel.mount();
     await wait();
-    const tiles = panel.node.querySelector('.cur-tiles');
-    const before = (a, b) => Boolean(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
-    assert.ok(before(panel.node.querySelector('.cur-actions'), tiles), 'the actions of the step are a bar above the result');
-    assert.ok(before(tiles, panel.node.querySelector('.cur-split')), 'the tiles come before the grid');
-    assert.equal(tiles.hidden, false);
-    assert.equal(tiles.querySelectorAll('.cur-tile').length, 4);   // no label check, no uniqueness: four tiles
-    const blurry = tiles.querySelector('[data-tile="blurry"]');
-    assert.match(blurry.textContent, /Blurry2images/);
-    assert.equal(blurry.querySelector('.cur-tile-meter span').style.width, '50%');
-    assert.equal(SECTIONS.counts.problems, 2);
-    SECTIONS.selected.length = 0;
-    blurry.click();
+    assert.equal(panel.node.querySelector('.cur-tiles'), null, 'no second filter above the tabs');
+    const head = panel.node.querySelector('.cur-head');
+    assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
+    assert.deepEqual([SECTIONS.counts.problems, SECTIONS.counts.labelcheck], [2, 3]);   // the suspicious annotations count on their tab
+    assert.match(chip('exact_duplicate').textContent, /Identical copies1/);
+    assert.equal(chip('dark').disabled, true, 'a core check with no image says 0 and is disabled');
+    chip('blurry').click();
     await wait();
-    assert.equal(panel.node.querySelector('[data-tile="blurry"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(panel.node.querySelector('.issue-chips .active').dataset.issue, 'blurry');   // the chip follows
-    assert.ok(asked.some((u) => u.includes('issue=blurry')));
-    assert.deepEqual(SECTIONS.selected, ['problems']);
-    panel.node.querySelector('[data-tile="blurry"]').click();   // again: every image
+    assert.equal(chip('blurry').getAttribute('aria-checked'), 'true');
+    assert.ok(asked.at(-1).includes('issue=blurry'));
+    chip('exact_duplicate').click();
     await wait();
-    assert.equal(panel.node.querySelector('[data-tile="blurry"]').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual([chip('exact_duplicate').getAttribute('aria-checked'), chip('blurry').getAttribute('aria-checked')], ['true', 'false']);
+    assert.ok(asked.at(-1).includes('issue=exact_duplicate'));
+    chip('').click();
+    await wait();
     assert.equal(panel.node.querySelector('.issue-chips .active').dataset.issue, '');
   } finally {
     globalThis.fetch = real;
@@ -279,33 +277,16 @@ test('#865, #1397: the result comes first: the tiles filter the grid and the ste
   }
 });
 
-test('#1095, #1735: the exact-duplicates tile has its own filter, a part of the near duplicates, in images like the others', async () => {
-  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images' }, 'en');
-  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+test('#2318: before the summary comes, an analyzed project already has the row of the chips and the limits', async () => {
+  const ctx = { project: { id: 6, counts: { active: 4 }, steps: { curation: 'analyzed' } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
-  const issues = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const path = url.split('?')[0];
-    if (path.endsWith('/images')) issues.push(new URLSearchParams(url.split('?')[1]).get('issue'));
-    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
-    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
-  };
-  const pressed = (key) => panel.node.querySelector(`[data-tile="${key}"]`).getAttribute('aria-pressed');
+  globalThis.fetch = () => new Promise(() => {});   // the summary never comes
   try {
-    await panel.mount();
-    await wait();
-    assert.match(panel.node.querySelector('[data-tile="exact_duplicates"] .cur-tile-value').textContent, /^1image$/);
-    panel.node.querySelector('[data-tile="exact_duplicates"]').click();
-    await wait();
-    assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['true', 'false']);
-    assert.equal(issues.at(-1), 'exact_duplicate');
-    panel.node.querySelector('[data-tile="near_duplicate"]').click();
-    await wait();
-    assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['false', 'true']);
-    assert.equal(issues.at(-1), 'near_duplicate');
+    panel.mount();
+    assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
+    assert.equal(panel.node.querySelector('.cur-limits').hidden, false);
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -390,15 +371,10 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     await wait();
     const groups = panel.node.querySelector('.cur-groups');
     assert.equal(groups.hidden, true);   // only with the near duplicates in the grid
-    const suspicious = panel.node.querySelector('[data-tile="suspicious_annotations"]');
-    assert.equal(suspicious.getAttribute('aria-pressed'), null);   // no filter: it opens the label check (#1735)
-    SECTIONS.selected.length = 0;
-    suspicious.click();
-    assert.deepEqual(SECTIONS.selected, ['labelcheck']);
-    panel.node.querySelector('[data-tile="near_duplicate"]').click();
+    panel.node.querySelector('[data-issue="near_duplicate"]').click();
     await wait();
-    assert.equal(panel.node.querySelector('[data-tile="near_duplicate"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'false');   // its own filter (#1735)
+    assert.equal(panel.node.querySelector('[data-issue="near_duplicate"]').getAttribute('aria-checked'), 'true');
+    assert.equal(panel.node.querySelector('[data-issue="exact_duplicate"]').getAttribute('aria-checked'), 'false');   // its own filter (#1735)
     assert.equal(groups.hidden, false);
     assert.match(groups.textContent, /1 group/);
     assert.match(groups.querySelector('.cur-group-reason').textContent, /Kept: larger area/);
@@ -418,7 +394,7 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
   }
 });
 
-test('#865: the low-uniqueness tile keeps the images below the limit the server gives and the dark-or-bright tile asks for both flags', async () => {
+test('#865: the low-uniqueness chip keeps the images below the limit the server gives, alone', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -435,25 +411,26 @@ test('#865: the low-uniqueness tile keeps the images below the limit the server 
   try {
     await panel.mount();
     await wait();
-    panel.node.querySelector('[data-tile="dark_bright"]').click();
+    panel.node.querySelector('[data-issue="dark"]').click();
     await wait();
-    assert.ok(asked.some((u) => u.includes('issue=dark%2Cbright')));
+    assert.ok(asked.some((u) => u.includes('issue=dark')));
     asked.length = 0;
-    panel.node.querySelector('[data-tile="low_uniqueness"]').click();
+    panel.node.querySelector('[data-issue="low"]').click();
     await wait();
     assert.ok(asked.some((u) => u.includes('unique_below=0.25') && !u.includes('issue=dark')));
-    assert.equal(panel.node.querySelector('[data-tile="low_uniqueness"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(panel.node.querySelector('[data-tile="dark_bright"]').getAttribute('aria-pressed'), 'false');
-    panel.node.querySelector('[data-tile="low_uniqueness"]').click();   // again: no uniqueness filter
+    assert.equal(panel.node.querySelector('[data-issue="low"]').getAttribute('aria-checked'), 'true');
+    assert.equal(panel.node.querySelector('[data-issue="dark"]').getAttribute('aria-checked'), 'false');
+    panel.node.querySelector('[data-issue=""]').click();   // every image: no uniqueness filter
     await wait();
-    assert.equal(panel.node.querySelector('[data-tile="low_uniqueness"]').getAttribute('aria-pressed'), 'false');
+    assert.equal(panel.node.querySelector('[data-issue="low"]').getAttribute('aria-checked'), 'false');
+    assert.ok(!asked.at(-1).includes('unique_below'));
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
   }
 });
 
-test('#2249: a tile without images cannot empty the grid, and the filter of a tile has its own pressed chip, also after F5', async () => {
+test('#2249: a chip without images cannot empty the grid, and the filter of an old address has its own pressed chip after F5', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   window.history.replaceState(null, '', '/?problem=dark,bright');
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
@@ -473,9 +450,8 @@ test('#2249: a tile without images cannot empty the grid, and the filter of a ti
     assert.ok(asked.some((u) => u.includes('issue=dark%2Cbright')));
     const pressed = panel.node.querySelector('.issue-chips [aria-checked="true"]');
     assert.equal(pressed.dataset.issue, 'dark,bright');
-    assert.match(pressed.textContent, /1/);
-    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').disabled, true);
-    assert.equal(panel.node.querySelector('[data-tile="dark_bright"]').disabled, false);
+    assert.equal(panel.node.querySelector('.issue-chips [data-issue="exact_duplicate"]').disabled, true);
+    assert.equal(panel.node.querySelector('.issue-chips [data-issue="dark"]').disabled, false);
     panel.node.querySelector('.issue-chips [data-issue=""]').click();
     await wait();
     assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, '');
@@ -555,8 +531,7 @@ test('#1743: the map preview reads the images of the chosen problem from the ima
   }
 });
 
-test('#1870: a tile pressed goes into the address, and opening the step on that address presses it again', async () => {
-  setMessages({ 'cur.tile.blurry': 'Blurry', 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images' }, 'en');
+test('#1870: a chip chosen goes into the address, and opening the step on that address chooses it again', async () => {
   const real = globalThis.fetch;
   const asked = [];
   globalThis.fetch = async (url) => {
