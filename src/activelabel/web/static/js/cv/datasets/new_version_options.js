@@ -155,7 +155,7 @@ export function options(state) {
     body.folder_level = level;
   }
   if (body.group_by === 'csv') {
-    if (!state.st.csv) return { error: t('ds.err_group_csv') };
+    if (!state.st.csv) return { error: t('error.group_csv_required') };
     Object.assign(body, state.st.csv);   // the token of the file read once, or the version whose pairs are kept
   }
   if (state.st.mode === 'split') {

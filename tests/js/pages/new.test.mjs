@@ -12,7 +12,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { initNew, loadTaskTypes, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
 
 setMessages({
-  'new.name_required': 'Give the project a name',
+  'error.project_name_empty': 'Give the project a name',
   'error.project_name_taken': 'That name is taken',
   'field.classes': 'Classes',
   'field.targets': 'Targets',

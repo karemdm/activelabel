@@ -30,7 +30,7 @@ export function previewState(state) {
 function blockedText(state) {
   const model = state.modelNow();
   if (!model || !state.st.dataset) return t('tr.augp_pick');
-  if (OWN_ENGINES.includes(model.family)) return t('tr.augp_own_engine');
+  if (OWN_ENGINES.includes(model.family)) return t('error.augment_preview_own_engine');
   return '';
 }
 

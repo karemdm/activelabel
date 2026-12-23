@@ -26,7 +26,7 @@ export const running = (s) => !!s && (s.status === 'queued' || s.status === 'run
  * @returns {string} The line ('' when it is not running).
  */
 export function statusText(state) {
-  if (state.status === 'queued') return state.queue_position ? t('md.eval_queued_n', { n: state.queue_position }) : t('md.eval_queued');
+  if (state.status === 'queued') return state.queue_position ? t('md.eval_queued_n', { n: state.queue_position }) : t('sim.queued');
   if (state.status !== 'running') return '';
   if (state.phase === 'predicting' && state.total) return tn('md.eval_predicting', state.total, { done: num(state.done || 0) });
   if (state.phase === 'fiftyone') return t('md.eval_fiftyone');

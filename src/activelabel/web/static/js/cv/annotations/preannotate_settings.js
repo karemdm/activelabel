@@ -115,7 +115,7 @@ export function sentOptions(block, model) {
 /** @param {PreannotateState} block */
 export function settingsProblem(block, model) {
   const s = settingsOf(block, model);
-  if (usableClasses(model).length && !chosenClasses(block, model).length) return t(tk(block, 'pre.classes_none'));
+  if (usableClasses(model).length && !chosenClasses(block, model).length) return t(tk(block, 'error.no_class_selected'));
   if (model.open_vocabulary && chosenClasses(block, model).some((c) => promptProblem(promptOf(block, model, c)))) return t('pre.opt_fix');
   return (model.options || []).some((o) => o.name in s.options && optionError(o, s.options[o.name])) ? t('pre.opt_fix') : null;
 }
@@ -241,7 +241,7 @@ function classesBlock(block, model) {
       el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, []) }, t(tk(block, 'pre.classes_none_btn'))),
       el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(block, model, usable.filter((c) => !chosen.includes(c))) }, t('pre.classes_invert'))),
     picker,
-    !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t(tk(block, 'pre.classes_none'))) : null,   // the Start button points here
+    !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t(tk(block, 'error.no_class_selected'))) : null,   // the Start button points here
     outside.length ? el('p', { class: 'hint' }, t('pre.classes_outside', { names: outside.slice(0, 10).join(', ') + (outside.length > 10 ? '…' : '') })) : null);
 }
 /** @param {PreannotateState} block */
@@ -273,6 +273,6 @@ export function settingsBlock(block, model) {
           el('summary', null, t('pre.params_more')),
           el('div', { class: 'pre-opts' }, ...more.map((o) => optionField(block, model, o)))) : null) : null,
       promptsBlock(block, model),   // a full row under the classes and the parameters (#625)
-      problem && problem !== t(tk(block, 'pre.classes_none')) ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), problem) : null,   // no classes: said once, under them (#663)
+      problem && problem !== t(tk(block, 'error.no_class_selected')) ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), problem) : null,   // no classes: said once, under them (#663)
       anyChanged ? el('div', { class: 'pre-set-foot' }, el('button', { type: 'button', class: 'btn small', onclick: () => { block.settings[model.number] = { options: {}, classes: null }; remember(block); block.redraw(); } }, t('pre.set_reset_all'))) : null));
 }

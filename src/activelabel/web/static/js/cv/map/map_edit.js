@@ -121,7 +121,7 @@ export function editKey(dw, e) {
 }
 
 function removeCorner(dw, corner) {
-  if (dw.pts.length <= MIN_POINTS) { say(dw, t('groups.outline_min')); return; }
+  if (dw.pts.length <= MIN_POINTS) { say(dw, t('error.group_outline_small')); return; }
   remember(dw);
   dw.pts.splice(corner, 1);
   changed(dw, Math.min(corner, dw.pts.length - 1));

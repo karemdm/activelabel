@@ -19,7 +19,7 @@ setMessages({
   'md.eval_tooltip': 'Run it on a part',
   'md.eval_other': 'm{n} is being evaluated',
   'md.eval_cancel': 'Cancel',
-  'md.eval_queued': 'Queued',
+  'sim.queued': 'Queued',
   'md.eval_queued_n': 'Queued #{n}',
   'md.eval_environment': 'Preparing',
   'md.eval_predicting_other': 'Evaluating {done} of {n}',

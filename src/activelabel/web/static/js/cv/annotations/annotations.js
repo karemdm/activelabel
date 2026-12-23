@@ -248,7 +248,7 @@ function renderValidation(view, report) {
 
   let taskLine;
   const saysNoLabels = (report.problems || []).some((p) => p.code === 'no_labels');   // the problem list already says it (#1685)
-  if (!found) taskLine = saysNoLabels ? '' : t('ann.task_none');
+  if (!found) taskLine = saysNoLabels ? '' : t('problem.no_labels');
   else if (found === proj) taskLine = t('ann.task_same', { task: taskName(found) });
   else taskLine = t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
 

@@ -247,7 +247,7 @@ export function openToolSetup(tool, entry, onChange) {
   };
   const store = async () => {
     const body = values();
-    if (!body.url) { const err = /** @type {Error & {urlField?: boolean}} */ (new Error(t('annotate.url_required'))); err.urlField = true; throw err; }
+    if (!body.url) { const err = /** @type {Error & {urlField?: boolean}} */ (new Error(t('error.url_required'))); err.urlField = true; throw err; }
     const saved = await api('PUT', `/annotation-tools/${tool}`, { json: body });
     /* the secret is in the keyring now: the empty field says so instead of looking lost */
     secretInput.value = '';
@@ -284,7 +284,7 @@ export function openToolSetup(tool, entry, onChange) {
     } catch (err) { showError(err); } finally { busy(false); }
   });
   testBtn.addEventListener('click', async () => {
-    if (!urlInput.value.trim()) { showError(Object.assign(new Error(t('annotate.url_required')), { urlField: true })); return; }   // nothing is sent: no "Testing…"
+    if (!urlInput.value.trim()) { showError(Object.assign(new Error(t('error.url_required')), { urlField: true })); return; }   // nothing is sent: no "Testing…"
     busy(true);
     message.className = 'test-result';
     message.textContent = t('annotate.testing');

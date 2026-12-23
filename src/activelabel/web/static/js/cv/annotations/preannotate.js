@@ -486,7 +486,7 @@ function historyBlock(block) {
       columns: [
         { key: 'number', label: '#', numeric: true, value: (r) => r.number },
         { key: 'model', label: t('pre.model'), secondary: true, cell: (r) => `m${r.model} · ${r.model_label || ''}` },
-        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.selection ? tn('pre.selection', r.selection, { n: num(r.selection) }) : r.task == null ? t('pre.all_tasks') : r.task_name || r.task}${r.job ? ` · ${t('pre.job_n', { n: r.job })}` : ''} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
+        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.selection ? tn('pre.selection', r.selection, { n: num(r.selection) }) : r.task == null ? t('pre.all_tasks') : r.task_name || r.task}${r.job ? ` · ${t('pre.job_n', { n: r.job })}` : ''} · ${t(r.scope === 'unlabeled' ? tk(block, 'pre.scope_unlabeled') : 'annotate.scope.preannotated')}` },
         { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(block, r)) },
         { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
         { key: 'duration', label: t('tr.duration'), numeric: true, value: (r) => runMs(r), cell: (r) => (runMs(r) == null ? '—' : fmtDuration(runMs(r))) },
@@ -494,7 +494,7 @@ function historyBlock(block) {
         { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
           cell: (r) => el('span', { class: 'pre-row-buttons' },
-            r.started ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('pre.log_aria', { n: r.number }), onclick: (e) => showRunLog(block.projectId, r, e.currentTarget) }, t('pre.log')) : null,
+            r.started ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('pre.log_title', { n: r.number }), onclick: (e) => showRunLog(block.projectId, r, e.currentTarget) }, t('pre.log')) : null,
             (block.data.models || []).some((m) => m.number === r.model && m.supported)
               ? el('button', { type: 'button', class: 'btn small pre-repeat', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(block, r) }, t('pre.repeat'))
               : null) },

@@ -31,7 +31,7 @@ const choose = (bx, count) => {
 test('statusText: waiting, queued, running, done with the unreadable, failed and interrupted', () => {
   assert.equal(mod.statusText(null), '');
   assert.equal(mod.statusText({ waiting: 2 }), '2 images waiting to start.');
-  assert.equal(mod.statusText({ status: 'queued' }), en['bp.queued']);
+  assert.equal(mod.statusText({ status: 'queued' }), en['gc.queued']);
   assert.equal(mod.statusText({ status: 'running', done: 3, total: 9 }), 'Predicting: 3 of 9…');
   assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
   assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), '1 image predicted (4 rows). 1 could not be read.');

@@ -15,7 +15,7 @@ const {
 setMessages({
   'scope.chip_group': 'Group {name}', 'scope.group_unknown': 'Drawn group', 'groups.title': 'Drawn groups',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.no_cluster': 'No cluster', 'scope.clusters': 'Clusters',
-  'scope.total': '{n} of {total} images', 'scope.remove': 'Remove the filter {name}', 'scopeact.button_group': 'Group actions',
+  'scope.total': '{n} of {total} images', 'gal.remove': 'Remove the filter {name}', 'scopeact.button_group': 'Group actions',
 }, 'en');
 
 const INFO = { total: 10, clusters: [{ group: 0, size: 6 }, { group: 2, size: 0 }], noise: 4 };

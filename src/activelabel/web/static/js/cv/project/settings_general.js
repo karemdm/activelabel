@@ -72,7 +72,7 @@ export function generalSection(page, id) {
   name.addEventListener('input', sync);
   desc.addEventListener('input', () => { failure.hidden = true; sync(); });
   const save = async () => {
-    if (!name.value.trim()) { nameError.show(t('new.name_required')); return false; }
+    if (!name.value.trim()) { nameError.show(t('error.project_name_empty')); return false; }
     failure.hidden = true;
     try {
       const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}) };

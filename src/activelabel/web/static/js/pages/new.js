@@ -117,7 +117,7 @@ export async function initNew() {
     e.preventDefault();
     const name = form.elements.name.value.trim();
     if (!name) {
-      nameError.show(t('new.name_required'));
+      nameError.show(t('error.project_name_empty'));
       return;
     }
     const task = picker.get();

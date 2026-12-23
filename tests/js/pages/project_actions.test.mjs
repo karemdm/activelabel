@@ -12,7 +12,7 @@ const { projectMenu, projectMenuItems, renameProject, exportProject, EXPORT_POLL
 setMessages({
   'projects.open': 'Open', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export',
   'projects.settings': 'Settings', 'projects.delete': 'Delete', 'projects.actions': 'Actions of {name}', 'projects.rename_title': 'Rename the project',
-  'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'new.name_required': 'Name it.',
+  'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'error.project_name_empty': 'Name it.',
   'projects.export_failed': 'Export of {name} did not finish.', 'projects.export_activity': 'See the Activity', 'projects.export_running': 'Exporting', 'package.started': 'Started', 'common.close': 'Close',
 }, 'en');
 

@@ -129,7 +129,7 @@ export function classesSection(page, id) {
     remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),
     rename: async (name, next, fail) => {
       const taken = takenBy(classes(), next, name);
-      if (taken !== undefined) { fail(t('ps.exists', { name: taken })); return; }   // beside the field, until the name changes
+      if (taken !== undefined) { fail(t('error.class_exists', { name: taken })); return; }   // beside the field, until the name changes
       await send(() => api('POST', `/projects/${ctx.project.id}/classes/rename`, { json: { old: name, new: next } }), fail);
     },
   };
@@ -160,7 +160,7 @@ export function classesSection(page, id) {
     const name = input.value.trim();
     if (!name) return;
     const taken = takenBy(classes(), name);
-    if (taken !== undefined) { inputError.show(t('ps.exists', { name: taken })); return; }
+    if (taken !== undefined) { inputError.show(t('error.class_exists', { name: taken })); return; }
     add.disabled = true;
     const ok = await patch({ classes: [...classes(), name] });
     add.disabled = false;

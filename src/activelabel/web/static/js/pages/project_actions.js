@@ -49,7 +49,7 @@ export function fieldDialog({ title, label, value, multiline = false, required =
       e.preventDefault();
       const text = field.value.trim();
       error.hidden = true;
-      if (required && !text) { error.textContent = t('new.name_required'); error.hidden = false; return; }
+      if (required && !text) { error.textContent = t('error.project_name_empty'); error.hidden = false; return; }
       okBtn.disabled = true;
       try {
         await save(text);

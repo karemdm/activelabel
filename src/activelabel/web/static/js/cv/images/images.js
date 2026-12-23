@@ -428,7 +428,7 @@ async function openFromLink(step) {
     const found = await api('GET', `/projects/${step.projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
     const items = (found && found.items) || [];
     if (items.length) openLightbox(step.projectId, items, 0, lightboxOptions(step, {}));
-    else toast(t('kpedit.not_found'), 'error', 8000);
+    else toast(t('error.image_not_found'), 'error', 8000);
   } catch (err) { toastError(err); }
 }
 /** A 404/409 means the task changed elsewhere (another tab): show the real state instead of a dead card.
