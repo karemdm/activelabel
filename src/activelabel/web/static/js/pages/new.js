@@ -5,6 +5,7 @@ import { taskPicker } from '../cv/common/names.js';
 import { segModePicker } from '../cv/common/seg_mode.js';
 import { api } from '../shell/api.js';
 import { can } from '../shell/capabilities.js';
+import { el } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { readJson, removeItem, writeJson } from '../shell/storage.js';
 import { toastError } from '../shell/toast.js';
@@ -65,7 +66,8 @@ function bindTypeFields(form, picker, chips, draft, has) {
   const wording = () => {
     const targets = has('numeric_targets');
     pointsRow.hidden = !has('keypoint_schema');
-    if (label) label.textContent = t(targets ? 'field.targets' : 'field.classes');
+    /* the targets of a regression project are required, marked like the name (#2358); classes are optional */
+    if (label) label.replaceChildren(t(targets ? 'field.targets' : 'field.classes'), ...(targets ? [' ', el('span', { class: 'req' }, '*')] : []));
     if (hint) hint.textContent = t(targets ? 'new.targets_hint' : 'new.classes_hint');
     chips.setPlaceholder(t(targets ? 'targets.placeholder' : 'classes.placeholder'));
     chips.setHelp(t(targets ? 'targets.help' : 'classes.help'));

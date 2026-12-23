@@ -30,6 +30,7 @@ REASONS = (
     "rename",
     "replace",
     "add",
+    "update",
     "restore",
     "review",
     "reject",

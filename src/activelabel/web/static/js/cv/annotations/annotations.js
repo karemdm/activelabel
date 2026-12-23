@@ -8,7 +8,7 @@ import { classBars } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
-import { modeChooser, modeSummary, replaceImpact } from './import_modes.js';
+import { importCount, modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classMapBlock, foundChips } from './class_map.js';
 import { nameClassesBlock, unnamedClasses } from './name_classes.js';
@@ -45,6 +45,7 @@ import { can } from '../../shell/capabilities.js';
  * @property {string} chosenTask The id of the video Task the files are for; empty for the images.
  * @property {HTMLElement} taskBox The field to choose that Task.
  * @property {HTMLElement} drop The drop zone of the files.
+ * @property {HTMLElement} intro The line under the title of the files panel (it says values for a regression project).
  * @property {string} lastKey The key of the last report kept in this browser.
  * @property {*} pre The pre-annotation block.
  * @property {*} masks The Masks from boxes block.
@@ -109,6 +110,7 @@ function createParts(view) {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
     showOnMap: (ids) => view.ctx.panels.explore.showPicks(ids),
     preannotate: () => view.annTabs.select('preannotate', true, true),
+    train: () => view.page.showTab('training', true),
     computeMap: (button) => computeMap(view, button),
   });
 }
@@ -241,6 +243,16 @@ async function loadPending(view, force = false) {
 function factTile(label, value) {
   return el('div', { class: 'stat-tile' }, el('dd', null, num(value || 0)), el('dt', null, label));
 }
+/** The line under the title of the report: whether the files are of the task of the project.
+ *  @param {*} report The report of the check. @param {string} proj The task of the project.
+ *  @returns {string} The sentence (empty when the problem list already says there is nothing). */
+function taskLineOf(report, proj) {
+  const found = report.inferred_task;
+  const saysNoLabels = (report.problems || []).some((p) => p.code === 'no_labels');   // the problem list already says it (#1685)
+  if (!found) return saysNoLabels ? '' : t('problem.no_labels');
+  if (found === proj) return t('ann.task_same', { task: taskName(found) });
+  return t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
+}
 /** @param {AnnotationsView} view */
 function renderValidation(view, report) {
   view.drop.hidden = true;  // the report takes its place; "choose other files" is in the report
@@ -251,11 +263,7 @@ function renderValidation(view, report) {
   const counts = report.counts || {};
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
 
-  let taskLine;
-  const saysNoLabels = (report.problems || []).some((p) => p.code === 'no_labels');   // the problem list already says it (#1685)
-  if (!found) taskLine = saysNoLabels ? '' : t('problem.no_labels');
-  else if (found === proj) taskLine = t('ann.task_same', { task: taskName(found) });
-  else taskLine = t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
+  const taskLine = taskLineOf(report, proj);
 
   const perClass = counts.labels_per_class || {};
   /* a class the file names but never uses (a COCO category list, say) is not listed with a 0 (#651) */
@@ -264,8 +272,10 @@ function renderValidation(view, report) {
   const unused = named.length - classes.length;
   const fresh = new Set(report.classes_new || []);
 
+  /* the table of the targets already says which ones the project lacks (#2356) */
+  const problems = (report.problems || []).filter((p) => !(targets && p.code === 'target_unknown'));
   const optionMeta = {
-    import: { label: t('option.import'), help: t('option.import.help'), primary: true },
+    import: { label: t('option.import'), help: t(targets ? 'option.import.help_values' : 'option.import.help'), primary: true },
     change_task_and_import: { label: t('option.change_task_and_import', { task: taskName(found) }), help: t('option.change_task_and_import.help', { task: taskName(found) }) },
     convert_and_import: { label: t('option.convert_and_import', { task: taskName(proj) }), help: t('option.convert_and_import.help', { task: taskName(proj) }) },
     discard: { label: t('option.discard'), help: t('option.discard.help') },
@@ -288,10 +298,11 @@ function renderValidation(view, report) {
       if (mine !== asked) return;
       Object.assign(report, previews);  // the counts of the modes and the line beside Import follow the mapping
       modes.update();
-      importHelp.textContent = modeSummary(report, modes.mode());
+      importHelp.textContent = modeSummary(report, modes.mode(), targets);
+      gate();
     } catch (err) { if (mine === asked) toastError(err); }
   };
-  const targetMap = targetMapBlock(report.targets_unknown, targets ? view.ctx.project.classes || [] : [], (targets) => remap({ targets }));
+  const targetMap = targetMapBlock(targets ? report.targets_found : {}, report.targets_unknown, view.ctx.project.classes || [], (chosen) => remap({ targets: chosen }));
   const chips = foundChips(classes, perClass, fresh);
   const projectClasses = new Set((view.ctx.project.classes || []).map((c) => c.toLowerCase()));
   const naming = nameClassesBlock(!targets && (report.problems || []).some((p) => p.code === 'missing_class_names')
@@ -299,18 +310,22 @@ function renderValidation(view, report) {
   const classMap = classMapBlock(classes.filter((c) => fresh.has(c)), perClass, targets ? [] : view.ctx.project.classes || [],
     (chosen) => { chips.mark(chosen); naming.skip(chosen); remap({ classes: chosen }); });
   const mapping = () => ({ targets: targetMap.value(), classes: classMap.value(), names: naming.value() });
-  const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
-  if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
+  const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m, targets) : optionMeta.import.help; gate(); }, targets);
+  if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode(), targets);
   if (Object.keys(classMap.value()).length) { chips.mark(classMap.value()); naming.skip(classMap.value()); remap({ classes: classMap.value() }); }   // a default choice counts as a choice
 
+  /* Import has nothing to write in the mode chosen (every value is already there, say): it stays off, and the
+   * line beside it says why (#2356). Replace still removes the current ones, so it can be run. */
+  const buttons = Object.fromEntries(options.map((o) => [o, el('button', { type: 'button', class: `btn ${optionMeta[o].primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o,
+    onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget, mapping()) }, optionMeta[o].label)]));
+  const gate = () => {
+    const mode = modes.mode();
+    if (buttons.import) buttons.import.disabled = hasExisting && importCount(report, mode) === 0 && !(mode === 'replace' && (report.replacement || {}).labels_removed > 0);
+  };
   const optionList = el('ul', { class: 'options' },
     nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
-    ...options.map((o) => {
-      const meta = optionMeta[o];
-      return el('li', null,
-        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget, mapping()) }, meta.label),
-        o === 'import' ? importHelp : el('span', { class: 'muted' }, meta.help));
-    }));
+    ...options.map((o) => el('li', null, buttons[o], o === 'import' ? importHelp : el('span', { class: 'muted' }, optionMeta[o].help))));
+  gate();
 
   fill(view.reportBox,
     el('div', { class: 'card report-card' },
@@ -318,23 +333,23 @@ function renderValidation(view, report) {
       el('p', { class: 'task-line' }, el('span', { class: 'badge' }, tr(`format.${report.format}`, report.format || '?')), ' ', taskLine),
       nothing ? null : el('dl', { class: 'stat-tiles' },
         factTile(t('ann.matched'), counts.images_matched),
-        factTile(t('ann.unlabeled'), counts.images_without_labels),
-        factTile(t('ann.labels'), counts.labels_total)),
+        factTile(t(targets ? 'ann.unlabeled_values' : 'ann.unlabeled'), counts.images_without_labels),
+        factTile(t(targets ? 'ann.labels_values' : 'ann.labels'), counts.labels_total)),
       /* the problems below already say it when a problem row covers the unmatched entries */
       report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
         ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
         : null,
-      nothing ? null : el('h4', null, t(targets ? 'ann.targets_found' : 'ann.classes_found')),
-      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t(targets ? 'ann.no_targets' : 'ann.no_classes')),
+      nothing || targets ? null : el('h4', null, t('ann.classes_found')),
+      nothing || targets ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t('ann.no_classes')),
       nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
       /* a project with no classes yet creates them all: the preview says how many, as the result will */
       nothing || targets || (view.ctx.project.classes || []).length || !classes.length ? null
         : el('p', { class: 'hint', 'data-role': 'class-map-summary' }, tn('ann.class_map_created', classes.length)),
       el('h4', null, t('ann.problems')),
-      (report.problems || []).length
-        ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
+      problems.length
+        ? el('ul', { class: 'plain problems' }, ...problems.map(problemRow))
         : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
-      targetMap.node,
+      nothing ? null : targetMap.node,
       nothing ? null : naming.node,
       nothing ? null : classMap.node,
       el('h4', null, t('ann.what_now')),
@@ -343,22 +358,23 @@ function renderValidation(view, report) {
 }
 /** Replace removes the current annotations: say how many and ask first (a safety copy is made).
  *  @param {*} report The report of the check.
+ *  @param {boolean} values Regression: say values.
  *  @returns {Promise<boolean>} True when the person confirmed. */
-function confirmReplace(report) {
-  return confirmDialog({ title: t('ann.replace_title'), text: `${replaceImpact(report)} ${t('ann.replace_backup')}`, confirmLabel: t('ann.mode_replace') });
+function confirmReplace(report, values) {
+  return confirmDialog({ title: t(values ? 'ann.replace_title_values' : 'ann.replace_title'), text: `${replaceImpact(report, values)} ${t('ann.replace_backup')}`, confirmLabel: t('ann.mode_replace') });
 }
 /** Import (or discard) the checked files as the person chose.
  *  @param {AnnotationsView} view
  *  @param {*} report The report of the check.
  *  @param {string} action The option chosen.
- *  @param {string} mode `merge`, `add` or `replace`.
+ *  @param {string} mode `merge`, `add`, `update` (regression) or `replace`.
  *  @param {HTMLButtonElement} [button] The button that was used.
  *  @param {{targets?: Record<string, string>, classes?: Record<string, string>, names?: Record<string, string>}} [mapping]
  *    `{target of the file: target of the project}` (regression), `{class of the file: class of the project}` (#2155)
  *    and `{class without a name: name typed}` (#2359); only the chosen ones are sent. */
 async function apply(view, report, action, mode, button, mapping = {}) {
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
-  if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report))) { if (button) button.blur(); return; }
+  if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report, can(view.ctx.project, 'numeric_targets')))) { if (button) button.blur(); return; }
   const all = view.reportBox.querySelectorAll('button');
   all.forEach((b) => { b.disabled = true; });
   try {
@@ -382,17 +398,20 @@ async function apply(view, report, action, mode, button, mapping = {}) {
   }
   if (button) button.blur();
 }
+/** The tiles of the summary that say "values" and "targets" in a regression project. */
+const VALUE_WORDS = ['images_imported', 'labels_imported', 'images_kept', 'classes_added'];
 /** @param {AnnotationsView} view */
 function renderSummary(view, s, report) {
+  const values = can(view.ctx.project, 'numeric_targets');   // regression: values and targets, not annotations and classes (#2356)
   /* what the person needs to know, in plain words; zero counts of optional facts are left out */
   const always = ['images_imported', 'labels_imported'];
   const optional = ['images_kept', 'converted', 'classes_added', 'problems'];
   const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
   const lines = [...always, ...optional]
     .filter((k) => k in s && (always.includes(k) || count(s[k]) > 0))
-    .map((k) => factTile(t(`summary.${k}`), count(s[k])));
+    .map((k) => factTile(t(`summary.${k}${values && VALUE_WORDS.includes(k) ? '_values' : ''}`), count(s[k])));
   fill(view.reportBox, el('div', { class: 'card report-card' },
-    el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t('ann.applied'))),
+    el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t(values ? 'ann.applied_values' : 'ann.applied'))),
     lines.length ? el('dl', { class: 'stat-tiles' }, ...lines) : null,
     /* the ids of the file are not the positions of the project's classes: say which class each id became */
     (s.class_map || []).length ? el('div', { class: 'class-map' },
@@ -496,6 +515,11 @@ function attributeBars(view, counts) {
 function placeTabs(view) {
   view.cvatPanel.hidden = withoutCvat(view);
   const project = view.ctx.project;
+  /* regression brings a CSV or JSON of values, not annotation files: the texts say so once the project is read (#2356) */
+  const values = !!project && can(project, 'numeric_targets');
+  view.intro.textContent = t(values ? 'ann.load_intro_values' : 'ann.load_intro');
+  view.drop.querySelector('.drop-title').textContent = t(values ? 'ann.drop_title_values' : 'ann.drop_title');
+  view.drop.querySelector('.drop-title + p').textContent = t(values ? 'ann.drop_help_values' : 'ann.drop_help');
   if (project && !ANNOTATOR_TYPES.includes(project.task)) {   // the app annotator does not label this type: no tab that only says so (#2083)
     view.annTabs.hide('annotate');
     if (location.hash === '#annotations/annotate') history.replaceState(null, '', `#annotations/${view.annTabs.current()}`);
@@ -504,11 +528,12 @@ function placeTabs(view) {
 /** The three ways to bring annotations in, side by side (#1401): files, CVAT and FiftyOne, each with its own title.
  *  @param {AnnotationsView} view */
 function syncPanels(view) {
+  view.intro = el('p', { class: 'muted' }, t('ann.load_intro'));
   const panel = (key, title, ...nodes) => el('section', { class: 'sync-panel', 'data-panel': key, 'aria-labelledby': `h-sync-${key}` },
     el('h3', { id: `h-sync-${key}` }, title), ...nodes);
   view.cvatPanel = panel('cvat', toolName('cvat'), view.annotate.cvatSection);
   return el('div', { class: 'sync-panels' },
-    panel('files', t('ann.sync_files'), el('p', { class: 'muted' }, t('ann.load_intro')), view.taskBox, view.drop, view.fileInput, view.reportBox),
+    panel('files', t('ann.sync_files'), view.intro, view.taskBox, view.drop, view.fileInput, view.reportBox),
     view.cvatPanel,
     panel('fiftyone', toolName('fiftyone'), view.annotate.fiftyoneSection));
 }

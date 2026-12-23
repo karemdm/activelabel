@@ -43,7 +43,7 @@ from activelabel.workspace.projects import Project, ProjectStore, check_classes
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
 #: ``merge`` is the old API name of "complete" (images without labels are filled); ``add``: "Add objects"
-MODES = ("replace", "merge", "add")
+MODES = ("replace", "merge", "add", "update")  # "update" is for regression values only
 
 
 def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -85,6 +85,44 @@ def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Labe
         added += len(entering)
         skipped += left_out
     return {"objects_added": added, "objects_skipped": skipped}
+
+
+def _values_of(labels: list[Label] | None) -> dict[str, float | None]:
+    """The values a regression image has, by target in lower case (pre-annotations are not values yet).
+
+    Args:
+        labels: the labels of the image, or None.
+
+    Returns:
+        ``{target in lower case: value}``.
+    """
+    return {lb.label.lower(): lb.value for lb in labels or [] if not is_preannotation(lb)}
+
+
+def update_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
+    """What the ``update`` mode (regression: "Update values") would do with the values of the files.
+
+    Args:
+        existing: the labels the project has now, or None.
+        labels: the values read from the files, by image id (those the task cannot use are not counted).
+
+    Returns:
+        ``values_updated`` (values of a target the image already has, with another number), ``values_added``
+        (values of a target the image has no value for) and ``values_unchanged`` (the same number again).
+    """
+    updated = added = unchanged = 0
+    for key, items in labels.items():
+        current = _values_of(existing.images.get(key) if existing else None)
+        for lb in items:
+            if lb.value is None:
+                continue
+            if lb.label.lower() not in current:
+                added += 1
+            elif current[lb.label.lower()] == lb.value:
+                unchanged += 1
+            else:
+                updated += 1
+    return {"values_updated": updated, "values_added": added, "values_unchanged": unchanged}
 
 
 def replacement_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -156,11 +194,12 @@ def mode_previews(
         labels: the labels of the files, per image (see :func:`preview_labels`).
 
     Returns:
-        ``{completion, addition, replacement}``, each as its ``*_preview`` function answers.
+        ``{completion, addition, update, replacement}``, each as its ``*_preview`` function answers.
     """
     return {
         "completion": completion_preview(existing, labels),
         "addition": addition_preview(existing, labels),
+        "update": update_preview(existing, labels),
         "replacement": replacement_preview(existing, labels),
     }
 
@@ -184,7 +223,7 @@ def mapped_previews(
         classes: the other tasks: ``{class of the file: class of the project}``.
 
     Returns:
-        ``{completion, addition, replacement}`` as :func:`mode_previews` answers.
+        ``{completion, addition, update, replacement}`` as :func:`mode_previews` answers.
 
     Raises:
         FileNotFoundError: unknown, discarded or expired staging.
@@ -447,10 +486,10 @@ def apply(
     """
     if action not in ACTIONS:
         raise CodedError("annotation_action_unknown", f"Unknown action: {action}", action=str(action))
-    if mode not in MODES:
-        raise CodedError("annotation_mode_unknown", f"Unknown mode: {mode}", mode=str(mode))
     project_dir = store.dir(project_id)
     project = store.get(project_id)
+    if mode not in MODES or (mode == "update" and project.task is not Task.REGRESSION):
+        raise CodedError("annotation_mode_unknown", f"Unknown mode: {mode}", mode=str(mode))
     if action == DISCARD:
         discard_staged(project_dir, token)
         return {"action": DISCARD, "project_id": project_id}
@@ -473,7 +512,7 @@ def apply(
     # read, merge and write under one lock: a review, sync or pre-annotation saved meanwhile is kept
     with annotations_lock(project_dir):
         existing = load_annotations_readonly(project_dir)  # only read: the merge makes new lists (#1950)
-        if mode in ("merge", "add") and existing is not None:
+        if mode in ("merge", "add", "update") and existing is not None:
             merged = _completed(mode, task, labels, existing)
             # only classes of the labels that were added: a skipped image must not add its class
             used = {lb.label.lower() for items in merged.imported for lb in items}
@@ -709,6 +748,32 @@ def _still_open(task: Task, waiting: list[Label], entering: list[Label]) -> list
     return [lb for lb in waiting if add_labels(task, entering, [lb])[0]]
 
 
+def _updated(
+    merged: _Merged, key: str, reviewed: list[Label], waiting: list[Label], items: list[Label]
+) -> None:
+    """Give a regression image the values of the file; the targets the file does not have stay.
+
+    Args:
+        merged: the outcome so far; receives the image and the counts.
+        key: the id of the image.
+        reviewed: the values the image has.
+        waiting: the pre-annotations of the image.
+        items: the values of the file for the image.
+    """
+    now = _values_of(reviewed)
+    entering = [lb for lb in items if now.get(lb.label.lower()) != lb.value]
+    merged.skipped += len(items) - len(entering)  # the same number again
+    if not entering:
+        merged.kept += 1
+        return
+    mine = {lb.label.lower() for lb in items}
+    stay = [lb for lb in reviewed if lb.label.lower() not in mine]
+    merged.final[key] = stay + items + _still_open(Task.REGRESSION, waiting, items)
+    merged.added += 1
+    merged.n_labels += len(entering)
+    merged.imported.append(items)
+
+
 def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: AnnotationSet) -> _Merged:
     """The labels of a merge (images without labels only) or an add (also new labels of annotated images).
 
@@ -717,7 +782,7 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
     pre-annotations the file repeats go; the others stay, still to review.
 
     Args:
-        mode: ``merge`` or ``add``.
+        mode: ``merge``, ``add`` or ``update`` (regression: the values of the file replace the same targets').
         task: the task of the import.
         labels: the labels of the files, per image.
         existing: the labels of the project.
@@ -736,6 +801,9 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
         current = final.get(key) or []
         reviewed = [lb for lb in current if not is_preannotation(lb)]
         waiting = [lb for lb in current if is_preannotation(lb)]
+        if mode == "update" and items:
+            _updated(merged, key, reviewed, waiting, items)
+            continue
         if (reviewed and mode == "merge") or not items:
             if current:
                 merged.kept += 1

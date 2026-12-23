@@ -104,6 +104,26 @@ def unknown_targets(labels: list[Label], project: Project) -> dict[str, int]:
     return dict(Counter(lb.label for lb in labels if lb.label.lower() not in known))
 
 
+def target_ranges(labels: list[Label]) -> dict[str, dict[str, float | int]]:
+    """How many values each regression target has in the files, with the smallest and the largest.
+
+    Args:
+        labels: all labels of the files.
+
+    Returns:
+        ``{target: {values, min, max}}`` in the order the targets first appear; a target is the spelling of
+        its first label.
+    """
+    found: dict[str, dict[str, float | int]] = {}
+    for lb in labels:
+        if lb.value is None:
+            continue
+        row = found.setdefault(lb.label, {"values": 0, "min": lb.value, "max": lb.value})
+        row["values"] += 1
+        row["min"], row["max"] = min(row["min"], lb.value), max(row["max"], lb.value)
+    return found
+
+
 def _nothing_matched(result: ParseResult) -> Problem:
     """The error for files that matched no image: class folders or names that differ.
 
@@ -191,9 +211,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     unknown = unknown_targets(labels, project) if matches and inferred is Task.REGRESSION else {}
     if unknown:
         level, message = PROBLEMS[TARGET_UNKNOWN]
-        problems.append(
-            Problem(level, TARGET_UNKNOWN, message, sum(unknown.values()), list(unknown)[:MAX_EXAMPLES])
-        )
+        problems.append(Problem(level, TARGET_UNKNOWN, message, len(unknown), list(unknown)[:MAX_EXAMPLES]))
     converts = inferred in CONVERTIBLE.get(project.task, ())
     if inferred is not None and (
         matches or not converts
@@ -240,6 +258,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
         options=options,
         unmatched={"count": result.unmatched_count, "examples": result.unmatched[:5]},
         targets_unknown=unknown,
+        targets_found=target_ranges(labels) if matches and inferred is Task.REGRESSION else {},
     )
 
 

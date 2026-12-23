@@ -7,6 +7,7 @@ import { learnTaskNames } from './task_names.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { SESSION_TOOLS, toolName } from './tools.js';
 import { api } from '../shell/api.js';
+import { can } from '../shell/capabilities.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { scrollToNode } from '../shell/motion.js';
@@ -234,6 +235,13 @@ function drawScope(block) {
 function drawSendDefault(block) {
   const n = block.state.loaded ? scopeCount(block, block.state.scope) : 0;
   fill(block.foOpenBox, fiftyoneOpenRow(block.page, { edit: () => send(block), count: n, primary: !leadSession(block.state.sessions, block.ctx.fiftyoneEdited) }));
+  /* the App only shows keypoints and values: "review before applying", the choice of images and the sessions have nothing to do (#2356) */
+  const project = /** @type {*} */ (block.ctx.project);   // read with its capabilities
+  const viewOnly = !!(project && project.capabilities) && !can(project, 'fiftyone_edit');
+  block.prefsBox.hidden = viewOnly;
+  block.chooseBox.hidden = viewOnly;
+  const sessions = block.fiftyoneSection.querySelector('#annotate-sessions');
+  if (sessions) /** @type {HTMLElement} */ (sessions).hidden = viewOnly;
 }
 /**
  * "Edit in FiftyOne": sends the images chosen (all, unless chosen otherwise) and opens the App in a new tab.

@@ -218,6 +218,8 @@ class ValidationReport:
         targets_unknown: regression targets of the files that the project does not have, with how many
             labels use each; the import adds them as new targets unless they are mapped to one of the
             project's (see :func:`activelabel.annotations.importer.apply`).
+        targets_found: regression: every target of the files with ``{values, min, max}`` (the ones the project
+            has and the ones it does not), to check the scale before importing; empty for the other tasks.
     """
 
     format: str
@@ -233,6 +235,7 @@ class ValidationReport:
     options: list[str]
     unmatched: dict[str, Any]
     targets_unknown: dict[str, int] = field(default_factory=dict)
+    targets_found: dict[str, dict[str, float | int]] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.

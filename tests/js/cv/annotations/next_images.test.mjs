@@ -38,9 +38,9 @@ async function withApi(answers, fn) {
   return asked;
 }
 
-function block(opened = []) {
-  const page = { ctx: { project: { task: 'classification', capabilities: CAPABILITIES.classification }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
-  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), computeMap: (button) => opened.push(['map', button.id]), showOnMap: (ids) => opened.push(['on-map', ids]) };
+function block(opened = [], project = { task: 'classification', capabilities: CAPABILITIES.classification }, modelCount = undefined) {
+  const page = { ctx: { project, modelCount, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
+  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), train: () => opened.push(['train']), computeMap: (button) => opened.push(['map', button.id]), showOnMap: (ids) => opened.push(['on-map', ids]) };
   const made = nextImagesBlock(page, ways);
   document.body.appendChild(made.node);
   return made;
@@ -248,6 +248,23 @@ test('without a map and a pre-annotation one panel says what is missing and offe
   assert.deepEqual(opened, [['map', 'al-compute-map'], ['preannotate']]);
   assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
   made.node.remove();
+});
+
+test('#2358: a regression project without a model is led to Train, not to a Pre-annotate that has no model to use', async () => {
+  const regression = { task: 'regression', capabilities: CAPABILITIES.regression };
+  const opened = [];
+  const made = block(opened, regression, 0);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => made.load());
+  assert.equal(made.node.querySelector('#al-missing p, .ds-empty p').textContent, 'To suggest the next images, compute the map or train a model first.');
+  assert.equal(made.node.querySelector('#al-go-preannotate'), null);
+  made.node.querySelector('#al-go-train').click();
+  assert.deepEqual(opened, [['train']]);
+  made.node.remove();
+  const trained = block([], regression, 1);   // with a model, Pre-annotate is the way
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => trained.load());
+  assert.ok(trained.node.querySelector('#al-go-preannotate'));
+  assert.equal(trained.node.querySelector('#al-go-train'), null);
+  trained.node.remove();
 });
 
 test('a round can be annotated in the app, from the table and from a fresh suggestion', async () => {

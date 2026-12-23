@@ -513,7 +513,7 @@ def test_the_previews_follow_the_targets_the_person_mapped(tmp_path):
     mapped = client.post(url, json={"targets": {"value": "brilho"}})
     assert mapped.status_code == 200
     assert mapped.json()["addition"] == {"objects_added": 1, "objects_skipped": 1}
-    assert set(mapped.json()) == {"completion", "addition", "replacement"}
+    assert set(mapped.json()) == {"completion", "addition", "replacement", "update"}
     assert client.post(url, json={"targets": {"value": "azul"}}).json()["code"] == "target_map_unknown"
     gone = client.post(f"/api/projects/1/annotations/{'0' * 16}/previews", json={})
     assert gone.status_code == 404 and gone.json()["code"] == "staging_not_found"
