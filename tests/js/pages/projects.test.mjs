@@ -250,7 +250,8 @@ test('#1053: the card of a regression project counts targets, not classes', () =
   assert.ok(labels('detection').includes('Classes'));
 });
 
-/** Opens the page with a fetch that counts the calls by path, lets the reads settle and returns the root and the counts. */
+/** Opens the page with a fetch that counts the calls by path, lets the reads settle and returns the root and the counts.
+ * The reads per project leave out the list itself and the Trash count of the header. */
 async function renderCounting(projects) {
   window.history.replaceState(null, '', '/');
   const calls = [];
@@ -268,7 +269,7 @@ async function renderCounting(projects) {
   } finally {
     globalThis.fetch = real;
   }
-  return { root, calls, reads: () => calls.filter((c) => c !== '/api/projects'), done: () => { root.remove(); if (page) page.id = 'projects-root'; } };
+  return { root, calls, reads: () => calls.filter((c) => c !== '/api/projects' && c !== '/api/trash'), done: () => { root.remove(); if (page) page.id = 'projects-root'; } };
 }
 
 test('#1600: List reads 3 things per project; Blocks adds the cover only; going back and forth reads nothing again', async () => {
