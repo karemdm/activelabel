@@ -90,7 +90,7 @@
 .ps-cvat .ps-actions, .ps-danger { margin-top: var(--space-3); }
 .ps-danger { border-color: color-mix(in srgb, var(--danger-text) 40%, transparent); max-width: 720px; }
 .ps-editor { margin-top: var(--space-3); }
-.ps-editor + .ps-actions { margin-top: var(--space-3); }
+.ps-savebar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-subtle); }   /* the one Save of the page (#2085) */
 .integrity-last { margin: 0 0 var(--space-3); }
 .ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .ps-head h2 { margin: 0; }

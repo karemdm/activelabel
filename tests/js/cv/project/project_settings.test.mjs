@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { settle } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
@@ -38,13 +38,14 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
     await panel.mount();
     assert.deepEqual([...panel.node.querySelectorAll('.subnav-link')].map((a) => a.getAttribute('href')), ['#settings/general', '#settings/classes', '#settings/attributes', '#settings/cvat', '#settings/integrity', '#settings/storage', '#settings/package', '#settings/delete']);
     assert.equal(panel.node.querySelector('.subnav-link[href="#settings/delete"]').classList.contains('danger'), true, 'Delete is the red link');
-    const save = panel.node.querySelector('.ps-general button[type="submit"]');
+    const save = panel.node.querySelector('.ps-savebar button');
+    assert.equal(panel.node.querySelectorAll('.ps-general button, .ps-editor ~ .ps-actions button, .ps-savebar button').length, 1, 'one Save in the whole page');
     assert.equal(save.disabled, true);
     const name = panel.node.querySelector('#ps-name');
     name.value = 'New name';
     name.dispatchEvent(new window.Event('input'));
     assert.equal(save.disabled, false);
-    panel.node.querySelector('.ps-general').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    save.click();
     await settle();
     assert.deepEqual(sent, [{ name: 'New name', description: '' }]);
     assert.equal(ctx.project.name, 'New name');

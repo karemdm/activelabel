@@ -10,20 +10,20 @@ import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 
 /**
- * A section with an editor and a Save of its own.
+ * A section with an editor; the page's one Save sends it.
  * @param {any} page The page object (`ctx`, `refreshProject`).
  * @param {string} id The id of the section (the anchor of the subnavigation).
  * @param {string} title The heading.
  * @param {() => {node: HTMLElement, get: () => object}} make Builds the editor from the project as it is now; `get()` gives the fields the API takes.
- * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean}} The section; `reset` builds the editor again from the saved project, `dirty` says whether something is typed and not saved.
+ * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean, save: () => Promise<boolean>}} The section; `reset` builds the editor again from the saved project, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
  */
 export function editorSection(page, id, title, make) {
   const holder = el('div', { class: 'ps-editor' });
-  const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', disabled: true }, t('ps.save')));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   let editor = make();
   let saved = '';
-  const sync = () => { save.disabled = JSON.stringify(editor.get()) === saved; };
+  let changed = false;
+  const sync = () => { changed = JSON.stringify(editor.get()) !== saved; holder.dispatchEvent(new Event('ps-dirty', { bubbles: true })); };
   const reset = () => {
     editor = make();
     saved = JSON.stringify(editor.get());
@@ -40,25 +40,26 @@ export function editorSection(page, id, title, make) {
   for (const type of ['input', 'change', 'click']) holder.addEventListener(type, () => setTimeout(sync, 0));
   /* the error of a save is about what was typed: it goes away when the person edits again */
   for (const type of ['input', 'change']) holder.addEventListener(type, () => { failure.hidden = true; });
-  save.addEventListener('click', async () => {
-    save.disabled = true;
+  const save = async () => {
     failure.hidden = true;
     try {
       const updated = await api('PATCH', `/projects/${page.projectId}`, { json: editor.get() });
       page.ctx.project = { ...page.ctx.project, ...updated };
       saved = JSON.stringify(editor.get());
+      sync();
       toast(t('project.saved'), 'success', 3000);
       await page.refreshProject();
+      return true;
     } catch (err) {
       failure.textContent = (err && err.message) || '';
-      failure.hidden = false;   // under the button, with what was typed still in the editor; no toast that would stay after the fix
+      failure.hidden = false;   // under the editor, with what was typed still in it; no toast that would stay after the fix
+      return false;
     }
-    sync();
-  });
+  };
   reset();
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
-    el('h2', { id: `${id}-title` }, title), holder, el('div', { class: 'ps-actions' }, save, failure));
-  return { node, reset, dirty: () => !save.disabled };
+    el('h2', { id: `${id}-title` }, title), holder, failure);
+  return { node, reset, dirty: () => changed, save };
 }
 
 /**

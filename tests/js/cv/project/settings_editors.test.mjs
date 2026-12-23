@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { until, wait } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.requestAnimationFrame = (f) => f();
@@ -29,7 +29,8 @@ function stubPage(project, sent, fail = null) {
   };
   return page;
 }
-const saveOf = (section) => section.node.querySelector('.ps-actions button');
+/** The page's one Save is not in the section: a stand-in that calls `save()` and reports whether the section has a change. */
+const saveOf = (section) => ({ get disabled() { return !section.dirty(); }, click: () => section.save() });
 
 test('the Keypoints section holds the schema, saves with one PATCH only after a change, and names the group by the heading, not by a second legend', async () => {
   const real = globalThis.fetch;
@@ -43,7 +44,7 @@ test('the Keypoints section holds the schema, saves with one PATCH only after a 
     assert.equal(section.node.querySelector('legend'), null, 'the heading says it once');
     assert.equal(section.node.querySelector('[aria-labelledby="settings/keypoints-title"]') !== null, true);
     assert.equal(section.node.querySelector('#e-kp-names').value, 'nose\nleft_eye\nright_eye');
-    assert.equal(saveOf(section).disabled, true, 'nothing changed: Save waits');
+    assert.equal(saveOf(section).disabled, true, 'nothing changed: nothing to save');
     const names = section.node.querySelector('#e-kp-names');
     names.value = 'nose\nleft_eye\nright_eye\nmouth';
     names.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -53,7 +54,7 @@ test('the Keypoints section holds the schema, saves with one PATCH only after a 
     saveOf(section).click();
     await wait();
     assert.deepEqual(sent, [{ keypoint_names: ['nose', 'left_eye', 'right_eye', 'mouth'], keypoint_flip_pairs: [[1, 2]], keypoint_skeleton: [[0, 1]] }]);
-    assert.equal(saveOf(section).disabled, true, 'saved: Save waits again');
+    assert.equal(saveOf(section).disabled, true, 'saved: nothing to save again');
   } finally { globalThis.fetch = real; }
 });
 
@@ -76,7 +77,7 @@ test('the Attributes section carries the attributes of the project in the save',
   } finally { globalThis.fetch = real; }
 });
 
-test('a refused save puts the message under the button and keeps what was typed; reset takes the saved project again', async () => {
+test('a refused save puts the message under the editor and keeps what was typed; reset takes the saved project again', async () => {
   const real = globalThis.fetch;
   const project = { id: 5, task: 'detection', classes: ['a'], attributes: [] };
   const sent = [];
@@ -90,12 +91,12 @@ test('a refused save puts the message under the button and keeps what was typed;
     name.dispatchEvent(new window.Event('input', { bubbles: true }));
     await wait();
     saveOf(section).click();
-    await until(() => section.node.querySelector('.field-error')?.hidden === false, { message: 'the refusal is shown under the button' });
+    await until(() => section.node.querySelector('.field-error')?.hidden === false, { message: 'the refusal is shown under the editor' });
     const failure = section.node.querySelector('.field-error');
     assert.equal(failure.hidden, false);
     assert.ok(failure.textContent.length > 0);
     assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]').value, 'dup', 'what was typed stays');
-    assert.equal(document.querySelectorAll('.toast').length, 0, '#1690: the error is under the button, not also in a toast');
+    assert.equal(document.querySelectorAll('.toast').length, 0, '#1690: the error is under the editor, not also in a toast');
     name.dispatchEvent(new window.Event('input', { bubbles: true }));
     assert.equal(failure.hidden, true, 'it goes away when the person edits again');
     section.reset();
