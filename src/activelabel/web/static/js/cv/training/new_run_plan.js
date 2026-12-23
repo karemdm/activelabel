@@ -9,7 +9,7 @@ import { once } from '../../shell/dialogs.js';
 import { fill, icon } from '../../shell/dom.js';
 import { listSeparator, t, tr } from '../../shell/i18n.js';
 import { PLAN_DELAY_MS, singleClassRisk } from './new_run_rules.js';
-import { reviewNodes } from './review_step.js';
+import { reviewModelName, reviewNodes } from './review_step.js';
 import { augEntries, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchSpace } from './new_run_search.js';
 import { readReplicas } from './new_run_replicas.js';
@@ -27,7 +27,7 @@ export async function showReview(state) {
     const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
     state.review = plan.review;
-    fill(state.reviewBox, ...reviewNodes(plan.review));
+    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models)));
     state.reviewing = true;
     state.formMain.hidden = true;
     state.reviewBox.hidden = false;

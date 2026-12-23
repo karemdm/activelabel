@@ -11,6 +11,9 @@ import { renumber } from '../../shell/retranslate.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
+/** A number as the single-value fields store it: plain, with a point, whatever the language. */
+const RAW_NUMBER = /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i;
+
 /**
  * Reads the field of one hyperparameter: its one value, the list of a grid or of a random search, or the minimum and
  * maximum of a range of a random search, checked as the server checks them.
@@ -32,7 +35,7 @@ export function readParam(state, spec) {
   if (!tokens.length) return { error: t('tr.err_required') };
   const list = [];
   for (const tok of tokens) {
-    const n = parseNumber(tok);
+    const n = !grid && RAW_NUMBER.test(tok) ? Number(tok) : parseNumber(tok);   // a stored single value is plain ("1.005"), a typed or grid one in the language
     /* "0,1,0,2" in Portuguese: several values without the list separator (#653) */
     if (!Number.isFinite(n)) return { error: listWithoutSeparator(tok) ? t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') }) : t('tr.err_number', { v: tok }) };
     if (spec.kind === 'int' && !Number.isInteger(n)) return { error: t('tr.err_int', { v: tok }) };
@@ -79,7 +82,7 @@ function scaleHint(state, spec) {
   return t(key, { example: listExample(spec.kind === 'int') });
 }
 
-/* a stored value as the field shows it: a text field of a grid writes a plain number with the language's decimal sign */
+/* a stored value as the field shows it: a text field (a grid, or a decimal) writes a plain number with the language's decimal sign */
 export function fieldText(value, grid) {
   const text = String(value == null ? '' : value);
   return grid && /^-?\d+\.\d+$/.test(text) ? text.replace('.', decimalSign()) : text;
@@ -117,9 +120,11 @@ function paramField(state, spec) {
       ...spec.choices.map((c) => el('option', { value: c, selected: state.st.sel[name][0] === c }, choiceName(c))));
     return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), select, hint, err);
   }
+  /* a decimal is a text field: a number field writes its decimal sign by the language of the browser, not of the interface (#2160) */
+  const typed = grid || spec.kind === 'float';
   const input = el('input', {
-    id, type: grid ? 'text' : 'number', inputmode: spec.kind === 'int' ? 'numeric' : 'decimal', autocomplete: 'off', value: fieldText(state.st.vals[name], grid),
-    min: !grid && spec.min != null ? String(spec.min) : null, max: !grid && spec.max != null ? String(spec.max) : null, step: !grid ? (spec.kind === 'int' ? '1' : 'any') : null,
+    id, type: typed ? 'text' : 'number', inputmode: spec.kind === 'int' ? 'numeric' : 'decimal', autocomplete: 'off', value: fieldText(state.st.vals[name], typed),
+    min: !typed && spec.min != null ? String(spec.min) : null, max: !typed && spec.max != null ? String(spec.max) : null, step: !typed ? (spec.kind === 'int' ? '1' : 'any') : null,
     placeholder: grid ? `${plain(spec.default)}${listSeparator()}…` : null, 'aria-describedby': describedby,
   });
   input.addEventListener('input', () => { state.st.vals[name] = input.value; state.onChange(); });
@@ -304,16 +309,18 @@ export function carryValues(state, prev) {
 }
 
 /**
- * After the language changed: the lists typed in the fields of a grid or of a random search take the decimal sign and
- * the separator of the new language ("0,01; 0,001" becomes "0.01, 0.001"), so they are still read as the same values.
+ * After the language changed: the lists typed in the fields of a grid or of a random search, and a decimal typed in a
+ * single field, take the decimal sign and the separator of the new language ("0,01; 0,001" becomes "0.01, 0.001"),
+ * so they are still read as the same values.
  * @param {NewRunState} state The state of the dialog.
  * @param {string} from The locale the values were typed in (`pt-BR` or `en`).
  * @returns {void}
  */
 export function relocalize(state, from) {
-  if (state.st.mode !== 'grid' && state.st.mode !== 'random') return;
+  const grid = state.st.mode === 'grid' || state.st.mode === 'random';
   const separators = from === 'en' ? /[,;]/ : /;|,\s+/;
   for (const [name, value] of Object.entries(state.st.vals)) {
+    if (!grid && (typeof value !== 'string' || RAW_NUMBER.test(value))) continue;   // a plain single value is written by the language when drawn
     const tokens = typeof value === 'string' ? value.split(separators).map((s) => s.trim()).filter(Boolean) : [];
     if (tokens.length && tokens.every((tok) => /^\d[\d.,]*$/.test(tok))) state.st.vals[name] = tokens.map((tok) => renumber(tok, from, LOCALE)).join(listSeparator());
   }

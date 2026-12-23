@@ -4,6 +4,7 @@
  * config.yaml itself to download. The server's plan (`review` of POST /training/plan) gives everything. */
 import { el, icon } from '../../shell/dom.js';
 import { listSeparator, t, tr } from '../../shell/i18n.js';
+import { modelName } from '../models/model_picker.js';
 import { choiceName, paramName, paramValueText } from './run_format.js';
 
 /** The settings shown for every training, in the order of the server's review. */
@@ -18,6 +19,17 @@ export function reviewWarning(w) {
   return tr(`tr.review_${w.code}`, w.code, p);
 }
 
+/**
+ * How the review names the model of a training: as every other screen does (architecture and variant of the catalog),
+ * not with the label the server sends.
+ * @param {Array<{id: string}>} models The catalog of the dialog.
+ * @returns {(child: {model: string, label: string}) => string} The name of the model of a training of the review.
+ */
+export const reviewModelName = (models) => (child) => {
+  const spec = (models || []).find((m) => m.id === child.model);
+  return spec ? modelName(spec) : child.label;
+};
+
 /** One cell of a training: its value, "(default)" when the model's own default is used. */
 function cell(child, name) {
   if (!(name in child.params)) return el('td', null, '–');
@@ -31,11 +43,12 @@ function cell(child, name) {
  *
  * @param {*} child One training of the review.
  * @param {boolean} named Whether the table has the column of the training ids (a run of one training has none).
+ * @param {(child: *) => string} nameOf The name of the model of a training.
  * @returns {HTMLElement} The row.
  */
-function childRow(child, named) {
+function childRow(child, named, nameOf) {
   const fold = child.fold == null ? '' : ` · ${t('ds.fold', { n: Number(child.fold) + 1 })}`;
-  const model = `${child.label}${fold}`;
+  const model = `${nameOf(child)}${fold}`;
   return el('tr', null,
     named ? el('th', { scope: 'row' }, child.id) : null,
     named ? el('td', { class: 'tr-review-model' }, model) : el('th', { scope: 'row', class: 'tr-review-model' }, model),
@@ -52,8 +65,13 @@ export function downloadYaml(text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** The nodes of the review: the trainings table, the warnings and the download button. */
-export function reviewNodes(review) {
+/**
+ * The nodes of the review: the trainings table, the warnings and the download button.
+ * @param {*} review The review of the server's plan.
+ * @param {(child: *) => string} [nameOf] The name of the model of a training (the server's label by default).
+ * @returns {HTMLElement[]} The nodes.
+ */
+export function reviewNodes(review, nameOf = (child) => child.label) {
   const warnings = review.warnings || [];
   const children = review.children || [];
   const named = children.length > 1;
@@ -66,7 +84,7 @@ export function reviewNodes(review) {
         named ? el('th', { scope: 'col' }, t('tr.review_training')) : null,
         el('th', { scope: 'col', class: 'tr-review-model' }, t('tr.model')),
         ...REVIEW_PARAMS.map((name) => el('th', { scope: 'col' }, paramName(name))))),
-      el('tbody', null, ...children.map((c) => childRow(c, named))))),
+      el('tbody', null, ...children.map((c) => childRow(c, named, nameOf))))),
     warnings.length
       ? el('ul', { class: 'tr-warnings', 'data-testid': 'tr-review-warnings' }, ...warnings.map((w) => el('li', null, icon('warning', 14), el('span', null, reviewWarning(w)))))
       : el('p', { class: 'hint ok' }, t('tr.review_no_warnings')),

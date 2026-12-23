@@ -17,7 +17,7 @@ import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
 import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
 import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, showReview } from './new_run_plan.js';
-import { reviewNodes } from './review_step.js';
+import { reviewModelName, reviewNodes } from './review_step.js';
 import { createState } from './new_run_state.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
@@ -81,7 +81,7 @@ function wireDialog(state) {
     relocalize(state, language === 'pt' ? 'en' : 'pt-BR');
     drawFamilies(state);
     drawParams(state);
-    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review));
+    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review, reviewModelName(state.cat.models)));
   });
   document.body.appendChild(state.dlg);
   openModal(state.dlg);

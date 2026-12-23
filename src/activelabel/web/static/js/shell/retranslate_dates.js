@@ -8,31 +8,19 @@ function monthNames(locale) {
   return Array.from({ length: 12 }, (_, m) => format.format(new Date(Date.UTC(2020, m, 15))).replace(/\./g, '').toLowerCase());
 }
 
-/** The order of the day and the month in a locale's numeric dates: `['day', 'month']` for 22/12, the reverse for 12/22. */
-function numericOrder(locale) {
-  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).formatToParts(new Date(Date.UTC(2020, 11, 22)))
-    .filter((p) => p.type === 'day' || p.type === 'month').map((p) => p.type);
-}
-
 /**
- * A table's date ("22/12 10:34", with the year when it is not this one) written in another locale. The time must be
- * there: "3/4" alone may be a fraction.
- * @param {string} text The text of a date cell.
- * @param {string} from The locale it is written in.
+ * A time on its own (", 6:26 PM" or "18:26", with the comma a table puts before it) written in another locale.
+ * @param {string} text The text of a time cell.
  * @param {string} to The locale to write it in.
- * @returns {string|null} The new text, or null when the text is not such a date.
+ * @returns {string|null} The new text, or null when the text is not a time.
  */
-function redateNumeric(text, from, to) {
-  const m = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}))? (\d{2}):(\d{2})$/.exec(text.trim());
+function retime(text, to) {
+  const m = /^(,\s*)?(\d{1,2}):(\d{2})(?:\s?([AP]M))?$/i.exec(text.trim());
   if (!m) return null;
-  const [first, second] = numericOrder(from)[0] === 'day' ? [m[1], m[2]] : [m[2], m[1]];
-  const day = Number(first);
-  const month = Number(second);
-  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
-  const moment = new Date(Date.UTC(m[3] ? Number(m[3]) : 2020, month - 1, day, Number(m[4]), Number(m[5])));
-  const date = new Intl.DateTimeFormat(to, { day: '2-digit', month: '2-digit', ...(m[3] ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(moment);
-  const time = new Intl.DateTimeFormat(to, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }).format(moment);
-  return `${date} ${time}`;
+  let hours = Number(m[2]);
+  if (m[4]) hours = (hours % 12) + (m[4].toUpperCase() === 'PM' ? 12 : 0);
+  if (hours > 23 || Number(m[3]) > 59) return null;
+  return `${m[1] || ''}${new Intl.DateTimeFormat(to, { timeStyle: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2020, 0, 1, hours, Number(m[3]))))}`;
 }
 
 /**
@@ -43,8 +31,8 @@ function redateNumeric(text, from, to) {
  * @returns {string|null} The new text, or null when the text is not a date of that locale.
  */
 export function redate(text, from, to) {
-  const numeric = redateNumeric(text, from, to);
-  if (numeric != null) return numeric;
+  const alone = retime(text, to);
+  if (alone != null) return alone;
   const clock = /(\d{1,2}):(\d{2})(?:\s?([AP]M))?/i.exec(text);
   const dayPart = clock ? text.replace(clock[0], '') : text;
   const year = /\b(\d{4})\b/.exec(dayPart);

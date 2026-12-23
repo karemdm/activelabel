@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as i18n from '../../../src/activelabel/web/static/js/shell/i18n.js';
 
-const { setMessages, fmt, t, tr, tn, num, fmtDate, fmtBytes, lower, runName } = i18n;
+const { setMessages, fmt, t, tr, tn, num, fmtDate, fmtTime, fmtMomentFull, fmtBytes, lower, runName } = i18n;
 
 test('setMessages changes the texts and the locale that importers see (live bindings)', () => {
   setMessages({ hello: 'Olá, {name}' }, 'pt');
@@ -128,4 +128,14 @@ test('scoreNum: two decimals, three when the third matters, in the decimal sign 
   setMessages({}, 'en');
   assert.equal(i18n.scoreNum(0.8), '0.80');
   assert.equal(i18n.scoreNum(0.5), '0.50');
+});
+
+test('#2160: the time and the full moment follow the language, and are empty for a bad date', () => {
+  setMessages({}, 'pt');
+  assert.equal(fmtTime('2026-12-22T18:26:09'), '18:26');
+  assert.match(fmtMomentFull('2026-12-22T18:26:09'), /18:26:09/);
+  setMessages({}, 'en');
+  assert.equal(fmtTime('2026-12-22T18:26:09'), '6:26 PM');
+  assert.equal(fmtTime('nope'), '');
+  assert.equal(fmtMomentFull('nope'), '');
 });

@@ -482,7 +482,7 @@ test('#1398: the bar shows the model of the map with its date and its licence', 
   const block = similarityBlock({ projectId: 3 });
   await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
   const bar = block.node.querySelector('.map-bar');
-  assert.match(bar.querySelector('#sim-model-line').textContent, /^MobileNetV3 small · 12\/13, 0?2:05/);
+  assert.match(bar.querySelector('#sim-model-line').textContent, /^MobileNetV3 small · Dec 13, 2026, 2:05 PM$/);
   assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
   assert.match(bar.querySelector('#sim-licence-line').textContent, /Licence of the weights: BSD-3-Clause/);
   assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the licence or the model

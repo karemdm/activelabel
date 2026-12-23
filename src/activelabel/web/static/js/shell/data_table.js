@@ -3,7 +3,7 @@
    on the right in tabular figures, a star on the cell of the row the caller names best, and the secondary columns hidden on a
    phone. The rows are given; the caller keeps the sort and draws the table again when it changes. */
 import { add, el, icon } from './dom.js';
-import { LOCALE, t } from './i18n.js';
+import { fmtDateTime, fmtMomentFull, t } from './i18n.js';
 
 /**
  * @typedef {object} Column
@@ -19,31 +19,13 @@ import { LOCALE, t } from './i18n.js';
  */
 
 /**
- * A moment as a table writes it: "13/12 14:05" (the year only when it is not the current one).
- * @param {string} iso The moment as the server writes it.
- * @param {Date} [now] The moment now.
- * @returns {{date: string, time: string, full: string}} The date, the time and the full text for the tooltip
- *   (all empty when the moment cannot be read).
- */
-export function tableDate(iso, now = new Date()) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
-  const day = { day: '2-digit', month: '2-digit', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) };
-  return {
-    date: d.toLocaleDateString(LOCALE, /** @type {Intl.DateTimeFormatOptions} */ (day)),
-    time: d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false }),
-    full: d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'short' }),
-  };
-}
-
-/**
- * The cell of a date: "13/12 14:05" with the full date as the tooltip.
+ * The cell of a date: the date and time as `fmtDateTime` writes them everywhere, with the full moment as the tooltip.
  * @param {string|null|undefined} iso The moment as the server writes it.
  * @returns {Node|string} The cell's content, a dash when there is no readable moment.
  */
 export function dateCell(iso) {
-  const { date, time, full } = tableDate(iso || '');
-  return date ? el('span', { class: 'dt-date', title: full }, `${date} ${time}`) : '—';
+  const text = fmtDateTime(iso || '');
+  return text ? el('span', { class: 'dt-date', title: fmtMomentFull(iso || '') }, text) : '—';
 }
 
 const empty = (v) => v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));

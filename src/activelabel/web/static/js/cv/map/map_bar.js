@@ -5,20 +5,7 @@
 import { menuButton } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { fiftyoneButton } from '../../shell/features.js';
-import { LOCALE, num, t, tn } from '../../shell/i18n.js';
-
-/**
- * A moment as the bar says it: day, month and time ("13/12 14:05"); the year only when it is not this one.
- * @param {string} iso The moment as the server writes it.
- * @param {Date} [now] The current time (a parameter for the tests).
- * @returns {string} The text, or '' when it cannot be read.
- */
-export function shortMoment(iso, now = new Date()) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const other = d.getFullYear() !== now.getFullYear();
-  return d.toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', ...(other ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' });
-}
+import { fmtDateTime, num, t, tn } from '../../shell/i18n.js';
 
 /**
  * The model of the map and when it was made, in one line ("DINOv2 ViT-S · 13/12 14:05").
@@ -27,7 +14,7 @@ export function shortMoment(iso, now = new Date()) {
  * @returns {string} The line.
  */
 export function modelLine(label, finished) {
-  return [label, shortMoment(finished)].filter(Boolean).join(' · ');
+  return [label, fmtDateTime(finished)].filter(Boolean).join(' · ');
 }
 
 /**

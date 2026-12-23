@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { REVIEW_PARAMS, downloadYaml, reviewNodes, reviewWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/review_step.js');
+const { REVIEW_PARAMS, downloadYaml, reviewModelName, reviewNodes, reviewWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/review_step.js');
 
 setMessages({
   'tr.review_title': 'Review', 'tr.review_default': '(default)', 'tr.review_no_warnings': 'Nothing to check.',
@@ -59,4 +59,12 @@ test('#957: the warnings of the review, a custom augmentation and the config.yam
   downloadYaml('a: 1\n');
   assert.equal(made[1], 'config.yaml');
   assert.equal(made.length, 4);
+});
+
+test('#2160: the review names a model as the other screens do (architecture and variant), the label of the server when it is unknown', () => {
+  const nameOf = reviewModelName([{ id: 'ssdlite320_mobilenet_v3_large', arch: 'SSDlite', variant: '320 MobileNetV3', label: 'SSDlite320 MobileNetV3' }]);
+  const box = document.createElement('div');
+  box.append(...reviewNodes({ children: [child('c1', { model: 'ssdlite320_mobilenet_v3_large', label: 'SSDlite320 MobileNetV3' })], warnings: [], config_yaml: '' }, nameOf));
+  assert.equal(box.querySelector('tbody .tr-review-model').textContent, 'SSDlite 320 MobileNetV3');
+  assert.equal(nameOf({ model: 'other', label: 'Other' }), 'Other');
 });
