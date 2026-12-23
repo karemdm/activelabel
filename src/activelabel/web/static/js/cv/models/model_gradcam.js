@@ -115,7 +115,7 @@ export function figure(projectId, image, stamp, show = null) {
     el('figcaption', { class: 'muted' },
       show
         ? el('button', { type: 'button', class: 'link-btn', 'data-act': 'gc-image', title: t('gc.open_image'), onclick: () => show([image.id]) }, image.name || image.id)
-        : el('span', null, image.name || image.id),
+        : el('span', { translate: 'no' }, image.name || image.id),
       ` · ${image.truth ? (wrong ? t('gc.missed') : t('gc.right')) : t('gc.no_truth')}`));
 }
 

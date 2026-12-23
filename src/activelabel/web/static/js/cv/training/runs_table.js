@@ -100,7 +100,7 @@ function bestCell(o, r, value) {
 function runColumns(o) {
   const best = (r) => (r.best && typeof r.best.value === 'number' ? r.best.value : null);
   const tagChips = (r) => ((r.tags || []).length
-    ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static' }, tag)))
+    ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static', translate: 'no' }, tag)))
     : null);
   return [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
@@ -110,7 +110,7 @@ function runColumns(o) {
     { key: 'number', label: t('rt.run'), numeric: true, value: (r) => r.number,
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
     { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
-      cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', null, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
+      cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', { translate: 'no' }, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
     { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
@@ -120,7 +120,7 @@ function runColumns(o) {
     { key: 'duration', label: t('rt.duration'), numeric: true, secondary: true, value: (r) => o.durationMs(r),
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },
     { key: 'note', label: t('rt.note'), secondary: true, value: (r) => r.note || '',
-      cell: (r) => (r.note ? el('span', { class: 'rt-note muted', title: r.note }, r.note) : null) },
+      cell: (r) => (r.note ? el('span', { class: 'rt-note muted', title: r.note, translate: 'no' }, r.note) : null) },
     /* the version and the date show on a wide screen only (#1772) */
     { key: 'version', label: t('rt.version'), secondary: true, value: (r) => r.dataset ?? null, cell: (r) => datasetText(r) || '—' },
     { key: 'created', label: t('rt.created'), secondary: true, value: (r) => r.created || null, cell: (r) => (r.created ? fmtDate(r.created) : '—') },

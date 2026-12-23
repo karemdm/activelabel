@@ -150,7 +150,7 @@ function drawnRow(o, g) {
     onkeydown: (e) => { if (e.key === 'F2') { e.preventDefault(); startRename(o, g, li); } },
   },
   scopeSwatch(value, o.info),
-  el('span', { class: 'sim-row-name', title: g.name }, g.name),
+  el('span', { class: 'sim-row-name', title: g.name, translate: 'no' }, g.name),
   el('span', { class: 'sim-row-count' }, num(g.size))),
   menuButton('more', t('groups.actions', { name: g.name }), () => groupActions(o, g, li), 'sim-row-menu'));
   return li;

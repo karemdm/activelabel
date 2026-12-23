@@ -107,7 +107,7 @@ export function trashRow(item, redraw) {
   };
   return el('li', { class: 'trash-row', 'data-trash': item.id },
     el('div', null,
-      el('strong', null, item.name),
+      el('strong', { translate: 'no' }, item.name),
       el('p', { class: 'hint' }, [item.task ? taskName(item.task) : '', t('trash.deleted_at', { date: fmtDateTime(item.deleted_at) }), fmtBytes(item.bytes)].filter(Boolean).join(' · '))),
     el('div', { class: 'trash-actions' },
       el('button', { type: 'button', class: 'btn small', 'data-act': 'restore', 'aria-label': t('trash.restore_named', { name: item.name }), onclick: restore }, t('trash.restore')),
