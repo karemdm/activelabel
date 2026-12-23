@@ -431,12 +431,12 @@ def test_a_table_wrap_clips_its_hidden_text_cells():
 
 
 def test_media_queries_use_only_the_documented_breakpoints():
-    """Every width in a media query is one of the breakpoints listed in tokens.css (#1603)."""
+    """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
     allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
-    css_dir = Path(__file__).resolve().parents[3] / "src/activelabel/web/static/css"
+    static = Path(__file__).resolve().parents[3] / "src/activelabel/web/static"
     found = {
         (path.name, width)
-        for path in css_dir.glob("*.css")
+        for path in [static / "app.css", *static.glob("css/*.css")]
         for query in re.findall(r"@media[^{]*", path.read_text(encoding="utf-8"))
         for width in re.findall(r"(?:min|max)-width:\s*(\d+)px", query)
         if width not in allowed

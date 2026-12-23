@@ -16,7 +16,7 @@
 .step-tabs[data-more~="end"] { mask-image: linear-gradient(to right, currentcolor calc(100% - 2.5rem), transparent); }
 .step-tabs[data-more~="start"] { mask-image: linear-gradient(to left, currentcolor calc(100% - 2.5rem), transparent); }
 .step-tabs[data-more="start end"] { mask-image: linear-gradient(to right, transparent, currentcolor 2.5rem, currentcolor calc(100% - 2.5rem), transparent); }
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   /* wide tables keep their first column (metric, class, image) in view while the rest scrolls */
   .tr-table-wrap th:first-child, .ds-table-wrap th:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-default); }
   .tr-rank tr.best th:first-child { background: var(--accent-soft); }
@@ -67,7 +67,7 @@
   .task-cards:not(.tool-cards) .task-card-help { font-size: var(--text-xs); }
 }
 .send-row .btn.big { min-height: var(--control-h-lg); font-size: inherit; padding: 0 var(--space-4); }
-@media (max-width: 760px) { .send-row .btn.big { min-height: 44px; } }
+@media (max-width: 767px) { .send-row .btn.big { min-height: 44px; } }
 .choose-images { margin: 0 0 var(--space-4); }
 .choose-images > summary { cursor: pointer; font-weight: 600; padding: var(--space-1) 0; }
 .choose-images[open] > summary { margin-bottom: var(--space-2); }
@@ -104,7 +104,7 @@
 .pre-reset { border: 0; background: none; padding: 0.2rem 0; color: var(--accent-text); font: inherit; font-size: var(--text-sm); text-decoration: underline; cursor: pointer; white-space: nowrap; }
 .pre-reset:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 .pre-settings-body > .pre-note { grid-column: 1 / -1; }
-@media (max-width: 900px) { .pre-settings-body { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) { .pre-settings-body { grid-template-columns: minmax(0, 1fr); } }
 .pre-more { margin-top: var(--space-3); }
 .pre-more > summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-2); }
 .pre-set-foot { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
