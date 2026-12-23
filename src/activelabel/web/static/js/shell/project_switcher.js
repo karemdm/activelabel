@@ -8,6 +8,7 @@ import { t } from './i18n.js';
 import { fold } from './search.js';
 import { PANEL_OPEN } from './sidebar.js';
 import { readJson, writeJson } from './storage.js';
+import { openInView } from './in_view.js';
 
 /** The browser's key for the ids of the projects opened last, newest first. */
 export const RECENT_KEY = 'al-recent-projects';
@@ -181,7 +182,7 @@ async function open(switcher) {
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'switcher' } }));
   switcher.input.value = '';
   draw(switcher);
-  switcher.input.focus();
+  openInView(switcher.panel, switcher.input);   // inside the window, without scrolling the page (#2245)
   try {
     switcher.projects = await api('GET', '/projects');
   } catch (err) {

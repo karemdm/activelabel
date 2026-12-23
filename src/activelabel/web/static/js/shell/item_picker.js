@@ -8,6 +8,7 @@ import { el, fill, icon } from './dom.js';
 import { num, t } from './i18n.js';
 import { onLanguage } from './language.js';
 import { readItem, writeItem } from './storage.js';
+import { openInView } from './in_view.js';
 
 /** How many items the picker keeps as the ones used last. */
 export const RECENT_MAX = 5;
@@ -114,7 +115,7 @@ function open(p) {
   p.input.value = p.query;
   const room = p.node.getBoundingClientRect();
   p.pop.classList.toggle('ipk-up', window.innerHeight - room.bottom < 380 && room.top > window.innerHeight - room.bottom);   // no room below: open upwards
-  p.input.focus();
+  openInView(p.pop, p.input);   // on top of the page, inside the window: nothing shifts (#2245)
   p.recent = p.o.recentKey ? readRecentItems(p.o.recentKey) : [];
   draw(p);
   search(p, p.query);

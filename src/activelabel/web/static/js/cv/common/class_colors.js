@@ -4,6 +4,7 @@
  * every screen; and the small popover that picks one (the 12 slots and a custom colour). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { openInView } from '../../shell/in_view.js';
 
 /** The palette has this many colours (--cat-1..12); the next class repeats the first one with a round chip. */
 export const PALETTE = 12;
@@ -73,7 +74,7 @@ export function colorPicker({ name, current, value, onPick }) {
     pop.hidden = false;
     square.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', outside, true);
-    /** @type {HTMLElement} */ (pop.querySelector('button')).focus();
+    openInView(pop, /** @type {HTMLElement} */ (pop.querySelector('button')));   // inside the window, the page stays (#2245)
   });
   return wrap;
 }
