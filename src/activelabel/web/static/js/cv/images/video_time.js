@@ -1,6 +1,11 @@
 // @ts-check
 /* Times of a video as people write them: a frame number, or a clock ("1:30", "01:02:03"). */
 
+/**
+ * A number with at least two digits.
+ * @param {number} n The number.
+ * @returns {string} The text.
+ */
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /**

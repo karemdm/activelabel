@@ -228,6 +228,13 @@ function showColours(o, g, li) {
   /** @type {HTMLElement} */ (box.querySelector('[aria-pressed="true"]') || box.firstElementChild).focus();
 }
 
+/**
+ * Gives a group another colour and tells the page; a failure shows as a toast.
+ * @param {any} o The options of the list.
+ * @param {any} g The group.
+ * @param {number} colour The index of the colour.
+ * @returns {Promise<void>} Resolves when done.
+ */
 async function recolour(o, g, colour) {
   try {
     await changeGroup(o.projectId, g.id, { color_index: colour });

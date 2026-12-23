@@ -120,6 +120,11 @@ export function durationOf(r) {
   const ms = durationMs(r);
   return ms == null ? '' : fmtDuration(ms);
 }
+/**
+ * The name of a package in its normal form, to compare names that differ by case or by `-`, `_` and `.`.
+ * @param {string} name The name.
+ * @returns {string} The key.
+ */
 const packageKey = (name) => name.toLowerCase().replace(/[-_.]+/g, '-');
 
 /** The packages a run recorded that are installed now at another version (#888).

@@ -19,7 +19,7 @@ function shown() {
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-/* the header button shows the other theme's icon and says whether dark is on */
+/** The header button shows the other theme's icon and says whether dark is on */
 function paint() {
   const button = document.getElementById('theme-toggle');
   if (!button) return;

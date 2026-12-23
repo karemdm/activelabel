@@ -41,17 +41,38 @@ export function loadSettings(projectId) {
   return (all && all[projectId]) || {};
 }
 
+/**
+ * The label of an option of the model.
+ * @param {string} name The option name.
+ * @returns {string} The text.
+ */
 function optLabel(name) {
   return (name === 'confidence' ? t('pre.threshold') : tr(`pre.opt.${name}`, name.replace(/_/g, ' ')));
 }
+/**
+ * The hint of an option of the model, per kind of task.
+ * @param {any} model The model.
+ * @param {string} name The option name.
+ * @returns {string} The hint, or an empty text.
+ */
 function optHint(model, name) {
   if (name === 'tta' && model.task_kind === 'keypoints') return t('pre.opt_hint.tta_keypoints');   // the left/right pairs matter only there (#1811)
   return (name === 'confidence' ? t(model.task_kind === 'classification' ? 'pre.threshold_cls' : 'pre.threshold_det') : tr(`pre.opt_hint.${name}`, ''));
 }
+/**
+ * An option value as text: yes or no for a switch, a number otherwise.
+ * @param {any} o The option.
+ * @param {any} v The value.
+ * @returns {string} The text.
+ */
 function fmtValue(o, v) {
   return (o.type === 'bool' ? t(v ? 'pre.yes' : 'pre.no') : nf4.format(Number(v)));
 }
-/* where a default comes from: the training's validation (confidence), the training's tiles (#331) or the kind */
+/**
+ * Where a default comes from: the training's validation (confidence), the training's tiles (#331) or the kind
+ * @param {any} o The option.
+ * @returns {string} The text key.
+ */
 function defaultKey(o) {
   return (o.trained ? 'pre.opt_trained' : o.suggested ? 'pre.opt_suggested' : 'pre.opt_default');
 }
@@ -67,6 +88,11 @@ export function remember(block) {
   kept[block.projectId] = block.settings;
   writeJson(SETTINGS_KEY, kept);   // blocked storage: not remembered, the settings still apply to this visit
 }
+/**
+ * The names of the classes of the model that also exist in the project.
+ * @param {any} model The model.
+ * @returns {string[]} The names.
+ */
 export function usableClasses(model) {
   return (model.classes || []).filter((c) => c.in_project).map((c) => c.name);
 }
@@ -85,7 +111,12 @@ function setClasses(block, model, names) {
   remember(block);
   block.redraw();
 }
-/* the error of a value, or null; `v` is what the person typed (a string) or a boolean */
+/**
+ * The error of a value, or null; `v` is what the person typed (a string) or a boolean
+ * @param {any} o The option.
+ * @param {any} v The value.
+ * @returns {string|null} The error, or null when the value is valid.
+ */
 function optionError(o, v) {
   if (o.type === 'bool') return null;
   const x = typeof v === 'number' ? v : (String(v).trim() === '' ? NaN : Number(String(v).replace(',', '.')));
@@ -93,9 +124,21 @@ function optionError(o, v) {
   if (o.type === 'int' && !Number.isInteger(x)) return t('pre.opt_whole');
   return null;
 }
+/**
+ * The value of an option: the one set in the settings, else its default.
+ * @param {any} o The option.
+ * @param {any} s The settings of the model.
+ * @returns {any} The value.
+ */
 function valueOf(o, s) {
   return (o.name in s.options ? s.options[o.name] : o.default);
 }
+/**
+ * Whether the settings change an option from its default.
+ * @param {any} o The option.
+ * @param {any} s The settings of the model.
+ * @returns {boolean} True when it differs.
+ */
 function changed(o, s) {
   return o.name in s.options && Number(s.options[o.name]) !== Number(o.default);
 }

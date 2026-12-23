@@ -10,12 +10,22 @@ import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
 
+/**
+ * Whether a model is a public one (downloaded, not trained here).
+ * @param {any} m The model.
+ * @returns {boolean} True when it is public.
+ */
 const isPublic = (m) => m.source === 'public';
 /** The value of a model's own metric on the validation images (null when it has none). */
 const valueOf = (m) => {
   const v = ((m.results || {}).val || {})[m.metric];
   return typeof v === 'number' ? v : null;
 };
+/**
+ * The value of a model's own metric on the test images (null when it has none).
+ * @param {any} m The model.
+ * @returns {number|null} The value.
+ */
 const testOf = (m) => {
   const v = ((m.results || {}).test || {})[m.metric];
   return typeof v === 'number' ? v : null;

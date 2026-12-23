@@ -58,6 +58,13 @@ export function scatterAxis(pairs) {
   return { lo, hi, ticks: niceTicks(lo, hi, 5) };
 }
 
+/**
+ * Creates an SVG element with its attributes and children (texts or nodes).
+ * @param {string} tag The tag.
+ * @param {object|null} attrs The attributes.
+ * @param {...any} kids The children.
+ * @returns {SVGElement} The element.
+ */
 const svg = (tag, attrs, ...kids) => {
   const n = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
@@ -96,6 +103,12 @@ export function scatterChart(name, pairs, r2) {
       el('li', null, el('span', { class: 'tr-swatch ident', 'aria-hidden': 'true' }), t('tr.reg_ident'))));
 }
 
+/**
+ * A table cell with a number written by `format`, or a dash when it is not a finite number.
+ * @param {any} v The value.
+ * @param {Function} format Writes the number.
+ * @returns {HTMLElement} The cell.
+ */
 const cell = (v, format) => el('td', null, Number.isFinite(v) ? format(v) : '–');
 
 /** The block of a part of a regression run: the table per target and the charts, or null for another task or an

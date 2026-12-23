@@ -8,6 +8,11 @@ import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 
+/**
+ * Whether a model was imported from a package.
+ * @param {any} m The model.
+ * @returns {boolean} True when it is imported.
+ */
 export const isImported = (m) => m.source === 'imported';
 
 /** Where an imported model came from, as one phrase (the run and the data version it was trained with there). */

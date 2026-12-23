@@ -30,6 +30,10 @@ const DETAIL_READS = 3;
  * @returns {Promise<{items: object[], total: number, all: number, tasks: Record<string, number>}>} The page and the totals. */
 const readPage = (choice) => api('GET', `/projects?${listQuery(choice)}`);
 
+/**
+ * Draws the page of projects (list or cards, search, filters and paging) into `#projects-root`.
+ * @returns {Promise<void>} Resolves when the first page is drawn.
+ */
 export async function initProjects() {
   const root = document.getElementById('projects-root');
   const head = document.getElementById('new-project-slot');
@@ -164,6 +168,10 @@ async function deleteProject(p) {
 
 /** Up to this width the page is always the List: the toggle is hidden (#1384). */
 const PHONE_QUERY = '(max-width: 767px)';
+/**
+ * Whether the window is as narrow as a phone, where the page is always the List.
+ * @returns {boolean} True on a phone-sized window.
+ */
 const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches;
 
 /**

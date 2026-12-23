@@ -45,7 +45,11 @@ export const startName = (s) => tr(`tr.start_${s}`, s);
  */
 export const issueName = (issue) => tr(`issue.${issue}`, issue);
 
-/* one image's tag (singular: "Blurry" / "Borrada") */
+/**
+ * One image's tag (singular: "Blurry" / "Borrada")
+ * @param {string} issue The kind of problem.
+ * @returns {string} The text.
+ */
 export const issueTag = (issue) => tr(`tag.${issue}`, issueName(issue));
 
 /** The number in the automatic name of the next task, as the server gives it (`default_name` in tasks_store.py):
@@ -112,8 +116,13 @@ export function taskPicker(name, value) {
   };
 }
 
-/* the type badge: the task colour (app.css .task-<type>) always with its icon and its name (#621); a segmentation
-   project adds its mode (`instance` or `semantic`, #1080) */
+/**
+ * The type badge: the task colour (app.css .task-<type>) always with its icon and its name (#621); a segmentation
+ * project adds its mode (`instance` or `semantic`, #1080)
+ * @param {string} task The kind of task.
+ * @param {string|null} [mode] `instance` or `semantic`, for a segmentation project.
+ * @returns {HTMLElement} The badge.
+ */
 export const taskBadge = (task, mode = null) => el('span', { class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task),
   mode ? ` · ${t(`segmode.${mode}.badge`)}` : null);
 

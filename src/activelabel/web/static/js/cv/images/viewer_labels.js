@@ -22,8 +22,18 @@ export function containedRect(boxW, boxH, imgW, imgH) {
   return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
 }
 
+/**
+ * A relative value (0 to 1) as a percent with two decimals, kept inside 0 to 100.
+ * @param {number} v The relative value.
+ * @returns {number} The percent.
+ */
 const pct = (v) => Math.round(clamp(v, 0, 1) * 1e4) / 100;   // relative 0..1 -> percent, two decimals
 
+/**
+ * A relative box `[x, y, w, h]` in percent of the image, cut so it stays inside it.
+ * @param {any} bbox The box of the label.
+ * @returns {object|null} The box, or null when it is not four numbers.
+ */
 function boxOf(bbox) {
   if (!Array.isArray(bbox) || bbox.length !== 4) return null;
   const x = pct(bbox[0]);
@@ -94,12 +104,23 @@ export function legendOf(shapes) {
 /** A shape's text on the image: the class, with the confidence of a pre-annotation ("cat 87%"). */
 export const chipText = (shape) => (shape.pre ? `${shape.label} ${Math.round(shape.score * 100)}%` : shape.label);
 
+/**
+ * Creates an SVG element with its attributes.
+ * @param {string} tag The tag.
+ * @param {object} attrs The attributes.
+ * @returns {SVGElement} The element.
+ */
 const svg = (tag, attrs) => {
   const node = document.createElementNS(SVG_NS, tag);
   setAttrs(node, attrs);
   return node;
 };
 
+/**
+ * The points of a ring as the text of a `points` attribute.
+ * @param {number[][]} ring The `[x, y]` points.
+ * @returns {string} The text.
+ */
 const ringPoints = (ring) => ring.map((p) => `${p[0]},${p[1]}`).join(' ');
 
 /** The layer over the image: an SVG of boxes and polygons in a 0..100 box (strokes keep their width when it
@@ -217,6 +238,12 @@ export function followImage(photo, host, size) {
   place();
 }
 
+/**
+ * The button that shows or hides the annotations over the image; the choice is kept per project in this browser.
+ * @param {HTMLElement} host The element that holds the image and the layer.
+ * @param {any} projectId The project.
+ * @returns {HTMLElement} The button.
+ */
 const toggleButton = (host, projectId) => {
   let on = showAnnotations(projectId);
   /* the name says what a click does (a toggle with a fixed name does not tell its state); the choice is kept for every

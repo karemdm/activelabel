@@ -133,9 +133,19 @@ function visible(page) {
   const q = page.state.search.trim().toLowerCase();
   return (page.state.items || []).filter((i) => !q || String(i.name).toLowerCase().includes(q));
 }
+/**
+ * The key that tells one listed item from another (kind and id).
+ * @param {any} i The item.
+ * @returns {string} The key.
+ */
 function itemKey(i) {
   return `${i.kind || 'project'}:${i.id}`;
 }
+/**
+ * The cell with the classes of an item, or a dash when it has none.
+ * @param {string[]|null|undefined} classes The class names.
+ * @returns {HTMLElement} The cell.
+ */
 function classCell(classes) {
   const list = classes || [];
   if (!list.length) return el('span', { class: 'muted' }, '—');

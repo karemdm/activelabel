@@ -18,6 +18,11 @@ import { isImported } from './model_package.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
+/**
+ * Whether an evaluation waits or runs.
+ * @param {any} s Its state.
+ * @returns {boolean} True when queued or running.
+ */
 export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 
 /**
@@ -99,6 +104,11 @@ export function mainMetrics(result) {
   return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
 }
 
+/**
+ * The cards with the main metrics of an evaluation.
+ * @param {any} result The result.
+ * @returns {HTMLElement} The list.
+ */
 function metricCards(result) {
   return el('dl', { class: 'tr-stats md-eval-stats' }, ...mainMetrics(result).map(([label, value]) =>
     el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : fmtMetric(value)))));

@@ -100,6 +100,10 @@ async function loadTasks(tp) {
   drawPicker(tp);
 }
 
+/**
+ * Shows the picker of the task (hidden with fewer than two tasks and none in use) with the one in use.
+ * @param {any} tp The state of the picker.
+ */
 function drawPicker(tp) {
   const use = tp.o.task();
   tp.node.hidden = tp.total < 2 && use == null;

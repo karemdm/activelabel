@@ -16,6 +16,11 @@ const CHECKPOINT_FAMILIES = ['torchvision', 'timm', 'smp'];
 const RESIZES = ['stretch', 'letterbox', 'center_crop'];
 const ACTIVE = ['queued', 'running'];
 
+/**
+ * Whether a model is one of the person's own (added from a file).
+ * @param {any} m The model.
+ * @returns {boolean} True when it is their own.
+ */
 export const isOwn = (m) => m.source === 'own';
 /** Whether the check of an own model is queued or running (the panel polls meanwhile). */
 export const checking = (m) => isOwn(m) && ACTIVE.includes((m.check || {}).status);

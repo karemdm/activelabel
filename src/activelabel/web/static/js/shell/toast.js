@@ -51,8 +51,11 @@ export function toast(message, kind = 'info', ms = 7000) {
   return node;
 }
 
-/* the red toast with its icon already says it is an error: no "Error:" in front of the server's own words; a call
-   that reached no server raises none while the connection warning is up (shell/connection.js says it once) */
+/**
+ * The red toast with its icon already says it is an error: no "Error:" in front of the server's own words; a call
+ * that reached no server raises none while the connection warning is up (shell/connection.js says it once)
+ * @param {any} err The error (its `message` is shown).
+ */
 export function toastError(err) {
   if (err && err.offline && !isConnected()) return;
   toast(String(err && err.message ? err.message : err), 'error', 15000);

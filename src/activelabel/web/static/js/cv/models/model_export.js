@@ -95,8 +95,12 @@ export function exportFormats(state, m) {
   return [...new Set([...(m.export_formats || []), ...Object.keys(m.exports || {}).filter((f) => FORMAT_NAMES[f] && m.exports[f].status === 'done')])];
 }
 
-/* how an ONNX file compares with PyTorch on a validation image, and its time per image (#979); older
-   exports have no check and show nothing */
+/**
+ * How an ONNX file compares with PyTorch on a validation image, and its time per image (#979); older exports have
+ * no check and show nothing
+ * @param {any} e The export.
+ * @returns {HTMLElement|null} The note, or null without a check.
+ */
 export function onnxNote(e) {
   const check = e.onnx_check;
   if (!check) return null;

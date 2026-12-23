@@ -295,6 +295,11 @@ function diffBlock(block, title, n, diff) {
   if (!n || !diff) return null;
   return el('details', { class: 'sync-diff', open: true }, el('summary', null, title), block.sync.diffView(block.sync.projectId, diff));
 }
+/**
+ * The labels of one side of the plan, per class, as one line.
+ * @param {any} side One side of the plan (with `per_class`).
+ * @returns {string} The line, or the text for no labels.
+ */
 function perClassText(side) {
   const pc = (side && side.per_class) || {};
   const e = Object.entries(pc).filter(([, n]) => Number(n) > 0);
@@ -309,9 +314,20 @@ function scopeText(block, sc) {
   const base = `${t('sync.scope_task')} ${taskName(block.sync.ctx, sc.task) || sc.task}`;
   return sc.scope === 'job' && sc.job != null ? `${base} · ${t('sync.scope_job')} ${sc.job}` : base;
 }
+/**
+ * One kind of shape the project cannot hold, with how many there are.
+ * @param {[string, number]} entry The kind and its count.
+ * @returns {string} The text.
+ */
 function ncText([kind, n]) {
   return t('sync.not_converted_item', { kind: tr(`sync.shape.${kind}`, kind), n: num(n) });
 }
+/**
+ * The short list of the items of a line of the card (the first eight, then how many more).
+ * @param {any[]} items The items.
+ * @param {Function} text Writes one item.
+ * @returns {HTMLElement|null} The list, or null for no items.
+ */
 function sub(items, text) {
   return (items.length
   ? el('ul', { class: 'plain dir-sub' },
@@ -319,6 +335,13 @@ function sub(items, text) {
       items.length > 8 ? el('li', { class: 'muted' }, t('sync.only_more', { n: num(items.length - 8) })) : null)
   : null);
 }
+/**
+ * One line of a direction of the card: the label and its count, with an optional detail list.
+ * @param {string} label What is counted.
+ * @param {number} n How many; with none the line is not drawn.
+ * @param {HTMLElement|null} [extra] The detail list below the line.
+ * @returns {HTMLElement|null} The line, or null.
+ */
 function line(label, n, extra) {
   return (n
   ? el('li', { class: 'dir-line' },
@@ -326,12 +349,28 @@ function line(label, n, extra) {
       extra || null)
   : null);
 }
+/**
+ * One rename, from the old to the new name.
+ * @param {any} x The rename (`old`/`from` and `new`/`to`).
+ * @returns {string} The text.
+ */
 function renameText(x) {
   return t('sync.rename_item', { old: x.old || x.from, new: x.new || x.to });
 }
+/**
+ * One task to create or bring, with its image count and job size.
+ * @param {any} x The task.
+ * @returns {string} The text.
+ */
 function taskText(x) {
   return [x.name, tn('sync.n_images', Number(x.images) || 0), x.job_size ? t('sync.per_job', { n: num(x.job_size) }) : null].filter(Boolean).join(' · ');
 }
+/**
+ * One direction of the card (to the tool or from it) with its lines; null lines are left out.
+ * @param {string} title The heading.
+ * @param {any[]} lines The lines of the direction.
+ * @returns {HTMLElement} The section.
+ */
 function dir(title, lines) {
   const shown = lines.filter(Boolean);
   return el('section', { class: 'sync-dir' },

@@ -44,6 +44,10 @@ export function savedColumns() {
   return Number.isInteger(n) && n >= COLUMNS.min && n <= COLUMNS.max ? n : null;
 }
 
+/**
+ * Keeps the number of columns chosen in this browser, or forgets it for the automatic one.
+ * @param {number|null} n The columns, or null for automatic.
+ */
 function remember(n) {
   if (n == null) removeItem(PREF_KEY); else writeItem(PREF_KEY, String(n));
 }

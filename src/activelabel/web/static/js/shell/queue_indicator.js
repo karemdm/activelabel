@@ -21,6 +21,11 @@ import { jobName } from './activity_format.js';
  *  itself (#862), and a project page reads its steps again when one of its jobs ended (#1737). */
 export const QUEUE_ROWS = 'queue:rows';
 
+/**
+ * Whether a status is of a job that waits or runs.
+ * @param {string} status The status.
+ * @returns {boolean} True when it is queued or running.
+ */
 const isActive = (status) => status === 'queued' || status === 'running';
 
 /** The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
@@ -33,7 +38,11 @@ export function rowsFromQueue(snapshot) {
     .sort(order);
 }
 
-/* the fields the panel shows */
+/**
+ * The fields the panel shows
+ * @param {any} j The job of the scheduler.
+ * @returns {object} The row.
+ */
 function pick(j) {
   return {
     id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '',
@@ -41,7 +50,12 @@ function pick(j) {
     number: (j.params && j.params.number) ?? null, version: (j.params && j.params.version) ?? null,   // a training's number and data version
   };
 }
-/* running first, then by place in the queue */
+/**
+ * Running first, then by place in the queue
+ * @param {any} a A row.
+ * @param {any} b Another row.
+ * @returns {number} The order, as `sort` wants it.
+ */
 function order(a, b) {
   if (a.status !== b.status) return a.status === 'running' ? -1 : 1;
   return (a.position ?? 0) - (b.position ?? 0);
@@ -112,6 +126,10 @@ export function initQueue() {
   return { open: fm.openFn, close: fm.closeFn, stop: () => fm.poller.stop() };
 }
 
+/**
+ * First half of the set-up: builds the count, the failure dot and the panel with its list, and the state.
+ * @param {any} fm The state of the queue indicator.
+ */
 function initQueueStage1(fm) {
   fm.count = el('span', { class: 'queue-count', hidden: true });
   fm.alert = el('span', { class: 'queue-alert', hidden: true, 'aria-hidden': 'true' });
@@ -158,6 +176,10 @@ function initQueueStage1(fm) {
   refresh(fm);
 }
 
+/**
+ * Draws the count and the list of the panel from the rows read last.
+ * @param {any} fm The state of the queue indicator.
+ */
 function draw(fm) {
   const n = fm.rows.length;
   for (const pill of [fm.count, fm.sideCount]) {
@@ -180,7 +202,11 @@ function draw(fm) {
   }
 }
 
-/* the finished events the popover lists; a failed read leaves the last ones */
+/**
+ * The finished events the popover lists; a failed read leaves the last ones
+ * @param {any} fm The state of the queue indicator.
+ * @returns {Promise<void>} Resolves when read.
+ */
 async function loadRecent(fm) {
   try {
     fm.recent = (await api('GET', `/activity/history?limit=${MAX_RECENT}`)).items || [];
@@ -190,7 +216,11 @@ async function loadRecent(fm) {
   draw(fm);
 }
 
-/* the dot: a failure newer than the last opening of the popover */
+/**
+ * The dot: a failure newer than the last opening of the popover
+ * @param {any} fm The state of the queue indicator.
+ * @returns {Promise<void>} Resolves when checked.
+ */
 async function checkFailures(fm) {
   try {
     const { items } = await api('GET', '/activity/history?limit=1&status=failed&period=today');
@@ -201,6 +231,11 @@ async function checkFailures(fm) {
   }
 }
 
+/**
+ * Reads the queue, draws it and tells the pages with the `queue:rows` event.
+ * @param {any} fm The state of the queue indicator.
+ * @returns {Promise<void>} Resolves when drawn.
+ */
 async function read(fm) {
   const before = fm.rows.length;
   try {
@@ -218,12 +253,27 @@ async function read(fm) {
   shared.last = { rows: fm.rows, failed: fm.failed };
   document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows, failed: fm.failed, ended: fm.ended } }));
 }
+/**
+ * Reads the queue now and keeps polling.
+ * @param {any} fm The state of the queue indicator.
+ * @returns {any} What the poller returns.
+ */
 function refresh(fm) {
   return fm.poller.start();
 }
+/**
+ * Cancels a job of the queue and reads the queue again once it is cancelled.
+ * @param {any} fm The state of the queue indicator.
+ * @param {any} row The row of the job.
+ * @returns {Promise<void>} Resolves when done.
+ */
 async function cancel(fm, row) {
   if (await cancelJob(row, jobName(row.kind))) refresh(fm);
 }
+/**
+ * Opens the panel and reads what it lists.
+ * @param {any} fm The state of the queue indicator.
+ */
 function open(fm) {
   fm.panel.hidden = false;
   fm.shown = null;
@@ -236,12 +286,21 @@ function open(fm) {
   refresh(fm);
   fm.panel.querySelector('.icon-btn').focus();
 }
+/**
+ * Closes the panel; the focus goes back to the button when asked.
+ * @param {any} fm The state of the queue indicator.
+ * @param {boolean} focusButton Whether to give the focus back to the button.
+ */
 function close(fm, focusButton) {
   if (fm.panel.hidden) return;
   fm.panel.hidden = true;
   fm.button.setAttribute('aria-expanded', 'false');
   if (focusButton) focusBackTo(fm.button).focus();
 }
+/**
+ * Opens the panel when it is closed, closes it otherwise.
+ * @param {any} fm The state of the queue indicator.
+ */
 function toggle(fm) {
   return (fm.panel.hidden ? open(fm) : close(fm, true));
 }

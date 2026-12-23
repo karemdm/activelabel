@@ -51,6 +51,11 @@ function handleOf(dw, node) {
   return node && node.getAttribute && dw.layer.contains(node) && node.getAttribute('data-i') != null ? Number(node.getAttribute('data-i')) : -1;
 }
 
+/**
+ * Moves the focus to the handle of a corner, when it is drawn.
+ * @param {any} dw The state of the drawing tool.
+ * @param {number} i The corner.
+ */
 function focusHandle(dw, i) {
   const handle = dw.layer.querySelector(`[data-i="${i}"]`);
   if (handle) handle.focus();
@@ -120,6 +125,11 @@ export function editKey(dw, e) {
   e.preventDefault();
 }
 
+/**
+ * Removes a corner of the outline; an outline keeps at least its minimum of points.
+ * @param {any} dw The state of the drawing tool.
+ * @param {number} corner The corner.
+ */
 function removeCorner(dw, corner) {
   if (dw.pts.length <= MIN_POINTS) { say(dw, t('error.group_outline_small')); return; }
   remember(dw);
@@ -127,6 +137,10 @@ function removeCorner(dw, corner) {
   changed(dw, Math.min(corner, dw.pts.length - 1));
 }
 
+/**
+ * Brings back the outline as it was before the last edit.
+ * @param {any} dw The state of the drawing tool.
+ */
 function undo(dw) {
   if (!dw.history.length) return;
   dw.pts = dw.history.pop();

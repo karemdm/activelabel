@@ -7,8 +7,19 @@
 export const MAX_REPORTS = 10;
 const LIMITS = { message: 2000, source: 500, stack: 8000, page: 500 };
 
+/**
+ * A value as text, cut to at most `size` characters (empty for null or undefined).
+ * @param {any} text The value to cut.
+ * @param {number} size The most characters kept.
+ * @returns {string} The cut text.
+ */
 const cut = (text, size) => String(text == null ? '' : text).slice(0, size);
 
+/**
+ * Sends one error report to the server; the request outlives the page (`keepalive`).
+ * @param {object} body The report.
+ * @returns {Promise<Response>} The request.
+ */
 const post = (body) => fetch('/api/client-errors', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true,
 });
