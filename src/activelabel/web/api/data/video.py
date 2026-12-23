@@ -13,6 +13,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import ValidationError
 
+from activelabel.core.errors import CodedError
 from activelabel.images.ingest import ingest_frames
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import (
@@ -383,5 +384,5 @@ def restore_video_task(state: AppState, entry: dict[str, Any]) -> None:
     try:
         body = VideoTask.model_validate(request)
         _queue_video_task(state, project_id, body)
-    except (ApiError, HTTPException, ValidationError) as exc:
+    except (ApiError, CodedError, HTTPException, ValidationError) as exc:
         LOG.info("The saved video task of project %s was dropped: %s", project_id, exc)

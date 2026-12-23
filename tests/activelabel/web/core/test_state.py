@@ -10,8 +10,9 @@ from races import start_blocked
 
 from activelabel.core.config import Settings
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.web.core.errors import ApiError
+from activelabel.web.core.errors import ApiError, status_of
 from activelabel.web.core.state import AppState
+from activelabel.workspace.projects import ProjectNotFound
 
 
 @pytest.fixture
@@ -20,9 +21,9 @@ def state(tmp_path: Path) -> AppState:
 
 
 def test_missing_project_is_a_404_with_a_code(state: AppState) -> None:
-    with pytest.raises(ApiError) as caught:
+    with pytest.raises(ProjectNotFound) as caught:
         state.project(99)
-    assert (caught.value.status_code, caught.value.code) == (404, "project_not_found")
+    assert (status_of(caught.value), caught.value.code) == (404, "project_not_found")
 
 
 def test_manifest_with_images_refuses_an_empty_project(state: AppState) -> None:

@@ -61,12 +61,7 @@ class AppState:
         Returns:
             The project.
         """
-        try:
-            return self.store.get(project_id)
-        except ProjectNotFound:
-            raise ApiError(
-                404, "project_not_found", "This project does not exist (it may have been deleted)."
-            ) from None
+        return self.store.get(project_id)
 
     def manifest(self, project_id: int) -> Manifest:
         """Images of an existing project (HTTP 404 when the project does not exist).

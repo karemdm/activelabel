@@ -160,6 +160,6 @@ def keep_uploaded_annotations(state: AppState, project_id: int, files: list[Uplo
         return None
     try:
         check_staged(state, project_id, token, None, None)
-    except ApiError:  # the check discards files it cannot use
+    except (ApiError, CodedError):  # the check discards files it cannot use
         return None
     return token
