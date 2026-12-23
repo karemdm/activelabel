@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { CAPABILITIES } from '../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -55,7 +56,7 @@ test('the CVAT row is a link to the chosen scope and how the edits come back, or
 test('one FiftyOne button edits the chosen images; keypoints only look, with the reason on one line (#699)', () => {
   assert.equal(fiftyoneReason({ counts: { active: 3 } }), null);
   assert.equal(fiftyoneReason({ counts: { active: 0 } }), 'open.fo_no_images');
-  const page = { projectId: 4, ctx: { project: { task: 'detection', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const page = { projectId: 4, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
   let edited = 0;
   const row = fiftyoneOpenRow(page, { edit: () => { edited += 1; }, count: 3 });
   assert.equal(row.querySelectorAll('button').length, 1, 'one button, not Open and Send');
@@ -65,18 +66,18 @@ test('one FiftyOne button edits the chosen images; keypoints only look, with the
   row.querySelector('#fo-open').click();
   assert.equal(edited, 1);
   assert.equal(fiftyoneOpenRow(page, { edit: () => {}, count: 0 }).querySelector('#fo-open').disabled, true);
-  page.ctx.project = { task: 'keypoints', counts: { active: 3 } };
+  page.ctx.project = { task: 'keypoints', capabilities: CAPABILITIES.keypoints, counts: { active: 3 } };
   const view = fiftyoneOpenRow(page, { edit: () => { edited += 1; } });
   assert.match(view.querySelector('#fo-open').textContent, /view only/);
   assert.equal(view.querySelector('#fo-open').disabled, false);
   assert.match(view.textContent, /Keypoints can only be viewed here\./);
-  page.ctx.project = { task: 'regression', counts: { active: 3 } };   // #619: values are edited in ActiveLabel
+  page.ctx.project = { task: 'regression', capabilities: CAPABILITIES.regression, counts: { active: 3 } };   // #619: values are edited in ActiveLabel
   const values = fiftyoneOpenRow(page, { edit: () => { edited += 1; } });
   assert.match(values.querySelector('#fo-open').textContent, /view only/);
   assert.match(values.textContent, /Edit values in ActiveLabel/);
   values.querySelector('#fo-open').click();
   assert.equal(edited, 1, 'the click opens to look; it does not send the images for editing');
-  page.ctx.project = { task: 'detection', counts: { active: 0 } };
+  page.ctx.project = { task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 0 } };
   const empty = fiftyoneOpenRow(page);
   assert.equal(empty.querySelector('#fo-open').disabled, true);
   assert.match(empty.textContent, /Add images first\./);
@@ -129,19 +130,19 @@ test('the CVAT tab of a deleted CVAT project says why instead of a dead link (#6
 });
 
 test('#1428: in a detection project FiftyOne is an option beside the annotator, never the primary button', () => {
-  const page = { projectId: 4, ctx: { project: { task: 'detection', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const page = { projectId: 4, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
   const row = fiftyoneOpenRow(page, { edit: () => {}, count: 3 });
   assert.equal(row.querySelector('#fo-open').classList.contains('primary'), false);
   assert.match(row.querySelector('#fo-open-default').textContent, /default editor/);
   assert.equal(row.querySelector('#fo-open-default a').getAttribute('href'), '/projects/4/annotate');
-  const poly = { projectId: 4, ctx: { project: { task: 'segmentation', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const poly = { projectId: 4, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation, counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
   const other = fiftyoneOpenRow(poly, { edit: () => {}, count: 3 });
   assert.match(other.querySelector('#fo-open').textContent, /Edit in FiftyOne/);
   assert.equal(other.querySelector('#fo-open-default'), null);
 });
 
 test('#336: "Edit in FiftyOne" is outlined, at the size of the other buttons, while a session waits for its next step', () => {
-  const page = { projectId: 4, ctx: { project: { task: 'segmentation', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const page = { projectId: 4, ctx: { project: { task: 'segmentation', capabilities: CAPABILITIES.segmentation, counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
   const lead = fiftyoneOpenRow(page, { edit: () => {}, count: 3 }).querySelector('#fo-open');
   assert.ok(lead.classList.contains('primary'));
   assert.equal(lead.classList.contains('big'), false);

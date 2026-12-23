@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { tick } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -38,7 +39,7 @@ async function withApi(answers, fn) {
 }
 
 function block(opened = []) {
-  const page = { ctx: { project: { task: 'classification' }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
+  const page = { ctx: { project: { task: 'classification', capabilities: CAPABILITIES.classification }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
   const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), computeMap: (button) => opened.push(['map', button.id]), showOnMap: (ids) => opened.push(['on-map', ids]) };
   const made = nextImagesBlock(page, ways);
   document.body.appendChild(made.node);

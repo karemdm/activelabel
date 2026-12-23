@@ -337,7 +337,7 @@ test('#706: "Edit in FiftyOne" in the lightbox sends that one image and opens th
 
 test('#706: a keypoints project gets no "Edit in FiftyOne" in the lightbox (the App cannot edit keypoints)', async () => {
   const { page } = withTabs(makePage(true));
-  page.ctx.project.task = 'keypoints';
+  Object.assign(page.ctx.project, { task: 'keypoints', capabilities: CAPABILITIES.keypoints });
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 1, items: [{ id: 'i0', name: 'a.png', status: 'active' }] };

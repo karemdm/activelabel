@@ -9,6 +9,7 @@ import { el, externalLink, icon } from '../shell/dom.js';
 import { t, tn } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
+import { can } from '../shell/capabilities.js';
 
 /* why a task cannot be opened in CVAT, by the `cvat` state the task list gives */
 const TASK_REASONS = {
@@ -94,13 +95,13 @@ export function cvatOpenRow({ link, configured, task, job, gone = false }) {
  *  then the tab's one primary (#336). */
 export function fiftyoneOpenRow(page, { edit = () => openInFiftyOne(page), count = 0, primary = true } = {}) {
   const reason = fiftyoneReason(page.ctx.project);
-  const kind = page.ctx.project && page.ctx.project.task;
-  const keypoints = kind === 'keypoints' || kind === 'regression';   // the App only shows them (#619 for values)
+  const project = page.ctx.project;
+  const keypoints = !!project && !can(project, 'fiftyone_edit');   // the App only shows them (#619 for values)
   const missing = reason === 'open.fo_not_installed';
   const go = () => (sayFiftyoneMissing() ? null : (keypoints ? openInFiftyOne(page) : edit()));
-  const boxes = kind === 'detection';   // the editor of the app is the default there; FiftyOne is an option (#1428)
+  const boxes = !!project && project.task === 'detection';   // the editor of the app is the default there; FiftyOne is an option (#1428)
   const label = keypoints ? t('open.fo_view', { tool: toolName('fiftyone') }) : t(boxes ? 'open.fo_edit_boxes' : 'open.fo_edit', { tool: toolName('fiftyone') });
-  const help = reason || (keypoints ? (kind === 'regression' ? 'open.fo_regression' : 'open.fo_keypoints') : null);
+  const help = reason || (keypoints ? (can(project, 'numeric_targets') ? 'open.fo_regression' : 'open.fo_keypoints') : null);
   return el('div', { class: 'open-row' },
     /* without FiftyOne: dimmed, not disabled, so a tap says how to install it (#675); without images: disabled */
     fiftyoneButton(el('button', { type: 'button', class: `btn${primary && !boxes ? ' primary' : ''}${missing ? ' is-unavailable' : ''}`, id: 'fo-open',

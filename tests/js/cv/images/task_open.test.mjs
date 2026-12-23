@@ -6,12 +6,13 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const { CAPABILITIES, TASKS } = await import('../../helpers/capabilities.mjs');
 const { taskOpening } = await import('../../../../src/activelabel/web/static/js/cv/images/task_open.js');
 
 /** A page for `task` kind with the calls it receives recorded. */
 function makePage(kind, links = []) {
   const calls = [];
-  const ctx = { project: { id: 2, task: kind }, links, panels: { annotations: { focusCvatTask: (id) => calls.push(['focus', id]), reveal: (w) => calls.push(['reveal', w]) } }, openWhenDone: new Map(), quickEditJobs: new Set() };
+  const ctx = { project: { id: 2, task: kind, capabilities: CAPABILITIES[kind] }, links, panels: { annotations: { focusCvatTask: (id) => calls.push(['focus', id]), reveal: (w) => calls.push(['reveal', w]) } }, openWhenDone: new Map(), quickEditJobs: new Set() };
   const page = { ctx, projectId: 2, jobStarted: async (job) => calls.push(['started', job && job.id]), showTab: (step) => calls.push(['tab', step]) };
   return { page, calls };
 }
@@ -27,6 +28,18 @@ test('a keypoints project cannot be edited in the App, and a regression project 
   const regression = taskOpening(makePage('regression').page).openItems({ id: 1 }, null);
   assert.deepEqual(regression.map((i) => i.label), ['tasks.menu_edit_fo', 'tasks.menu_view_fo']);
   assert.equal(regression[0].reason, 'tasks.fo_no_regression');
+});
+
+test('#1915: for the 5 tasks, the menu and the edit buttons follow what the server accepts', () => {
+  const editable = { classification: true, detection: true, segmentation: true, keypoints: false, regression: false };
+  for (const task of TASKS) {
+    const opening = taskOpening(makePage(task).page);
+    const items = opening.openItems({ id: 1, cvat: 'ready' }, null);
+    assert.equal(opening.canEditInApp(), editable[task], task);   // a regression project no longer offers an edit the server refuses
+    assert.equal(opening.canEditPoints(), task === 'keypoints', task);
+    assert.equal(!items[0].disabled, editable[task], task);
+    assert.equal(items.some((i) => i.label.startsWith('tasks.menu_cvat')), task !== 'regression', task);
+  }
 });
 
 test('a task that is not in CVAT yet leads to the CVAT tab with that task chosen', () => {

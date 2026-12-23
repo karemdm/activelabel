@@ -8,6 +8,7 @@ import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/
 import { t } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { can } from '../../shell/capabilities.js';
 
 /**
  * What the ways out of the Images step read from the project page.
@@ -41,18 +42,18 @@ export function taskOpening(page) {
 /** What a task (or one of its jobs) can be opened in. A disabled item says why.
  *  @param {TaskOpening} opening */
 function openItems(opening, task, job) {
-  const kind = opening.ctx.project && opening.ctx.project.task;
-  const regression = kind === 'regression';   // numbers per image: FiftyOne to look at them, no CVAT (#619)
-  const viewOnly = kind === 'keypoints' || regression;
+  const project = opening.ctx.project;
+  const noCvat = !!project && !can(project, 'cvat');   // numbers per image: FiftyOne to look at them, no CVAT (#619)
+  const viewOnly = !!project && !can(project, 'fiftyone_edit');   // keypoints and values: the App only shows them
   const link = (opening.ctx.links || []).find((l) => l.tool === 'cvat') || null;
   /* a task always says its own reason (not the project's), linked or not */
   const target = cvatTarget({ link: link || {}, configured: true, task, job: job || null });
   /** @type {Array<{label: string, disabled?: boolean, reason?: string, href?: string, onclick?: function(): *}>} */
   const items = [viewOnly
-    ? { label: t('tasks.menu_edit_fo'), disabled: true, reason: t(regression ? 'tasks.fo_no_regression' : 'tasks.fo_no_keypoints') }
+    ? { label: t('tasks.menu_edit_fo'), disabled: true, reason: t(can(project, 'numeric_targets') ? 'tasks.fo_no_regression' : 'tasks.fo_no_keypoints') }
     : { label: t('tasks.menu_edit_fo'), onclick: () => editInFiftyOne(opening, task, job) }];
   if (viewOnly) items.push({ label: t('tasks.menu_view_fo'), onclick: () => openTaskInFiftyOne(opening, task, job) });
-  if (regression) return items;
+  if (noCvat) return items;
   /* what a comparison can fix (not in CVAT yet, deleted there) leads to the CVAT tab with the reason; a
      connection not set up or CVAT down cannot be fixed there, so the item stays disabled with why (#684) */
   if (target.url) items.push({ label: t('tasks.menu_cvat'), href: target.url });
@@ -82,15 +83,16 @@ async function openTaskInFiftyOne(opening, task, job) {
     await opening.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** The App can edit this project's labels (not keypoints) and FiftyOne is installed.
+/** The App can edit this project's labels (not keypoints, not the values of a regression project: the server
+ *  refuses both, #1915) and FiftyOne is installed.
  *  @param {TaskOpening} opening */
 function canEditInApp(opening) {
-  return !fiftyoneMissing() && !!opening.ctx.project && opening.ctx.project.task !== 'keypoints';
+  return !fiftyoneMissing() && can(opening.ctx.project, 'fiftyone_edit');
 }
 /** The FiftyOne App does not edit keypoints: a keypoints project edits its points in the lightbox (#807).
  *  @param {TaskOpening} opening */
 function canEditPoints(opening) {
-  return !!opening.ctx.project && opening.ctx.project.task === 'keypoints';
+  return can(opening.ctx.project, 'keypoint_schema');
 }
 /** "Edit in FiftyOne" from the lightbox (#706) or from the gallery selection (#863): an edit session on these
  *  images; the App opens on them. Coming back to this window with them edited applies the edits, with Undo (#807,
