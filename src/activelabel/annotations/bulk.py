@@ -138,9 +138,62 @@ def bulk_set_class(
             class is not in the project and ``add_classes`` is False), ``bulk_conflicts`` (nothing was
             written: ``images`` lists ``{id, problem}``; ``labels_changed`` adds the current ``revision``).
     """
+    return _apply(
+        store, project_id, {i: name for i in image_ids}, (mode, origin), revisions or {}, add_classes, dry_run
+    )
+
+
+def bulk_set_classes(store: ProjectStore, project_id: int, names: dict[str, str], origin: str) -> BulkResult:
+    """Give each image a class of its own, replacing its labels, all or none, with one undo (#2305).
+
+    The suggestions of the label check are accepted this way: each image gets the class suggested for it, and
+    one "Undo" takes them all back.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        names: image id to the class it gets (the caller checks that the images are in the project).
+        origin: where the change came from, kept in the undo record.
+
+    Returns:
+        A :class:`BulkResult`.
+
+    Raises:
+        CodedError: ``classes_new`` (a class is not in the project) or ``bulk_conflicts`` (nothing
+            was written).
+    """
+    return _apply(store, project_id, names, (REPLACE, origin), {}, False, False)
+
+
+def _apply(
+    store: ProjectStore,
+    project_id: int,
+    names: dict[str, str],
+    how: tuple[str, str],
+    revisions: dict[str, str],
+    add_classes: bool,
+    dry_run: bool,
+) -> BulkResult:
+    """Give each image its class (see :func:`bulk_set_class`), all or none.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        names: image id to its class.
+        how: the mode (``add`` or ``replace``) and the origin of the images.
+        revisions: the revision of each image as read (an image without an entry is not checked).
+        add_classes: add the classes to the project when they are not there.
+        dry_run: only count the images that would change.
+
+    Returns:
+        A :class:`BulkResult` (for a dry run, only ``changed`` and ``unchanged``).
+
+    Raises:
+        CodedError: as :func:`bulk_set_class`.
+    """
+    mode, origin = how
     if mode not in MODES:
         raise CodedError("bulk_mode_invalid", f"The mode must be one of: {', '.join(MODES)}.")
-    revisions = revisions or {}
     project_dir = store.dir(project_id)
     with annotations_lock(project_dir):
         project = store.get(project_id)
@@ -149,39 +202,69 @@ def bulk_set_class(
                 "bulk_add_needs_classification", "Adding a class without a shape is only for classification."
             )
         found = load_annotations(project_dir)
-        before = {i: list(found.images.get(i, [])) if found else [] for i in dict.fromkeys(image_ids)}
-        plan: dict[str, list[Label]] = {}
-        conflicts: list[dict[str, Any]] = []
+        before = {i: list(found.images.get(i, [])) if found else [] for i in names}
         points = edit.expected_points(found.images, "", []) if found else {}
-        for image_id, current in before.items():
-            now_rev = edit.revision(current)
-            if image_id in revisions and revisions[image_id] != now_rev:
-                conflicts.append(_conflict(image_id, LABELS_CHANGED, revision=now_rev))
-                continue
-            target = _new_labels(project.task, current, name, mode)
-            if not target or edit.revision(target) == now_rev:
-                continue
-            problems = edit.check_labels(project.task, target, points)
-            if problems:
-                conflicts.append(_conflict(image_id, problems[0]["problem"]))
-            else:
-                plan[image_id] = target
-        if conflicts:
-            raise _refuse(conflicts)
+        plan = _plan(project.task, before, names, mode, revisions, points)
         if not plan or dry_run:
             return BulkResult(len(plan), len(before) - len(plan), {}, [], "", "")
-        added = [] if name.lower() in {c.lower() for c in project.classes} else [name]
+        known = {c.lower() for c in project.classes}
+        added = sorted({names[i] for i in plan if names[i].lower() not in known})
         if added and not add_classes:
             raise ConflictError(
                 "classes_new",
-                f"This class is not in the project: {name}. Add it, or pick another class.",
-                classes=[name],
-                count=1,
+                f"This class is not in the project: {', '.join(added)}. Add it, or pick another class.",
+                classes=added,
+                count=len(added),
             )
         if added:  # the store refuses a class list it cannot hold (CodedError) before writing anything
             store.update(project_id, classes=[*project.classes, *added])
         backup = make_backup(project_dir, "bulk")
-        return _write(store, project_id, plan, before, (backup, name, mode, origin), added)
+        given = ", ".join(sorted({names[i] for i in plan}))
+        return _write(store, project_id, plan, before, (backup, given, mode, origin), added)
+
+
+def _plan(
+    task: Task,
+    before: dict[str, list[Label]],
+    names: dict[str, str],
+    mode: str,
+    revisions: dict[str, str],
+    points: Any,
+) -> dict[str, list[Label]]:
+    """The new labels of each image that changes, after checking them all.
+
+    Args:
+        task: the project type.
+        before: the labels of each image now.
+        names: image id to its class.
+        mode: ``add`` or ``replace``.
+        revisions: the revision of each image as read.
+        points: the points each shape type expects (see :func:`edit.expected_points`).
+
+    Returns:
+        The new labels by image id (an image that does not change is left out).
+
+    Raises:
+        CodedError: ``bulk_conflicts`` listing every image refused (nothing is written).
+    """
+    plan: dict[str, list[Label]] = {}
+    conflicts: list[dict[str, Any]] = []
+    for image_id, current in before.items():
+        now_rev = edit.revision(current)
+        if image_id in revisions and revisions[image_id] != now_rev:
+            conflicts.append(_conflict(image_id, LABELS_CHANGED, revision=now_rev))
+            continue
+        target = _new_labels(task, current, names[image_id], mode)
+        if not target or edit.revision(target) == now_rev:
+            continue
+        problems = edit.check_labels(task, target, points)
+        if problems:
+            conflicts.append(_conflict(image_id, problems[0]["problem"]))
+        else:
+            plan[image_id] = target
+    if conflicts:
+        raise _refuse(conflicts)
+    return plan
 
 
 def _write(

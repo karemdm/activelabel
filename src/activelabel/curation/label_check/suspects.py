@@ -141,9 +141,10 @@ def page_of(
         min_score: Keep the rows whose score reaches it; None starts from :func:`first_level`.
 
     Returns:
-        ``{items, total, all, classes, levels, min_score}``: the rows of the page with their ``name``, how
-        many match, how many there are in all, how many rows each class has (for the class filter),
-        ``[level, count]`` for each level of :data:`LEVELS` (of the class chosen) and the lowest score used.
+        ``{items, total, all, classes, levels, min_score, acceptable}``: the rows of the page with their
+        ``name``, how many match, how many there are in all, how many rows each class has (for the class
+        filter), ``[level, count]`` for each level of :data:`LEVELS` (of the class chosen), the lowest score
+        used and how many of the rows that match have a suggestion (all of them can be accepted at once).
     """
     classes: dict[str, int] = {}
     for row in rows:
@@ -162,4 +163,5 @@ def page_of(
         "classes": classes,
         "levels": [[level, counts[level]] for level in LEVELS],
         "min_score": floor,
+        "acceptable": sum(1 for r in chosen if r["suggested"]),
     }

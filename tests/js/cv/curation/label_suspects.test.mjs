@@ -16,7 +16,8 @@ setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
   'lcs.open': 'Open', 'lcs.accepted': '{name}: now {label}', 'lcs.kept': '{name}: kept', 'lcs.none_of_class': 'None here',
   'lcs.level': '≥ {score} ({n})', 'lcs.level_all': 'All ({n})', 'lcs.level_label': 'Lowest suspicion', 'bulk.undo': 'Undo',
-  'bulk.undone_one': '{n} restored', 'bulk.undone_other': '{n} restored',
+  'bulk.undone_one': '{n} restored', 'bulk.undone_other': '{n} restored', 'lcs.accept_all_one': 'Accept {n}',
+  'lcs.accept_all_other': 'Accept the {n}', 'lcs.accepted_all_one': '{n} replaced', 'lcs.accepted_all_other': '{n} replaced',
 }, 'en');
 
 
@@ -146,4 +147,31 @@ test('#2305: Accept shows Undo, which puts the labels back and reads the list ag
   assert.equal(document.querySelector('#toasts [data-act="undo"]'), null);   // the spent toast is gone
   assert.ok(calls.slice(calls.indexOf(undo)).some((c) => c[1].includes('/suspects')));
   document.getElementById('toasts').remove();
+});
+
+test('#2305: Accept all takes the suggestions of the list shown (its level and class) with one Undo', async () => {
+  document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push([init.method || 'GET', url, init.body ? JSON.parse(init.body) : null]);
+    const body = url.includes('/suspects') ? { ...page(rows), levels: [[0, 120], [0.9, 40]], min_score: 0.9, acceptable: 31 }
+      : url.endsWith('/accept') ? { changed: 31, undo: 'all' } : { restored: 31 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  const button = list.node.querySelector('#lcs-accept-all');
+  assert.equal(button.textContent, 'Accept the 31');
+  button.click();
+  await wait();
+  const accept = calls.find((c) => c[1].endsWith('/curation/mistakenness/accept'));
+  assert.deepEqual(accept[2], { min_score: 0.9, label: '' });
+  assert.match(document.getElementById('toasts').textContent, /31 replaced/);
+  document.querySelector('#toasts [data-act="undo"]').click();
+  await wait();
+  assert.deepEqual(calls.find((c) => c[1].endsWith('/labels/bulk/undo'))[2], { token: 'all' });
+  document.getElementById('toasts').remove();
+  const other = suspectsList({ projectId: 3, task: () => 'detection', classification: () => false });
+  await other.load();
+  assert.equal(other.node.querySelector('#lcs-accept-all'), null);   // a suggestion replaces the class of one image only
 });

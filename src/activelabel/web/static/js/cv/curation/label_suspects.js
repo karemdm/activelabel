@@ -3,7 +3,8 @@
  * thumbnail, its labels now, the class the check suggests and its score. A row is fixed in place: "Accept" gives the
  * image the suggested class, "Keep" says its label is right (both take it out of the list), and "Open" shows it in
  * the annotator. The list can keep the images of one class only (the class picker) and starts from a lowest score
- * that keeps about one page (#2305): a large project does not open on dozens of pages. */
+ * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes every
+ * suggestion of the list shown at once, and one Undo takes them back. */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
@@ -91,6 +92,25 @@ async function undo(s, token, button) {
   } catch (err) { button.disabled = false; toastError(err); }
 }
 
+/** "Accept all": every row of the list shown (its level and class, all pages) takes its suggestion, with one Undo.
+ *  @param {SuspectsList} s The list. */
+async function acceptAll(s, button) {
+  button.disabled = true;
+  try {
+    const r = await api('POST', `/projects/${s.projectId}/curation/mistakenness/accept`, { json: { min_score: s.minScore ?? 0, label: s.label || '' } });
+    toast(undoToast(s, tn('lcs.accepted_all', r.changed), r.undo), 'success', UNDO_MS);
+    changed(s);
+  } catch (err) { button.disabled = false; toastError(err); }
+}
+
+/** The button that accepts every suggestion of the list shown, for one class per image only. @param {SuspectsList} s The list. */
+function acceptAllButton(s) {
+  const n = (s.data && s.data.acceptable) || 0;
+  if (!n || !s.classification()) return null;
+  const button = el('button', { type: 'button', class: 'btn small', id: 'lcs-accept-all', onclick: () => acceptAll(s, button) }, tn('lcs.accept_all', n));
+  return button;
+}
+
 /** The picker of the lowest score shown, each level with its count. @param {SuspectsList} s The list. */
 function levelPicker(s) {
   const levels = s.data.levels || [];
@@ -150,7 +170,7 @@ function draw(s) {
   fill(s.node,
     el('div', { class: 'lcs-head' },
       el('h4', { id: 'h-lcs' }, tn('lcs.title', d.all, { n: num(d.all) })),
-      el('span', { class: 'lcs-filters' }, levelPicker(s), s.picker.node)),
+      el('span', { class: 'lcs-filters' }, levelPicker(s), s.picker.node, acceptAllButton(s))),
     el('p', { class: 'hint' }, t('lcs.help')),
     d.items.length
       ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t('lcs.caption'), className: 'lcs-table', presorted: true })
