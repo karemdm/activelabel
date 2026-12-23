@@ -98,13 +98,15 @@ test('#340, #1735: after the analysis the chips of issues with no image are left
   globalThis.fetch = async (url, init) => {
     const path = url.split('?')[0];
     if (init && init.method === 'PUT') sent.push(path);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, thresholds: { dark: 40, bright: 215, blur_floor: 10, blur_ceiling: 150 } };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3, grayscale: 1 }, thresholds: { dark: 40, bright: 215, blur_floor: 10, blur_ceiling: 150 } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
     await panel.mount();
     await wait();
+    assert.match(panel.node.querySelector('[data-issue="grayscale"] span').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
+    assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] span').textContent, /info/);
     assert.equal(panel.node.querySelector('[data-issue="dark"]'), null);
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
     assert.equal(panel.node.querySelector('[data-issue=""]').disabled, false);

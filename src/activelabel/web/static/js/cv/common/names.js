@@ -9,6 +9,9 @@ export const TASKS = ['classification', 'detection', 'segmentation', 'keypoints'
 /** The curation issues an image can have, in the order the screens list them. */
 export const ISSUES = ['blurry', 'dark', 'bright', 'low_contrast', 'small', 'odd_aspect', 'grayscale', 'near_duplicate', 'file_missing', 'file_changed'];
 
+/** The issues that only describe an image and are not counted as problems (as `INFORMATIVE` of the server). */
+export const INFORMATIVE = ['small', 'odd_aspect', 'grayscale'];
+
 /** The images sent in one request when files are uploaded. */
 export const CHUNK = 25;
 

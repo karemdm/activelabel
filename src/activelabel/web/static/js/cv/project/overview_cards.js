@@ -6,7 +6,7 @@
  * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
  * jobs of the project. Each card leads to its step; the overview draws only the cards that have data. */
 import { barList, SHOWN } from '../datasets/distributions.js';
-import { FOLD_COLOURS, issueName, ISSUES, partName } from '../common/names.js';
+import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../common/names.js';
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
@@ -63,13 +63,28 @@ export function healthStats(s, project) {
   const objects = classes.reduce((sum, c) => sum + (c.objects || 0), 0);
   if (project.task === 'classification') out.push(stat(t('ovc.classes'), num(classes.length), tn('ovc.with_images', classes.filter((c) => c.images).length)));
   else out.push(stat(t('ovc.objects'), num(objects), s.annotated ? t('ovc.per_image', { n: nf1.format(objects / s.annotated) }) : null));
-  if (classes.length > 1) {
-    const unit = project.task === 'classification' ? 'images' : 'objects';
-    const rarest = classes.reduce((low, c) => ((c[unit] || 0) < (low[unit] || 0) ? c : low));
-    const total = classes.reduce((sum, c) => sum + (c[unit] || 0), 0);
-    out.push(stat(t('ovc.rarest'), el('span', { class: 'ov-stat-name', title: rarest.name }, rarest.name),`${tn(`ovc.${unit}`, rarest[unit] || 0)} · ${percent(rarest[unit] || 0, total)}`));
+  const unit = project.task === 'classification' ? 'images' : 'objects';
+  const used = classes.filter((c) => (c[unit] || 0) > 0);   // a class nobody uses is not the rarest: it is unused (#2159)
+  if (used.length > 1) {
+    const rarest = used.reduce((low, c) => (c[unit] < low[unit] ? c : low));
+    const total = used.reduce((sum, c) => sum + c[unit], 0);
+    out.push(stat(t('ovc.rarest'), el('span', { class: 'ov-stat-name', title: rarest.name }, rarest.name), `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}`));
   }
   return out;
+}
+
+/**
+ * The line "N classes without objects" under the bars, a link to Curation when the overview can open it.
+ * @param {number} n How many classes have no object (no image in a classification project).
+ * @param {string} unit `images` or `objects`.
+ * @param {((step: string) => void)|null} showTab Opens a step, or null.
+ * @returns {HTMLElement|null} The line, or null when every class is used.
+ */
+function unusedLine(n, unit, showTab) {
+  if (!n) return null;
+  const text = unit === 'images' ? tn('ovc.unused_images', n) : tn('ovc.unused_objects', n);
+  return el('p', { class: 'muted ov-more ov-unused' },
+    showTab ? el('button', { type: 'button', class: 'link-btn', 'data-step': 'curation', onclick: () => showTab('curation') }, text) : text);
 }
 
 /**
@@ -77,9 +92,10 @@ export function healthStats(s, project) {
  * the first SHOWN of them and a line with how many more there are.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
+ * @param {((step: string) => void)|null} [showTab] Opens a step: the line of the classes with no objects leads to Curation.
  * @returns {HTMLElement|null} The figure, or null without classes.
  */
-export function classBars(s, project) {
+export function classBars(s, project, showTab = null) {
   const classes = s.classes || [];
   if (project.task === 'regression' || !classes.length) return null;
   const unit = project.task === 'classification' ? 'images' : 'objects';
@@ -88,7 +104,8 @@ export function classBars(s, project) {
   return el('figure', { class: 'ov-bars' },
     el('figcaption', null, el('strong', null, t(`ovc.by_class_${unit}`))),
     barList(rows),
-    more > 0 ? el('p', { class: 'muted ov-more' }, tn('ovc.more_classes', more)) : null);
+    more > 0 ? el('p', { class: 'muted ov-more' }, tn('ovc.more_classes', more)) : null,
+    unusedLine(classes.filter((c) => !(c[unit] || 0)).length, unit, showTab));
 }
 
 /**
@@ -106,7 +123,7 @@ export function healthCard(s, project, showTab) {
   if (!active) return el('section', { class: 'card ov-card ov-health' }, head, emptyState('images', { text: t('ovc.health_none'), compact: true }));
   return el('section', { class: 'card ov-card ov-health' }, head,
     el('div', { class: 'ov-stats' }, ...healthStats(s, project)),
-    classBars(s, project));
+    classBars(s, project, showTab));
 }
 
 /**
@@ -124,10 +141,13 @@ export function curationCard(s, counts, showTab) {
   const card = (...body) => el('section', { class: 'card ov-card ov-curation' }, head, ...body);
   if (!s) return card(el('p', { class: 'muted' }, t('common.loading')));
   if (!(s.totals && s.totals.measured)) return card(emptyState('search', { text: t('ovc.curation_none'), compact: true }));
-  const kinds = ISSUES.filter((issue) => (s.issues || {})[issue] > 0);
-  if (!kinds.length) return card(emptyState('check', { text: t('ovc.curation_clean'), compact: true }));
+  const present = ISSUES.filter((issue) => (s.issues || {})[issue] > 0);
+  const kinds = present.filter((issue) => !INFORMATIVE.includes(issue));   // the same rule as the badge and the menu (#2159)
+  const notes = present.filter((issue) => INFORMATIVE.includes(issue));
+  const info = notes.length ? el('p', { class: 'muted ov-more ov-info' }, `${t('ovc.informative')}: ${notes.map((issue) => `${issueName(issue)} ${num(s.issues[issue])}`).join(', ')}`) : null;
+  if (!kinds.length) return card(emptyState('check', { text: t('ovc.curation_clean'), compact: true }), info);
   return card(el('ul', { class: 'ov-list' }, ...kinds.map((issue) =>
-    el('li', null, el('span', null, issueName(issue)), el('span', { class: 'ov-n' }, num(s.issues[issue]))))));
+    el('li', null, el('span', null, issueName(issue)), el('span', { class: 'ov-n' }, num(s.issues[issue]))))), info);
 }
 
 /** Where a part goes in the legend: train, validation, the folds in turn, then test. */
