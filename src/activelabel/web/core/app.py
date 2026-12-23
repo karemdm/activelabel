@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path, PurePath
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -70,6 +71,7 @@ from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.web.core import pages
 from activelabel.web.core.access import TokenGate
 from activelabel.web.core.body_limit import MB, BodyLimit, upload_folders
+from activelabel.web.core.compress import Compress
 from activelabel.web.core.errors import install_error_handlers
 from activelabel.web.core.guard import LocalOnly
 from activelabel.web.core.headers import SecurityHeaders
@@ -84,11 +86,18 @@ STATIC_DIR = Path(__file__).parents[1] / "static"
 mimetypes.add_type("text/javascript", ".js")
 
 
-class RevalidatedStaticFiles(StaticFiles):
-    """Static files the browser must revalidate before using its copy (``Cache-Control: no-cache``).
+CACHE_FOREVER = (
+    "public, max-age=31536000, immutable"  # for an address that carries the version of its content
+)
 
-    The page links its entry files with a version in the address, but the files they import have none:
-    revalidating (a 304 when unchanged) keeps an old copy from being used after an update.
+
+class RevalidatedStaticFiles(StaticFiles):
+    """Static files: cached for a year when the address carries the version (``?v=``), else revalidated.
+
+    The page links its style sheets with the version of the static files in the address (``?v=<hash>``, see
+    :func:`~activelabel.web.core.pages.asset_version`); the hash changes when a file does, so those answers
+    are ``immutable`` and a reload makes no request for them (#2109). Without it
+    the answer must be revalidated (``Cache-Control: no-cache``; a 304 when unchanged).
     """
 
     def file_response(
@@ -98,7 +107,7 @@ class RevalidatedStaticFiles(StaticFiles):
         scope: Scope,
         status_code: int = 200,
     ) -> Response:
-        """Answer with the file, or with "not modified", and the no-cache header.
+        """Answer with the file, or with "not modified", and its cache header.
 
         Args:
             full_path: Path of the file on disk.
@@ -107,10 +116,12 @@ class RevalidatedStaticFiles(StaticFiles):
             status_code: Status of a full answer.
 
         Returns:
-            The response of :class:`StaticFiles` with ``Cache-Control: no-cache``.
+            The response of :class:`StaticFiles` with ``Cache-Control`` ``immutable`` for a versioned address,
+            ``no-cache`` for any other.
         """
         response = super().file_response(full_path, stat_result, scope, status_code)
-        response.headers["Cache-Control"] = "no-cache"
+        versioned = "v" in parse_qs(scope.get("query_string", b"").decode("latin-1"))
+        response.headers["Cache-Control"] = CACHE_FOREVER if versioned else "no-cache"
         return response
 
 
@@ -152,7 +163,7 @@ class VersionedStaticFiles(StaticFiles):
             The response of :class:`StaticFiles` with ``Cache-Control: public, max-age=31536000, immutable``.
         """
         response = super().file_response(full_path, stat_result, scope, status_code)
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        response.headers["Cache-Control"] = CACHE_FOREVER
         return response
 
 
@@ -233,7 +244,8 @@ def create_app(
     if access_token:
         app.add_middleware(TokenGate, token=access_token)  # inside the Host and Origin checks
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)
-    app.add_middleware(SecurityHeaders)  # outermost: also on the answers of the checks above
+    app.add_middleware(SecurityHeaders)  # also on the answers of the checks above
+    app.add_middleware(Compress)  # outermost: it compresses what every layer above answered (#2109)
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(example_api.router)
     app.include_router(projects_api.router)
