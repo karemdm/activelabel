@@ -90,7 +90,7 @@ def track_frames(track: dict[str, Any], count: int) -> dict[int, tuple[dict[str,
             else:
                 t = (f - first) / (end - first)
                 shape = {**a, "frame": f, "points": _between(a, b, t), "outside": False}
-                if a.get("rotation"):
+                if a.get("rotation") or (b or {}).get("rotation"):  # 0 in ``a`` still turns towards ``b``
                     shape["rotation"] = _turn_between(a, b, t)
                 out[f] = (shape, False)
     return out

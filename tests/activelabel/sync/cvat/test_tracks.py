@@ -13,6 +13,14 @@ def test_track_rotation_is_interpolated_the_short_way() -> None:
     assert shown[1][0]["rotation"] == pytest.approx(0)
 
 
+def test_track_rotation_starting_at_zero_is_interpolated() -> None:
+    a = {"type": "rectangle", "frame": 0, "points": [0, 0, 100, 40], "rotation": 0}
+    b = {"type": "rectangle", "frame": 10, "points": [0, 0, 100, 40], "rotation": 90}
+    shown = tracks.track_frames({"shapes": [a, b]}, 11)
+    assert shown[5][0]["rotation"] == pytest.approx(45)
+    assert shown[10][0]["rotation"] == 90
+
+
 def test_a_tracked_polygon_given_holes_leaves_its_track_on_that_frame_and_goes_as_a_mask() -> None:
     ring = [[2, 2], [8, 2], [8, 8], [2, 8]]
     track = {
