@@ -175,7 +175,7 @@ def start_import(body: ImportBody, state: AppState = STATE) -> dict[str, Any]:
             data cannot be found or read.
     """
     importer = _importer(body.tool)
-    if body.task is Task.REGRESSION and body.tool == "cvat":  # CVAT keeps no number per image (#619)
+    if body.tool == "cvat" and not body.task.capabilities.cvat:  # CVAT keeps no number per image (#619)
         raise ApiError(400, "cvat_not_for_regression", CVAT_NO_VALUES_MESSAGE)
     if body.task is Task.REGRESSION:  # no remote tool holds regression values yet (#619)
         raise ApiError(

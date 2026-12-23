@@ -28,6 +28,7 @@ def test_store_versions_immutable_numbering_and_incomplete(tmp_path):
     save_annotations(pdir, annotations)
     assert store.read(1)["labels"]["i000"][0]["label"] == "a"
     assert "labels" not in store.get(1) and sum(store.get(1)["sizes"].values()) == 30
+    assert store.get(1)["export_formats"] == ["yolo", "coco"]  # the formats of its task (#1915)
     # numbers are never reused, even after deleting the newest
     store.delete(2)
     assert store.create(plan(pdir, project))["version"] == 3

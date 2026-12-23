@@ -280,6 +280,16 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     return project_overview(state, project)
 
 
+@router.get("/project-types")
+def project_types() -> dict[str, Any]:
+    """Every task a project can have with what it supports, for the screens without a project yet (#1915).
+
+    Returns:
+        ``types``: one entry per task, in display order, with its ``task`` and ``capabilities``.
+    """
+    return {"types": [{"task": task.value, "capabilities": task.capabilities.as_dict()} for task in Task]}
+
+
 @router.get("/projects/{project_id}")
 def get_project(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """One project with counts and step status.
