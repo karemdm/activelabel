@@ -1948,6 +1948,7 @@
   "tr.family_help": "Escolha a família, depois a arquitetura e o tamanho; o que o modelo aprende vem do tipo do projeto.",
   "tr.family_licence": "requer aceitar a licença {name}",
   "tr.licence_open": "{family}: ler e aceitar a licença {name}",
+  "tr.licence_field": "aceite a licença da família escolhida",
   "tr.licence_title": "A licença {name} do {package}",
   "tr.licence_text_what": "O Ultralytics, o pacote dos modelos YOLO, tem a licença AGPL-3.0: uma licença copyleft que exige mais que os outros pacotes de treino (PyTorch, torchvision e timm são BSD ou Apache).",
   "tr.licence_text_share": "Se você distribuir um software que o usa, ou oferecer esse software a outras pessoas como um serviço pela rede, terá de oferecê-lo também sob a AGPL, com o código-fonte.",

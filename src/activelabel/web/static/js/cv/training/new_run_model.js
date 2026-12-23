@@ -13,26 +13,36 @@ import { carryValues, drawParams, fieldText } from './new_run_params.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Lists the families and their hint (drawn again when a licence is accepted). A family that waits for its licence says so in the list and offers to read and accept it under it.
+ * Lists the families and draws their hint. A family that waits for its licence stays in the list, with the reason, and
+ * can be chosen to read and accept the licence; Start stays off until it is accepted.
  *
  * @param {NewRunState} state The dialog's state.
  */
 export function drawFamilies(state) {
   fill(state.familySel, ...state.FAMILIES.map((f) => {
     const reason = state.familyReason(f);
-    return el('option', { value: f, disabled: !!reason }, reason ? `${tr(`tr.family.${f}`, f)} (${reason})` : tr(`tr.family.${f}`, f));
+    return el('option', { value: f }, reason ? `${tr(`tr.family.${f}`, f)} (${reason})` : tr(`tr.family.${f}`, f));
   }));
   state.familySel.value = state.st.family;
-  const waiting = state.FAMILIES.filter(state.blocked);
+  drawFamilyNote(state);
+}
+
+/**
+ * Draws the hint under the family list: with a family that waits for its licence chosen, the button that reads and
+ * accepts it. With any other family the licence is not mentioned.
+ *
+ * @param {NewRunState} state The dialog's state.
+ */
+function drawFamilyNote(state) {
+  const f = state.st.family;
   fill(state.familyNote,
     el('p', null, t('tr.family_help')),
-    ...waiting.map((f) => el('button', { type: 'button', class: 'btn small', 'data-act': `licence-${f}`, onclick: () => openLicence(state.licenceOf(f), (accepted) => {
+    state.blocked(f) ? el('button', { type: 'button', class: 'btn small', 'data-act': `licence-${f}`, onclick: () => openLicence(state.licenceOf(f), (accepted) => {
       Object.assign(state.licenceOf(f), accepted);
-      state.st.family = f;
       drawFamilies(state);
       chooseFamily(state, f);
       state.familySel.focus();
-    }) }, t('tr.licence_open', { family: tr(`tr.family.${f}`, f), name: state.licenceOf(f).name }))));
+    }) }, t('tr.licence_open', { family: tr(`tr.family.${f}`, f), name: state.licenceOf(f).name })) : null);
 }
 
 /**
@@ -45,6 +55,7 @@ export function chooseFamily(state, f) {
   const m = defaultModel(state.models, f, state.defaultArch, state.st.env && state.st.env.default_size);
   state.st.model = m.id;
   state.picker.setFamily(f, m);
+  drawFamilyNote(state);
   drawModel(state);
 }
 
