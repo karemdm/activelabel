@@ -16,10 +16,16 @@ import sys
 from functools import partial
 from pathlib import Path
 
+import requests
+from cvat_fake import FakeCvatServer
+from import_fakes import FakeKeyring
 from training_fakes import FAKE_EMBED, FAKE_EMBED_TEXT, FAKE_GRADCAM, FAKE_PREDICT, FAKE_WORKER, FakeEnv
 
 import activelabel.web.core.state as state_module
+from activelabel.annotate import credentials
 from activelabel.cli import main
+from activelabel.sync.cvat import api as cvat_api
+from activelabel.sync.cvat import media as cvat_media
 from activelabel.training.runs.runner import TrainingRunner
 
 SCRIPTS = {
@@ -59,6 +65,23 @@ def install_fake_runner(workspace: Path) -> None:
     )
 
 
+def install_fake_cvat() -> FakeCvatServer:
+    """Make the app talk to a CVAT kept in memory, and keep the secrets in memory too.
+
+    The server of the browser tests is another process, so the fake is installed here, as the unit tests do
+    with ``FakeCvatServer.install``. Nothing reaches the network and nothing reaches the person's keyring.
+
+    Returns:
+        The fake CVAT, with one project that a test can read through the app (``https://cvat.test``).
+    """
+    server = FakeCvatServer()
+    requests.Session = lambda: server  # type: ignore[assignment,misc]
+    cvat_api.wait_between_checks = cvat_media.wait_between_checks = lambda seconds: None
+    credentials.keyring = FakeKeyring()
+    return server
+
+
 if __name__ == "__main__":
+    install_fake_cvat()
     install_fake_runner(Path(os.environ["ACTIVELABEL_WORKSPACE"]))
     raise SystemExit(main(sys.argv[1:]))
