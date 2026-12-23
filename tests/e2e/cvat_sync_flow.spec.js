@@ -13,8 +13,9 @@ const resultRow = (page, text) => page.locator('#sync-result .dir-row', { hasTex
 
 /** Compares with CVAT from the Annotate > Import and sync step and waits for the review of the comparison. */
 async function compare(page, lang) {
+  await page.waitForLoadState('networkidle');   // the page has read its jobs and links: a click before is lost
   await page.locator('#cvat-compare').click();
-  await expect(page.locator('.sync-plan')).toBeVisible();
+  await expect(page.locator('.sync-plan')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: tr(lang, 'sync.apply'), exact: true })).toBeVisible();
 }
 
