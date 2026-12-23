@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { settle } from '../../helpers/wait.mjs';
+import { settle, until } from '../../helpers/wait.mjs';
 import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
@@ -298,17 +298,15 @@ test('the video tab uploads a video, plans the frames, makes the task and follow
     const picker = document.getElementById('video-input');
     Object.defineProperty(picker, 'files', { value: [Object.assign(new Blob(['x']), { name: 'clip.mp4' })], configurable: true });
     picker.dispatchEvent(new window.Event('change'));
-    await settle();
-    await settle();
-    assert.ok(document.querySelector('.video-sel:not([hidden])'), 'the selection of frames shows');
+    /* the fake upload answers from a timer, which `settle` (event-loop turns) does not cover on a busy machine */
+    await until(() => document.querySelector('.video-sel:not([hidden])'), { message: 'the selection of frames shows' });
     assert.match(document.querySelector('.video-info').textContent, /640×480/);
     assert.equal(document.getElementById('video-stop').value, '119');
     assert.ok(asked.some((a) => a.endsWith('/videos/v1/plan')));
     assert.equal(document.getElementById('new-task-create').disabled, false);
     document.getElementById('task-name').value = 'Clip';
     document.getElementById('new-task-create').click();
-    await settle();
-    await settle();
+    await until(() => hooks.tasks === 1, { message: 'the page redraws when the job ends' });
     assert.ok(asked.some((a) => a.endsWith('/tasks/from-video')));
     assert.equal(hooks.tasks, 1, 'the page redraws when the job ends');
     assert.equal(document.getElementById('task-name').value, '', 'the form is emptied for the next task');
