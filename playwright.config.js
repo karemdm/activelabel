@@ -26,7 +26,13 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   // PW_CHANNEL=chrome (CI: the runner's own Google Chrome) or msedge (Windows) avoids downloading a browser.
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } }],
+  // PW_ALL_BROWSERS=1 (the CI job "ui-browsers") adds Firefox and WebKit; they need `npx playwright install firefox webkit`.
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } },
+    ...(process.env.PW_ALL_BROWSERS
+      ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }, { name: 'webkit', use: { ...devices['Desktop Safari'] } }]
+      : []),
+  ],
   webServer: {
     // isolated_server.py gives the server its own mongod and FiftyOne folders (never ~/.fiftyone or a shared service).
     command: `${PYTHON} tests/helpers/isolated_server.py --port ${PORT} --workspace "${WORKSPACE}" --lang pt --fake-workers`,

@@ -341,6 +341,45 @@ jobs:
             test-results/
           retention-days: 7
 
+  ui-browsers:
+    # The same Playwright flows on Firefox and WebKit (#2095). Not required: a browser's own difference shows here
+    # without blocking the rest. The browsers are downloaded by Playwright (the runner has only Chrome).
+    name: ui (firefox + webkit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the app
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" -c requirements-constraints.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install the Node tools
+        run: npm ci --no-audit --no-fund
+      - name: Install Firefox and WebKit
+        timeout-minutes: 10
+        run: npx playwright install --with-deps firefox webkit
+      - name: Flows on Firefox and WebKit
+        env:
+          PW_ALL_BROWSERS: "1"
+        timeout-minutes: 20
+        run: npx playwright test --project=firefox --project=webkit
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-browsers
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   audit:
     # Not required: it lists the known vulnerabilities of the installed Python packages and of the Node tools in
     # the summary of the run, without stopping a merge (a step that finds some is marked, the job stays green).
