@@ -202,11 +202,11 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
   const box = dialog.querySelector('#help-one-key');
   assert.equal(box.getAttribute('role'), 'switch');
   assert.equal(box.checked, true);
-  assert.match(dialog.textContent, /One-key shortcuts: on/);
+  assert.match(dialog.textContent, /One-key shortcuts:\s?on/);
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.equal(enabled, false);
-  assert.match(dialog.textContent, /One-key shortcuts: off/);
+  assert.match(dialog.textContent, /One-key shortcuts:\s?off/);
 });
 
 test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {

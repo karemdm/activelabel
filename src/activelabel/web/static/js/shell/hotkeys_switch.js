@@ -19,6 +19,6 @@ export function oneKeySwitch(o) {
   }));
   draw();
   return el('div', { class: 'field hotkeys-switch' },
-    el('label', { for: o.id, class: 'check' }, box, el('span', null, t('hotkeys.one_key'), ': '), state),
+    el('label', { for: o.id, class: 'check' }, box, el('span', null, `${t('hotkeys.one_key')}:`), state),
     el('p', { class: 'hint', id: `${o.id}-help` }, t('hotkeys.one_key_help')));
 }

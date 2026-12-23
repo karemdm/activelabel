@@ -60,10 +60,11 @@ input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2)
 /* a switch (a checkbox with role="switch" and class="switch"): a track and a thumb */
 input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-control); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-on-accent); box-shadow: var(--shadow-xs); transition: transform var(--dur-base) var(--ease-out); }
-.switch:checked { background: var(--accent); }
+input[type="checkbox"].switch:checked { background: var(--accent); }   /* as specific as the track above, or the track stays grey when it is on (#2277) */
 .switch:checked::after { transform: translateX(12px); }
 /* a checkbox or a switch with its text on one line (#1689); the same look as .ds-check of the data steps */
 .check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; min-height: 32px; margin: 0 0 var(--space-1); font-weight: 400; cursor: pointer; }
+.field label.check { display: flex; font-weight: 400; margin: 0 0 var(--space-1); }   /* ".field label" is a block with a bold name: a switch or a box keeps its row */
 /* details: the summary carries a chevron that turns when it opens */
 :where(details) > summary { list-style: none; cursor: pointer; }
 :where(details) > summary::-webkit-details-marker { display: none; }

@@ -179,8 +179,8 @@ export function trashSection() {
   const body = el('div', { class: 'trash-body' }, el('p', { class: 'muted' }, t('common.loading')));
   drawTrash(body);
   onLanguage(body, () => { drawTrash(body); });   // each row joins its type, date and size: drawn again, not swapped
-  return el('section', { class: 'card settings-section', id: 'trash', 'aria-labelledby': 'trash-title' },
+  return el('section', { class: 'settings-section', id: 'trash', 'aria-labelledby': 'trash-title' },
     el('h2', { id: 'trash-title', tabindex: '-1' }, t('trash.title')),
     el('p', { class: 'muted' }, t('trash.help')),
-    body);
+    el('div', { class: 'card' }, body));
 }

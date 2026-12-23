@@ -103,6 +103,16 @@ export function fiftyoneButton(button) {
   return button;
 }
 
+/**
+ * A folder path that may break only after a separator ("\\" or "/", a `<wbr>` there), never in the middle of a name.
+ * @param {string} path The path.
+ * @returns {(string|HTMLElement)[]} Text pieces and `<wbr>` elements, to put inside one element.
+ */
+export function breakablePath(path) {
+  const pieces = String(path || '').split(/(?<=[\\/])/);
+  return pieces.flatMap((piece, k) => (k < pieces.length - 1 ? [piece, el('wbr')] : [piece]));
+}
+
 /** A 501 fiftyone_not_installed from the server (the page did not know yet): remember it, mark the buttons and say
  *  how to install, in a toast that stays. Returns true when it was that error. */
 export function fiftyoneError(err) {
@@ -160,7 +170,7 @@ function environmentCard(env, redraw) {
         env.exists ? (size ? t('features.env_size', { size }) : t('features.env_size_pending')) : t('features.not_installed'))),
     el('p', { class: 'muted' }, t(env.exists ? 'features.env_help' : 'features.env_none')),
     env.exists ? el('dl', { class: 'facts' },
-      el('div', null, el('dt', null, t('features.env_path')), el('dd', null, el('code', null, env.path || ''))),
+      el('div', null, el('dt', null, t('features.env_path')), el('dd', null, el('code', null, ...breakablePath(env.path || '')))),
       el('div', null, el('dt', null, t('features.env_packages')), el('dd', null, num(packages.length)))) : null,
     env.exists && packages.length ? el('details', { class: 'feature-packages' },
       el('summary', null, tn('features.env_packages_n', packages.length)),
