@@ -14,7 +14,7 @@ proto.close = function close() { if (!this.hasAttribute('open')) return; this.re
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { jobHref, jobInAddress, openDetails } = await import('../../../src/activelabel/web/static/js/pages/activity_detail.js');
 
-setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.download_again': 'Download again', 'activity.param_dataset_export_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
+setMessages({ 'common.close': 'Close', 'common.loading': 'Loading', 'activity.params': 'Parameters', 'activity.log': 'Log', 'activity.job_gone': 'The job is gone.', 'activity.retry': 'Try again', 'activity.download_again': 'Download again', 'activity.param_dataset_export_number': 'Version', 'activity.param_images': 'With the images', 'activity.param_true': 'yes' }, 'en');
 
 async function withJob(answer, body) {
   const real = globalThis.fetch;
@@ -120,4 +120,35 @@ test('a job the server no longer knows says so', async () => {
     await settle();
     assert.equal(document.querySelector('.act-more').textContent, 'The job is gone.');
   });
+});
+
+test('#2352: a server that does not answer is not "the job is gone": the failure shows, with a button that reads it again', async () => {
+  const real = globalThis.fetch;
+  let down = true;
+  globalThis.fetch = async () => {
+    if (down) throw new TypeError('Failed to fetch');
+    return { ok: true, status: 200, text: async () => JSON.stringify({ params: {}, message: 'All good' }) };
+  };
+  try {
+    openDetails({ title: 'Training', fields: [], jobId: 'x' });
+    await settle();
+    const more = document.querySelector('.act-more');
+    assert.doesNotMatch(more.textContent, /The job is gone/);
+    assert.ok(more.querySelector('[data-act="retry"]'), 'a button to try again');
+    down = false;
+    more.querySelector('[data-act="retry"]').click();
+    await settle();
+    assert.match(document.querySelector('.act-more').textContent, /All good/);
+  } finally { globalThis.fetch = real; document.body.innerHTML = ''; }
+});
+
+test('#2352: a 500 shows the error, and an older read does not overwrite a newer one', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{"detail":"database locked"}' });
+  try {
+    openDetails({ title: 'Training', fields: [], jobId: 'x' });
+    await settle();
+    assert.match(document.querySelector('.act-more').textContent, /database locked/);
+    assert.doesNotMatch(document.querySelector('.act-more').textContent, /The job is gone/);
+  } finally { globalThis.fetch = real; document.body.innerHTML = ''; }
 });

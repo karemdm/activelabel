@@ -149,3 +149,59 @@ test('#2201: the name of the item picked, and the names in the list, are marked 
   assert.equal(names[0].hasAttribute('translate'), false, 'the "all" row');
   assert.ok(names.slice(1).every((n) => n.getAttribute('translate') === 'no'));
 });
+
+test('#2352: a failed search empties the list, so Enter cannot pick from the search before', async () => {
+  localStorage.clear();
+  let fail = false;
+  const picked = [];
+  const picker = itemPicker({
+    id: 'ff', label: 'Task', text: (x) => x.name, key: (x) => String(x.id), onPick: (x) => picked.push(x),
+    load: async (query) => { if (fail) throw new Error('down'); return { items: [{ id: 1, name: `found ${query}` }], total: 1 }; },
+  });
+  document.body.replaceChildren(picker.node);
+  setMessages({ 'item_picker.failed': 'Failed', 'item_picker.loading': 'Loading' }, 'en');
+  picker.node.querySelector('#ff-btn').click();
+  await settle();
+  assert.equal(picker.node.querySelectorAll('[role=option]').length, 1);
+  fail = true;
+  const input = picker.node.querySelector('#ff-search');
+  input.value = 'x';
+  input.dispatchEvent(new Event('input'));
+  await until(() => picker.node.querySelector('.ipk-foot').textContent === 'Failed', { message: 'the failure is said' });
+  assert.equal(picker.node.querySelectorAll('[role=option]').length, 0, 'no stale option is left');
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.deepEqual(picked, []);
+});
+
+test('#2352: the end of a "more" read of an older search does not end the loading of the newer one', async () => {
+  localStorage.clear();
+  let releaseMore;
+  const more = new Promise((resolve) => { releaseMore = resolve; });
+  let releaseNew;
+  const slowNew = new Promise((resolve) => { releaseNew = resolve; });
+  const picker = itemPicker({
+    id: 'lm', label: 'Task', text: (x) => x.name, key: (x) => String(x.id), onPick: () => {},
+    load: async (query, offset) => {
+      if (query === '' && offset === 0) return { items: [{ id: 1, name: 'a' }], total: 3 };
+      if (query === '' && offset === 1) { await more; return { items: [{ id: 2, name: 'b' }], total: 3 }; }
+      await slowNew;
+      return { items: [{ id: 9, name: 'z' }], total: 1 };
+    },
+  });
+  document.body.replaceChildren(picker.node);
+  setMessages({ 'item_picker.loading': 'Loading', 'item_picker.count': '{n} in all', 'item_picker.showing': 'Showing {shown} of {total}' }, 'en');
+  picker.node.querySelector('#lm-btn').click();
+  await settle();
+  picker.node.querySelector('.ipk-more').click();   // the older search starts reading its next page
+  const input = picker.node.querySelector('#lm-search');
+  input.value = 'z';
+  input.dispatchEvent(new Event('input'));
+  await until(() => picker.node.querySelector('.ipk-foot').textContent === 'Loading', { message: 'the new search is loading' });
+  releaseMore();
+  await settle();
+  assert.equal(picker.node.querySelector('.ipk-foot').textContent, 'Loading', 'still loading the newer search');
+  releaseNew();
+  await settle();
+  assert.equal(picker.node.querySelector('.ipk-foot').textContent, '1 in all');
+});
