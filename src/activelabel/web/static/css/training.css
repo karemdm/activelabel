@@ -49,6 +49,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-metric { font-size: var(--text-xs); }
 .rt-cmp { display: inline-flex; align-items: center; gap: var(--space-1); }
 .rt-cmp .tr-swatch { margin-right: 0; }
+.rt-cmp .tr-swatch.off { visibility: hidden; }   /* the place of the colour of a run not chosen (#2246) */
 .rt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
 .rt-stats[hidden] { display: none; }
 .rt-stat { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
@@ -378,6 +379,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .cmp-check input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .cmp-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .cmp-bar .cmp-check { font-size: inherit; color: inherit; }
+.cmp-bar .cmp-clear { margin-left: auto; }   /* at the end: the text before it changes length with the choice (#2246) */
 .cmp-count { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-secondary); }
 .cmp-zero { margin-top: var(--space-2); }
 .cmp-zero summary { cursor: pointer; color: var(--text-secondary); }

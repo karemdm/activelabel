@@ -75,7 +75,9 @@ test('a card checkbox and the bar change the choice; the bar says how many are c
   bar.querySelector('[data-act="compare-clear"]').click();
   assert.deepEqual(seen, [true, 'all:true', 'clear']);
   assert.match(compareBar({ prefix: 'q', chosen: 2, total: 3, onAll: () => {}, onClear: () => {} }).textContent, /2 chosen/);
-  assert.equal(compareBar({ prefix: 'r', chosen: 0, total: 3, onAll: () => {}, onClear: () => {} }).querySelector('[data-act="compare-clear"]'), null);
+  const none = compareBar({ prefix: 'r', chosen: 0, total: 3, onAll: () => {}, onClear: () => {} });
+  assert.equal(none.querySelector('[data-act="compare-clear"]').disabled, true);   // kept in place, so choosing moves nothing (#2246)
+  assert.equal(bar.querySelector('[data-act="compare-clear"]').disabled, false);
 });
 
 test('the table warns about models of different dataset versions and only then (#257)', () => {

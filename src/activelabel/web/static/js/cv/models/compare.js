@@ -164,5 +164,6 @@ export function compareBar({ prefix, chosen, total, onAll, onClear }) {
     el('label', { class: 'cmp-check', for: `${prefix}-all` }, all, el('span', null, t('cmp.select_all', { n: num(total) }))),
     el('span', { class: 'cmp-count', 'aria-live': 'polite' }, icon('chart', 16),
       chosen >= 2 ? tn('cmp.chosen', chosen) : chosen === 1 ? t('cmp.need_one_more') : t('cmp.need_two')),
-    chosen ? el('button', { type: 'button', class: 'btn small', 'data-act': 'compare-clear', onclick: onClear }, t('cmp.clear')) : null);
+    /* always there, at the end of the bar: disabled with nothing chosen, so choosing moves nothing (#2246) */
+    el('button', { type: 'button', class: 'btn small cmp-clear', 'data-act': 'compare-clear', disabled: !chosen, onclick: onClear }, t('cmp.clear')));
 }
