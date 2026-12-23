@@ -15,6 +15,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.workspace import integrity as integrity_module
 from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.workspace.projects import ProjectStore
 from activelabel.workspace.tasks_store import TaskStore
@@ -152,3 +153,13 @@ def test_a_file_without_a_record_and_a_task_with_missing_images_are_found(projec
     assert not report.ok
     assert report.orphan_files == ["images/stray.png"]
     assert report.tasks_missing_images == [{"id": task.id, "name": "Imported", "missing": 2}]
+
+
+def test_the_check_reads_each_stored_path_once(project, monkeypatch):
+    """#2143: the check built every record twice and read each stored path twice (9 s on 50 000 images)."""
+    folder, _, ids = project
+    seen = []
+    plain = integrity_module.normalise_relative
+    monkeypatch.setattr(integrity_module, "normalise_relative", lambda text: seen.append(text) or plain(text))
+    assert check_project(folder).ok
+    assert len(seen) == len(ids)

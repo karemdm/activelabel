@@ -3,6 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from activelabel.core.storage import write_json
 from activelabel.training import storage
 from activelabel.training.runs.config import RunConfig
@@ -138,3 +140,11 @@ def test_folder_size_adds_the_files_and_is_zero_for_a_missing_folder(tmp_path):
     assert folder_size(tmp_path) == 15
     assert folder_size(tmp_path / "missing") == 0
     assert sorted(walk_sizes(tmp_path)) == [(("b.bin",), 5), (("lib", "a.bin"), 10)]
+
+
+def test_walk_sizes_takes_the_sizes_from_the_listing_not_one_lstat_per_file(tmp_path, monkeypatch):
+    """#2143: a project of 50 000 images took one ``lstat`` per image (8 s for the Storage card)."""
+    _file(tmp_path / "images" / "deep" / "a.png", 3)
+    _file(tmp_path / "c.json", 4)
+    monkeypatch.setattr(storage.os, "lstat", lambda *args, **kwargs: pytest.fail("one lstat per file"))
+    assert sorted(walk_sizes(tmp_path)) == [(("c.json",), 4), (("images", "deep", "a.png"), 3)]

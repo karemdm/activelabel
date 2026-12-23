@@ -26,7 +26,7 @@ from activelabel.core.safe_paths import normalise_relative
 from activelabel.core.storage import read_json
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
-from activelabel.images.manifest import Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
     KEYPOINTS_COUNT_MISMATCH,
@@ -173,9 +173,12 @@ def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
         The ``thumbs/<id>.jpg`` files whose id is not in the project.
     """
     thumbs = project_dir / "thumbs"
-    if not thumbs.is_dir():
+    try:
+        with os.scandir(thumbs) as entries:  # names only: no ``stat`` per thumbnail (#2143)
+            names = [entry.name for entry in entries]
+    except OSError:  # no folder
         return []
-    return [p for p in thumbs.glob("*.jpg") if p.stem not in known]
+    return [thumbs / name for name in names if name.endswith(".jpg") and name[: -len(".jpg")] not in known]
 
 
 def _key(relative: str) -> str:
@@ -209,18 +212,30 @@ def stored_files(project_dir: Path) -> dict[str, str]:
     return out
 
 
-def _orphan_files(records: dict[str, Any], files: dict[str, str]) -> list[str]:
+def _orphan_files(plain: dict[str, str | None], files: dict[str, str]) -> list[str]:
     """The files of ``images/`` that no image record points to.
 
     Args:
-        records: the image records by id.
+        plain: the stored file of each image in its plain form (see :func:`_plain_files`).
         files: the files of ``images/`` (see :func:`stored_files`).
 
     Returns:
         Their paths relative to the project folder, sorted.
     """
-    used = {_key(plain) for r in records.values() if (plain := normalise_relative(r.file))}
+    used = {_key(path) for path in plain.values() if path}
     return sorted(relative for key, relative in files.items() if key not in used)
+
+
+def _plain_files(records: list[ImageRecord]) -> dict[str, str | None]:
+    """The stored file of each image in its plain form, worked out once per check (#2143).
+
+    Args:
+        records: the image records.
+
+    Returns:
+        Image id to :func:`activelabel.core.safe_paths.normalise_relative` of its ``file``.
+    """
+    return {r.id: normalise_relative(r.file) for r in records}
 
 
 def _tasks_missing_images(project_dir: Path, known: set[str]) -> list[dict[str, Any]]:
@@ -262,19 +277,18 @@ def keypoint_mismatches(project_dir: Path, annotations: AnnotationSet) -> list[s
     )
 
 
-def _has_file(project_dir: Path, stored: str, files: dict[str, str]) -> bool:
+def _has_file(project_dir: Path, plain: str | None, files: dict[str, str]) -> bool:
     """Whether the stored file of an image is there.
 
     Args:
         project_dir: folder of the project.
-        stored: the ``file`` of the image record.
+        plain: the ``file`` of the image record in its plain form (None when it would leave the folder).
         files: the files of ``images/`` (see :func:`stored_files`).
 
     Returns:
         True when the file exists; a file outside ``images/`` is looked up on disk, and a path that would
         leave the project folder (#1657) counts as gone.
     """
-    plain = normalise_relative(stored)
     if plain is None:
         return False
     if plain.startswith("images/"):
@@ -282,18 +296,23 @@ def _has_file(project_dir: Path, stored: str, files: dict[str, str]) -> bool:
     return (project_dir / plain).is_file()
 
 
-def missing_file_ids(project_dir: Path, files: dict[str, str] | None = None) -> list[str]:
+def missing_file_ids(
+    project_dir: Path, files: dict[str, str] | None = None, plain: dict[str, str | None] | None = None
+) -> list[str]:
     """Ids of the images of a project whose original file is gone.
 
     Args:
         project_dir: folder of the project.
         files: the files of ``images/`` when already listed (see :func:`stored_files`); listed here otherwise.
+        plain: the plain stored file of each image when already worked out (see :func:`_plain_files`).
 
     Returns:
         The ids, in the order of the manifest.
     """
     files = stored_files(project_dir) if files is None else files
-    return [r.id for r in Manifest(project_dir).load().values() if not _has_file(project_dir, r.file, files)]
+    if plain is None:
+        plain = _plain_files(Manifest(project_dir).all_readonly())
+    return [image_id for image_id, path in plain.items() if not _has_file(project_dir, path, files)]
 
 
 def check_project(project_dir: Path) -> IntegrityReport:
@@ -305,19 +324,19 @@ def check_project(project_dir: Path) -> IntegrityReport:
     Returns:
         The report (empty lists when everything is in place).
     """
-    manifest = Manifest(project_dir)
-    records = manifest.load()
-    known = set(records)
+    records = Manifest(project_dir).all_readonly()  # only read: the shared records (#2143)
+    known = {r.id for r in records}
     report = IntegrityReport(images=len(records))
     files = stored_files(project_dir)
-    missing = set(missing_file_ids(project_dir, files))
-    report.missing_files = [{"id": r.id, "name": r.name} for r in records.values() if r.id in missing]
+    plain = _plain_files(records)
+    missing = set(missing_file_ids(project_dir, files, plain))
+    report.missing_files = [{"id": r.id, "name": r.name} for r in records if r.id in missing]
     report.versions = _version_problems(project_dir, known, missing)
     annotations = load_annotations_readonly(project_dir)
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
         report.point_count_mismatch = keypoint_mismatches(project_dir, annotations)
-    report.orphan_files = _orphan_files(records, files)
+    report.orphan_files = _orphan_files(plain, files)
     report.tasks_missing_images = _tasks_missing_images(project_dir, known)
     report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report
