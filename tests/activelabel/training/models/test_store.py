@@ -41,11 +41,9 @@ def models(setup, tmp_path):
     return client, state, runner
 
 
-def finished_run(state, runner, **params):
+def finished_run(state, runner, model="resnet18", **params):
     store = RunStore(state.store.dir(1))
-    n = store.create(
-        RunConfig(dataset=1, model="resnet18", params={"epochs": 2, **params}, metric="accuracy")
-    )
+    n = store.create(RunConfig(dataset=1, model=model, params={"epochs": 2, **params}, metric="accuracy"))
     runner.enqueue(1, n["number"])
     wait_for(lambda: store.get(n["number"])["status"] == "done")
     return n["number"]
@@ -115,6 +113,18 @@ def test_save_list_current_and_delete(models):
     assert client.get("/api/projects/1/models/2").status_code == 404
     third = finished_run(state, runner)
     assert client.post("/api/projects/1/models", json={"run": third}).json()["number"] == 3  # never reused
+
+
+def test_only_a_model_that_predicts_here_becomes_or_is_made_the_current_one(models):
+    """#2331: a saved YOLO run does not become the current model, and it cannot be made current."""
+    client, state, runner = models
+    yolo = client.post("/api/projects/1/models", json={"run": finished_run(state, runner, "yolo26n-cls")})
+    assert yolo.json()["current"] is False and yolo.json()["can_predict"] is False
+    resnet = client.post("/api/projects/1/models", json={"run": finished_run(state, runner)}).json()
+    assert resnet["current"] is True and ModelStore(state.store.dir(1)).current() == resnet["number"]
+    refused = client.patch(f"/api/projects/1/models/{yolo.json()['number']}", json={"current": True})
+    assert refused.status_code == 409 and refused.json()["code"] == "model_cannot_predict"
+    assert client.get("/api/projects/1/models").json()["current"] == resnet["number"]
 
 
 def test_export_onnx(models):
