@@ -12,7 +12,7 @@ const { NUDGE_WAIT } = await import('../../../../../src/activelabel/web/static/j
 
 setMessages({
   'shapes.polygon': '{label}, polygon {n}', 'shapes.region': '{label}, region {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.read_only': 'Read only here',
-  'shapes.poly_start': 'Start a {label}', 'shapes.poly_drawing_one': '{n} vertex', 'shapes.poly_drawing_other': '{n} vertices', 'shapes.poly_vertex': 'Vertex {n} of {total}',
+  'shapes.poly_start': 'Start a {label}', 'shapes.poly_crosses': 'Crosses itself', 'shapes.poly_drawing_one': '{n} vertex', 'shapes.poly_drawing_other': '{n} vertices', 'shapes.poly_vertex': 'Vertex {n} of {total}',
 }, 'en');
 
 /** A stand-in canvas: the image is 200 × 100 px on screen. */
@@ -265,4 +265,15 @@ test('#2054: the key listener of the window goes away with the canvas that left 
     window.addEventListener = add;
     window.removeEventListener = remove;
   }
+});
+
+test('#1663: Enter on a polygon that crosses itself saves nothing and the status line says why', () => {
+  const { canvas, editor, changes } = make();
+  editor.setTool('polygon');
+  for (const [x, y] of [[20, 20], [180, 90], [180, 20], [20, 90]]) pointer('pointerdown', canvas.element, x, y, { ctrlKey: true });
+  key('Enter');
+  assert.equal(changes.length, 0);
+  assert.equal(editor.status.textContent, 'Crosses itself');
+  key('Escape');
+  assert.equal(editor.status.textContent, 'Start a cat');
 });
