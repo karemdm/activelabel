@@ -68,3 +68,13 @@ test('#2160: the review names a model as the other screens do (architecture and 
   assert.equal(box.querySelector('tbody .tr-review-model').textContent, 'SSDlite 320 MobileNetV3');
   assert.equal(nameOf({ model: 'other', label: 'Other' }), 'Other');
 });
+
+test('#2295: the review lists what the form chose besides the table: version, start, metric, device', () => {
+  const box = document.createElement('div');
+  box.append(...reviewNodes({ children: [child('c1')], warnings: [], config_yaml: '' }, undefined, [['Split version', 'v2 · 80/10/10'], ['Device', 'CPU']]));
+  assert.deepEqual([...box.querySelectorAll('.tr-review-facts dt')].map((n) => n.textContent), ['Split version', 'Device']);
+  assert.deepEqual([...box.querySelectorAll('.tr-review-facts dd')].map((n) => n.textContent), ['v2 · 80/10/10', 'CPU']);
+  const none = document.createElement('div');
+  none.append(...reviewNodes({ children: [child('c1')], warnings: [], config_yaml: '' }));
+  assert.equal(none.querySelector('.tr-review-facts'), null);
+});

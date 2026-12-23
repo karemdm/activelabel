@@ -601,6 +601,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .tr-review-table th[scope="row"], .tr-review-table .tr-review-model { text-align: left; }
 /* the review uses the dialog's width and shows the whole model name, wrapped (#1904) */
 .tr-review-table { width: 100%; }
+.tr-review-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+.tr-review-facts dt { color: var(--text-secondary); }
+.tr-review-facts dd { margin: 0; }
 .tr-review-table th[scope="row"], .tr-review-table .tr-review-model { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; min-width: 12ch; }
 /* paired comparison of two replicas runs (#965) */
 .pc-panel { margin-top: var(--space-4); }

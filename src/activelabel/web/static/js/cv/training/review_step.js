@@ -69,9 +69,10 @@ export function downloadYaml(text) {
  * The nodes of the review: the trainings table, the warnings and the download button.
  * @param {*} review The review of the server's plan.
  * @param {(child: *) => string} [nameOf] The name of the model of a training (the server's label by default).
+ * @param {Array<[string, string]>} [facts] What the form chose that changes the result: `[name, value]` pairs.
  * @returns {HTMLElement[]} The nodes.
  */
-export function reviewNodes(review, nameOf = (child) => child.label) {
+export function reviewNodes(review, nameOf = (child) => child.label, facts = []) {
   const warnings = review.warnings || [];
   const children = review.children || [];
   const named = children.length > 1;
@@ -79,6 +80,7 @@ export function reviewNodes(review, nameOf = (child) => child.label) {
   return [
     el('h3', { class: 'section-title', id: 'tr-review-title' }, t('tr.review_title')),
     el('p', { class: 'muted' }, [t('tr.review_intro'), defaults ? t('tr.review_default_note') : ''].filter(Boolean).join(' ')),
+    facts.length ? el('dl', { class: 'tr-review-facts' }, ...facts.flatMap(([name, value]) => [el('dt', null, name), el('dd', null, value)])) : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-review-table', 'aria-labelledby': 'tr-review-title' },
       el('thead', null, el('tr', null,
         named ? el('th', { scope: 'col' }, t('tr.review_training')) : null,
