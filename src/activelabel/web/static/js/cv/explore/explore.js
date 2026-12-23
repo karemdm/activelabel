@@ -25,7 +25,7 @@ import { scrollToNode } from '../../shell/motion.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { can, targetsOf } from '../common/capabilities.js';
+import { can, targetsOf } from '../../shell/capabilities.js';
 
 /** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
 export const TEXT_MODEL = 'clip_vit_b32';

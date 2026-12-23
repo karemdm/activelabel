@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { TASKS, projectOf } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location })) {
@@ -19,14 +20,14 @@ const POINTS = { ids: ['a', 'b', 'c', 'd'] };
 const MARKS = marksOf({ classes: ['cat', 'dog'], codes: [2, 3, 3, 0] }, POINTS.ids);
 
 test('a regression project has no class mode; the mode and the outline switch are kept for each project', () => {
-  assert.deepEqual(modesFor('detection'), ['cluster', 'annotated', 'class']);
-  assert.deepEqual(modesFor('regression'), ['cluster', 'annotated']);
+  assert.deepEqual(modesFor(projectOf('detection')), ['cluster', 'annotated', 'class']);
+  assert.deepEqual(modesFor(projectOf('regression')), ['cluster', 'annotated']);
   localStorage.clear();
-  assert.equal(readMode(1, 'detection'), 'cluster');
+  assert.equal(readMode(1, projectOf('detection')), 'cluster');
   rememberMode(1, 'class');
-  assert.equal(readMode(1, 'detection'), 'class');
-  assert.equal(readMode(2, 'detection'), 'cluster');   // another project
-  assert.equal(readMode(1, 'regression'), 'cluster');   // a mode the project does not have
+  assert.equal(readMode(1, projectOf('detection')), 'class');
+  assert.equal(readMode(2, projectOf('detection')), 'cluster');   // another project
+  assert.equal(readMode(1, projectOf('regression')), 'cluster');   // a mode the project does not have
   assert.equal(readClusters(1), true);
   rememberClusters(1, false);
   assert.equal(readClusters(1), false);
@@ -82,4 +83,8 @@ test('#1743: the marks are a number per point: 0 not annotated, 1 annotated with
   assert.deepEqual([...marks.byClass], [['b', 'cat']]);
   assert.equal(marksOf(null, ['a']).annotated.size, 0);
   assert.equal(marksOf({ classes: [], codes: [1] }, ['a', 'b']).annotated.size, 1);   // a point the codes do not reach is not annotated
+});
+
+test('#1915: for the 5 tasks only the one whose classes are targets has no class mode', () => {
+  for (const task of TASKS) assert.equal(modesFor(projectOf(task)).includes('class'), task !== 'regression', task);
 });

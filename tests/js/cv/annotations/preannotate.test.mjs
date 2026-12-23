@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle as drain, until, wait, pause } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -65,7 +66,7 @@ test('#712: a regression project pre-annotates values: targets, no confidence, r
   const task = { id: 1, name: 'T1', images: 3, unlabeled: 1, unreviewed: 2, models: ['m2'] };
   const run = { number: 1, model: 2, model_label: 'ResNet-18', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'done', threshold: null, options: {}, counts: { images: 2, objects: 4 } };
   const reviewed = [];
-  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'regression' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, reviewImages: (id) => reviewed.push(id) });
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'regression', capabilities: CAPABILITIES.regression } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, reviewImages: (id) => reviewed.push(id) });
   document.body.appendChild(pre.node);
   await withApi({ models: [model], tasks: [task], runs: [run] }, () => pre.load());
   const text = pre.node.textContent;
@@ -333,7 +334,7 @@ test('#1808: any type can reject its suggestions, and what waits for review stay
   const run = { number: 1, model: 3, model_label: 'SSD', task: 1, task_name: 'T1', scope: 'unreviewed', status: 'done', threshold: 0.3, options: {}, counts: { images: 2, objects: 5, replaced: 4 } };
   const model = { number: 3, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'car', in_project: true }] };
   for (const [models, reviewable] of [[[model], true], [[{ ...model, supported: false }], false]]) {
-    const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+    const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
     document.body.appendChild(pre.node);
     await withApi({ models, tasks: [task], runs: [run] }, () => pre.load());
     const text = pre.node.textContent;
@@ -432,7 +433,7 @@ test('#1811: the keypoint sentence is only in the test-time augmentation hint of
   const tta = { name: 'tta', type: 'bool', default: false, min: 0, max: 1, step: 1, level: 'basic' };
   const model = (kind) => ({ number: 1, supported: true, current: true, label: 'M', task_kind: kind, options: [tta], classes: [{ name: 'a', in_project: true }, { name: 'b', in_project: true }] });
   for (const [kind, project, hint, buttons] of [['keypoints', 'keypoints', /left\/right pairs/, 'All'], ['detection', 'detection', /^Mirrors the image\.\s/, 'All'], ['regression', 'regression', /^Mirrors the image\.\s/, 'All targets']]) {
-    const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: project } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+    const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: project, capabilities: CAPABILITIES[project] } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
     document.body.appendChild(pre.node);
     await withApi({ models: [model(kind)], tasks: [{ id: 1, name: 'T1', unlabeled: 1, unreviewed: 0 }], runs: [] }, () => pre.load());
     assert.match(pre.node.querySelector('#pre-opt-tta-hint').textContent, hint, kind);
@@ -491,7 +492,7 @@ test('#1809: a task waiting for review has "Review in the app", which opens the 
   setMessages({ 'pre.review_app': 'Review in the app', 'pre.review_app_aria': 'Review {name} in the app', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.pending_one': '{n} image by {models}', 'pre.pending_other': '{n} images by {models}' }, 'en');
   const model = { number: 3, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'car', in_project: true }] };
   const task = { id: 4, name: 'T4', images: 3, unlabeled: 0, unreviewed: 2, models: ['m3'] };
-  const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  const pre = preannotateBlock({ projectId: 9, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
   document.body.appendChild(pre.node);
   try {
     await withApi({ models: [model], tasks: [task], runs: [] }, () => pre.load());
@@ -590,7 +591,7 @@ test('#1809: the images selected in the gallery are a choice of their own: count
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   let selected = [];
-  const ctx = { project: { task: 'detection' }, gallerySelected: () => selected };
+  const ctx = { project: { task: 'detection', capabilities: CAPABILITIES.detection }, gallerySelected: () => selected };
   const pre = preannotateBlock({ projectId: 5, ctx }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
   document.body.appendChild(pre.node);
   const task = () => pre.node.querySelector('#pre-task');
@@ -630,7 +631,7 @@ test('#1810: a cancelled run says what it kept, and says only "Cancelled" when i
   const base = { model: 3, model_label: 'SSD', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'cancelled', options: {} };
   const runs = [{ ...base, number: 2, counts: { images: 4, objects: 9 } }, { ...base, number: 1, counts: {} }];
   const model = { number: 3, supported: false, label: 'SSD', task_kind: 'detection', options: [], classes: [] };
-  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
   document.body.appendChild(pre.node);
   await withApi({ models: [model], tasks: [], runs }, () => pre.load());
   const text = pre.node.textContent;

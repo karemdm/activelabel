@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, wait } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
@@ -20,7 +21,7 @@ setMessages({ 'step.annotations': 'Annotations' }, 'en');
 test('the Annotations step is a hidden panel with its tabs, and it can open pre-annotation on a model', () => {
   const tabs = [];
   const page = {
-    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    ctx: { project: { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
     projectId: 1, refreshProject: async () => true,
     tabsView: (key, label, list) => {
       tabs.push(...list.map((x) => x.id));
@@ -54,10 +55,10 @@ test('a regression project has no CVAT panel, even though the project is read af
     syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
   };
   const panel = annotationsPanel(page);
-  page.ctx.project = { id: 1, task: 'detection', classes: [], counts: {} };
+  page.ctx.project = { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} };
   panel.refresh();
   assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, false, 'other types keep the CVAT panel');
-  page.ctx.project = { id: 1, task: 'regression', classes: ['age'], counts: {} };
+  page.ctx.project = { id: 1, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'], counts: {} };
   panel.refresh();
   assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, true);
   assert.deepEqual(hidden, ['annotate'], 'the app annotator does not label values: its tab goes (#2083)');
@@ -67,7 +68,7 @@ test('a regression project has no CVAT panel, even though the project is read af
 test('the import report comes back after a reload, with one message for the unmatched annotations', async () => {
   setMessages({ 'ann.report_title': 'Check of the files', 'problem.no_images_matched': 'Nothing matches', 'ann.unmatched_other': '{n} unmatched' }, 'en');
   const page = {
-    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    ctx: { project: { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
     projectId: 1, refreshProject: async () => true,
     tabsView: (key, label, list) => {
       const node = document.createElement('div');
@@ -101,7 +102,7 @@ test('the import report comes back after a reload, with one message for the unma
 });
 
 const reportPage = () => ({
-  ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+  ctx: { project: { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
   projectId: 1, refreshProject: async () => true,
   tabsView: (key, label, list) => {
     const node = document.createElement('div');
@@ -237,7 +238,7 @@ test('the link of the FiftyOne button opens the Import and sync tab on the sessi
 });
 
 const summaryOf = (counts) => ({
-  loaded: true, task: 'detection', labels_total: 4, images_annotated: 2, labels_per_class: { car: 3, dog: 1 }, attribute_counts: counts,
+  loaded: true, task: 'detection', capabilities: CAPABILITIES.detection, labels_total: 4, images_annotated: 2, labels_per_class: { car: 3, dog: 1 }, attribute_counts: counts,
 });
 
 test('the summary shows how many labels have each value of an attribute, a bool as yes/no (#702)', async () => {
@@ -280,7 +281,7 @@ test('the summary shows no attribute block without attribute values (#702)', asy
 /** The page of the Annotations step with every tab's nodes in it and a record of the tabs selected and steps shown. */
 function summaryPage(selected) {
   return {
-    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    ctx: { project: { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
     projectId: 1, refreshProject: async () => true,
     tabsView: (key, label, list) => {
       const node = document.createElement('div');
@@ -512,7 +513,7 @@ test('mapping a column to a target recounts the modes and the line beside Import
   setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_add': 'Add objects', 'ann.mode_merge': 'Complete', 'ann.addition_objects_one': '{n} objects added', 'ann.addition_objects_other': '{n} objects added', 'ann.addition_skipped_one': '{n} objects skipped', 'ann.addition_skipped_other': '{n} objects skipped', 'ann.summary_add_one': 'Adds {n} objects', 'ann.summary_add_other': 'Adds {n} objects' }, 'en');
   window.sessionStorage.clear();
   const page = reportPage();
-  page.ctx.project = { ...page.ctx.project, task: 'regression', classes: ['brilho', 'verde'], counts: { annotated: 3 } };
+  page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brilho', 'verde'], counts: { annotated: 3 } };
   const report = mkReport({
     format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'], token: 'abc',
     counts: { labels_total: 2 }, targets_unknown: { value: 2 }, addition: { objects_added: 2, objects_skipped: 0 },
@@ -542,7 +543,7 @@ test('mapping a column to a target recounts the modes and the line beside Import
 test('#1771: a regression column the project lacks is imported into the target chosen for it', async () => {
   window.sessionStorage.clear();
   const page = reportPage();
-  page.ctx.project = { ...page.ctx.project, task: 'regression', classes: ['brilho', 'verde'] };
+  page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brilho', 'verde'] };
   const report = mkReport({
     format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'],
     counts: { labels_total: 2 }, targets_unknown: { value: 2 },
@@ -566,7 +567,7 @@ test('#1771: a regression column the project lacks is imported into the target c
 test('#2155: a class of the file the project lacks is imported into the class chosen for it, and the previews follow', async () => {
   window.sessionStorage.clear();
   const page = reportPage();
-  page.ctx.project = { ...page.ctx.project, task: 'keypoints', classes: ['person'], counts: { annotated: 1 } };
+  page.ctx.project = { ...page.ctx.project, task: 'keypoints', capabilities: CAPABILITIES.keypoints, classes: ['person'], counts: { annotated: 1 } };
   const report = mkReport({
     format: 'yolo', inferred_task: 'keypoints', can_import: true, options: ['import', 'discard'], token: 'abc',
     classes_found: ['class_0'], classes_new: ['class_0'], counts: { labels_total: 8, labels_per_class: { class_0: 8 } },
@@ -631,7 +632,7 @@ test('#2191: the list of the import report is "Targets found" in a regression pr
   window.sessionStorage.clear();
   for (const [task, title] of [['regression', 'Targets found'], ['classification', 'Classes found']]) {
     const page = reportPage();
-    page.ctx.project = { ...page.ctx.project, task, classes: ['width'] };
+    page.ctx.project = { ...page.ctx.project, task, capabilities: CAPABILITIES[task], classes: ['width'] };
     const report = mkReport({
       format: task, inferred_task: task, can_import: true, options: ['import', 'discard'],
       counts: { labels_total: 40, labels_per_class: { width: 40 } }, classes_found: ['width'],

@@ -9,6 +9,7 @@ import { el, fill } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 import { fieldError } from '../../shell/widgets.js';
+import { can } from '../../shell/capabilities.js';
 
 /**
  * Whether the General form differs from the saved project.
@@ -54,7 +55,7 @@ export function generalSection(page, id) {
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
-  const mode = p0.task === 'segmentation' ? modeField(p0, () => sync()) : null;
+  const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
   const form = el('form', { class: 'ps-general', novalidate: true },
     el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
     el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),

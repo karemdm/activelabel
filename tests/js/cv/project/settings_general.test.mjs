@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { wait } from '../../helpers/wait.mjs';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Event: window.Event, Node: window.Node, Event: window.Event, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -24,7 +25,7 @@ test('the General form is changed by a new name, description or segmentation mod
   assert.equal(generalChanged(p, { name: 'Q', description: 'd' }), true);
   assert.equal(generalChanged({ name: 'P' }, { name: 'P', description: '' }), false);
   assert.equal(generalChanged(p, { name: 'P', description: '' }), true);
-  const seg = { name: 'R', description: '', task: 'segmentation', segmentation_mode: 'semantic' };
+  const seg = { name: 'R', description: '', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'semantic' };
   assert.equal(generalChanged(seg, { name: 'R', description: '', mode: 'semantic' }), false);
   assert.equal(generalChanged(seg, { name: 'R', description: '', mode: 'instance' }), true);
   assert.equal(generalChanged({ ...seg, segmentation_mode: null }, { name: 'R', description: '', mode: 'instance' }), false, 'no mode saved counts as objects apart');
@@ -35,7 +36,7 @@ test('a project of another type has no mode field and sends none; the name hint 
   const sent = [];
   globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => '{}' }; };
   try {
-    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection' }, links: [] }, refreshProject: async () => true };
+    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
     const section = generalSection(page, 'settings/general');
     document.body.replaceChildren(section.node);
     assert.equal(section.node.querySelector('fieldset'), null);
@@ -56,7 +57,7 @@ test('a project of another type has no mode field and sends none; the name hint 
 test('a segmentation project switches its mode: the warning before saving, the 409 under the cards, the overlap warning after', async () => {
   const real = globalThis.fetch;
   const sent = [];
-  const project = { id: 23, name: 'Roads', description: '', task: 'segmentation', segmentation_mode: 'semantic' };
+  const project = { id: 23, name: 'Roads', description: '', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'semantic' };
   const answer = { current: { ok: false, status: 409, body: { code: 'segmentation_mode_has_instance_models', detail: 'x', params: { count: 2 } } } };
   globalThis.fetch = async (url, init = {}) => {
     if (init.method !== 'PATCH') return { ok: true, status: 200, text: async () => '{}' };
@@ -92,7 +93,7 @@ test('a segmentation project switches its mode: the warning before saving, the 4
 });
 
 test('the type badge follows the saved project when the page redraws the section', () => {
-  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'segmentation', segmentation_mode: 'instance' }, links: [] }, refreshProject: async () => true };
+  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'instance' }, links: [] }, refreshProject: async () => true };
   const section = generalSection(page, 'settings/general');
   document.body.replaceChildren(section.node);
   const badge = () => section.node.querySelector('.ps-type').textContent;

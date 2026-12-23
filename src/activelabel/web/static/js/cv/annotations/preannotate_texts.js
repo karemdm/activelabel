@@ -3,6 +3,7 @@
  * where the others have labels or classes. */
 
 import { num, t } from '../../shell/i18n.js';
+import { can } from '../../shell/capabilities.js';
 
 /** @typedef {import('./preannotate.js').PreannotateState} PreannotateState */
 
@@ -38,7 +39,7 @@ export const textKey = (key, values) => (values && VALUE_TEXTS[key]) || key;
  *  @param {PreannotateState} block The state of the tab.
  *  @returns {boolean} True for a regression project. */
 export function regression(block) {
-  return !!(block.page.ctx && block.page.ctx.project) && block.page.ctx.project.task === 'regression';
+  return can(block.page.ctx && block.page.ctx.project, 'numeric_targets');
 }
 
 /** The key of a text for the project of the tab (see textKey).

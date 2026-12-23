@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { regression, textKey, tk, unavailableNotes, weightsNotes } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate_texts.js');
 
-const tab = (task) => /** @type {*} */ ({ page: { ctx: { project: task ? { task } : null } } });
+const tab = (task) => /** @type {*} */ ({ page: { ctx: { project: task ? { task, capabilities: CAPABILITIES[task] } : null } } });
 
 test('a regression project says values: its texts have their own keys, the others keep theirs', () => {
   assert.equal(textKey('pre.result', true), 'pre.result_values');

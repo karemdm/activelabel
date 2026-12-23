@@ -9,7 +9,7 @@ import { num, t, tn, tr } from '../../shell/i18n.js';
 import { classPicker, readClassCounts } from '../../shell/class_picker.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { can } from '../common/capabilities.js';
+import { can } from '../../shell/capabilities.js';
 
 /** How long the toast with "Undo" stays (ms). */
 export const UNDO_MS = 8000;

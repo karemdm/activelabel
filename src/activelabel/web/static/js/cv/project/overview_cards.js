@@ -14,6 +14,7 @@ import { el, icon, SVG_NS } from '../../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { emptyState, statusBadge } from '../../shell/widgets.js';
+import { can } from '../../shell/capabilities.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
@@ -59,11 +60,11 @@ export function healthStats(s, project) {
     stat(t('ovc.coverage'), percent(done, active), tn('ovc.without', active - done)),
   ];
   const classes = s.classes || [];
-  if (project.task === 'regression' || !classes.length) return out;
+  if (can(project, 'numeric_targets') || !classes.length) return out;
   const objects = classes.reduce((sum, c) => sum + (c.objects || 0), 0);
-  if (project.task === 'classification') out.push(stat(t('ovc.classes'), num(classes.length), tn('ovc.with_images', classes.filter((c) => c.images).length)));
+  if (can(project, 'single_class')) out.push(stat(t('ovc.classes'), num(classes.length), tn('ovc.with_images', classes.filter((c) => c.images).length)));
   else out.push(stat(t('ovc.objects'), num(objects), s.annotated ? t('ovc.per_image', { n: nf1.format(objects / s.annotated) }) : null));
-  const unit = project.task === 'classification' ? 'images' : 'objects';
+  const unit = can(project, 'single_class') ? 'images' : 'objects';
   const used = classes.filter((c) => (c[unit] || 0) > 0);   // a class nobody uses is not the rarest: it is unused (#2159)
   if (used.length > 1) {
     const rarest = used.reduce((low, c) => (c[unit] < low[unit] ? c : low));
@@ -97,8 +98,8 @@ function unusedLine(n, unit, showTab) {
  */
 export function classBars(s, project, showTab = null) {
   const classes = s.classes || [];
-  if (project.task === 'regression' || !classes.length) return null;
-  const unit = project.task === 'classification' ? 'images' : 'objects';
+  if (can(project, 'numeric_targets') || !classes.length) return null;
+  const unit = can(project, 'single_class') ? 'images' : 'objects';
   const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, user: true, value: c[unit] || 0, colour: classColour(project, c.name).color }));
   const more = classes.length - rows.length;
   return el('figure', { class: 'ov-bars' },

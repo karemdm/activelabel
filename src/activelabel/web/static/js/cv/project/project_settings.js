@@ -14,18 +14,19 @@ import { storageSection } from './storage.js';
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { subnav } from '../../shell/subnav.js';
+import { can } from '../../shell/capabilities.js';
 
 /** The id of a section: the address `#settings/<section>` opens the page on it. */
 export const sectionId = (name) => `settings/${name}`;
 
 /**
  * The sections the page shows for a project, in order.
- * @param {{task: string}} project The project.
+ * @param {Record<string, any>} project The project, with its capabilities.
  * @returns {string[]} Their names; a regression project (its classes are targets) has no Classes or Attributes section, only a keypoints project has Keypoints, and Delete is always the last.
  */
 export function sectionsOf(project) {
-  const regression = project.task === 'regression';
-  return ['general', ...(regression ? [] : ['classes']), ...(project.task === 'keypoints' ? ['keypoints'] : []), ...(regression ? [] : ['attributes']),
+  const targets = can(project, 'numeric_targets');
+  return ['general', ...(targets ? [] : ['classes']), ...(can(project, 'keypoint_schema') ? ['keypoints'] : []), ...(targets ? [] : ['attributes']),
     'cvat', 'integrity', 'storage', 'package', 'delete'];
 }
 

@@ -8,6 +8,7 @@ import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, icon } from '../shell/dom.js';
 import { fmtDateTime, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
+import { can } from '../shell/capabilities.js';
 
 /** @typedef {import('./external.js').ExternalState} ExternalState */
 
@@ -138,7 +139,7 @@ export function sessionCard(block, s, lead = false) {
     s.status === 'open' && !legacy ? el('p', { class: 'muted' }, t('annotate.pull_hint')) : null,
     s.status === 'open' && tool === 'fiftyone' ? el('p', { class: 'muted small fo-mouse-hint' },
       /* regions by class are drawn as polygons: the hint of a semantic project leaves the boxes out (#986) */
-      t(block.ctx.project && block.ctx.project.task === 'segmentation' && block.ctx.project.segmentation_mode === 'semantic' ? 'annotate.fo_mouse_hint_semantic' : 'annotate.fo_mouse_hint')) : null,
+      t(can(block.ctx.project, 'segmentation_mode') && block.ctx.project.segmentation_mode === 'semantic' ? 'annotate.fo_mouse_hint_semantic' : 'annotate.fo_mouse_hint')) : null,
     diffShown ? block.diffView(block.projectId, s.diff) : null,
     el('div', { class: 'session-actions' }, ...buttons));
 }

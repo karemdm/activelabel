@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPABILITIES, TASKS, projectOf } from '../../helpers/capabilities.mjs';
+import { CAPABILITIES, TASKS, projectOf } from '../helpers/capabilities.mjs';
 
-const { can, capabilitiesOf, targetsOf } = await import('../../../../src/activelabel/web/static/js/cv/common/capabilities.js');
+const { can, capabilitiesOf, targetsOf } = await import('../../../src/activelabel/web/static/js/shell/capabilities.js');
 
 /* what each screen compared by task name before #1915 */
 const BEFORE = {

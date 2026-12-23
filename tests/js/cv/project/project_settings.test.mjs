@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../../helpers/wait.mjs';
+import { CAPABILITIES, TASKS, projectOf } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
@@ -13,9 +14,9 @@ const { sectionId, sectionsOf, settingsPanel } = await import('../../../../src/a
 
 test('the sections: General, Classes, Keypoints (only keypoints), Attributes, CVAT, Integrity, Storage, Export and Delete last', () => {
   const tail = ['cvat', 'integrity', 'storage', 'package', 'delete'];
-  assert.deepEqual(sectionsOf({ task: 'detection' }), ['general', 'classes', 'attributes', ...tail]);
-  assert.deepEqual(sectionsOf({ task: 'keypoints' }), ['general', 'classes', 'keypoints', 'attributes', ...tail]);
-  assert.deepEqual(sectionsOf({ task: 'regression' }), ['general', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'detection', capabilities: CAPABILITIES.detection }), ['general', 'classes', 'attributes', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'keypoints', capabilities: CAPABILITIES.keypoints }), ['general', 'classes', 'keypoints', 'attributes', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'regression', capabilities: CAPABILITIES.regression }), ['general', ...tail]);
   assert.equal(sectionId('classes'), 'settings/classes');
 });
 
@@ -32,7 +33,7 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
   try {
     window.requestAnimationFrame = (f) => f();
     globalThis.requestAnimationFrame = window.requestAnimationFrame;
-    const ctx = { project: { id: 1, name: 'P', description: '', task: 'detection', classes: ['a'], class_colors: {} }, panels: {}, links: [], watchers: [], openSettings: () => {} };
+    const ctx = { project: { id: 1, name: 'P', description: '', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a'], class_colors: {} }, panels: {}, links: [], watchers: [], openSettings: () => {} };
     const panel = settingsPanel({ ctx, projectId: 1, kindActive: () => false, jobStarted: async () => {}, refreshProject: async () => true });
     document.body.replaceChildren(panel.node);
     await panel.mount();
@@ -50,4 +51,12 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
     assert.deepEqual(sent, [{ name: 'New name', description: '' }]);
     assert.equal(ctx.project.name, 'New name');
   } finally { globalThis.fetch = real; }
+});
+
+test('#1915: for the 5 tasks the sections follow the capabilities as the task names did before', () => {
+  for (const task of TASKS) {
+    const sections = sectionsOf(projectOf(task));
+    assert.equal(sections.includes('classes') && sections.includes('attributes'), task !== 'regression', task);
+    assert.equal(sections.includes('keypoints'), task === 'keypoints', task);
+  }
 });

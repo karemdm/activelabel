@@ -6,6 +6,7 @@ import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
+import { can } from '../../shell/capabilities.js';
 
 /** The ways to colour the map; `cluster` is the one of a map nobody chose for. */
 export const MODES = ['cluster', 'annotated', 'class'];
@@ -17,24 +18,24 @@ const MODE_KEY = 'al-map-colour:';
 const CLUSTERS_KEY = 'al-map-clusters:';
 
 /**
- * The ways a project can colour its map: a regression project has no classes.
- * @param {string} task The task of the project.
+ * The ways a project can colour its map: a project whose classes are targets (regression) has no classes.
+ * @param {Record<string, any>} project The project, with its capabilities.
  * @returns {string[]} The modes.
  */
-export function modesFor(task) {
-  return task === 'regression' ? MODES.filter((m) => m !== 'class') : MODES;
+export function modesFor(project) {
+  return can(project, 'numeric_targets') ? MODES.filter((m) => m !== 'class') : MODES;
 }
 
 /**
  * The way the project colours its map, as it was left.
  * @param {number} projectId The project.
- * @param {string} task Its task.
+ * @param {Record<string, any>} project The project, with its capabilities.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
  * @returns {string} The mode (`cluster` when nothing usable is kept).
  */
-export function readMode(projectId, task, storage = undefined) {
+export function readMode(projectId, project, storage = undefined) {
   const saved = readItem(MODE_KEY + projectId, '', storage);
-  return modesFor(task).includes(saved) ? saved : 'cluster';
+  return modesFor(project).includes(saved) ? saved : 'cluster';
 }
 
 /**
