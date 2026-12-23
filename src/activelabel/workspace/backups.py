@@ -43,7 +43,7 @@ NAME = re.compile(
 )
 
 
-def make_backup(project_dir: Path, reason: str = "") -> str:
+def make_backup(project_dir: Path, reason: str = "", keep_names: frozenset[str] = frozenset()) -> str:
     """Copy ``annotations.json`` to a new safety copy and delete the oldest ones (see :func:`prune_backups`).
 
     Call it while holding :func:`activelabel.labels.model.annotations_lock`, before the file is changed.
@@ -51,6 +51,7 @@ def make_backup(project_dir: Path, reason: str = "") -> str:
     Args:
         project_dir: the project folder.
         reason: why the copy is made (one of :data:`REASONS`), kept in the name; empty when unknown.
+        keep_names: copies the prune of this call must not delete (the one a restore is reading).
 
     Returns:
         The file name of the copy, or an empty string when the project has no ``annotations.json``.
@@ -70,12 +71,15 @@ def make_backup(project_dir: Path, reason: str = "") -> str:
     n = 1 + max((int(m["n"] or 1) for m in same if m is not None), default=0)
     name = f"annotations.{stamp}{suffix}.bak.json" if n == 1 else f"annotations.{stamp}-{n}{suffix}.bak.json"
     shutil.copyfile(source, project_dir / name)
-    prune_backups(project_dir)
+    prune_backups(project_dir, keep_names=keep_names)
     return name
 
 
 def prune_backups(
-    project_dir: Path, keep: int = KEEP_BACKUPS, max_bytes: int = MAX_BACKUP_BYTES
+    project_dir: Path,
+    keep: int = KEEP_BACKUPS,
+    max_bytes: int = MAX_BACKUP_BYTES,
+    keep_names: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Delete the oldest safety copies of a project so that at most ``keep`` remain, in at most ``max_bytes``.
 
@@ -86,6 +90,7 @@ def prune_backups(
         project_dir: the project folder.
         keep: how many of the newest copies to keep.
         max_bytes: how much disk the copies kept may take together.
+        keep_names: copies never deleted, even when old or over the limits (they still count in them).
 
     Returns:
         The names of the copies deleted, oldest last.
@@ -97,7 +102,7 @@ def prune_backups(
             total += path.stat().st_size
         except OSError:
             continue
-        if k >= keep or (k > 0 and total > max_bytes):
+        if (k >= keep or (k > 0 and total > max_bytes)) and path.name not in keep_names:
             path.unlink(missing_ok=True)
             removed.append(path.name)
     return removed
@@ -241,7 +246,7 @@ def restore_backup(store: ProjectStore, project_id: int, name: str) -> dict[str,
             if label.lower() not in known:
                 known.add(label.lower())
                 classes.append(label)
-        saved = make_backup(project_dir, "restore")
+        saved = make_backup(project_dir, "restore", keep_names=frozenset({name}))
         if restored.task != project.task or classes != project.classes:
             project = store.update(project_id, task=restored.task, classes=classes)
         restored.classes = list(project.classes)
