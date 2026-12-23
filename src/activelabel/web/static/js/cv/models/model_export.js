@@ -1,8 +1,11 @@
 // @ts-check
 /* Step 6, Models: the exports of a saved model (#326): the formats it offers, the progress of each, its download and,
- * for ONNX, how it compares with PyTorch (#979). */
+ * for ONNX, how it compares with PyTorch (#979). Every way to get a file out of a model is one entry of the "Export"
+ * menu (#2085): the PyTorch weights, the package, and each format (download once exported, else export it); the
+ * progress, the failure and the ONNX check of a format stay in the line next to the menu. */
 import { fmtBytes, nf3, t } from '../../shell/i18n.js';
 import { el, icon } from '../../shell/dom.js';
+import { menuButton } from '../../shell/dialogs.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { toastError } from '../../shell/toast.js';
 
@@ -118,8 +121,12 @@ function cancellingBlock(m, fmt) {
 }
 
 /**
- * The export of one format: the progress, the download with its check, or the button that starts it.
+ * What an export says next to the Export menu: the progress with Cancel while it is queued or running, the reason it
+ * failed, or the check of a finished ONNX file. Nothing for a format that was not exported.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @param {string} fmt The format.
+ * @returns {HTMLElement|null} The line, or null when there is nothing to say.
  */
 export function exportBlock(state, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
@@ -130,21 +137,62 @@ export function exportBlock(state, m, fmt) {
     block.append(el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt, block) }, t('common.cancel')));
     return block;
   }
-  if (e.status === 'done') {
-    const link = el('a', { class: 'btn small', href: download(state, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
-    const note = onnxNote(e);
-    return note ? el('span', { class: 'md-export', 'data-format': fmt }, link, note) : link;
-  }
-  return el('span', { class: 'md-export', 'data-format': fmt },
-    el('button', { type: 'button', class: 'btn small', 'data-act': `export-${fmt}`, onclick: () => exportModel(state, m, fmt) }, t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format })),
-    e.status === 'failed' ? el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, failureText(e, format))) : null);
+  if (e.status === 'done') return onnxNote(e);
+  if (e.status === 'failed') return el('span', { class: 'md-export', 'data-format': fmt }, el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, failureText(e, format))));
+  return null;
 }
 
 /**
- * The exports of a model, one per format.
+ * The status lines of the exports of a model, one per format that has something to say.
  * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement[]} The lines, or one muted line when the model has no format yet.
  */
 export function exportBlocks(state, m) {
   const formats = exportFormats(state, m);
-  return formats.length ? formats.map((fmt) => exportBlock(state, m, fmt)) : [el('span', { class: 'muted md-export' }, t('md.export_later'))];
+  if (!formats.length) return [el('span', { class: 'muted md-export' }, t('md.export_later'))];
+  return /** @type {HTMLElement[]} */ (formats.map((fmt) => exportBlock(state, m, fmt)).filter(Boolean));
+}
+
+/**
+ * Downloads a file of the server, as a link with `download` does.
+ * @param {string} href Its address.
+ */
+export function fetchFile(href) {
+  const a = el('a', { href, download: '', hidden: '' });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/**
+ * The entries of the Export menu of a model: the PyTorch weights, then each format (its download once exported, else the
+ * export; one queued or running is disabled, its progress is in the line beside), then the package.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {{act: string, label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} The entries.
+ */
+export function exportItems(state, m) {
+  const formats = exportFormats(state, m).map((fmt) => {
+    const e = (m.exports || {})[fmt] || {};
+    const format = FORMAT_NAMES[fmt] || fmt;
+    if (e.status === 'queued' || e.status === 'running') return { act: `export-${fmt}`, label: t('md.exporting', { format }), disabled: true };
+    if (e.status === 'done') return { act: fmt, label: `${format} · ${fmtBytes(e.size || 0)}`, reason: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : undefined, onclick: () => fetchFile(download(state, m, fmt)) };
+    return { act: `export-${fmt}`, label: t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format }), onclick: () => exportModel(state, m, fmt) };
+  });
+  return [
+    { act: 'pt', label: t('md.download_pt'), reason: t('md.download_pt_help'), onclick: () => fetchFile(download(state, m, 'pytorch')) },
+    ...formats,
+    { act: 'package', label: t('md.download_package'), reason: t('md.download_package_help'), onclick: () => fetchFile(`/api/projects/${state.projectId}/models/${m.number}/package`) },
+  ];
+}
+
+/**
+ * The one Export menu of a model.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @returns {HTMLElement} The menu button.
+ */
+export function exportMenu(state, m) {
+  return menuButton('download', t('md.export_menu_aria', { n: m.number }), () => exportItems(state, m), 'md-export-menu', { text: `${t('md.export_menu')} ▾` });
 }

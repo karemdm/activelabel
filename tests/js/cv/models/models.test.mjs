@@ -267,26 +267,24 @@ test('a model card offers each export format it has and downloads the finished o
     panel.mount();
     await settle();
     const first = panel.node.querySelector('#model-1');
-    const onnx = first.querySelector('a[data-act="onnx"]');
-    assert.equal(onnx.getAttribute('href'), '/api/projects/5/models/1/download/onnx');
-    assert.match(onnx.textContent, /^ONNX · 2/);
-    const retry = first.querySelector('[data-act="export-torchscript"]');
-    assert.equal(retry.textContent, 'Export TorchScript again');
+    const menuLabels = (card) => { card.querySelector('.md-export-menu').click(); const labels = [...card.querySelectorAll('[role="menuitem"] .menu-label')].map((x) => x.textContent); return labels; };
+    const closeMenu = (card) => card.querySelector('.md-export-menu').click();
+    assert.equal(first.querySelectorAll('[data-act="onnx"], [data-act="export-torchscript"], [data-act="pt"], [data-act="package"]').length, 0, 'no export button outside the menu');
+    const labels = menuLabels(first);
+    assert.match(labels.join('|'), /md\.download_pt\|ONNX · 2.*\|.*TorchScript.*\|md\.download_package/);
     assert.match(first.textContent, /TorchScript failed: boom/);
+    closeMenu(first);
     assert.match(panel.node.querySelector('#model-2').textContent, /Export comes later/);
-    assert.equal(panel.node.querySelector('#model-2 [data-act^="export-"]'), null);
     const third = panel.node.querySelector('#model-3');
-    assert.equal(third.querySelector('[data-act="export-onnx"]').textContent, 'Export ONNX');
     assert.match(third.querySelector('[data-format="torchscript"]').textContent, /TorchScript export queued/);
     // a queued export reads the weights only later: the actions that read them stay, and it can be cancelled (#1759)
-    for (const act of ['preannotate', 'export-cancel-torchscript']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
-    // predicting on a batch and the downloads wait in the ⋯ menu (#1766)
-    third.querySelector('.md-more').click();
-    assert.deepEqual([...third.querySelectorAll('[role="menuitem"] .menu-label')].map((x) => x.textContent), ['md.batch_predict', 'md.download_pt', 'md.download_package']);
-    third.querySelector('.md-more').click();
+    for (const act of ['preannotate', 'export-cancel-torchscript', 'batch-predict']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
+    assert.equal(third.querySelectorAll('.md-export-menu').length, 1, 'one Export menu per model (#2085)');
+    closeMenu(third);
     assert.equal(panel.node.querySelector('tr[data-key="3"] .md-delete').disabled, true);
     assert.ok(panel.node.querySelector('.md-help'));
-    retry.click();
+    first.querySelector('.md-export-menu').click();
+    [...first.querySelectorAll('[role="menuitem"]')].find((x) => /TorchScript/.test(x.textContent)).click();
     await settle();
     assert.deepEqual(posted, [['/api/projects/5/models/1/export', { format: 'torchscript' }]]);
   } finally {
@@ -347,7 +345,7 @@ test('an own model card offers its settings and check, no download, and pre-anno
     assert.ok(second.querySelector('[data-act="batch-predict"]'));
     assert.equal(second.querySelector('[data-act="gradcam"]'), null, 'own models have no heat maps');
     assert.equal(second.querySelector('[data-act="own-check"]').textContent, 'Check again');
-    assert.equal(panel.node.querySelector('[data-act="pt"]'), null, 'nothing to download');
+    assert.equal(panel.node.querySelector('.md-export-menu'), null, 'nothing to download');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
