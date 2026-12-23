@@ -116,11 +116,12 @@ function rankClasses(per, items) {
  * @param {ClassTable['items']} items The parts shown.
  * @param {ClassTable['d']} d The answer of the preview.
  * @param {Record<string, any>} stats The statistics of the answer.
+ * @param {boolean} [regression] Whether the project is a regression one (no classes or objects to count).
  * @returns {{table: ClassTable, head: HTMLElement}} The table and its header row.
  */
-function buildClassTable(cls, items, d, stats) {
+function buildClassTable(cls, items, d, stats, regression = false) {
   const per = items.map((x) => statFor(stats, x));
-  const ranked = rankClasses(per, items);
+  const ranked = regression ? [] : rankClasses(per, items); // the values of the targets have their own panel (#2234)
   const table = /** @type {ClassTable} */ ({
     cls, items, per, d,
     bgTotal: per.reduce((a, s) => a + (Number(s.background) || 0), 0),
@@ -184,7 +185,7 @@ function warningLines(host, d, items, blocked, driftSaid) {
 export function drawReport(host, d, sizes, items, driftSaid = false) {
   const blocked = blockedParts(d);
   const emptyNote = emptyPartNote(host, blocked, trainBlockReason(sizes));
-  const { table, head } = buildClassTable(host.cls, items, d, d.stats || {});
+  const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, host.step.ctx.project?.task === 'regression');
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),

@@ -386,7 +386,7 @@ export function versionDetail(step, v) {
     el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
     partsBar(items, barLabel(items)),
     legend(items),
-    cardBalance(items, v.stats),
+    (v.stats || {}).targets ? null : cardBalance(items, v.stats), // a regression version has its targets instead (#2234)
     cardTargets(items, v.stats, step.projectId),
     cardPixels(items, v.stats),
     warns.length ? el('details', { class: 'ds-warn-group' },

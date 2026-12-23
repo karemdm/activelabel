@@ -71,3 +71,13 @@ test('a 0 in a part that has no images is not marked: nobody lacks a class there
   assert.equal(box.querySelectorAll('td.ds-zero').length, 0);
   assert.deepEqual([...box.querySelectorAll('tr.ds-rare')].map((r) => r.querySelector('th').textContent), []);
 });
+
+test('the preview of a regression version has no objects-per-class rows (#2234)', () => {
+  const previewBox = document.createElement('div');
+  const host = { step: { projectId: 1, ctx: { project: { task: 'regression' } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+  const stats = { train: { images: 30, objects: { brightness: 28 } }, val: { images: 15, objects: { brightness: 14 } } };
+  drawReport(host, { options: {}, stats, warnings: [], leaks: null }, { train: 30, val: 15 }, ITEMS.slice(0, 2));
+  assert.equal(previewBox.querySelector('tr.sub'), null);
+  assert.ok(!previewBox.textContent.includes('brightness'));
+  assert.ok(previewBox.querySelector('table.ds-table'));
+});
