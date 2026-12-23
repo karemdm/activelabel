@@ -362,9 +362,21 @@ jobs:
           cache: npm
       - name: Install the Node tools
         run: npm ci --no-audit --no-fund
-      - name: Install Firefox and WebKit
+      - name: Install the system libraries of Firefox and WebKit
         timeout-minutes: 10
-        run: npx playwright install --with-deps firefox webkit
+        run: npx playwright install-deps firefox webkit
+      - name: Download Firefox and WebKit
+        # the download from Playwright's CDN sometimes stalls (the first run hung at 70%): a stalled try is
+        # stopped after 3 minutes and tried again
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "30000"
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 npx playwright install firefox webkit && exit 0
+            echo "download attempt $attempt did not finish"
+          done
+          exit 1
       - name: Flows on Firefox and WebKit
         env:
           PW_ALL_BROWSERS: "1"
