@@ -29,6 +29,7 @@ from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelStore
+from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -149,8 +150,9 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
         ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
         which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
         ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
-        with its pre-annotations still to review, #1808), ``dataset_deleted`` and ``dataset_kept`` (see
-        :func:`_dataset_view`, #1827); ``evaluating`` is the model being evaluated now, or None.
+        with its pre-annotations still to review, #1808), ``run_deleted`` (the run it was saved from is gone,
+        #1826), ``dataset_deleted`` and ``dataset_kept`` (see :func:`_dataset_view`, #1827); ``evaluating`` is
+        the model being evaluated now, or None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
@@ -161,6 +163,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     active = iter(state.manifest(project_id).active_ids())
     pending = pending_by_model(annotations.images if annotations else {}, active)
     versions = DatasetStore(project_dir)
+    runs = {run["number"] for run in RunStore(project_dir).list()}
     models = [
         {
             **card,
@@ -169,6 +172,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             "can_explain": gradcam.explains(card),
             "pending_images": pending.get(f"m{card['number']}", 0),
+            "run_deleted": isinstance(card.get("run"), int) and card["run"] not in runs,
             **_dataset_view(versions, card),
             **_own_view(state, project_id, card, classes),
         }
