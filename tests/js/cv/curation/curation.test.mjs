@@ -585,3 +585,49 @@ test('#2053: coming back to the step reads the counts once and does not reopen t
   assert.equal(calls.project, 0, 'show() must not call refreshProject');
   assert.equal(calls.counts, 1);
 });
+
+/** Mounts the step on a project of one image, in the `view` tab, with that image selected; returns the panel and the POSTs made. */
+async function withSelection(view) {
+  const ctx = { project: { id: 8, counts: { active: 1 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 8, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    const path = url.split('?')[0];
+    if (init && init.method === 'POST') posted.push(path);
+    const query = new URLSearchParams(url.split('?')[1]);
+    const body = path.endsWith('/images')
+      ? { total: 1, items: [], ids: query.get('ids_only') ? ['a'] : undefined }
+      : { '/api/projects/8/curation': { totals: { measured: 1, active: 1 }, flagged: 0, issues: {}, thresholds: {} }, '/api/projects/8/curation/suggested': { total: 0, kinds: {} } }[path] || { changed: 1, ids: ['a'], deleted: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  await panel.mount();
+  await wait();
+  if (view !== 'active') { panel.node.querySelector(`[data-view="${view}"]`).click(); await wait(); }
+  panel.node.querySelector('[data-act="all"]').click();
+  await wait();
+  return { panel, posted };
+}
+
+test('Exclude and Restore on a selection run once however often they are clicked (#430, #2093)', async () => {
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.restore': 'Restore' }, 'en');
+  const real = globalThis.fetch;
+  document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  try {
+    const { panel, posted } = await withSelection('active');
+    const exclude = panel.node.querySelector('[data-act="exclude"]');
+    exclude.click(); exclude.click();
+    await wait();
+    assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
+    panel.node.remove();
+    const second = await withSelection('excluded');
+    const restore = second.panel.node.querySelector('[data-act="restore"]');
+    restore.click(); restore.click();
+    await wait();
+    assert.deepEqual(second.posted, ['/api/projects/8/images/restore']);
+    second.panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+    document.getElementById('toasts')?.remove();
+  }
+});

@@ -115,3 +115,21 @@ test('#1096: the steps of the training environment read as text, with the packag
   assert.equal(jobMessage({ message: 'train_env_install:ultralytics,pillow,numpy' }), 'Installing ultralytics, pillow, numpy…');
   assert.equal(jobMessage({ message: 'train_env_install:torch' }), 'Installing torch…');
 });
+
+test('editing any setup field clears the message of the last test (#465)', async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'Wrong password.', code: 'auth_failed', params: {} }) });
+  tools.openToolSetup('cvat', { url: 'http://a', username: 'u' }, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  const result = dlg.querySelector('#tool-result');
+  for (const id of ['#tool-url', '#tool-user', '#tool-secret']) {
+    const field = dlg.querySelector(id);
+    assert.ok(field, id);
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    for (let i = 0; i < 20 && !result.textContent; i += 1) await settle();
+    assert.match(result.textContent, /Wrong password/, id);
+    field.dispatchEvent(new window.Event('input'));
+    assert.equal(result.textContent, '', id);
+  }
+  dlg.remove();
+  delete globalThis.fetch;
+});

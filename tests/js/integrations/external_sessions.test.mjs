@@ -51,3 +51,26 @@ test('sessionCard: the scope of a session says its issue, its task or its one im
   assert.match(sessionCard(block, session('open', { scope: 'issue', issue: 'blur' })).getAttribute('aria-label'), /Issue Blurry/);
   assert.equal(sessionCard(block, session('open', { scope: 'selected', images: 1 })).dataset.session, 's1');
 });
+
+/** Clicks the first button of an open session while the API refuses it with `status`; returns how often the sessions were read again. */
+async function refusedPull(status) {
+  let reloads = 0;
+  const block = makeBlock({ ctx: { fiftyoneEdited: {} }, loadSessions: async () => { reloads += 1; } });
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status, text: async () => JSON.stringify({ detail: 'gone' }) });
+  try {
+    const btn = sessionCard(block, session('open'), true).querySelector('.session-actions button');
+    btn.click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(btn.disabled, false, 'the button can be used again');
+  } finally {
+    globalThis.fetch = real;
+  }
+  return reloads;
+}
+
+test('a session button refused with 404 or 409 reads the sessions again, any other error does not (#2093)', async () => {
+  assert.equal(await refusedPull(404), 1);
+  assert.equal(await refusedPull(409), 1);
+  assert.equal(await refusedPull(500), 0);
+});

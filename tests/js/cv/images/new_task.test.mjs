@@ -67,6 +67,47 @@ test('a task made from files redraws the page once, and the result card says it'
   }
 });
 
+test('an upload that adds no image leaves no task: no success mark, the form again, and the card says why (#417, #2093)', async () => {
+  const { dialog, hooks } = makeDialog();
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const body = options.method === 'POST' ? { task: { id: 5 }, report: { added: 0, rejected: 1 } } : { removed: true };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    dialog.open();
+    choose('a.png');
+    document.getElementById('new-task-create').click();
+    await settle();
+    assert.equal(document.getElementById('new-task-close').textContent, 'common.cancel', 'back on the form, not on the done stage');
+    assert.match(document.querySelector('.report-card').textContent, /images\.none_added/);
+    assert.equal(document.querySelector('.report-card .report-line.ok'), null);
+    assert.equal(hooks.tasks, 1);
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
+test('the foot of the dialog says Cancel until something was done, and Close after the upload (#2093)', async () => {
+  const { dialog } = makeDialog();
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => ({ ok: true, status: 200, text: async () => JSON.stringify(options.method === 'POST' ? { task: { id: 5 }, report: { added: 1 } } : { closed: true }) });
+  try {
+    dialog.open();
+    const foot = document.getElementById('new-task-close');
+    const before = foot.textContent;
+    choose('a.png');
+    document.getElementById('new-task-create').click();
+    await settle();
+    assert.equal(before, 'common.cancel');
+    assert.equal(foot.textContent, 'common.close');
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
 test('#342: a name the server rejects is said once, under the field; the files wait; the cancelled form starts empty', async () => {
   const { dialog } = makeDialog();
   const real = globalThis.fetch;
