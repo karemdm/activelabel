@@ -130,12 +130,19 @@ def test_every_listed_network_class_is_a_module_of_ultralytics_or_torch(safe_loa
         "yolo26n-cls.yaml",
         "yolov8n-seg.yaml",
         "yolov8n-pose.yaml",
+        "yolo26n-obb.yaml",
+        "yolov8n-obb.yaml",
     ],
 )
 def test_a_catalog_yolo_network_saved_whole_opens(safe_load, tmp_path, config):
     """A network built as Ultralytics builds the catalog models, saved whole as its checkpoints are."""
     tasks = pytest.importorskip("ultralytics.nn.tasks")
-    kind = {"seg": tasks.SegmentationModel, "pose": tasks.PoseModel, "cls": tasks.ClassificationModel}
+    kind = {
+        "seg": tasks.SegmentationModel,
+        "pose": tasks.PoseModel,
+        "cls": tasks.ClassificationModel,
+        "obb": tasks.OBBModel,
+    }
     model = kind.get(config.split("-")[-1].removesuffix(".yaml"), tasks.DetectionModel)(config, verbose=False)
     path = tmp_path / "best.pt"
     torch.save({"model": model.half(), "ema": None, "train_args": {"imgsz": 64}}, path)
