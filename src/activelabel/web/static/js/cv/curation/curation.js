@@ -198,14 +198,15 @@ function buildPanel(state) {
   state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   state.sections = state.tabsView('curation', t('cur.sections'), [
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, state.split = el('div', { class: 'cur-split' },
+    /* the limits take the whole width above the problems, their histograms side by side; beside the grid only the
+       compact map, which fits the screen without a scroll of its own (#2248) */
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [state.noticeBox, state.limitsPanel, state.split = el('div', { class: 'cur-split' },
       el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node),
       state.side = el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
             el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(state) }, t('cur.side_map_open'))),
-          state.sideMap),
-        state.limitsPanel))] },
+          state.sideMap)))] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [state.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [state.distBox] },
   ], 'problems');
