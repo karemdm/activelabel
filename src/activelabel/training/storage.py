@@ -45,20 +45,33 @@ SECONDS_PER_DAY = 86400
 def walk_sizes(path: Path) -> Iterator[tuple[tuple[str, ...], int]]:
     """The files under a folder with their sizes (links are not followed; unreadable files are skipped).
 
+    One directory listing per folder: the size comes with each entry of :func:`os.scandir` (on Windows
+    without asking the system again per file), so a project of 50 000 images is not one ``lstat`` per
+    image (#2143).
+
     Args:
         path: the folder.
 
     Yields:
         ``(parts, bytes)`` per file: the names from ``path`` down to the file, and its size.
     """
-    for folder, _dirs, files in os.walk(path):
-        base = Path(folder).relative_to(path).parts
-        for name in files:
+    pending: list[tuple[str, tuple[str, ...]]] = [(str(path), ())]
+    while pending:
+        folder, base = pending.pop()
+        try:
+            with os.scandir(folder) as entries:
+                listed = list(entries)
+        except OSError:
+            continue
+        for entry in listed:
             try:
-                size = os.lstat(os.path.join(folder, name)).st_size
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append((entry.path, (*base, entry.name)))
+                    continue
+                size = entry.stat(follow_symlinks=False).st_size
             except OSError:
                 continue
-            yield (*base, name), size
+            yield (*base, entry.name), size
 
 
 def folder_size(path: Path) -> int:
