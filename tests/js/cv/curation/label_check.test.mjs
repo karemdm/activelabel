@@ -18,7 +18,7 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.estimate_stale': 'Stale estimate: check again', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 
@@ -135,6 +135,23 @@ test('a finished estimate carries the initial-estimate mark and a model check do
       await wait();
       assert.equal(!!block.node.querySelector('#lc-estimate'), shown);
       assert.match(block.node.textContent, /1 image checked/);
+      block.node.remove();
+    });
+  }
+});
+
+test('#2305: once a model can check, the estimate says to check again instead of promising to go away', async () => {
+  for (const [models, text] of [[[{ number: 1 }], /Stale estimate/], [[{ number: 2, can_predict: false }], /Initial estimate/]]) {
+    const routes = {
+      [`GET ${BASE}/models`]: { models },
+      [`GET ${BASE}/curation/mistakenness`]: { status: 'done', source: 'estimate', checked: 1, suspects: 1 },
+    };
+    await withServer(routes, async () => {
+      const block = labelCheckBlock({ projectId: 4 });
+      document.body.append(block.node);
+      await block.load();
+      await wait();
+      assert.match(block.node.querySelector('#lc-estimate').textContent, text);
       block.node.remove();
     });
   }

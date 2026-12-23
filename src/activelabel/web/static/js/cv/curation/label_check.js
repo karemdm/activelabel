@@ -152,7 +152,10 @@ function summary(lc) {
   if (state.status !== 'done') return [];
   const rows = [el('p', null, tn('lc.summary', state.checked || 0, { found: num(state.suspects || 0) }))];
   if (state.scope) rows.push(el('p', { class: 'sim-note', id: 'lc-scope' }, icon('info'), t('lc.scope', { name: state.scope.name || '' })));
-  if (isEstimate(state)) rows.push(el('p', { class: 'sim-note', id: 'lc-estimate' }, icon('info'), t('lc.estimate')));
+  if (isEstimate(state)) {   // once a model can check, the estimate says to check again (#2305: it said the notice would go away)
+    const stale = lc.models.some(canCheck);
+    rows.push(el('p', { class: 'sim-note', id: 'lc-estimate' }, icon('info'), t(stale ? 'lc.estimate_stale' : 'lc.estimate')));
+  }
   else if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));
   else if (state.seen_in_training) rows.push(el('p', { class: 'sim-note' }, icon('info'), tn('lc.seen', state.seen_in_training)));
   if (state.fiftyone_error) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.fo_failed', { error: state.fiftyone_error })));

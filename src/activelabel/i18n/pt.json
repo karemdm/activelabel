@@ -4431,6 +4431,7 @@
   "lc.model_auto": "Automático",
   "lc.model_cannot": "{model} (não prevê aqui)",
   "lc.estimate": "Estimativa inicial: feita a partir do mapa de semelhança, sem um modelo treinado. Quando houver um modelo treinado, a verificação usa o modelo e este aviso desaparece.",
+  "lc.estimate_stale": "Estimativa inicial, feita sem um modelo treinado. Agora já há um modelo: clique em Verificar de novo para usar o modelo.",
   "lc.no_models": "Salve um modelo para verificar com as previsões dele. Sem um, usa-se uma estimativa inicial a partir do mapa de semelhança (só classificação).",
   "lc.needs_model": "Sem um modelo salvo, este tipo de projeto não pode ser verificado: salve um modelo para verificar os rótulos com as previsões dele.",
   "lc.needs_embeddings": "Sem um modelo treinado, a verificação usa os embeddings do mapa de semelhança.",
