@@ -3,6 +3,7 @@
  * next-step line. */
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
+import { percent } from './numbers.js';
 
 /**
  * An error message under a form field, marked on the field itself (`aria-invalid` and `aria-describedby`), so a
@@ -155,7 +156,7 @@ export function classList(classes) {
  * @returns {HTMLElement} The bar.
  */
 export function progressBar(done, total, label) {
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const pct = percent(done, total);
   const bar = el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': label || t('common.progress') },
     el('div', { class: 'progress-fill', style: `width:${pct}%` }));
   return bar;

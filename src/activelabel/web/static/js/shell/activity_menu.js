@@ -4,6 +4,7 @@
  * Activity page. Pure builders: the button, the reading and the cancel confirmation are in queue.js. */
 import { el, icon } from './dom.js';
 import { num, t } from './i18n.js';
+import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
 import { eventName, jobLabel, relativeTime, statusDot, statusWord } from './activity_format.js';
 
@@ -39,7 +40,7 @@ export function projectLabel(row) {
 export function runningRow(row, onCancel) {
   const name = jobLabel(row.kind, 'other', row);
   const running = row.status === 'running';
-  const pct = row.total > 0 ? Math.min(100, Math.round((row.done / row.total) * 100)) : null;
+  const pct = row.total > 0 ? percent(row.done, row.total) : null;
   const where = row.position ? t('queue.position', { n: num(row.position) }) : t('queue.waiting');
   return el('li', { class: `act-menu-row st-${row.status}`, 'data-job': row.id },
     el('div', { class: 'act-menu-what' },

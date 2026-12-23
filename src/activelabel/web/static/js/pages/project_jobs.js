@@ -9,6 +9,7 @@ import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
+import { percent } from '../shell/numbers.js';
 import { poll } from '../shell/poll.js';
 import { readJson, writeJson } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -157,7 +158,7 @@ function renderJobs(fm) {
   fm.jobsBox.classList.toggle('min', fm.jobsPrefs.min);
   clearTimeout(fm.jobsFade);
   if (!shown.length) { fill(fm.jobsBox); fm.jobsLive.textContent = ''; return; }
-  const pct = running.length === 1 && running[0].total ? Math.round((running[0].done / running[0].total) * 100) : null;
+  const pct = running.length === 1 && running[0].total ? percent(running[0].done, running[0].total) : null;
   const summary = running.length
     ? `${tn('jobs.running_n', running.length)}${pct != null ? ` · ${pct}%` : ''}${running.length === 1 && running[0].message ? ` · ${jobMessage(running[0])}` : ''}`
     : `${statusText(latest[0].status)} · ${kindText(fm, latest[0].kind, latest[0])}`;

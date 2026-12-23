@@ -6,7 +6,7 @@
  * other field of the label (track, attributes, tags, score, model) and every other label as it was, and never lets a
  * point leave the image. A ring needs at least 3 points: taking one away from a triangle takes the ring away, and a
  * label with no ring left goes with it. */
-import { clamp } from './box_geometry.js';
+import { clamp } from '../../../shell/numbers.js';
 
 /** The fewest points of a ring. */
 export const MIN_POINTS = 3;

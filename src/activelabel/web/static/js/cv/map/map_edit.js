@@ -7,6 +7,7 @@
 import { MIN_POINTS, onView, pathOf, pointerOn, svg } from './map_outline.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { clamp } from '../../shell/numbers.js';
 import { toastError } from '../../shell/toast.js';
 
 const STEP = 0.01;       // an arrow key moves a corner this much (Shift: BIG_STEP)
@@ -14,7 +15,7 @@ const BIG_STEP = 0.05;
 const HISTORY = 50;      // changes Ctrl+Z can take back
 
 /** A point kept inside the map. */
-const clamp = (p) => [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))];
+const clampPoint = (p) => [clamp(p[0], 0, 1), clamp(p[1], 0, 1)];
 
 /**
  * Starts editing the outline of a group.
@@ -69,7 +70,7 @@ export function editDown(dw, e) {
   if (corner >= 0) dw.drag = corner;
   else {
     dw.drag = Number(mid) + 1;
-    dw.pts.splice(dw.drag, 0, clamp(pointerOn(dw.overlay, e)));
+    dw.pts.splice(dw.drag, 0, clampPoint(pointerOn(dw.overlay, e)));
   }
   if (dw.overlay.setPointerCapture && e.pointerId != null) dw.overlay.setPointerCapture(e.pointerId);
   dw.api.paint();
@@ -82,7 +83,7 @@ export function editDown(dw, e) {
  */
 export function editMove(dw, e) {
   if (dw.drag < 0) return;
-  dw.pts[dw.drag] = clamp(pointerOn(dw.overlay, e));
+  dw.pts[dw.drag] = clampPoint(pointerOn(dw.overlay, e));
   dw.api.paint();
 }
 
@@ -108,7 +109,7 @@ export function editKey(dw, e) {
   const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
   if (e.key in moves && corner >= 0) {
     remember(dw);
-    dw.pts[corner] = clamp([dw.pts[corner][0] + moves[e.key][0], dw.pts[corner][1] + moves[e.key][1]]);
+    dw.pts[corner] = clampPoint([dw.pts[corner][0] + moves[e.key][0], dw.pts[corner][1] + moves[e.key][1]]);
     changed(dw, corner);
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && corner >= 0) removeCorner(dw, corner);
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') undo(dw);
