@@ -96,7 +96,7 @@ function columnsOf(chosen, env, models = []) {
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
     { key: 'metric', label: resultHead(models), numeric: true, value: valueOf, cell: (m) => resultCell(m, mixed) },
     { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : el('span', { title: isImported(m) ? t('md.measured_origin') : null }, fmtMetric(testOf(m)))) },
-    { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
+    { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => (m.size ? fmtBytes(m.size) : '—') },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => deleteButton(m, env) },

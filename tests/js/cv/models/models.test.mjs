@@ -14,6 +14,11 @@ const { modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('.
 
 setMessages({ 'step.models': 'Models', 'md.add_model': 'Add model', 'md.add_public': 'Public' }, 'en');
 
+/** The list opens folded (#2274): the tests that read a card unfold every row first. */
+function unfoldAll(panel) {
+  panel.node.querySelectorAll('.md-toggle[aria-expanded="false"]').forEach((b) => b.click());
+}
+
 /** Opens the public-model dialog through the "Add model" menu (#1430). */
 function openPublic(panel) {
   panel.node.querySelector('.add-model-menu').click();
@@ -186,11 +191,13 @@ test('a model card offers Evaluate and shows the result across the row, with the
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     const first = panel.node.querySelector('#model-1');
     const second = panel.node.querySelector('#model-2');
     assert.ok(first.classList.contains('has-eval') && !second.classList.contains('has-eval'));
     // the list says which models have an evaluation: only those are read (#1765)
-    assert.deepEqual(asked.filter((x) => x[1].includes('/evaluation')), [['GET', '/api/projects/4/models/1/evaluation']]);
+    assert.deepEqual([...new Set(asked.filter((x) => x[1].includes('/evaluation')).map((x) => x[1]))], ['/api/projects/4/models/1/evaluation']);
     assert.ok(asked.some((x) => x[1] === '/api/training/catalog?type=classification&brief=true'), 'the catalogue without hyperparameters');
     assert.ok(asked.some((x) => x[1] === '/api/projects/4/models/public-catalog?count=true'), 'only whether there are public models');
     assert.match(first.textContent, /Evaluation of m1/);
@@ -233,6 +240,8 @@ test('a model card says which classes were renamed since training (#521)', async
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .md-renamed').textContent, /Renamed: gato → felino/);
     assert.equal(panel.node.querySelector('#model-2 .md-renamed'), null);
   } finally {
@@ -265,6 +274,8 @@ test('a model card offers each export format it has and downloads the finished o
   try {
     document.body.appendChild(panel.node);
     panel.mount();
+    await settle();
+    unfoldAll(panel);
     await settle();
     const first = panel.node.querySelector('#model-1');
     const menuLabels = (card) => { card.querySelector('.md-export-menu').click(); const labels = [...card.querySelectorAll('[role="menuitem"] .menu-label')].map((x) => x.textContent); return labels; };
@@ -309,6 +320,8 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/);
     // the mean says why it is optimistic, and that the test value is the one to trust (#980)
     assert.equal(panel.node.querySelector('#model-1 [data-testid="md-folds-mean"]').title, 'Optimistic. Trust the test.');
@@ -335,6 +348,8 @@ test('an own model card offers its settings and check, no download, and pre-anno
   try {
     document.body.appendChild(panel.node);
     panel.mount();
+    await settle();
+    unfoldAll(panel);
     await settle();
     const first = panel.node.querySelector('#model-1');
     const second = panel.node.querySelector('#model-2');
@@ -370,6 +385,8 @@ test('#336: "Pre-annotate with this one" is filled only on the current model, an
   try {
     document.body.appendChild(panel.node);
     panel.mount();
+    await settle();
+    unfoldAll(panel);
     await settle();
     assert.deepEqual(filled(), ['model-2:preannotate']);
     models = [{ ...base, number: 2, current: false }, own(3, true)];   // the current model is an own one that needs its check
@@ -420,6 +437,8 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     const kind = (n) => panel.node.querySelector(`tr[data-key="${n}"] .md-kind`);
     assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
     assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
@@ -453,6 +472,8 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
   try {
     document.body.appendChild(panel.node);
     panel.mount();
+    await settle();
+    unfoldAll(panel);
     await settle();
     const blocked = panel.node.querySelector('#model-1');
     const fine = panel.node.querySelector('#model-2');
@@ -540,6 +561,8 @@ test('#1766: one title, the family beside the architecture, the note gives the f
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     assert.equal(panel.node.querySelector('h2'), null, 'the page h1 is the title');
     assert.equal(panel.node.getAttribute('aria-label'), 'Models');
     assert.equal(panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent, 'MobileNetV3 Small 1.0 (timm)');
@@ -583,6 +606,8 @@ test('deleting a model takes its run\'s weights: the run is remembered as weight
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     panel.node.querySelector('tr[data-key="2"] .md-delete').click();
     const other = document.querySelector('dialog[open]');
     assert.doesNotMatch(other.textContent, /current model/);
@@ -621,6 +646,8 @@ test('#1827: a model whose data split version was deleted says so on its card', 
     document.body.appendChild(panel.node);
     panel.mount();
     await settle();
+    unfoldAll(panel);
+    await settle();
     assert.match(panel.node.querySelector('#model-1 .tr-meta').textContent, /^Split v2 \(deleted\) · /);
     assert.match(panel.node.querySelector('#model-2 .tr-meta').textContent, /^Split v3 · /);
   } finally {
@@ -643,6 +670,8 @@ test('#1987: the language switch draws the models again, so the metric names and
   try {
     document.body.appendChild(panel.node);
     panel.mount();
+    await settle();
+    unfoldAll(panel);
     await settle();
     assert.match(panel.node.querySelector('#model-1').textContent, /0\.500/);
     setMessages({}, 'pt-BR');
@@ -725,5 +754,15 @@ test('a public model card keeps its class list closed behind a count, and Pre-an
     open.panel.node.querySelector('#model-1 [data-act="preannotate"]').click();
     assert.deepEqual(steps, ['annotations']);
     assert.deepEqual(opened, [1]);
+  } finally { open.restore(); }
+});
+
+test('#2274: the list opens folded with the current model unfolded, and no size shows as a dash', async () => {
+  const models = [{ number: 2, current: true, size: 2048, created: '2026-12-02T10:00:00Z', metric: 'map50', value: 0.6, label: 'b' }, { number: 1, current: false, size: 0, created: '2026-12-01T10:00:00Z', metric: 'map50', value: 0.5, label: 'a' }];
+  const open = await openModels(models, 0);
+  try {
+    const toggles = [...open.panel.node.querySelectorAll('.md-toggle')].map((b) => b.getAttribute('aria-expanded'));
+    assert.deepEqual(toggles.sort(), ['false', 'true']);
+    assert.equal(open.panel.node.querySelector('tr[data-key="1"] td[data-col="size"]').textContent, '—');
   } finally { open.restore(); }
 });

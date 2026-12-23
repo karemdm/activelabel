@@ -79,9 +79,6 @@ export function listFooter({ total, all, page, query, onGo, onClear }) {
   return parts;
 }
 
-/** Up to this many models the table opens with every row unfolded. */
-const UNFOLDED_AT_FIRST = 6;
-
 /**
  * @typedef {object} ListState What these helpers read and change of the panel's state.
  * @property {any[]} models The saved models as last read.
@@ -113,11 +110,11 @@ export function keepModels(state, read, only) {
   if (JSON.stringify(read) !== before) state.rev += 1;
 }
 /**
- * A short list unfolds whole at first; a long one only the current model and the ones evaluated.
+ * The list opens folded, with the current model unfolded: every row unfolded took ~150 px and four models filled the screen (#2274).
  * @param {ListState} state The panel's state.
  */
 export function openAtFirst(state) {
   if (state.opened || !state.models.length) return;
   state.opened = true;
-  state.models.filter((m) => state.models.length <= UNFOLDED_AT_FIRST || m.current || (m.evaluation || {}).evaluated).forEach((m) => state.open.add(m.number));
+  state.models.filter((m) => m.current).forEach((m) => state.open.add(m.number));
 }
