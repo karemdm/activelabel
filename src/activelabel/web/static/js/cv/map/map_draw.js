@@ -5,7 +5,7 @@
  * colour; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
  * the groups (map_outline.js) and edits one (map_edit.js). */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
-import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
+import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg, viewOfTool } from './map_outline.js';
 import { MIN_BOX_PX, boxPolygon, idsInBox, keysHint, toolOfKey, toolSwitch } from './map_select.js';
 import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
 import { el, fill } from '../../shell/dom.js';
@@ -65,28 +65,31 @@ export function nameProblem(name, groups, id = '') {
  * @param {{points: () => *, groups: () => DrawnGroup[], limit: () => number,
  *   onDraft: () => void, onSave: (body: {name: string, color_index: number, polygon: number[][], ids: string[]}) => Promise<*>,
  *   onSaveOutline: (group: DrawnGroup, polygon: number[][]) => Promise<*>, onChanged: (id: string) => void,
- *   onMode: (on: boolean) => void, onSelect: (ids: string[], polygon: number[][]) => void}} o The points of the map, its groups and the most a project has, what draws the
+ *   onMode: (on: boolean) => void, onSelect: (ids: string[], polygon: number[][]) => void,
+ *   view?: () => import('./map_view.js').MapView, onPan?: (on: boolean) => void}} o The points of the map, its groups and the most a project has, what draws the
  *   map again (the images inside the outline changed), what saves a new group and a new outline of a group (both
  *   reject with the error of the server), what follows a group changed, what happens when a drawing or an
- *   editing starts or ends and what takes the images picked with the Box or the Lasso (#1406).
+ *   editing starts or ends, what takes the images picked with the Box or the Lasso (#1406), the zoom and the pan of
+ *   the map and what follows the Pan tool being picked or left (#2251).
  * @returns {{bar: HTMLElement, overlay: SVGSVGElement, edit: (group: DrawnGroup) => void,
  *   cancel: (why?: string) => void, active: () => boolean,
  *   allow: (on: boolean, reason?: string) => void, draft: () => Set<string>|null,
- *   tool: (tool: string) => void, toolKey: (e: KeyboardEvent) => boolean, saveAs: (polygon: number[][], ids: string[]) => void,
+ *   tool: (tool: string) => void, tools: HTMLElement, panning: () => boolean, repaint: () => void, toolKey: (e: KeyboardEvent) => boolean, saveAs: (polygon: number[][], ids: string[]) => void,
  *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay over
  *   the canvas, how to edit the outline of a group and cancel any mode, whether one
  *   is on, whether one may start (not while the map is computed; `reason` is the id of the text that says why not), the images inside the outline being drawn, the
- *   images of the group drawn again (its guide) and how to show the outlines of the groups.
+ *   images of the group drawn again (its guide), how to show the outlines of the groups, the segmented control of the
+ *   tools (put on the bar of the map) and whether the Pan tool is on.
  */
 export function drawTool(o) {
-  const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, reason: '', from: null, group: null };
+  const dw = { o, mode: '', pan: false, pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, reason: '', from: null, group: null };
   dw.api = { enter: (mode, label) => enter(dw, mode, label), cancel: (why, refocus) => cancel(dw, why, refocus), changed: () => { setInside(dw); paint(dw); }, paint: () => paint(dw) };
   dw.outlines = svg('g');
   dw.layer = svg('g', { class: 'sim-draft' });
   dw.overlay = /** @type {SVGSVGElement} */ (/** @type {unknown} */ (svg('svg', { class: 'sim-overlay', viewBox: `0 0 ${VIEW} ${VIEW}`, 'aria-hidden': 'true' }, dw.outlines, dw.layer)));
   dw.overlay.addEventListener('pointerdown', (e) => { if (dw.mode === 'edit') editDown(dw, e); else if (dw.mode === 'box') boxDown(dw, e); });
   dw.overlay.addEventListener('pointermove', (e) => {
-    if (dw.mode === 'draw') { dw.aim = pointerOn(dw.overlay, e); paint(dw); } else if (dw.mode === 'edit') editMove(dw, e); else if (dw.mode === 'box') boxMove(dw, e);
+    if (dw.mode === 'draw') { dw.aim = pointerOn(dw.overlay, e, viewOfTool(dw)); paint(dw); } else if (dw.mode === 'edit') editMove(dw, e); else if (dw.mode === 'box') boxMove(dw, e);
   });
   dw.overlay.addEventListener('pointerup', (e) => { if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') boxUp(dw, e); });
   dw.overlay.addEventListener('pointercancel', () => { if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') { dw.boxA = null; dw.boxB = null; paint(dw); } });
@@ -98,15 +101,16 @@ export function drawTool(o) {
   });
   dw.tools = toolSwitch((tool) => pickTool(dw, tool));
   dw.status = el('div', { class: 'sim-mode-status' });
-  dw.bar = el('div', { class: 'sim-mode', onkeydown: (e) => { if (e.key === 'Escape' && dw.mode) { e.preventDefault(); cancel(dw); } } },
-    dw.tools.node, dw.status);
+  const escape = (e) => { if (e.key === 'Escape' && dw.mode) { e.preventDefault(); cancel(dw); } };
+  dw.tools.node.addEventListener('keydown', escape);
+  dw.bar = el('div', { class: 'sim-mode', onkeydown: escape }, dw.status);
   return {
     bar: dw.bar, overlay: dw.overlay, cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
     edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
     allow: (on, reason = '') => { dw.allowed = on; dw.tools.disable(!on && !dw.mode); dw.reason = reason; describe(dw); },
-    tool: (tool) => pickTool(dw, tool), toolKey: (e) => toolKey(dw, e), saveAs: (polygon, ids) => saveAs(dw, polygon, ids),
+    tool: (tool) => pickTool(dw, tool), tools: dw.tools.node, panning: () => dw.pan && !dw.mode, repaint: () => paint(dw), toolKey: (e) => toolKey(dw, e), saveAs: (polygon, ids) => saveAs(dw, polygon, ids),
     draft: () => (dw.mode ? dw.insideSet : null),
-    outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId)),
+    outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId, viewOfTool(dw))),
   };
 }
 
@@ -115,15 +119,19 @@ function describe(dw) {
   if (dw.reason && !dw.allowed) dw.tools.node.setAttribute('aria-describedby', dw.reason); else dw.tools.node.removeAttribute('aria-describedby');
 }
 
-/** What picking a tool does: Move ends any tool, Box and Lasso start theirs (one selection, then Move again). */
+/** What picking a tool does: Select ends any tool, Box and Lasso start theirs (one selection, then Select again),
+ *  Pan makes a drag on the map move it (#2251) until another tool is picked. */
 function pickTool(dw, tool) {
   if (dw.mode && dw.mode !== 'draw' && dw.mode !== 'box') return;
-  if (dw.mode) cancel(dw, '', tool === 'move');
+  if (dw.mode) cancel(dw, '', tool === 'move' || tool === 'pan');
+  dw.pan = tool === 'pan';
+  dw.tools.press(dw.pan ? 'pan' : 'move');
+  dw.o.onPan?.(dw.pan);
   if (tool === 'box') startBox(dw);
   else if (tool === 'lasso') start(dw);
 }
 
-/** V, B and L pick the tools (not with a modifier key, not while a name is typed or an outline edited). Returns
+/** V, B, L and H pick the tools (not with a modifier key, not while a name is typed or an outline edited). Returns
  *  whether the key was one. */
 function toolKey(dw, e) {
   const tool = e.ctrlKey || e.metaKey || e.altKey || dw.mode === 'name' || dw.mode === 'edit' ? null : toolOfKey(e.key);
@@ -147,7 +155,7 @@ function startBox(dw) {
 
 function boxDown(dw, e) {
   if (e.button) return;
-  dw.boxA = pointerOn(dw.overlay, e);
+  dw.boxA = pointerOn(dw.overlay, e, viewOfTool(dw));
   dw.boxB = dw.boxA;
   dw.overlay.setPointerCapture?.(e.pointerId);
   paint(dw);
@@ -155,15 +163,15 @@ function boxDown(dw, e) {
 
 function boxMove(dw, e) {
   if (!dw.boxA) return;
-  dw.boxB = pointerOn(dw.overlay, e);
+  dw.boxB = pointerOn(dw.overlay, e, viewOfTool(dw));
   paint(dw);
 }
 
 /** Lets go of the box: a drag picks the images inside it and the tool ends; a click only is no selection. */
 function boxUp(dw, e) {
   if (!dw.boxA) return;
-  const b = pointerOn(dw.overlay, e);
-  const width = dw.overlay.getBoundingClientRect().width || VIEW;
+  const b = pointerOn(dw.overlay, e, viewOfTool(dw));
+  const width = (dw.overlay.getBoundingClientRect().width || VIEW) * viewOfTool(dw).zoom;   // map units to pixels, zoomed
   const moved = Math.hypot(b[0] - dw.boxA[0], b[1] - dw.boxA[1]) * width;
   const box = boxPolygon(dw.boxA, b);
   dw.boxA = null;
@@ -255,8 +263,8 @@ function setInside(dw) {
  *  second click of a double click, which closes the outline). */
 function onClick(dw, e) {
   if (dw.mode !== 'draw') return;
-  const p = pointerOn(dw.overlay, e);
-  const width = dw.overlay.getBoundingClientRect().width || VIEW;
+  const p = pointerOn(dw.overlay, e, viewOfTool(dw));
+  const width = (dw.overlay.getBoundingClientRect().width || VIEW) * viewOfTool(dw).zoom;   // map units to pixels, zoomed
   const near = (q) => !!q && Math.hypot(p[0] - q[0], p[1] - q[1]) * width <= CLOSE_PX;
   if (dw.pts.length >= MIN_POINTS && near(dw.pts[0])) { finish(dw); return; }
   if (!near(dw.pts[dw.pts.length - 1])) addPoint(dw, p);
@@ -310,9 +318,9 @@ function say(dw, text) {
   if (count) count.textContent = text;
 }
 
-/** Marks which tool is on: the Lasso while an outline is drawn, else Move. */
+/** Marks which tool is on: the Lasso while an outline is drawn, else Pan or Select. */
 function pressMode(dw, drawing) {
-  dw.tools.press(drawing ? 'lasso' : 'move');
+  dw.tools.press(drawing ? 'lasso' : dw.pan ? 'pan' : 'move');
 }
 
 /** The bar while the outline is drawn: what is going on, the counter and the buttons. */
@@ -389,12 +397,13 @@ export function colourPicker(picked, onPick) {
 function paint(dw) {
   if (!dw.mode) { fill(dw.layer); return; }
   if (dw.mode === 'edit') { paintEdit(dw); return; }
-  if (dw.mode === 'box') { fill(dw.layer, dw.boxA && dw.boxB ? svg('polygon', { points: pathOf(boxPolygon(dw.boxA, dw.boxB)) }) : null); return; }
+  if (dw.mode === 'box') { fill(dw.layer, dw.boxA && dw.boxB ? svg('polygon', { points: pathOf(boxPolygon(dw.boxA, dw.boxB), viewOfTool(dw)) }) : null); return; }
   const closed = dw.mode !== 'draw';
   const pts = closed ? dw.pts : [...dw.pts, dw.aim];
-  const [ax, ay] = onView(dw.aim);
+  const view = viewOfTool(dw);
+  const [ax, ay] = onView(dw.aim, view);
   fill(dw.layer,
-    svg(pts.length >= MIN_POINTS ? 'polygon' : 'polyline', { points: pathOf(pts) }),
-    ...dw.pts.map((p, i) => { const [x, y] = onView(p); return svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: i ? 4 : 6, class: i ? null : 'is-first' }); }),
+    svg(pts.length >= MIN_POINTS ? 'polygon' : 'polyline', { points: pathOf(pts, view) }),
+    ...dw.pts.map((p, i) => { const [x, y] = onView(p, view); return svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: i ? 4 : 6, class: i ? null : 'is-first' }); }),
     closed ? null : svg('g', { class: 'sim-aim' }, svg('line', { x1: ax - 8, y1: ay, x2: ax + 8, y2: ay }), svg('line', { x1: ax, y1: ay - 8, x2: ax, y2: ay + 8 })));
 }

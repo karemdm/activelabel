@@ -85,7 +85,7 @@
 .sim-colour-btn:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 .sim-empty { margin: var(--space-2); }
 /* drawing a group (#1290): an SVG over the canvas with the outlines; while drawing it takes the pointer and the keys */
-.sim-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.sim-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }   /* zoomed, what is out of the view is cut (#2251) */
 .sim-overlay.is-drawing { pointer-events: auto; cursor: crosshair; }
 .sim-overlay:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 .sim-outline polygon { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke: var(--c); stroke-width: 1.5; }
@@ -99,11 +99,21 @@
 .sim-draft circle.is-handle { cursor: move; outline: none; }
 .sim-draft circle.is-handle:focus-visible { stroke: var(--border-focus); stroke-width: 4; }
 .sim-draft circle.is-mid { fill: var(--c); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
-/* the tools and, beside them, the place of what the tool says (#2247): reserved, one line, so picking a tool moves nothing */
-.sim-mode { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-3); min-height: 2.75rem; margin: var(--space-3) 0; }
-.sim-mode .tabs { margin: 0; }
-.sim-mode-status, .sim-name-form { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
-.sim-mode-status:not(:empty) { padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: var(--accent-soft); }
+/* what the tool in use says floats over the top of the map (#2247, #2251): the tools are on the bar of the map, and
+   nothing moves when a tool starts or ends */
+.sim-mode { position: absolute; top: var(--space-2); left: var(--space-2); right: var(--space-2); z-index: 2; display: flex; justify-content: center; pointer-events: none; }
+.sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.sim-mode-status:not(:empty) { pointer-events: auto; max-width: 100%; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); box-shadow: var(--shadow-sm); }
+/* the zoom of the map (#2251): +, −, Fit and the keys float at its bottom end, as in Continuous Learning */
+.sim-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); z-index: 2; display: flex; gap: var(--space-1); padding: 2px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.sim-keys-panel { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); width: max-content; max-width: 22rem; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-md); }
+.sim-keys-panel[hidden] { display: none; }
+.sim-keys-title { margin: 0 0 var(--space-2); font-weight: 600; }
+.sim-keys-panel dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
+.sim-keys-panel dd { margin: 0; color: var(--text-secondary); }
+.sim-mapbox.is-pan canvas { cursor: grab; }
+.sim-mapbox.is-pan canvas:active { cursor: grabbing; }
+.sim-tools-switch .tab { display: inline-flex; align-items: center; gap: var(--space-1); }
 /* the buttons and the count keep their size; the name of the tool (the pressed tool says it too) gives way first */
 .sim-mode-status .btn, .sim-name-form > strong, .sim-name-form .btn { flex: none; white-space: nowrap; }
 .sim-mode-status > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,11 +124,6 @@
 .sim-name-field { display: inline-flex; align-items: center; gap: var(--space-2); }
 .sim-name-field input { width: 14rem; max-width: 100%; }
 .sim-name-form { flex-wrap: wrap; }   /* the form that names a group may take a second line */
-/* under 1280 px the bar of the tool has a row of its own under the tools, kept even when empty (#2247) */
-@media (max-width: 1279px) {
-  .sim-mode { grid-template-columns: minmax(0, 1fr); justify-items: start; }
-  .sim-mode-status { box-sizing: border-box; min-height: 2.75rem; justify-self: stretch; }
-}
 .sim-name-form .tr-form-error { flex: 1 1 100%; margin: 0; }
 .sim-colours { display: inline-flex; gap: var(--space-1); }
 .sim-colour { position: relative; display: inline-flex; }
@@ -319,9 +324,6 @@
 .map-bar-tools { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .map-bar-tools .sim-bar { margin: 0; }
 .map-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
-.map-bar-model, .map-bar-licence { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.map-bar .btn.ghost { background: transparent; border-color: transparent; color: var(--accent-text); }
-.map-bar .btn.ghost:hover { background: var(--bg-hover); }
 .sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
 .sim-empty { display: grid; justify-items: center; align-content: center; min-height: 14rem; text-align: center; }
 .sim-empty .ds-empty { padding: var(--space-4); }
@@ -342,7 +344,7 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .map-legend[hidden] { display: none; }
 .map-legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .map-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model, .map-bar-licence { flex: 1 1 100%; white-space: normal; } }
+@media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } }
 
 /* The bar of the images selected on the map (#1406), under the map so it never covers a point (#1537). */
 .sim-selhost:empty { display: none; }

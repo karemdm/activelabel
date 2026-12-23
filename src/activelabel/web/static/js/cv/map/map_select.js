@@ -5,11 +5,13 @@
 import { el, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
-/** The tools of the map, in the order of the segmented control, with their key. */
+/** The tools of the map, in the order of the segmented control, with their key and icon (as in Continuous Learning,
+ *  #2251); `draws` marks the ones that pick images, which wait while the map is computed. */
 export const TOOLS = [
-  { id: 'move', key: 'v', label: 'groups.select' },
-  { id: 'box', key: 'b', label: 'sel.box', help: 'sel.box_hint' },
-  { id: 'lasso', key: 'l', label: 'groups.draw', help: 'groups.draw_keys' },
+  { id: 'move', key: 'v', label: 'groups.select', icon: 'pointer' },
+  { id: 'box', key: 'b', label: 'sel.box', help: 'sel.box_hint', icon: 'box', draws: true },
+  { id: 'lasso', key: 'l', label: 'groups.draw', help: 'groups.draw_keys', icon: 'polygon', draws: true },
+  { id: 'pan', key: 'h', label: 'sel.pan', help: 'sel.pan_hint', icon: 'hand' },
 ];
 
 /** A box smaller than this (CSS pixels) is a click, not a selection. */
@@ -18,7 +20,7 @@ export const MIN_BOX_PX = 4;
 /**
  * The tool a key picks.
  * @param {string} key The key of the event.
- * @returns {string|null} `move`, `box` or `lasso`; null for any other key.
+ * @returns {string|null} `move`, `box`, `lasso` or `pan`; null for any other key.
  */
 export function toolOfKey(key) {
   return TOOLS.find((tool) => tool.key === key.toLowerCase())?.id ?? null;
@@ -78,7 +80,7 @@ export function idsInScope(ids, points, scope) {
 }
 
 /**
- * The segmented control of the tools: Move, Box and Lasso (keys V, B, L).
+ * The segmented control of the tools: Select, Box, Lasso and Pan (keys V, B, L, H).
  * @param {(tool: string) => void} onTool What picking a tool does.
  * @returns {{node: HTMLElement, press: (tool: string) => void, disable: (off: boolean) => void}} The control; `press`
  *   marks the tool in use; `disable` turns Box and Lasso off (while the map is computed).
@@ -86,9 +88,11 @@ export function idsInScope(ids, points, scope) {
 export function toolSwitch(onTool) {
   const buttons = new Map(TOOLS.map((tool) => [tool.id, el('button', {
     type: 'button', class: 'tab', id: `sim-tool-${tool.id}`, 'aria-pressed': 'false', 'aria-keyshortcuts': tool.key.toUpperCase(),
-    title: tool.help ? t(tool.help) : null,   // what the tool does, on hover: the bar beside it keeps its size (#2247)
+    'aria-label': t(tool.label),
+    /* an icon with its name, its key and what it does on hover: the one bar of the map fits one row (#2247, #2251) */
+    title: [`${t(tool.label)} (${tool.key.toUpperCase()})`, tool.help ? t(tool.help) : ''].filter(Boolean).join(' · '),
     onclick: () => onTool(tool.id),
-  }, t(tool.label))]));
+  }, icon(tool.icon, 16))]));
   const node = el('div', { class: 'tabs sim-tools-switch', role: 'group', 'aria-label': t('groups.mode') }, ...buttons.values());
   const press = (tool) => {
     for (const [id, button] of buttons) { button.setAttribute('aria-pressed', String(id === tool)); button.classList.toggle('active', id === tool); }
@@ -96,7 +100,7 @@ export function toolSwitch(onTool) {
   press('move');
   return {
     node, press,
-    disable: (off) => { for (const [id, button] of buttons) if (id !== 'move') /** @type {HTMLButtonElement} */ (button).disabled = off; },
+    disable: (off) => { for (const tool of TOOLS) if (tool.draws) /** @type {HTMLButtonElement} */ (buttons.get(tool.id)).disabled = off; },
   };
 }
 

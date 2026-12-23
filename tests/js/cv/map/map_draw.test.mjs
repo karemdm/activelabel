@@ -60,7 +60,7 @@ function tool({ groups = [], limit = 50, save = async () => ({}) } = {}) {
     onSaveOutline: async (g, polygon) => { calls.outlines.push([g.id, polygon.length]); }, onChanged: (id) => calls.changed.push(id),
     onSelect: (ids, polygon) => calls.selected.push([ids, polygon.length]),
   });
-  document.body.replaceChildren(dw.bar, dw.overlay);
+  document.body.replaceChildren(dw.tools, dw.bar, dw.overlay);
   return { dw, calls };
 }
 const key = (node, k, extra = {}) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
@@ -73,7 +73,7 @@ test('#1290, #1739: clicks mark the points, the counter says the images inside, 
   assert.ok(dw.active());
   assert.deepEqual(calls.modes, [true]);
   assert.equal(document.activeElement, dw.overlay);
-  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Lasso');
+  assert.equal(dw.tools.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Lasso');
   assert.equal(dw.bar.querySelector('.sim-mode-status strong').textContent, 'Drawing with the Lasso');
   for (const p of SQUARE) clickAt(dw, p);
   clickAt(dw, [0.201, 0.6]);   // the second click of a double click marks nothing
@@ -138,13 +138,13 @@ test('#1290: no group saved past the limit of groups, and no Lasso while the map
   dw.allow(false);
   dw.tool('lasso');
   assert.ok(!dw.active());
-  assert.equal(dw.bar.querySelectorAll('.tab')[1].disabled, true);
+  assert.equal(dw.tools.querySelectorAll('.tab')[1].disabled, true);
 });
 
 test('#1360: a drawing that cannot start names the text that says why', () => {
   const { dw } = tool({ groups: [] });
   dw.allow(false, 'why');
-  const button = dw.bar.querySelector('.sim-tools-switch');
+  const button = dw.tools;
   assert.equal(button.getAttribute('aria-describedby'), 'why');
   dw.allow(true, 'why');
   assert.equal(button.hasAttribute('aria-describedby'), false);
@@ -163,7 +163,7 @@ test('#1406: the Box tool picks the images inside a drag and ends; a click only 
   const { dw, calls } = tool();
   dw.tool('box');
   assert.ok(dw.active());
-  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  assert.equal(dw.tools.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Box');
   pointer(dw, 'pointerdown', [0.2, 0.2]);
   pointer(dw, 'pointermove', [0.6, 0.6]);
   assert.equal(dw.overlay.querySelectorAll('.sim-draft polygon').length, 1);
@@ -190,10 +190,10 @@ test('#1406: the Lasso picks the images inside the outline without a name form, 
   assert.equal(dw.bar.querySelector('form'), null);
   dw.tool('lasso');
   key(dw.overlay, 'b');
-  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  assert.equal(dw.tools.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Box');
   key(dw.overlay, 'v');
   assert.ok(!dw.active());
-  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Select');
+  assert.equal(dw.tools.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Select');
 });
 
 test('#1406: a selection is saved as a group with its outline, asking for a name', async () => {
