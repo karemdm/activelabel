@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const h = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/polygon_holes.js');
+
+const SQUARE = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+const SMALL = [[0.6, 0.6], [0.8, 0.6], [0.8, 0.8], [0.6, 0.8]];
+const HOLE = [[0.3, 0.3], [0.5, 0.3], [0.5, 0.5], [0.3, 0.5]];
+const OTHER = [[0.65, 0.65], [0.75, 0.65], [0.75, 0.75]];
+
+test('#1663: the rings of a label are its outer rings then its holes, and a label without holes keeps no holes key', () => {
+  const holed = { label: 'cat', polygons: [SQUARE], holes: [HOLE], track: 2 };
+  assert.deepEqual(h.allRings(holed), [SQUARE, HOLE]);
+  assert.equal(h.isHole(holed, 0), false);
+  assert.equal(h.isHole(holed, 1), true);
+  const [same] = h.withAllRings([holed], 0, [SQUARE]);
+  assert.equal('holes' in same, false, 'the last hole gone: no key left');
+  assert.equal(same.track, 2);
+  const [moved] = h.withAllRings([holed], 0, [SMALL, OTHER]);
+  assert.deepEqual([moved.polygons, moved.holes, moved.bbox], [[SMALL], [OTHER], [0.6, 0.6, 0.2, 0.2]], 'the box follows the outer rings');
+});
+
+test('#1663: a hole fits inside an outer ring, apart from the other holes; the selected polygon is tried first, then the top one', () => {
+  const labels = [{ label: 'cat', polygons: [SQUARE] }, { label: 'dog', polygons: [SMALL] }];
+  assert.equal(h.canCut(labels[0], HOLE), true);
+  assert.equal(h.canCut(labels[0], [[0.05, 0.05], [0.5, 0.05], [0.5, 0.5]]), false, 'past the outline');
+  assert.equal(h.canCut({ ...labels[0], holes: [HOLE] }, [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6]]), false, 'over another hole');
+  assert.equal(h.canCut({ ...labels[0], holes: [HOLE] }, [[0.32, 0.32], [0.4, 0.32], [0.4, 0.4]]), false, 'inside another hole');
+  assert.equal(h.canCut(labels[0], [[0.3, 0.3], [0.4, 0.4]]), false, 'too few points');
+  assert.equal(h.cutTarget(labels, OTHER, null), 1, 'the smaller polygon on top');
+  assert.equal(h.cutTarget(labels, OTHER, 0), 0, 'the selected one when it fits');
+  assert.equal(h.cutTarget(labels, HOLE, 1), 0, 'the selected one does not hold it: the one that does');
+  assert.equal(h.cutTarget(labels, [[0.95, 0.95], [0.99, 0.95], [0.99, 0.99]], null), null);
+  const [cut] = h.withHole(labels, 0, [[0.3000001, 0.3], [0.5, 0.3], [0.5, 0.5]]);
+  assert.deepEqual(cut.holes, [[[0.3, 0.3], [0.5, 0.3], [0.5, 0.5]]]);
+});
+
+test('#1663: a vertex is added to or taken from a hole; a hole of 2 points goes, an outer ring takes its holes along', () => {
+  const labels = [{ label: 'cat', polygons: [SQUARE, SMALL.map(([x, y]) => [x + 0.05, y + 0.05])], holes: [HOLE, [[0.7, 0.7], [0.8, 0.7], [0.8, 0.8]]] }];
+  assert.equal(h.withVertexAdded(labels, 0, 2, 0)[0].holes[0].length, 5);
+  assert.equal(h.withVertexRemoved(labels, 0, 2, 0)[0].holes[0].length, 3);
+  assert.deepEqual(h.withVertexRemoved(labels, 0, 3, 0)[0].holes, [HOLE], 'a triangle hole goes');
+  const box = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]];
+  const kept = [[0.2, 0.2], [0.3, 0.2], [0.3, 0.3]];
+  const left = h.withVertexRemoved([{ label: 'cat', polygons: [box, [[0.6, 0.6], [0.9, 0.6], [0.9, 0.9]]], holes: [kept, [[0.8, 0.65], [0.85, 0.65], [0.85, 0.7]]] }], 0, 1, 0);
+  assert.deepEqual([left[0].polygons, left[0].holes], [[box], [kept]], 'the hole of the triangle that went goes with it');
+  assert.deepEqual(h.withVertexRemoved([{ label: 'cat', polygons: [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]]], holes: [] }], 0, 0, 0), []);
+});
+
+test('#1663: the clip path is the whole layer and each hole, in the units of the layer', () => {
+  assert.equal(h.cutPath([[[0.1, 0.2], [0.3, 0.2], [0.3, 0.4]], [[0, 0]]]), 'M0 0H100V100H0ZM10 20L30 20L30 40Z');
+  assert.equal(h.insideRing(SQUARE, [0.5, 0.5]), true);
+  assert.equal(h.ringInside(HOLE, SQUARE), true);
+  assert.equal(h.ringInside(SQUARE, HOLE), false);
+});

@@ -62,6 +62,8 @@
 .shape-poly.is-selected { stroke-width: 3px; fill: color-mix(in srgb, var(--c) 26%, transparent); }
 .shape-poly:focus-visible { stroke: var(--border-focus); stroke-width: 3px; }
 .shape-poly:not([tabindex]) { pointer-events: none; cursor: default; }
+.shape-hole { fill: none; stroke: var(--c); stroke-width: 2px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.shape-hole.is-dim { opacity: 0.55; }
 .shape-vertex, .shape-midpoint { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); outline: 0; }
 .shape-vertex { width: 12px; height: 12px; background: var(--mark-edge); border: 1.5px solid var(--mark-ink); cursor: grab; }
 .shape-vertex::before, .shape-midpoint::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }

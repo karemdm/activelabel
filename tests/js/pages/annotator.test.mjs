@@ -303,7 +303,7 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   const screen = await initAnnotator();
   await settle();
   assert.equal(root.querySelectorAll('.shape-poly').length, 1);
-  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon']);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon', 'hole']);
   root.querySelector('.shape-poly').focus();
   assert.equal(root.querySelectorAll('.shape-vertex').length, 4);
   root.querySelector('.shape-vertex[data-index="3"]').focus();
@@ -317,6 +317,10 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   press('KeyP');
   assert.equal(root.querySelector('.shape-tool[data-tool="polygon"]').getAttribute('aria-pressed'), 'true');
   assert.equal(root.querySelector('.shape-status').textContent, 'Start a cat');
+  press('KeyM');
+  assert.equal(root.querySelector('.shape-tool[data-tool="hole"]').getAttribute('aria-pressed'), 'true', '#1663: M picks the Hole tool');
+  press('KeyM');
+  assert.equal(root.querySelector('.shape-tool[data-tool="polygon"]').getAttribute('aria-pressed'), 'true', 'M again goes back to Polygon');
   history.replaceState(null, '', before);
   screen.keys.destroy();
 });

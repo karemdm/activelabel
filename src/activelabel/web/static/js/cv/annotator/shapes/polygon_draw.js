@@ -5,7 +5,8 @@
  * pointer on the `suggestions` layer, in image units, so it stays right at any zoom. A click that lands on the last
  * vertex (the second click of a double click) adds nothing. What is closed is handed to `done` as a ring, relative;
  * the pattern of shape_draw.js (down, move, cancel, active). A vertex near a vertex of another polygon snaps to it
- * unless Ctrl is held, and a polygon that crosses itself is not closed: it stays open, `refused` says so (#1663). */
+ * unless Ctrl is held, and a polygon that crosses itself, or that `fits` turns down (a hole outside every polygon), is
+ * not closed: it stays open, `refused` and `reason` say so (#1663). */
 import { el, fill, SVG_NS } from '../../../shell/dom.js';
 import { pointOnImage } from './shape_draw.js';
 import { isDrawable } from './polygon_geometry.js';
@@ -23,18 +24,21 @@ export const NEAR = 8;
  * @param {(ring: import('./polygon_geometry.js').Ring) => void} o.done Told the ring that was closed.
  * @param {(count: number) => void} [o.onChange] Told how many vertices the polygon in progress has.
  * @param {() => number[][]} [o.snapTo] The vertices of the other polygons, relative, a new vertex snaps to.
+ * @param {(ring: import('./polygon_geometry.js').Ring) => boolean} [o.fits] Whether a closed ring may be handed over.
  * @returns {{down: (event: PointerEvent) => boolean, move: (event: PointerEvent) => void, finish: () => boolean,
- *   back: () => boolean, cancel: () => boolean, active: () => boolean, count: () => number, refused: () => boolean}}
+ *   back: () => boolean, cancel: () => boolean, active: () => boolean, count: () => number, refused: () => boolean,
+ *   reason: () => 'crosses'|'outside'|null}}
  *   The drawing: `down` says whether it took the press; `finish` whether it closed a polygon (3 vertices at least, not
  *   crossing itself); `back` and `cancel` whether one was in progress; `refused` whether the last close was refused
- *   because the outline crosses itself (until the next vertex is put or taken back).
+ *   (until the next vertex is put or taken back) and `reason` why: the outline crosses itself or `fits` said no.
  */
-export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [] }) {
+export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [], fits = () => true }) {
   /** @type {Array<[number, number]>} */
   let points = [];
   /** @type {{x: number, y: number}|null} */
   let cursor = null;
-  let refused = false;
+  /** @type {'crosses'|'outside'|null} */
+  let refused = null;
   const layer = () => canvas.layer('suggestions');
   const draw = () => {
     const host = layer();
@@ -48,7 +52,7 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
     svg.append(outline);
     fill(host, svg, ...points.map((p, i) => el('div', { class: `shape-draft-dot${i === 0 ? ' is-first' : ''}`, style: `left:${p[0] * 100}%;top:${p[1] * 100}%`, 'aria-hidden': 'true' })));
   };
-  const reset = () => { points = []; cursor = null; refused = false; draw(); onChange(0); };
+  const reset = () => { points = []; cursor = null; refused = null; draw(); onChange(0); };
   /** The point under the pointer, snapped to a near vertex of another polygon unless Ctrl is held. */
   const pointAt = (/** @type {PointerEvent} */ event) => {
     const at = pointOnImage(event, canvas.layer('labels'));
@@ -62,7 +66,8 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
   };
   const finish = () => {
     if (points.length < 3) return false; // too few to close: the polygon goes on
-    if (ringCrosses(points)) { refused = true; onChange(points.length); return true; }   // stays open, to be fixed
+    refused = ringCrosses(points) ? 'crosses' : isDrawable(points, size()) && !fits(points) ? 'outside' : null;
+    if (refused) { onChange(points.length); return true; }   // stays open, to be fixed
     const ring = points;
     reset();
     if (isDrawable(ring, size())) done(ring);
@@ -71,7 +76,8 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
   return {
     active: () => points.length > 0,
     count: () => points.length,
-    refused: () => refused,
+    refused: () => refused !== null,
+    reason: () => refused,
     down(event) {
       if (event.button !== 0) return false;
       const at = pointAt(event);
@@ -80,7 +86,7 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
       if (points.length && away(points[points.length - 1], at) <= NEAR / 2) return true;
       points.push([at.x, at.y]);
       cursor = at;
-      refused = false;
+      refused = null;
       draw();
       onChange(points.length);
       return true;
@@ -94,7 +100,7 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
     back() {
       if (!points.length) return false;
       points.pop();
-      refused = false;
+      refused = null;
       draw();
       onChange(points.length);
       return true;

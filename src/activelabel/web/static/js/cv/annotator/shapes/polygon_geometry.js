@@ -182,7 +182,7 @@ export function withNewPolygon(labels, name, ring) {
 }
 
 /**
- * The labels with a copy of a polygon added at the end: the same class, moved a little, as a plain label.
+ * The labels with a copy of a polygon added at the end: the same class and holes, moved a little, as a plain label.
  * @template {PolygonLabel} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the label to copy.
@@ -190,9 +190,11 @@ export function withNewPolygon(labels, name, ring) {
  * @returns {L[]} The new list.
  */
 export function withPolygonCopy(labels, place, size) {
-  const source = labels[place];
-  const rings = nudgeRings(/** @type {Ring[]} */ (source.polygons), COPY_PIXELS, COPY_PIXELS, size);
-  return [...labels, /** @type {any} */ ({ label: source.label, bbox: ringsBox(rings), polygons: rings })];
+  const source = /** @type {PolygonLabel & {holes?: Ring[]}} */ (labels[place]);
+  const outer = /** @type {Ring[]} */ (source.polygons);
+  const moved = nudgeRings([...outer, ...(source.holes ?? [])], COPY_PIXELS, COPY_PIXELS, size);
+  const [rings, holes] = [moved.slice(0, outer.length), moved.slice(outer.length)];
+  return [...labels, /** @type {any} */ ({ label: source.label, bbox: ringsBox(rings), polygons: rings, ...(holes.length ? { holes } : {}) })];
 }
 
 /**
