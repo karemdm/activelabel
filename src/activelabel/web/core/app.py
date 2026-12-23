@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import mimetypes
 import os
 from collections.abc import AsyncIterator
@@ -196,6 +197,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     state.store.purge_trash()  # projects whose deletion Windows could not finish
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     clear_imports(state.settings.workspace)  # and the unpacking of a project import that was cut short
+    await asyncio.to_thread(pages.warm_up)  # hashing the static files takes seconds: not in the first request
     yield
     state.jobs.shutdown()
     state.runner.shutdown()
