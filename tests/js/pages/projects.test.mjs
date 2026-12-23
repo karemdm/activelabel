@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initProjects, loadCardDetails, modelLine, neighbourOf, nextStep, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { initProjects, loadCardDetails, modelLine, neighbourOf, nextStep, projectCard, projectSteps, readDetails } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
@@ -379,4 +379,22 @@ test('the project next to the one deleted is the one after it, or the one before
   root.innerHTML = '<a href="/projects/3">Cats</a>';
   assert.equal(neighbourOf(3), '', 'the only project has no neighbour');
   root.remove();
+});
+
+test('#2219: a project whose only run failed goes on to Training, not Models', async () => {
+  const answers = { runs: { runs: [{ number: 1, status: 'failed' }], total: 1, counts: { failed: 1 }, active: [] }, datasets: { total: 1 }, models: { models: [] } };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(/\/runs/.test(url) ? answers.runs : /\/datasets/.test(url) ? answers.datasets : answers.models) });
+  try {
+    const p = { id: 7, counts: { active: 3, annotated: 3, analyzed: 3 }, steps: {} };
+    const failed = await readDetails(p);
+    assert.equal(failed.details.runCount, 0);
+    assert.equal(nextStep(projectSteps(p, failed.details)), 'training');
+    answers.runs = { runs: [{ number: 1, status: 'done' }, { number: 2, status: 'failed' }], total: 2, counts: { done: 1, failed: 1 }, active: [] };
+    const done = await readDetails(p);
+    assert.equal(done.details.runCount, 1);
+    assert.equal(nextStep(projectSteps(p, done.details)), 'models');
+  } finally {
+    globalThis.fetch = real;
+  }
 });

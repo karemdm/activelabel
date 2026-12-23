@@ -177,7 +177,7 @@ const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY
  * `details` (read later) the versions, trainings and models.
  * @param {object} p The project, as GET /projects gives it.
  * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
- *   was read of the project's last three steps.
+ *   was read of the project's last three steps (`runCount` is the finished runs: a failed or canceled one is not a training done).
  * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The steps in order.
  */
 export function projectSteps(p, details = {}) {
@@ -274,7 +274,7 @@ export async function readDetails(p) {
 
   const details = {
     ...(datasets ? { datasetCount: datasets.total } : {}),
-    ...(runs ? { runCount: runs.total ?? (runs.runs || []).length, runActive: (runs.active || []).length } : {}),
+    ...(runs ? { runCount: (runs.counts || {}).done || 0, runActive: (runs.active || []).length } : {}),   // only a finished run is a training done (#2219)
     ...(models ? { modelCount: (models.models || []).length } : {}),
   };
   return { details, model: models ? modelLine(models) : '' };
