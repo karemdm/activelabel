@@ -321,8 +321,9 @@ def cached_build[T](paths: Sequence[Path], build: Callable[[], T], name: str) ->
     key = (tuple(path.resolve() for path in paths), name)
     with _READS_LOCK:
         cached = _READS.get(key)
-    if cached is not None and cached[0] == stamps:
-        return cached[1]
+        if cached is not None and cached[0] == stamps:
+            _READS[key] = _READS.pop(key)  # a hit makes it the last used: the oldest use leaves first
+            return cached[1]
     value = build()
     if time.time_ns() - max(stamp[0] for stamp in present) < RACY_NANOSECONDS:
         return value

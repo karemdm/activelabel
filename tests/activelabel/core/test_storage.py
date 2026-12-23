@@ -185,6 +185,29 @@ def test_cached_build_builds_again_when_any_of_its_files_changed(tmp_path):
     assert storage.cached_build((second, first), build, "n") == 6  # other files, other value
 
 
+def test_cached_build_drops_the_least_recently_used_entry(tmp_path, monkeypatch):
+    """A hit makes an entry the last used: with the cache full, the one not used for longest goes."""
+    monkeypatch.setattr(storage, "MAX_CACHED_READS", 2)
+    paths = [tmp_path / f"{n}.json" for n in "abc"]
+    runs: list[str] = []
+    for path in paths:
+        storage.write_json(path, {})
+        _written_long_ago(path)
+
+    def get(path):
+        return storage.cached_build((path,), lambda: runs.append(path.name) or path.name, "lru")
+
+    get(paths[0])
+    get(paths[1])
+    get(paths[0])  # hit: a is now newer than b
+    get(paths[2])  # the cache is full: b leaves, not a
+    runs.clear()
+    get(paths[0])
+    assert runs == []  # a was kept
+    get(paths[1])
+    assert runs == ["b.json"]
+
+
 def test_read_json_object_gives_an_empty_object_for_no_file_or_another_shape(tmp_path):
     path = tmp_path / "o.json"
     assert storage.read_json_object(path) == {}
