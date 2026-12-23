@@ -2,7 +2,9 @@
 
 The inverse of :mod:`activelabel.annotations.yolo`, which reads the same shapes: ``cls cx cy w h`` for a box,
 ``cls x1 y1 x2 y2 ...`` for a polygon (the rings of an object in several parts joined into one, see
-:func:`activelabel.training.workers.rings.merge_rings`) and ``cls cx cy w h x y v ...`` for a pose.
+:func:`activelabel.training.workers.rings.merge_rings`) and ``cls cx cy w h x y v ...`` for a pose. The format
+has no hole: a polygon with holes (#1663) is written as its outer rings, and :func:`holes_lost` counts those
+objects so that the export can say so.
 """
 
 from __future__ import annotations
@@ -82,6 +84,21 @@ def label_lines(task: Task, labels: list[Label], classes: list[str]) -> list[str
             )
         lines.append(line)
     return lines
+
+
+def holes_lost(task: Task, labels: list[Label]) -> int:
+    """How many objects lose their holes in a YOLO export.
+
+    Args:
+        task: the task of the version (only segmentation writes polygons).
+        labels: the objects.
+
+    Returns:
+        The objects with polygons and holes; 0 for the other tasks.
+    """
+    if task is not Task.SEGMENTATION:
+        return 0
+    return sum(1 for label in labels if label.polygons and label.holes)
 
 
 def data_yaml(

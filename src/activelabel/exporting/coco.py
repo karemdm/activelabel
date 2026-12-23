@@ -2,7 +2,9 @@
 
 The inverse of :mod:`activelabel.annotations.coco`: pixel coordinates, categories numbered from 1. The label
 attributes of the dataset version (#702) go in the ``attributes`` object of each annotation, every attribute
-of its class with its value or the default (as CVAT's COCO export does).
+of its class with its value or the default (as CVAT's COCO export does). A polygon with holes (#1663) is
+written as the uncompressed run-length of its pixels, since a COCO polygon has no hole; one without holes
+stays a list of polygons.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from activelabel.annotations.context import bbox_of_points
+from activelabel.exporting.masks import coco_rle, label_mask
 from activelabel.labels.attributes import AttributeSpec, effective_values, specs_of
 from activelabel.labels.keypoints import schema_for, skeleton_for_coco
 from activelabel.labels.model import Label
@@ -51,7 +54,8 @@ def _annotation(
         specs: the label attributes of the dataset version; None or empty for none.
 
     Returns:
-        The annotation, or None when the label has no box or polygon.
+        The annotation, or None when the label has no box or polygon; the ``segmentation`` of a polygon with
+        holes is a run-length and its ``area`` the pixels it covers.
     """
     box = label.bbox
     if box is None and label.polygons:
@@ -71,7 +75,11 @@ def _annotation(
         values = effective_values(specs, label.label, label.attributes)
         if values:
             out["attributes"] = values
-    if label.polygons:
+    if label.polygons and label.holes:
+        mask = label_mask(label, width, height)
+        out["segmentation"] = coco_rle(mask)
+        out["area"] = int(mask.sum())
+    elif label.polygons:
         rings = [[(p[0] * width, p[1] * height) for p in ring] for ring in label.polygons if len(ring) >= 3]
         out["segmentation"] = [[v for point in ring for v in point] for ring in rings]
         out["area"] = sum(_area(ring) for ring in rings)

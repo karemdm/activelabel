@@ -4,7 +4,7 @@ import yaml
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import parse
-from activelabel.exporting.yolo import data_yaml, label_lines
+from activelabel.exporting.yolo import data_yaml, holes_lost, label_lines
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -95,3 +95,13 @@ def test_a_schema_for_another_number_of_points_writes_no_flip_idx():
     schema = {"names": ["a", "b"], "flip_pairs": [[0, 1]], "skeleton": []}
     assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, keypoints=3, schema=schema))
     assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, schema=schema))
+
+
+def test_a_polygon_with_holes_is_written_as_its_outer_ring_and_counted():
+    square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    holed = Label("cat", polygons=[square], holes=[[[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]])
+    plain = Label("cat", polygons=[square])
+    lines = label_lines(Task.SEGMENTATION, [holed], CLASSES)
+    assert lines == label_lines(Task.SEGMENTATION, [plain], CLASSES)
+    assert holes_lost(Task.SEGMENTATION, [holed, plain]) == 1
+    assert holes_lost(Task.DETECTION, [holed]) == 0

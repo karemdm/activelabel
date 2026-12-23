@@ -5,7 +5,7 @@
 import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
-import { t } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { downloadFile } from '../../shell/download.js';
 
@@ -38,13 +38,17 @@ export const exportUrl = (projectId, version, jobId) => `/api/projects/${project
 /* export jobs started on this page: their zip is downloaded when they finish */
 const waiting = new Set();
 
-/** Downloads the zip of each export job started on this page that is done (called after every read of the jobs);
- *  a failed or cancelled one is only forgotten (the activity panel says why). */
+/** Downloads the zip of each export job started on this page that is done (called after every read of the jobs),
+ *  with a warning when the format dropped the holes of some polygons (YOLO, #1663); a failed or cancelled one is
+ *  only forgotten (the activity panel says why). */
 export function downloadFinished(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
     waiting.delete(job.id);
-    if (job.status === 'done') downloadFile(exportUrl(projectId, job.params.number, job.id));
+    if (job.status !== 'done') continue;
+    downloadFile(exportUrl(projectId, job.params.number, job.id));
+    const lost = (job.result || {}).holes_lost;
+    if (lost) toast(tn('ds.holes_lost', lost), 'warning', 10000);
   }
 }
 
