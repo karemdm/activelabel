@@ -175,7 +175,7 @@ function actionsOf(state, img) {
           icon('edit', 18), t('lightbox.annotate'))
         : null,
       state.edit && img.status !== 'excluded'
-        ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); state.edit(img); } },
+        ? el('button', { type: 'button', class: canAnnotate ? 'btn' : 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); state.edit(img); } },
           icon('fiftyone', 18), t('lightbox.edit_fo'))
         : null,
       state.similar

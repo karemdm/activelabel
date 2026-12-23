@@ -10,6 +10,8 @@ export const FILTERS = ['all', 'todo', 'done'];
 export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
 export const PAGE = 500;
+/** The most images a queue of chosen images holds (they travel in the address). */
+export const MAX_IDS = 200;
 /** The images asked first, so the screen opens at once; the rest of the queue is read after it (#2104). */
 export const FIRST_PAGE = 100;
 
@@ -44,20 +46,22 @@ export function backPath(projectId, search) {
 /**
  * The queue the address asks for.
  * @param {string} search The query of the address (`?task=2&job=3&image=ab12`).
- * @returns {{task: number|null, job: number|null, round: number|null, image: string|null}} The round (it wins over a
- *   task), or the task and job (a job without its task is left out, as the server refuses it), and the image to open first.
+ * @returns {{task: number|null, job: number|null, round: number|null, ids: string[], image: string|null}} The images chosen
+ *   (they win over all), else the round (it wins over a task), or the task and job (a job without its task is left out, as
+ *   the server refuses it), and the image to open first.
  */
 export function queueScope(search) {
   const q = new URLSearchParams(search);
-  const round = positive(q.get('round'));
-  const task = round === null ? positive(q.get('task')) : null;
-  return { task, job: task === null ? null : positive(q.get('job')), round, image: q.get('image') || null };
+  const ids = (q.get('ids') || '').split(',').filter((id) => /^[\w-]+$/.test(id)).slice(0, MAX_IDS);
+  const round = ids.length ? null : positive(q.get('round'));
+  const task = round === null && !ids.length ? positive(q.get('task')) : null;
+  return { task, job: task === null ? null : positive(q.get('job')), round, ids, image: q.get('image') || null };
 }
 
 /**
  * The address of one page of the queue in the image list.
  * @param {number|string} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {number} offset The images to skip.
  * @param {number} [limit] The images of the page (the largest page by default).
  * @returns {string} The API path (active images only, in task or round order).
@@ -67,6 +71,7 @@ export function listPath(projectId, scope, offset, limit = PAGE) {
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
   if (scope.round != null) q.set('round', String(scope.round));
+  if (scope.ids && scope.ids.length) q.set('ids', scope.ids.join(','));
   return `/projects/${projectId}/images?${q}`;
 }
 
@@ -146,9 +151,9 @@ export const classOf = (labels) => labels.find((lb) => !isPrediction(lb))?.label
 export const confirmedClasses = (labels) => [...new Set(labels.filter((lb) => !isPrediction(lb)).map((lb) => lb.label))].sort();
 
 /**
- * The address with another queue in it: the task, job and round are replaced and the image is dropped.
+ * The address with another queue in it: the task, job, round and chosen images are replaced and the image is dropped.
  * @param {string} href The address now.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @returns {string} The address of the same screen on that queue.
  */
 export function withScope(href, scope) {
@@ -159,6 +164,8 @@ export function withScope(href, scope) {
     if (value == null) url.searchParams.delete(name);
     else url.searchParams.set(name, String(value));
   }
+  if (scope.ids && scope.ids.length) url.searchParams.set('ids', scope.ids.join(','));
+  else url.searchParams.delete('ids');
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -177,15 +184,16 @@ export function withImage(href, imageId) {
 /**
  * The address of the annotator (or of its review mode) on a queue.
  * @param {number|string} projectId The project.
- * @param {{task?: number|null, job?: number|null, round?: number|null, image?: string|null}} [scope] The queue (every image
- *   when empty; a job needs its task; a round stands alone) and the image to open first.
+ * @param {{task?: number|null, job?: number|null, round?: number|null, ids?: string[], image?: string|null}} [scope] The queue
+ *   (every image when empty; a job needs its task; a round or a list of chosen images stands alone) and the image to open first.
  * @param {boolean} [review] True for the review of pre-annotations.
  * @param {string} [from] The screen it is opened from (one of `BACK_PLACES`), where "Back" returns to.
  * @returns {string} For example `/projects/3/annotate?task=2&job=1`.
  */
 export function annotatorPath(projectId, scope = {}, review = false, from = '') {
   const q = new URLSearchParams();
-  if (scope.round) q.set('round', String(scope.round));
+  if (scope.ids && scope.ids.length) q.set('ids', scope.ids.slice(0, MAX_IDS).join(','));
+  else if (scope.round) q.set('round', String(scope.round));
   else if (scope.task) {
     q.set('task', String(scope.task));
     if (scope.job) q.set('job', String(scope.job));

@@ -15,7 +15,7 @@ function makeStep(ids, total) {
     selLead: document.createElement('div'), selActions: document.createElement('div'),
     gridTitle: document.createElement('h2'), galleryTotal: total,
     bulk: { node: document.createElement('div'), update: () => {} },
-    canEditInApp: () => true, editImages: () => {},
+    canEditInApp: () => true, canAnnotate: () => true, projectId: 3, editImages: () => {},
   };
   step.gridTitle.tabIndex = -1;
   step.grid = { selected: new Set(ids), setSelected: (list) => { step.grid.selected = new Set(list); } };
@@ -51,4 +51,24 @@ test('refreshDataSteps reads Explore and Curation again only when they are mount
   const panel = (name, mounted) => ({ mounted, refresh: () => seen.push(name) });
   refreshDataSteps({ ctx: { panels: { explore: panel('explore', true), curation: panel('curation', false) } } });
   assert.deepEqual(seen, ['explore']);
+});
+
+test('#1678: the selection opens in the annotator (a link with those images), and FiftyOne is the secondary action', () => {
+  const step = makeStep(['a', 'b', 'c'], 10);
+  drawSelection(step);
+  const link = step.selActions.querySelector('#gallery-annotate');
+  assert.equal(link.getAttribute('href'), '/projects/3/annotate?ids=a%2Cb%2Cc');
+  assert.ok(link.classList.contains('primary'));
+  assert.ok(!step.selActions.querySelector('#gallery-edit').classList.contains('primary'));
+});
+
+test('#1678: more images than the address holds give a disabled button, and a project the annotator cannot label has none', () => {
+  const many = makeStep(Array.from({ length: 201 }, (_, i) => `i${i}`), 300);
+  drawSelection(many);
+  assert.equal(many.selActions.querySelector('#gallery-annotate').disabled, true);
+  const none = makeStep(['a'], 5);
+  none.canAnnotate = () => false;
+  drawSelection(none);
+  assert.equal(none.selActions.querySelector('#gallery-annotate'), null);
+  assert.ok(none.selActions.querySelector('#gallery-edit').classList.contains('primary'));
 });

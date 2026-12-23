@@ -26,6 +26,7 @@ const texts = () => [...document.querySelectorAll('.toast')].map((x) => x.textCo
 
 test('#1427: the item is for classification only and asks for the queue now', async () => {
   assert.deepEqual(n.neighbourItems({ projectId: 3, task: 'detection', scope: () => ({}), onDone: () => {} }), []);
+  assert.deepEqual(n.neighbourItems({ projectId: 3, task: 'classification', scope: () => ({ ids: ['a'] }), onDone: () => {} }), [], 'the server reads a task, job or round, not a list of images (#1678)');
   const calls = serve(200, { images: 2 });
   let done = 0;
   const [item] = n.neighbourItems({ projectId: 3, task: 'classification', scope: () => ({ task: 2, job: null, round: 4 }), onDone: () => { done += 1; } });

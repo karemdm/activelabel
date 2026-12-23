@@ -1,13 +1,13 @@
 // @ts-check
 /* The queue of the annotator's top bar (#1701): a task picker with a search, its recent tasks and a page of tasks at a
  * time, and a job picker when the task has several jobs, in place of a select with every task and job of the project.
- * The task named by the address is read by its id when the bar needs its name; a round of the next images shows as the
+ * The task named by the address is read by its id when the bar needs its name; a round of the next images, or the images chosen in the gallery, show as the
  * value of the task picker. */
 import { jobCount, jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 
-/** @typedef {{task: number|null, job: number|null, round?: number|null}} Scope */
+/** @typedef {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} Scope */
 
 /**
  * The scope control.
@@ -34,7 +34,7 @@ export function scopeControl({ projectId, scope, scopeName, onScope }) {
 function setScope(s, now) {
   s.now = now;
   const task = now.task != null ? s.known.get(now.task) : null;
-  s.tasks.setValue(now.round != null || (now.task != null && !task) ? { name: s.scopeName({ ...now, job: null }) } : task);
+  s.tasks.setValue(now.round != null || !!(now.ids && now.ids.length) || (now.task != null && !task) ? { name: s.scopeName({ ...now, job: null }) } : task);
   s.jobs.setValue(now.job != null ? { n: now.job } : null);
   s.jobs.node.hidden = now.job == null && jobCount(task) < 2;
   if (now.task != null && !task) readTask(s, now.task);

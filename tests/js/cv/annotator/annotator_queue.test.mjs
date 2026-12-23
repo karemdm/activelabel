@@ -11,10 +11,10 @@ const items = [
 ];
 
 test('#1419: the address gives the task, its job and the image; a job without its task is left out', () => {
-  assert.deepEqual(q.queueScope('?task=2&job=3&image=ab'), { task: 2, job: 3, round: null, image: 'ab' });
-  assert.deepEqual(q.queueScope('?job=3'), { task: null, job: null, round: null, image: null });
-  assert.deepEqual(q.queueScope('?task=0&job=x'), { task: null, job: null, round: null, image: null });
-  assert.deepEqual(q.queueScope('?task=4&job=-1'), { task: 4, job: null, round: null, image: null });
+  assert.deepEqual(q.queueScope('?task=2&job=3&image=ab'), { task: 2, job: 3, round: null, ids: [], image: 'ab' });
+  assert.deepEqual(q.queueScope('?job=3'), { task: null, job: null, round: null, ids: [], image: null });
+  assert.deepEqual(q.queueScope('?task=0&job=x'), { task: null, job: null, round: null, ids: [], image: null });
+  assert.deepEqual(q.queueScope('?task=4&job=-1'), { task: 4, job: null, round: null, ids: [], image: null });
 });
 
 test('#1419: the queue reads active images, of the task and job when given, a page at a time', () => {
@@ -75,7 +75,7 @@ test('#1420: the address of the annotator on a queue, with its review mode; a jo
   assert.equal(q.annotatorPath(3, { task: 2, job: 1 }), '/projects/3/annotate?task=2&job=1');
   assert.equal(q.annotatorPath(3, { task: null, job: 1 }), '/projects/3/annotate');
   assert.equal(q.annotatorPath(3, { task: 2 }, true), '/projects/3/annotate?task=2&mode=review');
-  assert.deepEqual(q.queueScope(q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1] ? `?${q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1]}` : ''), { task: 2, job: 1, round: null, image: null });
+  assert.deepEqual(q.queueScope(q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1] ? `?${q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1]}` : ''), { task: 2, job: 1, round: null, ids: [], image: null });
   assert.ok(q.ANNOTATOR_TYPES.includes('detection'));
 });
 
@@ -85,8 +85,8 @@ test('the address of the annotator can open on a given image', () => {
 });
 
 test('#1487: a round asks for its own queue; it wins over a task and is kept through the address and the list path', () => {
-  assert.deepEqual(q.queueScope('?round=4&task=2&job=1&image=ab'), { task: null, job: null, round: 4, image: 'ab' });
-  assert.deepEqual(q.queueScope('?round=x'), { task: null, job: null, round: null, image: null });
+  assert.deepEqual(q.queueScope('?round=4&task=2&job=1&image=ab'), { task: null, job: null, round: 4, ids: [], image: 'ab' });
+  assert.deepEqual(q.queueScope('?round=x'), { task: null, job: null, round: null, ids: [], image: null });
   assert.equal(q.annotatorPath(3, { round: 4 }), '/projects/3/annotate?round=4');
   assert.equal(q.annotatorPath(3, { round: 4, task: 2 }, true), '/projects/3/annotate?round=4&mode=review');
   assert.equal(q.withScope('http://x/projects/5/annotate?round=4&image=ab', { task: 2, job: null, round: null }), '/projects/5/annotate?task=2');
@@ -118,4 +118,15 @@ test('#1806: an image with a suggestion still to review is not labelled, even wi
   const half = { id: 'h', name: 'h.png', classes: ['cat'], labels: 1, suggestions: 97 };
   assert.equal(q.isLabelled(half), false);
   assert.deepEqual(q.visibleRows([half, items[0]], 'todo'), [0]);
+});
+
+test('#1678: the images chosen in the gallery are a queue of their own, in the address, the list path and the scope change', () => {
+  assert.deepEqual(q.queueScope('?ids=a1,b-2&task=2&round=4&image=a1'), { task: null, job: null, round: null, ids: ['a1', 'b-2'], image: 'a1' });
+  assert.deepEqual(q.queueScope('?ids=a1,,x y,<b>').ids, ['a1'], 'only plain ids pass');
+  assert.equal(q.queueScope(`?ids=${Array.from({ length: 300 }, (_, i) => `i${i}`).join(',')}`).ids.length, q.MAX_IDS);
+  assert.equal(q.annotatorPath(3, { ids: ['a', 'b'] }), '/projects/3/annotate?ids=a%2Cb');
+  assert.equal(q.annotatorPath(3, { ids: ['a'], task: 2, image: 'a' }), '/projects/3/annotate?ids=a&image=a');
+  assert.equal(q.listPath(7, { task: null, job: null, ids: ['a', 'b'] }, 0), `/projects/7/images?status=active&limit=${q.PAGE}&offset=0&ids=a%2Cb`);
+  assert.equal(q.withScope('http://x/projects/5/annotate?ids=a,b&image=a', { task: 2, job: null }), '/projects/5/annotate?task=2');
+  assert.equal(q.withScope('http://x/projects/5/annotate?task=2', { task: null, job: null, ids: ['a'] }), '/projects/5/annotate?ids=a');
 });

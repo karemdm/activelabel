@@ -2,6 +2,7 @@
 /* What the Images step opens in another tool: a task or a job in CVAT or in the FiftyOne App, and one image
  * in the App from the viewer, or the images selected in the gallery. */
 import { CVAT_FIXABLE, cvatTarget } from '../../integrations/open.js';
+import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { toolName } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/features.js';
@@ -23,7 +24,7 @@ import { can } from '../../shell/capabilities.js';
  * The ways out of the Images step to CVAT and the FiftyOne App.
  * @param {object} page The project page (`ctx`, `projectId`, `jobStarted`, `showTab`).
  * @returns {{openItems: function(object, (number|null)=): object[], canEditInApp: function(): boolean,
- *   canEditPoints: function(): boolean, editImage: function(object): Promise<void>,
+ *   canAnnotate: function(): boolean, editImage: function(object): Promise<void>,
  *   editImages: function(string[]): Promise<void>}} The menu items of a task or job, what the viewer may offer, and
  *   the edit in the App of one image or of the images selected.
  */
@@ -33,7 +34,7 @@ export function taskOpening(page) {
   return {
     openItems: (task, job) => openItems(opening, task, job),
     canEditInApp: () => canEditInApp(opening),
-    canEditPoints: () => canEditPoints(opening),
+    canAnnotate: () => canAnnotate(opening),
     editImage: (img) => editImage(opening, img),
     editImages: (ids) => editImages(opening, ids),
   };
@@ -89,10 +90,11 @@ async function openTaskInFiftyOne(opening, task, job) {
 function canEditInApp(opening) {
   return !fiftyoneMissing() && can(opening.ctx.project, 'fiftyone_edit');
 }
-/** The FiftyOne App does not edit keypoints: a keypoints project edits its points in the lightbox (#807).
+/** The annotator of the app labels the type of the project (a class per image, boxes, polygons or points: #1678).
  *  @param {TaskOpening} opening */
-function canEditPoints(opening) {
-  return can(opening.ctx.project, 'keypoint_schema');
+function canAnnotate(opening) {
+  const project = opening.ctx.project;
+  return !!project && ANNOTATOR_TYPES.includes(project.task);
 }
 /** "Edit in FiftyOne" from the lightbox (#706) or from the gallery selection (#863): an edit session on these
  *  images; the App opens on them. Coming back to this window with them edited applies the edits, with Undo (#807,

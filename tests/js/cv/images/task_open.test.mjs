@@ -20,7 +20,7 @@ function makePage(kind, links = []) {
 test('a keypoints project cannot be edited in the App, and a regression project has no CVAT item (#619)', () => {
   const keypoints = taskOpening(makePage('keypoints').page);
   assert.equal(keypoints.canEditInApp(), false);
-  assert.equal(keypoints.canEditPoints(), true);
+  assert.equal(keypoints.canAnnotate(), true);
   const items = keypoints.openItems({ id: 1, cvat: 'ready' }, null);
   assert.equal(items[0].disabled, true);
   assert.equal(items[0].reason, 'tasks.fo_no_keypoints');
@@ -36,7 +36,7 @@ test('#1915: for the 5 tasks, the menu and the edit buttons follow what the serv
     const opening = taskOpening(makePage(task).page);
     const items = opening.openItems({ id: 1, cvat: 'ready' }, null);
     assert.equal(opening.canEditInApp(), editable[task], task);   // a regression project no longer offers an edit the server refuses
-    assert.equal(opening.canEditPoints(), task === 'keypoints', task);
+    assert.equal(opening.canAnnotate(), task !== 'regression', task);   // the annotator labels every type but regression (#1678)
     assert.equal(!items[0].disabled, editable[task], task);
     assert.equal(items.some((i) => i.label.startsWith('tasks.menu_cvat')), task !== 'regression', task);
   }

@@ -1,6 +1,7 @@
 // @ts-check
 /* The selection bar of the gallery of step 1: how many images are selected, their class, select every image of the
- * filter, exclude them or edit them in the FiftyOne App. */
+ * filter, exclude them, open them in the annotator or edit them in the FiftyOne App. */
+import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -28,9 +29,21 @@ export function drawSelection(step) {
       ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(step)) }, t('cur.select_all_n', { n: num(step.galleryTotal) }))
       : null,
     el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: () => excludeSelected(step) }, t('cur.exclude')),
+    step.canAnnotate()
+      ? annotateAction(step, n)
+      : null,
     step.canEditInApp()
-      ? el('button', { type: 'button', class: 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
+      ? el('button', { type: 'button', class: step.canAnnotate() ? 'btn small' : 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
       : null);
+}
+/** "Open in annotator" on the images selected: a link while they fit in the address, else a disabled button that says why.
+ *  @param {ImagesStep} step
+ *  @param {number} n The images selected. */
+function annotateAction(step, n) {
+  if (n > MAX_IDS) {
+    return el('button', { type: 'button', class: 'btn small primary', id: 'gallery-annotate', disabled: true, title: t('cur.annotate_max', { max: MAX_IDS }) }, t('lightbox.annotate'));
+  }
+  return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }) }, t('lightbox.annotate'));
 }
 /** Selects every image of the gallery filter, on every page (one request for the ids, #855).
  *  @param {ImagesStep} step */
