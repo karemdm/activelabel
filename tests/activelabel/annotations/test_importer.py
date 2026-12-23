@@ -161,6 +161,35 @@ def _yolo_files(names, lines):
     ]
 
 
+def test_classes_without_names_take_the_names_typed_and_only_those_used_are_created(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    lines = "7 0.5 0.5 0.2 0.4\n3 0.2 0.2 0.1 0.1\n"
+    token = stage(store.dir(project.id), [("labels/a.txt", io.BytesIO(lines.encode()))])
+    summary = apply(
+        store, project.id, manifest, token, "import", new_names={"class_7": " Cat ", "class_3": ""}
+    )
+    assert store.get(project.id).classes == ["Cat", "class_3"]
+    assert summary["classes_added"] == ["Cat", "class_3"]
+    labels = load_annotations(store.dir(project.id)).images  # type: ignore[union-attr]
+    assert sorted(lb.label for items in labels.values() for lb in items) == ["Cat", "class_3"]
+
+
+def test_a_class_mapped_to_the_project_wins_over_a_typed_name(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="detection", classes=["dog"])
+    token = stage(store.dir(project.id), [("labels/a.txt", io.BytesIO(b"0 0.5 0.5 0.2 0.4\n"))])
+    apply(
+        store, project.id, manifest, token, "import", classes={"class_0": "dog"}, new_names={"class_0": "cat"}
+    )
+    assert store.get(project.id).classes == ["dog"]
+
+
+def test_a_typed_name_takes_the_spelling_of_the_project(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="detection", classes=["Dog"])
+    token = stage(store.dir(project.id), [("labels/a.txt", io.BytesIO(b"0 0.5 0.5 0.2 0.4\n"))])
+    apply(store, project.id, manifest, token, "import", new_names={"class_0": "dog"})
+    assert store.get(project.id).classes == ["Dog"]
+
+
 def test_merge_adds_only_classes_that_received_labels(tmp_path):
     store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection", classes=["cão"])
     ids = {r.name: r.id for r in manifest.all()}

@@ -33,6 +33,7 @@ class ApplyAnnotations(Body):
     mode: str = "replace"
     targets: dict[str, str] = {}  # regression: {target of the file: target of the project}
     classes: dict[str, str] = {}  # the other tasks: {class of the file: class of the project}
+    names: dict[str, str] = {}  # the other tasks: {class the file left unnamed: name typed}
 
 
 @router.post("/projects/{project_id}/annotations")
@@ -153,7 +154,15 @@ def apply_annotations(
     with state.idle(project_id):
         try:
             return ann.apply(
-                state.store, project_id, manifest, token, body.action, body.mode, body.targets, body.classes
+                state.store,
+                project_id,
+                manifest,
+                token,
+                body.action,
+                body.mode,
+                body.targets,
+                body.classes,
+                body.names,
             )
         except FileNotFoundError as exc:  # unknown, discarded or expired staging
             raise ApiError(404, "staging_not_found", str(exc)) from exc

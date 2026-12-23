@@ -11,6 +11,7 @@ import { preannotateBlock } from './preannotate.js';
 import { modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classMapBlock, foundChips } from './class_map.js';
+import { nameClassesBlock, unnamedClasses } from './name_classes.js';
 import { classColour } from '../common/class_colors.js';
 import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotateBlock } from '../../integrations/external.js';
@@ -287,12 +288,15 @@ function renderValidation(view, report) {
   };
   const targetMap = targetMapBlock(report.targets_unknown, targets ? view.ctx.project.classes || [] : [], (targets) => remap({ targets }));
   const chips = foundChips(classes, perClass, fresh);
+  const projectClasses = new Set((view.ctx.project.classes || []).map((c) => c.toLowerCase()));
+  const naming = nameClassesBlock(!targets && (report.problems || []).some((p) => p.code === 'missing_class_names')
+    ? unnamedClasses(classes.filter((c) => !projectClasses.has(c.toLowerCase())), perClass) : [], perClass);   // files without class names (#2359)
   const classMap = classMapBlock(classes.filter((c) => fresh.has(c)), perClass, targets ? [] : view.ctx.project.classes || [],
-    (chosen) => { chips.mark(chosen); remap({ classes: chosen }); });
-  const mapping = () => ({ targets: targetMap.value(), classes: classMap.value() });
+    (chosen) => { chips.mark(chosen); naming.skip(chosen); remap({ classes: chosen }); });
+  const mapping = () => ({ targets: targetMap.value(), classes: classMap.value(), names: naming.value() });
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
   if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
-  if (Object.keys(classMap.value()).length) { chips.mark(classMap.value()); remap({ classes: classMap.value() }); }   // a default choice counts as a choice
+  if (Object.keys(classMap.value()).length) { chips.mark(classMap.value()); naming.skip(classMap.value()); remap({ classes: classMap.value() }); }   // a default choice counts as a choice
 
   const optionList = el('ul', { class: 'options' },
     nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
@@ -326,6 +330,7 @@ function renderValidation(view, report) {
         ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
         : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
       targetMap.node,
+      nothing ? null : naming.node,
       nothing ? null : classMap.node,
       el('h4', null, t('ann.what_now')),
       options.some(needsMode) ? modes.node : null,
@@ -343,8 +348,9 @@ function confirmReplace(report) {
  *  @param {string} action The option chosen.
  *  @param {string} mode `merge`, `add` or `replace`.
  *  @param {HTMLButtonElement} [button] The button that was used.
- *  @param {{targets?: Record<string, string>, classes?: Record<string, string>}} [mapping] `{target of the file: target
- *    of the project}` (regression) and `{class of the file: class of the project}` (#2155); only the chosen ones are sent. */
+ *  @param {{targets?: Record<string, string>, classes?: Record<string, string>, names?: Record<string, string>}} [mapping]
+ *    `{target of the file: target of the project}` (regression), `{class of the file: class of the project}` (#2155)
+ *    and `{class without a name: name typed}` (#2359); only the chosen ones are sent. */
 async function apply(view, report, action, mode, button, mapping = {}) {
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
   if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report))) { if (button) button.blur(); return; }

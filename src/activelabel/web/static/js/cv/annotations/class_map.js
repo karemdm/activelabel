@@ -12,12 +12,13 @@ export const CHIPS_SHOWN = 12;
 export const ROWS_SHOWN = 8;
 /** From this many rows a search finds a class by name. */
 export const SEARCH_FROM = 20;
-const NUMBERED = /^class_(\d+)$/;
+/** The name a class gets when the files bring no names: `class_0`, `class_1`... */
+export const NUMBERED = /^class_(\d+)$/;
 
 /** Order names as a person reads them: `class_2` before `class_10`.
  *  @param {string} a @param {string} b
  *  @returns {number} */
-function natural(a, b) {
+export function natural(a, b) {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 }
 
@@ -32,7 +33,7 @@ export function byCount(classes, perClass) {
 /** A "Show all (N)" / "Show less" button that toggles `state.all` and redraws.
  *  @param {{all: boolean}} state @param {() => void} redraw
  *  @returns {HTMLButtonElement} */
-function moreButton(state, redraw) {
+export function moreButton(state, redraw) {
   return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-role': 'show-all',
     onclick: () => { state.all = !state.all; redraw(); } }));
 }
