@@ -76,12 +76,9 @@ export function subnav(items, o) {
     mark(sec.id);
   }));
   nav.addEventListener('keydown', (ev) => moveFocus(ev, links));
-  let queued = false;
-  const onScroll = () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; update(); });
-  };
+  /* read at each scroll event, not on the next frame: a frame that comes late (a page in the background, a busy
+     page) left the mark on the section the page had before it was scrolled to the one the address opened (#2277) */
+  const onScroll = () => update();
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   update();
@@ -112,6 +109,7 @@ export function holdSection(host, section, spy, ms = 4000) {
     spy.pick(section.id);
   });
   const release = () => {
+    spy.update();   // the page is now where the person left it: the mark follows what is on screen
     watcher.disconnect();
     clearTimeout(timer);
     TAKE_OVER.forEach((name) => window.removeEventListener(name, release));
