@@ -10,7 +10,7 @@ place: :class:`CodedError` is a rejected input (400), :class:`NotFoundError` som
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 
 class CodedError(ValueError):
@@ -45,3 +45,31 @@ class ConflictError(CodedError):
 
     For example a search before the similarity map exists, or a job that is already queued or running.
     """
+
+
+class RecordNotFound(NotFoundError, KeyError):
+    """A record looked up by number or id that does not exist: a task, a run, a model, a dataset version...
+
+    Also a ``KeyError``, for the code that looks records up. A subclass sets ``KIND`` (code and English text).
+    """
+
+    KIND: ClassVar[tuple[str, str]] = ("record_not_found", "This record does not exist.")
+
+    def __init__(self, ref: object = "", **params: Any) -> None:
+        """Build the error with the code and text of its class.
+
+        Args:
+            ref: what was looked up (kept for the log, not in the text).
+            **params: values the translated text needs.
+        """
+        code, message = self.KIND
+        super().__init__(code, message, **params)
+        self.ref = ref
+
+    def __str__(self) -> str:
+        """The English text, without the quotes ``KeyError`` would put around it.
+
+        Returns:
+            The message.
+        """
+        return str(self.args[0])

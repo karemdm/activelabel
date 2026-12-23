@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import cached_read, now, read_json, write_json
 from activelabel.datasets.options import PARTS, summary_options
@@ -24,20 +24,18 @@ KEPT_FIELDS = ("version", "created", "type", "parts", "folds")
 _lock_for = folder_lock_registry()
 
 
-class DatasetNotFound(NotFoundError, KeyError):
-    """No dataset version with this number.
+class DatasetNotFound(RecordNotFound):
+    """No dataset version with this number."""
 
-    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``dataset_not_found``.
-    """
+    KIND = ("dataset_not_found", "This dataset version does not exist.")
 
     def __init__(self, ref: object = "") -> None:
-        """Build the error with its fixed code and text.
+        """Build the error; the version number goes to the translated text.
 
         Args:
-            ref: what was looked up (kept for the log, not in the text).
+            ref: the number looked up.
         """
-        super().__init__("dataset_not_found", "This dataset version does not exist.", version=ref)
-        self.ref = ref
+        super().__init__(ref, version=ref)
 
 
 def sizes_of(data: dict[str, Any]) -> dict[str, Any]:

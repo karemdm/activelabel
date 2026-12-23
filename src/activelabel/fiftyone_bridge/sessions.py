@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, NotFoundError, RecordNotFound
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations
@@ -20,22 +20,10 @@ OPEN, PULLED, APPLIED, DISCARDED = "open", "pulled", "applied", "discarded"
 _lock = threading.RLock()
 
 
-class SessionNotFound(NotFoundError, KeyError):
-    """No session with this id.
+class SessionNotFound(RecordNotFound):
+    """No session with this id."""
 
-    Still a ``KeyError`` for code that looks a record up; the web layer answers 404 ``session_not_found``.
-    """
-
-    def __init__(self, ref: object = "") -> None:
-        """Build the error with its fixed code and text.
-
-        Args:
-            ref: what was looked up (kept for the log, not in the text).
-        """
-        super().__init__(
-            "session_not_found", "This annotation session does not exist (it may have been closed)."
-        )
-        self.ref = ref
+    KIND = ("session_not_found", "This annotation session does not exist (it may have been closed).")
 
 
 def _file(project_dir: Path) -> Path:

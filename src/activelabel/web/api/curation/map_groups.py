@@ -9,13 +9,12 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as map_summary
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body, task_image_ids
-from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
@@ -78,22 +77,6 @@ def _drawable(state: AppState, project_id: int) -> tuple[dict[str, Any], str]:
     return points, version
 
 
-def _refused(exc: Exception) -> Exception:
-    """The HTTP error of a refused change.
-
-    Args:
-        exc: The error of the store.
-
-    Returns:
-        409 for a name taken, 404 for a group that does not exist, else 400 with the code of the error.
-    """
-    if isinstance(exc, drawn_groups.GroupNameTaken):
-        return ApiError(409, exc.code, str(exc), **exc.params)
-    if isinstance(exc, drawn_groups.GroupNotFound):
-        return ApiError(404, "group_not_found", "That group does not exist.")
-    return bad_request(exc)
-
-
 @router.get("/projects/{project_id}/curation/groups")
 def list_groups(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The groups drawn on the map of a project.
@@ -133,10 +116,7 @@ def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> d
     state.project(project_id)
     points, version = _drawable(state, project_id)
     store = drawn_groups.GroupStore(state.store.dir(project_id))
-    try:
-        return store.create(body.name, body.color_index, body.polygon, points, version, body.ids)
-    except CodedError as exc:
-        raise _refused(exc) from exc
+    return store.create(body.name, body.color_index, body.polygon, points, version, body.ids)
 
 
 @router.patch("/projects/{project_id}/curation/groups/{group_id}")
@@ -161,10 +141,7 @@ def change_group(
     state.project(project_id)
     points, version = _drawable(state, project_id) if body.polygon is not None else _map(state, project_id)
     store = drawn_groups.GroupStore(state.store.dir(project_id))
-    try:
-        return store.change(group_id, version, points, **body.model_dump())
-    except (CodedError, drawn_groups.GroupNotFound) as exc:
-        raise _refused(exc) from exc
+    return store.change(group_id, version, points, **body.model_dump())
 
 
 @router.get("/projects/{project_id}/curation/groups/{group_id}/summary")
@@ -188,10 +165,7 @@ def group_summary_of(
         ApiError: 404 ``group_not_found``, 404 ``task_not_found``.
     """
     state.project(project_id)
-    try:
-        group = drawn_groups.GroupStore(state.store.dir(project_id)).get(group_id)
-    except drawn_groups.GroupNotFound as exc:
-        raise _refused(exc) from exc
+    group = drawn_groups.GroupStore(state.store.dir(project_id)).get(group_id)
     return {"id": group.id, **_summary_of(state, project_id, group.ids, task)}
 
 
