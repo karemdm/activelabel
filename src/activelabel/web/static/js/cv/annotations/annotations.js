@@ -10,6 +10,7 @@ import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
 import { modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
+import { classMapBlock, foundChips } from './class_map.js';
 import { classColour } from '../common/class_colors.js';
 import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotateBlock } from '../../integrations/external.js';
@@ -264,20 +265,25 @@ function renderValidation(view, report) {
 
   /* the text next to Import follows the mode chosen, with what it would do to the project (#1684) */
   const importHelp = el('span', { class: 'muted', 'data-role': 'import-help' }, optionMeta.import.help);
-  /* regression: the columns that are not targets of the project, each mapped to one of them or added (#1771) */
+  /* regression: the columns that are not targets of the project, each mapped to one of them or added (#1771);
+   * the other tasks: the classes the project does not have, each mapped to one of its classes or added (#2155) */
   let asked = 0;  // the newest preview wins when two answers cross
-  const remap = async (/** @type {Record<string, string>} */ chosen) => {
+  const remap = async (/** @type {{targets?: Record<string, string>, classes?: Record<string, string>}} */ chosen) => {
     if (!hasExisting) return;  // the counts of the modes are only shown over existing annotations
     const mine = ++asked;
     try {
-      const previews = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/previews`, { json: { targets: chosen } });
+      const previews = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/previews`, { json: chosen });
       if (mine !== asked) return;
       Object.assign(report, previews);  // the counts of the modes and the line beside Import follow the mapping
       modes.update();
       importHelp.textContent = modeSummary(report, modes.mode());
     } catch (err) { if (mine === asked) toastError(err); }
   };
-  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : [], remap);
+  const targetMap = targetMapBlock(report.targets_unknown, proj === 'regression' ? view.ctx.project.classes || [] : [], (targets) => remap({ targets }));
+  const chips = foundChips(classes, perClass, fresh);
+  const classMap = classMapBlock(classes.filter((c) => fresh.has(c)), perClass, proj === 'regression' ? [] : view.ctx.project.classes || [],
+    (chosen) => { chips.mark(chosen); remap({ classes: chosen }); });
+  const mapping = () => ({ targets: targetMap.value(), classes: classMap.value() });
   const modes = modeChooser(report, (m) => { importHelp.textContent = hasExisting ? modeSummary(report, m) : optionMeta.import.help; });
   if (hasExisting) importHelp.textContent = modeSummary(report, modes.mode());
 
@@ -286,7 +292,7 @@ function renderValidation(view, report) {
     ...options.map((o) => {
       const meta = optionMeta[o];
       return el('li', null,
-        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget, targetMap.value()) }, meta.label),
+        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(view, report, o, needsMode(o) ? modes.mode() : 'replace', e.currentTarget, mapping()) }, meta.label),
         o === 'import' ? importHelp : el('span', { class: 'muted' }, meta.help));
     }));
 
@@ -303,18 +309,14 @@ function renderValidation(view, report) {
         ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
         : null,
       nothing ? null : el('h4', null, t('ann.classes_found')),
-      nothing ? null : classes.length
-        ? el('ul', { class: 'chips static' }, ...classes.map((c) => el('li', { class: `chip static${fresh.has(c) ? ' is-new' : ''}` },
-            el('span', null, c),
-            el('span', { class: 'count' }, num(perClass[c] || 0)),
-            fresh.has(c) ? el('span', { class: 'new-mark' }, t('ann.new')) : null)))
-        : el('p', { class: 'muted' }, t('ann.no_classes')),
+      nothing ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t('ann.no_classes')),
       nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
       el('h4', null, t('ann.problems')),
       (report.problems || []).length
         ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
         : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
       targetMap.node,
+      nothing ? null : classMap.node,
       el('h4', null, t('ann.what_now')),
       options.some(needsMode) ? modes.node : null,
       optionList));
@@ -331,8 +333,9 @@ function confirmReplace(report) {
  *  @param {string} action The option chosen.
  *  @param {string} mode `merge`, `add` or `replace`.
  *  @param {HTMLButtonElement} [button] The button that was used.
- *  @param {Record<string, string>} [targets] Regression: `{target of the file: target of the project}`. */
-async function apply(view, report, action, mode, button, targets = {}) {
+ *  @param {{targets?: Record<string, string>, classes?: Record<string, string>}} [mapping] `{target of the file: target
+ *    of the project}` (regression) and `{class of the file: class of the project}` (#2155); only the chosen ones are sent. */
+async function apply(view, report, action, mode, button, mapping = {}) {
   const hasExisting = ((view.ctx.project.counts || {}).annotated || 0) > 0;
   if (action !== 'discard' && hasExisting && mode === 'replace' && !(await confirmReplace(report))) { if (button) button.blur(); return; }
   const all = view.reportBox.querySelectorAll('button');
@@ -346,7 +349,8 @@ async function apply(view, report, action, mode, button, targets = {}) {
       view.drop.hidden = false;
       return;
     }
-    const summary = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/apply`, { json: Object.keys(targets).length ? { action, mode, targets } : { action, mode } });
+    const chosen = Object.fromEntries(Object.entries(mapping).filter(([, v]) => v && Object.keys(v).length));
+    const summary = await api('POST', `/projects/${view.projectId}/annotations/${report.token}/apply`, { json: { action, mode, ...chosen } });
     renderSummary(view, summary || {}, report);
     view.drop.hidden = false;
     await view.refreshProject();
