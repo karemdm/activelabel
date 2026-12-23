@@ -20,7 +20,7 @@ import { loadFeatures } from '../shell/features.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, isPrediction, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, isPrediction, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -42,18 +42,48 @@ export const ADVANCE_KEY = 'al-annotator-advance';
 export const NAMES_KEY = 'al-annotator-names';
 
 /**
- * Every image of the queue, page by page.
+ * The first page of the queue and its total: the screen opens with it, the rest is read after (#2104). When the
+ * address names an image that is not in the page, the pages are read until it is (or the queue ends).
  * @param {number} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
- * @returns {Promise<import('../cv/annotator/annotator_queue.js').QueueItem[]>} The images, in queue order.
+ * @param {{task: number|null, job: number|null, round?: number|null, image?: string|null}} scope The queue.
+ * @returns {Promise<{items: import('../cv/annotator/annotator_queue.js').QueueItem[], total: number}>} The images read, in queue order, and how many the queue has.
  */
 export async function loadQueue(projectId, scope) {
-  const items = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await api('GET', listPath(projectId, scope, offset));
-    items.push(...page.items);
-    if (items.length >= page.total || page.items.length === 0) return items;
+  const page = await api('GET', listPath(projectId, scope, 0, FIRST_PAGE));
+  const queue = { items: page.items, total: page.total };
+  while (scope.image && queue.items.length < queue.total && !queue.items.some((i) => i.id === scope.image)) {
+    const more = await api('GET', listPath(projectId, scope, queue.items.length));
+    if (!more.items.length) break;
+    queue.items.push(...more.items);
   }
+  return queue;
+}
+
+/**
+ * Reads the pages of the queue after those read, one after the other, and shows each as it comes. A newer queue
+ * (another scope) stops it; `a.rest` is the promise of the whole reading.
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Resolves when the queue is complete (or the reading stopped).
+ */
+function loadRest(a) {
+  const mine = (a.loads += 1);
+  a.rest = (async () => {
+    while (mine === a.loads && a.items.length < a.total) {
+      let page;
+      try {
+        page = await api('GET', listPath(a.project.id, a.scope, a.items.length));
+      } catch (err) {
+        if (mine === a.loads) toastError(err);
+        return;
+      }
+      if (mine !== a.loads) return;
+      if (!page.items.length) break;
+      a.items.push(...page.items);
+      drawQueue(a);
+    }
+    if (mine === a.loads) { a.total = a.items.length; drawQueue(a); }   // the count of the queue as it ended
+  })();
+  return a.rest;
 }
 
 /**
@@ -84,13 +114,14 @@ export function message(root, text, back, go = t('annotator.back')) {
  * Builds the screen and its state once the project and the queue are read.
  * @param {HTMLElement} root The page root.
  * @param {{id: number, name: string, classes: string[], class_colors?: Record<string, string>, task: string}} project The project.
- * @param {import('../cv/annotator/annotator_queue.js').QueueItem[]} items The queue.
+ * @param {{items: import('../cv/annotator/annotator_queue.js').QueueItem[], total: number}} queue The first page of the queue and its total.
  * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
-function build(root, project, items, scope, back) {
-  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+function build(root, project, queue, scope, back) {
+  const { items } = queue;
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', localStorage.getItem(NAMES_KEY) === 'off');
@@ -116,6 +147,7 @@ function build(root, project, items, scope, back) {
   if (window.matchMedia?.(MEDIUM_QUERY).matches) toggleQueue(a); // the queue opens over the canvas there
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
+  loadRest(a);
   return a;
 }
 
@@ -167,13 +199,13 @@ function showLabels(a, item, labels, arrived = false) {
 /**
  * The one sentence said when another image is shown: its name, its place in the queue and, for a classification
  * project, its class ("pug_02.jpg, 2 of 40, class pug").
- * @param {{at: number, items: unknown[]}} a The state of the screen.
+ * @param {{at: number, items: unknown[], total?: number}} a The state of the screen.
  * @param {{name: string}} item The image.
  * @param {string | null | undefined} cls Its class; null for none; undefined when the project has no single class.
  * @returns {string} The sentence.
  */
 export function imageAnnouncement(a, item, cls) {
-  const place = t('annotator.announce_place', { n: num(a.at + 1), total: num(a.items.length) });
+  const place = t('annotator.announce_place', { n: num(a.at + 1), total: num(a.total ?? a.items.length) });
   if (cls === undefined) return `${item.name}, ${place}`;
   return `${item.name}, ${place}, ${cls ? t('annotator.announce_class', { name: cls }) : t('annotator.announce_no_class')}`;
 }
@@ -201,19 +233,21 @@ async function refreshPending(a) {
 /** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */
 async function switchScope(a, scope) {
   try {
-    const items = await loadQueue(a.project.id, scope);
-    if (!items.length) {
+    const queue = await loadQueue(a.project.id, scope);
+    if (!queue.items.length) {
       a.top.setScope(a.scope);
       toastError(new Error(t('annotator.empty')));
       return;
     }
     a.scope = scope;
-    a.items = items;
+    a.items = queue.items;
+    a.total = queue.total;
     a.failed.clear();
     a.top.setScope(scope);
     history.replaceState(null, '', withScope(location.href, scope));
     refreshPending(a);
     go(a, 0);
+    loadRest(a);
   } catch (err) {
     a.top.setScope(a.scope);
     toastError(err);
@@ -229,7 +263,8 @@ function suggested(a) {
 
 /** Redraws the queue list and the progress. */
 function drawQueue(a) {
-  const { done, total } = progressOf(a.items);
+  const { done } = progressOf(a.items);
+  const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
   a.queue.render(a.items, visibleRows(a.items, a.filter), a.at, a.failed);
   a.top.setProgress(a.at, total, done);
   a.float.setPosition(a.at, total);
@@ -261,7 +296,8 @@ async function go(a, at) {
 const fileOf = (a, id) => `/api/projects/${a.project.id}/images/${encodeURIComponent(id)}/file`;
 
 /** Goes to the first, previous, next or last image. */
-function goBy(a, where) {
+async function goBy(a, where) {
+  if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
   const to = { first: 0, prev: a.at - 1, next: a.at + 1, last: a.items.length - 1 }[where];
   if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
 }
@@ -414,14 +450,14 @@ export async function initAnnotator() {
     const project = await api('GET', `/projects/${projectId}`);
     loadFeatures(); // whether FiftyOne is installed, for the menu
     const known = TYPES.includes(project.task);
-    const items = known ? await loadQueue(projectId, scope) : [];
-    if (!known || !items.length) {
+    const queue = known ? await loadQueue(projectId, scope) : { items: [], total: 0 };
+    if (!known || !queue.items.length) {
       const values = project.task === 'regression';   // the value of each image is set on the Images screen (#2083)
       if (values) message(root, t('annotator.only_regression'), `/projects/${projectId}#images`, t('annotator.open_images'));
       else message(root, t(known ? 'annotator.empty' : 'annotator.only_types'), back);
       return null;
     }
-    const a = build(root, project, items, scope, back);
+    const a = build(root, project, queue, scope, back);
     a.keys = annotatorKeys(a);
     return a;
   } catch (err) {
