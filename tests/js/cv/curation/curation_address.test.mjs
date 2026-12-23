@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { curationFromSearch, curationToUrl, withCuration } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_address.js');
+const { curationFromSearch, curationToUrl, withCuration, withoutCuration } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_address.js');
 
 const state = (over = {}) => ({ issue: '', low: false, view: 'active', decided: false, ...over });
 
@@ -44,4 +44,9 @@ test('curationToUrl replaces the history entry and keeps the path and the hash',
   curationToUrl(state());
   assert.equal(window.location.search, '?task=2&lang=en');
   assert.equal(window.history.length, before);
+});
+
+test('the other steps take the filter of Curation out of the address and keep what is not ours (#2281)', () => {
+  assert.equal(withoutCuration('?lang=en&problem=exact_duplicate&low=1&view=excluded'), '?lang=en');
+  assert.equal(withoutCuration('?problem=any'), '');
 });

@@ -2,6 +2,7 @@
 /* The steps of the project page in the sidebar (seven steps in three groups, each with its icon, its state and a
  * short number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from '../common/names.js';
+import { withoutCuration } from '../curation/curation_address.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -352,7 +353,7 @@ function showTab(steps, step, scrollToPanel = false) {
   const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
+  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', step === 'curation' ? address : `${location.pathname}${withoutCuration(location.search)}${address}`);   // the filter of Curation stays out of the other steps' address (#2281)
   const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);

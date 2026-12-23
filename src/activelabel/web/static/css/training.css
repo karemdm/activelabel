@@ -517,6 +517,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-outcome { display: grid; gap: var(--space-1); }
 .pre-form .field { margin: 0; }
 .pre-form select, .pre-form input[type="number"] { width: 100%; }
+.pre-form .field > .muted, .pre-form .field > .hint { min-height: 2.6em; }   /* notes under the fields take the same room (#2281) */
 .pre-scope { border: 0; padding: 0; min-width: 0; }
 .pre-scope .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .pre-scope .seg-opt { white-space: nowrap; }
@@ -527,7 +528,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-review { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .pre-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: 0.6rem 0.8rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .pre-row-text { display: flex; flex-direction: column; min-width: 0; }
-.pre-row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.pre-row-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }   /* the review buttons share one width (#2281) */
+.pre-row-actions .btn { justify-content: center; white-space: nowrap; }
+@media (max-width: 1279px) { .pre-row-actions { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
 .pre-history > summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-2); }
 .pre-fail { color: var(--danger-text); }
 .pre-table td:last-child { white-space: nowrap; text-align: right; }
