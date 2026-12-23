@@ -71,7 +71,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         The project with its origin, counts and the status of each step.
     """
     project_dir = state.store.dir(project.id)
-    records = Manifest(project_dir).all()
+    records = Manifest(project_dir).all_readonly()  # only read: shared records (#2142)
     active = [r for r in records if r.status == ACTIVE]
     annotations = load_annotations_readonly(project_dir)
     ids = {r.id for r in active}

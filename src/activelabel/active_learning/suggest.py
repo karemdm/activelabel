@@ -17,6 +17,7 @@ reserves that fraction of the batch for them, picked with the same diversity met
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +27,10 @@ from activelabel.active_learning import diversity, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.images.curation_record import load_duplicate_of
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import NOISE, SimilarityStore
-from activelabel.labels.model import is_preannotation, load_annotations
+from activelabel.labels.derived import derived
+from activelabel.labels.model import AnnotationSet, is_preannotation
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore, image_state
 from activelabel.training.models.store import ModelStore
@@ -44,19 +46,32 @@ OBJECT_KINDS = ("detection", "keypoints", "instance")
 def pool(project_dir: Path) -> tuple[list[str], set[str]]:
     """The active images still to annotate, and those annotated.
 
+    Counted again only when the labels or the images changed (#2142).
+
     Args:
         project_dir: Folder of the project.
 
     Returns:
         The ids still to annotate (no labels, or only pre-annotations), in the order of the project, and the
-        ids of the active images a person annotated (with or without objects).
+        ids of the active images a person annotated (with or without objects); the caller's own copies.
     """
-    annotations = load_annotations(project_dir)
+    todo, done = derived(project_dir, "al_pool", partial(_pool, project_dir))
+    return list(todo), set(done)
+
+
+def _pool(project_dir: Path, annotations: AnnotationSet | None) -> tuple[list[str], set[str]]:
+    """:func:`pool`, counted from the shared cached files.
+
+    Args:
+        project_dir: Folder of the project.
+        annotations: Its shared labels, or None.
+
+    Returns:
+        The ids still to annotate and the ids annotated.
+    """
     images = annotations.images if annotations else {}
     todo, done = [], set()
-    for image_id, record in Manifest(project_dir).load().items():
-        if record.status != ACTIVE:
-            continue
+    for image_id in Manifest(project_dir).active_ids():
         if image_state(images, image_id) == "human":
             done.add(image_id)
         else:
@@ -414,13 +429,27 @@ def review_order(project_dir: Path) -> list[dict[str, Any]]:
         project_dir: Folder of the project.
 
     Returns:
-        ``[{"id", "confidence"}]`` (``confidence`` None when no pre-annotation of the image has one).
+        ``[{"id", "confidence"}]`` (``confidence`` None when no pre-annotation of the image has one); made
+        again only when the labels or the images changed (#2142); the caller gets its own copy.
     """
-    annotations = load_annotations(project_dir)
+    found = derived(project_dir, "al_review_order", partial(_review_order, project_dir))
+    return [dict(item) for item in found]
+
+
+def _review_order(project_dir: Path, annotations: AnnotationSet | None) -> list[dict[str, Any]]:
+    """:func:`review_order`, made from the shared cached files.
+
+    Args:
+        project_dir: Folder of the project.
+        annotations: Its shared labels, or None.
+
+    Returns:
+        The images waiting for review, the least confident first.
+    """
     images = annotations.images if annotations else {}
     out = []
-    for image_id, record in Manifest(project_dir).load().items():
-        if record.status != ACTIVE or image_state(images, image_id) != "pre":
+    for image_id in Manifest(project_dir).active_ids():
+        if image_state(images, image_id) != "pre":
             continue
         scored = [lb.score for lb in images[image_id] if is_preannotation(lb) and lb.score is not None]
         out.append({"id": image_id, "confidence": min(scored) if scored else None})

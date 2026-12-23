@@ -19,7 +19,7 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.video import VideoStore
 from activelabel.jobs.jobs import Progress
-from activelabel.labels.model import load_annotations
+from activelabel.labels.model import load_annotations, load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, need_fiftyone
 from activelabel.web.core.fiftyone_follow import follow_images
@@ -76,7 +76,7 @@ def _video_frames(state: AppState, project_id: int, video_id: str) -> list[Image
     Raises:
         ApiError: 404 ``video_not_found`` when no image comes from that video.
     """
-    frames = video_clips.group_by_video(state.manifest(project_id).all()).get(video_id)
+    frames = video_clips.group_by_video(state.manifest(project_id).all_readonly()).get(video_id)
     if not frames:
         raise ApiError(404, "video_not_found", "This video does not exist.")
     return frames
@@ -112,10 +112,13 @@ def video_overview(project_id: int, distance: Distance = None, state: AppState =
         ``{videos, scored}``; each video has ``id``, ``name``, ``fps``, ``frames``, ``active``, ``excluded``,
         ``near_duplicates``, ``uniqueness``, ``basis``, ``distance``, ``clips`` and ``objects`` (the clips
         with objects of each class, :meth:`video_clips.ObjectClip.row`, with the ids of their frames).
+        Without a video ``scored`` is false and nothing else is read.
     """
-    groups = video_clips.group_by_video(state.manifest(project_id).all())
+    groups = video_clips.group_by_video(state.manifest(project_id).all_readonly())  # only read (#2142)
+    if not groups:  # no video: nothing else to read (the Gallery asks on every opening)
+        return {"videos": [], "scored": False}
     vectors, scores = _signals(state, project_id)
-    annotations = load_annotations(state.store.dir(project_id))
+    annotations = load_annotations_readonly(state.store.dir(project_id))
     labels = annotations.images if annotations else {}
     store = VideoStore(state.store.dir(project_id))
     videos = []

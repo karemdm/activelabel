@@ -11,7 +11,7 @@ from activelabel.training import storage
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.export_jobs import project_zips, zips_size
-from activelabel.web.core.project_overview import project_overview
+from activelabel.web.core.project_overview import project_overview_cached
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
 
@@ -51,7 +51,7 @@ def delete_impact(state: AppState, project: Project) -> dict[str, Any]:
         refuses the deletion (:func:`busy_activity`) or None.
     """
     folder = state.store.dir(project.id)
-    counts = project_overview(state, project)["counts"]
+    counts = project_overview_cached(state, project)["counts"]
     return {
         "images": counts["images"],
         "annotated": counts["annotated"],

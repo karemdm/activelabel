@@ -255,6 +255,14 @@ class Manifest:
         """
         return [item["id"] for item in self._items()]
 
+    def active_ids(self) -> list[str]:
+        """The id of every image that is not excluded, without building the records (#2142).
+
+        Returns:
+            The ids, in the order they were added.
+        """
+        return [item["id"] for item in self._items() if item.get("status", ACTIVE) == ACTIVE]
+
     def all(self) -> list[ImageRecord]:
         """Every image.
 

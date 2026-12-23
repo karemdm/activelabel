@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import partial
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Form
 
 from activelabel import annotations as ann
+from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import as_text, effective_values
-from activelabel.labels.model import (
-    load_annotations,
-)
+from activelabel.labels.derived import derived
+from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state
 from activelabel.web.core.annotation_check import check_staged
 from activelabel.web.core.api_common import STATE, UPLOADS, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
+from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
 
@@ -125,7 +128,7 @@ def pending_annotations_report(project_id: int, state: AppState = STATE) -> dict
     project_dir = state.store.dir(project_id)
     report = ann.pending_report(project_dir)
     if report is not None:  # the answer of the check is old: the project may have gained annotations since
-        report = {**report, "has_annotations": load_annotations(project_dir) is not None}
+        report = {**report, "has_annotations": load_annotations_readonly(project_dir) is not None}
     return {"report": report}
 
 
@@ -225,12 +228,28 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         ``images_per_class`` is how many images have each class (#1391). ``attribute_counts`` is
         ``{attribute: {value: labels}}`` over the reviewed labels of the classes each attribute is for, a
         label without a value counted under the default (#702; empty when the project has no attributes).
+        Made again only when the labels, the images or the project changed (#2142): shared, not to be
+        changed.
     """
     project = state.project(project_id)
-    ground_truth = load_annotations(state.store.dir(project_id))
+    project_dir = state.store.dir(project_id)
+    return derived(project_dir, "annotations_summary", partial(_summary, project, project_dir))
+
+
+def _summary(project: Project, project_dir: Path, ground_truth: AnnotationSet | None) -> dict[str, Any]:
+    """The counts of :func:`annotations_summary`, read from the shared cached files (nothing copied).
+
+    Args:
+        project: The project (its attributes).
+        project_dir: Its folder.
+        ground_truth: The shared labels of the project, or None.
+
+    Returns:
+        The summary, or ``{loaded: false}`` when the project has no ground truth.
+    """
     if ground_truth is None:
         return {"loaded": False}
-    active = {r.id for r in state.manifest(project_id).active()}
+    active = set(Manifest(project_dir).active_ids())
     per_class: dict[str, int] = {}
     class_images: dict[str, set[str]] = {}
     specs = project.attribute_specs()
