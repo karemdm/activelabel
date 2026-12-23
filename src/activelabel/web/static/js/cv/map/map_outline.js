@@ -1,6 +1,7 @@
 // @ts-check
 /* The outlines of the groups drawn on the similarity map (#1290), on an SVG laid over its canvas: the geometry (which
  * images are inside an outline, by the even-odd rule the server uses too) and the drawing of the outlines. */
+import { setAttrs } from '../../shell/dom.js';
 import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 
 export const MIN_POINTS = 3;     // corners of an outline
@@ -56,7 +57,7 @@ export function idsInside(points, polygon) {
  */
 export function svg(tag, attrs = {}, ...kids) {
   const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, String(v));
+  setAttrs(node, attrs);
   node.append(...kids.filter((k) => k != null));
   return node;
 }

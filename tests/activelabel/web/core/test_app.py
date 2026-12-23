@@ -69,17 +69,23 @@ def test_static_files_are_revalidated_by_the_browser(tmp_path: Path) -> None:
     assert again.headers["cache-control"] == "no-cache"
 
 
-def test_entry_module_and_imported_modules_are_revalidated(tmp_path: Path) -> None:
-    """The versioned entry module and a module it imports (no version in its address) both revalidate."""
+def test_the_modules_come_from_a_versioned_address_kept_for_a_year(tmp_path: Path) -> None:
+    """The page loads main.js under ``/static/v/<version>/`` and its relative imports inherit the version, so
+    an update changes every module's address; the file served is the current one (#2102)."""
     with TestClient(create_app(Settings(workspace=tmp_path / "ws"))) as client:
         html = client.get("/").text
-        entry = re.search(r'src="(/static/js/main\.js\?v=[0-9a-f]{10})"', html)
+        entry = re.search(r'src="(/static/v/[0-9a-f]{10}/js/)main\.js"', html)
         assert entry is not None
         lines = client.get("/static/js/main.js").text.splitlines()
-        imported = next(line.split("'")[1] for line in lines if "from './" in line)
-        responses = [client.get(entry.group(1)), client.get(f"/static/js/{imported.removeprefix('./')}")]
-    assert [r.status_code for r in responses] == [200, 200]
-    assert all(r.headers["cache-control"] == "no-cache" and "etag" in r.headers for r in responses)
+        imported = next(line.split("'")[1] for line in lines if "from './" in line).removeprefix("./")
+        responses = [client.get(f"{entry.group(1)}main.js"), client.get(f"{entry.group(1)}{imported}")]
+        plain = [client.get("/static/js/main.js"), client.get(f"/static/js/{imported}")]
+        missing = client.get("/static/v/0123456789").status_code
+    assert [r.status_code for r in responses] == [200, 200] and missing == 404
+    assert [r.text for r in responses] == [r.text for r in plain]
+    assert all(r.headers["cache-control"] == "public, max-age=31536000, immutable" for r in responses)
+    assert all(r.headers["content-type"].startswith("text/javascript") for r in responses)
+    assert all(r.headers["cache-control"] == "no-cache" for r in plain)
 
 
 def test_the_server_log_is_open_while_the_server_runs(tmp_path: Path) -> None:

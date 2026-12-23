@@ -22,6 +22,8 @@ WEB_DIR = Path(__file__).parents[1]
 STATIC_DIR = WEB_DIR / "static"
 LANG_COOKIE = "al-lang"
 ONE_YEAR = 365 * 24 * 3600
+#: Where the modules of a page are served with the version of the static files in the path (``app.py``).
+VERSIONED_PREFIX = "/static/v"
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
@@ -65,24 +67,26 @@ def asset_version() -> str:
         return str(_VERSION["value"])
 
 
-def js_import_map(version: str) -> dict[str, dict[str, str]]:
-    """Import map that gives every JavaScript module the version in its address.
+def js_modules(version: str) -> list[str]:
+    """The versioned address of every JavaScript module, for the page's ``modulepreload`` links.
 
-    The modules import each other with plain relative paths. A browser going back or forward reuses
-    its cached copies of those without asking the server, so after an edit it would keep running the
-    old code; with a versioned address a changed module is a different resource.
+    The page loads ``main.js`` from ``/static/v/<version>/js/`` (:data:`VERSIONED_PREFIX`) and the modules
+    import each other by relative paths, so each one is asked for under the same version: after an edit every
+    address changes at once, and a browser going back or forward (which reuses its cached copies without
+    asking) never mixes old and new modules. This replaces an inline import map, which the
+    Content-Security-Policy would refuse (#2102).
 
     Args:
         version: The version stamp of the static files (:func:`asset_version`).
 
     Returns:
-        ``{"imports": {"/static/js/x.js": "/static/js/x.js?v=<version>", ...}}``.
+        ``["/static/v/<version>/js/main.js", ...]``, sorted.
     """
-    imports = {}
-    for path in sorted(STATIC_DIR.joinpath("js").rglob("*.js")):
-        address = f"/static/{path.relative_to(STATIC_DIR).as_posix()}"
-        imports[address] = f"{address}?v={version}"
-    return {"imports": imports}
+    base = STATIC_DIR / "js"
+    return [
+        f"{VERSIONED_PREFIX}/{version}/js/{p.relative_to(base).as_posix()}"
+        for p in sorted(base.rglob("*.js"))
+    ]
 
 
 def _translate_in(lang: str, key: str, **values: Any) -> str:
@@ -136,7 +140,8 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
         "t": _bound_translate(lang),
         "messages": messages(lang),
         "asset_version": version,
-        "import_map": js_import_map(version),
+        "modules": js_modules(version),
+        "entry": f"{VERSIONED_PREFIX}/{version}/js/main.js",
         "vl": {"lang": lang, "locale": "pt-BR" if lang == "pt" else "en", **extra.pop("vl", {})},
         **extra,
     }

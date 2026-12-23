@@ -35,7 +35,7 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   const cell = classesCell(P);
   const dots = [...cell.querySelectorAll('.pt-dots .picker-chip')];
   assert.deepEqual(dots.map((d) => d.getAttribute('title')), ['a', 'b', 'c', 'd', 'e']);
-  assert.equal(dots[1].getAttribute('style'), '--c:var(--cat-2)');
+  assert.equal(dots[1].getAttribute('style'), '--c: var(--cat-2);');
   assert.equal(cell.querySelector('.pt-total').textContent, '5');
   assert.equal(cell.querySelector('.pt-total').getAttribute('title'), 'a, b, c, d, e');
   assert.equal(classesCell({ task: 'regression', classes: ['age'] }), '—');

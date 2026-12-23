@@ -33,7 +33,7 @@ const many = Array.from({ length: 14 }, (_, i) => `class ${i + 1}`);
 test('the chips use the colour the project gave a class, the dark variant on the canvas', () => {
   const { picker } = make(['a', 'b'], { colors: { a: '#aabbcc', b: 'cat-7' }, dark: true });
   const chips = [...picker.element.querySelectorAll('.picker-list .picker-chip')].map((c) => c.getAttribute('style'));
-  assert.deepEqual(chips, ['--c: #aabbcc', '--c: var(--cat-7-dark)']);
+  assert.deepEqual(chips, ['--c: #aabbcc;', '--c: var(--cat-7-dark);']);
 });
 
 test('filtering ignores case and accents and puts the names that start with the text first', () => {

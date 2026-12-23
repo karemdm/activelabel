@@ -47,8 +47,9 @@ def test_pages_render_in_both_languages(client, path, lang):
     assert response.status_code == 200
     assert f'<html lang="{lang}">' in response.text
     assert pages.translate("nav.projects", lang) in response.text
-    data = re.search(r"window\.I18N = (\{.*?\}); window\.AL", response.text, re.S)
-    assert data and json.loads(data.group(1)) == messages(lang)
+    data = re.search(r'<script type="application/json" id="al-boot">(.*?)</script>', response.text, re.S)
+    assert data and json.loads(data.group(1))["messages"] == messages(lang)
+    assert json.loads(data.group(1))["vl"]["lang"] == lang
 
 
 def test_favicon_address_answers_with_the_icon_of_the_pages(client):
@@ -94,7 +95,7 @@ def test_annotator_page_has_no_sidebar_and_its_own_entry(client):
     html = response.text
     assert 'data-page="annotate"' in html and 'data-project-id="42"' in html
     assert '<aside class="sidebar"' not in html and 'class="topbar"' not in html
-    assert '<script type="module" src="/static/js/main.js?v=' in html
+    assert f'<script type="module" src="/static/v/{pages.asset_version()}/js/main.js">' in html
     assert "/static/css/annotator.css?v=" in html
     assert client.get("/projects/x1/annotate").status_code == 404
 
@@ -110,7 +111,7 @@ def test_asset_version_in_urls(client):
     html = client.get("/").text
     version = pages.asset_version()
     assert f"/static/app.css?v={version}" in html
-    assert f'<script type="module" src="/static/js/main.js?v={version}">' in html
+    assert f'<script type="module" src="/static/v/{version}/js/main.js">' in html
     assert re.fullmatch(r"[0-9a-f]{10}", version)
     assert pages.compute_asset_version() == version
     assert client.get("/static/js/main.js").status_code == 200
@@ -121,28 +122,30 @@ def test_pages_are_not_reused_when_going_back(client):
     assert client.get("/").headers["cache-control"] == "no-store"
 
 
-def test_import_map_versions_every_module(client):
-    """Going back reuses imported modules without asking: their address must change with the code."""
+def test_every_module_has_the_version_in_its_path(client):
+    """Going back reuses imported modules without asking: their address must change with the code (#2102).
+
+    The page loads main.js under /static/v/<version>/ and the modules import each other by relative paths,
+    so every module is asked for (and preloaded) under the same version, without an inline import map.
+    """
     html = client.get("/").text
     version = pages.asset_version()
-    imports = json.loads(re.search(r'<script type="importmap">(.*?)</script>', html, re.S).group(1))[
-        "imports"
-    ]
+    preloaded = set(re.findall(r'<link rel="modulepreload" href="([^"]+)">', html))
     modules = {
-        f"/static/{p.relative_to(pages.STATIC_DIR).as_posix()}"
+        f"/static/v/{version}/{p.relative_to(pages.STATIC_DIR).as_posix()}"
         for p in (pages.STATIC_DIR / "js").rglob("*.js")
     }
-    assert set(imports) == modules
-    assert all(address == f"{module}?v={version}" for module, address in imports.items())
-    assert html.index('type="importmap"') < html.index('type="module"')  # the map must come first
+    assert preloaded == modules
+    assert 'type="importmap"' not in html
 
 
-def test_import_map_lists_only_js_modules(tmp_path, monkeypatch):
-    (tmp_path / "js").mkdir()
+def test_js_modules_lists_only_js_modules(tmp_path, monkeypatch):
+    (tmp_path / "js" / "shell").mkdir(parents=True)
     (tmp_path / "js" / "a.js").write_text("one", encoding="utf-8")
+    (tmp_path / "js" / "shell" / "b.js").write_text("two", encoding="utf-8")
     (tmp_path / "app.css").write_text("x", encoding="utf-8")
     monkeypatch.setattr(pages, "STATIC_DIR", tmp_path)
-    assert pages.js_import_map("abc") == {"imports": {"/static/js/a.js": "/static/js/a.js?v=abc"}}
+    assert pages.js_modules("abc") == ["/static/v/abc/js/a.js", "/static/v/abc/js/shell/b.js"]
 
 
 def test_asset_version_follows_changed_files(tmp_path, monkeypatch):
@@ -206,7 +209,9 @@ def test_the_top_bar_searches_and_the_sidebar_folds(client):
     assert 'id="side-collapse" aria-controls="sidebar" aria-expanded="true"' in side
     assert "Recolher menu" in side
     head = home[: home.index("<body")]
-    assert "localStorage.getItem('al-sidebar') === 'collapsed'" in head
+    assert '<script src="/static/js/shell/theme_init.js?v=' in head
+    theme_init = (pages.STATIC_DIR / "js" / "shell" / "theme_init.js").read_text(encoding="utf-8")
+    assert "localStorage.getItem('al-sidebar') === 'collapsed'" in theme_init
     assert 'id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"' in home
     assert "Ctrl K" in home
 

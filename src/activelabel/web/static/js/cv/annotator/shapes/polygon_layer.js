@@ -2,7 +2,7 @@
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
  * the colour of their class (a prediction dashed, dimmed under the review threshold), the handles of the selected one
  * (its vertices and a dot on each edge) and the status line. */
-import { el, fill } from '../../../shell/dom.js';
+import { el, fill, setAttrs } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
@@ -38,7 +38,7 @@ export function render(s) {
       const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index) };
       if (s.editable) Object.assign(attrs, { tabindex: '0', role: 'button', 'aria-label': t(s.semantic ? 'shapes.region' : 'shapes.polygon', { label: lb.label, n: place + 1 }) });
       const node = document.createElementNS(SVG_NS, 'polygon');
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      setAttrs(node, attrs);
       svg.append(node);
     });
   }

@@ -32,7 +32,8 @@ ALLOWED = {
 IMPORT = re.compile(r"""^\s*(?:import|export)\s*(?:[^'";]*?\bfrom\s*)?(['"])([^'"\n]+)\1""", re.M)
 
 
-ENTRY_SCRIPT = re.compile(r"""<script\s+type="module"\s+src="/static/js/([^"?]+)""")
+# a module, or a classic script that a template loads in <head> (shell/theme_init.js, before the first paint)
+ENTRY_SCRIPT = re.compile(r"""<script\s+(?:type="module"\s+)?src="/static/js/([^"?]+)""")
 
 
 def entry_points() -> list[str]:

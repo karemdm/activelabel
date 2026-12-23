@@ -2,8 +2,14 @@
 
 Without them, a page of another origin open in the same browser could load the app in an ``<iframe>`` and
 lead the user to click on it: the requests would leave from the app's own page, so the Origin and Host
-checks (:class:`~activelabel.web.core.guard.LocalOnly`) let them through. The Content-Security-Policy only
-carries ``frame-ancestors``: a full policy would block the inline scripts of the pages.
+checks (:class:`~activelabel.web.core.guard.LocalOnly`) let them through.
+
+The Content-Security-Policy (#2102) lets a page load scripts, styles, fonts and requests from the server only;
+images also from ``data:`` and ``blob:`` URLs; no other site may frame a page, and forms post only to the
+server. The pages have no inline script, event attribute or ``style`` attribute: the theme is applied by
+``static/js/shell/theme_init.js``, the texts come in a JSON block the browser never runs, and
+``shell/dom.js`` sets a style through the CSSOM, which the policy allows. So a name that one day escapes its
+escaping still cannot run as script.
 """
 
 from __future__ import annotations
@@ -13,9 +19,20 @@ from functools import partial
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'self'",
+        "img-src 'self' data: blob:",
+        "style-src 'self'",
+        "script-src 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+    )
+)
 SECURITY_HEADERS = (
     ("X-Frame-Options", "DENY"),
-    ("Content-Security-Policy", "frame-ancestors 'none'"),
+    ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
     ("X-Content-Type-Options", "nosniff"),
     ("Referrer-Policy", "same-origin"),
 )
