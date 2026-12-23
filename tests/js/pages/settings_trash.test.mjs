@@ -121,3 +121,19 @@ test('Empty the Trash asks with the count and the size, and Cancel deletes nothi
   });
   assert.deepEqual(asked, ['GET /api/trash']);
 });
+
+test('the rows are drawn again in the new language: their date and the type join texts the swap cannot match', async () => {
+  const pt = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  await withApi({ 'GET /api/trash': { projects: [CATS], bytes: 2048 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.match(section.querySelector('.trash-row').textContent, /Deleted /);
+    setMessages(pt, 'pt');
+    document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+    await settle();
+    assert.match(section.querySelector('.trash-row').textContent, /Excluído em /);
+    assert.match(section.querySelector('[role="status"]').textContent, /1 projeto/);
+    setMessages(en, 'en');
+  });
+});
