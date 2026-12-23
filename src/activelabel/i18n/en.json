@@ -4413,6 +4413,7 @@
   "lc.intro": "A saved model predicts on the annotated images and its predictions are compared with the labels (classes, boxes, masks or points, depending on the project type): the images whose labels may be wrong are listed below. Nothing is changed unless you choose.",
   "lc.model": "Model",
   "lc.model_auto": "Automatic",
+  "lc.model_cannot": "{model} (cannot predict here)",
   "lc.estimate": "Initial estimate: made from the similarity map, without a trained model. When a model is trained, the check uses it and this note goes away.",
   "lc.no_models": "Save a model to check with its predictions. Without one, an initial estimate from the similarity map is used (classification only).",
   "lc.needs_model": "Without a saved model this project type cannot be checked: save a model to check the labels with its predictions.",

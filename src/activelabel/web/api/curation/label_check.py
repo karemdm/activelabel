@@ -115,7 +115,7 @@ def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> d
 def start_label_check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue the label check (the lane of the chosen device in the global queue).
 
-    Without a model in the body the mode is automatic: the project's trained model
+    Without a model in the body the mode is automatic: the project's trained model that can predict here
     (:func:`label_estimate_job.trained_model`) when it has one, else, for a classification, the initial
     estimate from the similarity map (``source`` ``estimate``, CPU lane, device and out-of-fold ignored).
 
@@ -140,7 +140,11 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
     project = state.project(project_id)
     scope = _scope(state, project_id, body)
     project_dir = state.store.dir(project_id)
-    model = body.model if body.model is not None else label_estimate_job.trained_model(project_dir)
+    model = (
+        body.model
+        if body.model is not None
+        else label_estimate_job.trained_model(state.runner, project_id, project_dir)
+    )
     try:
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:

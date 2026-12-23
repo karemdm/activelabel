@@ -32,7 +32,8 @@ from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable
 from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.models.store import ModelStore
+from activelabel.training.environment.processes import RunnerError
+from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
@@ -40,10 +41,16 @@ LOG = logging.getLogger(__name__)
 SOURCE = "estimate"
 
 
-def trained_model(project_dir: Path) -> int | None:
-    """The saved model the automatic check uses: the current one, else the newest that can predict here.
+def trained_model(runner: TrainingRunner, project_id: int, project_dir: Path) -> int | None:
+    """The saved model the automatic check uses: the current one, else the newest, that can predict here.
+
+    A model the check would refuse (a family that does not predict yet, an own model that is not ready, a
+    kind of labels the project no longer has, no class in common) is skipped, so the automatic mode never
+    picks a model that then fails (#2250).
 
     Args:
+        runner: The training runner, which says whether a model can predict on the project now.
+        project_id: Id of the project.
         project_dir: Folder of the project.
 
     Returns:
@@ -51,10 +58,27 @@ def trained_model(project_dir: Path) -> int | None:
     """
     models = ModelStore(project_dir)
     current = models.current()
-    if current is not None:
-        return current
-    usable = [card["number"] for card in models.list() if card.get("can_predict")]
-    return int(usable[0]) if usable else None
+    numbers = [int(card["number"]) for card in models.list() if card.get("can_predict")]
+    ordered = sorted(numbers, key=lambda n: n != current)  # the current one first, then the newest
+    return next((n for n in ordered if _predicts(runner, project_id, n)), None)
+
+
+def _predicts(runner: TrainingRunner, project_id: int, number: int) -> bool:
+    """Whether a saved model can make predictions on the project now.
+
+    Args:
+        runner: The training runner.
+        project_id: Id of the project.
+        number: Number of the saved model.
+
+    Returns:
+        False when the runner refuses the model (see ``TrainingRunner.predictor``).
+    """
+    try:
+        runner.predictor(project_id, number)
+    except (RunnerError, ModelNotFound):
+        return False
+    return True
 
 
 def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, list[str], list[str]]:

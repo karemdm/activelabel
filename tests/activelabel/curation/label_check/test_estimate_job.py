@@ -47,17 +47,35 @@ def refused(state, runner):
 
 
 def test_without_a_saved_model_there_is_no_trained_model(setup):
-    state, _, _ = setup
-    assert estimate_job.trained_model(state.store.dir(1)) is None
+    state, runner, _ = setup
+    assert estimate_job.trained_model(runner, 1, state.store.dir(1)) is None
 
 
 def test_the_trained_model_is_the_current_one_else_the_newest(tmp_path, monkeypatch):
     client, state, runner = saved_model_project(tmp_path)
     try:
         project_dir = state.store.dir(1)
-        assert estimate_job.trained_model(project_dir) == 1
+        assert estimate_job.trained_model(runner, 1, project_dir) == 1
         (ModelStore(project_dir).dir / "current.json").unlink()
-        assert estimate_job.trained_model(project_dir) == 1  # the newest that can predict
+        assert estimate_job.trained_model(runner, 1, project_dir) == 1  # the newest that can predict
+    finally:
+        runner.shutdown()
+
+
+def test_the_automatic_model_skips_a_current_model_that_cannot_predict(tmp_path):
+    """#2250: a current YOLO model (Ultralytics cannot predict here) is passed over for one that can."""
+    client, state, runner = saved_model_project(tmp_path)
+    try:
+        project_dir = state.store.dir(1)
+        models = ModelStore(project_dir)
+        yolo = models.path(2)
+        yolo.mkdir(parents=True)
+        (yolo / "model.json").write_text(json.dumps({"number": 2, "model": "yolo26n"}), encoding="utf-8")
+        (models.dir / "current.json").write_text(json.dumps({"model": 2}), encoding="utf-8")
+        assert models.current() == 2
+        assert estimate_job.trained_model(runner, 1, project_dir) == 1
+        (models.path(1) / "model.json").unlink()
+        assert estimate_job.trained_model(runner, 1, project_dir) is None  # only the YOLO one is left
     finally:
         runner.shutdown()
 

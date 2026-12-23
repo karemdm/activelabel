@@ -26,8 +26,14 @@ export function statusText(state) {
 /** Whether the numbers come from the initial estimate (no trained model) and not from a model's predictions. */
 export const isEstimate = (state) => !!state && state.source === 'estimate';
 
-/** The name of a saved model in the list: its number and its note. */
-export const modelLabel = (m) => `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
+/** The name of a saved model in the list: its number and its note; a model that cannot predict here says so (#2250). */
+export const modelLabel = (m) => {
+  const name = `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
+  return canCheck(m) ? name : t('lc.model_cannot', { model: name });
+};
+
+/** Whether a saved model can check the labels: it predicts here and an own model is ready (#2250). */
+export const canCheck = (m) => !m.blocker && m.can_predict !== false;
 
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
  *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer`, whether it is
@@ -73,7 +79,7 @@ async function read(lc) {
 /** Reads the saved models (the automatic mode stays chosen until one is picked), the offer and the state. */
 async function load(lc) {
   try { lc.models = (await api('GET', `/projects/${lc.projectId}/models`)).models || []; } catch (err) { lc.models = []; }
-  if (!lc.models.some((m) => m.number === lc.model)) lc.model = null;
+  if (!lc.models.some((m) => m.number === lc.model && canCheck(m))) lc.model = null;
   await readOffer(lc);
   lc.loaded = true;
   draw(lc);
@@ -127,7 +133,7 @@ async function choose(lc, value) {
 function controls(lc, active) {
   const select = el('select', { id: 'lc-model', class: 'tr-select', disabled: active, onchange: (e) => choose(lc, e.target.value) },
     el('option', { value: '', selected: lc.model == null }, t('lc.model_auto')),
-    ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model }, modelLabel(m))));
+    ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model, disabled: !canCheck(m) }, modelLabel(m))));
   const fold = el('input', {
     id: 'lc-fold', type: 'checkbox', checked: lc.outOfFold, disabled: active || !lc.offer.available, 'aria-describedby': 'lc-fold-help',
     onchange: (e) => { lc.outOfFold = e.target.checked; },
@@ -157,24 +163,25 @@ function summary(lc) {
 function draw(lc) {
   const active = isActiveJob(lc.state);
   const classification = lc.page.classification ? lc.page.classification() : true;
-  const noModel = needsModel(lc.models, classification);
+  const models = lc.models.filter(canCheck);   // a model that cannot predict here does not count (#2250)
+  const noModel = needsModel(models, classification);
   const mapReady = lc.page.mapReady ? lc.page.mapReady() : true;   // without the page's answer, nothing is waited for
   const startBtn = el('button', {
     type: 'button', class: 'btn', id: 'lc-start', disabled: active || noModel, onclick: (e) => start(lc, e.currentTarget),
   }, lc.state.status === 'done' ? t('lc.recheck') : t('lc.check'));
-  if (!active && isLoading(lc.loaded, lc.models, mapReady, classification)) {
+  if (!active && isLoading(lc.loaded, models, mapReady, classification)) {
     fill(lc.node, el('h3', { id: 'h-lc' }, t('lc.title')), el('p', { class: 'muted' }, t('lc.intro')), el('p', { class: 'hint', id: 'lc-loading', role: 'status' }, t('common.loading')), lc.live);
     return;
   }
   const status = statusText(lc.state);
-  const waiting = needsEmbeddings(lc.models, mapReady, classification) && !active;
+  const waiting = needsEmbeddings(models, mapReady, classification) && !active;
   lc.live.textContent = status;   // the one line that says where the check is, also the live region (#1742: it was said twice)
   lc.live.className = !status ? 'sr-only' : active ? 'muted' : 'sim-note';
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
     el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
-    lc.models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t('lc.needs_model') : t('lc.no_models')),
+    models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t('lc.needs_model') : t('lc.no_models')),
     waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
     el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     lc.live,
