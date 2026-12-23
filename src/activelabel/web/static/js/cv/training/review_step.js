@@ -70,10 +70,12 @@ export function downloadYaml(text) {
  * @param {*} review The review of the server's plan.
  * @param {(child: *) => string} [nameOf] The name of the model of a training (the server's label by default).
  * @param {Array<[string, string]>} [facts] What the form chose that changes the result: `[name, value]` pairs.
+ * @param {string[]} [notes] The warnings the form showed (a version whose labels changed since, #2304): the review
+ *   repeats them before the server's own.
  * @returns {HTMLElement[]} The nodes.
  */
-export function reviewNodes(review, nameOf = (child) => child.label, facts = []) {
-  const warnings = review.warnings || [];
+export function reviewNodes(review, nameOf = (child) => child.label, facts = [], notes = []) {
+  const warnings = [...notes, ...(review.warnings || []).map(reviewWarning)];
   const children = review.children || [];
   const named = children.length > 1;
   const defaults = children.some((c) => REVIEW_PARAMS.some((name) => name in c.params && c.defaults.includes(name)));
@@ -88,7 +90,7 @@ export function reviewNodes(review, nameOf = (child) => child.label, facts = [])
         ...REVIEW_PARAMS.map((name) => el('th', { scope: 'col' }, paramName(name))))),
       el('tbody', null, ...children.map((c) => childRow(c, named, nameOf))))),
     warnings.length
-      ? el('ul', { class: 'tr-warnings', 'data-testid': 'tr-review-warnings' }, ...warnings.map((w) => el('li', null, icon('warning', 14), el('span', null, reviewWarning(w)))))
+      ? el('ul', { class: 'tr-warnings', 'data-testid': 'tr-review-warnings' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))
       : el('p', { class: 'hint ok' }, t('tr.review_no_warnings')),
     el('p', null, el('button', { type: 'button', class: 'btn small', 'data-act': 'yaml', onclick: () => downloadYaml(review.config_yaml || '') }, icon('download', 16), t('tr.review_yaml'))),
   ];

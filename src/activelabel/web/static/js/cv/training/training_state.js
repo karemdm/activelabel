@@ -98,6 +98,19 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
 
 
 /**
+ * A quality alert of a finished run (#148) in the interface language: `tr.alert.<code>`, or its own text for the type
+ * of annotation when it has one (`tr.alert.class_zero_classification`, #2304). Each text ends with what to do next.
+ *
+ * @param {{code: string, params?: object}} a The alert: its code and parameters.
+ * @param {string} [task] The type of annotation of the project.
+ * @returns {string} The text.
+ */
+export function alertText(a, task = '') {
+  const key = `tr.alert.${a.code}_${task}` in I18N ? `tr.alert.${a.code}_${task}` : `tr.alert.${a.code}`;
+  return tr(key, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
+}
+
+/**
  * Makes the state of a training panel: its nodes, what it knows of the runs and the small functions that say a run.
  *
  * @param {TrainingPage} page What the project page gives the step.
@@ -138,8 +151,8 @@ export function createTrainingState(page, redraw) {
     if (`tr.warn.${w.code}_other` in I18N) return tn(`tr.warn.${w.code}`, (w.params || {}).n, errorParams(w.params));
     return tr(`tr.warn.${w.code}`, w.message, errorParams(w.params));
   };
-  /* quality alerts of a finished run (#148): never block saving; the text comes from tr.alert.<code> */
-  state.alertText = (a) => tr(`tr.alert.${a.code}`, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
+  /* quality alerts of a finished run (#148): never block saving */
+  state.alertText = (a) => alertText(a, state.ctx.project.task);
   state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */

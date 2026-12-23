@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { createTrainingState } = await import(JS + 'cv/training/training_state.js');
+const { alertText, createTrainingState } = await import(JS + 'cv/training/training_state.js');
 
 const page = () => ({ ctx: { project: { task: 'detection' }, weightless: new Set() }, projectId: 5, renderStepper: () => {} });
 
@@ -61,4 +61,14 @@ test('createTrainingState: the model of a run comes from the catalogue, and the 
   assert.equal(state.runMetric({ model: 'frcnn', metric: 'f1' }), 'f1');
   assert.deepEqual(state.alertsOf({ status: 'running', alerts: [{ code: 'x' }] }), []);
   assert.equal(state.alertsOf({ status: 'done', alerts: [{ code: 'x' }] }).length, 1);
+});
+
+test('#2304: a quality alert says it in the words of the type of annotation, and what to do next', () => {
+  const zero = { code: 'class_zero', params: { class: 'pug' } };
+  assert.match(alertText(zero, 'classification'), /^The model never got the class pug right .* Add more images of it/);
+  assert.match(alertText(zero, 'detection'), /^The class pug was never found correctly .* Annotate more objects of it/);
+  assert.match(alertText({ code: 'few_val_images', params: { n: 3 } }), /\(3\).* Make a version with more images/);
+  assert.equal(alertText({ code: 'unknown_code' }), 'unknown_code');
+  const state = createTrainingState({ ...page(), ctx: { project: { task: 'classification' }, weightless: new Set() } }, () => {});
+  assert.match(state.alertText(zero), /never got the class pug right/);
 });

@@ -78,3 +78,14 @@ test('#2295: the review lists what the form chose besides the table: version, st
   none.append(...reviewNodes({ children: [child('c1')], warnings: [], config_yaml: '' }));
   assert.equal(none.querySelector('.tr-review-facts'), null);
 });
+
+test('#2304: the warnings of the form come first in the review, before those of the server', () => {
+  const box = document.createElement('div');
+  box.append(...reviewNodes({ children: [child('c1')], warnings: [{ code: 'few_val_images', params: { n: 3 } }], config_yaml: '' }, undefined, [], ['v2 changed']));
+  const items = [...box.querySelectorAll('[data-testid=tr-review-warnings] li')].map((li) => li.textContent);
+  assert.equal(items.length, 2);
+  assert.equal(items[0], 'v2 changed');
+  const only = document.createElement('div');
+  only.append(...reviewNodes({ children: [child('c1')], warnings: [], config_yaml: '' }, undefined, [], ['v2 changed']));
+  assert.equal(only.querySelector('.hint.ok'), null, 'no "nothing to check" next to a warning');
+});
