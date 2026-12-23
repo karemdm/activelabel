@@ -1,0 +1,71 @@
+"""What some interface texts must say (and not say), per language (#2093)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from activelabel import i18n
+
+I18N = Path(i18n.__file__).parent
+
+
+def _messages(lang: str) -> dict[str, str]:
+    return json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+
+
+def test_the_portuguese_texts_keep_task_and_say_no_english_for_boxes():
+    """Task (the unit of images) stays "task", never "tarefa"; "caixas delimitadoras" has no English gloss."""
+    pt = (I18N / "pt.json").read_text(encoding="utf-8")
+    assert "bounding box" not in pt.lower()
+    assert not re.search(r"tarefa", pt, re.I)
+
+
+def test_the_texts_for_non_technical_people_use_one_name_per_idea():
+    """No statistics jargon, and the safety gap has a single name (#432)."""
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        names = ("intervalo", "segurança") if lang == "pt" else ("safety gap",)
+        for key in ("ds.gap", "ds.err_gap", "error.gap_not_number", "error.gap_range"):
+            assert all(name in messages[key].lower() for name in names), (lang, key)
+        assert "margem" not in " ".join(messages.values()).lower()
+        assert not re.search(r"median|mediana", messages["threshold.blur_relative"], re.I)
+        assert "64" not in messages["threshold.phash_distance"]
+        note = messages["tr.packages_note"]
+        assert "{list}" in note and "internet" in note
+
+
+def test_the_help_texts_state_only_what_is_true():
+    """The proposal network is named only for R-CNN, the factor only where it applies, no "Ctrl" to clear a
+    mapping, no promise that segmentation pre-annotation comes later (#653, #650)."""
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        general = messages["tr.start_transfer_help"] + messages["tr.start_finetune_help"]
+        assert "propost" not in general and "proposal" not in general
+        assert "fator" not in general and "factor" not in general
+        assert "Ctrl" not in messages["md.mapping_help"]
+        assert not re.search(
+            r"segmentation models comes later|segmentação virá depois", " ".join(messages.values())
+        )
+        assert "kind_later" not in messages
+        assert messages["tr.err_list_sep"].count("{example}") == 1
+    assert "ponto e vírgula" in _messages("pt")["tr.mode_grid_help"]
+
+
+def test_the_texts_name_their_placeholders_and_how_to_add_a_class():
+    for lang, enter in (("pt", "Enter ou vírgula"), ("en", "Enter or a comma")):
+        messages = _messages(lang)
+        assert enter in messages["new.classes_hint"]
+        assert (
+            "{server}" in messages["annotate.connected_as"] and "{user}" in messages["annotate.connected_as"]
+        )
+        assert "token" in messages["annotate.field_password"].lower()
+        assert "{tool}" in messages["sync.remote_images_other"]
+        assert "{part}" in messages["ds.err_pct_range"] and "{n}" in messages["ds.err_sum_is"]
+        assert "{n}" in messages["error.annotations_changed_one"]
+        assert messages["project.rename_cvat"].endswith(".")
+        text = messages["problem.no_images_matched"].lower()
+        assert "folder" in text or "pasta" in text, (
+            "the text says the file name must match, also for class folders"
+        )
