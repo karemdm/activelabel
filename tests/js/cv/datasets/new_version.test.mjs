@@ -16,7 +16,7 @@ const { openNewVersion } = await import('../../../../src/activelabel/web/static/
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
 /** Opens the dialog with the API answering the tasks of the project; returns what the dialog asked of the step. */
-async function open(tasks) {
+async function open(tasks, versions = []) {
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const body = String(url).endsWith('/tasks') ? { tasks } : {};
@@ -24,7 +24,7 @@ async function open(tasks) {
   };
   const calls = [];
   const fm = {
-    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
+    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions,
     reload: async () => calls.push('reload'), showTab: () => {}, page: {}, node: document.body,
   };
   try {
@@ -297,4 +297,20 @@ test('a K-fold the groups cannot support brings K down to the number of groups a
     await until(() => s.previews.some((b) => b.kfold === 2), { message: 'the preview is asked again with the folds allowed' });
     assert.equal(s.dialog.querySelector('#ds-k').value, '2');
   } finally { s.close(); }
+});
+
+test('#2294: the form starts from the newest version, and a long list of tasks has a search and select all / clear', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const tasks = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, name: i === 3 ? 'Night' : `Lote ${i}`, active: 5, images: 5, jobs: [] }));
+  const versions = [{ version: 1, options: { split: { train: 70, val: 20, test: 10 }, seed: 1 } }, { version: 2, options: { split: { train: 80, val: 10, test: 10 }, seed: 7 } }];
+  const { dialog } = await open(tasks, versions);
+  assert.deepEqual(['#ds-train', '#ds-val', '#ds-test', '#ds-seed'].map((q) => dialog.querySelector(q).value), ['80', '10', '10', '7']);
+  assert.equal(dialog.querySelector('#ds-base').value, '', 'the base version stays a choice');
+  const search = dialog.querySelector('.ds-tasks-tools input[type=search]');
+  search.value = 'night';
+  search.dispatchEvent(new window.Event('input'));
+  assert.equal(dialog.querySelectorAll('.ds-tasks li:not([hidden])').length, 1);
+  dialog.querySelector('[data-act=tasks-none]').click();
+  assert.equal(dialog.querySelectorAll('.ds-tasks input:checked').length, 9, 'only the task shown was cleared');
+  dialog.close();
 });

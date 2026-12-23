@@ -318,14 +318,6 @@ export function warnText(w, items, short = false) {
 }
 
 // ---------------------------------------------------------------- list
-export function splitText(v) {
-  const o = v.options || {};
-  const test = o.split ? Number(o.split.test) : 0;
-  if (o.kfold) return test > 0 ? t('ds.split_asked', { split: t('ds.kfold_test', { k: o.kfold, test }) }) : t('ds.kfold_only', { k: o.kfold });
-  const s = o.split || {};
-  /* what was asked for; the real sizes are in the bar and the legend below (groups can make them differ) */
-  return t('ds.split_asked', { split: [s.train, s.val, s.test].filter((x) => x != null).map((x) => `${x}%`).join(' / ') });
-}
 
 function warnGroup(w) {
   return WARN_GROUP[w.code] || (/drift|group/.test(String(w.code)) ? 'balance' : 'other');
@@ -352,9 +344,20 @@ export function trainButton(step, v, lead = false) {
 }
 
 /** The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks). */
-export function shownWarnings(v) {
+export function shownWarnings(v, analysed = false) {
   const items = partItems(normSizes(v), v.options);
-  return cleanWarnings(v.warnings, items).filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code));
+  const own = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
+  /* "duplicates not checked" was true when the version was made: once the curation ran, the leaks panel is the check */
+  return cleanWarnings(v.warnings, items).filter((w) => !own.includes(w.code) && !(analysed && w.code === 'no_curation'));
+}
+
+/**
+ * Whether the curation measured the project's images (so the duplicates can be checked).
+ * @param {{ctx?: {project?: {counts?: {analyzed?: number}}}}} step The step.
+ * @returns {boolean} True when some image was measured.
+ */
+export function curationRan(step) {
+  return (((step.ctx || {}).project || {}).counts || {}).analyzed > 0;
 }
 
 /**
@@ -367,7 +370,7 @@ export function versionDetail(step, v) {
   const sizes = normSizes(v);
   const items = partItems(sizes, v.options);
   const bg = backgroundOf(v.stats);
-  const cleaned = shownWarnings(v);
+  const cleaned = shownWarnings(v, curationRan(step));
   const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
   const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
@@ -384,7 +387,7 @@ export function versionDetail(step, v) {
   return el('div', { class: 'ds-detail', id },
     v.incomplete ? el('p', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
     v.note ? el('p', { class: 'ds-note', translate: 'no' }, v.note) : null,
-    el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
+    bg > 0 ? el('p', { class: 'muted ds-meta' }, t('ds.background_count', { n: num(bg) })) : null,   /* the split asked is the column of the row (#2294) */
     partsBar(items, barLabel(items)),
     legend(items),
     (v.stats || {}).targets ? null : cardBalance(items, v.stats), // a regression version has its targets instead (#2234)

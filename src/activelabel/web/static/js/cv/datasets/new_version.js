@@ -14,6 +14,9 @@ import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isClassification, normSizes, partItems } from './version_card.js';
 
+/** From how many tasks the list has a search and "select all / none". */
+const TASKS_TOOLS_FROM = 8;
+
 /**
  * What the dialog reads of the Data split step.
  * @typedef {object} NewVersionHost
@@ -68,6 +71,7 @@ import { isClassification, normSizes, partItems } from './version_card.js';
  * @property {HTMLElement} lockRow The row of that switch.
  * @property {HTMLElement|null} baseRow The "start from" fieldset (null without versions).
  * @property {HTMLElement[]} taskBoxes One row per task.
+ * @property {HTMLElement|null} taskTools The search and the "select all" of the task list (many tasks only).
  * @property {HTMLElement} ratioBar The bar of the shares.
  * @property {HTMLElement} sumText The line with the sum of the shares.
  * @property {HTMLElement} adjustNote The note that says what moved.
@@ -143,9 +147,20 @@ function buildFields(state) {
   state.gapOff = el('p', { class: 'ds-gap-off', role: 'status', hidden: true }, icon('warning', 14), t('ds.gap_off_warn'));
   state.gapBox.addEventListener('change', () => { syncGap(state); changed(state); });
   state.create = el('button', { type: 'submit', class: 'btn primary' }, t('ds.create'));
-  if (state.from) applyFrom(state, state.from.options || {});
+  /* the form starts from the version the person chose, or else from the newest one (its shares, grouping and seed) */
+  const start = state.from || newest(state.step.versions || []);
+  if (start) applyFrom(state, start.options || {});
   baseFields(state);
   applyBase(state);
+}
+
+/**
+ * The newest of the versions.
+ * @param {{version: number}[]} versions The versions of the project.
+ * @returns {{version: number, options?: Record<string, any>}|null} The one with the highest number, or null.
+ */
+function newest(versions) {
+  return versions.reduce((best, v) => (!best || v.version > best.version ? v : best), null);
 }
 
 /**
@@ -163,6 +178,7 @@ function applyFrom(state, o) {
   state.groupSel.value = GROUP_MODES.includes(o.group_by) ? o.group_by : 'none';
   state.balanceBox.checked = !!o.balance_map;
   state.levelInput.value = String(o.folder_level || 1);
+  if (o.group_by === 'csv' && !state.from) state.groupSel.value = 'none';   // the file of an older version is read only when it is the base
   if (o.group_by === 'csv' && o.group_csv_images && state.from) {   // the server reads the pairs of that version
     state.st.csv = { group_csv_version: state.from.version };
     state.csvNote.textContent = tn('ds.group_csv_kept', o.group_csv_images, { n: num(o.group_csv_images) });
@@ -201,8 +217,9 @@ function buildTasksAndShares(state) {
   // tasks
   state.taskBoxes = state.tasks.map((x) => {
     const box = el('input', { type: 'checkbox', id: `ds-task-${x.id}`, checked: state.st.tasks.has(x.id), onchange: (e) => { if (e.target.checked) state.st.tasks.add(x.id); else state.st.tasks.delete(x.id); changed(state); } });
-    return el('li', null, el('label', { for: box.id, class: 'ds-check' }, box, el('span', { class: 'ds-check-name' }, x.name), el('span', { class: 'muted' }, tn('tasks.meta_images', x.active))));
+    return el('li', { 'data-name': x.name.toLowerCase() }, el('label', { for: box.id, class: 'ds-check' }, box, el('span', { class: 'ds-check-name' }, x.name), el('span', { class: 'muted' }, tn('tasks.meta_images', x.active))));
   });
+  state.taskTools = taskTools(state);
   // ratios
   state.ratioBar = el('div', { class: 'ds-bar', 'aria-hidden': 'true' });
   state.sumText = el('p', { class: 'ds-sum', role: 'status' });
@@ -244,6 +261,31 @@ function buildTasksAndShares(state) {
 }
 
 /**
+ * The search and the "select all / none" of the task list, for a project with many tasks (those shown are the ones acted on).
+ * @param {NewVersionState} state The dialog.
+ * @returns {HTMLElement|null} The row, or null when the project has few tasks.
+ */
+function taskTools(state) {
+  if (state.taskBoxes.length < TASKS_TOOLS_FROM) return null;
+  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'bars-search', 'aria-label': t('ds.tasks_search'), placeholder: t('ds.tasks_search') }));
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    state.taskBoxes.forEach((li) => { li.hidden = !!q && !(li.dataset.name || '').includes(q); });
+  });
+  const setAll = (on) => {
+    state.taskBoxes.forEach((li, i) => {
+      if (li.hidden) return;
+      /** @type {HTMLInputElement} */ (li.querySelector('input')).checked = on;
+      if (on) state.st.tasks.add(state.tasks[i].id); else state.st.tasks.delete(state.tasks[i].id);
+    });
+    changed(state);
+  };
+  return el('div', { class: 'row-actions ds-tasks-tools' }, search,
+    el('button', { type: 'button', class: 'btn small', 'data-act': 'tasks-all', onclick: () => setAll(true) }, t('ds.tasks_all')),
+    el('button', { type: 'button', class: 'btn small', 'data-act': 'tasks-none', onclick: () => setAll(false) }, t('ds.tasks_none')));
+}
+
+/**
  * Builds the form and the dialog, binds their events and opens the dialog with the first preview.
  * @param {NewVersionState} state The dialog.
  */
@@ -261,7 +303,7 @@ function buildDialog(state) {
     el('h2', null, t('ds.new_title')),
     el('div', { class: 'ds-form-grid' },
       el('div', { class: 'ds-opts' },
-        el('fieldset', { class: 'field' }, el('legend', null, t('ds.tasks')), el('ul', { class: 'ds-tasks' }, ...state.taskBoxes)),
+        el('fieldset', { class: 'field' }, el('legend', null, t('ds.tasks')), state.taskTools, el('ul', { class: 'ds-tasks' }, ...state.taskBoxes)),
         state.baseRow,
         el('fieldset', { class: 'field' }, el('legend', null, t('ds.split')),
           el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ds.split') }, modeOpt(state, 'split', t('ds.mode_split')), modeOpt(state, 'kfold', t('ds.mode_kfold'))),

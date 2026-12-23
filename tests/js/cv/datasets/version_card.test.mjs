@@ -185,3 +185,12 @@ test('trainButton: off for an incomplete version or one that cannot train (the r
   assert.equal(empty.title, trainBlockReason({ train: 0, val: 5 }));
   assert.ok(trainBlockReason({ train: 0, val: 5 }));
 });
+
+test('#2294: "duplicates not checked" goes away once the curation ran', async () => {
+  const { shownWarnings, curationRan } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+  const v = { sizes: { train: 7, val: 2, test: 1 }, options: { split: { train: 70, val: 20, test: 10 } }, warnings: [{ code: 'no_curation' }] };
+  assert.deepEqual(shownWarnings(v).map((w) => w.code), ['no_curation']);
+  assert.deepEqual(shownWarnings(v, true), []);
+  assert.equal(curationRan({ ctx: { project: { counts: { analyzed: 12 } } } }), true);
+  assert.equal(curationRan({ ctx: { project: { counts: { analyzed: 0 } } } }), false);
+});
