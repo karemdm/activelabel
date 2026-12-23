@@ -1,5 +1,5 @@
 'use strict';
-const { test, expect, LANGS, tr, makeProject, addImages } = require('./flow');
+const { test, expect, LANGS, tr, makeProject, addImages, expectPosition } = require('./flow');
 
 // The full-screen annotator, in Portuguese and in English (#1838): a class given with a number key, the arrows between
 // images, undo, the saved mark, a box drawn with the mouse and kept when moving to another image and back, the
@@ -14,19 +14,19 @@ for (const { lang, locale, other } of LANGS) {
       await addImages(request, id, 4, 'an');
       await page.goto(`/projects/${id}/annotate`);
       const progress = page.locator('.annot-progress');
-      await expect(progress).toContainText('1 / 4');
+      await expectPosition(page, 1, 4);
 
       // a class with a number key: saved, and the annotator goes to the next image
       await page.keyboard.press('Digit1');
       await expect(page.locator('.annot-save')).toHaveText(tr(lang, 'annotator.save_saved'));
       await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1 }));
-      await expect(progress).toContainText('2 / 4');
+      await expectPosition(page, 2, 4);
       await page.keyboard.press('Digit2');
       await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2 }));
 
       // the arrows move between images; undo takes the class back
       await page.keyboard.press('ArrowLeft');
-      await expect(progress).toContainText('2 / 4');
+      await expectPosition(page, 2, 4);
       await expect(page.locator('.annot-tag')).toHaveText('b');
       await page.keyboard.press('Control+z');
       await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1 }));
@@ -43,7 +43,7 @@ for (const { lang, locale, other } of LANGS) {
       const here = page.url();
       await page.reload();
       await expect(page).toHaveURL(here);
-      await expect(progress).toContainText('2 / 4');
+      await expectPosition(page, 2, 4);
       await expect(page.locator('.annot-tag')).toHaveText('b');
 
       // the address in the other language shows the screen in it
@@ -56,14 +56,14 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#crumbs')).toContainText(name);
       await page.goBack();
       await expect(page).toHaveURL(/\/annotate/);
-      await expect(progress).toContainText('2 / 4');
+      await expectPosition(page, 2, 4);
     });
 
     test('a box is drawn with the mouse and kept when going to another image and back', async ({ page, request }) => {
       const { id } = await makeProject(request, `Draw ${lang}`, 'detection', ['cat', 'dog']);
       await addImages(request, id, 3, 'dr');
       await page.goto(`/projects/${id}/annotate`);
-      await expect(page.locator('.annot-progress')).toContainText('1 / 3');
+      await expectPosition(page, 1, 3);
       const frame = await page.locator('[data-layer="labels"]').boundingBox();
       const at = (fx, fy) => [frame.x + frame.width * fx, frame.y + frame.height * fy];
       await page.keyboard.press('Digit1');
@@ -78,7 +78,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // another image has no box; coming back brings it
       await page.getByRole('button', { name: tr(lang, 'annotator.next'), exact: true }).click();
-      await expect(page.locator('.annot-progress')).toContainText('2 / 3');
+      await expectPosition(page, 2, 3);
       await expect(page.locator('.shape-box')).toHaveCount(0);
       await page.getByRole('button', { name: tr(lang, 'annotator.prev'), exact: true }).click();
       await expect(page.locator('.shape-box')).toHaveCount(1);

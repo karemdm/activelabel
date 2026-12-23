@@ -1,9 +1,10 @@
-# Weekly run (and on demand) of two checks that the normal CI leaves out because they are slow or heavy (#2095):
+# Weekly run (and on demand) of three checks that the normal CI leaves out because they are slow or heavy (#2095):
 #  - perf: the timings of the image list with a synthetic project of 50 000 images
 #    (tests/activelabel/web/api/data/test_images_perf.py, marked `perf`, skipped without ACTIVELABEL_PERF=1);
 #  - yolo-smoke: the Ultralytics worker with the real package, a tiny model trained from scratch on the CPU
 #    (tests/smoke/yolo_smoke.py; it prints "skipped" and exits 0 when ultralytics is missing, so a skip fails here).
-# Both use the free runners; neither is triggered by push or pull_request.
+#  - ui-browsers: the Playwright flows on Firefox and WebKit (#2095; the browser download is not stable enough for push).
+# All use the free runners; none is triggered by push or pull_request.
 name: scheduled-tests
 
 on:
@@ -65,3 +66,56 @@ jobs:
             echo "the smoke test was skipped: ultralytics did not import" >&2
             exit 1
           fi
+
+  ui-browsers:
+    # The same Playwright flows on Firefox and WebKit (#2095). Weekly and on demand, not on push: the download of the
+    # browsers from Playwright's CDN stalls on the runners, and that must not turn main red.
+    name: ui (firefox + webkit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the app
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" -c requirements-constraints.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install the Node tools
+        run: npm ci --no-audit --no-fund
+      - name: Install the system libraries of Firefox and WebKit
+        timeout-minutes: 20   # apt on the runner took more than 10 minutes in one run
+        run: npx playwright install-deps firefox webkit
+      - name: Download Firefox and WebKit
+        # the download from Playwright's CDN sometimes stalls (the first run hung at 70%): a stalled try is
+        # stopped after 6 minutes and tried again
+        timeout-minutes: 14
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: "30000"
+          # the default CDN stalled at 70 % three times in a row: Microsoft's own download host
+          PLAYWRIGHT_DOWNLOAD_HOST: https://playwright.download.prss.microsoft.com/dbazure/download/playwright
+        run: |
+          for attempt in 1 2; do
+            timeout 360 npx playwright install firefox webkit && exit 0
+            echo "download attempt $attempt did not finish"
+          done
+          exit 1
+      - name: Flows on Firefox and WebKit
+        env:
+          PW_ALL_BROWSERS: "1"
+        timeout-minutes: 20
+        run: npx playwright test --project=firefox --project=webkit
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-browsers
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

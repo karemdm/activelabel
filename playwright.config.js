@@ -26,7 +26,7 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
   },
   // PW_CHANNEL=chrome (CI: the runner's own Google Chrome) or msedge (Windows) avoids downloading a browser.
-  // PW_ALL_BROWSERS=1 (the CI job "ui-browsers") adds Firefox and WebKit; they need `npx playwright install firefox webkit`.
+  // PW_ALL_BROWSERS=1 (the weekly job "ui-browsers" of scheduled-tests.yml) adds Firefox and WebKit; they need `npx playwright install firefox webkit`.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], channel: process.env.PW_CHANNEL || undefined } },
     ...(process.env.PW_ALL_BROWSERS

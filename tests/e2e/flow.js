@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const base = require('@playwright/test');
-const { writePng } = require('./png');
+const { writePng, writeFlatPng } = require('./png');
 
 // Shared pieces of the flow specs (#1838): a test that fails on any console error, the two languages with the texts
 // read from the app's own translation files (so a renamed text never breaks a spec), and helpers that make data
@@ -69,6 +69,22 @@ async function addImages(request, id, count, prefix = 'img') {
   return listed.items.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((img) => img.id);
 }
 
+/** Adds one black image (Curation lists it as dark) and returns its id. */
+async function addDarkImage(request, id, name = 'dark.png') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-dark-'));
+  const form = new FormData();
+  form.append('files', new Blob([fs.readFileSync(writeFlatPng(path.join(dir, name), 0))], { type: 'image/png' }), name);
+  expect((await request.post(`/api/projects/${id}/images`, { multipart: form })).ok()).toBeTruthy();
+  const listed = await (await request.get(`/api/projects/${id}/images?status=active&limit=500`)).json();
+  return listed.items.find((img) => img.name === name).id;
+}
+
+/** Expects the annotator's position field to show image `at` of `total` (the number is a field, the total next to it). */
+async function expectPosition(page, at, total) {
+  await expect(page.locator('.annot-pos-input')).toHaveValue(String(at));
+  await expect(page.locator('.annot-pos-total')).toHaveText(`/${total}`);
+}
+
 /** Gives each image the class `classes[k % classes.length]` (a classification project). */
 async function labelImages(request, id, ids, classes = ['a', 'b']) {
   for (const [k, image] of ids.entries()) {
@@ -96,4 +112,4 @@ async function addTask(request, id, name, count, jobSize) {
   return (await made.json()).task.id;
 }
 
-module.exports = { test, expect, LANGS, tr, makeProject, addImages, labelImages, addTask };
+module.exports = { test, expect, LANGS, tr, makeProject, addImages, addDarkImage, expectPosition, labelImages, addTask };

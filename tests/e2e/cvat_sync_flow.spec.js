@@ -63,7 +63,7 @@ for (const { lang, locale } of LANGS) {
       // a comparison with nothing changed has nothing to apply
       await page.locator('#sync-result').getByRole('button', { name: tr(lang, 'common.close'), exact: true }).click();
       await page.locator('#cvat-compare').click();
-      await expect(page.locator('.sync-plan')).toContainText(tr(lang, 'sync.in_sync'));
+      await expect(page.locator('.sync-plan')).toContainText(tr(lang, 'sync.in_sync'), { timeout: 30_000 });   // the comparison is a job
       await expect(page.getByRole('button', { name: tr(lang, 'sync.apply'), exact: true })).toHaveCount(0);
 
       // unlink: the project is not in CVAT any more
