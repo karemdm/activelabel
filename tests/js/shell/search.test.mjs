@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { settle } from '../helpers/wait.mjs';
+import { settle, until } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM(`<!doctype html><html><body>
   <button type="button" id="search-toggle">Search</button><button type="button" id="other">Other</button>
@@ -19,12 +19,13 @@ window.HTMLDialogElement.prototype.close = function close() {
   this.dispatchEvent(new window.Event('close'));
 };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SEARCH_LIMIT, fold, initSearch, searchItems } = await import('../../../src/activelabel/web/static/js/shell/search.js');
+const { ASK_DELAY, SEARCH_LIMIT, fold, initSearch, searchItems } = await import('../../../src/activelabel/web/static/js/shell/search.js');
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Datasets',
   'step.training': 'Training', 'step.models': 'Models', 'search.step_of': 'Step of {project}', 'search.none': 'Nothing found with that name.',
+  'search.task': 'Task', 'search.run_hint': 'Training run', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
 }, 'en');
 
 const PROJECTS = [
@@ -32,8 +33,15 @@ const PROJECTS = [
   { id: 8, name: 'Pães e bolos', task: 'classification' },
   { id: 9, name: 'Street trains', task: 'detection' },
 ];
-/* the API answers the list of projects */
-globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
+/* the API answers the list of projects, the tasks and the runs that have the text */
+const ASKED = [];
+const TASKS = [{ id: 3, name: 'Lote 03' }, { id: 4, name: 'Lote 04' }];
+const RUNS = [{ number: 2, name: 'yolo', model_number: 1 }, { number: 12, name: '', model_number: null }];
+globalThis.fetch = async (url) => {
+  ASKED.push(String(url));
+  const body = String(url).includes('/tasks?') ? { tasks: TASKS } : String(url).includes('/runs?') ? { runs: RUNS } : PROJECTS;
+  return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+};
 const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
 const taskLabel = (task) => ({ detection: 'Detection', classification: 'Classification' }[task]);
 const OPTIONS = { projectId: '7', steps: STEPS, taskLabel };
@@ -103,5 +111,28 @@ test('the arrows go round the results and a name with no match says so', async (
   input.value = 'zebra';
   input.dispatchEvent(new window.Event('input'));
   assert.equal(search.palette.querySelector('.search-empty').textContent, 'Nothing found with that name.');
+  search.palette.close();
+});
+
+test('the tasks and runs of the project on screen are found by the server after a short wait, never for an empty field', async () => {
+  await new Promise((resolve) => { setTimeout(resolve, ASK_DELAY + 50); });   // the earlier tests' waits end
+  ASKED.length = 0;
+  document.getElementById('search-toggle').click();
+  const input = search.palette.querySelector('[role="combobox"]');
+  await settle();
+  assert.ok(!ASKED.some((u) => u.includes('/tasks?')), 'nothing is asked while the field is empty');
+  input.value = 'lote';
+  input.dispatchEvent(new window.Event('input'));
+  input.value = 'lote 0';
+  input.dispatchEvent(new window.Event('input'));   // the first key's request is dropped: one request per pause
+  await until(() => search.palette.querySelectorAll('.is-task').length === 2);
+  const asked = ASKED.filter((u) => u.includes('/tasks?'));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /^\/api\/projects\/7\/tasks\?q=lote\+0&limit=3&jobs=false&remote_state=false$/);
+  const labels = [...search.palette.querySelectorAll('[role="option"]')].map((li) => [li.className.match(/is-(\w+)/)[1], li.textContent]);
+  assert.deepEqual(labels, [
+    ['task', 'Lote 03Task'], ['task', 'Lote 04Task'], ['run', 'Run 2 · yoloModel m1'], ['run', 'Run 12Training run'],
+  ]);
+  assert.equal(search.palette.querySelector('.is-task .search-opt-label').getAttribute('translate'), 'no');
   search.palette.close();
 });

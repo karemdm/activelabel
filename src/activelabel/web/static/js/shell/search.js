@@ -1,11 +1,15 @@
 // @ts-check
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
- * project by its name, and a step of the project on screen by its name. The arrows move through the results,
+ * project by its name, and a step, a task or a training run of the project on screen by its name. The arrows move through the results,
  * Enter opens one, Esc closes the window and gives the keyboard back. */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
 import { t } from './i18n.js';
+import { projectHits } from './search_remote.js';
 import { PANEL_OPEN } from './sidebar.js';
+
+/** How long the search waits after the last key before it asks the server for tasks and runs (ms). */
+export const ASK_DELAY = 200;
 
 /** How many results the window lists at most. */
 export const SEARCH_LIMIT = 8;
@@ -64,7 +68,10 @@ function goTo(href) {
  * @property {HTMLElement} empty The line shown when nothing was found.
  * @property {HTMLDialogElement} palette The window.
  * @property {Array<{id: number|string, name: string, task: string}>} projects The projects read from the server.
- * @property {Array<{kind: 'step'|'project', label: string, hint: string, href: string}>} items The results on screen.
+ * @property {Array<{kind: 'step'|'project'|'task'|'run', label: string, hint: string, href: string}>} items The results on screen.
+ * @property {Array<{kind: 'step'|'project'|'task'|'run', label: string, hint: string, href: string}>} hits The tasks and runs the server found for the text typed.
+ * @property {number} timer The wait before the server is asked (ms timer id).
+ * @property {boolean} asking Whether the server is still looking for tasks and runs.
  * @property {number} active The index of the selected result.
  * @property {HTMLElement|null} before Where the keyboard was when the window opened.
  * @property {() => void} drawFn Draws the results.
@@ -95,6 +102,9 @@ export function initSearch(options = {}) {
     options, button, input, list, empty, palette,
     projects: [],
     items: [],
+    hits: [],
+    timer: 0,
+    asking: false,
     active: 0,
     before: null, // where the keyboard was, to give it back on close
     drawFn: () => draw(state),
@@ -107,7 +117,7 @@ export function initSearch(options = {}) {
 /** Wires the input, the window and the shortcut of the search.
  *  @param {SearchState} state The search. */
 function bindSearch(state) {
-  state.input.addEventListener('input', state.drawFn);
+  state.input.addEventListener('input', () => { state.drawFn(); ask(state); });
   state.input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -148,15 +158,34 @@ function mark(state) {
 /** Lists the results of what is typed.
  *  @param {SearchState} state The search. */
 function draw(state) {
-  state.items = searchItems(state.projects, state.input.value, state.options);
+  const found = state.input.value.trim() === '' ? [] : state.hits;
+  state.items = [...searchItems(state.projects, state.input.value, state.options), ...found];
   state.active = 0;
   fill(state.list, ...state.items.map((item, i) => el('li', {
     id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
     onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
-  }, el('span', { class: 'search-opt-label', translate: item.kind === 'project' ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
-  state.empty.hidden = state.items.length > 0;
+  }, el('span', { class: 'search-opt-label', translate: item.kind === 'project' || item.kind === 'task' ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
+  state.empty.hidden = state.items.length > 0 || state.asking;
   state.empty.textContent = state.items.length ? '' : t('search.none');
   mark(state);
+}
+/** Asks the server, after a short wait for the next key, for the tasks and runs of the project that answer what is
+ *  typed; an answer for text that is no longer in the field is ignored.
+ *  @param {SearchState} state The search. */
+function ask(state) {
+  window.clearTimeout(state.timer);
+  state.hits = [];
+  const text = state.input.value.trim();
+  const { projectId } = state.options;
+  state.asking = !!text && projectId != null && projectId !== '';
+  if (!state.asking) return;
+  state.timer = window.setTimeout(async () => {
+    const hits = await projectHits(projectId, text);
+    if (state.input.value.trim() !== text) return;
+    state.hits = hits;
+    state.asking = false;
+    draw(state);
+  }, ASK_DELAY);
 }
 /** Opens the i-th result.
  *  @param {SearchState} state The search.
@@ -175,6 +204,7 @@ async function open(state) {
   state.before = /** @type {HTMLElement|null} */ (document.activeElement);
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'search' } }));
   state.input.value = '';
+  ask(state);
   draw(state);
   state.palette.showModal();
   state.input.focus();
