@@ -115,6 +115,18 @@ test('#1423: arrow nudges become one change after a pause, or at once when anoth
   assert.equal(editor.nudge(1, 0), false, 'nothing is selected on the new image');
 });
 
+test('#2059: Ctrl + the arrows resize the selected box as one change after a pause', async () => {
+  const { editor, changes } = make();
+  assert.equal(editor.resize(10, 0), false, 'nothing is selected');
+  editor.select(0);
+  assert.equal(editor.resize(10, 0), true);
+  editor.resize(0, -5);
+  await until(() => changes.length === 1, { message: 'the resizes become one change' });
+  const [x, y, w, h] = changes[0].labels[0].bbox;
+  assert.deepEqual([x, y], [0.1, 0.1], 'the top left corner stays');
+  assert.ok(w > 0.2 && h < 0.2, `${w} ${h}`);
+});
+
 test('#1423: Delete takes the selected label away and the class can be changed', () => {
   const { editor, changes } = make();
   assert.equal(editor.remove(), false);

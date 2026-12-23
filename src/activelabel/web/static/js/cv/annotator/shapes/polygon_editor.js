@@ -337,7 +337,7 @@ function onDown(s, event) {
 }
 
 /**
- * The keys of a polygon in progress (Enter closes it, Backspace takes the last vertex back, Esc lets it go), before
+ * The keys of a polygon in progress (Enter closes it, or Shift + Enter while drawing from the keyboard, Backspace takes the last vertex back, Esc lets it go), before
  * anything else takes them.
  * @param {PolygonEditorState} s The state.
  * @param {KeyboardEvent} event The keydown.
@@ -345,6 +345,7 @@ function onDown(s, event) {
 function onKey(s, event) {
   const target = /** @type {HTMLElement|null} */ (event.target);
   if (!s.drawer.active() || target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  if (event.key === 'Enter' && !event.shiftKey && s.canvas.element.classList.contains('is-key-drawing')) return;   // drawing from the keyboard: Enter adds a vertex (#2059)
   const did = { Escape: () => s.drawer.cancel(), Enter: () => s.drawer.finish(), Backspace: () => s.drawer.back(), Delete: () => s.drawer.back() }[/** @type {'Escape'} */ (event.key)]?.();
   if (did === undefined) return;
   event.stopImmediatePropagation();

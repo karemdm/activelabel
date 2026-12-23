@@ -13,7 +13,7 @@ import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
-import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
+import { growBox, handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
 
@@ -165,9 +165,31 @@ function show(s, labels, o = {}) {
  * @returns {boolean} Whether a box moved.
  */
 function nudge(s, px, py) {
+  return reshape(s, (box) => nudgeBox(box, px, py, s.size));
+}
+
+/**
+ * Resizes the selected box by whole image pixels from its bottom right corner (Ctrl + the arrows, #2059); the change
+ * is handed over after a pause.
+ * @param {object} s The state.
+ * @param {number} px Pixels wider.
+ * @param {number} py Pixels taller.
+ * @returns {boolean} Whether a box changed.
+ */
+function resize(s, px, py) {
+  return reshape(s, (box) => growBox(box, px, py, s.size));
+}
+
+/**
+ * Changes the selected box in place and hands the change over after a pause (the arrow keys).
+ * @param {object} s The state.
+ * @param {(box: any) => import('./box_geometry.js').Box} how The new box from the current one.
+ * @returns {boolean} Whether a box changed.
+ */
+function reshape(s, how) {
   if (!s.editable || s.selected === null) return false;
   const place = s.selected;
-  const box = nudgeBox(/** @type {any} */ (s.labels[place].bbox), px, py, s.size);
+  const box = how(/** @type {any} */ (s.labels[place].bbox));
   s.labels = withBox(s.labels, place, box);
   placeBox(s, place, box);
   clearTimeout(s.pending);
@@ -357,7 +379,7 @@ function listen(s) {
  * @param {() => string|null} [o.currentClass] The class a new box gets (default: the first class).
  * @returns {{
  *   notice: HTMLElement, show: (labels: object[], o?: object) => void, select: (place: number|null) => void,
- *   selected: () => number|null, nudge: (px: number, py: number) => boolean, remove: () => boolean,
+ *   selected: () => number|null, nudge: (px: number, py: number) => boolean, resize: (px: number, py: number) => boolean, remove: () => boolean,
  *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
  *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[], setTool: (id: string) => void,
  *   tool: () => string, duplicate: () => boolean, cancel: () => boolean,
@@ -379,6 +401,7 @@ export function createShapeEditor({ canvas, classes, colors = () => ({}), onChan
     select: (place) => select(s, place),
     selected: () => s.selected,
     nudge: (px, py) => nudge(s, px, py),
+    resize: (px, py) => resize(s, px, py),
     remove: () => remove(s),
     setClass: (name) => setClass(s, name),
     setEditable: (on) => setEditable(s, on),

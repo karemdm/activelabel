@@ -47,6 +47,17 @@ test('#1423: the arrows nudge by 1 pixel (Shift: 10), Esc lets go, Delete only w
   assert.equal(tools.shapeBindings(editor, { remove: false }).some((b) => b.id === 'shapes.delete'), false);
 });
 
+test('#2059: Ctrl + the arrows resize a box by 1 pixel (Shift: 10), only for an editor that resizes', () => {
+  const seen = [];
+  const editor = { nudge() {}, resize: (x, y) => seen.push([x, y]), remove() {}, select() {} };
+  const resizes = tools.shapeBindings(editor).filter((b) => b.id.startsWith('shapes.resize.'));
+  assert.equal(resizes.length, 8);
+  assert.ok(resizes.every((b) => b.mod && b.label.startsWith('Ctrl + ')));
+  for (const b of resizes) b.handler();
+  assert.deepEqual(seen.slice(0, 4), [[-1, 0], [-10, 0], [1, 0], [10, 0]]);
+  assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id.startsWith('shapes.resize.')), false);
+});
+
 test('#1423: the shapes scope is active only while a shape is selected', () => {
   const active = [];
   const keys = { register: () => {}, activate: (scope) => { active.push(scope); return () => active.splice(active.indexOf(scope), 1); } };

@@ -14,6 +14,7 @@
 .names-off .shape-tag { display: none; }   /* names hidden with L (many boxes, #1957): the selected or pointed box keeps its name */
 .names-off .shape-box.is-selected > .shape-tag, .names-off .shape-box:hover > .shape-tag { display: block; }
 .shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: var(--mark-edge); border: 1px solid var(--mark-ink); pointer-events: auto; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); touch-action: none; }
+.shape-handle::before { content: ''; position: absolute; inset: -7px; }  /* a hit area of 24 px around the 10 px square (#2059) */
 .shape-handle.is-nw, .shape-handle.is-se { cursor: nwse-resize; }
 .shape-handle.is-ne, .shape-handle.is-sw { cursor: nesw-resize; }
 .shape-handle.is-n, .shape-handle.is-s { cursor: ns-resize; }
@@ -35,6 +36,7 @@
 }
 .shape-draft { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) dashed var(--mark-edge); background: color-mix(in srgb, var(--mark-edge) 12%, transparent); pointer-events: none; }
 .is-drawing-box { cursor: crosshair; }
+.shape-crosshair { position: absolute; width: 24px; height: 24px; pointer-events: none; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); background: linear-gradient(var(--mark-edge), var(--mark-edge)) center / 2px 100% no-repeat, linear-gradient(var(--mark-edge), var(--mark-edge)) center / 100% 2px no-repeat; filter: drop-shadow(0 0 1px var(--mark-ink)); }  /* drawing from the keyboard (#2059) */
 .is-drawing-box .shape-box, .is-drawing-box .shape-handle { cursor: crosshair; }
 /* keypoints (#1425): a pose is a skeleton of lines and dots in the class colour; the selected point gets a white halo,
    a hidden point is hollow, a prediction dashed; the status line says which point comes next */
