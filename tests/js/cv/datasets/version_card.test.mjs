@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, trainButton, warnText, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -169,4 +169,18 @@ test('a video split says the gap used for that video, and nothing when none was 
   assert.match(videoText(w, [{ video: 'a.mp4', gap_seconds: 0.5 }]), /Gap used: 0\.5 s\./);
   assert.doesNotMatch(videoText(w, [{ video: 'a.mp4', gap_seconds: 0 }]), /Gap used/);
   assert.doesNotMatch(videoText(w, [{ video: 'b.mp4', gap_seconds: 0.5 }]), /Gap used/);
+});
+
+test('trainButton: off for an incomplete version or one that cannot train (the reason is its title), else it opens Training on that version', () => {
+  const calls = [];
+  const step = { showTab: (tab) => calls.push(tab), ctx: { panels: { training: { startWith: (n) => calls.push(n) } } } };
+  const ok = trainButton(step, { version: 3, sizes: { train: 10, val: 2 } });
+  assert.equal(ok.disabled, false);
+  ok.click();
+  assert.deepEqual(calls, ['training', 3]);
+  assert.equal(trainButton(step, { version: 3, sizes: { train: 10, val: 2 }, incomplete: true }).disabled, true);
+  const empty = trainButton(step, { version: 4, sizes: { train: 0, val: 5 } });
+  assert.equal(empty.disabled, true);
+  assert.equal(empty.title, trainBlockReason({ train: 0, val: 5 }));
+  assert.ok(trainBlockReason({ train: 0, val: 5 }));
 });

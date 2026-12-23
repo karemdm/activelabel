@@ -645,3 +645,37 @@ test('#2191: the list of the import report is "Targets found" in a regression pr
     });
   }
 });
+
+/** What `GET /annotations/backups` answers for one copy (the API test of the safety copies names the same fields). */
+const COPY = { name: 'classes-1.bak.json', reason: 'classes', created: '2026-11-28T10:00:00Z', valid: true, images: 4, labels: 9 };
+
+test('the safety copies are a list with each copy\'s reason and size, and Restore asks, then restores that copy by name', async () => {
+  setMessages({
+    'ann.backups_summary_one': '{n} copy', 'ann.backups_summary_other': '{n} copies', 'ann.backup_reason_classes': 'Before changing classes',
+    'ann.backup_images_other': '{n} images', 'ann.backup_labels_other': '{n} labels', 'ann.backup_restore': 'Restore', 'ann.backup_unreadable': 'Unreadable',
+    'ann.backup_restore_title': 'Restore this copy?', 'common.cancel': 'Cancel',
+  }, 'en');
+  const restored = [];
+  await withFetch((url, init) => {
+    if (init.method === 'POST') { restored.push(url); return {}; }
+    return url.endsWith('/annotations/backups') ? { items: [COPY, { ...COPY, name: 'bad.bak.json', valid: false }] } : { loaded: false };
+  }, async () => {
+    const panel = await mountPanel();
+    const box = panel.node.querySelector('.backups-box');
+    assert.equal(box.querySelector('summary').textContent, '2 copies');
+    const rows = [...box.querySelectorAll('.backup-row')];
+    assert.match(rows[0].textContent, /Before changing classes.*4 images, 9 labels/);
+    assert.equal(rows[1].querySelector('button'), null, 'an unreadable copy cannot be restored');
+    assert.match(rows[1].textContent, /Unreadable/);
+    rows[0].querySelector('button').click();
+    await wait();
+    assert.deepEqual(restored, [], 'it asks first');
+    const asking = document.querySelector('dialog[open]');
+    asking.returnValue = 'ok';   // what the submit button does
+    asking.dispatchEvent(new window.Event('close'));
+    await wait();
+    assert.deepEqual(restored, ['/api/projects/1/annotations/backups/classes-1.bak.json/restore']);
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    panel.node.remove();
+  });
+});

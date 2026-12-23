@@ -651,3 +651,11 @@ def test_the_classes_the_person_mapped_reach_the_previews_and_the_import(tmp_pat
     assert summary.status_code == 200, summary.text
     assert summary.json()["classes_added"] == ["class_1"]
     assert client.get("/api/projects/1").json()["classes"] == ["person", "class_1"]
+
+
+def test_the_annotation_summary_is_empty_until_annotations_are_loaded(tmp_path):
+    """The summary the annotations step reads is ``{"loaded": false}`` until annotations are loaded."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["cat"]})
+    assert upload(client, 1, [make_image(tmp_path / "in/a.png", seed=1)]).json()["added"] == 1
+    assert client.get("/api/projects/1/annotations").json() == {"loaded": False}

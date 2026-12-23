@@ -579,3 +579,15 @@ def test_the_cvat_state_is_read_apart_from_the_list(tmp_path, monkeypatch, remot
     jobs = client.get("/api/projects/1/tasks/1/jobs", params={"remote_state": "true"}).json()["jobs"]
     assert jobs[0]["remote"]["n"] == 1
     assert client.get("/api/projects/1/tasks/remote", params={"ids": "x"}).status_code == 400
+
+
+def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
+    """The front end relies on ``removed`` in the answer to PATCH (open: false) of a task with no image."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["cat"]})
+    bad = {"files": ("a.jpg", b"not an image", "image/jpeg")}
+    made = client.post("/api/projects/1/tasks", files=[("files", bad["files"])], data={"open": "true"}).json()
+    assert made["task"]["images"] == 0
+    closed = client.patch(f"/api/projects/1/tasks/{made['task']['id']}", json={"open": False}).json()
+    assert closed["removed"] is True
+    assert client.get("/api/projects/1/tasks").json()["tasks"] == []
