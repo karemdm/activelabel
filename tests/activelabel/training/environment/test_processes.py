@@ -14,12 +14,14 @@ from activelabel.training.environment.processes import (
     native_crash,
     short_tmp,
     stopped_error,
+    thread_env,
     tool_line,
     worker_key,
     worker_script,
 )
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.workers.parent_watch import PARENT_VAR
+from activelabel.training.workers.thread_cap import THREADS_VAR
 
 
 def test_worker_key_and_script_pick_the_yolo_worker_for_its_family():
@@ -101,6 +103,32 @@ def test_run_process_names_this_server_to_the_worker(tmp_path):
         lambda text, log: seen.append(text),
     )
     assert seen == [str(os.getpid())]
+
+
+def test_thread_env_caps_every_numeric_library_and_never_goes_below_one():
+    env = thread_env(3)
+    assert set(env.values()) == {"3"}
+    assert {"OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", THREADS_VAR} <= set(env)
+    assert set(thread_env(0).values()) == {"1"}
+    assert int(thread_env()["OMP_NUM_THREADS"]) == max(1, (os.cpu_count() or 1) - 1)
+
+
+def test_run_process_caps_the_threads_of_the_worker(tmp_path):
+    """#1910: the worker starts with the thread caps in its environment, before it imports torch."""
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path)
+    seen = []
+    code = "import os; print(os.environ['OMP_NUM_THREADS'], os.environ['MKL_NUM_THREADS'], os.environ['%s'])"
+    runner._run_process(
+        [sys.executable, "-c", code % THREADS_VAR],
+        tmp_path,
+        tmp_path / "log.txt",
+        Progress(Job("j", 1, "training"), threading.Event()),
+        {},
+        "k",
+        lambda text, log: seen.append(text),
+    )
+    count = str(max(1, (os.cpu_count() or 1) - 1))
+    assert seen == [f"{count} {count} {count}"]
 
 
 def test_a_native_crash_gets_a_translated_code_and_an_ordinary_exit_keeps_its_number():

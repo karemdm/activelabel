@@ -20,6 +20,7 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
+from activelabel.core.threads import cpu_threads
 from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
@@ -28,6 +29,7 @@ from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
 from activelabel.training.workers.parent_watch import PARENT_VAR
+from activelabel.training.workers.thread_cap import THREADS_VAR
 from activelabel.workspace.projects import ProjectStore
 
 LOG = logging.getLogger(__name__)
@@ -198,6 +200,23 @@ def download_env(tmp: Path) -> dict[str, str]:
     out["PYTHONUNBUFFERED"] = "1"
     out["PYTHONIOENCODING"] = "utf-8"
     return out
+
+
+def thread_env(threads: int | None = None) -> dict[str, str]:
+    """Environment variables that cap the threads of a worker, so the server keeps a core (#1910).
+
+    The numeric libraries read them when they load, before the worker runs any code; the worker also gives
+    the number to ``torch.set_num_threads`` when its device is the CPU (``workers/thread_cap.py``).
+
+    Args:
+        threads: the cap; None takes every core but one (:func:`activelabel.core.threads.cpu_threads`).
+
+    Returns:
+        Variable names and values.
+    """
+    count = str(cpu_threads() if threads is None else max(1, threads))
+    names = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", THREADS_VAR)
+    return dict.fromkeys(names, count)
 
 
 def pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
@@ -390,6 +409,7 @@ class ProcessRunner:
                 env={
                     **os.environ,
                     **download_env(tmp),
+                    **thread_env(),
                     **weights_cache.env(tmp),
                     PARENT_VAR: str(os.getpid()),
                 },
