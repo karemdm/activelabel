@@ -97,7 +97,7 @@ function projectList(host, state, first) {
   const detailsOf = (p) => {
     const read = cache.known.get(p.id);
     const steps = projectSteps(p, read && read.details);
-    return { steps, next: nextStep(steps), model: (read && read.model) || '' };
+    return { steps, next: nextStep(steps), model: read ? read.model : null };   // null: not read yet
   };
   const paint = (answer) => {
     run.answer = answer;
@@ -237,10 +237,10 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),
         meta(t(can(p, 'numeric_targets') ? 'projects.targets' : 'projects.classes'), num(p.class_count ?? (p.classes || []).length)),
-        meta(t('projects.model'), '—', 'pc-model')),
+        meta(t('projects.model'), el('span', { class: 'skeleton', 'aria-hidden': 'true' }), 'pc-model')),
       stepsBar(steps),
       el('div', { class: 'pc-foot' },
-        el('span', { class: 'project-created' }, `${t('projects.updated')} ${fmtDate(p.updated || p.created)}`),
+        el('span', { class: 'project-created', title: `${t('projects.updated')} ${fmtDate(p.updated || p.created)}` }, fmtDate(p.updated || p.created)),
         nextLink(href, steps))));
 }
 
@@ -317,7 +317,7 @@ export async function loadCardDetails(p, card, cache = detailsCache()) {
   ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
     media[i].appendChild(el('img', { src: `/api${base}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
   });
-  if (read.model) card.querySelector('.pc-model dd').textContent = read.model;
+  card.querySelector('.pc-model dd').textContent = read.model || '—';
   const steps = projectSteps(p, read.details);
   card.querySelector('.pc-steps').replaceWith(stepsBar(steps));
   card.querySelector('.pc-next').replaceWith(nextLink(`/projects/${p.id}`, steps));

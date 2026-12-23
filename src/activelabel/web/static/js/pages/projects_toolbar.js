@@ -67,7 +67,7 @@ export function projectToolbar({ tasks, all, state, onChange }) {
   const node = el('div', { class: 'pl-toolbar' },
     el('label', { class: 'pl-search', for: 'projects-search' }, icon('search', 16), el('span', { class: 'sr-only' }, t('projects.search_label')), search),
     chips,
-    el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', null, t('projects.sort')), sort),
+    el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', { class: 'sr-only' }, t('projects.sort')), sort),
     views);
   const reset = () => { clearTimeout(timer); search.value = ''; state.query = ''; state.task = ''; state.page = 0; mark(); };
   return { node, reset, sync: () => { sort.value = state.sort; } };

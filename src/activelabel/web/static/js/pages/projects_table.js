@@ -56,13 +56,14 @@ export function classesCell(p) {
 }
 
 /**
- * The current model of a row: "#3 · 0.81", the metric's name as the tooltip; a dash without a model.
- * @param {string} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3".
+ * The current model of a row: "#3 · mAP50 0.81" (the same line as the card), a grey bar while it is read and a dash
+ * without a model.
+ * @param {string|null} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3"; null while it is read.
  * @returns {HTMLElement} The cell's content.
  */
 export function modelCell(line) {
-  const m = /^(#\d+) · (.+) (\S+)$/.exec(line || '');
-  return el('span', { class: 'pt-model', title: m ? m[2] : null }, m ? `${m[1]} · ${m[3]}` : line || '—');
+  if (line === null) return el('span', { class: 'pt-model skeleton', 'aria-hidden': 'true' });
+  return el('span', { class: 'pt-model' }, line || '—');
 }
 
 /**
