@@ -69,6 +69,7 @@ from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.api.workspace import queue as queue_api
 from activelabel.web.api.workspace import storage as storage_api
 from activelabel.web.api.workspace import tasks as tasks_api
+from activelabel.web.api.workspace import trash as trash_api
 from activelabel.web.core import features_report, pages
 from activelabel.web.core.access import TokenGate
 from activelabel.web.core.body_limit import MB, BodyLimit, upload_folders
@@ -251,6 +252,7 @@ def create_app(
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(example_api.router)
     app.include_router(projects_api.router)
+    app.include_router(trash_api.router)
     app.include_router(images_api.router)
     app.include_router(image_list_api.router)
     app.include_router(integrity_api.router)

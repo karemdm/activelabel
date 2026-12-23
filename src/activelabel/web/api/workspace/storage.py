@@ -37,7 +37,7 @@ def project_storage(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         (without the checkpoints), checkpoints, models (without their exports), exports (of the models, and
         the zips of the project's exports still downloadable, #1828), backups, analyses and other;
         ``checkpoints`` is what "remove the checkpoints" frees; ``trash`` is the disk of the deleted projects
-        not yet removed from the workspace (it belongs to no project, and is not in ``total``).
+        in the workspace's trash (it belongs to no project, and is not in ``total``; ``GET /api/trash``).
     """
     state.project(project_id)
     folder = state.store.dir(project_id)
