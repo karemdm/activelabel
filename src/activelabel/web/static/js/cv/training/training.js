@@ -11,6 +11,7 @@ import { metricName } from '../common/names.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
+import { runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
@@ -61,6 +62,11 @@ export function trainingPanel(page) {
     if (!document.hidden && state.panel.mounted && !state.node.hidden && !state.poller.running) state.load(true);
   };
   document.addEventListener('visibilitychange', onVisible);
+  const onHash = () => {   // Back and Forward open and close the detail of a run (#2304)
+    if (!state.node.isConnected) { window.removeEventListener('hashchange', onHash); return; }
+    followRunAddress(state);
+  };
+  window.addEventListener('hashchange', onHash);
   // ---------------------------------------------------------------- new run dialog
   /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
      repeat (#327), with its `number` and `device`, whose values fill the form */
@@ -96,7 +102,7 @@ function assemblePanel(state) {
     state.tableBox,
     state.pagerBox,
     state.cmpBox);
-  state.panel.mount = () => { state.opening = true; return state.load(); };
+  state.panel.mount = () => { state.opening = true; return state.load().then(() => followRunAddress(state)); };
   state.panel.show = () => (state.opening ? undefined : state.load(true));   // the page shows the step again at once: the first read is on its way (#2112)
   /** Step 4 sends the person here with a dataset version to train on. */
   state.panel.startWith = (version) => state.openNew(state.newBtn, version);
@@ -120,6 +126,17 @@ function assemblePanel(state) {
 }
 
 // ---- small helpers
+/**
+ * Opens the detail of the run the address names, or closes the one open when the address names none.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+function followRunAddress(state) {
+  const number = runFromHash(window.location.hash);
+  const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
+  if (number && !open) state.openDetail(number);
+  else if (!number && open) open.close();
+}
 /**
  * Reads the training catalog of the project's task once and returns it.
  *

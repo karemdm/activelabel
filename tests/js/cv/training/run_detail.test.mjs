@@ -137,7 +137,7 @@ test('#1987: the language switch draws the run again: chart titles that join wor
   dialog.close();
 });
 
-test('#529: the setup shows the batch the training used against the one asked, the resize, and the learning rate curve in scientific notation', async () => {
+test('#529: the setup shows the batch the training used against the one asked, the resize, and the learning rate curve in plain decimals (#2273)', async () => {
   const asked = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 16 } }, resize: 'letterbox', setup: { device: 'cpu', batch_size: 8 } };
   const first = await open(asked);
   const setup = [...first.dialog.querySelectorAll('#trd-setup ~ dl .tr-kv')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
@@ -151,7 +151,7 @@ test('#529: the setup shows the batch the training used against the one asked, t
   const curves = await open({ ...RUN, metrics });
   const labels = [...curves.dialog.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label'));
   assert.equal(labels.length, 2, 'loss and learning rate');
-  assert.match(labels[1], /1\.5E-4/);
+  assert.match(labels[1], /0\.00015/);
   curves.dialog.close();
   const none = await open({ ...RUN, metrics: metrics.map(({ lr, ...row }) => row) });
   assert.equal(none.dialog.querySelectorAll('svg.tr-svg').length, 1, 'no learning rate recorded: no curve for it');
