@@ -16,21 +16,44 @@ setMessages(JSON.parse(fs.readFileSync(new URL('../../../../src/activelabel/i18n
 
 const job = (n, first, last, annotated) => ({ n, first, last, images: last - first + 1, active: last - first + 1, annotated });
 const TASKS = [
-  { id: 1, name: 'Task 1', images: 10, active: 10, annotated: 4, jobs: [job(1, 1, 5, 4), job(2, 6, 10, 0)] },
-  { id: 2, name: 'Task 2', images: 3, active: 3, annotated: 3, jobs: [job(1, 1, 3, 3)] },
-  { id: 3, name: 'Empty', images: 0, active: 0, annotated: 0, jobs: [] },
+  { id: 1, name: 'Task 1', images: 10, active: 10, annotated: 4, job_count: 2, jobs: [job(1, 1, 5, 4), job(2, 6, 10, 0)] },
+  { id: 2, name: 'Task 2', images: 3, active: 3, annotated: 3, job_count: 1, jobs: [job(1, 1, 3, 3)] },
+  { id: 3, name: 'Empty', images: 0, active: 0, annotated: 0, job_count: 0, jobs: [] },
 ];
+/** The requests the block made, in order. */
+const calls = [];
 
-/** Mounts the block with the API answering the tasks. */
-async function mount(project, unsent = { linked: false, count: 0 }, ways = {}) {
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).includes('/unsent') ? unsent : { tasks: TASKS }) });
-  try {
-    const made = annotateTabBlock({ ctx: { project }, projectId: 7 }, ways);
-    document.body.replaceChildren(made.node);
-    await made.load();
-    return made.node;
-  } finally { globalThis.fetch = real; }
+/** What the server answers: the unsent count, a page of tasks (filtered like the server does) and the jobs of a task. */
+function answer(url, unsent, tasks) {
+  const [path, query = ''] = url.split('?');
+  const params = new URLSearchParams(query);
+  if (path.endsWith('/unsent')) return unsent;
+  const jobs = path.match(/\/tasks\/(\d+)\/jobs$/);
+  if (jobs) { const found = tasks.find((x) => x.id === Number(jobs[1])); return { jobs: found.jobs, total: found.jobs.length }; }
+  let kept = tasks;
+  if (params.get('ids')) kept = tasks.filter((x) => params.get('ids').split(',').includes(String(x.id)));
+  if (params.get('progress') === 'missing') kept = kept.filter((x) => x.active && x.annotated < x.active);
+  if (params.get('q')) kept = kept.filter((x) => x.name.toLowerCase().includes(params.get('q').toLowerCase()));
+  const offset = Number(params.get('offset') || 0);
+  const page = kept.slice(offset, params.get('limit') ? offset + Number(params.get('limit')) : undefined);
+  return { tasks: page.map((x) => (params.get('jobs') === 'false' ? { ...x, jobs: undefined } : x)), total: kept.length, count: tasks.length };
+}
+
+/** Mounts the block with the API answering the tasks; `settle` waits for what a click reads. */
+async function mount(project, unsent = { linked: false, count: 0 }, ways = {}, tasks = TASKS) {
+  calls.length = 0;
+  window.history.replaceState(null, '', '/');
+  globalThis.fetch = async (url) => { calls.push(String(url)); return { ok: true, status: 200, text: async () => JSON.stringify(answer(String(url), unsent, tasks)) }; };
+  const made = annotateTabBlock({ ctx: { project }, projectId: 7 }, ways);
+  document.body.replaceChildren(made.node);
+  await made.load();
+  return made.node;
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Unfolds the jobs of a task. */
+async function unfold(node, id) {
+  node.querySelector(`tr[data-key="${id}"] .task-toggle`).click();
+  await settle();
 }
 
 test('#1420: "Annotate here" of a task and of a job opens the annotator on that queue', () => {
@@ -45,12 +68,18 @@ test('#1420: the tab lists the tasks with the progress of confirmed labels, and 
   const node = await mount({ task: 'classification', counts: { active: 13, preannotated: 5 } });
   assert.equal(node.querySelector('#annotate-open'), null, 'one Annotate per row, no second button for the whole project');
   const rows = [...node.querySelectorAll('tbody tr[data-key]')];
-  assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2'], 'a task without images is left out');
+  assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2', '3']);
+  assert.equal(rows[2].querySelector('.annotate-here'), null, 'a task without images has nothing to annotate');
   assert.match(rows[0].textContent, /4\/10/);
   assert.equal(rows[0].querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '40');
   assert.equal(rows[0].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&from=annotations%2Fannotate');
+  assert.equal(node.querySelectorAll('.annot-job').length, 0, 'the jobs are folded until asked for (#2296)');
+  assert.equal(rows[1].querySelector('.task-toggle'), null, 'a task with one job has nothing to unfold');
+  assert.ok(!calls.some((url) => url.includes('/jobs')), 'and not read yet');
+  await unfold(node, 1);
   const jobs = [...node.querySelectorAll('.annot-job')];
-  assert.equal(jobs.length, 2, 'only the task with two jobs unfolds them');
+  assert.equal(jobs.length, 2);
+  assert.equal(node.querySelector('.task-toggle').getAttribute('aria-expanded'), 'true');
   assert.match(jobs[0].textContent, /4\/5/);
   assert.equal(jobs[1].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2&from=annotations%2Fannotate');
 });
@@ -114,6 +143,7 @@ test('#1807: a task or job with pre-annotations to review has its own Review lin
     const rows = [...node.querySelectorAll('tbody tr[data-key]')];
     assert.equal(rows[0].querySelector('.review-here').getAttribute('href'), '/projects/7/annotate?task=1&mode=review&from=annotations%2Fannotate');
     assert.equal(rows[1].querySelector('.review-here'), null, 'nothing waits in task 2');
+    await unfold(node, 1);
     const jobs = [...node.querySelectorAll('.annot-job')];
     assert.equal(jobs[0].querySelector('.review-here'), null);
     assert.equal(jobs[1].querySelector('.review-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2&mode=review&from=annotations%2Fannotate');
@@ -122,4 +152,70 @@ test('#1807: a task or job with pre-annotations to review has its own Review lin
     delete TASKS[0].jobs[1].waiting;
     assert.equal(JSON.stringify(TASKS), before);
   }
+});
+
+test('#2296: the filter "left to annotate" and the search read the list again, and the address keeps them', async () => {
+  const node = await mount({ task: 'detection', counts: { active: 13 } });
+  assert.ok(calls.some((url) => url.includes('jobs=false') && url.includes('limit=20')), 'one page of tasks, without their jobs');
+  const select = node.querySelector('#annot-progress');
+  assert.deepEqual([...select.options].map((o) => o.value), ['', 'missing', 'done']);
+  select.value = 'missing';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.deepEqual([...node.querySelectorAll('tbody tr[data-key]')].map((r) => r.dataset.key), ['1'], 'Task 2 is done and Empty has nothing left');
+  assert.match(window.location.search, /aprogress=missing/);
+  const search = node.querySelector('#annot-search');
+  search.value = 'zzz';
+  search.dispatchEvent(new window.Event('input'));
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.match(node.textContent, /No task matches the search or the filter/);
+  assert.match(window.location.search, /aq=zzz/);
+});
+
+test('#2296: the list and the filter come back from the address, and a long list has a pager', async () => {
+  window.history.replaceState(null, '', '/?aprogress=missing&apage=2');
+  const many = Array.from({ length: 45 }, (_, i) => ({ id: i + 1, name: `Batch ${i + 1}`, images: 10, active: 10, annotated: 0, job_count: 1, jobs: [] }));
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(answer(String(url), { linked: false, count: 0 }, many)) });
+  const made = annotateTabBlock({ ctx: { project: { task: 'detection', counts: {} } }, projectId: 7 });
+  document.body.replaceChildren(made.node);
+  await made.load();
+  assert.equal(made.node.querySelector('#annot-progress').value, 'missing');
+  assert.equal(made.node.querySelectorAll('tbody tr[data-key]').length, 20);
+  assert.equal(made.node.querySelector('tbody tr[data-key]').dataset.key, '21', 'page 2');
+  assert.ok(made.node.querySelector('#annot-pager'));
+  assert.equal(made.node.querySelector('.annot-job'), null, 'every task folded');
+});
+
+test('#2296: "Continue" leads to the task or job opened last, else to the next with images left', async () => {
+  localStorage.clear();
+  const project = { task: 'detection', counts: {} };
+  let node = await mount(project);
+  const next = node.querySelector('#annotate-continue');
+  assert.equal(next.getAttribute('href'), '/projects/7/annotate?task=1&job=1&from=annotations%2Fannotate', 'the first job with images left');
+  assert.match(next.textContent, /Next to annotate: Task 1 · Job 1/);
+  await unfold(node, 1);
+  node.querySelector('.annot-job[data-job="2"] .annotate-here').addEventListener('click', (e) => e.preventDefault(), { once: true });
+  node.querySelector('.annot-job[data-job="2"] .annotate-here').click();
+  node = await mount(project);
+  const again = node.querySelector('#annotate-continue');
+  assert.equal(again.getAttribute('href'), '/projects/7/annotate?task=1&job=2&from=annotations%2Fannotate');
+  assert.match(again.textContent, /Continue: Task 1 · Job 2/);
+  localStorage.setItem('activelabel.annotate.last.7', JSON.stringify({ task: 99, job: null, name: 'Gone' }));
+  node = await mount(project);
+  assert.match(node.querySelector('#annotate-continue').textContent, /Next to annotate: Task 1/, 'the task opened last was deleted');
+  node = await mount(project, undefined, undefined, [TASKS[1]]);
+  assert.equal(node.querySelector('#annotate-continue'), null, 'everything is annotated: nothing to continue');
+  localStorage.clear();
+});
+
+test('#2296: the language switch writes "Continue" again and keeps the unfolded jobs', async () => {
+  localStorage.clear();
+  const english = JSON.parse(fs.readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  const node = await mount({ task: 'detection', counts: {} });
+  await unfold(node, 1);
+  setMessages({ ...english, 'annot_tab.next': 'Próximo: {where}' }, 'pt');
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.match(node.querySelector('#annotate-continue').textContent, /Próximo: Task 1 · Job 1/);
+  assert.equal(node.querySelectorAll('.annot-job').length, 2);
+  setMessages(english, 'en');
 });

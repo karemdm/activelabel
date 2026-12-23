@@ -108,7 +108,8 @@ def list_tasks(
             annotator only needs the names and jobs; the task table reads them after, from
             ``.../tasks/remote``).
         q: Part of the name, or the id, of the tasks wanted.
-        progress: ``todo``, ``partial`` or ``done`` keeps only those tasks.
+        progress: ``todo``, ``partial`` or ``done`` keeps only those tasks, ``missing`` the ones
+            with images left to annotate.
         sort: ``created`` (default), ``name``, ``images``, ``jobs``, ``progress`` or ``edited``.
         desc: Largest (or latest) first.
         offset: Tasks skipped.
@@ -201,7 +202,8 @@ def task_jobs(
         project_id: Id of the project.
         task_id: Id of the task.
         q: Digits of the job number.
-        progress: ``todo``, ``partial`` or ``done`` keeps only those jobs.
+        progress: ``todo``, ``partial`` or ``done`` keeps only those jobs, ``missing`` the ones
+            with images left to annotate.
         offset: Jobs skipped.
         limit: Jobs given at most (all of them when absent).
         remote_state: Add each job's state in CVAT (``remote``: state, stage, assignee) when the task is
