@@ -11,8 +11,8 @@
    which fixes color-scheme and so picks one side; without it the system preference decides.
    Contrast of the role pairs is checked by tests/activelabel/web/test_contrast.py.
 
-   Type: system fonts only (nothing is downloaded). Numbers, metrics, ids and file names use --font-mono
-   with tabular-nums. No uppercase in the app (it breaks pt accents and names like mAP50-95). */
+   Type: system fonts only (nothing is downloaded). Text, numbers and names use --font-sans with
+   tabular-nums; --font-mono is only for code, keyboard keys and paths. No uppercase in the app (it breaks pt accents and names like mAP50-95). */
 
 /* Breakpoints (a media query cannot use a variable, so each file writes the number; the scripts take theirs from
    js/shell/breakpoints.js and tests/activelabel/web/test_visual_system.py allows only these):

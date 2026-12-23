@@ -51,7 +51,7 @@
 .project-desc { color: var(--text-secondary); margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pc-meta { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
 .pc-meta dt { font-size: var(--text-xs); color: var(--text-secondary); }
-.pc-meta dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-semibold) var(--text-md)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pc-meta dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--weight-semibold) var(--text-md)/1.3 var(--font-sans); font-variant-numeric: tabular-nums; }
 .pc-steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
 .pc-steps span { height: 6px; border-radius: 2px; background: var(--bg-sunken); }
 .pc-steps .is-done { background: var(--task, var(--accent)); }
