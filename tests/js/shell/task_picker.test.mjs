@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { jobPicker, jobsPath, jobText, PICKER_PAGE, taskPicker, tasksById, tasksPath } = await import('../../../src/activelabel/web/static/js/shell/task_picker.js');
+const { jobCount, jobPicker, jobsPath, jobText, PICKER_PAGE, taskPicker, tasksById, tasksPath } = await import('../../../src/activelabel/web/static/js/shell/task_picker.js');
 
 setMessages({ 'tasks.job_option': 'Job {n} · {range}', 'tasks.job_name': 'Job {n}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job', 'tasks.meta_images_one': '{n} image', 'tasks.meta_images_other': '{n} images' }, 'en');
 
@@ -59,4 +59,13 @@ test('#1701: the task picker lists the tasks with their images; the job picker t
     assert.deepEqual([...jobs.node.querySelectorAll('[role=option]')].map((o) => o.textContent), ['All jobs', 'Job 1 · 1–21/2']);
     jobs.close();
   } finally { done(); }
+});
+
+test('a task has job_count jobs, else the length of its list of jobs, else 0', () => {
+  assert.equal(jobCount({ job_count: 4, jobs: [1] }), 4);
+  assert.equal(jobCount({ job_count: 0, jobs: [1, 2] }), 0);
+  assert.equal(jobCount({ jobs: [1, 2] }), 2);
+  assert.equal(jobCount({}), 0);
+  assert.equal(jobCount(null), 0);
+  assert.equal(jobCount(undefined), 0);
 });

@@ -4,6 +4,7 @@
  * Open in annotator). */
 import { shown, score } from './grid.js';
 import { annotatorPath } from '../annotator/annotator_queue.js';
+import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
@@ -227,7 +228,7 @@ function draw(state, focus = null) {
   const img = state.items[state.i];
   lightbox.setAttribute('aria-label', `${t('lightbox.title')}: ${img.name}`);   // the name of the image shown (#2064)
   const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
-  const photo = el('img', { src: `/api/projects/${state.projectId}/images/${img.id}/file`, alt: img.name });
+  const photo = el('img', { src: imageFileUrl(state.projectId, img.id), alt: img.name });
   const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)
   const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite', tabindex: '-1' });
   /* zoom and pan (#864): the image and its annotations move together */

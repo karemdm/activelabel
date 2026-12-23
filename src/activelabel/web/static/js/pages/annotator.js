@@ -20,7 +20,7 @@ import { loadFeatures } from '../shell/features.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, isPrediction, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -28,6 +28,8 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, 
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
+import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
+import { isPrediction } from '../cv/common/labels.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
@@ -275,9 +277,9 @@ function drawQueue(a) {
 async function go(a, at) {
   a.at = stepTo(at, 0, a.items.length);
   const item = a.items[a.at];
-  a.canvas.show({ thumb: `/api/projects/${a.project.id}/images/${encodeURIComponent(item.id)}/thumb`, src: fileOf(a, item.id), alt: item.name, width: item.width, height: item.height });
+  a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
-  if (next) a.canvas.preload(fileOf(a, next.id));
+  if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
   a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
@@ -291,9 +293,6 @@ async function go(a, at) {
     toastError(err);
   }
 }
-
-/** The address of the original of an image. */
-const fileOf = (a, id) => `/api/projects/${a.project.id}/images/${encodeURIComponent(id)}/file`;
 
 /** Goes to the first, previous, next or last image. */
 async function goBy(a, where) {

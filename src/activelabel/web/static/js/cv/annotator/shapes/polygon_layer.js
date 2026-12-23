@@ -5,6 +5,7 @@
 import { el, fill, setAttrs } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
+import { isPrediction } from '../../common/labels.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
 
 /** @typedef {import('./polygon_editor.js').PolygonEditorState} PolygonEditorState */
@@ -12,9 +13,6 @@ import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js'
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Above this many vertices a polygon shows no dots on its edges (they would be too many to use). */
 export const MAX_MIDPOINTS = 150;
-
-/** Whether a label is a model's guess (drawn dashed). */
-const isPrediction = (/** @type {{score?: number|null, model?: string|null}} */ lb) => lb.score != null || lb.model != null;
 
 /** The text of a polygon's points, in the units of the drawing (0..100). */
 export const pointsOf = (/** @type {number[][]} */ ring) => ring.map((p) => `${p[0] * 100},${p[1] * 100}`).join(' ');

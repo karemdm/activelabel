@@ -37,9 +37,6 @@ test('#1463: an image with only a model guess (labels but no confirmed class) is
   assert.equal(q.classOf(labels), 'cat');
   assert.equal(q.classOf([labels[0]]), null);
   assert.deepEqual(q.confirmedClasses(labels), ['cat']);
-  assert.equal(q.isPrediction({ label: 'x', model: 'm2' }), true);
-  assert.equal(q.isPrediction({ label: 'x', score: 0 }), true);
-  assert.equal(q.isPrediction({ label: 'x' }), false);
 });
 
 test('#1463: another queue in the address replaces the task, job and round and drops the image', () => {

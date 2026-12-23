@@ -25,6 +25,7 @@ import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveS
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
+import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
@@ -232,9 +233,6 @@ function setChanging(a, on) {
   if (a.changing) a.picker.focusSearch();
 }
 
-/** The address of the original of an image. */
-const fileOf = (a, id) => `/api/projects/${a.project.id}/images/${encodeURIComponent(id)}/file`;
-
 /** Shows the image at a place of the queue and reads its labels. */
 async function go(a, at) {
   a.at = stepTo(at, 0, a.items.length);
@@ -242,9 +240,9 @@ async function go(a, at) {
   a.selected = null;
   setChanging(a, false);
   const item = a.items[a.at];
-  a.canvas.show({ thumb: `/api/projects/${a.project.id}/images/${encodeURIComponent(item.id)}/thumb`, src: fileOf(a, item.id), alt: item.name, width: item.width, height: item.height });
+  a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
-  if (next) a.canvas.preload(fileOf(a, next.id));
+  if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
   a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
