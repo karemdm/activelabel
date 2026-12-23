@@ -4,6 +4,7 @@ import { parseNames } from '../cv/common/keypoints.js';
 import { taskPicker } from '../cv/common/names.js';
 import { segModePicker } from '../cv/common/seg_mode.js';
 import { api } from '../shell/api.js';
+import { can } from '../shell/capabilities.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { chipsInput, fieldError } from '../shell/widgets.js';
@@ -37,15 +38,29 @@ function tabStorage() {
 }
 
 /**
+ * The capabilities of every task, as the server says them (#1915): the form has no project yet to read them from.
+ * @returns {Promise<Record<string, Object>>} The capabilities by task; empty when they cannot be read.
+ */
+export async function loadTaskTypes() {
+  try {
+    const listed = await api('GET', '/project-types');
+    return Object.fromEntries(listed.types.map((entry) => [entry.task, entry.capabilities]));
+  } catch {
+    return {};
+  }
+}
+
+/**
  * Fits the form to the type chosen: the targets of a regression project, the points of a keypoints project and
  * the mode of a segmentation project (#986).
  * @param {NewForm} form The form.
  * @param {*} picker The type picker.
  * @param {*} chips The classes (or targets) field.
  * @param {*} draft What was typed before a reload.
+ * @param {function(string): boolean} has Whether the type chosen has a capability.
  * @returns {{points: *, modes: *}} The names of the points and the segmentation mode picker.
  */
-function bindTypeFields(form, picker, chips, draft) {
+function bindTypeFields(form, picker, chips, draft, has) {
   /* regression: the "classes" are the targets, the names of the values to predict */
   const label = document.getElementById('classes-label');
   const hint = document.getElementById('classes-hint');
@@ -53,8 +68,8 @@ function bindTypeFields(form, picker, chips, draft) {
   const points = form.elements.keypoint_names;
   if (typeof draft.keypoint_names === 'string') points.value = draft.keypoint_names;
   const wording = () => {
-    const targets = picker.get() === 'regression';
-    pointsRow.hidden = picker.get() !== 'keypoints';
+    const targets = has('numeric_targets');
+    pointsRow.hidden = !has('keypoint_schema');
     if (label) label.textContent = t(targets ? 'field.targets' : 'field.classes');
     if (hint) hint.textContent = t(targets ? 'new.targets_hint' : 'new.classes_hint');
     chips.setPlaceholder(t(targets ? 'targets.placeholder' : 'classes.placeholder'));
@@ -66,14 +81,16 @@ function bindTypeFields(form, picker, chips, draft) {
   const modes = segModePicker('segmentation_mode', draft.segmentation_mode);
   const modeField = document.getElementById('seg-mode-field');
   document.getElementById('seg-mode-picker').replaceWith(modes.node);
-  const syncMode = () => { modeField.hidden = picker.get() !== 'segmentation'; picker.setMode(modes.get()); };
+  const syncMode = () => { modeField.hidden = !has('segmentation_mode'); picker.setMode(modes.get()); };
   picker.node.addEventListener('change', syncMode);
   modes.node.addEventListener('segmode', syncMode);
   syncMode();
   return { points, modes };
 }
 
-export function initNew() {
+/** The new-project page: the form fits the type chosen with the capabilities the server gives for it. */
+export async function initNew() {
+  const types = await loadTaskTypes();
   const form = /** @type {NewForm} */ (document.getElementById('new-form'));
   const storage = tabStorage();
   const draft = readDraft(storage) || {};
@@ -82,7 +99,8 @@ export function initNew() {
   document.getElementById('task-picker').replaceWith(picker.node);
   const chips = chipsInput('classes-input', Array.isArray(draft.classes) ? draft.classes.map(String) : []);
   document.getElementById('classes-field').replaceWith(chips.node);
-  const { points, modes } = bindTypeFields(form, picker, chips, draft);
+  const has = (/** @type {string} */ name) => can({ capabilities: types[picker.get()] }, /** @type {*} */ (name));
+  const { points, modes } = bindTypeFields(form, picker, chips, draft, has);
   if (typeof draft.name === 'string') form.elements.name.value = draft.name;
   if (typeof draft.description === 'string') form.elements.description.value = draft.description;
   const btn = /** @type {HTMLButtonElement} */ (document.getElementById('create-btn'));
@@ -109,8 +127,8 @@ export function initNew() {
       return;
     }
     const task = picker.get();
-    const missing = task === 'keypoints' && !parseNames(points.value).length ? 'new.points_required'
-      : task === 'regression' && !chips.get().length ? 'new.targets_required' : null;
+    const missing = has('keypoint_schema') && !parseNames(points.value).length ? 'new.points_required'
+      : has('numeric_targets') && !chips.get().length ? 'new.targets_required' : null;
     if (missing === 'new.targets_required') {
       targetsError.show(t(missing));
       return;
@@ -127,8 +145,8 @@ export function initNew() {
       const project = await api('POST', '/projects', {
         json: {
           name, description: form.elements.description.value.trim(), task, classes: chips.get(),
-          ...(task === 'keypoints' ? { keypoint_names: parseNames(points.value) } : {}),
-          ...(task === 'segmentation' ? { segmentation_mode: modes.get() } : {}),
+          ...(has('keypoint_schema') ? { keypoint_names: parseNames(points.value) } : {}),
+          ...(has('segmentation_mode') ? { segmentation_mode: modes.get() } : {}),
         },
       });
       created = true;

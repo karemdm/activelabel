@@ -210,7 +210,7 @@ function buildGallery(step) {
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
   step.side = galleryFilters({
-    task: () => (step.ctx.project ? step.ctx.project.task : ''),
+    project: () => step.ctx.project,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
     onChange: () => step.grid.reload(),

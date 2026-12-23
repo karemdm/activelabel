@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
+import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -20,7 +21,7 @@ test('blockedParts keeps only the training and validation parts that are empty',
 
 test('drawReport fills the preview box with the table and the sizes', () => {
   const previewBox = document.createElement('div');
-  const host = { step: { projectId: 1, ctx: { project: { task: 'detection' } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+  const host = { step: { projectId: 1, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, cls: false, previewBox, allowBox: document.createElement('input') };
   const sizes = { train: 7, val: 2, test: 1 };
   const d = { options: {}, stats: {}, warnings: [], leaks: null };
   drawReport(host, d, sizes, [{ key: 'train', label: 'Train', n: 7, cls: 'train' }, { key: 'val', label: 'Validation', n: 2, cls: 'val' }]);
@@ -33,7 +34,7 @@ const ITEMS = [{ key: 'train', label: 'Train', n: 30, cls: 'train' }, { key: 'va
 /** Draws the preview of a split with these class counts and warnings, and returns the box. */
 function previewOf(stats, warnings = [], items = ITEMS) {
   const previewBox = document.createElement('div');
-  const host = { step: { projectId: 1, ctx: { project: { task: 'detection' } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+  const host = { step: { projectId: 1, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, cls: false, previewBox, allowBox: document.createElement('input') };
   drawReport(host, { options: {}, stats, warnings, leaks: null }, { train: 30, val: 15, test: 15 }, items);
   return previewBox;
 }
@@ -74,7 +75,7 @@ test('a 0 in a part that has no images is not marked: nobody lacks a class there
 
 test('the preview of a regression version has no objects-per-class rows (#2234)', () => {
   const previewBox = document.createElement('div');
-  const host = { step: { projectId: 1, ctx: { project: { task: 'regression' } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+  const host = { step: { projectId: 1, ctx: { project: { task: 'regression', capabilities: CAPABILITIES.regression } } }, cls: false, previewBox, allowBox: document.createElement('input') };
   const stats = { train: { images: 30, objects: { brightness: 28 } }, val: { images: 15, objects: { brightness: 14 } } };
   drawReport(host, { options: {}, stats, warnings: [], leaks: null }, { train: 30, val: 15 }, ITEMS.slice(0, 2));
   assert.equal(previewBox.querySelector('tr.sub'), null);

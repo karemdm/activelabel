@@ -13,6 +13,7 @@ import { classColour } from '../common/class_colors.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
+import { can } from '../../shell/capabilities.js';
 
 /** The object sizes the server knows, smallest first (``AREA_BUCKETS``). */
 export const SIZES = ['tiny', 'small', 'medium', 'large'];
@@ -29,8 +30,6 @@ const OBJECT_BUCKETS = [
 /** The keys of the buckets of objects per image (what an address may name). */
 export const OBJECT_KEYS = OBJECT_BUCKETS.map((b) => b.key);
 
-/** Annotation types whose objects have a box: they have a size and a number per image. */
-const BOX_TASKS = ['detection', 'segmentation', 'keypoints'];
 
 /** The label of a status value. */
 const STATUS_LABEL = { yes: 'gal.annotated', no: 'gal.not_annotated', pre: 'gal.preannotated' };
@@ -216,7 +215,7 @@ function group(id, title, inUse, clear, options) {
 /**
  * What the filters of the gallery keep.
  * @typedef {object} GalleryFilters
- * @property {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void,
+ * @property {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void,
  *   tools?: HTMLElement, split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o What
  *   galleryFilters was given.
  * @property {*} f The filters in use (see noFilters).
@@ -236,7 +235,7 @@ function group(id, title, inUse, clear, options) {
 /**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
- * @param {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
+ * @param {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
  *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type, the classes of
  *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
@@ -314,16 +313,16 @@ function removeChip(filters, c) {
 }
 /** @param {GalleryFilters} filters */
 function draw(filters) {
-  const task = filters.o.task();
+  const project = filters.o.project();
   const classes = filters.o.classes() || [];
   const colors = (filters.o.colors && filters.o.colors()) || {};
-  const boxes = BOX_TASKS.includes(task);
+  const boxes = can(project, 'objects');   // objects with a box have a size and a number per image
   const groups = [
     group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue, () => change(filters, { ...filters.f, annotated: [], issue: false }), [
       ...['yes', 'no', 'pre'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
       option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
     ]),
-    task !== 'regression' && classes.length
+    !can(project, 'numeric_targets') && classes.length
       ? group('gf-h-classes', t('gal.classes'), filters.f.classes.length > 0, () => change(filters, { ...filters.f, classes: [] }),
         [classFacet({
           classes, ui: filters.classUi, count: (c) => counted(filters, 'classes', c), checked: (c) => filters.f.classes.includes(c),

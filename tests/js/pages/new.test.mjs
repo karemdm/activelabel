@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../helpers/wait.mjs';
+import { CAPABILITIES, TASKS } from '../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initNew, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
+const { initNew, loadTaskTypes, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
 
 setMessages({
   'new.name_required': 'Give the project a name',
@@ -29,7 +30,12 @@ if (!document.getElementById('toasts')) {
   toasts.id = 'toasts';
   document.body.appendChild(toasts);
 }
-initNew();
+/* the page reads the capabilities of every task from the server (#1915) */
+const TYPES = { types: TASKS.map((task) => ({ task, capabilities: CAPABILITIES[task] })) };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(TYPES) });
+await initNew();
+globalThis.fetch = realFetch;
 const form = document.getElementById('new-form');
 const submit = () => form.dispatchEvent(new window.Event('submit', { cancelable: true }));
 const lastToast = () => document.getElementById('toasts').lastElementChild;
@@ -216,4 +222,13 @@ test('an empty name is marked on its field, with no toast that would stay after 
   assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-error');
   form.elements.name.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(form.elements.name.hasAttribute('aria-invalid'), false);
+});
+
+test('#1915: the capabilities of the types come from the server; without them the form asks for nothing extra', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(TYPES) });
+  assert.deepEqual(await loadTaskTypes(), CAPABILITIES);
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
+  assert.deepEqual(await loadTaskTypes(), {});
+  globalThis.fetch = real;
 });

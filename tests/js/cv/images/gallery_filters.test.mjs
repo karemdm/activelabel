@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { TASKS, projectOf } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
@@ -47,7 +48,7 @@ test('#863: one chip per value in use, and its × takes only that value away', (
 
 test('#863: the panel shows the counts of the server, and a click filters, chips it and asks again', () => {
   let changes = 0;
-  const side = galleryFilters({ task: () => 'detection', classes: () => ['car', 'bus'], onChange: () => { changes += 1; } });
+  const side = galleryFilters({ project: () => projectOf('detection'), classes: () => ['car', 'bus'], onChange: () => { changes += 1; } });
   document.body.append(side.panel, side.bar);
   side.setFacets({ annotated: { yes: 3, no: 2 }, classes: { car: 3, bus: 0 }, size: { tiny: 1, small: 2, medium: 0, large: 0 }, objects: { 0: 2, 1: 1, '2-3': 2, '4-10': 0, '11+': 0 } }, 5);
   const row = (id) => side.panel.querySelector(`#${id}`).closest('label');
@@ -89,7 +90,7 @@ test('#863: the panel offers the parts of the version; a pick goes to the galler
   let current = null;
   const picked = [];
   const filters = galleryFilters({
-    task: () => 'detection', classes: () => [], onChange: () => {},
+    project: () => projectOf('detection'), classes: () => [], onChange: () => {},
     split: { version: () => ({ version: 3, sizes: { train: 8, val: 1, test: 2 } }), current: () => current, choose: (p) => { picked.push(p); current = p; } },
   });
   const panel = filters.panel;
@@ -108,19 +109,28 @@ test('#863: the panel offers the parts of the version; a pick goes to the galler
 });
 
 test('#863: no version, no group of parts', () => {
-  const panel = galleryFilters({ task: () => 'detection', classes: () => [], onChange: () => {}, split: { version: () => null, current: () => null, choose: () => {} } }).panel;
+  const panel = galleryFilters({ project: () => projectOf('detection'), classes: () => [], onChange: () => {}, split: { version: () => null, current: () => null, choose: () => {} } }).panel;
   assert.equal(panel.querySelector('#gf-h-split'), null);
 });
 
 test('#863: sizes and objects per image only for boxes; no classes group for regression', () => {
-  const ids = (task, classes) => [...galleryFilters({ task: () => task, classes: () => classes, onChange: () => {} }).panel.querySelectorAll('legend')].map((n) => n.id);
+  const ids = (task, classes) => [...galleryFilters({ project: () => projectOf(task), classes: () => classes, onChange: () => {} }).panel.querySelectorAll('legend')].map((n) => n.id);
   assert.deepEqual(ids('detection', ['a']), ['gf-h-status', 'gf-h-classes', 'gf-h-size', 'gf-h-objects']);
   assert.deepEqual(ids('classification', ['a']), ['gf-h-status', 'gf-h-classes']);
   assert.deepEqual(ids('regression', ['t']), ['gf-h-status']);
 });
 
+test('#1915: for the 5 tasks the groups follow the capabilities as the task names did before', () => {
+  const ids = (task) => [...galleryFilters({ project: () => projectOf(task), classes: () => ['a'], onChange: () => {} }).panel.querySelectorAll('legend')].map((n) => n.id);
+  const boxes = ['detection', 'segmentation', 'keypoints'];
+  for (const task of TASKS) {
+    assert.equal(ids(task).includes('gf-h-size') && ids(task).includes('gf-h-objects'), boxes.includes(task), task);
+    assert.equal(ids(task).includes('gf-h-classes'), task !== 'regression', task);
+  }
+});
+
 test('#863: the Filters button opens the panel on a narrow screen and counts the filters in use', () => {
-  const side = galleryFilters({ task: () => 'detection', classes: () => ['car'], onChange: () => {} });
+  const side = galleryFilters({ project: () => projectOf('detection'), classes: () => ['car'], onChange: () => {} });
   const toggle = side.bar.querySelector('#gallery-filters-toggle');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   toggle.click();
@@ -136,7 +146,7 @@ test('#863: the Filters button opens the panel on a narrow screen and counts the
 
 test('#1288: the Cluster group lists the clusters of the map with their sizes, one at a time, and filters by group', () => {
   let changes = 0;
-  const side = galleryFilters({ task: () => 'classification', classes: () => ['car'], onChange: () => { changes += 1; } });
+  const side = galleryFilters({ project: () => projectOf('classification'), classes: () => ['car'], onChange: () => { changes += 1; } });
   document.body.append(side.panel, side.bar);
   side.setMap(null);
   assert.equal(side.panel.querySelector('#gf-h-scope'), null);   // no map: no group
@@ -162,7 +172,7 @@ test('#1288: the Cluster group lists the clusters of the map with their sizes, o
 
 test('#1288: a cluster the new map no longer has is dropped and the gallery reloads', () => {
   let changes = 0;
-  const side = galleryFilters({ task: () => 'classification', classes: () => [], onChange: () => { changes += 1; } });
+  const side = galleryFilters({ project: () => projectOf('classification'), classes: () => [], onChange: () => { changes += 1; } });
   document.body.append(side.panel);
   side.setMap({ total: 10, clusters: [{ group: 3, size: 6 }], noise: 4 });
   side.panel.querySelector('#gf-scope-cluster-3').click();
@@ -192,7 +202,7 @@ test('#1396: the file name is a filter of its own: in the query, one chip, and i
 
 test('#1870: restore puts the filters of an address in the panel without asking the grid to load, and state gives them back', () => {
   let changes = 0;
-  const side = galleryFilters({ task: () => 'classification', classes: () => ['car', 'bus'], onChange: () => { changes += 1; } });
+  const side = galleryFilters({ project: () => projectOf('classification'), classes: () => ['car', 'bus'], onChange: () => { changes += 1; } });
   document.body.append(side.panel);
   const f = { ...noFilters(), classes: ['bus'], annotated: ['no'] };
   side.restore(f);
@@ -205,7 +215,7 @@ test('#1870: restore puts the filters of an address in the panel without asking 
 
 test('the sizes of the scope group are the images the gallery shows, not the sizes on the map (an excluded image is not counted)', () => {
   setMessages({ 'scope.all': 'All', 'scope.cluster': 'Cluster {n}' }, 'en');
-  const side = galleryFilters({ task: () => 'classification', classes: () => ['car'], onChange: () => {} });
+  const side = galleryFilters({ project: () => projectOf('classification'), classes: () => ['car'], onChange: () => {} });
   document.body.append(side.panel);
   side.setMap({ total: 10, clusters: [{ group: 0, size: 6 }, { group: 1, size: 4 }], noise: 0, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 3, status: 'ok' }] });
   const sizes = () => [...side.panel.querySelectorAll('.gf-scroll .gf-opt')].map((r) => `${r.querySelector('.gf-label').textContent} ${r.querySelector('.gf-count').textContent}`);
@@ -217,7 +227,7 @@ test('the sizes of the scope group are the images the gallery shows, not the siz
 
 test('the count of results is written again in the number format of the new language', () => {
   setMessages({ 'gal.results_one': '{n} image', 'gal.results_other': '{n} images', 'gal.filters': 'Filters' }, 'en');
-  const side = galleryFilters({ task: () => 'detection', classes: () => ['car'], onChange: () => {} });
+  const side = galleryFilters({ project: () => projectOf('detection'), classes: () => ['car'], onChange: () => {} });
   document.body.append(side.panel, side.bar);
   side.restore({ ...noFilters(), classes: ['car'] });
   side.setFacets({ classes: { car: 1234 } }, 1234);
