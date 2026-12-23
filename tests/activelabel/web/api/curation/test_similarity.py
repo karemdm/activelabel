@@ -1,6 +1,5 @@
 import json
 import threading
-import time
 import uuid
 
 import fiftyone as fo
@@ -216,9 +215,24 @@ def test_one_regrouping_at_a_time_and_cancel(mapped):
     assert test_client.post(URL, json={}).status_code == 200  # nothing regroups any more
 
 
-def slow_start(real):
-    """``clustering_job.start`` that checks nothing for a moment first: a second request then comes in."""
-    return lambda *args, **kwargs: time.sleep(0.5) or real(*args, **kwargs)
+def slow_start(real, inside, proceed):
+    """``clustering_job.start`` that holds for a moment first, so a second request comes in meanwhile.
+
+    Args:
+        real: The real ``clustering_job.start``.
+        inside: Set when the regrouping has passed its checks and is about to be queued.
+        proceed: The regrouping goes on when this is set (or after a few seconds, so a test never hangs).
+
+    Returns:
+        The function to put in place of ``start``.
+    """
+
+    def start(*args, **kwargs):
+        inside.set()
+        proceed.wait(5)
+        return real(*args, **kwargs)
+
+    return start
 
 
 def test_a_map_and_a_regrouping_asked_at_once_never_both_start(mapped, monkeypatch):
@@ -228,14 +242,16 @@ def test_a_map_and_a_regrouping_asked_at_once_never_both_start(mapped, monkeypat
     runner.enqueue_tool(
         1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30), device="cpu"
     )
-    monkeypatch.setattr(clustering_job, "start", slow_start(clustering_job.start))
+    inside, proceed = threading.Event(), threading.Event()
+    monkeypatch.setattr(clustering_job, "start", slow_start(clustering_job.start, inside, proceed))
     answers: list[int] = []
     regroup = threading.Thread(
         target=lambda: answers.append(test_client.post(CLUSTERING, json={"method": "auto"}).status_code)
     )
     regroup.start()
-    time.sleep(0.2)  # the regrouping passed its checks and is being queued
+    assert inside.wait(5)  # the regrouping passed its checks and is being queued
     answers.append(test_client.post(URL, json={}).status_code)
+    proceed.set()
     regroup.join()
     gate.append(True)
     assert sorted(answers) == [200, 409]
