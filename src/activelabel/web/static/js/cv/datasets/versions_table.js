@@ -3,7 +3,7 @@
  * with its number, date, type, split, parts, images, checks, the button that trains with it and a menu; the details
  * (balance, warnings, leaks, export) unfold under the row. */
 import { taskBadge } from '../common/names.js';
-import { barLabel, normSizes, partItems, partsBar, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
+import { barLabel, normSizes, partItems, partsBar, curationRan, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
@@ -37,9 +37,9 @@ function splitCell(v) {
 }
 
 /** What the checks found: an incomplete version, the number of warnings (the groups as the tooltip) or a dash. */
-function checksCell(v) {
+function checksCell(v, analysed) {
   if (v.incomplete) return el('span', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete'));
-  const warnings = shownWarnings(v);
+  const warnings = shownWarnings(v, analysed);
   return warnings.length
     ? el('span', { class: 'ds-badge warn', title: warnSummary(warnings) }, icon('warning', 14), num(warnings.length))
     : el('span', { class: 'muted', title: t('ds.checks_ok') }, '—');
@@ -86,7 +86,7 @@ export function versionsTable(step, versions, env) {
     { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
     { key: 'parts', label: t('ds.col_parts'), secondary: true, cell: partsCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
-    { key: 'checks', label: t('ds.col_checks'), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v).length), cell: checksCell },
+    { key: 'checks', label: t('ds.col_checks'), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v, curationRan(step)).length), cell: (v) => checksCell(v, curationRan(step)) },
     { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note, translate: 'no' }, v.note) : '—') },
     { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },
