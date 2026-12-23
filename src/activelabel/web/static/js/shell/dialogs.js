@@ -4,6 +4,7 @@
  * something typed (#852). */
 import { add, el, icon, safeHref } from './dom.js';
 import { t } from './i18n.js';
+import { openInView } from './in_view.js';
 
 /* the form dialogs that ask before closing with changes: dialog -> { dirty, asking } */
 const guards = new WeakMap();
@@ -205,13 +206,11 @@ function open(state) {
   state.trigger.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', state.onOutsideFn, true);
   closeOpenMenu = state.closeFn;
-  const box = state.menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
-  const shift = Math.max(8 - box.left, 0) - Math.max(box.right - (window.innerWidth - 8), 0);
-  if (shift) state.menu.style.transform = `translateX(${shift}px)`;
+  const box = state.menu.getBoundingClientRect();
   /* near the bottom edge the menu opens upwards when there is room above the button */
   if (box.bottom > window.innerHeight - 8 && state.wrap.getBoundingClientRect().top - 4 - box.height >= 8) state.menu.classList.add('menu-up');
   const first = entries(state).find((x) => !x.hasAttribute('aria-disabled')) || entries(state)[0];
-  if (first) first.focus();
+  openInView(state.menu, first || null);   // a button near an edge: the menu stays in the window, the page does not scroll (#2245)
 }
 
 /* Every dialog has the same head, its title and an X, and the same foot (the main action and Cancel, kept
