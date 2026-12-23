@@ -1,8 +1,9 @@
 // @ts-check
 /* What the Curation step keeps in the address, so a reload (F5), Back and Forward, or a link reopen the step with the
- * same tile pressed: the problem (`problem=near_duplicate`, `any` for "only with issues", `none` for every image), the
- * low-uniqueness tile (`low=1`) and the Excluded tab (`view=excluded`). What is not ours (`lang`, `task`, the
- * gallery's own parameters) is kept as it is; a value the step does not know is ignored. */
+ * same tile pressed: the problem (`problem=near_duplicate`, `dark,bright` for a tile of several problems, `any` for
+ * "only with issues", `none` for every image), the low-uniqueness tile (`low=1`) and the Excluded tab
+ * (`view=excluded`). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
+ * step does not know is ignored. */
 
 /** The parameters of the step. */
 const KEYS = ['problem', 'low', 'view'];
@@ -50,7 +51,7 @@ export function curationFromSearch(search) {
   const problem = params.get('problem') || '';
   if (problem === NONE_NAME) return { issue: '', low: false, view: 'active', decided: true };
   if (problem === ANY_NAME) return { issue: ANY, low: false, view: 'active', decided: true };
-  return /^[a-z][a-z0-9_]*$/.test(problem) ? { issue: problem, low: false, view: 'active', decided: true } : null;
+  return /^[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*$/.test(problem) ? { issue: problem, low: false, view: 'active', decided: true } : null;
 }
 
 /**

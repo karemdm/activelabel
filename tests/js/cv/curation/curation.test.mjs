@@ -452,6 +452,39 @@ test('#865: the low-uniqueness tile keeps the images below the limit the server 
   }
 });
 
+test('#2249: a tile without images cannot empty the grid, and the filter of a tile has its own pressed chip, also after F5', async () => {
+  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  window.history.replaceState(null, '', '/?problem=dark,bright');
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) asked.push(url);
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1, blurry: 1 }, flagged: 2, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } };
+    const body = path.endsWith('/images') ? { total: 1, items: [] } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    await wait();
+    assert.ok(asked.some((u) => u.includes('issue=dark%2Cbright')));
+    const pressed = panel.node.querySelector('.issue-chips [aria-checked="true"]');
+    assert.equal(pressed.dataset.issue, 'dark,bright');
+    assert.match(pressed.textContent, /1/);
+    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').disabled, true);
+    assert.equal(panel.node.querySelector('[data-tile="dark_bright"]').disabled, false);
+    panel.node.querySelector('.issue-chips [data-issue=""]').click();
+    await wait();
+    assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, '');
+    assert.equal(panel.node.querySelector('.issue-chips [data-issue="dark,bright"]'), null);   // no image of its own: its chip goes
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
 test('#1397: the preview of the map comes from Explore, which owns the map, and "Open in Explore" opens its Map tab', async () => {
   setMessages({ 'cur.side_map_empty': 'No map yet', 'cur.side_map_open': 'Open in Explore' }, 'en');
   const loads = [];

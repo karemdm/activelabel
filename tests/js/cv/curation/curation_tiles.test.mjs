@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, tileEnabled, tileOfIssue, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: a filter with no images is off, except "all" and the one already chosen', () => {
   assert.equal(chipIsOff('dark', 0, ''), true);
@@ -62,4 +62,15 @@ test('#865: the reason a duplicate is kept reads in the language of the page', (
   assert.equal(keepReason(summary, 'area', 'pt-BR'), 'maior área');
   assert.equal(keepReason(summary, 'area', 'fr'), 'larger area');
   assert.equal(keepReason(summary, 'manual', 'en'), 'manual');
+});
+
+test('#2249: the filter of a tile is found with its count, and a tile without images that filters the grid is disabled', () => {
+  const summary = { totals: { active: 60 }, issues: { dark: 2, bright: 1, blurry: 0 }, counts: { exact_duplicates: 0 } };
+  assert.deepEqual(tileOfIssue(summary, 'dark,bright'), { key: 'dark_bright', count: 3 });
+  assert.deepEqual(tileOfIssue(summary, 'exact_duplicate'), { key: 'exact_duplicates', count: 0 });
+  assert.equal(tileOfIssue(summary, 'small'), null);
+  assert.equal(tileEnabled({ tab: null, count: 0 }, false), false);
+  assert.equal(tileEnabled({ tab: null, count: 0 }, true), true);    // pressed: pressing it again shows every image
+  assert.equal(tileEnabled({ tab: null, count: 3 }, false), true);
+  assert.equal(tileEnabled({ tab: 'labelcheck', count: 0 }, false), true);
 });

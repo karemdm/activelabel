@@ -234,7 +234,8 @@
 .cur-tiles { display: grid; grid-template-columns: repeat(var(--cur-tiles, 6), minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }   /* one row: the step sets how many tiles it has */
 @media (max-width: 767px) { .cur-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cur-tile { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cur-tile:hover { border-color: var(--border-strong); }
+.cur-tile:hover:not(:disabled) { border-color: var(--border-strong); }
+.cur-tile:disabled { cursor: default; }   /* a tile without images says 0 and does not filter (#2249) */
 .cur-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm); }
 .cur-tile-top { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
 .cur-tile-icon { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-sm); }

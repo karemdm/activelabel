@@ -2,7 +2,7 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { chipIsOff, issueTiles, nextChip } from './curation_tiles.js';
+import { chipIsOff, issueTiles, nextChip, tileEnabled, tileOfIssue } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
@@ -363,12 +363,15 @@ function drawChips(state) {
       onclick: () => choose(state, key),
     }, el('span', null, label), el('span', { class: 'count' }, num(n)));
   const flagged = flaggedCount(state);
+  /* a filter no image has is left out (#1735), unless it is the one chosen */
+  const keys = ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue));
+  /* the filter of a tile no single chip stands for ("Dark or bright", "Exact copies") gets its own pressed chip (#2249) */
+  const tile = state.issue && state.issue !== ANY && !keys.includes(state.issue) ? tileOfIssue(state.summary, state.issue) : null;
   redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
-    flagged ? mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help')) : null,
-    /* a filter no image has is left out (#1735), unless it is the one chosen */
-    ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).filter((k) => !chipIsOff(k, counts[k], state.issue))
-      .map((k) => mk(k, INFORMATIVE.includes(k) ? t('cur.chip_info', { name: issueName(k) }) : issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
+    flagged || state.issue === ANY ? mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help')) : null,
+    ...keys.map((k) => mk(k, INFORMATIVE.includes(k) ? t('cur.chip_info', { name: issueName(k) }) : issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))),
+    tile ? mk(state.issue, t(`cur.tile.${tile.key}`), tile.count, tr(`cur.tile.${tile.key}.help`, '')) : null);
 }
 /* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip (the label
    check opens its tab), and pressing the chosen one again shows every image */
@@ -391,6 +394,7 @@ function tileButton(state, x) {
   const pressed = x.uniqueness ? state.lowOn : !!x.issue && state.issue === x.issue;
   return el('button', {
     type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': x.tab ? null : String(pressed), 'data-tile': x.key,
+    disabled: !tileEnabled(x, pressed),   // a tile without images would only empty the grid (#2249)
     title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
     onclick: () => {
       if (x.tab) { state.sections.select(x.tab, false, true); return; }
