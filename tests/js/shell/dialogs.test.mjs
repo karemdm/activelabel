@@ -84,6 +84,11 @@ test('confirmDialog with requireText enables its button only for the exact text'
   input.dispatchEvent(new window.Event('input'));
   assert.equal(ok.disabled, true);
   assert.equal(input.getAttribute('aria-invalid'), 'true');
+  const why = dlg.querySelector('p.hint');
+  assert.equal(why.hidden, false, 'the dialog says why the button is off');
+  input.value = '';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(why.hidden, true, 'nothing typed yet: no complaint');
   input.value = 'cats';
   input.dispatchEvent(new window.Event('input'));
   assert.equal(ok.disabled, false);

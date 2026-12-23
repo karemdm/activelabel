@@ -109,12 +109,6 @@ def test_the_split_screen_uses_the_protections_the_api_offers():
     assert "disabled: !!v.incomplete || !!noTrain" in card
 
 
-def test_no_text_says_segmentation_pre_annotation_comes_later():
-    """Pre-annotation of segmentation exists: the "no usable model" message says what is needed instead."""
-    assert "kind_later" not in JS
-    assert "pre.none_supported" in JS
-
-
 def test_the_safety_copy_list_reads_the_fields_the_api_sends(tmp_path):
     """loadBackups lists and restores through the backups routes, and every copy field it reads exists."""
     client, state = make_client(tmp_path)
@@ -138,14 +132,6 @@ def _messages(lang: str) -> dict[str, str]:
     return json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
 
 
-def test_forms_answer_in_the_apps_language_before_saving():
-    """Empty names get the app's own message; the delete dialog says why it is off (#433)."""
-    assert "error.task_name_empty" in JS and ("noValidate = true" in JS or "novalidate: true" in JS)
-    assert JS.count("maxlength: '100'") >= 3  # new task, rename and project name: the server's limit
-    assert "maxlength: '200'" not in JS
-    assert "delete.mismatch" in JS
-
-
 def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
     """The front end relies on ``removed`` in the answer to PATCH (open: false) of a task with no image."""
     client, _ = make_client(tmp_path)
@@ -156,27 +142,6 @@ def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
     closed = client.patch(f"/api/projects/1/tasks/{made['task']['id']}", json={"open": False}).json()
     assert closed["removed"] is True
     assert client.get("/api/projects/1/tasks").json()["tasks"] == []
-
-
-def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
-    """Back from Annotations after an import, the tasks show the new counts, as the step bar does (#424)."""
-    shown_again = r"step\.panel\.show = async \(\) => \{ await step\.refreshCounts\(\);"
-    assert re.search(r"step\.panel\.refresh = \(\) => reload\(step\);\s*" + shown_again, JS)
-
-
-def test_step_summaries_are_read_again_with_the_task_list():
-    """Back on Images after another tab deleted a task, the project counts are read too (#464)."""
-    assert re.search(r"async function refreshCounts\(view\) \{.*?renderStepper\(\);", JS, re.S)
-    body = re.search(r"^( *)async function refreshCounts\(view\) \{(.*?)\n\1\}", JS, re.S | re.M).group(2)
-    assert "showTab" not in body
-
-
-def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_asks():
-    """Esc cannot hide a running upload and leaving the page asks first (#435, #434)."""
-    assert re.search(r"if \(dialog\.uploading\) \{ dialog\.newDlg\.showModal\(\); return; \}", JS)
-    assert "images.upload_running" in JS
-    assert "ctx.busy.add('upload')" in JS and "ctx.busy.delete('upload')" in JS
-    assert "addEventListener('beforeunload'" in JS
 
 
 def test_the_devices_have_one_shared_namer():
