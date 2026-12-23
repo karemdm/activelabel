@@ -257,6 +257,69 @@ def _with_new_classes(
     return classes
 
 
+@dataclass
+class _Changes:
+    """What an import did to the project, for the summary it answers.
+
+    Attributes:
+        before: the project before the import.
+        after: the project after the import.
+        names: ``{class of the file in lower case: class of the project}`` for the classes mapped or named.
+        dropped: ``{reason: count}`` of labels without the shape the task needs.
+        reduced: images that had several classes (values) and kept only the first.
+        converted: what was converted to the task of the project.
+        attributes: the attributes of the project after the import.
+        backup: the copy of the previous file (empty when there was none).
+    """
+
+    before: Project
+    after: Project
+    names: dict[str, str]
+    dropped: dict[str, int]
+    reduced: int
+    converted: Any
+    attributes: list[dict[str, Any]]
+    backup: str
+
+
+def _summary(action: str, mode: str, staged: _Staged, merged: Any, did: _Changes) -> dict[str, Any]:
+    """The answer of :func:`apply` once the labels are written.
+
+    Args:
+        action: the action taken.
+        mode: the mode of the merge.
+        staged: the staged files, parsed and validated.
+        merged: the outcome of the merge (images added, labels imported, kept and skipped).
+        did: what the import did to the project.
+
+    Returns:
+        The summary described in :func:`apply`.
+    """
+    project, updated = did.before, did.after
+    return {
+        "action": action,
+        "mode": mode,
+        "project_id": project.id,
+        "format": staged.fmt,
+        "task": staged.task.value,
+        "images_imported": merged.added,  # the same number as images_added (the old name)
+        "labels_imported": merged.n_labels,
+        "images_kept": merged.kept,
+        "labels_skipped": merged.skipped,
+        "images_added": merged.added,
+        "converted": did.converted,
+        "classes_reduced": did.reduced,
+        "labels_dropped": did.dropped,
+        "backup": did.backup,
+        "classes_added": [c for c in updated.classes if c not in project.classes],
+        "class_map": _class_map(updated.classes, staged.result.class_ids, did.names),
+        "attributes_added": [
+            a["name"] for a in did.attributes if a["name"] not in {b["name"] for b in project.attributes}
+        ],
+        "problems": [p.as_dict() for p in staged.report.problems],
+    }
+
+
 def _class_map(
     classes: list[str], class_ids: dict[str, int], names: dict[str, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -341,6 +404,7 @@ def apply(
     mode: str = "replace",
     targets: dict[str, str] | None = None,
     classes: dict[str, str] | None = None,
+    new_names: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run staged annotation files through parse and validate again, then act.
 
@@ -363,6 +427,8 @@ def apply(
             target left out, adds the column as a new target).
         classes: the other tasks: ``{class of the file: class of the project}``, a class imported as one of
             the project (an empty value, or a class left out, adds it as a new class).
+        new_names: the other tasks: ``{class of the file: name}``, a class the files give no
+            name (``class_0``) created under the name the person typed (an empty value keeps the file's name).
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``
@@ -391,7 +457,7 @@ def apply(
     staged = _read_staged(project_dir, manifest, token, project, action)
     task, result = staged.task, staged.result
     labels, converted = _converted(action, staged)
-    names = _name_map(task, project.classes, targets, classes)
+    names = _name_map(task, project.classes, targets, classes, new_names)
     _project_names(labels, project.classes, names)
     dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
     reduced = _one_per_image(task, labels)
@@ -399,7 +465,8 @@ def apply(
     specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
     labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
     used_names = {lb.label.lower() for items in labels.values() for lb in items}
-    declared_used = [c for c in result.classes if c.lower() in used_names]  # unused names are not created
+    declared = [names.get(c.lower(), c) for c in result.classes]
+    declared_used = [c for c in declared if c.lower() in used_names]  # unused names are not created
     new_classes = _with_new_classes(project.classes, labels.values(), declared_used)
     check_classes(new_classes)  # before anything is written: a list the project would refuse stops the import
 
@@ -410,7 +477,7 @@ def apply(
             merged = _completed(mode, task, labels, existing)
             # only classes of the labels that were added: a skipped image must not add its class
             used = {lb.label.lower() for items in merged.imported for lb in items}
-            declared = [c for c in result.classes if c.lower() in used]
+            declared = [c for c in declared if c.lower() in used]
             new_classes = _with_new_classes(project.classes, merged.imported, declared)
             check_classes(new_classes)
         else:
@@ -430,28 +497,8 @@ def apply(
             changes["attributes"] = attributes
         updated = store.update(project_id, **changes) if changes else project
     discard_staged(project_dir, token)
-    return {
-        "action": action,
-        "mode": mode,
-        "project_id": project_id,
-        "format": staged.fmt,
-        "task": task.value,
-        "images_imported": merged.added,  # the same number as images_added (the old name)
-        "labels_imported": merged.n_labels,
-        "images_kept": merged.kept,
-        "labels_skipped": merged.skipped,
-        "images_added": merged.added,
-        "converted": converted,
-        "classes_reduced": reduced,
-        "labels_dropped": dropped,
-        "backup": backup,
-        "classes_added": [c for c in updated.classes if c not in project.classes],
-        "class_map": _class_map(updated.classes, result.class_ids, names),
-        "attributes_added": [
-            a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
-        ],
-        "problems": [p.as_dict() for p in staged.report.problems],
-    }
+    did = _Changes(project, updated, names, dropped, reduced, converted, attributes, backup)
+    return _summary(action, mode, staged, merged, did)
 
 
 @dataclass
@@ -540,7 +587,11 @@ def _converted(action: str, staged: _Staged) -> tuple[dict[str, list[Label]], in
 
 
 def _name_map(
-    task: Task, known: list[str], targets: dict[str, str] | None, classes: dict[str, str] | None
+    task: Task,
+    known: list[str],
+    targets: dict[str, str] | None,
+    classes: dict[str, str] | None,
+    new_names: dict[str, str] | None = None,
 ) -> dict[str, str]:
     """The names of the files the person mapped to one of the project, checked against the project.
 
@@ -549,6 +600,9 @@ def _name_map(
         known: the classes (targets) of the project.
         targets: regression: ``{target of the file: target of the project}``.
         classes: the other tasks: ``{class of the file: class of the project}``.
+        new_names: the other tasks: ``{class of the file: name typed}`` for classes the files gave
+            no name; the name takes the project's spelling when the project has it. A class also in
+            ``classes`` keeps that choice.
 
     Returns:
         ``{name of the file in lower case: name of the project as the project spells it}``; a name mapped to
@@ -571,6 +625,11 @@ def _name_map(
                 raise CodedError("target_map_unknown", message, target=dest)
             raise CodedError("class_map_unknown", f"'{dest}' is not a class of this project.", name=dest)
         names[source.lower()] = canon[dest.lower()]
+    if not regression:
+        for source, typed in (new_names or {}).items():
+            typed = typed.strip()
+            if typed and source.lower() not in names:
+                names[source.lower()] = canon.get(typed.lower(), typed)
     return names
 
 
