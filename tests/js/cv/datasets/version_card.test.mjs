@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, trainButton, warnText, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, trainButton, warnText, classReasons, classReasonList, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -193,4 +193,17 @@ test('#2294: "duplicates not checked" goes away once the curation ran', async ()
   assert.deepEqual(shownWarnings(v, true), []);
   assert.equal(curationRan({ ctx: { project: { counts: { analyzed: 12 } } } }), true);
   assert.equal(curationRan({ ctx: { project: { counts: { analyzed: 0 } } } }), false);
+});
+
+test('#2294: each class missing from a part says why, one line per class', () => {
+  const w = { code: 'classes_missing', part: 'test', parts: 3, classes: ['cat', 'dog', 'fox'], available: [25, 1, 16], avoidable: [true, false, false], groups: [null, null, 2] };
+  const reasons = classReasons(w);
+  assert.deepEqual(reasons.map(([c]) => c), ['cat', 'dog', 'fox']);
+  assert.equal(reasons[0][1], en['ds.w_avoidable_other'].replace('{n}', '25'));
+  assert.equal(reasons[1][1], en['ds.w_unavoidable_one'].replace('{n}', '1'));
+  assert.equal(reasons[2][1], en['ds.w_unavoidable_groups_other'].replace('{n}', '2').replace('{parts}', '3'));
+  const list = classReasonList(w);
+  assert.deepEqual([...list.querySelectorAll('li')].map((li) => li.querySelector('strong').textContent), ['cat', 'dog', 'fox']);
+  assert.deepEqual(classReasons({ code: 'classes_missing', classes: ['cat'], available: [3], avoidable: [null] }), [], 'a version made before the reasons');
+  assert.equal(classReasonList({ code: 'class_missing', class: 'cat' }), null);
 });

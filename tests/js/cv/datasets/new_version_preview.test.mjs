@@ -82,3 +82,16 @@ test('the preview of a regression version has no objects-per-class rows (#2234)'
   assert.ok(!previewBox.textContent.includes('brightness'));
   assert.ok(previewBox.querySelector('table.ds-table'));
 });
+
+test('#2294: the preview lists why each class is missing from the test part', () => {
+  const missing = (cls, available, avoidable) => ({ code: 'class_missing', part: 'test', class: cls, available, avoidable, groups: null, parts: 3 });
+  const box = previewOf(STATS, [missing('rare', 25, true), missing('tiny', 2, false)]);
+  const list = box.querySelector('.ds-warn .ds-class-reasons');
+  assert.ok(list, 'the reasons are listed under the warning');
+  assert.deepEqual([...list.querySelectorAll('li')].map((li) => li.textContent), [
+    `rare: ${en['ds.w_avoidable_other'].replace('{n}', '25')}`,
+    `tiny: ${en['ds.w_unavoidable_other'].replace('{n}', '2')}`,
+  ]);
+  const line = list.closest('.ds-warn').textContent;
+  assert.ok(!line.includes(en['ds.w_unavoidable_some_one'].replace('{n} of {total} ', '')), 'the line does not sum the reasons up as well');
+});

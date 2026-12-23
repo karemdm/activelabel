@@ -262,14 +262,41 @@ function avoidText(w) {
   return tn(grouped ? 'ds.w_unavoidable_some_groups' : 'ds.w_unavoidable_some', fixed, { total: num(flags.length) });
 }
 
-/* warnings in plain words; short = for the badges on a card */
-export function warnText(w, items, short = false) {
+/**
+ * Why each class missing from a part is missing (#2294): its images, its groups and whether another seed could help,
+ * one line per class, as the warning of a single class says it.
+ * @param {Record<string, any>} w A warning (`classes_missing` with `classes`, `available`, `avoidable`, `groups`).
+ * @returns {Array<[string, string]>} `[class, why]` pairs; none for another warning or a version made before the reasons.
+ */
+export function classReasons(w) {
+  if (w.code !== 'classes_missing') return [];
+  return /** @type {Array<[string, string]>} */ ((w.classes || []).map((c, i) => [c, avoidText({
+    code: 'class_missing', available: (w.available || [])[i], avoidable: (w.avoidable || [])[i], groups: (w.groups || [])[i], parts: w.parts,
+  })]).filter(([, why]) => why));
+}
+
+/**
+ * The reasons of each missing class as a list under the warning (#2294).
+ * @param {Record<string, any>} w A warning.
+ * @returns {HTMLElement|null} The list, or null when the warning has no reasons by class.
+ */
+export function classReasonList(w) {
+  const reasons = classReasons(w);
+  if (!reasons.length) return null;
+  return el('ul', { class: 'ds-class-reasons' }, ...reasons.map(([c, why]) => el('li', null, el('strong', null, c), ': ', why)));
+}
+
+/* warnings in plain words; short = for the badges on a card; reasonsApart = the reason of each missing class is listed
+   apart (#2294), so the line does not sum them up */
+export function warnText(w, items, short = false, reasonsApart = false) {
   const part = w.fold != null ? t('ds.fold', { n: w.fold + 1 }) : partName(w.part);
   const code = String(w.code || '');
   if (code === 'class_missing') return short ? t('ds.b_class_missing', { class: w.class, part }) : `${t('ds.w_class_missing', { class: w.class, part })} ${avoidText(w)}`.trim();
   if (code === 'classes_missing') {
     const list = w.classes.slice(0, 6).join(', ') + (w.classes.length > 6 ? ` (+${w.classes.length - 6})` : '');
-    return short ? tn('ds.b_classes_missing', w.classes.length, { part }) : `${tn('ds.w_classes_missing', w.classes.length, { part, list })} ${avoidText(w)}`.trim();
+    if (short) return tn('ds.b_classes_missing', w.classes.length, { part });
+    /* with the reason of each class listed under it (#2294), the line does not sum them up as well */
+    return reasonsApart ? tn('ds.w_classes_missing', w.classes.length, { part, list }) : `${tn('ds.w_classes_missing', w.classes.length, { part, list })} ${avoidText(w)}`.trim();
   }
   if (code === 'part_empty') return short ? t('ds.b_part_empty', { part }) : t('ds.w_part_empty', { part });
   if (code === 'few_images') return short ? t('ds.b_few_images', { part }) : t('ds.w_few_images', { part });
@@ -371,7 +398,11 @@ export function versionDetail(step, v) {
   const items = partItems(sizes, v.options);
   const bg = backgroundOf(v.stats);
   const cleaned = shownWarnings(v, curationRan(step));
-  const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
+  const titleOf = (w) => {   // each class says why (#2294)
+    const reasons = classReasons(w);
+    return [warnText(w, items, false, reasons.length > 0), ...reasons.map(([c, why]) => `${c}: ${why}`)].join('\n');
+  };
+  const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: titleOf(w) }, icon('warning', 14), warnText(w, items, true)));
   const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
