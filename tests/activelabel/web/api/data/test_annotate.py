@@ -53,7 +53,7 @@ class TaggedTool:
     def pull(self, dataset, image_ids, project, settings, ref) -> Pulled:
         return Pulled(self.labels, set(image_ids), tags=self.tags)
 
-    def applied(self, dataset, image_ids, project, labels) -> None:
+    def applied(self, dataset, image_ids, project, labels, marks=None) -> None:
         """Nothing to bring in line: there is no real tool."""
 
 

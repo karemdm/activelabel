@@ -118,8 +118,10 @@ def tell_tool(
     labels = annotations.images if annotations else {}
     try:
         tool = tool_of()
-        hook = tool.applied if applied else tool.discarded
-        hook(dataset_of(), session["image_ids"], project, labels)
+        if applied:
+            tool.applied(dataset_of(), session["image_ids"], project, labels, session.get("marks"))
+        else:
+            tool.discarded(dataset_of(), session["image_ids"], project, labels)
     except Exception:  # noqa: BLE001 - never fail an apply or a discard that already happened
         log.warning("Could not update the tool after the session %s", session["id"], exc_info=True)
 
@@ -224,6 +226,7 @@ def pull_session(
         base=local_hashes(project_dir, image_ids),
         image_tags=tags,
         origins=origins,
+        marks=pulled.marks if is_pulled else None,
     )
     return {"session": sessions.public(updated), "diff": summary}
 
