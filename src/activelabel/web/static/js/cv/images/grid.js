@@ -256,6 +256,8 @@ function infoLine(img, project) {
  * @property {((total: number, facets: *) => void)|undefined} onLoad Called after a page is drawn.
  * @property {((card: HTMLElement, img: *) => void)|undefined} decorate Called for each card in the grid.
  * @property {(() => string[])|null} classes The classes of the project.
+ * @property {(() => {classes: string[], class_colors: Record<string, string>, single?: boolean})|null} cardInfo The project of a grid that shows the
+ *   class dots and the count of labels of each card without the rest of the gallery's cards (Explore, Curation, #2268).
  * @property {(() => boolean)|null} single Whether each image has one class (classification): then a card shows no count of labels.
  * @property {(() => Record<string, string>)|null} colors The colour each class was given.
  * @property {(() => string[])|null} quiet The informative checks every image has: said once over the grid, not on each card (#2292).
@@ -286,14 +288,15 @@ function infoLine(img, project) {
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
  *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
  *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null,
- *   single?: (function(): boolean)|null, quiet?: (function(): string[])|null}} options
+ *   single?: (function(): boolean)|null, quiet?: (function(): string[])|null,
+ *   cardInfo?: (function(): {classes: string[], class_colors: Record<string, string>, single?: boolean})|null}} options
  *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
  *   shows the last), `page()` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null, cardInfo = null }) {
   /** @type {ImageGrid} */
-  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet });
+  const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
   buildGrid(grid);
   return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
 }
@@ -411,7 +414,8 @@ function card(grid, img, index) {
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
-      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false }) : null,
+      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false })
+        : grid.cardInfo ? infoLine(img, grid.cardInfo()) : null,   // the same line on every page that lists images (#2268)
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
       img.status === 'excluded' && img.excluded_reason

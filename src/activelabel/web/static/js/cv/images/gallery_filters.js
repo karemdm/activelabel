@@ -216,7 +216,7 @@ function group(id, title, inUse, clear, options) {
  * What the filters of the gallery keep.
  * @typedef {object} GalleryFilters
  * @property {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void,
- *   tools?: HTMLElement, split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o What
+ *   tools?: HTMLElement, lead?: HTMLElement, split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o What
  *   galleryFilters was given.
  * @property {*} f The filters in use (see noFilters).
  * @property {ReturnType<typeof freshClassUi>} classUi The search, page and folded part of the Classes list.
@@ -235,9 +235,9 @@ function group(id, title, inUse, clear, options) {
 /**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
- * @param {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
+ * @param {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement, lead?: HTMLElement,
  *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type, the classes of
- *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
+ *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, `lead` (the Task and Job pickers) that sit beside the search, and the
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
  *   setFacets: (facets: *, total: number) => void, setMap: (info: import('../map/cluster_scope.js').ScopeInfo|null) => void,
@@ -272,7 +272,7 @@ function buildFilters(filters) {
   filters.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
   filters.count = el('span', { class: 'gf-results muted', role: 'status' });
   filters.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
-  filters.bar = el('div', { class: 'gf-bar' }, filters.toggle, filters.search.bar, filters.chips, filters.count, filters.clearAll, filters.o.tools || null);
+  filters.bar = el('div', { class: 'gf-bar' }, filters.toggle, filters.search.bar, filters.o.lead || null, filters.chips, filters.count, filters.clearAll, filters.o.tools || null);
   onLanguage(filters.bar, () => draw(filters));   // the count of results joins a number and words
   filters.toggle.addEventListener('click', () => setOpen(filters, filters.toggle.getAttribute('aria-expanded') !== 'true'));
   /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
