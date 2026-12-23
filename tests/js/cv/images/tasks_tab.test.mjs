@@ -135,3 +135,26 @@ test('a filter on a task not in the page is read by id; one that is gone is drop
   await loadTasks(step);
   assert.equal(step.filter.task, null);
 });
+
+test('Update reads CVAT again (refresh=true) and answers with a toast; a project not linked to CVAT has no such button (#423, #461)', async () => {
+  try {
+    const plain = serve({ linked: false });
+    const unlinked = makeStep();
+    unlinked.taskQuery.q = '';
+    await loadTasks(unlinked);
+    await settle();
+    assert.equal(unlinked.tasksBox.querySelector('#tasks-refresh'), null, 'no CVAT wording on a project without CVAT');
+    assert.ok(!plain.some((u) => u.includes('refresh=true')), 'the first read does not force CVAT');
+    const asked = serve({ linked: true });
+    const step = makeStep();
+    document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');   // makeStep replaces the body
+    step.taskQuery.q = '';
+    await loadTasks(step);
+    await settle();
+    assert.ok(!asked.some((u) => u.includes('refresh=true')));
+    step.tasksBox.querySelector('#tasks-refresh').click();
+    await until(() => document.querySelector('#toasts .toast'), { message: 'the answer to the click' });
+    assert.ok(asked.some((u) => u.includes('/tasks/remote?') && u.includes('refresh=true')));
+    assert.equal(document.querySelector('#toasts .toast').dataset.text, en['tasks.refreshed']);
+  } finally { document.getElementById('toasts')?.remove(); }
+});

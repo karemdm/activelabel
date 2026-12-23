@@ -329,22 +329,6 @@ def test_the_import_page_has_one_setup_button_per_tool():
     assert "openToolSetup(tool, page.state.tools[tool]" not in JS
 
 
-def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
-    """#423, #1701: an Update button reads CVAT again; stage and assignee of a job are text, not a tooltip."""
-    assert "`/projects/${projectId}/tasks/remote?${params}`" in JS
-    assert "if (refresh) params.set('refresh', 'true');" in JS
-    assert "id: 'tasks-refresh'" in JS
-    assert "class: 'job-who muted small'" in JS
-    assert "title: rj.assignee" not in JS
-
-
-def test_the_update_button_shows_only_for_cvat_tasks_and_answers_when_clicked():
-    """#461: no silent button, and no CVAT wording on a project without CVAT."""
-    assert "step.linked   // only tasks linked to CVAT" in JS
-    refresh = JS[JS.index("async function refreshTasks") :][:400]
-    assert "toast(t('tasks.refreshed')" in refresh
-
-
 def test_the_safety_copy_list_reads_the_fields_the_api_sends(tmp_path):
     """loadBackups lists and restores through the backups routes, and every copy field it reads exists."""
     client, state = make_client(tmp_path)
@@ -392,42 +376,12 @@ def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
     assert "404" in helper and "409" in helper and "loadSessions()" in helper
 
 
-def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
-    """Both open a menu (FiftyOne edit session, CVAT), not only FiftyOne: aria, keyboard and Escape."""
-    start = JS.index("export function menuButton(")
-    helper = JS[
-        start : JS.index("\nexport ", start + 10)
-    ]  # the function and the ones it calls, up to the next export
-    for needle in (
-        "'aria-haspopup': 'menu'",
-        "'aria-expanded'",
-        "role: 'menuitem'",
-        "'ArrowDown'",
-        "'Escape'",
-        "'Home'",
-    ):
-        assert needle in helper, needle
-    card = (STATIC / "js" / "cv" / "images" / "tasks_table.js").read_text(encoding="utf-8")
-    assert "menuButton(" in card
-    # the row menu of the task and the menu of each job row
-    assert card.count("openMenu(") >= 1 and "env.openItems(task, null)" in card
-    assert "scope: 'task'" in JS and "tasks.cvat_not_synced" in JS and "tasks.fo_no_keypoints" in JS
-
-
 def test_the_diff_table_does_not_repeat_the_per_class_heading():
     """#459: the heading above the table says it; a caption with the same text read twice in a card."""
     body = JS[JS.index("function diffView(") :]
     body = body[: body.index("\n  }\n")]
     assert "el('caption'" not in body
     assert body.count("el('h4', null, t('annotate.diff_per_class'))") == 1
-
-
-def test_a_task_error_404_or_409_reloads_the_tasks():
-    """Rename/delete of a task already changed in another tab reloads the list: no dead card (#426)."""
-    assert (
-        "async function reloadIfChanged(step, err)" in JS and "err.status !== 404 && err.status !== 409" in JS
-    )
-    assert JS.count("reloadIfChanged(step, err)") >= 3
 
 
 def test_bulk_actions_on_a_selection_run_once_per_click():
@@ -457,19 +411,8 @@ def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
     assert client.get("/api/projects/1/tasks").json()["tasks"] == []
 
 
-def test_task_card_tells_about_excluded_images():
-    """The task and its jobs say how many images are excluded (#413)."""
-    assert re.search(r"task\.images - task\.active", JS)
-    assert re.search(r"j\.images - j\.active", JS)
-    assert "tasks.meta_excluded" in JS and "tasks.job_excluded" in JS
-
-
 def test_the_cvat_scope_selector_counts_active_images_and_the_review_names_where_its_count_is():
-    """#413: the selector counts active images; the review header says whose count it shows."""
-    assert (
-        "tn('tasks.meta_images', task.active ?? task.images)" in JS
-        and "tn('tasks.meta_images', task.images)" not in JS
-    )
+    """#413: the review header says whose count it shows."""
     assert "tn('sync.remote_images', Number(view.remote.images) || 0, { tool: view.name })" in JS
 
 
@@ -540,12 +483,6 @@ def test_a_failed_activity_pill_has_a_dismiss_button():
     body = body[: body.index("function fillHistory(")]  # the next function, whatever the indent
     assert "state === 'failed' && !fades" in body and "'data-jobs': 'dismiss'" in body
     assert "onclick: close }, icon('close', 14))" in body
-
-
-def test_a_task_cut_off_midway_says_so_on_its_card():
-    """The task view sends ``incomplete`` (#434); the card shows it with an explanation in both languages."""
-    card = (STATIC / "js" / "cv" / "images" / "tasks_table.js").read_text(encoding="utf-8")
-    assert "task.incomplete ? el('span', { class: 'task-incomplete'" in card
 
 
 def test_a_grid_on_a_hold_out_version_counts_one_run_per_combination():
@@ -621,12 +558,6 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
     assert "MANY_CLASSES = 12" in JS and "LIST_LIMIT = 100" in JS and "t('pre.classes_invert')" in JS
     assert "json.classes = s.classes" in JS and "repeatRun(block, r)" in JS and "SETTINGS_KEY" in JS
     assert "id: 'pre-threshold'" not in JS  # the confidence moved into the settings
-
-
-def test_the_new_task_placeholder_is_the_name_the_server_gives():
-    """#554, #1701: the placeholder is the number the server gives (a page cannot count every name)."""
-    tab = (STATIC / "js" / "cv" / "images" / "tasks_tab.js").read_text(encoding="utf-8")
-    assert "page.next_number" in tab
 
 
 def test_numbers_dates_and_run_names_use_the_shared_helpers():

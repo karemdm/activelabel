@@ -185,3 +185,33 @@ test('#1420: with canAnnotate, a task row and each job row have "Annotate here" 
   const off = tasksTable([t1], envOf().env);
   assert.equal(off.querySelector('.annotate-here'), null, 'a project type the annotator does not label has no button');
 });
+
+test('a job row says how many of its images are excluded, and who works on it in CVAT as text, not as a tooltip (#413, #1701)', () => {
+  const { env } = envOf();
+  env.expanded.add('t1');
+  const jobs = [job(1, 1, 5, { active: 3, remote: { state: 'new', stage: 'annotation', assignee: 'ana' } }), job(2, 6, 10)];
+  const table = tasksTable([task({ jobs })], env);
+  const [first, second] = [...table.querySelectorAll('.job-li')];
+  assert.equal(first.querySelector('.job-excluded').textContent, en['tasks.job_excluded_other'].replace('{n}', '2'));
+  assert.equal(second.querySelector('.job-excluded'), null, 'a job with every image active says nothing');
+  assert.equal(first.querySelector('.job-who').textContent, `${en['tasks.job_stage.annotation']} · ${en['tasks.job_assignee'].replace('{name}', 'ana')}`);
+  assert.equal(second.querySelector('.job-who'), null);
+  assert.ok(![...first.querySelectorAll('[title]')].some((node) => /ana/.test(node.title)), 'the assignee is not only in a tooltip');
+});
+
+test('the open icon of a job opens its own menu: the step is asked for the items of that task and that job (#1701)', () => {
+  const asked = [];
+  const { env } = envOf({ openItems: (task, n) => { asked.push([task.id, n]); return [{ label: n ? `Job ${n}` : 'Task' }]; } });
+  env.expanded.add('t1');
+  const table = tasksTable([task()], env);
+  document.body.appendChild(table);
+  const buttons = [...table.querySelectorAll('.job-li .menu-wrap button')];
+  assert.deepEqual(buttons.map((b) => b.getAttribute('aria-label')), [1, 2].map((n) => en['tasks.open_menu_job'].replace('{n}', n).replace('{name}', 'Task 1')));
+  buttons[1].click();
+  assert.deepEqual(asked.at(-1), ['t1', 2]);
+  assert.equal(document.querySelector('.menu [role="menuitem"]').textContent, 'Job 2');
+  buttons[1].click();
+  table.querySelector('.task-menu').click();
+  assert.deepEqual(asked.at(-1), ['t1', null], 'the row menu of the task asks for the items of the task alone');
+  table.remove();
+});
