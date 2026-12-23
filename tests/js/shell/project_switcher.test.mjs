@@ -76,3 +76,15 @@ test('#2054: drawing the header again does not add listeners to the document, an
   assert.equal(live.querySelector('.switch-panel').hidden, true, 'a click outside closes it');
   live.remove();
 });
+
+test('#2201: the name of the project is marked as a name the person wrote, the skeleton and the options too', async () => {
+  const named = projectSwitcher({ projectId: '1', name: 'Explore', step: null, steps: [] });
+  assert.equal(named.querySelector('button').getAttribute('translate'), 'no');
+  assert.equal(projectSwitcher({ projectId: '1', name: '', step: null, steps: [] }).querySelector('button').hasAttribute('translate'), false);
+  document.body.append(named);
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
+  named.querySelector('button').click();
+  await settle();
+  assert.ok([...named.querySelectorAll('[role="option"]')].every((o) => o.getAttribute('translate') === 'no'));
+  named.remove();
+});

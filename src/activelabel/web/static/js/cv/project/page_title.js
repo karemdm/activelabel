@@ -3,6 +3,7 @@
  * change of step or tab is said once in a live region, because the focus stays on the button that was pressed (#2062). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { setPageTitle } from '../../shell/language.js';
 
 /** @type {HTMLElement | null} */
 let live = null;
@@ -35,9 +36,12 @@ export function pageTitle(project, step, tab) {
  * @returns {void}
  */
 export function syncPageTitle(ctx, announce = false) {
-  const sub = ctx.subtabs[ctx.tab];
-  const tab = sub && sub.currentLabel ? sub.currentLabel() : null;
-  document.title = pageTitle(ctx.project ? ctx.project.name : '', ctx.tab, tab);
+  const openTab = () => {
+    const sub = ctx.subtabs[ctx.tab];
+    return sub && sub.currentLabel ? sub.currentLabel() : null;
+  };
+  setPageTitle(() => pageTitle(ctx.project ? ctx.project.name : '', ctx.tab, openTab()));
+  const tab = openTab();
   if (!announce) return;
   if (!live || !live.isConnected) {
     live = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'data-page-live': '' });

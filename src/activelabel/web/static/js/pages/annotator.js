@@ -11,6 +11,7 @@
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
+import { setPageTitle } from '../shell/language.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
@@ -283,7 +284,7 @@ async function go(a, at) {
   a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
-  document.title = `${item.name} · ${a.project.name} · ${t('app.name')}`;
+  setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.shapes?.show([], { key: item.id });
   drawQueue(a);
   try {

@@ -104,7 +104,7 @@ export function summaryLine(p, next) {
 /** The name cell: the link to the project, its "#id" and, on a phone, the summary line. */
 function nameCell(p, next) {
   return el('span', { class: 'pt-name' },
-    el('a', { class: 'pt-link', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name),
+    el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name),
     el('span', { class: 'pt-id' }, `#${p.id}`),
     el('span', { class: 'pt-sub' }, summaryLine(p, next)));
 }

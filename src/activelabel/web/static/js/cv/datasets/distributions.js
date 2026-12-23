@@ -12,15 +12,16 @@ const MANY_PARTS = 4;
 
 /**
  * A list of bars on one common scale, each with its label and value.
- * @param {{label: string, value: number, text?: string, title?: string, colour?: string}[]} rows The bars (a
- *   colour, such as the colour of a class, paints its bar instead of the accent).
+ * @param {{label: string, value: number, text?: string, title?: string, colour?: string, user?: boolean}[]} rows The bars (a
+ *   colour, such as the colour of a class, paints its bar instead of the accent; `user`: the label is a name the
+ *   person wrote, a class, so a change of language leaves it).
  * @param {number} [max] The value of a full bar (the largest value when not given).
  * @returns {HTMLElement} The `ul.bars` list.
  */
 export function barList(rows, max = Math.max(1, ...rows.map((r) => r.value))) {
   return el('ul', { class: 'bars' }, ...rows.map((r) =>
     el('li', null,
-      el('span', { class: 'bar-label', title: r.title || r.label }, r.label),
+      el('span', { class: 'bar-label', title: r.title || r.label, translate: r.user ? 'no' : null }, r.label),
       el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round((r.value / max) * 100)}%${r.colour ? `;background:${r.colour}` : ''}` })),
       el('span', { class: 'bar-value' }, r.text != null ? r.text : num(r.value)))));
 }
@@ -119,7 +120,7 @@ export function partBalance(items, per, names) {
     el('div', { class: 'dist-balance-head' }, el('span', null, el('span', { class: 'sr-only' }, t('dist.class'))),
       ...items.map((x) => el('span', null, el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), x.label))),
     ...names.map((c, k) => el('div', { class: 'dist-balance-row' },
-      el('span', { class: 'bar-label', title: c }, c),
+      el('span', { class: 'bar-label', title: c, translate: 'no' }, c),
       ...items.map((x, i) => el('span', { class: 'dist-balance-cell', title: t('dist.share_title', { class: c, part: x.label, pct: shown(k, i) }) },
         el('span', { class: 'bar-track' }, el('span', { class: `bar-fill ds-${x.cls}`, style: `width:${counts[k][i] > 0 ? Math.max(3, Math.round((shares[k][i] / max) * 100)) : 0}%` })),
         el('span', { class: 'bar-value' }, `${shown(k, i)}%`))))));

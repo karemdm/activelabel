@@ -68,7 +68,7 @@ export function healthStats(s, project) {
   if (used.length > 1) {
     const rarest = used.reduce((low, c) => (c[unit] < low[unit] ? c : low));
     const total = used.reduce((sum, c) => sum + c[unit], 0);
-    out.push(stat(t('ovc.rarest'), el('span', { class: 'ov-stat-name', title: rarest.name }, rarest.name), `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}`));
+    out.push(stat(t('ovc.rarest'), el('span', { class: 'ov-stat-name', translate: 'no', title: rarest.name }, rarest.name), `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}`));
   }
   return out;
 }
@@ -99,7 +99,7 @@ export function classBars(s, project, showTab = null) {
   const classes = s.classes || [];
   if (project.task === 'regression' || !classes.length) return null;
   const unit = project.task === 'classification' ? 'images' : 'objects';
-  const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, value: c[unit] || 0, colour: classColour(project, c.name).color }));
+  const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, user: true, value: c[unit] || 0, colour: classColour(project, c.name).color }));
   const more = classes.length - rows.length;
   return el('figure', { class: 'ov-bars' },
     el('figcaption', null, el('strong', null, t(`ovc.by_class_${unit}`))),

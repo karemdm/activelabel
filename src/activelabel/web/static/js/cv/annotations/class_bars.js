@@ -49,7 +49,7 @@ function drawBars(bars) {
   const shown = bars.query || bars.all ? found : found.slice(0, BARS_SHOWN);
   fill(bars.list, ...shown.map((c) =>
     el('li', null,
-      el('span', { class: 'bar-label', title: c.name }, c.name),
+      el('span', { class: 'bar-label', title: c.name, translate: 'no' }, c.name),
       el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / bars.max) * 100)}%${bars.colourOf ? `;background:${bars.colourOf(c.name)}` : ''}` })),
       el('span', { class: 'bar-value' }, num(c.count || 0)))),
     found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
