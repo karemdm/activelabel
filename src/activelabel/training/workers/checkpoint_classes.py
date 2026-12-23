@@ -3,9 +3,10 @@
 ``torch.load(weights_only=True)`` rebuilds only the objects it is told about, and it may call each of them
 with arguments read from the file, so the list is closed: the network layers and network classes of the YOLO
 models of the catalog (YOLO26, YOLO11 and YOLOv8, every size, for detection, segmentation, keypoints and
-classification), as Ultralytics writes them in its official weights and in the ``best.pt`` of a training,
-and the plain values those files also hold. Nothing that opens other files or addresses, imports code or
-loads other weights when it is built (``ultralytics.nn.autobackend.AutoBackend``, the torchvision backbone
+classification) and of the oriented-box models a project imports, as Ultralytics writes them in its official
+weights and in the ``best.pt`` of a training, and the plain values those files also hold. Nothing that opens
+other files or addresses, imports code or loads other weights when it is built
+(``ultralytics.nn.autobackend.AutoBackend``, the torchvision backbone
 ``ultralytics.nn.modules.block.TorchVision``...) is in it. Even these are never called: a file that uses one
 in another way than ``torch.save`` writes it (:func:`direct_calls`) is refused, so no constructor runs.
 
@@ -55,17 +56,20 @@ ULTRALYTICS_LAYERS = frozenset(
         "ultralytics.nn.modules.conv.DWConv",
         "ultralytics.nn.modules.head.Classify",
         "ultralytics.nn.modules.head.Detect",
+        "ultralytics.nn.modules.head.OBB",
+        "ultralytics.nn.modules.head.OBB26",
         "ultralytics.nn.modules.head.Pose",
         "ultralytics.nn.modules.head.Pose26",
         "ultralytics.nn.modules.head.Segment",
         "ultralytics.nn.modules.head.Segment26",
     }
 )
-#: The network classes of the four kinds of task ActiveLabel trains.
+#: The network classes of the kinds of task ActiveLabel trains or imports (oriented boxes included).
 ULTRALYTICS_MODELS = frozenset(
     {
         "ultralytics.nn.tasks.ClassificationModel",
         "ultralytics.nn.tasks.DetectionModel",
+        "ultralytics.nn.tasks.OBBModel",
         "ultralytics.nn.tasks.PoseModel",
         "ultralytics.nn.tasks.SegmentationModel",
     }
