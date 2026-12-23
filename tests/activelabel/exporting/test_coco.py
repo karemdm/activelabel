@@ -1,5 +1,6 @@
 """The COCO document of an export."""
 
+import numpy
 import pytest
 
 from activelabel.exporting.coco import coco_document
@@ -103,3 +104,25 @@ def test_no_attributes_write_nothing():
     labels = [Label("cat", bbox=[0.1, 0.1, 0.5, 0.5], attributes={"color": "blue"})]
     assert _attributes_of(None, labels) == [None]
     assert _attributes_of([], labels) == [None]
+
+
+def _decode(rle):
+    height, width = rle["size"]
+    flat = numpy.zeros(height * width, dtype=bool)
+    at = 0
+    for i, run in enumerate(rle["counts"]):
+        flat[at : at + run] = i % 2 == 1
+        at += run
+    return flat.reshape((width, height)).T
+
+
+def test_a_polygon_with_holes_is_a_run_length_of_its_pixels_and_one_without_stays_a_polygon():
+    square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    hole = [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]
+    labels = [Label("cat", polygons=[square], holes=[hole]), Label("cat", polygons=[square])]
+    holed, plain = coco_document(Task.SEGMENTATION, [("a.jpg", 10, 10, labels)], ["cat"])["annotations"]
+    mask = _decode(holed["segmentation"])
+    assert holed["segmentation"]["size"] == [10, 10] and holed["iscrowd"] == 0
+    assert mask[1:9, 1:9].sum() == 64 - 4 and not mask[4:6, 4:6].any() and mask.sum() == holed["area"] == 60
+    assert holed["bbox"] == plain["bbox"]
+    assert plain["segmentation"] == [[1.0, 1.0, 9.0, 1.0, 9.0, 9.0, 1.0, 9.0]] and plain["area"] == 64

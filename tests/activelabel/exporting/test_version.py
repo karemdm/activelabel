@@ -235,7 +235,17 @@ def test_check_reports_groups_and_size(tmp_path):
         "images": 2,
         "groups": {"train": 1, "test": 1},
         "size_bytes": 2,
+        "holes_lost": 0,
     }
+
+
+def test_check_counts_the_shapes_a_yolo_export_writes_without_their_holes(tmp_path):
+    project_dir, _, ids = _setup(tmp_path, ["a.png"])
+    square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    holed = Label("cão", polygons=[square], holes=[[[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]])
+    _version(project_dir, "segmentation", {"train": ids}, {ids[0]: [holed, Label("cão", polygons=[square])]})
+    assert check_export(project_dir, 1, "yolo")["holes_lost"] == 1
+    assert check_export(project_dir, 1, "coco")["holes_lost"] == 0
 
 
 REGRESSION = {"idade": 34.5, "altura m": 1e-05}
