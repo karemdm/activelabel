@@ -45,6 +45,9 @@ def no_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         ("https://user:pass-of-url@cvat.example/api", "https://***@cvat.example/api"),
         ("Authorization: Bearer abcdef123456", "Authorization: *** ***"),
         ("header Bearer abcdef123456 sent", "header Bearer *** sent"),
+        ("failed to download with hf_AbCdEfGhIjKlMnOpQrStUvWx today", "failed to download with *** today"),
+        ("push to ghp_0123456789abcdefghij0123456789abcdef failed", "push to *** failed"),
+        ("a model named hf_small is fine", "a model named hf_small is fine"),
         ("nothing secret here: 42", "nothing secret here: 42"),
     ],
 )
