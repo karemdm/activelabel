@@ -465,6 +465,7 @@ export function openRunDetail(env, number, section = '') {
   const dlg = el('dialog', { class: 'dialog wide tr-dialog tr-run-detail', 'aria-label': t('tr.detail_title', { n: number }) }, body, live);
   /* data: the run as the server sends it; labels: the name, tags and note, kept across redraws so a poll does not
      erase an open form; childSel and childData: the training of a grid whose curves and results are shown (null: the run's own) */
+  dlg.dataset.run = String(number);
   const d = { ...env, number, body, live, dlg, data: null, sig: '', part: null, lastLive: '', labels: null, childSel: null, childData: null, refresh: () => {} };
   const poller = poll(() => read(d), { every: 2000, node: dlg });
   d.refresh = () => poller.start();
