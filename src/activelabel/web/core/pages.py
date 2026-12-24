@@ -6,7 +6,7 @@ import hashlib
 import os
 import threading
 from collections.abc import Callable
-from functools import cache, partial
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -28,6 +28,8 @@ LANG_COOKIE = "al-lang"
 ONE_YEAR = 365 * 24 * 3600
 #: Where the modules of a page are served with the version of the static files in the path (``app.py``).
 VERSIONED_PREFIX = "/static/v"
+#: Cache header of an address that carries the version of its content: the browser never asks again.
+CACHE_FOREVER = "public, max-age=31536000, immutable"
 WATCH_ENV = "ACTIVELABEL_WATCH_STATIC"  # 1 while editing the static files: a change is noticed per request
 
 router = APIRouter()
@@ -145,30 +147,33 @@ def cached_step_modules(version: str) -> dict[str, list[str]]:
         return cached[1]
 
 
-@cache
-def messages_json(lang: str) -> str:
-    """The texts of one language as JSON, serialised once (about 330 KB).
+def messages_url(version: str, lang: str) -> str:
+    """The address of the texts of one language; it has the version, so the browser keeps the answer (#2655).
 
     Args:
+        version: The version stamp of the static files (:func:`asset_version`).
         lang: Language code.
 
     Returns:
-        The JSON text of the map of key to text.
+        ``/api/i18n/<lang>/<version>``.
     """
-    return htmlsafe_json_dumps(messages(lang))
+    return f"/api/i18n/{lang}/{version}"
 
 
-def boot_json(lang: str, vl: dict[str, Any]) -> Markup:
-    """The data block of a page (``{"messages": ..., "vl": ...}``), safe inside a ``<script>`` tag.
+def boot_json(version: str, lang: str, vl: dict[str, Any]) -> Markup:
+    """The data block of a page (``{"messages_url": ..., "vl": ...}``), safe inside a ``<script>`` tag.
+
+    The texts are not in the page: they come from ``messages_url`` (about 330 KB, cached by version).
 
     Args:
+        version: The version stamp of the static files (:func:`asset_version`).
         lang: Language code.
         vl: The small per-page values.
 
     Returns:
         The JSON text, marked safe so the template does not escape it again.
     """
-    return Markup(f'{{"messages": {messages_json(lang)}, "vl": {htmlsafe_json_dumps(vl)}}}')
+    return Markup(htmlsafe_json_dumps({"messages_url": messages_url(version, lang), "vl": vl}))
 
 
 def warm_up() -> None:
@@ -177,8 +182,6 @@ def warm_up() -> None:
     for template in (*PAGE_MODULES, "notfound.html"):
         cached_js_modules(version, template)
     cached_step_modules(version)
-    for lang in SUPPORTED:
-        messages_json(lang)
     for name in templates.env.list_templates(extensions=["html"]):
         templates.get_template(name)  # compiled now, not by the first person who opens the page
 
@@ -234,7 +237,8 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
         "languages": SUPPORTED,
         "t": _bound_translate(lang),
         "asset_version": version,
-        "boot_json": boot_json(lang, vl),
+        "boot_json": boot_json(version, lang, vl),
+        "messages_url": messages_url(version, lang),
         "modules": cached_js_modules(version, template),
         "entry": f"{VERSIONED_PREFIX}/{version}/js/main.js",
         **extra,
@@ -261,6 +265,25 @@ def interface_texts(lang: Literal["pt", "en"]) -> JSONResponse:
     response = JSONResponse(messages(lang), headers={"Cache-Control": "no-store"})
     response.set_cookie(LANG_COOKIE, lang, max_age=ONE_YEAR, samesite="lax")
     return response
+
+
+@router.get("/api/i18n/{lang}/{version}")
+def versioned_interface_texts(lang: Literal["pt", "en"], version: str) -> JSONResponse:
+    """The texts of one language under an address with the version of the static files, kept a year (#2655).
+
+    The pages load their texts from here, so they are downloaded once per version. Unlike
+    :func:`interface_texts` it does not set the language cookie. An address with another version (a page
+    opened before an update) gets the current texts, but is not kept.
+
+    Args:
+        lang: ``pt`` or ``en`` (anything else is the error ``invalid_request``).
+        version: The version stamp the page was rendered with.
+
+    Returns:
+        The map of text key to text.
+    """
+    current = version == asset_version()
+    return JSONResponse(messages(lang), headers={"Cache-Control": CACHE_FOREVER if current else "no-store"})
 
 
 async def unknown_address(request: Request, exc: Exception) -> Response:

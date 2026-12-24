@@ -50,8 +50,16 @@ def test_pages_render_in_both_languages(client, path, lang):
     assert f'<html lang="{lang}">' in response.text
     assert pages.translate("nav.projects", lang) in response.text
     data = re.search(r'<script type="application/json" id="al-boot">(.*?)</script>', response.text, re.S)
-    assert data and json.loads(data.group(1))["messages"] == messages(lang)
-    assert json.loads(data.group(1))["vl"]["lang"] == lang
+    boot = json.loads(data.group(1))
+    assert "messages" not in boot and len(response.text) < 60_000  # the texts are a file of their own (#2655)
+    assert boot["vl"]["lang"] == lang
+    address = f"/api/i18n/{lang}/{pages.asset_version()}"
+    assert boot["messages_url"] == address
+    assert f'<link rel="preload" href="{address}" as="fetch" crossorigin="anonymous">' in response.text
+    texts = client.get(address)
+    assert texts.json() == messages(lang)
+    assert texts.headers["cache-control"] == pages.CACHE_FOREVER
+    assert "set-cookie" not in texts.headers
 
 
 def test_favicon_address_answers_with_the_icon_of_the_pages(client):
@@ -209,9 +217,16 @@ def test_modules_and_texts_are_built_once(monkeypatch):
     first = pages.cached_js_modules(version, "project.html")
     assert first == pages.cached_js_modules(version, "project.html") != []
     assert built == []
-    assert pages.messages_json("pt") is pages.messages_json("pt")
-    boot = json.loads(pages.boot_json("en", {"projectId": 3}))
-    assert boot["messages"]["app.name"] == pages.messages("en")["app.name"] and boot["vl"] == {"projectId": 3}
+    boot = json.loads(pages.boot_json("abc", "en", {"projectId": 3}))
+    assert boot == {"messages_url": "/api/i18n/en/abc", "vl": {"projectId": 3}}
+
+
+def test_texts_of_another_version_are_current_but_not_kept(client):
+    """A page opened before an update still gets texts, which the browser does not keep."""
+    answer = client.get("/api/i18n/pt/not-the-version")
+    assert answer.json() == messages("pt")
+    assert answer.headers["cache-control"] == "no-store"
+    assert client.get("/api/i18n/fr/x").status_code in (400, 422)
 
 
 def test_language_cookie_and_default(client):

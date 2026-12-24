@@ -3,7 +3,7 @@
  * This entry sets the texts, names the error params that need the task, tool and status names, and starts
  * the page the server rendered (body[data-page]). Each page's module is loaded with import() on that page only (the
  * server preloads it with the shell, web/core/module_graph.py), so a page never fetches the modules of the others. */
-import { readBootData } from './shell/boot_data.js';
+import { loadMessages, readBootData } from './shell/boot_data.js';
 import { setMessages, lower } from './shell/i18n.js';
 import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initSearch } from './shell/search.js';
@@ -24,7 +24,8 @@ import { isReviewMode } from './cv/annotator/review_queue.js';
 watchErrors();  // unhandled errors of the page go to the server log (#849)
 readBootData();
 const AL = window.AL || {};
-setMessages(window.I18N || {}, AL.locale || 'en');
+/* the texts are a file kept per version, not part of the page (#2655): asked for now, ready before the page starts */
+const textsReady = loadMessages().then(() => setMessages(window.I18N || {}, AL.locale || 'en'));
 /* error params named with the task, tool and status names (the API module cannot import them) */
 nameErrorParams({
   parts: (p) => lower(partName(p)),
@@ -54,6 +55,7 @@ const PAGES = {
 const pageInit = (PAGES[document.body.dataset.page] || (() => Promise.resolve(null)))();
 
 document.addEventListener('DOMContentLoaded', async () => {
+  await textsReady;
   initTheme();
   initLanguage();
   initSkipLink();
