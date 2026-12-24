@@ -457,15 +457,15 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
   }
 });
 
-test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA button and says why', async () => {
-  setMessages({ 'md.preannotate': 'Pre-annotate', 'error.model_family_unsupported': 'Cannot predict here' }, 'en');
+test('a YOLO model pre-annotates, is evaluated and can lead like the others; an own model not ready cannot', async () => {
+  setMessages({ 'md.preannotate': 'Pre-annotate' }, 'en');
   const ctx = { project: { id: 7, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 7, renderStepper: () => {}, showTab: () => {} });
-  const trained = (number, canPredict) => ({ number, model: 'yolo26n', task_kind: 'detection', metric: 'map50_95', classes: ['car'], results: {}, can_predict: canPredict });
+  const trained = (number, extra) => ({ number, model: 'yolo26n', task_kind: 'detection', metric: 'map50_95', classes: ['car'], results: {}, ...extra });
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     let body = { models: [] };
-    if (String(url).endsWith('/models')) body = { models: [trained(1, false), trained(2, true)], current: 2 };
+    if (String(url).endsWith('/models')) body = { models: [trained(1, { blocker: 'check' }), trained(2, {}), trained(3, {})], current: 2 };
     else if (/evaluation/.test(String(url))) body = { active: null };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -481,9 +481,7 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
       assert.equal(blocked.querySelector(`[data-act="${act}"]`), null, act);
       assert.ok(fine.querySelector(`[data-act="${act}"]`), act);
     }
-    assert.match(blocked.textContent, /Cannot predict here/);
-    assert.equal(panel.node.querySelector('tr[data-key="1"] [data-act="current"]').disabled, true, 'a model that cannot predict cannot lead');
-    assert.doesNotMatch(fine.textContent, /Cannot predict here/);
+    assert.equal(panel.node.querySelector('tr[data-key="3"] [data-act="current"]').disabled, false, 'a YOLO model can lead');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

@@ -141,7 +141,7 @@ test('a finished estimate carries the initial-estimate mark and a model check do
 });
 
 test('#2305: once a model can check, the estimate says to check again instead of promising to go away', async () => {
-  for (const [models, text] of [[[{ number: 1 }], /Stale estimate/], [[{ number: 2, can_predict: false }], /Initial estimate/]]) {
+  for (const [models, text] of [[[{ number: 1 }], /Stale estimate/], [[{ number: 2, blocker: 'check' }], /Initial estimate/]]) {
     const routes = {
       [`GET ${BASE}/models`]: { models },
       [`GET ${BASE}/curation/mistakenness`]: { status: 'done', source: 'estimate', checked: 1, suspects: 1 },
@@ -225,9 +225,8 @@ test('the block says it is loading until the models and the map are read, never 
 
 test('a model that cannot predict here is listed disabled with the reason and does not count as a model (#2250)', async () => {
   setMessages({ 'lc.model_cannot': '{model} (cannot predict here)', 'lc.needs_model': 'Save a model to check this type', 'lc.cannot_predict': 'Saved models cannot predict here', 'lc.model_auto': 'Automatic', 'lc.model': 'Model', 'lc.title': 'Label check', 'lc.check': 'Check the labels' }, 'en');
-  assert.equal(modelLabel({ number: 2, can_predict: false }), 'm2 (cannot predict here)');
   assert.equal(modelLabel({ number: 3, blocker: 'check' }), 'm3 (cannot predict here)');
-  const routes = { [`GET ${BASE}/models`]: { models: [{ number: 2, note: 'yolo', can_predict: false }] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  const routes = { [`GET ${BASE}/models`]: { models: [{ number: 2, note: 'own', blocker: 'check' }] }, [`GET ${BASE}/curation/mistakenness`]: {} };
   await withServer(routes, async () => {
     const block = labelCheckBlock({ projectId: 4, mapReady: () => true, classification: () => false, compute: () => {} });
     document.body.append(block.node);

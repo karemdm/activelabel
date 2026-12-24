@@ -932,8 +932,8 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
   `yolo_state.json` keeps the best epoch and the digest of the run. A failed or cancelled run resumes after its
   last epoch.
 - **Export.** ONNX and TorchScript are made by Ultralytics' own exporter (Export, above).
-- **Not yet.** Pre-annotation refuses YOLO models; their PyTorch checkpoints can be downloaded and opened with
-  Ultralytics.
+- **Predictions.** Pre-annotation, evaluation and the label check run the saved `best.pt` with the engine of a
+  YOLO file sent as an own model (docs/PREANNOTATE.md).
 
 A smoke test with the real package is `tests/smoke/yolo_smoke.py` (not run by pytest): it trains a tiny model
 from scratch and checks the events and files.
@@ -1007,7 +1007,7 @@ segmentation models (docs/PREANNOTATE.md).
 
 Regression models train (#619); their pre-annotation and export come next.
 
-Not yet: pre-annotation of YOLO models, and pre-annotation and export of regression models.
+Not yet: export of regression models.
 
 ## Image orientation
 

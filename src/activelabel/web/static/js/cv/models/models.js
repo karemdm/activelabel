@@ -261,12 +261,12 @@ function renamedClasses(m) {
   return (m.trained_classes || []).map((c, i) => [c, (m.classes || [])[i]]).filter(([from, to]) => to && from !== to);
 }
 /**
- * Whether a model can be used here: not blocked by what it still needs, and able to predict on this project.
+ * Whether a model can be used here: not blocked by what it still needs.
  * @param {any} m The model.
  * @returns {boolean} Whether pre-annotating, evaluating and predicting are offered.
  */
 function canAct(m) {
-  return !m.blocker && m.can_predict !== false;
+  return !m.blocker;
 }
 /**
  * What a model unfolds under its row (#1433): where it comes from, its results, the note, the actions and the evaluation.
@@ -287,7 +287,6 @@ function modelDetail(state, m) {
         el('span', { class: 'md-phone-only' }, ` · ${fmtDateTime(m.created)}`)),   // the Created column has it, except on a phone (#2087)
     isOwn(m) ? checkLine(m) : null,
     isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
-    m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('error.model_family_unsupported')}`) : null,
     (isPublic(m) || isOwn(m)) && Object.keys(m.mapping || {}).length
       ? el('details', { class: 'md-mapping' }, el('summary', null, tn('md.classes_n', new Set(Object.values(m.mapping || {})).size)),
         el('p', null, el('span', { class: 'muted' }, `${t('md.mapping')}: `),

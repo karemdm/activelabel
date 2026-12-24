@@ -68,7 +68,7 @@ def test_a_package_imported_in_another_project_keeps_the_weights_and_the_lineage
     card = response.json()
     assert card["source"] == "imported" and card["run"] is None and card["number"] == 1 and card["current"]
     assert card["note"] == "from a colleague"
-    assert card["model"] == original["model"] and card["classes"] == ["a", "b"] and card["can_predict"]
+    assert card["model"] == original["model"] and card["classes"] == ["a", "b"]
     assert card["sha256"] == original["sha256"] and card["resize"] == original["resize"]
     assert "dataset" not in card and "fold" not in card and "dataset_fingerprint" not in card
     assert card["origin"]["run"] == original["run"] and card["origin"]["dataset"] == original["dataset"]

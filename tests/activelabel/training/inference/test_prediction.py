@@ -582,15 +582,22 @@ def test_predictor_refuses_a_model_that_does_not_fit_the_project(pre):
         runner.predictor(1, 1)
 
 
-def test_predictor_refuses_an_ultralytics_model_with_its_own_code(pre):
-    """#1105: the refusal says the family cannot predict here (not "comes later" for another function)."""
+def test_a_yolo_model_trained_here_predicts_with_the_engine_of_a_yolo_file(pre):
+    """A YOLO model trained here pre-annotates and is evaluated: its best.pt runs as an uploaded YOLO file."""
     client, state, runner, _ = pre
     card_file = ModelStore(state.store.dir(1)).path(1) / "model.json"
     card = json.loads(card_file.read_text(encoding="utf-8"))
-    card_file.write_text(json.dumps({**card, "model": "yolo26n"}), encoding="utf-8")
-    with pytest.raises(RunnerError) as error:
-        runner.predictor(1, 1)
-    assert error.value.code == "model_family_unsupported"
+    card_file.write_text(
+        json.dumps({**card, "model": "yolo26n-cls", "classes": ["a", "y"]}), encoding="utf-8"
+    )
+    predictor = runner.predictor(1, 1)
+    spec = runner.prediction_spec(predictor, predict_items(state), {"confidence": 0.3}, None, "cpu")
+    own = spec["own"]
+    assert (
+        own["format"] == "ultralytics" and own["path"].endswith("best.pt") and own["task"] == "classification"
+    )
+    assert own["mapping"] == {"a": "a"} and own["categories"] == [] and own["input"]["resize"] == "letterbox"
+    assert "checkpoint" not in spec and "public" not in spec
 
 
 def test_the_prediction_spec_is_what_the_worker_reads(pre):

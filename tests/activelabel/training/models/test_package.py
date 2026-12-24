@@ -30,7 +30,7 @@ def test_a_package_has_the_card_the_files_and_a_hash_for_each_weights_file(setup
     assert "model.torchscript" not in names and "grid.yaml" not in names
     assert card["sha256"] == hashlib.sha256((folder / "best.pt").read_bytes()).hexdigest()
     assert card["exports"] == {"onnx": {"status": "done", "sha256": hashlib.sha256(b"onnx").hexdigest()}}
-    assert not {"number", "current", "export_formats", "can_predict"} & set(card)
+    assert not {"number", "current", "export_formats"} & set(card)
     assert card["package"]["format_version"] == package.PACKAGE_FORMAT and card["classes"] == ["a", "b"]
     assert "Classes, in this order: a, b" in readme and "one class with a score" in readme
 

@@ -85,8 +85,7 @@ function mapsBadge(m, env) {
 /** The current model's badge, or the button that makes a model the current one. */
 function currentCell(m, env) {
   if (m.current) return el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'));
-  return el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('error.model_family_unsupported') : null,
-    onclick: () => env.makeCurrent(m) }, t('md.make_current'));
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => env.makeCurrent(m) }, t('md.make_current'));
 }
 
 /** The Delete button of a row: the only action besides the "Make current" button of its own column, so there is no menu (#1635); a model being exported cannot be deleted yet, and the button says why (#1759). */

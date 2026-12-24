@@ -146,4 +146,4 @@ def test_the_queue_says_where_the_suggestions_of_each_model_come_from(tmp_path):
         (folder / "model.json").write_text(json.dumps(card), encoding="utf-8")
     origins = client.get("/api/projects/1/review").json()["origins"]
     # m2 was deleted, m3 has nothing in the queue
-    assert origins == {"m1": {"number": 1, "arch": "yolo26n", "version": 3}}
+    assert origins == {"m1": {"number": 1, "arch": "YOLO26n", "version": 3}}

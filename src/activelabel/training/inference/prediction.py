@@ -39,7 +39,7 @@ from activelabel.training.environment.processes import (
     send_message,
 )
 from activelabel.training.environment.shell import kill_tree, remove_tree
-from activelabel.training.models.own_models import blocker, effective
+from activelabel.training.models.own_models import blocker, effective, input_defaults
 from activelabel.training.models.own_models import packages as own_packages
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
@@ -433,11 +433,6 @@ class Predictions(ProcessRunner):
         if public is None and model is None:
             raise RunnerError(f"Unknown model '{card['model']}'.")
         kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
-        if model is not None and model.family == "ultralytics":
-            raise RunnerError(
-                "Models of the Ultralytics family cannot pre-annotate or be evaluated here yet.",
-                "model_family_unsupported",
-            )
         if model is not None and kind not in preannotate.KINDS:
             raise RunnerError(f"Pre-annotation with {kind} models {COMES_LATER}.")
         project = self._project(project_id)
@@ -564,6 +559,8 @@ class Predictions(ProcessRunner):
                 ]
                 spec["public"]["queries"] = [text for text, _ in pairs]
                 spec["public"]["query_classes"] = [c for _, c in pairs]
+        elif predictor.model is not None and predictor.model.family == "ultralytics":
+            spec["own"] = self._yolo_spec(predictor)
         else:
             model = predictor.model
             assert model is not None
@@ -578,6 +575,31 @@ class Predictions(ProcessRunner):
                 "start": config.start,
             }
         return spec
+
+    @staticmethod
+    def _yolo_spec(predictor: Predictor) -> dict[str, Any]:
+        """The ``own`` part of the spec of a YOLO model trained here.
+
+        Its ``best.pt`` is an Ultralytics file, run by the engine of an uploaded YOLO model
+        (``workers/own_model.py``).
+
+        Args:
+            predictor: the checked model.
+
+        Returns:
+            Its format, file and kind; the network names its classes, each kept as itself while the project
+            still has it.
+        """
+        return {
+            "format": "ultralytics",
+            "path": str((predictor.folder / "best.pt").resolve()),
+            "hub": None,
+            "task": predictor.kind,
+            "categories": [],
+            "input": input_defaults("ultralytics"),
+            "num_keypoints": predictor.card.get("num_keypoints"),
+            "mapping": {c: c for c in predictor.card.get("classes") or [] if c not in predictor.removed},
+        }
 
     def _own_spec(self, predictor: Predictor) -> dict[str, Any]:
         """The ``own`` part of the prediction spec of an own model (see ``workers/own_model.py``).

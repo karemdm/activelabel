@@ -11,7 +11,6 @@ from activelabel.training.models.store import (
     ModelNotFound,
     ModelStore,
     export_formats,
-    predicts_here,
     suggested_thresholds,
 )
 from activelabel.training.runs.config import RunConfig
@@ -115,16 +114,11 @@ def test_save_list_current_and_delete(models):
     assert client.post("/api/projects/1/models", json={"run": third}).json()["number"] == 3  # never reused
 
 
-def test_only_a_model_that_predicts_here_becomes_or_is_made_the_current_one(models):
-    """#2331: a saved YOLO run does not become the current model, and it cannot be made current."""
+def test_a_saved_yolo_run_becomes_the_current_model_like_any_other(models):
+    """A YOLO model predicts here, so the first one saved is the current model."""
     client, state, runner = models
     yolo = client.post("/api/projects/1/models", json={"run": finished_run(state, runner, "yolo26n-cls")})
-    assert yolo.json()["current"] is False and yolo.json()["can_predict"] is False
-    resnet = client.post("/api/projects/1/models", json={"run": finished_run(state, runner)}).json()
-    assert resnet["current"] is True and ModelStore(state.store.dir(1)).current() == resnet["number"]
-    refused = client.patch(f"/api/projects/1/models/{yolo.json()['number']}", json={"current": True})
-    assert refused.status_code == 409 and refused.json()["code"] == "model_cannot_predict"
-    assert client.get("/api/projects/1/models").json()["current"] == resnet["number"]
+    assert yolo.json()["current"] is True and "can_predict" not in yolo.json()
 
 
 def test_export_onnx(models):
@@ -325,23 +319,6 @@ def test_the_first_model_of_a_project_becomes_the_current_one_even_an_own_model(
     store = ModelStore(tmp_path / "project")
     assert store.add_own(own_card_of(), None)["current"] is True
     assert store.add_own(own_card_of(), None)["current"] is False and store.current() == 1
-
-
-def test_a_model_of_the_ultralytics_family_is_marked_as_unable_to_predict(tmp_path):
-    """#1105: the cards say whether the model can pre-annotate and be evaluated; a YOLO one never leads."""
-    store = ModelStore(tmp_path / "project")
-    own = store.add_own(own_card_of(), None)
-    assert own["can_predict"] is True
-    yolo = store.path(2)
-    yolo.mkdir(parents=True)
-    (yolo / "model.json").write_text(json.dumps({"number": 2, "model": "yolo26n"}), encoding="utf-8")
-    resnet = store.path(3)
-    resnet.mkdir(parents=True)
-    (resnet / "model.json").write_text(json.dumps({"number": 3, "model": "resnet18"}), encoding="utf-8")
-    assert [c["can_predict"] for c in store.list()] == [True, False, True]
-    assert predicts_here({"model": "yolo26n"}) is False and predicts_here(
-        {"model": "yolo26n", "source": "own"}
-    )
 
 
 def test_set_check_merges_into_the_check(tmp_path):

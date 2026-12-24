@@ -80,10 +80,9 @@ test('modelsTable: an unfolded model shows its detail under the row; Delete is a
   assert.deepEqual(calls, [['remove', 2]]);
 });
 
-test('modelsTable: a model that cannot predict cannot be made current, and the heads sort by result', () => {
+test('modelsTable: the heads sort by result', () => {
   const { env, chosen, calls } = envOf({ sort: { key: 'metric', dir: 'descending' } });
-  const box = modelsTable(chosen, [trained(1, { can_predict: false }), trained(2, { results: { val: { accuracy: 0.95 } } })], env);
-  assert.equal(box.querySelector('tr[data-key="1"] [data-act="current"]').disabled, true);
+  const box = modelsTable(chosen, [trained(1), trained(2, { results: { val: { accuracy: 0.95 } } })], env);
   assert.deepEqual([...box.querySelectorAll('tbody tr')].map((r) => r.dataset.key), ['2', '1']);
   assert.equal(box.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
   box.querySelector('[data-sort="size"]').click();

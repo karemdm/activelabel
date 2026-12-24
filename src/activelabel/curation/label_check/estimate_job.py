@@ -58,7 +58,7 @@ def trained_model(runner: TrainingRunner, project_id: int, project_dir: Path) ->
     """
     models = ModelStore(project_dir)
     current = models.current()
-    numbers = [int(card["number"]) for card in models.list() if card.get("can_predict")]
+    numbers = [int(card["number"]) for card in models.list()]
     ordered = sorted(numbers, key=lambda n: n != current)  # the current one first, then the newest
     return next((n for n in ordered if _predicts(runner, project_id, n)), None)
 
