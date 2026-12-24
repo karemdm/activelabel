@@ -239,6 +239,9 @@ def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dic
 def accept_suggestions(project_id: int, body: AcceptBody, state: AppState = STATE) -> dict[str, Any]:
     """Give every image of the list shown the class the check suggests for it, with one undo (#2305).
 
+    Only suggestions at least :data:`suspects.ACCEPT_CONFIDENCE` likely are taken: a weak model's guesses are
+    accepted one by one.
+
     Args:
         project_id: Id of the project.
         body: The rows: from a lowest score, of one class or all (the list as shown).
@@ -261,7 +264,9 @@ def accept_suggestions(project_id: int, body: AcceptBody, state: AppState = STAT
     names = {
         r["id"]: r["suggested"]
         for r in rows
-        if r["suggested"] and r["score"] >= body.min_score and (not body.label or body.label in r["labels"])
+        if suspects.acceptable(r)
+        and r["score"] >= body.min_score
+        and (not body.label or body.label in r["labels"])
     }
     if not names:
         return {"changed": 0, "undo": ""}

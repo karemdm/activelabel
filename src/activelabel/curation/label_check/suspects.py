@@ -25,6 +25,9 @@ PAGE_SIZE = 50
 MAX_PAGE = 200
 #: Below this probability a suggested class is a guess, not a suggestion: the row keeps no suggestion (#2305).
 MIN_SUGGESTION = 0.2
+#: "Accept all" takes only suggestions at least this likely: the model gives the suggested class more than
+#: all the other classes together. A weak model's guesses (31-49 % with 4 classes) are accepted one by one.
+ACCEPT_CONFIDENCE = 0.5
 #: The lowest scores the list can start from (0 shows every row).
 LEVELS = (0.0, 0.6, 0.7, 0.8, 0.9, 0.95)
 
@@ -49,6 +52,37 @@ def is_suspect(row: Any) -> bool:
     )
 
 
+def reasons(row: dict[str, Any]) -> list[str]:
+    """Why a row of the label check is under suspicion, the strongest signal first.
+
+    Args:
+        row: The row of one image in ``mistakenness.json``.
+
+    Returns:
+        Some of ``score`` (a mistakenness of at least :data:`SUSPICIOUS_MISTAKENNESS`), ``issue`` (flagged by
+        confident learning), ``missing`` and ``spurious`` (objects).
+    """
+    found = {
+        "score": (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS,
+        "issue": bool(row.get("issue")),
+        "missing": (row.get("missing") or 0) > 0,
+        "spurious": (row.get("spurious") or 0) > 0,
+    }
+    return [name for name, on in found.items() if on]
+
+
+def acceptable(row: Mapping[str, Any]) -> bool:
+    """Whether "Accept all" takes the suggestion of a row: one at least :data:`ACCEPT_CONFIDENCE` likely.
+
+    Args:
+        row: A row of :func:`open_rows`.
+
+    Returns:
+        True for such a suggestion (a row of an older check, without a probability, is accepted one by one).
+    """
+    return bool(row["suggested"]) and float(row["confidence"] or 0) >= ACCEPT_CONFIDENCE
+
+
 def open_rows(
     scores: Mapping[str, Any], labels: Mapping[str, list[str]], kept: Iterable[str]
 ) -> list[dict[str, Any]]:
@@ -60,7 +94,8 @@ def open_rows(
         kept: The images whose labels were kept.
 
     Returns:
-        ``{id, labels, suggested, confidence, score, missing, spurious}`` per row, sorted by score (then id);
+        ``{id, labels, suggested, confidence, score, missing, spurious, reasons}`` per row (:func:`reasons`),
+        sorted by score (then id);
         ``confidence`` is the probability of the suggestion (``None`` without one or in an older check); a
         suggestion less likely than :data:`MIN_SUGGESTION` is left out.
     """
@@ -84,6 +119,7 @@ def open_rows(
                 "score": float(row.get("mistakenness") or 0),
                 "missing": int(row.get("missing") or 0),
                 "spurious": int(row.get("spurious") or 0),
+                "reasons": reasons(row),
             }
         )
     rows.sort(key=lambda r: (-float(r["score"]), str(r["id"])))
@@ -148,10 +184,12 @@ def page_of(
         min_score: Keep the rows whose score reaches it; None starts from :func:`first_level`.
 
     Returns:
-        ``{items, total, all, classes, levels, min_score, acceptable}``: the rows of the page with their
-        ``name``, how many match, how many there are in all, how many rows each class has (for the class
-        filter), ``[level, count]`` for each level of :data:`LEVELS` (of the class chosen), the lowest score
-        used and how many of the rows that match have a suggestion (all of them can be accepted at once).
+        ``{items, total, all, classes, levels, min_score, suggestions, acceptable, accept_confidence}``: the
+        rows of the page with their ``name``, how many match, how many there are in all, how many rows each
+        class has (for the class filter), ``[level, count]`` for each level of :data:`LEVELS` (of the class
+        chosen), the lowest score used, how many of the rows that match have a suggestion and how many of
+        those "Accept all" takes
+        (:func:`acceptable`, from ``accept_confidence``).
     """
     classes: dict[str, int] = {}
     for row in rows:
@@ -170,5 +208,7 @@ def page_of(
         "classes": classes,
         "levels": [[level, counts[level]] for level in LEVELS],
         "min_score": floor,
-        "acceptable": sum(1 for r in chosen if r["suggested"]),
+        "suggestions": sum(1 for r in chosen if r["suggested"]),
+        "acceptable": sum(1 for r in chosen if acceptable(r)),
+        "accept_confidence": ACCEPT_CONFIDENCE,
     }

@@ -42,9 +42,28 @@ def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sor
         "score": 0.9,
         "missing": 0,
         "spurious": 0,
+        "reasons": ["score"],
     }
     assert rows[2]["suggested"] is None and rows[2]["confidence"] is None and rows[2]["missing"] == 2
     assert rows[1]["confidence"] is None  # a check saved before the confidence
+
+
+def test_a_row_says_why_it_is_suspect_and_accept_all_takes_only_confident_suggestions():
+    row = {"mistakenness": 0.347, "issue": True, "missing": 1}
+    assert suspects.reasons(row) == ["issue", "missing"]
+    assert suspects.reasons({"mistakenness": 0.9, "spurious": 2}) == ["score", "spurious"]
+    rows = suspects.open_rows(
+        {
+            "a": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.8},
+            "b": {"mistakenness": 0.8, "suggested": "dog", "confidence": 0.31},  # a weak model's guess
+            "c": {"mistakenness": 0.7, "suggested": "dog"},  # an older check: no probability
+        },
+        {"a": ["cat"], "b": ["cat"], "c": ["cat"]},
+        kept=[],
+    )
+    assert [suspects.acceptable(r) for r in rows] == [True, False, False]
+    page = suspects.page_of(rows, {}, None, 0, 50, min_score=0.0)
+    assert (page["suggestions"], page["acceptable"], page["accept_confidence"]) == (3, 1, 0.5)
 
 
 def test_a_page_has_the_names_the_class_counts_and_the_class_filter():
