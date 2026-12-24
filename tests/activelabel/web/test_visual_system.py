@@ -442,6 +442,11 @@ def test_the_runs_table_folds_name_note_and_date_below_1680px():
     assert rule and all(col in rule.group(1) for col in ('"name"', '"note"', '"created"'))
 
 
+def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block():
+    """#2636: the rule of Curation covered only ``.cur-main``; the Explore toolbar kept the sunken fill."""
+    assert ":is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled" in CSS
+
+
 def test_media_queries_use_only_the_documented_breakpoints():
     """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
     allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
