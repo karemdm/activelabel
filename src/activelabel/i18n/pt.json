@@ -1989,7 +1989,6 @@
   "tr.metric.rmse_norm": "RMSE normalizado",
   "tr.metric.mae_norm": "MAE normalizado",
   "tr.metric.rmse": "RMSE",
-  "tr.metric.rmse_norm": "RMSE normalizado",
   "tr.metric.mae": "MAE",
   "tr.metric.r2": "R²",
   "tr.metric.loss": "Perda",
