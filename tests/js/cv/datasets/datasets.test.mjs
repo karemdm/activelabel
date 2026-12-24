@@ -223,10 +223,10 @@ test('a version card names why its proportions moved and shows its leak report (
   }
   const card = panel.node.querySelector('.ds-detail');   // the only version is unfolded
   const titles = [...card.querySelectorAll('.ds-badge.warn')].map((b) => b.title);
-  assert.ok(titles.some((x) => x.startsWith('The images of a Task stay together')), titles.join(' / '));
+  assert.ok(titles.some((x) => x.startsWith('The images of a task stay together')), titles.join(' / '));
   assert.ok(!card.textContent.includes('2 leaks'), 'the leak is told by its report, not by a badge');
   assert.match(card.querySelector('.leak-alert').textContent, /2 pairs of near-identical images/);
-  assert.ok(card.textContent.includes('grouped by Task'));
+  assert.ok(card.textContent.includes('grouped by task'));
 });
 
 test('#336: the newest version leads on to training until the project has a run; then "New version" is the primary', async () => {
