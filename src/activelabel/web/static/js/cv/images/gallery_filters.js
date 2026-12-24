@@ -320,7 +320,7 @@ function draw(filters) {
   const groups = [
     group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue, () => change(filters, { ...filters.f, annotated: [], issue: false }), [
       ...['yes', 'no', 'pre'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
-      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
+      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: counted(filters, 'issue', 'any'), onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
     ]),
     !can(project, 'numeric_targets') && classes.length
       ? group('gf-h-classes', t('gal.classes'), filters.f.classes.length > 0, () => change(filters, { ...filters.f, classes: [] }),

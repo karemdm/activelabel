@@ -74,6 +74,8 @@ class ImageQuery:
             a box of any of them.
         facets: Also answer ``facets``: images per value of each of these four filters, among the images
             the other filters keep.
+            ``facets.issue.any`` has the images with a curation problem among those the label filters keep
+            (0 until the Curation checks ran).
             ``facets.scope`` has the images per scope of the similarity map (``all``, ``cluster:N``, ``none``,
             ``group:ID``) among the images the other filters keep, the scope in use left aside; it is empty
             without a map or drawn groups.
@@ -284,6 +286,8 @@ def _ranked(
     counted = None
     if query.facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
+        flagged = (r for r in records if curation_record.has_problem(r.issues))
+        counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
         counted["scope"] = scope.scope_sizes(
             project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
         )
