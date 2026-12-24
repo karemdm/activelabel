@@ -227,6 +227,15 @@ class ModelSpec:
     without: tuple[str, ...] = ()
 
     @property
+    def display_name(self) -> str:
+        """The name the model lists show (architecture and variant, as the Models page writes it).
+
+        Returns:
+            ``arch`` and ``variant`` joined by a space, or ``label`` when the model has no architecture.
+        """
+        return " ".join(part for part in (self.arch, self.variant) if part) or self.label
+
+    @property
     def library_name(self) -> str:
         """The name the library (torchvision, timm, Ultralytics) builds this model by.
 

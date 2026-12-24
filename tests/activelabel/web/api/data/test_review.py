@@ -149,5 +149,5 @@ def test_the_queue_says_where_the_suggestions_of_each_model_come_from(tmp_path):
     origins = client.get("/api/projects/1/review").json()["origins"]
     # m2 was deleted, m3 has nothing in the queue
     assert origins == {
-        "m1": {"number": 1, "arch": "YOLO26n", "version": 3, "metric": "map50_95", "value": 0.008}
+        "m1": {"number": 1, "arch": "YOLO26 n", "version": 3, "metric": "map50_95", "value": 0.008}
     }

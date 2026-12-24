@@ -47,3 +47,10 @@ def test_keypoint_models_are_selected_by_the_mean_ap_of_their_points():
     """#1773: the keypoints rank by the OKS mAP of the points, not by the box around the person."""
     allowed, default = METRICS["keypoints"]
     assert default == "kp_map50_95" and allowed[0] == "kp_map50_95" and "map50_95" in allowed
+
+
+def test_the_name_shown_is_the_architecture_and_the_variant():
+    """The model lists name a network as the Models page does (architecture, variant)."""
+    assert get_model("yolo26n").display_name == "YOLO26 n"
+    assert get_model("mobilenet_v3_small").display_name == "MobileNet V3 Small"
+    assert get_model("convnext_tiny").display_name == "ConvNeXt T"

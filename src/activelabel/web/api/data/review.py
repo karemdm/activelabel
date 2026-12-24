@@ -130,7 +130,7 @@ def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, d
             spec = get_model(str(card.get("model") or ""))
             out[name] = {
                 "number": card["number"],
-                "arch": str(card.get("label") or (spec.label if spec else card.get("model") or "")),
+                "arch": str(card.get("label") or (spec.display_name if spec else card.get("model") or "")),
                 "version": version if isinstance(version, int) else None,
                 "metric": card.get("metric") or None,
                 "value": card.get("value") if isinstance(card.get("value"), (int, float)) else None,
