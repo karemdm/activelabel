@@ -1,7 +1,7 @@
 // @ts-check
 /* The steps of the project page in the sidebar (seven steps in three groups, each with its icon, its state and a
  * short number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
-import { annotatedCount, annotationStatus } from '../common/names.js';
+import { annotationStatus } from '../common/names.js';
 import { withoutCuration } from '../curation/curation_address.js';
 import { withoutExplore } from '../explore/explore_address.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
@@ -109,7 +109,7 @@ export function stepMetric(step, ctx) {
   const n = {
     images: c.active,
     explore: ctx.map && ctx.map.ready ? ctx.map.clusters : null,
-    annotations: annotatedCount(c),
+    annotations: c.annotated,
     curation: c.analyzed > 0 ? c.with_issues || 0 : null,
     datasets: ctx.datasetCount,
     training: ctx.runCount,
