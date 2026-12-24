@@ -180,6 +180,26 @@ function resultCard(block, job) {
 
 
 /**
+ * What a new comparison asks for after an apply failed: the scope and direction of the comparison that apply carried
+ * out, and the creation of the remote project while the project is not linked yet (without them the new comparison
+ * would be a different one: the whole project, both ways, and no remote project to compare with).
+ * @param {SyncBlockState} block The sync block's state.
+ * @param {any} job The failed job.
+ * @param {string} tool The tool.
+ * @returns {object} The body of the comparison (empty when the job names no comparison).
+ */
+function againBody(block, job, tool) {
+  const planId = job.kind === 'sync_apply' ? job.params?.plan_id : null;
+  const plan = planId ? block.sync.ctx.jobs.find((j) => j.kind === 'sync_plan' && j.result?.plan_id === planId) : null;
+  if (!plan) return {};
+  const { scope, direction } = plan.result;
+  const body = { scope: scope?.scope || 'project', direction: direction || 'both' };
+  if (scope?.task != null) body.task = scope.task;
+  if (scope?.job != null) body.job = scope.job;
+  if (!block.sync.ctx.links.some((l) => l.tool === tool)) body.create = true;
+  return body;
+}
+/**
  * The card of a failed comparison or apply: why, in the interface language, and what to do next.
  * @param {SyncBlockState} block The sync block's state.
  */
@@ -189,7 +209,7 @@ function failedCard(block, job) {
   const closeBtn = el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'));
   const again = el('button', { type: 'button', class: 'btn primary', onclick: once(async () => {
     block.sync.ctx.syncDismissed.add(job.id);
-    try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
+    try { await block.sync.startSync(tool, againBody(block, job, tool)); } catch (err) { toastError(err); }
     draw(block, true);
   }) }, t('sync.again'));
   let actions = [closeBtn];
