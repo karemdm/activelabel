@@ -11,6 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-24
+
 ### Added
 - Annotator (#1448, #1454, #1480): a full-screen annotator at `/projects/{id}/annotate` with a layered canvas (zoom, pan,
   pinch, fit), a queue, revision-checked saving with undo, and scoped hotkeys with a class picker (search, recents,
@@ -58,6 +60,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   ONNX export checked against PyTorch and timed. Polygons with holes export as COCO RLE (#2334).
 - Settings (#1141, #1239): accepted licences with a way to revoke them; an optional cache of pretrained weights and an
   offline mode (`ACTIVELABEL_OFFLINE`).
+- Pre-annotation with YOLO (#2487, #2494): models trained with Ultralytics pre-annotate, are evaluated, run the
+  label check and can be made current, like the torchvision ones.
+- First steps (#2484, #2490, #2492, #2493, #2495): the Overview checklist is numbered, empty states and notes say the
+  next step, and the terms cluster, round, task/job and split version are explained.
 
 ### Changed
 - Performance (#2181, #2462, #2472, #2171, #2180): the annotator opens with the first 100 images; each page and project
@@ -81,6 +87,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Open-vocabulary pre-annotation no longer offers YOLO-World (#1207) and the video curation no longer thins frames (#1208).
 
 ### Fixed
+- Annotator (#2491, #2496): the SAM download dialog starts the download as soon as it is confirmed, and Undo and Redo
+  show their shortcuts.
 - Accessibility (#2098, #2114, #1159, #1161): readable breadcrumb at 200 % zoom, reduced motion, accessible names for
   tools, file inputs and the lightbox, one heading per step, side menu contrast and touch targets, and tested keyboard
   paths.
