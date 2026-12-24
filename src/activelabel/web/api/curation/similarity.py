@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
@@ -323,8 +323,8 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
 def similar_image_groups(
     project_id: int,
     distance: float | None = None,
-    offset: int = 0,
-    limit: int = similar.PAGE,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(similar.PAGE, ge=1, le=100),
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """One page of the groups of similar images of the map (#1738), with the cut-off and its range.
@@ -333,8 +333,8 @@ def similar_image_groups(
         project_id: Id of the project.
         distance: The cut-off asked for (None: the map's default, see
             :mod:`activelabel.curation.checks.similar`).
-        offset: The first group of the page.
-        limit: Groups per page (1 to 100).
+        offset: The first group of the page (0 or more).
+        limit: Groups per page (1 to 100; anything else is a 422).
         state: The shared state of the application.
 
     Returns:
@@ -343,8 +343,7 @@ def similar_image_groups(
     project_dir = state.store.dir(project_id)
     near = curation_record.load_thresholds(project_dir).embedding_distance
     active = _active_ids(state, project_id)
-    page = min(max(1, limit), 100)
-    return similar.similar_groups(project_dir, near, active, distance, max(0, offset), page)
+    return similar.similar_groups(project_dir, near, active, distance, offset, limit)
 
 
 @router.post("/projects/{project_id}/curation/similarity")
