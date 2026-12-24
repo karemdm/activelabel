@@ -313,7 +313,7 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   release();
   await settle();
   assert.equal(loaded.hidden, true);
-  assert.equal(root.querySelectorAll('.annot-rows li').length, 502);
+  assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '502');
   assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500', 'GET /api/projects/5/review?offset=500&limit=500']);
   screen.keys.destroy();
 });
