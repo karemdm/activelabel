@@ -54,6 +54,7 @@ setMessages({
   'tr.metric.precision': 'Precision',
   'tr.metric.recall': 'Recall',
   'tr.metric.f1': 'F1',
+  'tr.metric.map50_95': 'mAP50-95',
   'tr.support.objects': 'Objects',
   'tr.confusion': 'Confusion matrix',
   'tr.confusion_help': 'Rows are real',
@@ -97,7 +98,7 @@ test('the part is named with its version, a fold with its number', () => {
 });
 
 test('the main metrics are those of the kind of evaluation', () => {
-  assert.deepEqual(ev.mainMetrics(DETECTION).map(([label]) => label), ['Precision', 'Recall', 'F1', 'mAP']);
+  assert.deepEqual(ev.mainMetrics(DETECTION).map(([label]) => label), ['Precision', 'Recall', 'F1', 'mAP50-95']);
   assert.deepEqual(ev.mainMetrics(CLASSIFICATION), [['Accuracy', 0.75], ['Macro F1', 0.7]]);
 });
 
@@ -226,7 +227,7 @@ test('a finished evaluation shows its numbers, tables and the two ways on', () =
   assert.match(text(node), /Evaluation of m1/);
   assert.match(text(node), /Test of version 3 · 12 images/);
   assert.equal(node.querySelectorAll('.tr-stat').length, 4);
-  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.800Recall0\.500F10\.615mAP0\.400/);
+  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.800Recall0\.500F10\.615mAP50-950\.400/);
   assert.match(text(node), /8 found, 2 wrong, 8 missed/);
   assert.ok(node.querySelector('.md-eval-classes') && node.querySelector('.md-eval-matrix'));
   assert.match(text(node), /Choose eval_m1/);

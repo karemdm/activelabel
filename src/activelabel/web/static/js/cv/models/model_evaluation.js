@@ -95,7 +95,7 @@ export function mainMetrics(result) {
   }
   if (result.kind === 'keypoints') return [[t('md.eval_oks'), m.oks], [t('md.eval_found'), m.found]];   // #960
   if (result.kind === 'semantic') return [[t('tr.metric.miou'), m.miou], [t('tr.metric.dice'), m.dice], [t('tr.metric.pixel_accuracy'), m.pixel_accuracy]]; // #1760
-  return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
+  return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], [t('tr.metric.map50_95'), m.map]];
 }
 
 /**

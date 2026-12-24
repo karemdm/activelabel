@@ -256,6 +256,18 @@ def test_precision_recall_and_f1_count_only_the_predictions_at_the_threshold(det
     assert result["worst"] == ["i1", "i2"]
 
 
+@pytest.mark.integration
+def test_a_class_only_guessed_below_the_threshold_is_not_listed(detection):
+    """A class with no object and no prediction at the threshold would show an empty row and column."""
+    predictions = {
+        "i0": [Label("car", bbox=BOX, score=0.9), Label("van", bbox=FAR, score=0.1)],  # van: below 0.5
+        "i3": [Label("bus", bbox=BOX, score=0.6)],
+    }
+    result = ef.evaluate(detection, Task.DETECTION, 7, predictions, threshold=0.5)
+    assert sorted(row["class"] for row in result["classes"]) == ["bus", "car"]
+    assert result["confusion"]["classes"] == ["bus", "car"]
+
+
 @pytest.fixture
 def segmentation(tmp_path):
     pytest.importorskip("shapely")  # FiftyOne compares polygons with it (an extra of activelabel[fiftyone])
