@@ -131,3 +131,19 @@ def test_the_queue_says_the_confidence_each_model_suggested(tmp_path):
     assert client.get("/api/projects/1/review").json()["suggested"] == {
         "m1": 0.61
     }  # m3 has no image in the queue
+
+
+def test_the_queue_says_where_the_suggestions_of_each_model_come_from(tmp_path):
+    """#1674: each model of the queue comes with its network and the dataset version it learned from."""
+    client, state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9, "m1")])
+    put(client, ids[1], [guess("dog", 0.4, "m2")])
+    store = ModelStore(state.store.dir(1))
+    for number, version in ((1, 3), (3, 1)):
+        folder = store.path(number)
+        folder.mkdir(parents=True)
+        card = {"number": number, "model": "yolo26n", "source": "own", "dataset": version}
+        (folder / "model.json").write_text(json.dumps(card), encoding="utf-8")
+    origins = client.get("/api/projects/1/review").json()["origins"]
+    # m2 was deleted, m3 has nothing in the queue
+    assert origins == {"m1": {"number": 1, "arch": "yolo26n", "version": 3}}

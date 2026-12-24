@@ -107,6 +107,32 @@ def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str,
     return out
 
 
+def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, dict[str, Any]]:
+    """Where the predictions of each model of the queue come from (#1674): its network and dataset version.
+
+    Args:
+        state: the shared state of the application.
+        project_id: id of the project.
+        models: the names of the models of the queue (``m3``).
+
+    Returns:
+        ``{model: {number, arch, version}}`` for the saved models of the queue (``version``: the
+        dataset version it was trained on, None when the card does not say); a model that was
+        deleted is left out.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for card in ModelStore(state.store.dir(project_id)).list():
+        name = f"m{card['number']}"
+        if name in models:
+            version = card.get("dataset")
+            out[name] = {
+                "number": card["number"],
+                "arch": str(card.get("model") or ""),
+                "version": version if isinstance(version, int) else None,
+            }
+    return out
+
+
 @router.get("/projects/{project_id}/review")
 def get_review(
     project_id: int,
@@ -134,13 +160,14 @@ def get_review(
         state: The shared state of the application.
 
     Returns:
-        ``{items, total, offset, models, suggested, scores, classes, task}``: ``items`` are ``{id,
+        ``{items, total, offset, models, origins, suggested, scores, classes, task}``: ``items`` are ``{id,
         name, width, height, pending}`` in the order of the scope (``pending``: the predictions that
         wait), ``total`` the images of the whole queue, ``models`` the models that made their
         predictions and ``scores`` the :func:`activelabel.annotations.review.score_summary` of the
         whole queue (both empty after the first page), ``suggested`` the confidence each of those
         models got in its validation (#1807: where the threshold of the screen starts; a model
-        without one is left out), ``classes`` those of the project, ``task`` the project type.
+        without one is left out), ``origins`` the network and dataset version of each of those
+        models (:func:`_origins`), ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
     scoped = filtered_ids(state, project_id, _scope(task, job, round, ids))
@@ -164,6 +191,7 @@ def get_review(
         "total": len(queue),
         "offset": offset,
         "models": models,
+        "origins": _origins(state, project_id, models),
         "suggested": _suggested(state, project_id, models),
         "scores": scores,
         "classes": list(project.classes),

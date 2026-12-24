@@ -4711,6 +4711,7 @@
   "review.bar": "Review controls",
   "review.model": "Model",
   "review.model_all": "All models",
+  "review.origin_version": "version {version}",
   "review.class": "Class",
   "review.class_all": "All classes",
   "review.threshold": "Minimum confidence",

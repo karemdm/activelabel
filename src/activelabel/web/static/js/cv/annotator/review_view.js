@@ -1,7 +1,8 @@
 // @ts-check
 /* The parts of the review screen (#1422) that the labelling screen does not have: the review bar under the top bar
  * (model, class, threshold, and "accept all above"), the decision bar over the canvas (reject, change class,
- * accept), the list of predictions in the side panel and how a box looks on the canvas (a prediction dashed, and
+ * accept), the list of predictions in the side panel (each with its score and its origin: model, network and dataset
+ * version, #1674) and how a box looks on the canvas (a prediction dashed, and
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../../shell/dom.js';
@@ -13,19 +14,33 @@ import { isAbove } from './review_queue.js';
 /** A score as people read it: 0,80, and 0,502 when the third decimal tells two predictions apart. */
 const scoreText = (/** @type {number|null|undefined} */ score) => (score == null ? '—' : scoreNum(Math.round(score * 1000) / 1000));
 
-/** A select with an "all" option first. */
-function choice(label, allText, names, onchange) {
+/**
+ * Where the predictions of a model come from, as the screen says it (#1674): its name, network and dataset version.
+ * @param {Record<string, {arch?: string, version?: number|null}>|undefined} origins What the queue said of each model.
+ * @param {string|null|undefined} model The name of the model on the label (`m3`).
+ * @returns {string} "m3 · yolo26n · version 2", only the parts known; "" without a model.
+ */
+export function originText(origins, model) {
+  if (!model) return '';
+  const o = origins?.[model];
+  if (!o) return model;
+  const parts = [model, o.arch, o.version != null ? t('review.origin_version', { version: num(o.version) }) : ''];
+  return parts.filter(Boolean).join(' · ');   // " · " parts: the language switch swaps the version word in place
+}
+
+/** A select with an "all" option first; `text` names each option. */
+function choice(label, allText, names, onchange, text = (/** @type {string} */ n) => n) {
   const select = el('select', { class: 'review-select', 'aria-label': label, onchange: () => { onchange(select.value); select.blur(); } },
-    el('option', { value: '' }, allText), ...names.map((n) => el('option', { value: n }, n)));
+    el('option', { value: '' }, allText), ...names.map((n) => el('option', { value: n }, text(n))));
   return select;
 }
 
 /**
  * The review bar.
- * @param {{projectId: number|string, models: string[], classes: string[], threshold: number, hideLow?: boolean,
+ * @param {{projectId: number|string, models: string[], origins?: Record<string, {arch?: string, version?: number|null}>, classes: string[], threshold: number, hideLow?: boolean,
  *   onModel: (model: string) => void, onClass: (name: string) => void, onThreshold: (value: number) => void,
  *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
- *   The models and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
+ *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
  *   control does.
  * @returns {{element: HTMLElement, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
  *   setSuggested: (on: boolean) => void, setLoaded: (loaded: number, total: number) => void}} The bar and its updates
@@ -46,7 +61,7 @@ export function reviewBar(o) {
   const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
   let now = o.threshold;
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
-    choice(t('review.model'), t('review.model_all'), o.models, o.onModel),
+    choice(t('review.model'), t('review.model_all'), o.models, o.onModel, (m) => originText(o.origins, m)),
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above,
     el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), loaded, below, all);
@@ -96,7 +111,7 @@ export function decisionBar(o) {
  *   onReject: (place: number) => void}} o The picker element and what a row and its buttons do (a place is the place
  *   of the label in the image).
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
- *   threshold: number, selected: number|null, colors?: Record<string, string>) => void, clear: () => void, setChanging: (on: boolean) => void,
+ *   threshold: number, selected: number|null, colors?: Record<string, string>, origins?: Record<string, {arch?: string, version?: number|null}>) => void, clear: () => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates (`clear` shows "Loading…" until the next `render`).
  */
 export function predictionsPanel(o) {
@@ -109,7 +124,7 @@ export function predictionsPanel(o) {
     el('h2', { class: 'review-title' }, t('review.predictions')), picker, loading, list, empty, info);   // the picker sits under the title, in view whatever the length of the list
   return {
     element,
-    render(labels, classes, threshold, selected, colors = {}) {
+    render(labels, classes, threshold, selected, colors = {}, origins = {}) {
       empty.hidden = labels.length > 0;
       loading.hidden = true;
       fill(list, ...labels.map((lb, i) => {
@@ -120,7 +135,8 @@ export function predictionsPanel(o) {
         return el('li', { class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
-            el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted'))),
+            el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted')),
+            waiting && lb.model ? el('span', { class: 'review-row-origin muted' }, originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);

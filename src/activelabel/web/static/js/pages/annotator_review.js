@@ -56,7 +56,7 @@ function editorOf(project, editor) {
  * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {number} [offset] The images to skip.
  * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
- *   suggested?: Record<string, number>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
+ *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
  */
 export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPath(projectId, scope, { offset }));
 
@@ -71,7 +71,7 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -80,7 +80,7 @@ function build(root, project, review, scope, back) {
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
-  a.bar = reviewBar({ projectId: project.id, models: review.models, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
+  a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
@@ -183,7 +183,7 @@ function track(a, item, labels) {
 /** Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do. */
 function draw(a) {
   const classes = a.project.classes;
-  a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors);
+  a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors, a.origins);
   const item = a.items[a.at];
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   a.decide.setEnabled(pendingIndexes(a.labels).length > 0);
@@ -194,7 +194,7 @@ function selectFromCanvas(a, place) {
   a.follow?.(place);
   if (place === a.selected) return;
   a.selected = place;
-  a.panel.render(a.labels, a.project.classes, a.threshold, a.selected, a.project.class_colors);
+  a.panel.render(a.labels, a.project.classes, a.threshold, a.selected, a.project.class_colors, a.origins);
 }
 
 /** A box moved or resized on the canvas: the labels of its image are saved (it stays a prediction until accepted). */
@@ -357,6 +357,7 @@ async function reloadQueue(a, scope) {
   a.items = review.items;
   a.total = review.total;
   a.scores = scoreTable(review.scores);
+  a.origins = { ...a.origins, ...review.origins };
   a.failed.clear();
   a.top.setScope(scope);
   refreshUnsent(a);
