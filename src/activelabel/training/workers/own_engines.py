@@ -88,6 +88,7 @@ class YoloEngine:
         points: int,
         threshold: float,
         augmented: Any = None,
+        resize: str = "",
     ) -> None:
         """Keep how to run it.
 
@@ -96,13 +97,18 @@ class YoloEngine:
                 output: a segmentation model's mask prototypes follow its predictions).
             kind: ``classification``, ``detection``, ``keypoints``, ``instance`` or ``obb``.
             count: number of categories.
-            size: input side (letterbox, values 0..1, as Ultralytics prepares images).
+            size: input side (values 0..1, as Ultralytics prepares images).
             points: keypoints per object.
             threshold: lowest score kept.
             augmented: the same as ``forward`` with Ultralytics' test-time augmentation, or None when the
                 network has none (see :func:`native_augment`).
+            resize: the resize policy the network was trained with. ``stretch`` and ``center_crop`` (a model
+                trained here on fitted photos) are kept; anything else is Ultralytics' own: letterbox for
+                objects, center crop for classification.
         """
         self.forward, self.kind, self.count = forward, kind, count
+        own = "center_crop" if kind == "classification" else "letterbox"
+        self.policy = resize if resize in ("stretch", "center_crop") else own
         self.size, self.points, self.threshold = size, points, threshold
         self.augmented, self.augment = augmented, False
         self.mask_threshold = MASK_THRESHOLD
@@ -127,9 +133,8 @@ class YoloEngine:
             See the module docstring.
         """
         width, height = image.size
-        policy = "letterbox" if self.kind != "classification" else "center_crop"
         forward = self.augmented if self.augment and self.augmented is not None else self.forward
-        raw = forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1)))
+        raw = forward(to_array(image, self.size, self.policy, (0, 0, 0), (1, 1, 1)))
         out = first_tensor(raw)
         if self.kind == "classification":
             values = as_numpy(out)[0]
@@ -140,9 +145,9 @@ class YoloEngine:
             return self.oriented(out, (width, height))
         boxes, labels, scores, points = yolo_decode(out, self.count, self.points, self.threshold)
         box_array = np.asarray(boxes, dtype="float64").reshape(-1, 4)
-        back = fitting.unfit_boxes(box_array, width, height, self.size, "letterbox").tolist()
+        back = fitting.unfit_boxes(box_array, width, height, self.size, self.policy).tolist()
         if points is not None:
-            points = fitting.unfit_points(np.asarray(points), width, height, self.size, "letterbox").tolist()
+            points = fitting.unfit_points(np.asarray(points), width, height, self.size, self.policy).tolist()
         return {"boxes": back, "labels": labels, "scores": scores, "keypoints": points, "masks": None}
 
     def segments(self, raw: Any, out: Any, image_size: tuple[int, int]) -> dict[str, Any]:
@@ -163,8 +168,10 @@ class YoloEngine:
         )
         best = np.argsort(-scores, kind="stable")[:MAX_MASKED]
         boxes = (corners_of(four) if centred else four)[best]
-        masks = yolo_masks(coefficients[best], protos, boxes, image_size, self.size, self.mask_threshold)
-        back = fitting.unfit_boxes(boxes.reshape(-1, 4), width, height, self.size, "letterbox").tolist()
+        masks = yolo_masks(
+            coefficients[best], protos, boxes, image_size, (self.size, self.policy), self.mask_threshold
+        )
+        back = fitting.unfit_boxes(boxes.reshape(-1, 4), width, height, self.size, self.policy).tolist()
         return {
             "boxes": back,
             "labels": (labels[best] + 1).tolist(),
@@ -189,7 +196,7 @@ class YoloEngine:
         width, height = image_size
         four, labels, scores, angles, _ = yolo_rows(out, self.count, 1, self.threshold)
         corners = oriented_corners(four, angles[:, 0])
-        back = fitting.unfit_points(corners, width, height, self.size, "letterbox")
+        back = fitting.unfit_points(corners, width, height, self.size, self.policy)
         back[..., 0], back[..., 1] = back[..., 0].clip(0, width), back[..., 1].clip(0, height)
         boxes = np.concatenate([back.min(1), back.max(1)], 1) if len(back) else np.zeros((0, 4))
         return {

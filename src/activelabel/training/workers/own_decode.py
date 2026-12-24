@@ -213,7 +213,7 @@ def yolo_masks(
     protos: Any,
     boxes: Any,
     image_size: tuple[int, int],
-    size: int,
+    fit: tuple[int, str],
     cut: float = MASK_THRESHOLD,
 ) -> list[Any]:
     """Boolean masks over the photo of YOLO mask coefficients (as Ultralytics: sigmoid, cut to the box).
@@ -223,7 +223,7 @@ def yolo_masks(
         protos: the prototypes ``(1, k, h, w)`` (or ``(k, h, w)``) of the input.
         boxes: array ``(n, 4)`` of the boxes ``[x1, y1, x2, y2]`` in input pixels.
         image_size: ``(width, height)`` of the photo.
-        size: side of the letterboxed square input.
+        fit: side of the square input and the resize policy that brought the photo to it.
         cut: probability from which a pixel is inside the object.
 
     Returns:
@@ -231,6 +231,7 @@ def yolo_masks(
         longer side (``tiles.mask_step``).
     """
     width, height = image_size
+    size, policy = fit
     proto = torch.from_numpy(as_numpy(protos).astype("float32"))
     k, ph, pw = proto.shape[-3:]
     flat = torch.from_numpy(np.asarray(coefficients, dtype="float32").reshape(-1, k)) @ proto.reshape(k, -1)
@@ -248,7 +249,7 @@ def yolo_masks(
         inside_x = (span[None] >= box[:, 0:1]) & (span[None] <= box[:, 2:3])
         inside_y = (span[None] >= box[:, 1:2]) & (span[None] <= box[:, 3:4])
         part = part * (inside_y[:, :, None] & inside_x[:, None, :])[:, None]
-        back = fitting.unfit_map(part, width, height, size, "letterbox", grid)
+        back = fitting.unfit_map(part, width, height, size, policy, grid)
         out += list((back[:, 0] > cut).numpy())
     return out
 

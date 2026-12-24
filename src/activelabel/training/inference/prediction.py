@@ -581,7 +581,7 @@ class Predictions(ProcessRunner):
         """The ``own`` part of the spec of a YOLO model trained here.
 
         Its ``best.pt`` is an Ultralytics file, run by the engine of an uploaded YOLO model
-        (``workers/own_model.py``).
+        (``workers/own_model.py``) with the resize policy it was trained with (``stretch`` by default).
 
         Args:
             predictor: the checked model.
@@ -596,7 +596,7 @@ class Predictions(ProcessRunner):
             "hub": None,
             "task": predictor.kind,
             "categories": [],
-            "input": input_defaults("ultralytics"),
+            "input": {**input_defaults("ultralytics"), "resize": predictor.card.get("resize") or "letterbox"},
             "num_keypoints": predictor.card.get("num_keypoints"),
             "mapping": {c: c for c in predictor.card.get("classes") or [] if c not in predictor.removed},
         }
