@@ -3,7 +3,7 @@ from make_video import make_video
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.images.video import VideoInfo, VideoStore, plan, probe, resolve_selection
+from activelabel.images.video import VideoInfo, VideoStore, extract_frames, plan, probe, resolve_selection
 
 
 def _info(frames=60, fps=30.0):
@@ -55,3 +55,19 @@ def test_a_stored_video_that_names_a_file_elsewhere_is_never_reached(tmp_path, v
     assert caught.value.code == "video_path_unsafe"
     store.delete(video_id)
     assert victim.exists() and store.list() == []
+
+
+def test_seconds_between_frames_must_be_reasonable():
+    info = VideoInfo("x", "v.mp4", 30.0, 300, 10.0, 64, 48, 1)
+    for bad in (1e308, float("inf"), float("nan"), 0, -1):
+        with pytest.raises(ValueError):
+            resolve_selection(info, every_seconds=bad)
+    assert resolve_selection(info, every_seconds=1) == (0, 299, 30)
+
+
+def test_frames_are_saved_on_a_path_with_accents(tmp_path):
+    video = make_video(tmp_path / "clip.mp4", frames=6)
+    target = tmp_path / "pasta ção açaí"
+    target.mkdir()
+    frames = extract_frames(video, 0, 5, 2, target)
+    assert [i for i, _ in frames] == [0, 2, 4] and all(p.stat().st_size > 0 for _, p in frames)

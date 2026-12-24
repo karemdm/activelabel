@@ -8,7 +8,7 @@ import zipfile
 from functools import partial
 
 import pytest
-from api_client import make_client, upload
+from api_client import create_project, make_client, upload
 from fastapi.testclient import TestClient
 from sample_images import make_image
 
@@ -666,3 +666,40 @@ def test_the_annotation_summary_is_empty_until_annotations_are_loaded(tmp_path):
     client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["cat"]})
     assert upload(client, 1, [make_image(tmp_path / "in/a.png", seed=1)]).json()["added"] == 1
     assert client.get("/api/projects/1/annotations").json() == {"loaded": False}
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"a.txt": "nan 0.5 0.5 0.2 0.2\n", "classes.txt": "cat\n"},
+        {"a.txt": "inf 0.5 0.5 0.2 0.2\n", "classes.txt": "cat\n"},
+        {"a.txt": "0 0.5 0.5 0.2 0.2 0.1 0.1\n", "data.yaml": "names: [cat]\nkpt_shape: [17, 0]\n"},
+        {
+            "a.xml": "<annotation><filename>a.jpg</filename><size><width>nan</width>"
+            "<height>abc</height></size>"
+            "<object><name>cat</name><bndbox><xmin>1</xmin><ymin>1</ymin><xmax>5</xmax><ymax>5</ymax></bndbox>"
+            "</object></annotation>"
+        },
+        {
+            "c.json": '{"images": [{"id": 1, "file_name": "a.jpg", "width": 1e999, "height": 10}],'
+            ' "annotations": [], "categories": [{"id": 1, "name": "cat"}]}'
+        },
+        {"gt.txt": "inf,1,1,1,1,1,1,1\n"},
+    ],
+)
+def test_malformed_numbers_in_annotation_files_are_not_a_500(tmp_path, files):
+    client, _ = make_client(tmp_path)
+    pid = create_project(client, "A")
+    upload(client, pid, [make_image(tmp_path / "a.jpg", seed=1, fmt="JPEG")])
+    payload = [("files", (name, text.encode())) for name, text in files.items()]
+    response = client.post(f"/api/projects/{pid}/annotations", files=payload)
+    assert response.status_code in (200, 400), response.text
+
+
+def test_applying_an_unknown_staging_is_404(tmp_path):
+    client, _ = make_client(tmp_path)
+    pid = create_project(client, "A")
+    response = client.post(
+        f"/api/projects/{pid}/annotations/0123456789abcdef/apply", json={"action": "import"}
+    )
+    assert response.status_code == 404

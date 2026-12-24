@@ -148,3 +148,12 @@ def cancel_by_job(client: TestClient, url: str, key: str | None = None) -> dict[
         answer = client.post(f"/api/jobs/{job}/cancel")
         assert answer.status_code == 200, answer.text
     return tool_state(client, url, key)
+
+
+def create_project(
+    client: TestClient, name: str, task: str = "detection", classes: tuple[str, ...] = ("cat",)
+) -> int:
+    """Create a project through the API and return its id."""
+    return client.post("/api/projects", json={"name": name, "task": task, "classes": list(classes)}).json()[
+        "id"
+    ]

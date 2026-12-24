@@ -1,8 +1,11 @@
 import hashlib
 import json
 import os
+from functools import partialmethod
 
 import pytest
+from api_client import create_project, make_client, upload
+from sample_images import make_image
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.errors import CodedError
@@ -215,3 +218,22 @@ def test_has_looks_an_image_up_without_building_records(tmp_path, monkeypatch):
     manifest.set_status(["b"], EXCLUDED, "blurry")
     monkeypatch.setattr(manifest_module, "_record", lambda item: pytest.fail("a record was built"))
     assert manifest.has("a") and manifest.has("b") and not manifest.has("c")
+
+
+def _unlink_unless_locked(self, locked_id, real_unlink, missing_ok=False):
+    """``Path.unlink`` that fails, as Windows does for a file in use, for the files of ``locked_id``."""
+    if self.name.startswith(locked_id):
+        raise PermissionError("in use")
+    return real_unlink(self, missing_ok=missing_ok)
+
+
+def test_manifest_delete_saves_even_if_a_file_is_locked(tmp_path, monkeypatch):
+    client, state = make_client(tmp_path)
+    pid = create_project(client, "A")
+    upload(client, pid, [make_image(tmp_path / f"{k}.png", seed=40 + k, fmt="PNG") for k in range(2)])
+    manifest = Manifest(state.store.dir(pid))
+    ids = [r.id for r in manifest.all()]
+    locked = partialmethod(_unlink_unless_locked, ids[0], type(tmp_path).unlink)
+    monkeypatch.setattr(type(tmp_path), "unlink", locked)
+    assert manifest.delete(ids) == 2
+    assert manifest.all() == []
