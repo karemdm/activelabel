@@ -92,7 +92,6 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .queue-alert[hidden] { display: none; }
 @keyframes queue-pulse { 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .queue-btn.is-running svg { animation: none; } }
-.side-link .side-count { margin-left: auto; }
 /* below 960 px the sidebar is a drawer: the menu button opens it over the page, with an overlay */
 .topbar .menu-btn { display: none; }
 .nav-scrim[hidden] { display: none; }
@@ -118,7 +117,6 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
   .side-collapsed .side-link, .side-collapsed .step { position: relative; justify-content: center; padding: 0; min-height: var(--control-h); }
   .side-collapsed .step-group + .step-group { padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
   .side-collapsed .step-metric, .side-collapsed .step-pulse { display: none; }
-  .side-collapsed .side-count { position: absolute; top: 0; right: 2px; min-width: 1rem; padding: 0 0.2rem; font-size: var(--text-2xs); line-height: 1rem; }
 }
 .side-tip { position: fixed; z-index: var(--z-toast); transform: translateY(-50%); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--shell-border); background: var(--gray-900); color: var(--gray-0); font-size: var(--text-xs); white-space: nowrap; box-shadow: var(--shadow-lg); pointer-events: none; }
 .side-tip[hidden] { display: none; }

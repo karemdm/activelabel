@@ -116,7 +116,7 @@ export const SEEN_KEY = 'al-activity-seen';
 
 /**
  * Wires the top bar button (#queue-toggle) and the Alt+Q shortcut to the activity popover; the button shows how
- * many heavy jobs run or wait (the Activity link of the sidebar, #side-activity-count, shows it too), pulses while
+ * many heavy jobs run or wait (the one place of the count: the Activity link of the sidebar only leads to the page, #2570), pulses while
  * one runs and carries a dot when a job failed since the popover was last opened (#1389). The popover closes the
  * drawer when it opens. Does nothing on a page without the button.
  * @returns {{ open: () => void, close: (focusButton?: boolean) => void, stop: () => void } | undefined} The
@@ -142,7 +142,6 @@ export function initQueue() {
 function initQueueStage1(fm) {
   fm.count = el('span', { class: 'queue-count', hidden: true });
   fm.alert = el('span', { class: 'queue-alert', hidden: true, 'aria-hidden': 'true' });
-  fm.sideCount = document.getElementById('side-activity-count');
   fm.button.append(fm.count, fm.alert);
   fm.list = el('div', { class: 'queue-list', 'aria-live': 'polite' });
   fm.panel = el('div', { class: 'queue-panel card', id: 'queue-panel', role: 'dialog', 'aria-labelledby': 'queue-title', hidden: true },
@@ -191,11 +190,8 @@ function initQueueStage1(fm) {
  */
 function draw(fm) {
   const n = fm.rows.length;
-  for (const pill of [fm.count, fm.sideCount]) {
-    if (!pill) continue;
-    pill.hidden = !n;
-    pill.textContent = num(n);
-  }
+  fm.count.hidden = !n;
+  fm.count.textContent = num(n);
   fm.button.classList.toggle('is-running', fm.rows.some((r) => r.status === 'running'));
   fm.button.setAttribute('aria-label', n ? tn('queue.button_n', n) : t('queue.title'));
   const sig = JSON.stringify([fm.rows, fm.failed, fm.recent]);

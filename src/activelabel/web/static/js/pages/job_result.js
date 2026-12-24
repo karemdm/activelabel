@@ -43,7 +43,7 @@ export function jobResult(job) {
     return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
   }
   if (job.kind === EXPORT_KIND && 'images' in r) {
-    return tn('jobs.result_dataset_export', r.images, { version: (job.params || {}).number, format: String(r.format).toUpperCase() });
+    return tn((job.params || {}).images === false ? 'jobs.result_dataset_export_labels' : 'jobs.result_dataset_export', r.images, { version: (job.params || {}).number, format: String(r.format).toUpperCase() });
   }
   if (job.kind === 'project_export' && 'images' in r) return tn('jobs.result_project_export', r.images, { files: num(r.files) });
   if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);

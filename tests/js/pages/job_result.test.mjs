@@ -11,7 +11,7 @@ const { jobResult, lineResult, paramFields } = await import('../../../src/active
 
 setMessages({
   'jobs.result_project_export_one': '{n} image, {files} files', 'jobs.result_project_export_other': '{n} images, {files} files',
-  'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'activity.result_images': 'images',
+  'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'jobs.result_dataset_export_labels_other': 'v{version}: {n} images, labels only ({format})', 'activity.result_images': 'images',
   'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
   'activity.param_true': 'yes', 'activity.param_false': 'no',
 }, 'en');
@@ -19,6 +19,7 @@ setMessages({
 test('#1693: a finished export says what it wrote in words, not raw keys', () => {
   assert.equal(jobResult({ kind: 'project_export', result: { images: 40, files: 83 } }), '40 images, 83 files');
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2 }, result: { images: 5, format: 'coco' } }), 'v2: 5 images (COCO)');
+  assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2, images: false }, result: { images: 5, format: 'coco' } }), 'v2: 5 images, labels only (COCO)', '#2570: an export of the labels alone says so');
   assert.equal(jobResult({ kind: 'similarity', result: { images: 3 } }), '');
 });
 
