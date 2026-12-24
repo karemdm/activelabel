@@ -603,7 +603,7 @@ def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Pro
     files = load_staged(project_dir, token)
     fmt = detect_format(files)
     if fmt is None:
-        raise ValueError("The annotation format could not be recognised.")
+        raise CodedError("annotation_format_unknown", "The annotation format could not be recognized.")
     saved_target = get_target(project_dir, token)
     target = None
     if saved_target:
@@ -621,7 +621,7 @@ def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Pro
             options=", ".join(report.options),
         )
     if report.inferred_task is None:
-        raise ValueError("The type of these annotations could not be recognised.")
+        raise CodedError("annotation_type_unknown", "The type of these annotations could not be recognized.")
     task = Task(report.inferred_task) if action == CHANGE_TASK else project.task
     return _Staged(fmt, target, result, report, task)
 
@@ -817,10 +817,12 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
         The labels after the import and its counts.
 
     Raises:
-        ValueError: the project has labels of another task.
+        CodedError: the project has labels of another task.
     """
     if existing.task != task and any(existing.images.values()):
-        raise ValueError(f"Existing labels are of another task; use replace instead of {mode}.")
+        raise CodedError(
+            "annotation_task_other", f"Existing labels are of another task; use replace instead of {mode}."
+        )
     merged = _Merged(dict(existing.images))
     final = merged.final
     for key, items in labels.items():
@@ -879,8 +881,9 @@ def _replaced(
     if target is not None and existing is not None:
         mine = {r.id for r in target.frames.values()}
         if existing.task != task and any(v for k, v in existing.images.items() if k not in mine):
-            raise ValueError(
-                "Other images have labels of another task; change the task of the project first."
+            raise CodedError(
+                "annotation_task_other_images",
+                "Other images have labels of another task; change the task of the project first.",
             )
         final = {k: v for k, v in existing.images.items() if k not in mine}
     else:

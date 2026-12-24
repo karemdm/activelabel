@@ -277,7 +277,7 @@ def _video_task_job(
         ``{task, frames, planned, stopped_early, step}``.
 
     Raises:
-        ValueError: No frame could be read from the video.
+        CodedError: No frame could be read from the video.
     """
     start, stop, step = frames_range
     temp = videos.folder / f".frames-{uuid.uuid4().hex}"
@@ -285,7 +285,7 @@ def _video_task_job(
     try:
         frames = extract_frames(videos.file(info), start, stop, step, temp, progress)
         if not frames:
-            raise ValueError("No frame could be read from the video.")
+            raise CodedError("video_no_frame", "No frame could be read from the video.")
         real_stop = frames[-1][0]  # the file may end before the planned last frame
         with tasks.locked():  # ingest and registration are atomic
             tasks.ensure()
