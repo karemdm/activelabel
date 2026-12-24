@@ -1,5 +1,7 @@
 import pytest
+from api_client import make_client, upload
 from import_fakes import FakeKeyring
+from sample_images import make_image
 from sync_fakes import FakeRemote
 
 from activelabel.annotate import credentials
@@ -27,3 +29,12 @@ def fake_keyring(monkeypatch):
     fake = FakeKeyring()
     monkeypatch.setattr(credentials, "keyring", fake)
     return fake
+
+
+@pytest.fixture
+def regression(tmp_path):
+    client, state = make_client(tmp_path)
+    made = client.post("/api/projects", json={"name": "R", "task": "regression", "classes": ["age"]})
+    assert made.status_code == 200, made.text
+    assert upload(client, 1, [make_image(tmp_path / "src" / "a.png", seed=1, fmt="PNG")]).status_code == 200
+    return client, state

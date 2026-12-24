@@ -392,3 +392,17 @@ def test_a_model_trained_here_is_named_as_the_models_page_names_it(env: tuple[Te
     folder.mkdir(parents=True)
     (folder / "model.json").write_text('{"number": 1, "model": "resnet18", "task_kind": "classification"}')
     assert listed(client, pid, 1)["label"] == "ResNet 18"
+
+
+def test_pre_annotation_is_no_longer_refused(regression):
+    """#712: a regression project pre-annotates its values; without a saved model there is nothing to run."""
+    client, _ = regression
+    answer = client.post("/api/projects/1/preannotations", json={"task": 1, "model": 1})
+    assert (answer.status_code, answer.json()["code"]) == (404, "model_not_found")
+
+
+def test_the_pre_annotation_overview_of_a_new_regression_project_is_empty(regression):
+    client, _ = regression
+    answer = client.get("/api/projects/1/preannotations").json()
+    assert answer["models"] == [] and answer["runs"] == []
+    assert answer["tasks"][0]["unlabeled"] == 1  # the image without values

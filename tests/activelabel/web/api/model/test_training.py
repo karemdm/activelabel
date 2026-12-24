@@ -550,3 +550,38 @@ def test_the_list_pages_filters_and_sums_up_every_run(tmp_path):
     assert live["total"] == 4  # a screen that sees it change reads the whole list (#1958)
     for bad in ("sort=size", "status=old", "numbers=1;2", "limit=0", "limit=201", "offset=-1"):
         assert client.get(f"{RUNS}?{bad}").status_code == 422, bad
+
+
+def _code(response, status: int) -> str:
+    assert response.status_code == status, response.text
+    return response.json()["code"]
+
+
+def test_training_and_model_errors_have_codes(tmp_path) -> None:
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    runs = "/api/projects/1/runs"
+    assert _code(client.get("/api/training/catalog", params={"type": "x"}), 400) == "type_invalid"
+    assert _code(client.get("/api/training/environment", params={"model": "x"}), 404) == "model_not_found"
+    assert _code(client.post(runs, json={}), 400) == "config_choose"
+    assert _code(client.post(runs, json={"dataset": 99}), 404) == "dataset_not_found"
+    assert (
+        _code(client.post(runs, json={"dataset": 99, "params": {"epochs": -1}}), 404) == "dataset_not_found"
+    )
+    assert _code(client.post(runs, json={"dataset": 1, "model": "x", "path": "/tmp"}), 400) == (
+        "config_unknown_options"
+    )
+    bad_device = {"dataset": 1, "model": "x", "device": "gpu"}
+    assert _code(client.post(runs, json=bad_device), 400) == "device_invalid"
+    assert _code(client.post(runs, json={"dataset": 7, "model": "x"}), 404) == "dataset_not_found"
+    assert _code(client.get(f"{runs}/9"), 404) == "run_not_found"
+    assert _code(client.request("DELETE", f"{runs}/9"), 400) == "confirm_required"
+    models = "/api/projects/1/models"
+    assert _code(client.get(f"{models}/9"), 404) == "model_not_found"
+    assert _code(client.post(models, json={"run": 9}), 404) == "run_not_found"
+    assert _code(client.post(f"{models}/public", json={"public": "x", "mapping": {}}), 404) == (
+        "public_model_not_found"
+    )
+    assert _code(client.get(f"{models}/9/download/zip"), 404) == "download_unknown"
+    body = client.get(f"{models}/9/download/zip").json()
+    assert body["params"] == {"kind": "zip"} and body["detail"]
