@@ -109,7 +109,7 @@ export function diffView(projectId, diff) {
  * @property {HTMLElement|null} sideSlot The place of the steps in the sidebar (none in a test page).
  * @property {HTMLElement} loadingLine The skeleton shown until the project is read.
  * @property {() => void} renderStepper Redraws the step bar.
- * @property {(step: string, focus?: boolean) => void} showTab Opens a step.
+ * @property {(step: string, focus?: boolean, fromAddress?: boolean) => void} showTab Opens a step; `fromAddress` when the address already names it (no history entry).
  * @property {*} page The page object every step takes.
  * @property {() => void} pollJobs Starts following the jobs.
  * @property {() => Promise<void>} loadLinks Reads the links of the project to CVAT and FiftyOne.
@@ -255,8 +255,10 @@ function startPage(view) {
   window.addEventListener('beforeunload', (e) => {
     if (view.ctx.busy.size || dirtyDialogOpen() || view.ctx.panels.settings?.pending?.() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
-  /* a link to another step of this page (#annotations...) changes the step without reloading */
+  /* a link to another step of this page (#annotations...) changes the step without reloading. Back and Forward to an entry
+     whose query differs (?group=...) fire popstate but no hashchange, so both listen (the second finds the step shown) (#2565) */
   window.addEventListener('hashchange', () => followHash(view));
+  window.addEventListener('popstate', () => followHash(view));
 }
 
 /** The Annotations step on the session that holds the edits made in the FiftyOne App.

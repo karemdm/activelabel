@@ -17,7 +17,7 @@ function restoreAddress(view) {
  * Moves the page to the step and tab of the address. A window left open (a question, a form) must not stay on top of
  * another step or tab, so it closes first; a form with changes asks, and "Keep editing" stays where it was (#852).
  * @param {{ctx: {tab: string, subtabs: Record<string, {current: () => string, select: (tab: string) => void}>},
- *   showTab: (step: string) => void}} view The project page.
+ *   showTab: (step: string, scrollToPanel?: boolean, fromAddress?: boolean) => void}} view The project page.
  * @returns {Promise<void>}
  */
 export async function followHash(view) {
@@ -34,5 +34,5 @@ export async function followHash(view) {
   /* #training/run/3 opens the detail of a run by itself (#2304): that dialog is the page's, not a leftover to close */
   if (!(await closeOpenDialogs(runFromHash(location.hash) ? 'dialog.tr-run-detail' : ''))) { restoreAddress(view); return; }
   if (tabs && tab) tabs.select(tab);
-  view.showTab(step);
+  view.showTab(step, false, true);   // the address already names the step: no new history entry (#2565)
 }
