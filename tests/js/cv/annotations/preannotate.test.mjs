@@ -465,7 +465,7 @@ test('#1807: "Accept as they are" asks, gives the keyboard to the confirming but
   setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept the pre-annotations of {task}?', 'pre.accept_text_one': '{n} image', 'pre.accept_text_other': '{n} images', 'pre.accepted_other': '{n} accepted', 'pre.reject': 'Reject', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', metric: 'map50_95', value: 0.6, options: [], classes: [{ name: 'cat', in_project: true }] };
   const task = { id: 7, name: 'T7', images: 3, unlabeled: 0, unreviewed: 3, models: ['m1'] };
-  const answer = { models: [model], tasks: [task], runs: [], accepted: 3 };
+  const answer = { models: [model], tasks: [task], runs: [], images: 3 };
   const posts = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {

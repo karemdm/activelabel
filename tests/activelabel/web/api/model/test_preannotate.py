@@ -63,11 +63,25 @@ def test_starting_with_a_model_that_does_not_exist_is_refused(env: tuple[TestCli
     assert response.status_code in (400, 404, 422), response.text
 
 
+def test_the_fields_the_interface_never_sent_are_refused(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    started = client.post(
+        f"/api/projects/{pid}/preannotations", json={"task": 1, "model": 1, "threshold": 0.3}
+    )
+    assert started.status_code == 422
+    assert client.post(f"/api/projects/{pid}/review/accept", json={"min_score": 0.5}).status_code == 404
+
+
 def test_accept_on_a_project_without_pre_annotations_accepts_nothing(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.post(f"/api/projects/{pid}/preannotations/accept", json={})
     assert response.status_code == 200, response.text
-    assert response.json() == {"accepted": 0, "backup": ""}  # nothing changed: no safety copy
+    assert response.json() == {
+        "images": 0,
+        "labels": 0,
+        "skipped": [],
+        "backup": "",
+    }  # nothing changed: no safety copy
 
 
 class FakeModels:

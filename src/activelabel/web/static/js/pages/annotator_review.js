@@ -372,8 +372,8 @@ async function batch(a, kind) {
   const accept = kind === 'accept';
   const count = (accept ? aboveCount : belowCount)(a.scores, choiceOf(a), a.threshold);
   if (!count) return;
-  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, ids: (a.scope.ids || []).join(','), model: a.model || null, label: a.label || null };
-  const path = `/projects/${a.project.id}/review/${kind}`;
+  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, images: a.scope.ids?.length ? a.scope.ids : null, model: a.model || null, classes: a.label ? [a.label] : null };
+  const path = `/projects/${a.project.id}/preannotations/${kind}`;
   try {
     const plan = await api('POST', path, { json: { ...body, dry_run: true } });
     if (!plan.labels) { toast(t('review.none_batch'), 'info'); return; }

@@ -41,7 +41,7 @@ def _yolo(project_dir: Path, target: Path) -> dict[str, bytes]:
 def _preannotate(client, state, project_id: int) -> dict:
     """Pre-annotate the unlabelled images with model 1, accept the result and give the labels by image."""
     task_id = client.get(f"/api/projects/{project_id}/preannotations").json()["tasks"][0]["id"]
-    body = {"model": 1, "task": task_id, "threshold": 0.4}
+    body = {"model": 1, "task": task_id, "options": {"confidence": 0.4}}
     assert client.post(f"/api/projects/{project_id}/preannotations", json=body).status_code == 200
     wait_for(
         lambda: client.get(f"/api/projects/{project_id}/preannotations").json()["runs"][0]["status"] == "done"

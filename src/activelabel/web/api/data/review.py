@@ -2,74 +2,22 @@
 
 from __future__ import annotations
 
-from contextlib import nullcontext
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import Field
 
 from activelabel.annotations import review
-from activelabel.core.errors import CodedError
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.store import ModelStore
-from activelabel.web.core.api_common import STATE, Body
-from activelabel.web.core.errors import bad_request
+from activelabel.web.core.api_common import STATE
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
 PAGE = 500  # images of the review queue per call by default
 MAX_PAGE = 1000  # the most images one call returns
-
-
-class AcceptBody(Body):
-    """Body of POST ``/projects/{id}/review/accept``.
-
-    Attributes:
-        min_score: the lowest score accepted (0 to 1).
-        task: only the images of this task.
-        job: with ``task``: only this job.
-        round: only the images of this round of active learning.
-        ids: only these images (comma-separated, the images chosen in the gallery).
-        model: only the pre-annotations of this model.
-        label: only this class.
-        dry_run: only count what would be accepted, change nothing.
-    """
-
-    min_score: float = Field(ge=0, le=1)
-    task: int | None = None
-    job: int | None = None
-    round: int | None = None
-    ids: str = ""
-    model: str | None = None
-    label: str | None = None
-    dry_run: bool = False
-
-
-class RejectBody(Body):
-    """Body of POST ``/projects/{id}/review/reject``.
-
-    Attributes:
-        max_score: the pre-annotations with a score under this one are removed (0 to 1).
-        task: only the images of this task.
-        job: with ``task``: only this job.
-        round: only the images of this round of active learning.
-        ids: only these images (comma-separated, the images chosen in the gallery).
-        model: only the pre-annotations of this model.
-        label: only this class.
-        dry_run: only count what would be removed, change nothing.
-    """
-
-    max_score: float = Field(ge=0, le=1)
-    task: int | None = None
-    job: int | None = None
-    round: int | None = None
-    ids: str = ""
-    model: str | None = None
-    label: str | None = None
-    dry_run: bool = False
 
 
 def _scope(task: int | None, job: int | None, round: int | None = None, ids: str = "") -> dict[str, Any]:
@@ -201,77 +149,4 @@ def get_review(
         "scores": scores,
         "classes": list(project.classes),
         "task": project.task.value,
-    }
-
-
-@router.post("/projects/{project_id}/review/accept")
-def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> dict[str, Any]:
-    """Accept every pre-annotation of a scope with a score of at least ``min_score``.
-
-    Args:
-        project_id: Id of the project.
-        body: The lowest score and the scope (task, job, model, class).
-        state: The shared state of the application.
-
-    Returns:
-        ``{images, labels, skipped, backup}``: images written, pre-annotations accepted, the images left
-        alone with their reason and the safety copy made.
-
-    Raises:
-        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.accept_above`.
-    """
-    state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round, body.ids))
-    try:
-        with nullcontext() if body.dry_run else state.idle(project_id):
-            result = review.accept_above(
-                state.store, project_id, ids, body.min_score, body.model, body.label, body.dry_run
-            )
-    except CodedError as exc:
-        raise bad_request(exc) from None
-    return _answer(result)
-
-
-@router.post("/projects/{project_id}/review/reject")
-def post_reject(project_id: int, body: RejectBody, state: AppState = STATE) -> dict[str, Any]:
-    """Remove every pre-annotation of a scope with a score under ``max_score`` (#1807).
-
-    Args:
-        project_id: Id of the project.
-        body: The score and the scope (task, job, model, class).
-        state: The shared state of the application.
-
-    Returns:
-        ``{images, labels, skipped, backup}``: images written, pre-annotations removed, the images left
-        alone with their reason and the safety copy made.
-
-    Raises:
-        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.reject_below`.
-    """
-    state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round, body.ids))
-    try:
-        with nullcontext() if body.dry_run else state.idle(project_id):
-            result = review.reject_below(
-                state.store, project_id, ids, body.max_score, body.model, body.label, body.dry_run
-            )
-    except CodedError as exc:
-        raise bad_request(exc) from None
-    return _answer(result)
-
-
-def _answer(result: review.AcceptResult) -> dict[str, Any]:
-    """The body of the answer of a batch accept or reject.
-
-    Args:
-        result: what the batch did.
-
-    Returns:
-        ``{images, labels, skipped, backup}``.
-    """
-    return {
-        "images": result.images,
-        "labels": result.labels,
-        "skipped": result.skipped,
-        "backup": result.backup,
     }

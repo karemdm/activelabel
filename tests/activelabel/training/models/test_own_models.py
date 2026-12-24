@@ -532,5 +532,5 @@ def test_new_card_label_falls_back_to_the_hub_id_the_file_name_then_the_format()
 
 
 def test_new_card_cuts_long_texts() -> None:
-    card = own_models.new_card({"format": "onnx", "file": "x"}, {"note": "n" * 900})
-    assert len(card["note"]) == own_models.MAX_TEXT
+    card = own_models.new_card({"format": "onnx", "file": "x"}, {"origin": "n" * 900})
+    assert len(card["origin"]) == own_models.MAX_TEXT and card["note"] == ""

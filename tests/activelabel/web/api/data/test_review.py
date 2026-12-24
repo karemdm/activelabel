@@ -51,14 +51,14 @@ def test_accept_above_clears_model_and_score_and_the_queue_shrinks(tmp_path):
     client, _state, ids = setup(tmp_path)
     put(client, ids[0], [guess("cat", 0.9)])
     put(client, ids[1], [guess("dog", 0.4)])
-    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.8})
+    answer = client.post("/api/projects/1/preannotations/accept", json={"min_score": 0.8})
     assert answer.status_code == 200
     body = answer.json()
     assert (body["images"], body["labels"], body["skipped"]) == (1, 1, []) and body["backup"]
     saved = client.get(f"/api/projects/1/images/{ids[0]}/labels").json()["labels"][0]
     assert "score" not in saved and "model" not in saved
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[1]]
-    assert client.post("/api/projects/1/review/accept", json={"min_score": 2}).status_code == 422
+    assert client.post("/api/projects/1/preannotations/accept", json={"min_score": 2}).status_code == 422
 
 
 def test_the_queue_of_the_images_chosen_counts_and_accepts_only_them(tmp_path):
@@ -67,7 +67,9 @@ def test_the_queue_of_the_images_chosen_counts_and_accepts_only_them(tmp_path):
     put(client, ids[1], [guess("dog", 0.9)])
     body = client.get(f"/api/projects/1/review?ids={ids[1]},{ids[2]}").json()
     assert [i["id"] for i in body["items"]] == [ids[1]] and body["total"] == 1
-    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.5, "ids": ids[1]}).json()
+    answer = client.post(
+        "/api/projects/1/preannotations/accept", json={"min_score": 0.5, "images": [ids[1]]}
+    ).json()
     assert answer["labels"] == 1
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
 
@@ -79,7 +81,7 @@ def test_the_queue_of_a_round_keeps_only_its_images(tmp_path):
     made = client.post("/api/projects/1/active-learning/rounds", json={"images": [ids[1]]}).json()
     number = made["round"]["number"]
     assert [i["id"] for i in client.get(f"/api/projects/1/review?round={number}").json()["items"]] == [ids[1]]
-    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.1, "round": number})
+    answer = client.post("/api/projects/1/preannotations/accept", json={"min_score": 0.1, "round": number})
     assert answer.json()["images"] == 1
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
 
@@ -103,15 +105,19 @@ def test_reject_below_and_the_dry_run_of_both_through_the_api(tmp_path):
     client, _state, ids = setup(tmp_path)
     put(client, ids[0], [guess("cat", 0.9), guess("dog", 0.4)])
     put(client, ids[1], [guess("dog", 0.3)])
-    counted = client.post("/api/projects/1/review/accept", json={"min_score": 0.35, "dry_run": True}).json()
+    counted = client.post(
+        "/api/projects/1/preannotations/accept", json={"min_score": 0.35, "dry_run": True}
+    ).json()
     assert (counted["images"], counted["labels"], counted["backup"]) == (1, 2, "")
-    counted = client.post("/api/projects/1/review/reject", json={"max_score": 0.5, "dry_run": True}).json()
+    counted = client.post(
+        "/api/projects/1/preannotations/reject", json={"max_score": 0.5, "dry_run": True}
+    ).json()
     assert (counted["images"], counted["labels"]) == (2, 2)
     assert client.get("/api/projects/1/review").json()["total"] == 2  # nothing was written
-    done = client.post("/api/projects/1/review/reject", json={"max_score": 0.5}).json()
+    done = client.post("/api/projects/1/preannotations/reject", json={"max_score": 0.5}).json()
     assert (done["images"], done["labels"], done["skipped"]) == (2, 2, []) and done["backup"]
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
-    assert client.post("/api/projects/1/review/reject", json={"max_score": 2}).status_code == 422
+    assert client.post("/api/projects/1/preannotations/reject", json={"max_score": 2}).status_code == 422
 
 
 def test_the_queue_says_the_confidence_each_model_suggested(tmp_path):

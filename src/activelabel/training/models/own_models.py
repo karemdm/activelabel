@@ -413,7 +413,7 @@ def new_card(fields: dict[str, Any], given: dict[str, Any], kinds: list[str] | N
 
     Args:
         fields: what the file told (:func:`stage_file`) or ``{"format": "hf", "hub": id}``.
-        given: what the person sent: ``label``, ``licence``, ``origin``, ``note``, ``original_name``.
+        given: what the person sent: ``label``, ``licence``, ``origin``, ``original_name``.
         kinds: the kinds of task the model may have in its project (:func:`kinds_for`): when there is only
             one, it is the detected kind unless the files said another.
 
@@ -444,7 +444,7 @@ def new_card(fields: dict[str, Any], given: dict[str, Any], kinds: list[str] | N
         "classes": [],
         "licence": _text(given.get("licence")),
         "origin": _text(given.get("origin")),
-        "note": _text(given.get("note")),
+        "note": "",  # written afterwards, on the card
         "check": {"status": "pending"},
         "run": None,
         "metric": "",

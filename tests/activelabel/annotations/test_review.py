@@ -72,7 +72,7 @@ def test_accept_above_takes_only_the_scores_models_and_classes_asked(tmp_path):
         ids[0],
         [guess("cat", 0.9), guess("dog", 0.4), guess("cat", 0.95, "m2"), Label("dog", bbox=BOX)],
     )
-    review.accept_above(store, project.id, ids, 0.8, model="m1", name="CAT")
+    review.accept_above(store, project.id, ids, 0.8, model="m1", classes=["CAT"])
     now = labels_of(store, project.id, ids[0])
     assert [(lb.score, lb.model) for lb in now] == [(None, None), (0.4, "m1"), (0.95, "m2"), (None, None)]
 
@@ -218,7 +218,7 @@ def test_reject_below_removes_only_the_predictions_under_the_score(tmp_path):
     assert labels_of(store, project.id, ids[1]) == []
     # the model and the class narrow it, and a score equal to the limit is kept
     seed(store, project.id, ids[1], [guess("cat", 0.5), guess("dog", 0.1), guess("cat", 0.1, "m2")])
-    review.reject_below(store, project.id, ids, 0.5, model="m1", name="DOG")
+    review.reject_below(store, project.id, ids, 0.5, model="m1", classes=["DOG"])
     assert [(lb.label, lb.model) for lb in labels_of(store, project.id, ids[1])] == [
         ("cat", "m1"),
         ("cat", "m2"),

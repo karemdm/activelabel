@@ -205,12 +205,12 @@ def add_onnx(client: TestClient, pid: int, **form: str) -> dict[str, Any]:
 
 def test_uploading_a_safetensors_file_adds_an_own_model(own: tuple[TestClient, AppState, int]) -> None:
     client, state, pid = own
-    response = send(client, pid, licence="MIT", origin="our lab", note="n", label="Mine")
+    response = send(client, pid, licence="MIT", origin="our lab", label="Mine")
     assert response.status_code == 200, response.text
     card = response.json()
     assert (card["number"], card["source"], card["format"]) == (1, "own", "checkpoint")
     assert card["file"] == "weights.safetensors"
-    assert (card["label"], card["licence"], card["origin"], card["note"]) == ("Mine", "MIT", "our lab", "n")
+    assert (card["label"], card["licence"], card["origin"]) == ("Mine", "MIT", "our lab")
     assert card["original_name"] == "w.safetensors" and card["size"] > 0 and card["current"] is True
     assert (state.store.dir(pid) / "models" / "m1" / "weights.safetensors").read_bytes() == SAFETENSORS
 

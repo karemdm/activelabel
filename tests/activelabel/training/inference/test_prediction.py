@@ -138,7 +138,9 @@ def test_preannotate_end_to_end(pre):
     assert overview["models"][0]["number"] == 1 and overview["models"][0]["supported"]
     assert overview["tasks"][0]["unlabeled"] == 6 and overview["runs"] == []
     task_id = overview["tasks"][0]["id"]
-    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    resp = client.post(
+        "/api/projects/1/preannotations", json={"model": 1, "task": task_id, "options": {"confidence": 0.4}}
+    )
     assert resp.status_code == 200, resp.text
     n = resp.json()["number"]
     run = wait_for(
@@ -178,7 +180,7 @@ def test_preannotate_end_to_end(pre):
     # nothing left to do for unlabeled images but one: the model found nothing there
     again = client.post(
         "/api/projects/1/preannotations",
-        json={"model": 1, "task": task_id, "scope": "unreviewed", "threshold": 0.99},
+        json={"model": 1, "task": task_id, "scope": "unreviewed", "options": {"confidence": 0.99}},
     )
     failed = wait_for(
         lambda: (
@@ -193,7 +195,7 @@ def test_preannotate_end_to_end(pre):
         client.get("/api/projects/1/preannotations").json()["tasks"][0]["unreviewed"] == 5
     )  # nothing written
     accepted = client.post("/api/projects/1/preannotations/accept", json={"task": task_id}).json()
-    assert accepted["accepted"] == 5 and accepted["backup"].endswith(".review.bak.json")
+    assert accepted["images"] == 5 and accepted["backup"].endswith(".review.bak.json")
     assert client.get("/api/projects/1/preannotations").json()["tasks"][0]["unreviewed"] == 0
 
 
@@ -202,7 +204,10 @@ def test_api_validation_and_cancel(pre):
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
     post = lambda **b: client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, **b})  # noqa: E731
     assert post(model=9).status_code == 404
-    assert post(threshold=0).status_code == 400 and post(threshold=1).status_code == 400
+    assert (
+        post(options={"confidence": 0}).status_code == 400
+        and post(options={"confidence": 1}).status_code == 400
+    )
     assert post(scope="all").status_code == 400
     assert post(scope="unreviewed").json()["detail"] == "No image of this task matches this choice."
     assert client.post("/api/projects/1/preannotations", json={"model": 1, "task": 99}).status_code == 404
@@ -376,7 +381,9 @@ def test_nothing_is_written_when_the_project_changed_during_the_run(pre, monkeyp
     monkeypatch.setattr(
         runner, "_run_export", partial(_export_then_remove_a_class, state, runner._run_export)
     )
-    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    resp = client.post(
+        "/api/projects/1/preannotations", json={"model": 1, "task": task_id, "options": {"confidence": 0.4}}
+    )
     run = wait_for(
         lambda: (
             (r := client.get("/api/projects/1/preannotations").json()["runs"][0])["number"]
@@ -403,7 +410,7 @@ def _finished(client, number):
 def test_classes_the_project_lost_are_reported_or_refuse_the_run(pre):
     client, state, runner, empty = pre
     task_id = TaskStore(state.store.dir(1)).load()[0].id
-    body = {"model": 1, "task": task_id, "threshold": 0.4}
+    body = {"model": 1, "task": task_id, "options": {"confidence": 0.4}}
     state.store.update(1, classes=["a"])  # the model also knows "b"
     run = _finished(client, client.post("/api/projects/1/preannotations", json=body).json()["number"])
     assert run["status"] == "done" and run["counts"]["removed_classes"] == ["b"]
@@ -424,8 +431,10 @@ def test_preannotation_errors_have_codes_and_accept_of_an_unknown_task_is_404(pr
     task_id = TaskStore(state.store.dir(1)).load()[0].id
     base = {"model": 1, "task": task_id}
     assert (
-        client.post("/api/projects/1/preannotations", json={**base, "threshold": 2}).json()["code"]
-        == "threshold_range"
+        client.post("/api/projects/1/preannotations", json={**base, "options": {"confidence": 2}}).json()[
+            "code"
+        ]
+        == "option_range"
     )
     assert (
         client.post("/api/projects/1/preannotations", json={**base, "model": 9}).json()["code"]
@@ -799,7 +808,9 @@ def test_a_finished_run_keeps_the_confidence_of_each_image(pre, tmp_path):
     assert FAKE_PREDICT_WITH_SIGNALS != FAKE_PREDICT
     (tmp_path / "predict.py").write_text(FAKE_PREDICT_WITH_SIGNALS)
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
-    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    resp = client.post(
+        "/api/projects/1/preannotations", json={"model": 1, "task": task_id, "options": {"confidence": 0.4}}
+    )
     assert resp.status_code == 200, resp.text
     number = resp.json()["number"]
     run = wait_for(
@@ -816,7 +827,9 @@ def test_a_finished_run_keeps_the_confidence_of_each_image(pre, tmp_path):
 def test_a_run_whose_worker_sends_no_confidence_keeps_no_file(pre):
     client, state, runner, empty = pre
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
-    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    resp = client.post(
+        "/api/projects/1/preannotations", json={"model": 1, "task": task_id, "options": {"confidence": 0.4}}
+    )
     number = resp.json()["number"]
     wait_for(lambda: client.get("/api/projects/1/preannotations").json()["runs"][0]["status"] == "done")
     assert signals.load(state.store.dir(1), number) is None
