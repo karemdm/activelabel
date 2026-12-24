@@ -552,7 +552,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .al-score { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .al-delta.up { color: var(--success-text); }
 .al-delta.down { color: var(--danger-text); }
-.cur-select-hint { align-self: center; font-size: var(--text-sm); }
 /* a button inside a drop zone keeps its own icon colour (it was blue on blue) */
 .dropzone .btn .icon { color: inherit; }
 .md-always { display: flex; align-items: center; gap: 0.4rem; margin: 0; }

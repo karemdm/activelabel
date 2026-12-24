@@ -46,7 +46,7 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} refreshCounts Reads the project again and redraws the step bar, without reopening a step.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
- * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[], onShow?: () => void}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void, current: () => string|null}} tabsView Makes a step's tabs.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[], onShow?: () => void, primary?: Node[]}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void, current: () => string|null}} tabsView Makes a step's tabs.
  */
 
 /**
@@ -203,14 +203,14 @@ function buildPanel(state) {
     /* the limits take the whole width above the problems, their histograms side by side; the grid takes the rest:
        one map only, in Explore (#2248, #2251), which "Show on the map" opens with the images of the problem */
     /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
-    { id: 'problems', label: t('cur.tab.problems'), onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node)] },
-    { id: 'labelcheck', label: t('cur.tab.labelcheck'), onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
-    { id: 'distribution', label: t('cur.tab.distribution'), onShow: () => syncAddress(state), nodes: [state.distBox] },
+    /* the task picker scopes every tab: it sits at the right of the tabs, as the gallery's sits on its own bar (#2636) */
+    { id: 'problems', label: t('cur.tab.problems'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
+    { id: 'labelcheck', label: t('cur.tab.labelcheck'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
+    { id: 'distribution', label: t('cur.tab.distribution'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.distBox] },
   ], 'problems');
   add(state.node,
     el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
-    state.scope.node,
     state.nextBox,
     state.sections.node);
   onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
@@ -382,7 +382,9 @@ function drawNotice(state) {
     fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0), clean);
   } else {
     /* one line, only in the Problems tab (#1399) */
-    fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(state, false)));
+    /* FiftyOne works without the analysis: it sits beside Analyze, not alone on a line of its own (#2636) */
+    fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')),
+      el('span', { class: 'cur-callout-actions' }, state.openFoBtn, analyzeBtn(state, false))));
   }
 }
 /* the actions of the step, at the top right (#336, #2086): "Exclude suggested" is the one primary while nothing is selected
@@ -393,9 +395,9 @@ function drawActions(state) {
     ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(state)) }, t('cur.exclude_suggested', { n: num(state.suggestedCount) }))
     : null;
   labelFiftyOne(state);
-  /* before the analysis only what works without it is offered (#340) */
+  /* before the analysis only what works without it is offered (#340), in the notice (#2636) */
   redraw(state.actionsBar,
-    analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null,
+    analyzed(state) ? state.pullFoBtn : null, analyzed(state) ? state.openFoBtn : null, analyzed(state) ? analyzeBtn(state, true) : null,
     analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null, lead);   // the step's primary is the last, at the right (#2086)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
@@ -533,7 +535,8 @@ function drawToolbar(state) {
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
       onMapButton(state),
-      el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(state) || state.suggestedCount === 0, 'aria-describedby': analyzed(state) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })));
+      /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
+      analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
@@ -544,10 +547,8 @@ function drawToolbar(state) {
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', disabled: !n, onclick: once(() => restore(state)) }, t('cur.restore')),
       el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', disabled: !n, onclick: once(() => remove(state)) }, t('cur.delete')));
   }
-  const needsAnalysis = state.view === 'active' && !analyzed(state);  // "suggested" comes from the analysis
-  const hint = el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null, style: n && !needsAnalysis ? 'visibility:hidden' : null },   // hidden, not removed: the row keeps its size
-    t(needsAnalysis ? 'cur.suggested_needs_analysis' : state.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
-  redraw(state.toolbar, ...buttons, hint);
+  /* the scope and selection line ends the row of the buttons that change it: one line above the grid, not three (#2636) */
+  redraw(state.toolbar, ...buttons, state.selLine.node);
   keepEven(state.toolbar);
 }
 /** @param {CurationState} state The step. */

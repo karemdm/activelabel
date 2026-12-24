@@ -153,7 +153,12 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     await panel.mount();
     await wait();
     const buttons = () => [...panel.node.querySelector('.cur-actions').querySelectorAll('button')].map((b) => b.textContent);
-    assert.deepEqual(buttons(), ['Open']);   // not analyzed yet: no Pull
+    assert.deepEqual(buttons(), [], 'not analyzed yet: no Pull, and FiftyOne sits in the notice');
+    const notice = [...panel.node.querySelectorAll('.cur-callout-actions button')].map((b) => b.textContent);
+    assert.deepEqual(notice.slice(0, 1), ['Open'], '#2636: FiftyOne beside Analyze, not alone on a line');
+    assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
+    assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
+    for (const tab of SECTIONS.tabs) assert.ok(tab.primary && tab.primary[0].classList.contains('cur-scope'), `#2636: the task picker sits at the right of the tabs on ${tab.id}`);
     assert.equal(panel.node.querySelector('#cur-limits').hidden, true);   // nor thresholds
     measured = 4;
     await panel.refresh();
@@ -647,7 +652,7 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
   const ctx = { project: { id: 9, counts: {} }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
-  const texts = () => [...panel.node.querySelectorAll('.cur-step-actions button')].map((b) => b.textContent);
+  const texts = () => [...panel.node.querySelectorAll('.cur-step-actions button, .cur-callout-actions button')].map((b) => b.textContent).filter((x) => x !== 'cur.analyze');
   try {
     await panel.mount();
     await settle();
