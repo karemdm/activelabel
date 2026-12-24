@@ -303,6 +303,9 @@ def test_no_readable_image_fails_readably(pre):
         )
     )
     assert failed["error"] == "None of the images of this task could be read."
+    assert (
+        failed["error_code"] == "preannotation_images_unreadable"
+    )  # the history says it in the page's language
     wait_for(lambda: not runner.has_active(1))
     assert runner._pre_jobs == {} and tmp_dirs(runner) == []
 
@@ -380,6 +383,7 @@ def test_nothing_is_written_when_the_project_changed_during_the_run(pre, monkeyp
         )
     )
     assert run["status"] == "failed" and "nothing was written" in run["error"]
+    assert run["error_code"] == "preannotation_project_changed"
     assert not [i for i in load_annotations(state.store.dir(1)).images if i in empty]
 
 
@@ -404,6 +408,10 @@ def test_classes_the_project_lost_are_reported_or_refuse_the_run(pre):
     body["scope"] = "unreviewed"
     run = _finished(client, client.post("/api/projects/1/preannotations", json=body).json()["number"])
     assert run["status"] == "failed" and "None of the classes of this model" in run["error"]
+    assert (run["error_code"], run["error_params"]) == (
+        "preannotation_no_shared_classes",
+        {"classes": "a, b"},
+    )
 
 
 def test_preannotation_errors_have_codes_and_accept_of_an_unknown_task_is_404(pre):

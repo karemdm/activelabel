@@ -130,7 +130,7 @@ def _readable_items(project_dir: Path, image_ids: list[str]) -> list[dict[str, s
         if path is not None and path.exists():
             items.append({"id": image_id, "path": str(path.resolve())})
     if not items:
-        raise RunnerError("None of the images of this task could be read.")
+        raise RunnerError("None of the images of this task could be read.", "preannotation_images_unreadable")
     return items
 
 
@@ -147,7 +147,8 @@ def _check_unchanged(before: Any, now_project: Any) -> None:
     if now_project.task is not before.task or list(now_project.classes) != list(before.classes):
         raise RunnerError(
             "The project's type or classes changed while the pre-annotation was running: "
-            "nothing was written. Run it again."
+            "nothing was written. Run it again.",
+            "preannotation_project_changed",
         )
 
 
@@ -175,6 +176,8 @@ def _keep_written(
     events: _PredictionEvents | None,
     status: str,
     error: str = "",
+    code: str = "",
+    params: dict[str, Any] | None = None,
 ) -> None:
     """End a cancelled or failed run, writing first the predictions it made (#1810: a stop loses little).
 
@@ -184,6 +187,8 @@ def _keep_written(
         events: the events of the run (None when it stopped before the model ran).
         status: ``cancelled`` or ``failed``.
         error: the message of a failure.
+        code: the translation code of the failure (``error.<code>``), when it has one.
+        params: the values the translated text names.
     """
     counts: dict[str, Any] = {}
     if events is not None and events.writer is not None:
@@ -194,7 +199,12 @@ def _keep_written(
         counts = events.writer.totals()
     fields: dict[str, Any] = {"counts": counts} if counts else {}
     runs.update(
-        number, status=status, finished=now(), phase="", **fields, **({"error": error} if error else {})
+        number,
+        status=status,
+        finished=now(),
+        phase="",
+        **fields,
+        **({"error": error, "error_code": code, "error_params": dict(params or {})} if error else {}),
     )
 
 
@@ -335,10 +345,13 @@ class Predictions(ProcessRunner):
             )
             if not image_ids and known:
                 raise RunnerError(
-                    "This model already looked at every image of this choice with these settings."
+                    "This model already looked at every image of this choice with these settings.",
+                    "preannotation_already_done",
                 )
             if not image_ids:
-                raise RunnerError("No image of this task needs pre-annotation now.")
+                raise RunnerError(
+                    "No image of this task needs pre-annotation now.", "preannotation_nothing_to_do"
+                )
             items = _readable_items(project_dir, image_ids)
 
             update = partial(send_message, partial(runs.update, number))
@@ -389,13 +402,29 @@ class Predictions(ProcessRunner):
         except Cancelled:
             _keep_written(runs, number, events, CANCELLED)
         except ModelNotFound:
-            runs.update(number, status=FAILED, error="This model was deleted.", finished=now(), phase="")
+            runs.update(
+                number,
+                status=FAILED,
+                error="This model was deleted.",
+                error_code="preannotation_model_deleted",
+                finished=now(),
+                phase="",
+            )
         except FileNotFoundError:
             message = "A file of this model is missing (best.pt): save the training run as a model again."
-            runs.update(number, status=FAILED, error=message, finished=now(), phase="")
+            runs.update(
+                number,
+                status=FAILED,
+                error=message,
+                error_code="export_weights_missing",
+                finished=now(),
+                phase="",
+            )
         except Exception as exc:  # noqa: BLE001 - shown to the person
             error = str(exc) or type(exc).__name__
-            _keep_written(runs, number, events, FAILED, error)
+            _keep_written(
+                runs, number, events, FAILED, error, getattr(exc, "code", ""), getattr(exc, "params", {})
+            )
         finally:
             with self._lock:
                 self._pre_jobs.pop((project_id, number), None)
@@ -428,29 +457,42 @@ class Predictions(ProcessRunner):
             return self._own_predictor(project_id, card, folder, checking)
         public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
         if card.get("source") == "public" and public is None:
-            raise RunnerError("This public model is no longer in the catalogue.")
+            raise RunnerError("This public model is no longer in the catalogue.", "preannotation_public_gone")
         model = None if public else get_model(card["model"])
         if public is None and model is None:
-            raise RunnerError(f"Unknown model '{card['model']}'.")
+            raise RunnerError(f"Unknown model '{card['model']}'.", "model_unknown", {"model": card["model"]})
         kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
         if model is not None and kind not in preannotate.KINDS:
-            raise RunnerError(f"Pre-annotation with {kind} models {NOT_SUPPORTED}.")
+            raise RunnerError(
+                f"Pre-annotation with {kind} models {NOT_SUPPORTED}.", "preannotation_kind_unsupported"
+            )
         project = self._project(project_id)
         if not preannotate.fits(kind, project.task):
-            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+            raise RunnerError(
+                f"This model makes {kind} labels, but the project is now {project.task.value}.",
+                "preannotation_kind_mismatch",
+                {"kind": kind, "task": project.task.value},
+            )
         if public is not None and public.open_vocabulary and not project.classes:
-            raise RunnerError("The project has no class for this open-vocabulary model to look for.")
+            raise RunnerError(
+                "The project has no class for this open-vocabulary model to look for.",
+                "preannotation_no_classes",
+            )
         model_classes = list(card.get("classes") or [])
         removed = [c for c in model_classes if c not in project.classes]
         if model_classes and len(removed) == len(model_classes):
             raise RunnerError(
-                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
+                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}.",
+                "preannotation_no_shared_classes",
+                {"classes": ", ".join(removed[:5])},
             )
         expected_points, have_points = card.get("num_keypoints"), preannotate.project_keypoints(project_dir)
         if kind == "keypoints" and expected_points and have_points and expected_points != have_points:
             raise RunnerError(
                 f"This model finds {expected_points} keypoints per object, but the labels of the "
-                f"project have {have_points}: use a model trained on this skeleton."
+                f"project have {have_points}: use a model trained on this skeleton.",
+                "preannotation_keypoints_mismatch",
+                {"expected": expected_points, "have": have_points},
             )
         packages = public.packages if public else model.packages  # type: ignore[union-attr]
         return Predictor(card, folder, public, model, kind, project, removed, tuple(packages))
@@ -476,7 +518,10 @@ class Predictions(ProcessRunner):
         """
         reason = "" if checking else blocker(card)
         if reason:
-            raise RunnerError(f"This own model is not ready to pre-annotate ({reason}): check it first.")
+            raise RunnerError(
+                f"This own model is not ready to pre-annotate ({reason}): check it first.",
+                f"preannotation_own_{reason}",
+            )
         full = effective(card)
         kind = str(full.get("task_kind") or "")
         project = self._project(project_id)
@@ -487,11 +532,17 @@ class Predictions(ProcessRunner):
                 "own_model_obb_project",
             )
         if kind and not preannotate.fits(kind, project.task):
-            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+            raise RunnerError(
+                f"This model makes {kind} labels, but the project is now {project.task.value}.",
+                "preannotation_kind_mismatch",
+                {"kind": kind, "task": project.task.value},
+            )
         removed = [] if checking else [c for c in full.get("classes") or [] if c not in project.classes]
         if full.get("classes") and len(removed) == len(full["classes"]):
             raise RunnerError(
-                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
+                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}.",
+                "preannotation_no_shared_classes",
+                {"classes": ", ".join(removed[:5])},
             )
         model = get_model(str(full.get("model") or "")) if full.get("format") == "checkpoint" else None
         return Predictor(full, folder, None, model, kind, project, removed, own_packages(full), checking)

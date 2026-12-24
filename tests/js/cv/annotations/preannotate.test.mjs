@@ -811,3 +811,27 @@ test('#2307: a run that left images without a label says how many and offers a l
     pre.node.remove();
   }
 });
+
+test('a failed run says why in the language of the page when the failure has a code, and its own text when not', async () => {
+  setMessages({
+    'tr.st_failed': 'Failed', 'md.interrupted': 'Stopped when ActiveLabel closed.', 'pre.history': 'History ({n})', 'pre.outcome': 'Outcome',
+    'error.preannotation_kind_mismatch': 'This model makes {kind} labels, but the project is now {task}.',
+  }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'YOLO', task_kind: 'detection', options: [], classes: [] };
+  const base = { model: 1, model_label: 'YOLO', task: null, scope: 'unlabeled', status: 'failed', threshold: 0.25, options: {}, counts: {} };
+  const runs = [
+    { ...base, number: 3, error: 'This model makes detection labels, but the project is now regression.', error_code: 'preannotation_kind_mismatch', error_params: { kind: 'detection', task: 'regression' } },
+    { ...base, number: 2, error: 'interrupted' },
+    { ...base, number: 1, error: 'A text the server only wrote in English', error_code: 'unknown_code', error_params: {} },
+  ];
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, reviewImages: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], tasks: [], runs }, () => pre.load());
+  const fails = [...pre.node.querySelectorAll('.pre-fail')].map((x) => x.textContent);
+  assert.deepEqual(fails, [
+    'Failed: This model makes detection labels, but the project is now regression.',
+    'Failed: Stopped when ActiveLabel closed.',
+    'Failed: A text the server only wrote in English',
+  ]);
+  pre.node.remove();
+});
