@@ -42,9 +42,13 @@ class FolderLockRegistry:
     def __init__(self) -> None:
         """Start with no locks."""
         self._keys = KeyLockRegistry()
+        self._resolved: dict[Path, Path] = {}
 
     def lock_for(self, path: Path) -> threading.RLock:
         """The lock of a folder or file, shared by every store object that uses the same path.
+
+        Resolving a path asks the file system (2 to 5 ms on Windows) and every store object asks for its
+        lock, so the Activity of 150 projects spent most of its time there: each spelling is resolved once.
 
         Args:
             path: the folder or file to lock (resolved, so every spelling of it shares one lock).
@@ -52,7 +56,11 @@ class FolderLockRegistry:
         Returns:
             The re-entrant lock of that path; the same one every time.
         """
-        return self._keys.lock_for(path.resolve())
+        spelled = path.absolute()
+        resolved = self._resolved.get(spelled)
+        if resolved is None:
+            resolved = self._resolved.setdefault(spelled, path.resolve())
+        return self._keys.lock_for(resolved)
 
 
 def folder_lock_registry() -> Callable[[Path], threading.RLock]:
