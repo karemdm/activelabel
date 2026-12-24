@@ -34,6 +34,7 @@ from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment import weights_cache
+from activelabel.training.environment.packages import IMAGE_PACKAGES
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
@@ -41,7 +42,7 @@ from activelabel.workspace.projects import Project
 LOG = logging.getLogger(__name__)
 WORKER = "embed"
 KIND = "similarity"
-PACKAGES = embedding_models.BASE_PACKAGES
+PACKAGES = IMAGE_PACKAGES
 #: Fewest active images for a map (t-SNE needs 5; fewer images are easier to look at one by one).
 MIN_IMAGES = 5
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to similarity.json

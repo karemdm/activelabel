@@ -8,6 +8,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.tasks import TILE_KINDS
+from activelabel.training.environment.packages import HF_PACKAGES, TORCH_PACKAGES
 
 FAMILIES = ("torchvision", "timm", "smp", "transformers", "ultralytics")
 STARTS = ("transfer", "finetune", "scratch")
@@ -560,12 +561,11 @@ TILE_PARAMS: tuple[ParamSpec, ...] = (
 )
 #: Names of the tile settings.
 TILE_PARAM_NAMES = tuple(p.name for p in TILE_PARAMS)
-TV = ("torch", "torchvision")
-TIMM = ("torch", "torchvision", "timm")
+TV = TORCH_PACKAGES
+TIMM = (*TORCH_PACKAGES, "timm")
 ULTRA = ("ultralytics",)
-SMP = ("torch", "torchvision", "segmentation-models-pytorch")
-#: scipy: the Hungarian matcher of the DETR, RT-DETR and Mask2Former losses (#1778).
-HF = ("torch", "torchvision", "transformers", "scipy")
+SMP = (*TORCH_PACKAGES, "segmentation-models-pytorch")
+HF = HF_PACKAGES
 TRANSFORMER = {"lr": 0.0001}
 #: Detectors keep the proportions of the photo by default (torchvision's own resize did too).
 TV_DET = {
