@@ -438,6 +438,7 @@ test('Replace says what it removes, asks before applying, and the text beside Im
       const dialog = document.querySelector('dialog');
       assert.ok(dialog.textContent.includes('89 current annotations in 20 images will be removed.'));
       dialog.returnValue = value;
+      dialog.removeAttribute('open');   // closing is what settles the question
       dialog.dispatchEvent(new window.Event('close'));
       await wait();
     };
@@ -715,6 +716,7 @@ test('the safety copies are a list with each copy\'s reason and size, and Restor
     assert.deepEqual(restored, [], 'it asks first');
     const asking = document.querySelector('dialog[open]');
     asking.returnValue = 'ok';   // what the submit button does
+    asking.removeAttribute('open');   // closing is what settles the question
     asking.dispatchEvent(new window.Event('close'));
     await wait();
     assert.deepEqual(restored, ['/api/projects/1/annotations/backups/classes-1.bak.json/restore']);
