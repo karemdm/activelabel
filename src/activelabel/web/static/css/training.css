@@ -665,3 +665,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 9rem; }
 .rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 7rem; }
 .rt-table th[data-col="alerts"], .rt-table td[data-col="alerts"] { width: 1%; padding-left: 0; }
+@media (max-width: 1279px) {   /* at 1024 px the columns added up to 28 px more than the box: the table scrolled and cut the row menu */
+  .rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 8rem; }
+  .rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 5.5rem; }
+}
