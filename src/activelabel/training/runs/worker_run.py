@@ -185,14 +185,19 @@ class WorkerTraining(ProcessRunner):
                     steps=total,
                 )
         elif kind == "epoch":
-            row = {k: v for k, v in event.items() if k not in ("event", "checkpoint")}
+            # a worker may name the value its run is selected and shown by (#2598, regression: ``rmse_norm``)
+            chosen = str(event.get("selection") or "")
+            row = {k: v for k, v in event.items() if k not in ("event", "checkpoint", "selection")}
             with (target.dir / "metrics.jsonl").open("a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps(row) + "\n")
             fields: dict[str, Any] = {"epoch": row.get("epoch", 0), "step": None, "steps": None}
             if event.get("checkpoint"):  # last.pt holds this epoch: the run can resume after it
                 fields["checkpoint_epoch"] = row.get("epoch", 0)
+            if chosen:
+                fields["selection"] = chosen
             if row.get("best"):
-                fields["best"] = {"epoch": row.get("epoch"), "value": row.get(metric_key)}
+                key = f"val_{chosen}" if chosen else metric_key
+                fields["best"] = {"epoch": row.get("epoch"), "value": row.get(key)}
             target.update(**fields)
             target.clock.epoch(progress, int(row.get("epoch") or 0))
             log.write(text + "\n")

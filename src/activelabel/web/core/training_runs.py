@@ -143,7 +143,9 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         "fold": config.fold,
         "start": config.start,
         "mode": config.mode,
-        "metric": config.metric,
+        # the value the run is selected and shown by: a regression of two targets or more is ranked by its
+        # normalised error (``rmse_norm``, #2598), the error in mixed units would weigh grams over years
+        "metric": run.get("selection") or config.metric,
         "augmentations": config.augmentations,
     }
 

@@ -69,3 +69,31 @@ def test_setup_events_add_up_in_the_status_and_the_log_says_each_value_once(tmp_
     assert store.get(n)["setup"] == {"reproducibility": {"seed": 42}, "device": "cpu"}
     text = log_path.read_text(encoding="utf-8")
     assert text.count("reproducibility") == 1 and text.count("setup: ") == 2
+
+
+class _Progress:
+    """Stands for the progress handle of the job: the clock reports to it."""
+
+    def update(self, **_fields):
+        return None
+
+
+def test_an_epoch_that_names_its_selection_keeps_that_value_as_the_best(tmp_path):
+    """#2598: a regression of two targets is shown by its normalised error, not the mean of mixed units."""
+    store = RunStore(tmp_path / "runs")
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    log_path = tmp_path / "log.txt"
+    target = runs_ranking.Target(
+        store.path(n), log_path, lambda **f: store.update(n, **f), runs_ranking.EpochClock(1)
+    )
+    state = {"results": None, "error": "", "last": 0.0, "warnings": []}
+    event = {"event": "epoch", "epoch": 1, "best": True, "val_rmse": 10.8, "val_rmse_norm": 0.7}
+    with log_path.open("w", encoding="utf-8") as log:
+        runner._handle(
+            json.dumps({**event, "selection": "rmse_norm"}), log, target, _Progress(), "val_rmse", state
+        )
+    run = store.get(n)
+    assert run["best"] == {"epoch": 1, "value": 0.7} and run["selection"] == "rmse_norm"
+    rows = (store.path(n) / "metrics.jsonl").read_text(encoding="utf-8")
+    assert "selection" not in rows and "val_rmse_norm" in rows

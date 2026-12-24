@@ -402,4 +402,6 @@ class ChildRuns(WorkerTraining):
                 **(_fold_spread(summary) if n_folds > 1 else {}),
             },
             best_child=best_id,
+            # the value the children were selected and shown by (#2598): the grid shows it too
+            **({"selection": best_results["selection"]} if best_results.get("selection") else {}),
         )

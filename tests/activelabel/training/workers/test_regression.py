@@ -110,7 +110,8 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     )
     assert results["test"].get("ci") is None or results["test"]["ci"]["metric"] == "rmse_norm"
     epochs = [f for e, f in seen if e == "epoch"]
-    assert {"val_rmse", "val_mae", "val_r2"} <= set(epochs[0])
+    assert {"val_rmse", "val_mae", "val_r2", "val_rmse_norm", "val_mae_norm"} <= set(epochs[0])
+    assert epochs[0]["selection"] == "rmse_norm"  # two targets: the run is shown by it (#2598)
     # two targets: the best epoch is the one of the lowest normalised error (#885), not of the plain RMSE
     assert results["selection"] == "rmse_norm" and "rmse_norm" in results["val"]
     assert results["best_epoch"] in {f["epoch"] for f in epochs}
