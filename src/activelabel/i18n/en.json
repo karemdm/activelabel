@@ -5051,6 +5051,7 @@
   "annotator.tab_shapes": "Shapes",
   "annotator.resize_panel": "Panel width (drag or use the arrows; double click restores the default)",
   "annotator.shapes_empty": "No shapes on this image.",
+  "annotator.attributes": "Attributes",
   "annotator.shapes_count_one": "{n} shape on this image",
   "annotator.shapes_count_other": "{n} shapes on this image",
   "annotator.shape_points_one": "{n} point",

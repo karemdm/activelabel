@@ -426,7 +426,7 @@ function listen(s) {
  *   remove: () => boolean, removePose: () => boolean, toggleVisible: () => boolean, skip: () => boolean,
  *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
  *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[], setTool: (id: string) => void,
- *   tool: () => string, duplicate: () => boolean, cancel: () => boolean,
+ *   tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything.
  */
@@ -457,6 +457,7 @@ export function createPointEditor({ canvas, classes, colors = () => ({}), names 
     setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
     flush: () => flush(s),
     labels: () => s.labels,
+    replace: (labels) => { if (!s.editable) return false; flush(s); change(s, labels); render(s); return true; },
     setTool: (id) => setTool(s, id),
     tool: () => s.tool,
     duplicate: () => duplicate(s),

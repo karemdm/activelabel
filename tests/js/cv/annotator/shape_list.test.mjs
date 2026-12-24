@@ -47,3 +47,18 @@ test('#1661: a click or Enter selects the shape, the arrows move between the row
   assert.deepEqual(done, [['select', 0], ['select', 0], ['delete', 0]]);
   list.element.remove();
 });
+
+test('#1667: the place under the list shows what belongs to the selected shape and keeps the focus of its control', () => {
+  const list = s.createShapeList({ colorOf: () => '#000', onSelect: () => {}, onDelete: () => {} });
+  document.body.append(list.element);
+  const form = () => { const box = document.createElement('div'); const input = document.createElement('input'); input.setAttribute('data-attr', 'color'); box.append(input); return box; };
+  list.setDetails(form());
+  const box = list.element.querySelector('.annot-shape-details');
+  assert.equal(box.hidden, false);
+  box.querySelector('input').focus();
+  list.setDetails(form());
+  assert.equal(document.activeElement, box.querySelector('input'), 'the new control has the focus');
+  list.setDetails(null);
+  assert.equal(box.hidden, true);
+  assert.equal(box.children.length, 0);
+});
