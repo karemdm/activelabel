@@ -25,6 +25,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  *   The project page's shared state.
  * @property {number|string} projectId The project.
  * @property {() => void} renderStepper Draws the steps again (their counts changed).
+ * @property {(tab: string, scroll?: boolean) => void} showTab Opens another step.
  */
 
 /**
@@ -51,6 +52,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {number} [lightReads] Reads of only the active runs since the last whole one.
  * @property {Set<number>} [deleting] The runs being deleted.
  * @property {HTMLElement} [pagerBox] Holds the pager.
+ * @property {HTMLElement} [nextBox] Holds the line that says the next step once a run is saved as a model.
  * @property {HTMLElement} [countText] How many runs the filter keeps.
  * @property {HTMLSelectElement} [statusSelect] The status filter.
  * @property {ReturnType<typeof setTimeout>|null} [typingTimer] Waits for the end of the typing in the filter field.
@@ -135,6 +137,7 @@ export function createTrainingState(page, redraw) {
   state.lightReads = 0;
   state.deleting = new Set();
   state.pagerBox = el('div', { class: 'rt-pager' });
+  state.nextBox = el('div', { class: 'rt-next' });
   state.redraw = redraw;
   state.reload = () => { state.pageNo = 0; state.tagSig = ''; state.load(true); };
   state.catalog = null;

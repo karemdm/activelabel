@@ -8,7 +8,7 @@ import { add, el, fill, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { emptyState, errorState } from '../../shell/widgets.js';
+import { emptyState, errorState, nextStep } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
 import { countVersions } from '../project/step_counts.js';
 import { normSizes, trainBlockReason } from './version_card.js';
@@ -21,7 +21,7 @@ import { versionsTable } from './versions_table.js';
  * @property {Record<string, any>} ctx The context the steps share (`jobs`, `watchers`, `panels`, `versions`, ...).
  * @property {number} projectId The project.
  * @property {() => void} renderStepper Draws the step bar again.
- * @property {(tab: string) => void} showTab Opens another step.
+ * @property {(tab: string, scroll?: boolean) => void} showTab Opens another step.
  */
 
 /**
@@ -31,7 +31,7 @@ import { versionsTable } from './versions_table.js';
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
  * @property {() => void} renderStepper Draws the step bar again.
- * @property {(tab: string) => void} showTab Opens another step.
+ * @property {(tab: string, scroll?: boolean) => void} showTab Opens another step.
  * @property {HTMLElement} node The step's section.
  * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls (`mount`, `refresh`, `count`, ...).
  * @property {HTMLElement} listBox Where the list of versions is drawn.
@@ -98,6 +98,15 @@ function leadVersion(state) {
   return v && !state.ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
 }
 
+/** The way on after a version: the line stays while no run has trained on a version (the toast of "Version created" is gone in seconds).
+ *  @param {DatasetsState} state The step.
+ *  @returns {HTMLElement|null} The line, or null once the project has a run or the newest version cannot train yet. */
+function nextTraining(state) {
+  const v = state.versions[0];
+  if (!v || state.ctx.runCount || v.incomplete) return null;
+  return nextStep(t('step.training'), () => state.showTab('training', true));
+}
+
 /** @param {DatasetsState} state The step. */
 function draw(state) {
   if (!state.loaded) return;
@@ -105,11 +114,11 @@ function draw(state) {
   state.newBtn.hidden = !state.versions.length;
   state.newBtn.classList.toggle('primary', lead == null);
   fill(state.listBox, state.versions.length
-    ? versionsTable(state, state.versions, {
+    ? el('div', null, versionsTable(state, state.versions, {
       open: state.open, sort: state.sort, lead,
       toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); },
       onSort: (sort) => { state.sort = sort; draw(state); },
-    })
+    }), nextTraining(state))
     : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'))));
 }

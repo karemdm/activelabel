@@ -240,7 +240,7 @@ test('without a map and a pre-annotation one panel says what is missing and offe
   const opened = [];
   const made = block(opened);
   await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => made.load());
-  assert.equal(made.node.querySelector('#al-missing p').textContent, 'To suggest the next images, compute the map or pre-annotate.');
+  assert.equal(made.node.querySelector('#al-missing p').textContent, EN['al.missing']);
   assert.equal(made.node.querySelector('#al-run'), null);
   assert.equal(made.node.querySelector('#al-diversity'), null);
   assert.equal(made.node.querySelector('#al-suggest'), null);
@@ -310,4 +310,19 @@ test('with nothing to review, no round and no way to rank the images, the tab is
   assert.equal(made.node.querySelector('#al-rounds-h'), null);
   assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
   made.node.remove();
+});
+
+test('#2490: the empty state of the Rounds also leads to annotating yourself in the app, for the types the app can annotate', async () => {
+  const empty = { ...OVERVIEW, runs: [], embeddings: false, rounds: [], review: 0 };
+  const made = block();
+  await withApi({ '/active-learning': empty }, () => made.load());
+  const link = made.node.querySelector('#al-annotate-self');
+  assert.equal(link.getAttribute('href'), '#annotations/annotate');
+  assert.equal(link.textContent, EN['overview.act_annotate_app']);
+  assert.equal(link.classList.contains('primary'), false, 'computing the map stays the primary action');
+  made.node.remove();
+  const regression = block([], { task: 'regression', capabilities: CAPABILITIES.regression }, 0);
+  await withApi({ '/active-learning': empty }, () => regression.load());
+  assert.equal(regression.node.querySelector('#al-annotate-self'), null);
+  regression.node.remove();
 });

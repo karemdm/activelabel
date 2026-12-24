@@ -3,7 +3,7 @@
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
-import { annotatorPath } from '../annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { openLightbox } from '../images/lightbox.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
@@ -280,6 +280,14 @@ function prerequisiteButtons(block) {
       : el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate')),
   ];
 }
+/** The way in for a project with nothing to rank by: annotate a few images yourself in the app (the Annotate in the app
+ *  tab), for the types the app can annotate; the same button as the Overview checklist.
+ *  @param {NextImagesState} block
+ *  @returns {HTMLElement|null} */
+function annotateYourself(block) {
+  if (!ANNOTATOR_TYPES.includes(block.ctx.project && block.ctx.project.task)) return null;
+  return el('a', { class: 'btn', id: 'al-annotate-self', href: '#annotations/annotate' }, icon('edit', 16), t('overview.act_annotate_app'));
+}
 /** @param {NextImagesState} block */
 function formNode(block) {
   const run = runOf(block);
@@ -402,7 +410,7 @@ function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
     /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
-    fill(block.node, emptyState('target', { title: t('al.title'), text: t(needsTraining(block) ? 'al.missing_train' : 'al.missing'), level: 3 }, ...prerequisiteButtons(block)), block.live);
+    fill(block.node, emptyState('target', { title: t('al.title'), text: t(needsTraining(block) ? 'al.missing_train' : 'al.missing'), level: 3 }, ...prerequisiteButtons(block), annotateYourself(block)), block.live);
     return;
   }
   fill(block.node,

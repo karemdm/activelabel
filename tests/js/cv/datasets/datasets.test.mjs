@@ -382,3 +382,24 @@ test('#2015: the version list is drawn again when the language changes (the labe
   panel.node.remove();
   setMessages(en, 'en');
 });
+
+test('#2490: the newest version keeps a line that leads on to training until the project has a run', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const opened = [];
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: {}, watchers: [], runCount: 0 };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: (tab, scroll) => opened.push([tab, scroll]) });
+  const version = { version: 1, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version] }) });
+  try {
+    await panel.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  panel.node.querySelector('.next-step [data-act="next-step"]').click();
+  assert.deepEqual(opened, [['training', true]]);
+  ctx.runCount = 1;
+  panel.show();
+  assert.equal(panel.node.querySelector('.next-step'), null);
+});
