@@ -13,7 +13,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
-- The release workflow publishes the wheel and the sdist to PyPI with Trusted Publishing, after the approval of the draft; `pip install activelabel` is the main way to install (RELEASING.md lists the one-time setup on pypi.org).
+- Install with one `pip` command and no git or account: ActiveLabel is not on PyPI, and the command installs the wheel that each GitHub release carries (`pip install https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl`; `"activelabel[fiftyone] @ <URL>"` adds FiftyOne). The release workflow checks the file name of the wheel.
+
+### Fixed
+
+- The message that asks for FiftyOne (the 501 answer, `/api/features`, the jobs and the buttons) shows a command that works without PyPI: it points at the wheel of the running version (#2605).
 
 ## 0.8.0 - 2026-12-24
 

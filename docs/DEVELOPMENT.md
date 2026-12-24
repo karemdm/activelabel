@@ -8,6 +8,10 @@ roadmap is in [ASSESSMENT.md](ASSESSMENT.md).
 
 Python 3.12 or newer (CI runs 3.12).
 
+To use ActiveLabel, not to change it, install the wheel of a release (it is not on PyPI; no git, no account):
+`python -m pip install https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl`, or `"activelabel[fiftyone] @ https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl"` for FiftyOne too
+(RELEASING.md, step 6, moves the version in this command at each release). The clone below is for development.
+
 ```bash
 git clone https://github.com/karemdm/activelabel.git
 cd activelabel

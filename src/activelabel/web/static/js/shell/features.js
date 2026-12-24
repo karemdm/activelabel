@@ -32,7 +32,7 @@ export const setFeatures = (f) => { current = f; pending = Promise.resolve(f); m
 export const fiftyoneMissing = () => !!current && !!current.fiftyone && current.fiftyone.installed === false;
 
 /** The command that installs FiftyOne. */
-export const fiftyoneInstall = () => (current && current.fiftyone && current.fiftyone.install) || 'pip install "activelabel[fiftyone]"';
+export const fiftyoneInstall = () => (current && current.fiftyone && current.fiftyone.install) || 'pip install "activelabel[fiftyone] @ <URL of the wheel of the release>"';
 
 /** Copies a text to the clipboard (with the old fallback where the clipboard API is refused). Resolves true/false. */
 export async function copyText(text) {

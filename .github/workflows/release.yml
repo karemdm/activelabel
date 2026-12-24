@@ -5,8 +5,8 @@ name: release
 # Linux and Windows and creates a DRAFT GitHub release with the notes grouped by label
 # (.github/release.yml). Nothing is public until a person reviews the draft and publishes it. The "release"
 # environment (Settings > Environments) can have required reviewers, so the draft also waits for an approval.
-# The "pypi" job then uploads the same wheel and sdist to PyPI with Trusted Publishing (OIDC, no token); it runs
-# only after the approved "draft-release" job.
+# The wheel keeps the name activelabel-X.Y.Z-py3-none-any.whl, so the install command of the README
+# (pip install <URL of the wheel of the release>) works without PyPI, git or an account.
 on:
   push:
     tags: ["v*"]
@@ -53,6 +53,8 @@ jobs:
           python -m build
       - name: The wheel version must be the tag (strict check, no exception before the first tag)
         run: python tests/package/check_version.py dist/*.whl "${GITHUB_REF_NAME#v}"
+      - name: The wheel has the file name that the install command of the README uses
+        run: test -f "dist/activelabel-${GITHUB_REF_NAME#v}-py3-none-any.whl"
       - name: The sdist carries the same version
         run: test -f "dist/activelabel-${GITHUB_REF_NAME#v}.tar.gz"
       - name: The wheel has every file of the package
@@ -113,17 +115,3 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft \
             --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
-
-  pypi:
-    needs: draft-release  # after the approval of the "release" environment: nothing reaches PyPI before it
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: pypi
-    permissions:
-      id-token: write  # Trusted Publishing: PyPI trusts the OIDC token of this workflow, so no secret is stored
-    steps:
-      - uses: actions/download-artifact@v8  # the very files that the smoke test installed
-        with:
-          name: dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
