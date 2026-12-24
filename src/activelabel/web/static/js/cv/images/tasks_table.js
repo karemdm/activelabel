@@ -3,6 +3,7 @@
  * the name (or its rename form), the numbers, the progress and a menu of actions; a task with several jobs unfolds
  * them under its row. The step gives the table the state the rows share and the actions it cannot do alone. */
 import { annotateHere } from '../annotations/annotate_tab.js';
+import { jobToolbar, needsJobSearch } from './tasks_list.js';
 import { toolName } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
@@ -141,7 +142,16 @@ function jobRows(task, env, filtered) {
   if (jobCount(task) < 2 || !env.expanded.has(task.id)) return null;
   const page = env.jobsOf ? env.jobsOf(task) : { jobs: task.jobs || [], total: (task.jobs || []).length };
   if (!page) return [{ key: 'loading', className: 'job-li', full: el('span', { class: 'muted small', 'aria-busy': 'true' }, t('item_picker.loading')) }];
-  const rows = page.jobs.map((j) => {
+  const query = env.jobQuery ? env.jobQuery(task) : { q: '', progress: '' };
+  const searching = Boolean(query.q.trim() || query.progress);
+  const rows = [];
+  if (env.onJobQuery && (needsJobSearch(page) || searching)) {   // a task with a few jobs needs no search
+    rows.push({ key: 'search', className: 'job-search', full: jobToolbar(task, query, (change) => env.onJobQuery(task, change)) });
+  }
+  if (!page.jobs.length && searching) {
+    rows.push({ key: 'no-match', className: 'job-more', full: el('span', { class: 'muted small job-more-line' }, t('tasks.jobs_no_match')) });
+  }
+  rows.push(...page.jobs.map((j) => {
     const on = filtered && env.filter().job === j.n;
     /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
     const rj = j.remote || (task.remote && (task.remote.jobs || []).find((x) => x.n === j.n));
@@ -161,7 +171,7 @@ function jobRows(task, env, filtered) {
       annotate: j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n, 'images/tasks') : null,
       menu: openMenu(task, env, j.n),
     } };
-  });
+  }));
   if (page.jobs.length < page.total) {
     rows.push({ key: 'more', className: 'job-more', full: el('span', { class: 'job-more-line' },
       el('span', { class: 'muted small' }, t('item_picker.showing', { shown: num(page.jobs.length), total: num(page.total) })),
@@ -269,6 +279,8 @@ function columns(env, tasks) {
  * @param {(task: object) => ({jobs: object[], total: number}|null)} [env.jobsOf] The jobs read so far of an unfolded task
  *   (null while they are read); without it the task's own `jobs` are listed.
  * @param {(task: object) => void} [env.moreJobs] Reads the next page of the jobs of a task.
+ * @param {(task: object) => {q: string, progress: string}} [env.jobQuery] The job number and progress filter typed under a task.
+ * @param {(task: object, change: object) => void} [env.onJobQuery] Searches the jobs of a task again.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} [env.onSort] Sorts on the server (#1701): the rows
  *   come sorted; without it the table sorts the rows it has.
  * @returns {HTMLElement} The table in its scrolling box.

@@ -71,6 +71,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {number} [taskTotal] How many tasks the search and the filter keep.
  * @property {boolean} [linked] Whether a task is linked with CVAT.
  * @property {Map<number, *>} [jobsOf] The jobs read so far of each unfolded task.
+ * @property {Map<number, {q: string, progress: string}>} [jobQuery] The job number and progress filter typed under each task.
  * @property {HTMLElement} [tasksHead] The head of the Tasks and jobs tab.
  * @property {HTMLElement} [newTaskBtn] The New task button, at the right of the tab row.
  * @property {HTMLElement} [addBtn] The Add images button of the Gallery, at the right of the tab row.
