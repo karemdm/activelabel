@@ -6,6 +6,7 @@
  * file and rebuild the thumbnails. */
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
+import { can } from '../../shell/capabilities.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -122,7 +123,7 @@ export function integrityCard(page, onRemoved = () => {}) {
     check.rebuilding = active;
   });
   const node = el('div', { class: 'integrity' },
-    el('p', { class: 'muted' }, t('integrity.help')),
+    el('p', { class: 'muted' }, t(can(page.ctx.project, 'keypoint_schema') ? 'integrity.help_pose' : 'integrity.help')),   // the pose check is said only where it applies
     el('p', { class: 'integrity-actions' }, check.button, check.thumbsBtn),
     check.last,
     check.result);
@@ -138,6 +139,7 @@ function removeButton(check, count) {
  *  @param {IntegrityCheck} check */
 async function run(check) {
   check.button.disabled = true;
+  check.last.hidden = true;   // "Not checked yet" and "Checking…" must not stand together
   fill(check.result, el('p', { class: 'muted' }, t('integrity.checking')));
   try {
     const report = await api('GET', check.base);
@@ -149,6 +151,7 @@ async function run(check) {
     toastError(err);
   } finally {
     check.button.disabled = false;
+    check.last.hidden = false;
   }
 }
 /** @param {IntegrityCheck} check */

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { projectOf } from '../../helpers/capabilities.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -76,7 +77,10 @@ test('the card reads nothing until "Check now", then shows the report and the da
     const card = integrityCard(makePage());
     assert.deepEqual(asked, []);
     assert.match(card.node.textContent, /Not checked yet/);
-    await card.run();
+    const running = card.run();
+    assert.equal(card.node.querySelector('.integrity-last').hidden, true, 'while it checks, "Not checked yet" is not shown beside "Checking…"');
+    await running;
+    assert.equal(card.node.querySelector('.integrity-last').hidden, false);
     assert.deepEqual(asked, ['/api/projects/7/integrity']);
     assert.match(card.node.textContent, /cat\.png/);
     assert.match(card.node.textContent, /Last check: /);
@@ -170,4 +174,12 @@ test('files without a record and tasks with missing images get their own lists (
   assert.match(all, /Imported: 18 images missing/);
   const only = reportNodes({ ...SOUND, ok: false, orphan_files: ['images/a.png'] }).filter(Boolean);
   assert.equal(only.filter((n) => n.tagName === 'DETAILS').length, 1);
+});
+
+test('the help names the pose check only for a keypoints project', () => {
+  const page = makePage();
+  page.ctx.project = projectOf('detection');
+  assert.doesNotMatch(integrityCard(page).node.textContent, /pose/);
+  page.ctx.project = projectOf('keypoints');
+  assert.match(integrityCard(page).node.textContent, /each pose has the project's number of points/);
 });
