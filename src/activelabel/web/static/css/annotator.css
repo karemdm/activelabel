@@ -139,7 +139,6 @@ a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary)
 .annot-attrs { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 .annot-attrs legend { padding: 0 var(--space-1); font-size: var(--text-xs); font-weight: 600; }
 .annot-attr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
-.annot-attr.is-bool { display: flex; }
-.annot-attr.is-bool input { margin: 0; }
+.annot-attr.is-bool input { margin: 0; justify-self: start; }
 .annot-attr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .annot-attr input:not([type="checkbox"]), .annot-attr select { min-width: 0; }

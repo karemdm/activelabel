@@ -93,7 +93,7 @@ function control(spec, value, editable, onChange) {
   });
   input.addEventListener('keydown', (event) => { if (/** @type {KeyboardEvent} */ (event).key !== 'Escape') event.stopPropagation(); });   // typing is not a shortcut
   const name = el('span', { class: 'annot-attr-name', translate: 'no' }, spec.name);
-  return el('label', { class: `annot-attr is-${spec.type}` }, ...(spec.type === 'bool' ? [input, name] : [name, input]));
+  return el('label', { class: `annot-attr is-${spec.type}` }, name, input);
 }
 
 /**
