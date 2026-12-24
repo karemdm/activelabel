@@ -259,7 +259,25 @@ export function openModal(dlg, { dirty = null } = {}) {
     head.append(title, el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dlg) }, icon('close', 18)));
   }
   dlg.showModal();
+  closeOnEscape(dlg);
   if (dirty) guardDialog(dlg, dirty);
+}
+
+/**
+ * Esc closes the dialog even where the browser does not send `cancel` for it (WebKit, #2381): when the key was pressed
+ * and no `cancel` event came right after, the dialog closes as the X does (asking first when it has changes).
+ * @param {HTMLDialogElement} dlg The dialog.
+ */
+function closeOnEscape(dlg) {
+  let cancelled = false;
+  dlg.addEventListener('cancel', () => { cancelled = true; });
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    cancelled = false;
+    setTimeout(() => {
+      if (!cancelled && dlg.open && dlg.getAttribute('aria-busy') !== 'true') requestClose(dlg);
+    }, 0);
+  });
 }
 
 /**

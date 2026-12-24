@@ -412,3 +412,22 @@ test('closeOpenDialogs leaves open the dialogs the selector names (the detail th
   kept.remove();
   other.remove();
 });
+
+test('Esc closes a dialog the browser sends no cancel for, and not one that did get the cancel event (#2381)', async () => {
+  const esc = (dlg) => dlg.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const quiet = document.createElement('dialog');
+  document.body.append(quiet);
+  openModal(quiet);
+  esc(quiet);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(quiet.hasAttribute('open'), false, 'WebKit: the key came and no cancel, so the page closes it');
+  const normal = document.createElement('dialog');
+  document.body.append(normal);
+  openModal(normal);
+  normal.addEventListener('cancel', (e) => e.preventDefault());   // a dialog that holds its Esc (a request is running)
+  esc(normal);
+  normal.dispatchEvent(new window.Event('cancel', { cancelable: true }));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(normal.hasAttribute('open'), true, 'a cancel that came and was held stays held');
+  quiet.remove(); normal.remove();
+});
