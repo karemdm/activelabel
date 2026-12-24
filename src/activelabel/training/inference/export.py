@@ -231,10 +231,10 @@ class ModelExports(ProcessRunner):
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
             info = self._run_export(project_id, number, fmt, cmd, tmp, folder / "export.log", progress)
             info["sha256"] = file_sha256(folder / EXPORT_FILES[fmt])
-            store.set_export(number, fmt, status=DONE, finished=now(), message="", **info)
+            store.set_export(number, fmt, status=DONE, finished=now(), message="", cancelling=False, **info)
         except Cancelled:
             self._drop_partial_export(store, number, fmt)
-            store.set_export(number, fmt, status=CANCELLED, finished=now(), message="")
+            store.set_export(number, fmt, status=CANCELLED, finished=now(), message="", cancelling=False)
         except ModelNotFound:
             self._export_failed(store, number, fmt, "This model was deleted.")
         except FileNotFoundError:
@@ -274,6 +274,8 @@ class ModelExports(ProcessRunner):
         """
         ModelExports._drop_partial_export(store, number, fmt)
         try:
-            store.set_export(number, fmt, status=FAILED, error=message, error_code=code, finished=now())
+            store.set_export(
+                number, fmt, status=FAILED, error=message, error_code=code, finished=now(), cancelling=False
+            )
         except ModelNotFound:
             pass  # the model folder is gone: nothing to record

@@ -1,12 +1,16 @@
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
+from activelabel.jobs.jobs import Cancelled
 from activelabel.jobs.scheduler import CPU
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.inference import export as export_module
 from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports, check_image
 from activelabel.training.models import store as store_module
 from activelabel.training.models.own_models import new_card
@@ -122,6 +126,27 @@ def test_a_running_export_is_marked_cancelling_until_it_stops_and_a_new_one_clea
         monkeypatch.setattr(store_module, "export_formats", lambda card: ["onnx"])
         monkeypatch.setattr(runner, "_submit_export", lambda *args: None)  # only the card matters here
         assert runner.enqueue_export(1, 1, "onnx")["exports"]["onnx"]["cancelling"] is False
+    finally:
+        runner.shutdown()
+
+
+def test_the_cancelling_mark_is_cleared_once_the_cancel_completes(tmp_path, monkeypatch):
+    """A running export marked ``cancelling`` ends as cancelled with the mark cleared."""
+    store = own_model(tmp_path / "project")
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
+
+    def stop(*args, **kwargs):
+        raise Cancelled()
+
+    try:
+        config = RunConfig(dataset=1, model="resnet18")
+        (store.path(1) / "config.yaml").write_text(config.to_yaml(), encoding="utf-8")
+        store.set_export(1, "onnx", status="running", cancelling=True)
+        monkeypatch.setattr(export_module, "get_model", lambda model_id: get_model("resnet18"))
+        monkeypatch.setattr(runner.environment, "ensure", stop)
+        runner._export(1, 1, "onnx", SimpleNamespace(check=lambda: None))
+        entry = store.get(1)["exports"]["onnx"]
+        assert entry["status"] == "cancelled" and entry["cancelling"] is False
     finally:
         runner.shutdown()
 
