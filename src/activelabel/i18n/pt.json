@@ -3655,7 +3655,7 @@
   "settings.theme_light": "Claro",
   "settings.theme_dark": "Escuro",
   "settings.theme_system": "Do sistema",
-  "settings.theme_help": "Do sistema segue o tema claro ou escuro do sistema operacional.",
+  "settings.theme_help": "A opção \"Do sistema\" segue o tema claro ou escuro do sistema operacional.",
   "settings.workspace_title": "Workspace",
   "settings.workspace_help": "Ferramentas para o workspace inteiro: o pacote de diagnóstico e a verificação de integridade de todos os projetos.",
   "settings.licences_title": "Licenças aceitas",
