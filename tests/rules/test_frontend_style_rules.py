@@ -31,6 +31,8 @@ RULES = [
     (".sync-dir", "overflow-wrap", "anywhere", ""),
     (".dir-sub", "grid-template-columns", "minmax(0, 1fr)", ""),
     (".ds-empty p", "text-wrap", "balance", ""),
+    (".tr-table-wrap.dt-wrap", "overflow-y", "auto", ""),  # rows past the 70vh box stay reachable
+    (".dt-wrap:has(.tasks-table)", "max-height", "none", ""),  # a page of 50 tasks scrolls with the page
 ]
 
 

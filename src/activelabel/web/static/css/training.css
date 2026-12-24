@@ -75,6 +75,7 @@ table.dt tbody tr.is-chosen td { background: var(--accent-soft); }
 table.dt th.num, table.dt td.num { text-align: right; }
 table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
 table.dt td.dt-menu { overflow: visible; }
+.tr-table-wrap.dt-wrap { overflow-y: auto; }   /* the plain .tr-table-wrap (hidden, for the short tables) beat .dt-wrap: the 70vh box cut the rows below it with no way to scroll to them */
 .dt-wrap:has(.menu-wrap .menu) { overflow: visible; }   /* a row menu opens over the table: the scrolling box cut it to its first items (#1634) */
 .dt-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
@@ -366,6 +367,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 @media (max-width: 960px) { .models-table .dt-secondary { display: none; } }
 /* the page already scrolls: the models table grows with its rows, and with the evaluation of a model open, instead of scrolling inside */
 .dt-wrap:has(.models-table) { max-height: none; }
+.dt-wrap:has(.tasks-table) { max-height: none; }   /* a page of 50 tasks scrolls with the page, as the versions, the models and the projects do: no box that cuts the rows and the row menu (#1634) */
 @media (max-width: 767px) {   /* a phone: name, result, Current or its button, and the menu */
   table.models-table > :where(thead, tbody) > tr > :where(th, td) { padding: 0 4px; }
   .models-table .md-current { font-size: 0; gap: 0; padding-inline: var(--space-1); }   /* the star alone; the word stays for screen readers */
