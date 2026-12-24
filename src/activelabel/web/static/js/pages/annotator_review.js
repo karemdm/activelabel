@@ -440,7 +440,7 @@ function onSaved(a, id, data) {
   if (item) track(a, item, data.labels);
   a.failed.delete(id);
   refreshUnsent(a);
-  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); }
+  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); a.end.hidden = a.items[a.at].pending > 0 || nextPending(a.items, a.at) >= 0; }   // an undo at the end of the queue brings a suggestion back
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);
 }
