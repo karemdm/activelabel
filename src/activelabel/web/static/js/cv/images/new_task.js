@@ -4,7 +4,8 @@ import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './clas
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from '../common/names.js';
 import { dropEntries, emptyReport, mergeReport, reportCard } from './upload_report.js';
 import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, resetVideo } from './new_task_video.js';
-import { api } from '../../shell/api.js';
+import { api, apiUpload } from '../../shell/api.js';
+import { durationText } from '../../shell/duration.js';
 import { guardDialog, requestClose } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
@@ -225,37 +226,31 @@ async function startUpload(dialog, entries) {
   let cancelled = false;
   let created = null; // the task made by the first chunk
   let failure = null; // why the upload stopped (a rejected name, a server error)
-  const draw = () => {
-    dialog.progressBox.hidden = false;
-    fill(dialog.progressBox,
-      el('div', { class: 'upload-line' },
-        el('strong', null, tn('images.uploading', files.length, { done: num(sent) })),
-        el('span', { class: 'muted', translate: 'no' }, stagedWhat(files)),
-        el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => dialog.controller.abort() }, t('common.cancel'))),
-      progressBar(sent, files.length, t('images.upload_progress')));
-  };
-  draw();
+  const up = uploadBox(dialog, files);
   for (let i = 0; i < files.length; i += CHUNK) {
     const chunk = files.slice(i, i + CHUNK);
     const form = new FormData();
     chunk.forEach((e) => form.append('files', e.file, e.name));
+    const chunkBytes = bytesOf(chunk);
+    const onProgress = (/** @type {number} */ loaded, /** @type {number} */ total) => up.draw(sent, up.doneBytes + chunkBytes * Math.min(1, loaded / (total || 1)));
     try {
       if (!created) {
         form.append('name', dialog.nameInput.value.trim());
         form.append('job_size', jobSize);
         form.append('open', 'true');
-        const res = await api('POST', `/projects/${dialog.projectId}/tasks`, { body: form, signal: dialog.controller.signal });
+        const res = await apiUpload(`/projects/${dialog.projectId}/tasks`, form, { signal: dialog.controller.signal, onProgress });
         created = res.task;
         mergeReport(merged, res.report || {});
       } else {
-        mergeReport(merged, await api('POST', `/projects/${dialog.projectId}/tasks/${created.id}/images`, { body: form, signal: dialog.controller.signal }));
+        mergeReport(merged, await apiUpload(`/projects/${dialog.projectId}/tasks/${created.id}/images`, form, { signal: dialog.controller.signal, onProgress }));
       }
     } catch (err) {
       if (err.name === 'AbortError') cancelled = true; else failure = err;  // the reason is shown in the result card
       break;
     }
     sent += chunk.length;
-    draw();
+    up.doneBytes += chunkBytes;
+    up.draw(sent, up.doneBytes);
   }
   if (created) {
     // close the task (its images become fixed), also after a cancel or an error: best effort
@@ -286,6 +281,60 @@ async function startUpload(dialog, entries) {
   }
   await dialog.onTasksChanged();
   if (created && mayHaveClassFolders(files)) await offerClassFolders(dialog);
+}
+/**
+ * The bytes of the chosen files.
+ * @param {{file: File}[]} files The files.
+ * @returns {number} Their sum.
+ */
+function bytesOf(files) {
+  return files.reduce((sum, e) => sum + (e.file.size || 0), 0);
+}
+
+/**
+ * What an upload says of its bytes (#2291): "12.0 MB of 98.3 MB", and the time left once it has gone two seconds and
+ * sent something, at the speed so far.
+ * @param {number} done The bytes sent.
+ * @param {number} total The bytes of every file.
+ * @param {number} elapsedMs The time since it started.
+ * @returns {string} The text.
+ */
+export function uploadText(done, total, elapsedMs) {
+  const bytes = t('images.upload_bytes', { done: fmtBytes(Math.min(done, total)), total: fmtBytes(total) });
+  if (elapsedMs < 2000 || done <= 0 || done >= total) return bytes;
+  const left = ((total - done) / (done / elapsedMs)) / 1000;
+  return `${bytes} · ${t('images.upload_left', { time: durationText(left) })}`;
+}
+
+/**
+ * The box of an upload in progress: what is sent, the bytes and the time left, Cancel and the bar of the bytes. Cancel
+ * is made once, so the progress does not take the focus off it.
+ * @param {NewTaskDialog} dialog The dialog.
+ * @param {{name: string, file: File}[]} files The files sent.
+ * @returns {{doneBytes: number, draw: (sent: number, bytes: number) => void}} The bytes of the finished chunks, and
+ *   what redraws the counts.
+ */
+function uploadBox(dialog, files) {
+  const total = bytesOf(files);
+  const started = Date.now();
+  const count = el('strong');
+  const bytes = el('span', { class: 'muted', 'data-testid': 'upload-bytes' });
+  const bar = el('div', { class: 'upload-bar' });
+  dialog.progressBox.hidden = false;
+  fill(dialog.progressBox,
+    el('div', { class: 'upload-line' }, count, el('span', { class: 'muted', translate: 'no' }, stagedWhat(files)),
+      el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => dialog.controller.abort() }, t('common.cancel'))),
+    bytes, bar);
+  const box = {
+    doneBytes: 0,
+    draw: (/** @type {number} */ sent, /** @type {number} */ done) => {
+      count.textContent = tn('images.uploading', files.length, { done: num(sent) });
+      bytes.textContent = uploadText(done, total, Date.now() - started);
+      fill(bar, progressBar(Math.min(done, total), total || 1, t('images.upload_progress')));
+    },
+  };
+  box.draw(0, 0);
+  return box;
 }
 /** A classification project whose new images came in class folders: preview the classes, then use them (#568).
  *  @param {NewTaskDialog} dialog */
@@ -373,7 +422,7 @@ function setStage(dialog, stage) {
  *  @param {Array<{file: File, name: string}>} files
  *  @returns {string} */
 function stagedWhat(files) {
-  const size = fmtBytes(files.reduce((sum, e) => sum + (e.file.size || 0), 0));
+  const size = fmtBytes(bytesOf(files));
   return files.length === 1 ? `${files[0].name} · ${size}` : size;
 }
 /** @param {NewTaskDialog} dialog */
