@@ -423,7 +423,7 @@ class CvatRemote(CvatMedia, CvatUpload):
             for frame in per:
                 if not 0 <= frame < len(frames):
                     raise ToolError(
-                        f"CVAT task {tid} has no frame {frame}: synchronise again.", "sync_remote_changed"
+                        f"CVAT task {tid} has no frame {frame}: synchronize again.", "sync_remote_changed"
                     )
             ann = api.get(f"/api/tasks/{tid}/annotations") or {}
             patch = empty_patch()

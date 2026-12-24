@@ -20,10 +20,10 @@ CHOICES = ("local", "remote")
 MAX_EXAMPLES = 10
 KEEP_PLANS = 10
 PLAN_ID = re.compile(r"^[0-9a-f]{6,32}$")
-CHANGED_REMOTE = "The remote project changed since the comparison. Synchronise again."
-CHANGED_LOCAL = "The project's annotations changed since the comparison. Synchronise again."
+CHANGED_REMOTE = "The remote project changed since the comparison. Synchronize again."
+CHANGED_LOCAL = "The project's annotations changed since the comparison. Synchronize again."
 CHANGED_LINK = (
-    "The link with the tool changed since the comparison (another synchronisation ran). Synchronise again."
+    "The link with the tool changed since the comparison (another synchronization ran). Synchronize again."
 )
 
 

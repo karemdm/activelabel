@@ -56,7 +56,7 @@ class LicenceNotAccepted(CodedError):
         """
         super().__init__(
             "licence_not_accepted",
-            f"{licence.package} is licensed {licence.name}: accept the licence before installing or "
+            f"{licence.package} is licensed {licence.name}: accept the license before installing or "
             "training with it.",
             licence=licence.id,
             name=licence.name,

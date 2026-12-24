@@ -91,7 +91,7 @@ def test_the_readme_says_the_input_side_and_the_normalisation():
         values == "Values: RGB values 0..1, then (value - mean) / std per channel: mean [0.485], std [0.229]."
     )
     detector = {"exports": {"onnx": {"image_size": 640, "mean": [], "std": []}}}
-    assert "normalises them itself" in package._input_lines(detector)[1]
+    assert "normalizes them itself" in package._input_lines(detector)[1]
     yolo = {"exports": {"onnx": {"image_size": 640, "exporter": "ultralytics"}}}
     assert package._input_lines(yolo)[1] == "Values: RGB values 0..1, no mean or std."
     bare = package._input_lines({})

@@ -34,7 +34,7 @@ def test_refuses_when_remote_changed_after_plan(env):
     assert p["push"] == 1
     set_remote(env, "img0.png", CAT3)
     before = list(env.remote.calls)
-    with pytest.raises(constants.RemoteChanged, match="Synchronise again"):
+    with pytest.raises(constants.RemoteChanged, match="Synchronize again"):
         apply(env, p["plan_id"])
     assert env.remote.calls == before and local(env, 0)[0].bbox == CAT2[0].bbox
 

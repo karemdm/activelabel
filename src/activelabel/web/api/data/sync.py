@@ -320,7 +320,7 @@ def discard(project_id: int, tool: str, plan_id: str, state: AppState = STATE) -
     _tool(tool)
     if not plan_files.discard_plan(state.store.dir(project_id), plan_id):
         raise ApiError(
-            404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
+            404, "plan_not_found", "This comparison does not exist (it may be old). Synchronize again."
         )
     return {"discarded": True}
 
@@ -345,7 +345,7 @@ def apply(
     _tool(tool)
     if plan_files.load_plan(state.store.dir(project_id), plan_id) is None:
         raise ApiError(
-            404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
+            404, "plan_not_found", "This comparison does not exist (it may be old). Synchronize again."
         )
     state.busy(project_id)
     settings = tool_settings(state, tool)

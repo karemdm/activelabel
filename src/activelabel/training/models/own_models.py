@@ -89,7 +89,7 @@ def check_hub_id(hub: str) -> str:
     value = (hub or "").strip()
     if not HUB_ID.match(value):
         raise OwnModelError(
-            "own_model_hub_id", "A Hugging Face model id looks like organisation/name.", hub=value[:100]
+            "own_model_hub_id", "A Hugging Face model id looks like organization/name.", hub=value[:100]
         )
     return value
 

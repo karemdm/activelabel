@@ -60,7 +60,7 @@ COCO_KEYPOINTS = (
     "right_knee", "left_ankle", "right_ankle",
 )  # fmt: skip
 SOURCE = "torchvision (BSD-3-Clause code); weights trained on COCO 2017"
-OPEN_SOURCE = "Hugging Face transformers (Apache-2.0 code); weights under the Apache-2.0 licence"
+OPEN_SOURCE = "Hugging Face transformers (Apache-2.0 code); weights under the Apache-2.0 license"
 OPEN_PACKAGES = (*TORCH_PACKAGES, "transformers")  # what an open-vocabulary model needs
 #: Said with every classification model: its weights were trained on ImageNet-1k.
 IMAGENET_TERMS = (
@@ -83,7 +83,7 @@ CATALOGUE_KINDS = ("classification", "semantic")
 #: Family of a classification network → where its code and weights come from, and their licences.
 IMAGENET_SOURCES = {
     "torchvision": f"torchvision (BSD-3-Clause code); {IMAGENET_TERMS}",
-    "timm": f"timm (Apache-2.0 code; the weights' licence is on their Hugging Face card); {IMAGENET_TERMS}",
+    "timm": f"timm (Apache-2.0 code; the weights' license is on their Hugging Face card); {IMAGENET_TERMS}",
 }
 
 

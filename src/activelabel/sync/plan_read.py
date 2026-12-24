@@ -66,7 +66,7 @@ def _find_remote(
     info = remote.find(settings, remote_name(project))
     if info is None and not create:
         raise SyncError(
-            "There is no remote project to synchronise with. Send the images first.", "sync_no_remote"
+            "There is no remote project to synchronize with. Send the images first.", "sync_no_remote"
         )
     return info
 

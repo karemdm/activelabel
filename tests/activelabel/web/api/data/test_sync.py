@@ -116,7 +116,7 @@ def test_apply_refused_when_remote_changed(env):
         box("cat", 0.3, 0.3)
     ]
     done = apply(env, job["result"]["plan_id"])
-    assert done["status"] == "failed" and "Synchronise again" in done["error"]
+    assert done["status"] == "failed" and "Synchronize again" in done["error"]
 
 
 def test_create_through_the_api(env):

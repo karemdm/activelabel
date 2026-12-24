@@ -580,7 +580,7 @@ def saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
     """
     plan = load_plan(project_dir, plan_id)
     if plan is None or plan.get("tool") != tool:
-        raise SyncError("This comparison no longer exists. Synchronise again.", "plan_not_found")
+        raise SyncError("This comparison no longer exists. Synchronize again.", "plan_not_found")
     if "link" in plan and plan["link"] != link_token(links.get_link(project_dir, tool)):
         raise RemoteChanged(CHANGED_LINK, "sync_link_changed")
     return plan

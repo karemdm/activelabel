@@ -257,7 +257,7 @@ def _safe_drops(
         if extra:
             raise RemoteChanged(
                 f"The task '{spec.get('name') or rt}' in the tool has {len(extra)} image(s) that were added "
-                "after the last synchronisation, so it is not deleted. Synchronise again.",
+                "after the last synchronization, so it is not deleted. Synchronize again.",
                 "sync_task_has_new_images",
                 name=str(spec.get("name") or rt),
                 count=len(extra),
