@@ -54,21 +54,6 @@ class Task(StrEnum):
     REGRESSION = "regression"  # one or more numbers per image (#619): the "classes" are the targets
 
     @property
-    def label_type(self) -> str:
-        """FiftyOne label type of the ground truth of this task.
-
-        Returns:
-            The name of the FiftyOne label class (``Classification``, ``Detections``, ``Keypoints``...).
-        """
-        return {
-            Task.CLASSIFICATION: "Classification",
-            Task.DETECTION: "Detections",
-            Task.SEGMENTATION: "Detections",  # Detections with masks (or Polylines from polygons)
-            Task.KEYPOINTS: "Keypoints",
-            Task.REGRESSION: "Regression",
-        }[self]
-
-    @property
     def capabilities(self) -> TaskCapabilities:
         """What this task supports (see :class:`TaskCapabilities`).
 
