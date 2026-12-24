@@ -30,7 +30,7 @@ METRICS: dict[str, tuple[tuple[str, ...], str]] = {
     "regression": (("rmse", "mae", "r2"), "rmse"),
 }
 #: Selection metrics where a lower value is better (errors, #619); every other metric is better higher.
-LOWER_IS_BETTER: frozenset[str] = frozenset({"mae", "rmse"})
+LOWER_IS_BETTER: frozenset[str] = frozenset({"mae", "rmse", "mae_norm", "rmse_norm"})
 
 
 def lower_is_better(metric: str) -> bool:

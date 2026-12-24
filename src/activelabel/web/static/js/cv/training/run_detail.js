@@ -290,7 +290,7 @@ function trainingsBlock(d, r) {
   /* replicas (#965) are one combination: each seed is listed with its value, their summary is in its own section */
   const replicas = (r.config || {}).mode === 'replicas';
   const ranked = replicas ? null : res.ranking;
-  const metric = (r.config && r.config.metric) || res.metric || '';
+  const metric = r.selection || (r.config && r.config.metric) || res.metric || '';   // #2598
   const names = Object.keys(kids[0].values || {});
   const perCombo = replicas ? kids.filter((c) => (c.values || {}).seed === (kids[0].values || {}).seed).length : kids.filter((c) => c.combo === kids[0].combo).length;
   const sized = names.includes('model') && !!ranked;   // models compared: their size in millions of parameters
@@ -378,7 +378,7 @@ function chartsBlock(d, r) {
   if (!rows.length) return null;
   const c = r.config || {};
   const m = d.modelOf(c.model || r.model);
-  const metric = c.metric || (r.results && r.results.metric) || (m && m.default_metric) || '';
+  const metric = r.selection || c.metric || (r.results && r.results.metric) || (m && m.default_metric) || '';   // #2598
   const keyOf = rows.some((x) => `val_${metric}` in x) ? `val_${metric}` : Object.keys(rows[rows.length - 1]).find((k) => k.startsWith('val_') && k !== 'val_loss');
   const bestRow = [...rows].reverse().find((x) => x.best);
   const best = (r.results && r.results.best_epoch) || (r.best && r.best.epoch) || (bestRow && bestRow.epoch) || null;

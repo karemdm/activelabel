@@ -494,7 +494,7 @@ function curvesOf(state, cols, slots) {
   const entries = [...slots].map(([n, cls]) => {
     const r = cols.find((c) => c.number === n);
     const data = (state.details.get(n) || {}).data;
-    return r && data ? { r, cls, end: runName(n), label: r.name ? `${runName(n)} ${r.name}` : runName(n), metrics: data.metrics || [], metric: (data.config && data.config.metric) || (state.modelOf(r.model) || {}).default_metric || '' } : null;
+    return r && data ? { r, cls, end: runName(n), label: r.name ? `${runName(n)} ${r.name}` : runName(n), metrics: data.metrics || [], metric: data.selection || (data.config && data.config.metric) || (state.modelOf(r.model) || {}).default_metric || '' } : null;
   }).filter(Boolean);
   if (entries.length < 2) return null;
   const keysOf = (e) => new Set(e.metrics.flatMap((row) => Object.keys(row)).filter((k) => k.startsWith('val_') && k !== 'val_loss'));

@@ -455,12 +455,15 @@ def _report_epoch(
 ) -> None:
     """The ``epoch`` event: the losses and the validation scores of the epoch.
 
+    With the normalised means (``val_rmse_norm``, ``val_mae_norm``): with two targets or more they are the
+    number shown for the run (#2598), named by ``selection`` (the runner keeps its value as the best one).
+
     Args:
         epoch: The epoch (from 1).
         epochs: The epochs asked for.
         losses: The training and validation losses.
         scores: The validation scores (:func:`evaluation`).
-        **rest: ``lr``, ``seconds`` and ``best``.
+        **rest: ``lr``, ``seconds``, ``best`` and ``selection``.
     """
     emit(
         "epoch",
@@ -472,6 +475,8 @@ def _report_epoch(
         val_rmse=scores["rmse"],
         val_mae=scores["mae"],
         val_r2=scores["r2"],
+        val_rmse_norm=scores["rmse_norm"],
+        val_mae_norm=scores["mae_norm"],
         **rest,
     )
 
@@ -612,7 +617,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         seconds = round(time.monotonic() - started, 2)
         _report_epoch(
-            epoch, epochs, (train_loss, val_loss), scores, lr=schedule.lr(), seconds=seconds, best=improved
+            epoch,
+            epochs,
+            (train_loss, val_loss),
+            scores,
+            lr=schedule.lr(),
+            seconds=seconds,
+            best=improved,
+            selection=key,
         )
         if patience and since_best >= patience:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")

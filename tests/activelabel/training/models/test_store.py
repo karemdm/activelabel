@@ -388,3 +388,16 @@ def test_a_grid_is_saved_with_the_configuration_of_its_best_child(models):
     assert (folder / "grid.yaml").read_text() == (runs.path(n) / "config.yaml").read_text()
     assert card["child"] == best and card["start"] == child.start and card["model"] == child.model
     assert card["mode"] == "grid" and card["fold"] == config.fold
+
+
+def test_a_model_is_shown_by_the_value_its_run_was_selected_by(models):
+    """#2598: a regression of two targets is shown by its normalised error, not the mean in mixed units."""
+    client, state, runner = models
+    n = finished_run(state, runner)
+    runs = RunStore(state.store.dir(1))
+    results = json.loads((runs.path(n) / "results.json").read_text(encoding="utf-8"))
+    (runs.path(n) / "results.json").write_text(
+        json.dumps({**results, "selection": "rmse_norm"}), encoding="utf-8"
+    )
+    card = client.post("/api/projects/1/models", json={"run": n}).json()
+    assert card["metric"] == "rmse_norm"

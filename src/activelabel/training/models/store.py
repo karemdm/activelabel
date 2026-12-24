@@ -245,7 +245,13 @@ class ModelStore:
         config = runs.child_config(run_number, best_child) if best_child else run_config
         results = runs.results(run_number) or {}
         spec = get_model(config.model)
-        metric = results.get("metric") or config.metric or (spec.default_metric() if spec else "")
+        # a regression of two targets or more is shown by its normalised error (``selection``, #2598)
+        metric = (
+            results.get("selection")
+            or results.get("metric")
+            or config.metric
+            or (spec.default_metric() if spec else "")
+        )
         classes = self._run_classes(run, config.dataset)
         points = self._keypoints_of(spec, config.dataset)
         sha256 = file_sha256(run_dir / WEIGHTS)  # of the weights as they are moved below

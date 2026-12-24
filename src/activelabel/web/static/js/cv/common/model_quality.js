@@ -5,7 +5,7 @@ import { metricName } from './names.js';
 
 /** Metrics where a lower value is better: the loss and the error metrics (catalog.LOWER_IS_BETTER, #619); no fixed
  *  limit tells a poor one from a good one. */
-export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse'];
+export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse', 'mae_norm', 'rmse_norm'];
 /** A score under this is poor for the metrics that go from 0 to 1 (mAP, accuracy, F1, mIoU, R2). */
 export const WEAK_BELOW = 0.3;
 
