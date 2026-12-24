@@ -23,18 +23,20 @@ export function drawSelection(step) {
   fill(step.selLead,
     el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: () => clearSelection(step) }, icon('close', 16)),
     step.selCount);
+  /* the buttons stay together: on a narrow bar they drop to a line of their own instead of one button alone */
   fill(step.selActions,
     step.bulk.node,
-    n < step.galleryTotal
-      ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(step)) }, t('cur.select_all_n', { n: num(step.galleryTotal) }))
-      : null,
-    el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: () => excludeSelected(step) }, t('cur.exclude')),
-    step.canAnnotate()
-      ? annotateAction(step, n)
-      : null,
-    step.canEditInApp()
-      ? el('button', { type: 'button', class: step.canAnnotate() ? 'btn small' : 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
-      : null);
+    el('span', { class: 'sel-buttons' },
+      n < step.galleryTotal
+        ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(step)) }, t('cur.select_all_n', { n: num(step.galleryTotal) }))
+        : null,
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: () => excludeSelected(step) }, t('cur.exclude')),
+      step.canAnnotate()
+        ? annotateAction(step, n)
+        : null,
+      step.canEditInApp()
+        ? el('button', { type: 'button', class: step.canAnnotate() ? 'btn small' : 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
+        : null));
 }
 /** "Open in annotator" on the images selected: a link while they fit in the address, else a disabled button that says why.
  *  @param {ImagesStep} step
