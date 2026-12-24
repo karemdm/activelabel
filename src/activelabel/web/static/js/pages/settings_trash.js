@@ -32,9 +32,10 @@ export function freeName(name, taken) {
  * Asks for the name to restore a project under, when another project has its name.
  * @param {Trashed} item The copy in the trash.
  * @param {string} proposed The name proposed.
+ * @param {string} [problem] Why the last name was refused, shown in the dialog.
  * @returns {Promise<string|null>} The name typed, or null when cancelled.
  */
-function askNewName(item, proposed) {
+function askNewName(item, proposed, problem = '') {
   return new Promise((resolve) => {
     let chosen = /** @type {string|null} */ (null);
     const field = /** @type {HTMLInputElement} */ (el('input', { id: 'trash-new-name', type: 'text', maxlength: '100', autocomplete: 'off' }));
@@ -42,7 +43,8 @@ function askNewName(item, proposed) {
     const form = el('form', { class: 'dialog-body' },
       el('h2', null, t('trash.rename_title')),
       el('p', null, t('trash.rename_text', { name: item.name })),
-      el('div', { class: 'field' }, el('label', { for: field.id }, t('trash.rename_label')), field),
+      el('div', { class: 'field' }, el('label', { for: field.id }, t('trash.rename_label')), field,
+        problem ? el('p', { class: 'hint', role: 'alert', 'data-trash-error': '' }, problem) : null),
       el('div', { class: 'form-actions' },
         el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')),
         el('button', { type: 'submit', class: 'btn primary' }, t('trash.restore'))));
@@ -73,10 +75,10 @@ export async function restoreProject(item) {
       return await api('POST', path, name ? { json: { name } } : {});
     } catch (err) {
       if (err.code !== 'project_name_taken') { toastError(err); return null; }
-      if (name) toastError(err);
+      const problem = name ? err.message || '' : '';   // a second refusal is said in the dialog, with the name kept (#2367)
       let taken = [];
       try { taken = (await api('GET', '/projects')).map((p) => p.name); } catch { /* the server checks the name anyway */ }
-      name = await askNewName(item, freeName(name || item.name, taken));
+      name = await askNewName(item, name && problem ? name : freeName(item.name, taken), problem);
       if (!name) return null;
     }
   }
@@ -98,7 +100,8 @@ function trashRow(item, redraw) {
   };
   const remove = async () => {
     const ok = await confirmDialog({
-      title: t('trash.delete_title', { name: item.name }), text: t('trash.delete_text', { size: fmtBytes(item.bytes) }), confirmLabel: t('trash.delete'),
+      title: t('trash.delete_title', { name: item.name }), text: `${t('trash.delete_text', { size: fmtBytes(item.bytes) })} ${t('delete.type_to_confirm')}`, confirmLabel: t('trash.delete'),
+      requireText: item.name,
       work: () => api('DELETE', `/trash/${encodeURIComponent(item.id)}`, { json: { confirm: true } }),
     });
     if (!ok) return;
@@ -107,7 +110,7 @@ function trashRow(item, redraw) {
   };
   return el('li', { class: 'trash-row', 'data-trash': item.id },
     el('div', null,
-      el('strong', { translate: 'no' }, item.name),
+      el('strong', { translate: 'no', title: item.name }, item.name),
       el('p', { class: 'hint' }, [item.task ? taskName(item.task) : '', t('trash.deleted_at', { date: fmtDateTime(item.deleted_at) }), fmtBytes(item.bytes)].filter(Boolean).join(' · '))),
     el('div', { class: 'trash-actions' },
       el('button', { type: 'button', class: 'btn small', 'data-act': 'restore', 'aria-label': t('trash.restore_named', { name: item.name }), onclick: restore }, t('trash.restore')),

@@ -20,10 +20,11 @@ const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, v
 test('the text counts what goes to the trash with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);
   assert.match(text, /"Birds" goes to the Trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
-  assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is removed\. Type the project name/);
+  assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is removed\.$/)
+  assert.doesNotMatch(text, /Type the project name/, 'the name is typed only to delete for good (#2367)');
   assert.doesNotMatch(text, /video/, 'what is not there is not listed');
   assert.match(deleteText('Empty', { ...IMPACT, images: 0, labels: 0, tasks: 0, versions: 0, runs: 0, models: 0, exports: 0, fiftyone: false }), /no images yet/);
-  assert.match(deleteText('Birds', null), /Type the project name/, 'without the numbers the plain question stays');
+  assert.doesNotMatch(deleteText('Birds', null), /Type the project name/, 'without the numbers the plain question stays');
 });
 
 test('a project with an activity running is refused before its name is asked, naming the activity', async () => {
@@ -42,7 +43,7 @@ test('a project with an activity running is refused before its name is asked, na
   } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
 });
 
-test('an idle project asks for the name with the numbers and deletes inside the dialog', async () => {
+test('an idle project asks with the numbers, without a name to type, and deletes inside the dialog', async () => {
   const real = globalThis.fetch;
   const sent = [];
   globalThis.fetch = async (url, init = {}) => { sent.push(`${init.method || 'GET'} ${url} ${init.body || ''}`.trim()); return { ok: true, status: 200, text: async () => JSON.stringify(init.method === 'DELETE' ? { deleted: 4, trash: '4-20261223T101500000000' } : IMPACT) }; };
@@ -51,9 +52,7 @@ test('an idle project asks for the name with the numbers and deletes inside the 
     await wait();
     const dlg = document.querySelector('dialog[open]');
     assert.match(dlg.querySelector('p').textContent, /120 images/);
-    const input = dlg.querySelector('input');
-    input.value = 'Birds';
-    input.dispatchEvent(new window.Event('input'));
+    assert.equal(dlg.querySelector('input'), null, 'moving to the Trash is undoable: no name to type (#2367)');
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     assert.equal(await done, true);
     assert.deepEqual(sent, ['GET /api/projects/4/delete-impact', 'DELETE /api/projects/4 {"confirm_name":"Birds"}']);
@@ -68,7 +67,7 @@ test('when the numbers cannot be read the plain question still opens', async () 
     const done = confirmDeleteProject({ id: 4, name: 'Birds' });
     await wait();
     const dlg = document.querySelector('dialog[open]');
-    assert.ok(dlg.querySelector('input'));
+    assert.equal(dlg.querySelector('input'), null);
     dlg.close('cancel');
     assert.equal(await done, false);
   } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }

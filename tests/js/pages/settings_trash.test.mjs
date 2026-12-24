@@ -91,6 +91,28 @@ test('a name another project took is asked again, proposing a free one', async (
   assert.deepEqual(asked.slice(-1), [`POST /api/trash/${CATS.id}/restore {"name":"Cats (2)"}`]);
 });
 
+test('a second refusal is said inside the dialog and keeps the name typed, with no toast (#2367)', async () => {
+  const taken = { status: 400, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
+  await withApi({
+    [`POST /api/trash/${CATS.id}/restore`]: [taken, taken, { id: 1, name: 'Dogs' }],
+    'GET /api/projects': [{ id: 5, name: 'cats' }],
+  }, async () => {
+    const back = s.restoreProject(CATS);
+    await settle();
+    let dlg = document.querySelector('dialog[open]');
+    dlg.querySelector('input').value = 'Cats';
+    submit(dlg);
+    await settle();
+    dlg = document.querySelector('dialog[open]');
+    assert.ok(dlg.querySelector('[data-trash-error]'), 'the reason is in the dialog');
+    assert.equal(dlg.querySelector('input').value, 'Cats', 'the name typed stays');
+    assert.equal(document.querySelector('.toast'), null);
+    dlg.querySelector('input').value = 'Dogs';
+    submit(dlg);
+    assert.deepEqual(await back, { id: 1, name: 'Dogs' });
+  });
+});
+
 test('Delete for good asks first, then deletes and reads the list again', async () => {
   const asked = await withApi({ 'GET /api/trash': [{ projects: [CATS, DOGS], bytes: 3072 }, { projects: [DOGS], bytes: 1024 }], [`DELETE /api/trash/${CATS.id}`]: { deleted: 1 } }, async () => {
     const section = document.body.appendChild(s.trashSection());
@@ -99,6 +121,12 @@ test('Delete for good asks first, then deletes and reads the list again', async 
     await settle();
     const dlg = document.querySelector('dialog[open]');
     assert.match(dlg.textContent, /Delete "Cats" for good\?.*\(2\.0 KB\).*cannot be undone/s);
+    const ok = [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Delete for good');
+    assert.equal(ok.disabled, true, 'the name is typed to delete for good (#2367)');
+    const input = dlg.querySelector('input');
+    input.value = 'Cats';
+    input.dispatchEvent(new window.Event('input'));
+    assert.equal(ok.disabled, false);
     submit(dlg);
     await settle();
     assert.match(document.querySelector('.toast').textContent, /Project "Cats" deleted for good/);
