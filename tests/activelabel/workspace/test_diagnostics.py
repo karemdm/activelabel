@@ -8,9 +8,9 @@ import sys
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import pytest
+from raisers import Raises
 
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.workspace import diagnostics
@@ -174,10 +174,7 @@ def test_the_package_holds_the_logs_files_jobs_and_integrity_without_secrets(
 def test_a_project_that_cannot_be_checked_says_why(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_environment: None
 ) -> None:
-    def broken(folder: Path) -> Any:
-        raise OSError("disk gone")
-
-    monkeypatch.setattr(diagnostics, "check_project", broken)
+    monkeypatch.setattr(diagnostics, "check_project", Raises(OSError("disk gone")))
     source = DiagnosticsInput(workspace=tmp_path, projects=[(2, "Dogs", tmp_path)], environ={}, home=HOME)
     (entry,) = json.loads(members(build(source))["integrity.json"])
     assert entry == {"id": 2, "name": "Dogs", "error": "OSError: disk gone"}

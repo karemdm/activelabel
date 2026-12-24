@@ -50,11 +50,15 @@ def test_video_options_validation():
     assert parse_options({}, [1]).videos == "auto" and parse_options({}, [1]).gap_seconds == 0.5
 
 
+def _code(options, tasks=(1,)):
+    """The code of the error ``parse_options`` raises for ``options``."""
+    with pytest.raises(CodedError) as caught:
+        parse_options(options, list(tasks))
+    return caught.value.code
+
+
 def test_split_errors_carry_a_code():
-    def code(options, tasks=(1,)):
-        with pytest.raises(CodedError) as caught:
-            parse_options(options, list(tasks))
-        return caught.value.code
+    code = _code
 
     assert code({"split": {"train": 60, "val": 20, "test": 10}}) == "split_sum"
     assert code({"split": {"train": 0, "val": 50, "test": 50}}) == "split_train_empty"

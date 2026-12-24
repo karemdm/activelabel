@@ -107,16 +107,18 @@ def test_models_and_only_ended_runs_without_checkpoints_go_in_when_asked(tmp_pat
     assert not any(n.startswith(("models/", "runs/")) for n in plain)
 
 
+def _stop_after_two(done: int, total: int) -> None:
+    """A progress callback that interrupts the export after two files."""
+    if done > 2:
+        raise KeyboardInterrupt
+
+
 def test_progress_is_reported_and_a_stop_removes_the_zip(tmp_path):
     project = _project(tmp_path)
     seen: list[tuple[int, int]] = []
     export_project(project, tmp_path / "ws", tmp_path / "a.zip", progress=lambda d, t: seen.append((d, t)))
     assert seen[0][0] == 0 and seen[-1][0] == seen[-1][1] > 0
 
-    def stop(done: int, total: int) -> None:
-        if done > 2:
-            raise KeyboardInterrupt
-
     with pytest.raises(KeyboardInterrupt):
-        export_project(project, tmp_path / "ws", tmp_path / "b.zip", progress=stop)
+        export_project(project, tmp_path / "ws", tmp_path / "b.zip", progress=_stop_after_two)
     assert not (tmp_path / "b.zip").exists()

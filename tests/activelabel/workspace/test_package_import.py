@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from raisers import Raises
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
@@ -190,10 +191,7 @@ def test_a_failure_while_moving_the_files_leaves_no_project(tmp_path, monkeypatc
     package = _package(tmp_path)
     store, workspace = _target(tmp_path)
 
-    def broken(src, dst):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(package_import.shutil, "move", broken)
+    monkeypatch.setattr(package_import.shutil, "move", Raises(OSError("disk full")))
     with pytest.raises(OSError):
         import_package(workspace, store, package, FREE)
     assert store.list() == []

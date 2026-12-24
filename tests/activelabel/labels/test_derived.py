@@ -1,17 +1,21 @@
 """Tests of the values worked out from the labels of a project (``activelabel.labels.derived``)."""
 
+from functools import partial
+
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.derived import derived
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 
 
-def _count(calls):
-    def build(annotations):
-        calls.append(1)
-        return sum(len(labels) for labels in annotations.images.values()) if annotations else 0
+def _build_count(calls, annotations):
+    """Count the labels, noting each build in ``calls``."""
+    calls.append(1)
+    return sum(len(labels) for labels in annotations.images.values()) if annotations else 0
 
-    return build
+
+def _count(calls):
+    return partial(_build_count, calls)
 
 
 def test_a_value_is_kept_until_the_labels_or_the_images_change(tmp_path):

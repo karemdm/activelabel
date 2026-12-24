@@ -3,6 +3,7 @@
 import json
 import os
 import zipfile
+from functools import partialmethod
 from pathlib import Path
 from typing import Any
 
@@ -368,16 +369,17 @@ def test_images_gone_from_the_project_are_refused_and_counted(tmp_path):
     assert again.value.params == {"count": 1}  # the deleted record is gone; the file check is for images only
 
 
+def _write_failing_on_b(self, real, filename, arcname=None, *args, **kwargs):
+    """``ZipFile.write`` that fails with a full disk on ``b.png``."""
+    if str(arcname).endswith("b.png"):
+        raise OSError("disk full")
+    return real(self, filename, arcname, *args, **kwargs)
+
+
 def test_an_error_while_writing_leaves_no_partial_zip(tmp_path, monkeypatch):
     project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png"])
     _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
-    real = zipfile.ZipFile.write
-
-    def fail_on_second(self, filename, arcname=None, *args, **kwargs):
-        if str(arcname).endswith("b.png"):
-            raise OSError("disk full")
-        return real(self, filename, arcname, *args, **kwargs)
-
+    fail_on_second = partialmethod(_write_failing_on_b, zipfile.ZipFile.write)
     monkeypatch.setattr(version.zipfile.ZipFile, "write", fail_on_second)
     with pytest.raises(OSError, match="disk full"):
         export_version(project_dir, 1, "yolo", tmp_path / "o.zip")
@@ -404,16 +406,18 @@ def test_progress_counts_the_images_written(tmp_path):
     assert seen == [(0, 0)]  # labels only: nothing to count
 
 
+def _stop_after_first(done, total):
+    """A progress callback that interrupts the export once one image is written."""
+    if done == 1:
+        raise KeyboardInterrupt
+
+
 def test_a_progress_that_raises_stops_the_export_and_removes_the_zip(tmp_path):
     project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png"])
     _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
 
-    def stop(done, total):
-        if done == 1:
-            raise KeyboardInterrupt
-
     with pytest.raises(KeyboardInterrupt):
-        export_version(project_dir, 1, "yolo", tmp_path / "o.zip", progress=stop)
+        export_version(project_dir, 1, "yolo", tmp_path / "o.zip", progress=_stop_after_first)
     assert not (tmp_path / "o.zip").exists()
 
 
