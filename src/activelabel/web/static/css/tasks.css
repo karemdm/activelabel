@@ -35,6 +35,7 @@
 .task-incomplete { display: inline-flex; flex: none; color: var(--warning-text); }
 .task-progress { display: flex; align-items: center; gap: var(--space-2); min-width: 9rem; }
 .task-progress .progress { flex: 1 1 4rem; }
+.task-progress .task-progress-text { flex: 0 0 11em; text-align: right; white-space: nowrap; }   /* one width for the text, so every bar of the column has the same length (#2636) */
 .tasks-table td.dt-menu .menu-wrap { vertical-align: middle; }
 .tasks-table td { overflow: hidden; text-overflow: ellipsis; }
 .tasks-table td.dt-menu { overflow: visible; }   /* the menu of a row opens over the table (#1634) */
@@ -49,7 +50,7 @@
   .tasks-table td:first-child { max-width: 9rem; }
   .task-progress { min-width: 4rem; }
 }
-.task-progress-text { flex: none; font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.task-progress-text { font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .progress.thin { height: 6px; border: 0; }
 .task-toggle .icon { transition: transform 0.15s; }
 .task-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
