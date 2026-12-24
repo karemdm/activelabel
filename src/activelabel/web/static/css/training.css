@@ -559,7 +559,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-always .icon { color: var(--success-text); }
 
 /* step 6: public pretrained models */
-.md-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.md-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 /* the kind of a model (#867): trained here, public or own, as a chip next to its number */
 .md-kind { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: var(--radius-xs); font-size: var(--text-xs); font-weight: var(--weight-semibold); background: var(--bg-sunken); color: var(--text-secondary); }
 .md-kind.kind-trained { background: var(--accent-soft); color: var(--accent-text); }

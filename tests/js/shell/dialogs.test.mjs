@@ -489,3 +489,12 @@ test('openModal leaves the focus alone in a dialog without a field or one that m
   assert.equal(document.activeElement, own);
   dlg.remove();
 });
+
+test('menuButton: a text button draws its icon before the text only when asked, as the buttons beside it (#2636)', () => {
+  const plain = menuButton('download', 'Export m1', () => [], '', { text: 'Export ▾' }).querySelector('button');
+  assert.equal(plain.querySelector('svg'), null);
+  assert.equal(plain.textContent, 'Export ▾');
+  const withIcon = menuButton('download', 'Export m1', () => [], '', { text: 'Export ▾', icon: true }).querySelector('button');
+  assert.ok(withIcon.firstElementChild.matches('.icon-download'), 'the icon comes first');
+  assert.equal(withIcon.textContent, 'Export ▾');
+});

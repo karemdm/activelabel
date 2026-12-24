@@ -1,8 +1,8 @@
 // @ts-check
 /* The dataset versions of the Data split step as the table of the collections (#1433): one row of 44 px per version
- * with its number, date, type, split, parts, images, checks, the button that trains with it and a menu; the details
- * (balance, warnings, leaks, export) unfold under the row. */
-import { barLabel, normSizes, partItems, partsBar, curationRan, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
+ * with its number, date, the split asked, images, checks, the button that trains with it and a menu; the details
+ * (the parts made, balance, warnings, leaks, export) unfold under the row, so each number is said once (#2636). */
+import { normSizes, partItems, curationRan, shownWarnings, totalOf, trainButton, versionDetail, warnSummary } from './version_card.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
@@ -16,13 +16,6 @@ function versionCell(v, env) {
       'aria-label': `${open ? t('ds.hide_details') : t('ds.show_details')}: v${v.version}`, title: open ? t('ds.hide_details') : t('ds.show_details'),
       onclick: () => env.toggle(v.version) }, icon('chevron', 16)),
     `v${v.version}`);
-}
-
-/** The parts as a small bar and their sizes ("30 / 15 / 15"; the first four when there are folds). */
-function partsCell(v) {
-  const items = partItems(normSizes(v), v.options);
-  return el('span', { class: 'ds-parts' }, partsBar(items, barLabel(items)),
-    el('span', { class: 'ds-parts-n' }, items.slice(0, 4).map((x) => num(x.n)).join(' / '), items.length > 4 ? ' …' : ''));
 }
 
 /** The split asked for, short ("70/20/10%", "5 folds + test 10%"), and "from v1" for a version made from another one (#1771). */
@@ -82,7 +75,6 @@ export function versionsTable(step, versions, env) {
     { key: 'version', label: t('ds.col_version'), value: (v) => v.version, cell: (v) => versionCell(v, env) },
     { key: 'created', label: t('ds.col_created'), value: (v) => String(v.created || ''), cell: (v) => dateCell(v.created) },
     { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
-    { key: 'parts', label: t('ds.col_parts'), secondary: true, cell: partsCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
     { key: 'checks', label: el('span', { title: t('ds.col_checks_help') }, t('ds.col_checks')), value: (v) => (v.incomplete ? 1e6 : shownWarnings(v, curationRan(step)).length), cell: (v) => checksCell(v, curationRan(step)) },
     { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note, translate: 'no' }, v.note) : '—') },

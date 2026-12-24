@@ -19,6 +19,14 @@ function unfoldAll(panel) {
   panel.node.querySelectorAll('.md-toggle[aria-expanded="false"]').forEach((b) => b.click());
 }
 
+/** Opens the menu of a model's row (#2636: Edit note, then Delete) and gives its entries. */
+function rowEntries(panel, n) {
+  const trigger = panel.node.querySelector(`tr[data-key="${n}"] .md-menu`);
+  trigger.focus();
+  trigger.click();
+  return [...panel.node.querySelectorAll(`tr[data-key="${n}"] [role="menuitem"]`)];
+}
+
 /** Opens the public-model dialog through the "Add model" menu (#1430). */
 function openPublic(panel) {
   panel.node.querySelector('.add-model-menu').click();
@@ -292,7 +300,9 @@ test('a model card offers each export format it has and downloads the finished o
     for (const act of ['preannotate', 'export-cancel-torchscript', 'batch-predict']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
     assert.equal(third.querySelectorAll('.md-export-menu').length, 1, 'one Export menu per model (#2085)');
     closeMenu(third);
-    assert.equal(panel.node.querySelector('tr[data-key="3"] .md-delete').disabled, true);
+    const del3 = rowEntries(panel, 3)[1];
+    assert.equal(del3.getAttribute('aria-disabled') === 'true' || del3.disabled === true || del3.classList.contains('is-disabled'), true, 'a model being exported cannot be deleted (#1759)');
+    panel.node.querySelector('tr[data-key="3"] .md-menu').click();
     assert.equal(panel.node.querySelector('.md-help'), null, 'the help of each format is in its menu entry (#2364)');
     first.querySelector('.md-export-menu').click();
     [...first.querySelectorAll('[role="menuitem"]')].find((x) => /TorchScript/.test(x.textContent)).click();
@@ -441,8 +451,8 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
     await settle();
     const kind = (n) => panel.node.querySelector(`tr[data-key="${n}"] .md-kind`);
     assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
-    assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
-    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95: md\.val_label 0\.612/);
+    assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v'), null, 'the plain value is the Result column (#2636)');
+    assert.match(panel.node.querySelector('tr[data-key="1"]').textContent, /0\.612/);
     assert.ok(!panel.node.querySelector('#model-2 .tr-meta').textContent.includes('Public'), 'the kind is said once, in the chip');
     /* #1433: the row has the name, the compare box (trained only) and Current or Make current */
     assert.deepEqual([1, 2, 3].map((n) => panel.node.querySelector(`tr[data-key="${n}"] .md-name strong`).textContent), ['m1', 'm2', 'm3']);
@@ -564,13 +574,12 @@ test('#1766: one title, the family beside the architecture, the note gives the f
     assert.equal(panel.node.querySelector('h2'), null, 'the page h1 is the title');
     assert.equal(panel.node.getAttribute('aria-label'), 'Models');
     assert.equal(panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent, 'MobileNetV3 Small 1.0 (timm)');
-    const note = panel.node.querySelector('#model-1 [data-act="note"]');
-    note.focus();
-    note.click();
+    const menu = panel.node.querySelector('tr[data-key="1"] .md-menu');
+    rowEntries(panel, 1)[0].click();
     const dlg = document.querySelector('dialog[open]');
     dlg.querySelector('.form-actions .btn:not(.primary)').click();
-    assert.equal(document.activeElement, note, 'the focus is back on the note button');
-    panel.node.querySelector('tr[data-key="1"] .md-delete').click();
+    assert.equal(document.activeElement, menu, 'the focus is back on the menu of the row');
+    rowEntries(panel, 1)[1].click();
     const ask = document.querySelector('dialog[open]');
     assert.match(ask.textContent, /Its weights go\. Its evaluation and heat maps go too\./);
     ask.querySelector('.form-actions .btn:not(.danger)').click();
@@ -606,7 +615,7 @@ test('deleting a model takes its run\'s weights: the run is remembered as weight
     await settle();
     unfoldAll(panel);
     await settle();
-    panel.node.querySelector('tr[data-key="2"] .md-delete').click();
+    rowEntries(panel, 2)[1].click();
     const other = document.querySelector('dialog[open]');
     assert.doesNotMatch(other.textContent, /current model/);
     assert.match(other.textContent, /Weights only\./);   // its run is gone: no line sending the person to Training (#1826)
@@ -614,7 +623,7 @@ test('deleting a model takes its run\'s weights: the run is remembered as weight
     other.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
     assert.deepEqual([...weightless], [6]);
-    panel.node.querySelector('tr[data-key="1"] .md-delete').click();
+    rowEntries(panel, 1)[1].click();
     const current = document.querySelector('dialog[open]');
     assert.match(current.textContent, /It is the current model\./);
     current.querySelector('.form-actions .btn:not(.danger)').click();
@@ -671,11 +680,11 @@ test('#1987: the language switch draws the models again, so the metric names and
     await settle();
     unfoldAll(panel);
     await settle();
-    assert.match(panel.node.querySelector('#model-1').textContent, /0\.500/);
+    assert.match(panel.node.querySelector('tr[data-key="1"]').textContent, /0\.500/);
     setMessages({}, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
-    assert.match(panel.node.querySelector('#model-1').textContent, /0,500/);
-    assert.doesNotMatch(panel.node.querySelector('#model-1').textContent, /0\.500/);
+    assert.match(panel.node.querySelector('tr[data-key="1"]').textContent, /0,500/);
+    assert.doesNotMatch(panel.node.querySelector('tr[data-key="1"]').textContent, /0\.500/);
   } finally {
     setMessages({}, 'en');
     globalThis.fetch = real;
