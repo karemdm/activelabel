@@ -16,7 +16,7 @@ setMessages({ 'projects.all': 'All', 'task.detection': 'Detection', 'task.classi
 function make(over = {}) {
   const state = { query: '', task: '', page: 3, sort: 'updated', desc: true, view: 'list', ...over };
   const calls = [];
-  const bar = projectToolbar({ tasks: { detection: 2, classification: 1 }, all: 3, state, onChange: (refetch) => calls.push(refetch) });
+  const bar = projectToolbar({ tasks: { detection: 2, classification: 1 }, state, onChange: (refetch) => calls.push(refetch) });
   document.body.appendChild(bar.node);
   return { state, calls, bar };
 }
@@ -24,6 +24,15 @@ function make(over = {}) {
 test('#1956: the chips come from the totals of the server, each with its count', () => {
   const { bar } = make();
   assert.deepEqual([...bar.node.querySelectorAll('.chip-btn')].map((c) => c.textContent), ['All3', 'Classification1', 'Detection2']);
+  bar.node.remove();
+});
+
+test('#2529: the chips are drawn again with the counts of the search; the chosen type stays even with none', () => {
+  const { state, bar } = make({ task: 'classification' });
+  bar.count({ detection: 1 });
+  assert.deepEqual([...bar.node.querySelectorAll('.chip-btn')].map((c) => c.textContent), ['All1', 'Classification0', 'Detection1']);
+  assert.equal(bar.node.querySelector('[data-task="classification"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(state.task, 'classification');
   bar.node.remove();
 });
 

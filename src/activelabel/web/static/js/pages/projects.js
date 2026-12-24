@@ -71,7 +71,7 @@ export async function initProjects() {
  * cover) are read for the projects of the page only, once each.
  * @param {HTMLElement} host The element the list is in (it is marked busy while a page is read).
  * @param {import('./projects_toolbar.js').Chosen} state What is chosen (kept up to date here).
- * @param {{tasks: Record<string, number>, all: number}} first The first answer (its totals draw the type chips).
+ * @param {{tasks: Record<string, number>, all: number}} first The first answer (its counts draw the type chips).
  * @param {() => void} [trashChanged] Called when a delete or an Undo changed what the Trash holds.
  * @returns {{nodes: HTMLElement[], show: (answer: object) => void}} What goes on the page, and a way to show the first answer.
  */
@@ -130,6 +130,7 @@ function projectList(host, state, first, trashChanged = () => {}) {
       run.stop = watchCards(cards, cache);
     }
     toolbar.node.classList.toggle('is-list', asList);
+    toolbar.count(answer.tasks);
     status.textContent = t('projects.shown', { n: num(answer.total), total: num(answer.all) });
     status.hidden = answer.total > PAGE_SIZE;   // the pager says "1–50 of 252": one count on the page, not two
     none.hidden = answer.total > 0;
@@ -147,7 +148,7 @@ function projectList(host, state, first, trashChanged = () => {}) {
     const asked = readAddress(location.search);
     if (asked.page !== state.page || asked.query !== state.query.trim() || asked.task !== state.task) location.reload();
   });
-  const toolbar = projectToolbar({ tasks: first.tasks, all: first.all, state, onChange: (refetch) => (refetch ? load() : paint(run.answer)) });
+  const toolbar = projectToolbar({ tasks: first.tasks, state, onChange: (refetch) => (refetch ? load() : paint(run.answer)) });
   if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', () => paint(run.answer));
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); load(); } }, t('projects.clear_filters')));

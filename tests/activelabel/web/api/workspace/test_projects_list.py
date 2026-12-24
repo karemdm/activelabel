@@ -44,7 +44,7 @@ def test_a_page_has_the_totals_and_cuts_the_classes(tmp_path):
     assert names(after) == ["Projeto 1"]
 
 
-def test_search_and_type_narrow_the_total_but_not_the_type_counts(tmp_path):
+def test_search_narrows_the_type_counts_and_the_type_only_the_total(tmp_path):
     client, _ = seeded(tmp_path, 12)
     found = client.get("/api/projects", params={"limit": 50, "q": "projeto 1", "sort": "name"}).json()
     assert names(found) == [
@@ -58,6 +58,8 @@ def test_search_and_type_narrow_the_total_but_not_the_type_counts(tmp_path):
     assert names(by_id) == ["Projeto 3"]
     typed = client.get("/api/projects", params={"limit": 50, "task": "classification"}).json()
     assert typed["total"] == 6 and typed["tasks"] == {"detection": 6, "classification": 6}
+    both = client.get("/api/projects", params={"limit": 50, "q": "projeto 1", "task": "detection"}).json()
+    assert both["total"] == 2 and sum(both["tasks"].values()) == 4 and both["all"] == 12
 
 
 def test_search_ignores_case_and_accents(tmp_path):
