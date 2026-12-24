@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CHECKPOINT, FINISHED
+from activelabel.core.storage import THUMBS_DIR
 from activelabel.training.models.store import EXPORT_FILES, ModelStore
 from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
 from activelabel.workspace.backups import NAME as BACKUP_NAME
@@ -31,7 +32,7 @@ CATEGORIES = (
     "analyses",
     "other",
 )
-IMAGE_FOLDERS = ("images", "videos", "thumbs")
+IMAGE_FOLDERS = ("images", "videos", THUMBS_DIR)
 #: The results of the analyses of the images, at the top of a project folder.
 ANALYSIS_FILES = frozenset(
     {"curation.json", "similarity.json", "similarity.npz", "preannotations.json", "preannotations"}

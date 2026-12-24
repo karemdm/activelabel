@@ -18,12 +18,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import file_stamp
+from activelabel.core.storage import PROJECT_FILE, file_stamp
 from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 
 MAX_KEPT = 64  # values kept (the last used)
 #: The other files the values are made from (besides the labels).
-SOURCES = ("images.json", "project.json")
+SOURCES = ("images.json", PROJECT_FILE)
 _LOCK = threading.Lock()
 # (project folder, name) -> (weak reference to the set or None, stamps of SOURCES, value)
 _KEPT: OrderedDict[tuple[Path, str], tuple[Any, tuple[Any, ...], Any]] = OrderedDict()

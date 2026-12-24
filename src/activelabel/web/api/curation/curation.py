@@ -13,7 +13,7 @@ from fastapi import APIRouter
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import cached_build
+from activelabel.core.storage import PROJECT_FILE, cached_build
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
@@ -358,7 +358,7 @@ def _health_files(state: AppState, project_id: int) -> tuple[Path, ...]:
         ``project.json`` (classes and task), ``images.json`` and the annotations.
     """
     project_dir = state.store.dir(project_id)
-    return project_dir / "project.json", Manifest(project_dir).path, annotations_path(project_dir)
+    return project_dir / PROJECT_FILE, Manifest(project_dir).path, annotations_path(project_dir)
 
 
 def _summary(state: AppState, project_id: int) -> dict[str, Any]:

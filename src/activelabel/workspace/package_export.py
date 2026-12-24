@@ -27,7 +27,15 @@ from typing import Any
 from activelabel import __version__
 from activelabel.core.constants import CHECKPOINT, FINISHED
 from activelabel.core.progress import ignore_progress
-from activelabel.core.storage import COUNTER_FILE, FORMAT_KEY, FORMAT_VERSION, now, read_json
+from activelabel.core.storage import (
+    COUNTER_FILE,
+    FORMAT_KEY,
+    FORMAT_VERSION,
+    PROJECT_FILE,
+    THUMBS_DIR,
+    now,
+    read_json,
+)
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_lock, annotations_path
 from activelabel.workspace.migrations import workspace_version
@@ -38,7 +46,7 @@ FORMAT_FILE = "format.json"
 ROOT = "project"
 #: Files at the top of a project folder that go in the package.
 FILES = (
-    "project.json",
+    PROJECT_FILE,
     "images.json",
     "videos.json",
     "tags.json",
@@ -48,7 +56,7 @@ FILES = (
     "curation.json",
 )
 #: Folders of a project that always go in the package.
-FOLDERS = ("images", "videos", "thumbs", "datasets")
+FOLDERS = ("images", "videos", THUMBS_DIR, "datasets")
 #: Keys that never leave the workspace, at any depth of ``links.json``.
 SECRET_KEYS = frozenset(
     {"password", "passwd", "token", "username", "user", "secret", "api_key", "access_key", "credentials"}
@@ -176,7 +184,7 @@ def _manifest(project_dir: Path, models: bool, runs: bool, files: list[Path]) ->
     Returns:
         The manifest.
     """
-    project = read_json(project_dir / "project.json", {}) or {}
+    project = read_json(project_dir / PROJECT_FILE, {}) or {}
     return {
         "kind": PACKAGE_KIND,
         "created": now(),

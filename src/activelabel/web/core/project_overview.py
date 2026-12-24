@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE
+from activelabel.core.storage import PROJECT_FILE
 from activelabel.images.curation_record import INFORMATIVE, has_problem
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import load_annotations_readonly
@@ -16,7 +17,7 @@ from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskStore
 
 #: The files the overview is made from: when none of them changed, the summary kept is still right.
-_SOURCES = ("project.json", "images.json", "annotations.json", "tasks.json", "origin.json")
+_SOURCES = (PROJECT_FILE, "images.json", "annotations.json", "tasks.json", "origin.json")
 
 #: The overviews already made, by project folder, with the signature of the files they came from.
 _KEPT: dict[Path, tuple[tuple[tuple[int, int] | None, ...], dict[str, Any]]] = {}

@@ -25,7 +25,7 @@ from PIL import Image, ImageOps
 
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import is_safe_name
-from activelabel.core.storage import now, retry
+from activelabel.core.storage import THUMBS_DIR, now, retry
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -720,6 +720,19 @@ def _publish_thumbnail(tmp: Path, target: Path) -> None:
             raise
 
 
+def thumb_path(project_dir: Path, image_id: str) -> Path:
+    """Where the thumbnail of an image is kept (the one place that names the file).
+
+    Args:
+        project_dir: the project folder.
+        image_id: id of the image (a plain name: see :func:`~activelabel.core.safe_paths.is_safe_name`).
+
+    Returns:
+        ``<project>/thumbs/<id>.jpg``.
+    """
+    return project_dir / THUMBS_DIR / f"{image_id}.jpg"
+
+
 def thumbnail(manifest: Manifest, record: ImageRecord, size: int = 256) -> Path:
     """Path of the JPEG thumbnail of an image, created on first request and then cached.
 
@@ -737,7 +750,7 @@ def thumbnail(manifest: Manifest, record: ImageRecord, size: int = 256) -> Path:
     """
     if not is_safe_name(record.id):
         raise FileNotFoundError(record.id)
-    target = manifest.project_dir / "thumbs" / f"{record.id}.jpg"
+    target = thumb_path(manifest.project_dir, record.id)
     if target.exists():
         return target
     target.parent.mkdir(parents=True, exist_ok=True)

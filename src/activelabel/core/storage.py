@@ -23,11 +23,15 @@ from typing import Any
 
 RETRIES = 8
 RETRY_DELAY = 0.02  # seconds, growing with each attempt (0.02 + 0.04 + ... + 0.14 = about 0.6 s in all)
+#: The file of a project folder that holds its name, task and classes.
+PROJECT_FILE = "project.json"
+#: The folder of a project that caches the thumbnail of each image (``thumbs/<id>.jpg``).
+THUMBS_DIR = "thumbs"
 FORMAT_KEY = "format_version"
 FORMAT_VERSION = 3  # version of the stored data this code writes (see activelabel.workspace.migrations)
 # Read by older code as ``cls(**data)`` (project.json) or as a map whose every key is data (links.json, the
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
-UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})
+UNVERSIONED_FILES = frozenset({PROJECT_FILE, "links.json", "pulled.json"})
 #: File of a numbered store (dataset versions, runs, models) that keeps the next number: numbers are never
 #: reused, even after a delete.
 COUNTER_FILE = "counter.json"
