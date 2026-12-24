@@ -436,6 +436,12 @@ def test_a_table_wrap_clips_its_hidden_text_cells():
     assert "position: relative" in wrap and "overflow-x: auto" in wrap
 
 
+def test_the_runs_table_folds_name_note_and_date_below_1680px():
+    """At 1440 px the whole table was 10 px wider than its box and cut the row menu."""
+    rule = re.search(r"@media not all and \(min-width: 1680px\) \{ \.rt-table :is\(th, td\):is\(([^)]*)", CSS)
+    assert rule and all(col in rule.group(1) for col in ('"name"', '"note"', '"created"'))
+
+
 def test_media_queries_use_only_the_documented_breakpoints():
     """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
     allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
