@@ -24,3 +24,7 @@ EXCLUDED = "excluded"
 
 #: Environment variable ``activelabel serve`` sets to its own address: the FiftyOne plugin calls back there.
 SERVER_URL_ENV = "ACTIVELABEL_SERVER_URL"
+
+#: The checkpoint a training worker writes every epoch in its run folder: a run resumes from it, the storage
+#: cleanup removes it and a project package leaves it out.
+CHECKPOINT = "last.pt"

@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import CHECKPOINT, UNFINISHED
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import file_sha256, keep_number, next_number, now, read_json, write_json
@@ -294,7 +294,7 @@ class ModelStore:
                 shutil.copy2(run_dir / ENVIRONMENT_FILE, folder / ENVIRONMENT_FILE)
             write_json(folder / "model.json", card)
             self._first_is_current(number)
-        (run_dir / "last.pt").unlink(missing_ok=True)
+        (run_dir / CHECKPOINT).unlink(missing_ok=True)
         return self.get(number)
 
     def _check_unsaved(self, run_number: int) -> None:

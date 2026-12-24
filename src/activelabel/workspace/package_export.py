@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel import __version__
-from activelabel.core.constants import FINISHED
+from activelabel.core.constants import CHECKPOINT, FINISHED
 from activelabel.core.progress import ignore_progress
 from activelabel.core.storage import COUNTER_FILE, FORMAT_KEY, FORMAT_VERSION, now, read_json
 from activelabel.images.manifest import Manifest
@@ -53,7 +53,6 @@ FOLDERS = ("images", "videos", "thumbs", "datasets")
 SECRET_KEYS = frozenset(
     {"password", "passwd", "token", "username", "user", "secret", "api_key", "access_key", "credentials"}
 )
-CHECKPOINT = "last.pt"
 #: Receives ``(files written, files in all)``; it may raise to stop the export.
 Progress = Callable[[int, int], None]
 

@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import CHECKPOINT
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
@@ -547,7 +548,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
     if config.is_composite():
         raise RunnerError(f"Resuming a grid or all-folds run {NOT_SUPPORTED}.", "resume_composite")
     run_dir = store.path(number)
-    if not run.get("checkpoint_epoch") or not run.get("digest") or not (run_dir / "last.pt").exists():
+    if not run.get("checkpoint_epoch") or not run.get("digest") or not (run_dir / CHECKPOINT).exists():
         raise RunnerError("This run has no checkpoint to resume from.", "resume_no_checkpoint")
     changed = "The configuration or the data of this run changed since it stopped: start a new run."
     model = get_model(config.model)

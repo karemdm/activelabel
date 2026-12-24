@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import CHECKPOINT
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import keep_number, next_number, now, read_json, retry, write_json, write_text
@@ -24,7 +25,6 @@ STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
 #: File of a run folder (and of a model folder) with the ``pip freeze`` of the training environment it ran in.
 ENVIRONMENT_FILE = "environment.txt"
 #: Weights and optimizer state a failed or cancelled run resumes from; a finished run drops it (#1775).
-CHECKPOINT = "last.pt"
 #: Longest name, note and tag of a run (characters) and most tags a run keeps.
 MAX_NAME = 80
 MAX_NOTE = 500
