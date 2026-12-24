@@ -302,7 +302,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-block { margin-top: var(--space-4); min-width: 0; }
 .tr-block h4 { margin: 0 0 0.3rem; }
 .tr-note { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
-.tr-table-wrap { position: relative; overflow-x: auto; max-width: 100%; } /* positioned so a .sr-only cell of the table is clipped by the wrap, not the page (#1542) */
+.tr-table-wrap { position: relative; overflow-x: auto; overflow-y: hidden; max-width: 100%; } /* positioned so a .sr-only cell of the table is clipped by the wrap, not the page (#1542); no vertical scrollbar from the 1 px that cell leaves below the last row */
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
