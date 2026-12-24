@@ -216,9 +216,8 @@ run-length code of at most a fixed size on its longer side, and ActiveLabel turn
 outer outline of every region along the pixel edges, as in CVAT and COCO (holes are not kept), regions smaller than `min_region` of the image (0.02 % by
 default) are dropped as noise, and each outline is simplified (Douglas-Peucker, tolerance `simplify` of its
 perimeter, 0.4 % by default, at least one pixel). An instance gives one object with all its regions as rings; the mask of a whole class from a
-semantic model becomes one object per region. Every polygon object also gets its bounding box. YOLO
-(Ultralytics) models of the catalogue cannot pre-annotate yet; a YOLO segmentation or oriented-box model sent as
-an own model can (*Your own model*).
+semantic model becomes one object per region. Every polygon object also gets its bounding box. A YOLO
+(Ultralytics) model trained here runs as a YOLO file sent as an own model does (*Your own model*).
 
 What is written is checked when the run ends:
 

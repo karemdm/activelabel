@@ -27,7 +27,7 @@ README_FILE = "README.txt"
 #: Files of the model folder besides the weights and the exports, packed when they exist.
 EXTRA_FILES = ("config.yaml", "grid.yaml", "results.json", ENVIRONMENT_FILE)
 #: Fields of the card that describe the model in this workspace only (not carried).
-LOCAL_FIELDS = ("number", "current", "export_formats", "can_predict", "check")
+LOCAL_FIELDS = ("number", "current", "export_formats", "check")
 #: What a model of each kind returns for an image (for ``README.txt``).
 OUTPUTS = {
     "classification": "one class with a score per image",

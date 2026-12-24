@@ -542,8 +542,7 @@ def change_model(project_id: int, number: int, body: ChangeModel, state: AppStat
         The model.
 
     Raises:
-        ApiError: ``note_too_long`` (HTTP 400) when the note has more than :data:`MAX_NOTE` characters; 409
-            ``model_cannot_predict`` to make current a model that cannot predict here.
+        ApiError: ``note_too_long`` (HTTP 400) when the note has more than :data:`MAX_NOTE` characters.
     """
     store = _store(state, project_id)
     if body.note is not None:
@@ -555,10 +554,7 @@ def change_model(project_id: int, number: int, body: ChangeModel, state: AppStat
         store.update(number, note=note)
     if body.current is not None:
         if body.current:
-            try:
-                store.set_current(number)
-            except ModelError as error:
-                raise ApiError(409, error.code, message_of(error), **error.params) from None
+            store.set_current(number)
         elif store.current() == number:
             store.set_current(None)
     return store.get(number)

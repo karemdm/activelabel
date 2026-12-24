@@ -18,7 +18,7 @@ const scoreText = (/** @type {number|null|undefined} */ score) => (score == null
  * Where the predictions of a model come from, as the screen says it (#1674): its name, network and dataset version.
  * @param {Record<string, {arch?: string, version?: number|null}>|undefined} origins What the queue said of each model.
  * @param {string|null|undefined} model The name of the model on the label (`m3`).
- * @returns {string} "m3 · yolo26n · version 2", only the parts known; "" without a model.
+ * @returns {string} "m3 · YOLO26n · version 2", only the parts known; "" without a model.
  */
 export function originText(origins, model) {
   if (!model) return '';

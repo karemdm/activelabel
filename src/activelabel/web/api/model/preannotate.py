@@ -65,26 +65,23 @@ class ReviewBody(Body):
     classes: list[str] | None = None
 
 
-def _why_not(missing: bool, blocker_text: str, spec: Any, kind: str, project_task: Any) -> str:
+def _why_not(missing: bool, blocker_text: str, kind: str, project_task: Any) -> str:
     """Why a saved model cannot pre-annotate this project (#1809), so the tab can say it instead of hiding it.
 
     Args:
         missing: The model is not in the catalogue of this version.
         blocker_text: What keeps an own model from being used (empty when nothing does).
-        spec: The catalogue entry of a model trained here (``None`` for a public or own model).
         kind: The kind of task the model makes.
         project_task: The project's type.
 
     Returns:
-        ``missing``, ``not_ready``, ``family`` (YOLO), ``kind`` (a kind pre-annotation does not do yet),
+        ``missing``, ``not_ready``, ``kind`` (a kind pre-annotation does not do yet),
         ``mismatch`` (labels the project does not use) or an empty text when the model can run.
     """
     if missing:
         return "missing"
     if blocker_text:
         return "not_ready"
-    if spec is not None and spec.family == "ultralytics":
-        return "family"
     if kind not in preannotate.KINDS:
         return "kind"
     return "" if preannotate.fits(kind, project_task) else "mismatch"
@@ -119,7 +116,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
         suggested = preannotate_options.suggested_confidence(card)
-        why_not = _why_not(missing, reason, spec, kind, project_task)
+        why_not = _why_not(missing, reason, kind, project_task)
         out.append(
             {
                 "number": card["number"],
@@ -247,7 +244,7 @@ def _usable_model(state: AppState, project_id: int, number: int) -> tuple[dict[s
         raise ApiError(
             400,
             "preannotation_kind_unsupported",
-            f"Pre-annotation does not support this model ({kind}): YOLO models cannot be used for it.",
+            f"Pre-annotation does not support this model ({kind}).",
             kind=kind,
         )
     return card, info

@@ -12,6 +12,7 @@ from activelabel.annotations import review
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.preannotate import options as preannotate_options
+from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import bad_request
@@ -116,18 +117,19 @@ def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, d
         models: the names of the models of the queue (``m3``).
 
     Returns:
-        ``{model: {number, arch, version}}`` for the saved models of the queue (``version``: the
-        dataset version it was trained on, None when the card does not say); a model that was
-        deleted is left out.
+        ``{model: {number, arch, version}}`` for the saved models of the queue (``arch``: the name of its
+        network as the model lists show it; ``version``: the dataset version it was trained on, None when
+        the card does not say); a model that was deleted is left out.
     """
     out: dict[str, dict[str, Any]] = {}
     for card in ModelStore(state.store.dir(project_id)).list():
         name = f"m{card['number']}"
         if name in models:
             version = card.get("dataset")
+            spec = get_model(str(card.get("model") or ""))
             out[name] = {
                 "number": card["number"],
-                "arch": str(card.get("model") or ""),
+                "arch": str(card.get("label") or (spec.label if spec else card.get("model") or "")),
                 "version": version if isinstance(version, int) else None,
             }
     return out

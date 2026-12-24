@@ -69,20 +69,6 @@ def export_formats(card: dict[str, Any]) -> list[str]:
     return list(spec.export_formats)
 
 
-def predicts_here(card: dict[str, Any]) -> bool:
-    """Whether a saved model can make predictions here, for pre-annotation and evaluation.
-
-    Args:
-        card: the model's card (``model.json``).
-
-    Returns:
-        False for a model of the Ultralytics family (its predictions are not supported yet); True for the rest
-        (a public or own model has its own checks; an unknown model is reported when it is used).
-    """
-    spec = get_model(str(card.get("model") or ""))
-    return card.get("source") in ("public", "own") or spec is None or spec.family != "ultralytics"
-
-
 def savable(run: dict[str, Any]) -> bool:
     """Whether a run can be saved as a model (``ModelStore.save_run``).
 
@@ -228,11 +214,11 @@ class ModelStore:
     def save_run(self, run_number: int, note: str = "") -> dict[str, Any]:
         """Save the best weights of a finished run (:func:`savable`) as the next model.
 
-        The weights are moved, not copied: they exist once, in the model's folder (the run keeps its
-        curves, results and log), and ``last.pt`` is removed. The first model that can predict here
-        (:func:`predicts_here`) becomes the current one. A grid or all-folds run is saved with the
-        configuration of its best child (the one the weights were trained with: its ``config.yaml``, model
-        and start); the run's own, with the lists of the grid, is kept as ``grid.yaml``.
+        The weights are moved, not copied: they exist once, in the model's folder (the run keeps its curves,
+        results and log), and ``last.pt`` is removed. The first model becomes the current one. A grid or all-
+        folds run is saved with the configuration of its best child (the one the weights were trained with:
+        its ``config.yaml``, model and start); the run's own, with the lists of the grid, is kept as
+        ``grid.yaml``.
 
         Args:
             run_number: number of the finished run.
@@ -308,8 +294,7 @@ class ModelStore:
             if (run_dir / ENVIRONMENT_FILE).exists():  # runs before #888 have none
                 shutil.copy2(run_dir / ENVIRONMENT_FILE, folder / ENVIRONMENT_FILE)
             write_json(folder / "model.json", card)
-            if predicts_here(card):
-                self._first_is_current(number)
+            self._first_is_current(number)
         (run_dir / "last.pt").unlink(missing_ok=True)
         return self.get(number)
 
@@ -486,8 +471,7 @@ class ModelStore:
                 shutil.move(str(item), folder / item.name)
             full = {"number": number, "created": now(), **card}
             write_json(folder / "model.json", full)
-            if predicts_here(full):
-                self._first_is_current(number)
+            self._first_is_current(number)
         return self.get(number)
 
     def get(self, number: int) -> dict[str, Any]:
@@ -497,8 +481,7 @@ class ModelStore:
             number: number of the model.
 
         Returns:
-            The card, with ``current`` telling whether it is the current model, ``export_formats`` and
-            ``can_predict`` (see :func:`predicts_here`).
+            The card, with ``current`` telling whether it is the current model, and ``export_formats``.
 
         Raises:
             ModelNotFound: unknown number.
@@ -508,7 +491,6 @@ class ModelStore:
             **card,
             "current": self.current() == number,
             "export_formats": export_formats(card),
-            "can_predict": predicts_here(card),
         }
 
     def results(self, number: int) -> dict[str, Any]:
@@ -529,7 +511,7 @@ class ModelStore:
         """Cards of every model, newest first.
 
         Returns:
-            One card per model, each with ``current``, ``export_formats`` and ``can_predict``.
+            One card per model, each with ``current`` and ``export_formats``.
         """
         current = self.current()
         out = []
@@ -541,7 +523,6 @@ class ModelStore:
                         **card,
                         "current": current == n,
                         "export_formats": export_formats(card),
-                        "can_predict": predicts_here(card),
                     }
                 )
         return out
@@ -612,21 +593,17 @@ class ModelStore:
     def set_current(self, number: int | None) -> None:
         """Mark a model as the current one (``None``: no current model).
 
-        Only a model that can predict here (:func:`predicts_here`) may be the current one: the curation and
-        pre-annotation use it.
+        The curation and pre-annotation use it.
 
         Args:
             number: number of the model, or ``None``.
 
         Raises:
             ModelNotFound: unknown number.
-            ModelError: ``model_cannot_predict`` for a model that cannot predict here.
         """
         with self._lock:
-            if number is not None and not predicts_here(read_json(self._require(number) / "model.json")):
-                raise ModelError(
-                    "model_cannot_predict", "This model cannot predict here, so it cannot be the current one."
-                )
+            if number is not None:
+                self._require(number)
             write_json(self.dir / "current.json", {"model": number})
 
     def file(self, number: int, name: str) -> Path:
