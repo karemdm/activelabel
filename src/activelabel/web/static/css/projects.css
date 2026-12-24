@@ -82,13 +82,15 @@
 .pt-table thead th:first-child { border-top-left-radius: var(--radius-md); }
 .pt-table thead th:last-child { border-top-right-radius: var(--radius-md); }
 .pt-table th:nth-child(2) { width: 190px; }   /* the widest tag, "Segmentation · Instances", whole */
-.pt-table th:nth-child(3) { width: 160px; }
+/* under 1680 px the classes are in the project; their room goes to "Current model", "Next step" and the date, whole, and the name keeps 240 px or more (#1902, #2636) */
+.pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: none; }
 .pt-table th:nth-child(4) { width: 72px; }
 .pt-table th:nth-child(5) { width: 100px; }
-.pt-table th:nth-child(6) { width: 110px; }
-.pt-table th:nth-child(7) { width: 110px; }
+.pt-table th:nth-child(6) { width: 150px; }
+.pt-table th:nth-child(7) { width: 150px; }
 .pt-table th:nth-child(8) { width: 175px; }
 @media (min-width: 1680px) {  /* the widths of the design, with the name at 240 px or more */
+  .pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: table-cell; }
   .pt-table th:nth-child(3) { width: 190px; }
   .pt-table th:nth-child(4) { width: 88px; }
   .pt-table th:nth-child(5) { width: 132px; }
@@ -98,10 +100,8 @@
 }
 @media (max-width: 1439px) {  /* the model stays, the steps go and the date loses its time; the name keeps 240 px or more */
   .pt-table th:nth-child(7), .pt-table td:nth-child(7), .pt-time { display: none; }
-  .pt-table th:nth-child(3), .pt-table td:nth-child(3) { display: none; }   /* the classes are in the project; their room goes to "Current model" and "3,000 · 100%" whole (#1902) */
   .pt-table th:nth-child(5) { width: 124px; }
   .pt-table th:nth-child(6) { width: 168px; }
-  .pt-table th:nth-child(8) { width: 150px; }   /* the date whole, "23 de dez. de 2026" (#2260) */
 }
 .pt-table th:nth-child(9), .pt-table td:nth-child(9) { width: 44px; padding: 0; text-align: center; }
 .pt-table td:first-child { min-width: 0; white-space: normal; }   /* the name wraps to two lines before it is cut (#1687) */
