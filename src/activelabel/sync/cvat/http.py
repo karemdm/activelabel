@@ -47,6 +47,18 @@ def unreachable(url: str) -> ToolError:
     )
 
 
+def not_api(url: str) -> ToolError:
+    """The address answered, but not as the CVAT API (a web page, a login page of a proxy).
+
+    Args:
+        url: Address of the server.
+
+    Returns:
+        The error, code ``cvat_not_api``.
+    """
+    return ToolError(f"{url} did not answer as the CVAT API: check the address.", "cvat_not_api", url=url)
+
+
 def login_failed(url: str) -> ToolError:
     """CVAT refused the login.
 
@@ -173,9 +185,7 @@ class Http:
         try:
             return r.json()
         except ValueError:  # e.g. the address of a web page that is not CVAT
-            raise ToolError(
-                f"{self.url} did not answer as the CVAT API: check the address.", "cvat_not_api", url=self.url
-            ) from None
+            raise not_api(self.url) from None
 
     def paged(self, path: str, params: dict[str, Any], limit: int) -> list[dict[str, Any]]:
         """Items of a paginated list, up to ``limit``.
@@ -194,6 +204,8 @@ class Http:
             data = self.get(path, {**params, "page_size": PAGE, "page": page})
             if isinstance(data, list):
                 return data[:limit]
+            if not isinstance(data, dict):  # an answer that is not a page of the API
+                raise not_api(self.url)
             results = list(data.get("results") or [])
             out += results
             if not results or not data.get("next"):
