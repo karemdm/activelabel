@@ -98,6 +98,33 @@ test('the queue list draws only the rows in sight, and scrolls to the image now 
   assert.deepEqual([...ol.querySelectorAll('.annot-rows-gap')].map((g) => g.style.height), ['0px', '0px']);
 });
 
+/** Stands for the browser's ResizeObserver: the test calls the observers when the queue opens. */
+class FakeResizeObserver {
+  static made = [];
+
+  constructor(callback) { this.callback = callback; FakeResizeObserver.made.push(this); }
+
+  observe() {}
+}
+
+test('a queue opened after the image changed scrolls to the image now', () => {
+  globalThis.ResizeObserver = FakeResizeObserver;
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {}, onFilter: () => {} });
+  delete globalThis.ResizeObserver;
+  const ol = list.element.querySelector('.annot-rows');
+  let top = 0;
+  let height = 0;   // closed: no height
+  Object.defineProperty(ol, 'scrollTop', { get: () => top, set: (value) => { top = value; }, configurable: true });
+  Object.defineProperty(ol, 'clientHeight', { get: () => height, configurable: true });
+  const items = Array.from({ length: 20000 }, (_, i) => ({ id: `i${i}`, name: `i${i}` }));
+  list.render(items, items.map((_, i) => i), 15000, new Set());
+  assert.equal(ol.querySelector('.annot-row.is-current'), null, 'a closed queue cannot scroll');
+  height = 500;
+  FakeResizeObserver.made.at(-1).callback();
+  assert.equal(top, 15001 * 50 - 500);
+  assert.equal(ol.querySelector('.annot-row.is-current .annot-row-n').textContent, '15,001');
+});
+
 test('#1419: the floating bar shows the place and the zoom, and Undo is off with nothing to undo', () => {
   const went = [];
   const bar = v.floatBar({ go: (w) => went.push(w), zoom: (d) => went.push(d), fit: () => went.push('fit'), undo: () => went.push('undo'), redo: () => went.push('redo') });

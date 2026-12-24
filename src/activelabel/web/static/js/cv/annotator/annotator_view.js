@@ -135,6 +135,8 @@ export function queueList(o) {
   /** @type {QueueView} */
   const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), rowPx: ROW_PX };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });
+  // a queue opened (or resized) after the image changed shows the image now and fills its new height
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { showCurrent(view); drawWindow(view); }).observe(list);
   return {
     element,
     render(items, rows, at, failed) {
