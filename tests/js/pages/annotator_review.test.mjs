@@ -149,7 +149,7 @@ test('#1422: the threshold moves the count, and "accept all above" asks the serv
   await settle();
   document.querySelector('dialog').close('ok');
   await settle();
-  assert.ok(server.calls.includes('BODY {"min_score":0.8,"task":null,"job":null,"round":null,"model":null,"label":null}'));
+  assert.ok(server.calls.includes('BODY {"min_score":0.8,"task":null,"job":null,"round":null,"ids":"","model":null,"label":null}'));
   assert.match(place(root), /1\/1.*0 reviewed/);
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX }]);
   screen.keys.destroy();
@@ -347,7 +347,7 @@ test('#1807: "Reject under" counts the predictions under the threshold, asks wit
   assert.equal(button.textContent, 'Reject under 0.80 (2)');
   button.click();
   await settle();
-  assert.ok(server.calls.includes('BODY {"max_score":0.8,"task":null,"job":null,"round":null,"model":null,"label":null,"dry_run":true}'), 'counted first, nothing written');
+  assert.ok(server.calls.includes('BODY {"max_score":0.8,"task":null,"job":null,"round":null,"ids":"","model":null,"label":null,"dry_run":true}'), 'counted first, nothing written');
   const dialog = document.querySelector('dialog[open]');
   assert.match(dialog.textContent, /Remove 2 under 0\.80 in 2 images/);
   dialog.close('ok');
