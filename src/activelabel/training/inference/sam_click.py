@@ -1,0 +1,569 @@
+"""Click-to-segment with SAM (#1665): the models, their weights, the embedding cache and the prepare job.
+
+The annotator segments an object from clicks: the image encoder (the heavy part, seconds on a CPU) runs once
+per image in a job of the global queue (:func:`prepare`, one heavy job at a time per device), and its output
+is kept in a cache on disk; each click then runs only the decoder, in the warm worker
+(:mod:`activelabel.training.inference.sam_helper`), and answers at once.
+
+Models (``MODELS``): SAM 2.1 Tiny (Meta, Apache-2.0), read with ``transformers`` like the masks from boxes,
+the default; and MobileSAM (code Apache-2.0, weights MIT, the ``mobile_sam`` package), a faster encoder. The
+weights are downloaded only after the person confirmed their size and licence (the API answers 409 until
+then), from a fixed revision, and each file is checked against its SHA-256 before it is kept, in
+``<workspace>/training/sam-click/<model>/``. The embeddings are kept in
+``<workspace>/training/sam-click/cache/<model>/<project>/<image>.npz``; past :data:`CACHE_FILES` files the
+least recently used go.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import urllib.request
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.errors import CodedError
+from activelabel.core.storage import now
+from activelabel.images.manifest import Manifest
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
+from activelabel.jobs.state_store import StateStore
+from activelabel.jobs.tool_job import ToolJob, tell_message, tool_state
+from activelabel.training.inference.sam_helper import HELPERS, SamHelper
+from activelabel.training.runs.runner import TrainingRunner
+from activelabel.workspace.projects import Project
+
+LOG = logging.getLogger(__name__)
+WORKER = "sam_click"
+KIND = "sam_prepare"
+STATE_FILE = "sam_click.json"
+ACTIVE = (QUEUED, RUNNING)
+#: Embedding files kept in the cache (about 8 MB each for SAM 2.1 Tiny).
+CACHE_FILES = 120
+#: Bytes read at a time while downloading.
+CHUNK = 1 << 20
+
+
+@dataclass(frozen=True)
+class WeightFile:
+    """One file of a model's weights, at a fixed revision.
+
+    Attributes:
+        name: its name in the model's folder.
+        url: where it is downloaded from (the official repository, at a fixed revision).
+        sha256: its SHA-256, checked before it is kept.
+        size: its size in bytes.
+    """
+
+    name: str
+    url: str
+    sha256: str
+    size: int
+
+
+@dataclass(frozen=True)
+class ClickModel:
+    """A network of click-to-segment.
+
+    Attributes:
+        key: identifier (also the worker's ``model``).
+        label: name shown in the interface (model names are not translated).
+        licence: licence of the weights.
+        packages: what the worker needs in the training environment.
+        files: the weight files; the first one is what the worker loads when ``folder`` is False.
+        folder: the worker loads the whole folder (``transformers``) instead of the first file.
+    """
+
+    key: str
+    label: str
+    licence: str
+    packages: tuple[str, ...]
+    files: tuple[WeightFile, ...]
+    folder: bool
+
+    @property
+    def size_mb(self) -> int:
+        """Download size of the weights, in MB (rounded up).
+
+        Returns:
+            The size.
+        """
+        return -(-sum(f.size for f in self.files) // 1_000_000)
+
+
+SAM2_REVISION = (
+    "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5"
+)
+MOBILE_REVISION = (
+    "https://huggingface.co/dhkim2810/MobileSAM/resolve/4e2e5245fe9dc63096d575d36e70eb39b03b3aba"
+)
+BASE_PACKAGES = ("torch", "torchvision", "pillow", "numpy")
+DEFAULT = "sam2.1-tiny"
+MODELS: tuple[ClickModel, ...] = (
+    ClickModel(
+        DEFAULT,
+        "SAM 2.1 Tiny",
+        "Apache-2.0",
+        (*BASE_PACKAGES, "transformers"),
+        (
+            WeightFile(
+                "model.safetensors",
+                f"{SAM2_REVISION}/model.safetensors",
+                "48c14467e5cf9e51870511feb72c89688e82dd74523142c0538b663e193ac2a7",
+                155908064,
+            ),
+            WeightFile(
+                "config.json",
+                f"{SAM2_REVISION}/config.json",
+                "860aff9751b139d83a4ad7df1e5535416fded533e0ead02625edbefcb9953cce",
+                5695,
+            ),
+            WeightFile(
+                "preprocessor_config.json",
+                f"{SAM2_REVISION}/preprocessor_config.json",
+                "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d",
+                683,
+            ),
+            WeightFile(
+                "processor_config.json",
+                f"{SAM2_REVISION}/processor_config.json",
+                "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d",
+                95,
+            ),
+        ),
+        True,
+    ),
+    ClickModel(
+        "mobilesam",
+        "MobileSAM",
+        "MIT",
+        (
+            *BASE_PACKAGES,
+            "timm",
+            "mobile_sam @ https://github.com/ChaoningZhang/MobileSAM/archive/"
+            "f706ad9c4eb7f219c00d9050e46328518ffb65d2.zip",
+        ),
+        (
+            WeightFile(
+                "mobile_sam.pt",
+                f"{MOBILE_REVISION}/mobile_sam.pt",
+                "6dbb90523a35330fedd7f1d3dfc66f995213d81b29a5ca8108dbcdd4e37d6c2f",
+                40728226,
+            ),
+        ),
+        False,
+    ),
+)
+
+
+def get_model(key: str) -> ClickModel:
+    """The model with a key.
+
+    Args:
+        key: a key of ``MODELS``.
+
+    Returns:
+        The model.
+
+    Raises:
+        CodedError: ``sam_model_unknown`` when no model has this key.
+    """
+    found = {model.key: model for model in MODELS}.get(key)
+    if found is not None:
+        return found
+    raise CodedError("sam_model_unknown", f"Unknown SAM model '{key}'.", model=key)
+
+
+def root(workspace: Path) -> Path:
+    """The folder of click-to-segment.
+
+    Args:
+        workspace: the workspace folder.
+
+    Returns:
+        ``<workspace>/training/sam-click``.
+    """
+    return workspace / "training" / "sam-click"
+
+
+def weights_dir(workspace: Path, model: ClickModel) -> Path:
+    """The folder of a model's weights.
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+
+    Returns:
+        ``<workspace>/training/sam-click/<key>``.
+    """
+    return root(workspace) / model.key
+
+
+def weights_path(workspace: Path, model: ClickModel) -> Path:
+    """What the worker loads: the folder (``transformers``) or the weights file.
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+
+    Returns:
+        The path.
+    """
+    folder = weights_dir(workspace, model)
+    return folder if model.folder else folder / model.files[0].name
+
+
+def weights_ready(workspace: Path, model: ClickModel) -> bool:
+    """Whether every weight file is there (each was checked against its SHA-256 when it was kept).
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+
+    Returns:
+        True when they all are there with their size.
+    """
+    folder = weights_dir(workspace, model)
+    return all(
+        (folder / f.name).is_file() and (folder / f.name).stat().st_size == f.size for f in model.files
+    )
+
+
+def download_file(item: WeightFile, target: Path, check: Any) -> None:
+    """Download one weight file, check its SHA-256 and only then keep it.
+
+    Args:
+        item: the file.
+        target: where it is kept.
+        check: called between chunks; raises to stop (a cancelled job).
+
+    Raises:
+        CodedError: ``sam_weights_mismatch`` when the download is not the expected file.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(item.url, timeout=60) as answer, part.open("wb") as out:  # noqa: S310
+            while chunk := answer.read(CHUNK):
+                check()
+                digest.update(chunk)
+                out.write(chunk)
+        if digest.hexdigest() != item.sha256:
+            raise CodedError(
+                "sam_weights_mismatch",
+                f"The download of {item.name} is not the expected file.",
+                file=item.name,
+            )
+        os.replace(part, target)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def download_weights(workspace: Path, model: ClickModel, check: Any) -> None:
+    """Download the weight files that are missing.
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+        check: called between chunks; raises to stop.
+    """
+    folder = weights_dir(workspace, model)
+    for item in model.files:
+        target = folder / item.name
+        if not (target.is_file() and target.stat().st_size == item.size):
+            download_file(item, target, check)
+
+
+def cache_path(workspace: Path, model: ClickModel, project_id: int, image_id: str) -> Path:
+    """The embedding file of an image.
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+        project_id: id of the project.
+        image_id: id of the image.
+
+    Returns:
+        ``<workspace>/training/sam-click/cache/<model>/<project>/<image>.npz``.
+    """
+    return root(workspace) / "cache" / model.key / str(project_id) / f"{image_id}.npz"
+
+
+def trim_cache(workspace: Path, keep: int = CACHE_FILES) -> int:
+    """Remove the least recently used embedding files past ``keep`` (a decode touches its file).
+
+    Args:
+        workspace: the workspace folder.
+        keep: files kept.
+
+    Returns:
+        How many files were removed.
+    """
+    files = sorted(
+        (root(workspace) / "cache").rglob("*.npz"), key=lambda p: p.stat().st_mtime_ns, reverse=True
+    )
+    for path in files[keep:]:
+        path.unlink(missing_ok=True)
+    return max(0, len(files) - keep)
+
+
+def helper(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool) -> SamHelper:
+    """The warm worker of a model and device.
+
+    Args:
+        runner: the training runner (the environment's Python, the temporary folders).
+        workspace: the workspace folder.
+        model: the model.
+        device: where it runs.
+        fake: a tiny NumPy network instead of the real one (tests only).
+
+    Returns:
+        The helper.
+    """
+    weights = str(weights_path(workspace, model))
+    spec = {"model": model.key, "weights": weights, "device": device, "fake": fake}
+    script = Path(__file__).resolve().parents[1] / "workers" / f"{WORKER}.py"
+    log = root(workspace) / "sam_click.log"
+    make = partial(SamHelper, runner.environment.python(), script, spec, runner.tmp_root, log)
+    return HELPERS.get((model.key, weights, device), make)
+
+
+#: The state file of the prepare job of a project.
+store = partial(StateStore, file_name=STATE_FILE)
+
+
+def lifecycle(project_dir: Path) -> ToolJob:
+    """The lifecycle of the prepare job (its state is ``sam_click.json``).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        The lifecycle.
+    """
+    return ToolJob.of(store(project_dir), WORKER, "sam_prepare_running")
+
+
+#: The state of the last prepare job; one left queued or running by a previous start of the app fails.
+current = partial(tool_state, lifecycle)
+
+
+def needs(runner: TrainingRunner, workspace: Path, model: ClickModel) -> dict[str, Any]:
+    """What must be downloaded or installed before a model can run.
+
+    Args:
+        runner: the training runner.
+        workspace: the workspace folder.
+        model: the model.
+
+    Returns:
+        ``{weights_mb, licence, packages}``: ``weights_mb`` 0 when the weights are there, ``packages`` the
+        missing ones (all before the training environment exists).
+    """
+    env = runner.environment
+    packages = env.missing(model.packages) if env.exists() else list(model.packages)
+    return {
+        "weights_mb": 0 if weights_ready(workspace, model) else model.size_mb,
+        "licence": model.licence,
+        "packages": packages,
+    }
+
+
+def prepare(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    workspace: Path,
+    image_ids: list[str],
+    model: ClickModel,
+    device: str,
+    fake: bool = False,
+) -> dict[str, Any]:
+    """Queue the encoding of the images not in the cache yet (one job; a job already queued is followed).
+
+    Args:
+        runner: the training runner.
+        project: the project.
+        project_dir: folder of the project.
+        workspace: the workspace folder.
+        image_ids: the images, the one on screen first.
+        model: the model.
+        device: where the encoder runs.
+        fake: the test network.
+
+    Returns:
+        ``{ready: {image: bool}, job}``: the state of the job (``{}`` when none was needed).
+    """
+    ready = {i: cache_path(workspace, model, project.id, i).is_file() for i in image_ids}
+    missing = [i for i, done in ready.items() if not done]
+    job = current(runner, project_dir)
+    if missing and job.get("status") not in ACTIVE:
+        enqueue = partial(
+            runner.enqueue_tool,
+            project.id,
+            KIND,
+            partial(run, runner, project, project_dir, workspace, missing, model, device, fake),
+            {"images": len(missing), "model": model.key},
+            device=device,
+        )
+        fields = {"created": now(), "started": "", "finished": "", "error": "", "message": "", "phase": ""}
+        try:
+            job = lifecycle(project_dir).start(
+                runner, enqueue, model=model.key, images=missing, done=0, total=len(missing), **fields
+            )
+        except CodedError:  # queued by another request in between: follow that one
+            job = current(runner, project_dir)
+    return {"ready": ready, "job": job}
+
+
+def run(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    workspace: Path,
+    image_ids: list[str],
+    model: ClickModel,
+    device: str,
+    fake: bool,
+    progress: Progress,
+) -> None:
+    """Body of the prepare job: the environment, the weights, then one embedding per image.
+
+    Args:
+        runner: the training runner.
+        project: the project.
+        project_dir: folder of the project.
+        workspace: the workspace folder.
+        image_ids: the images to encode.
+        model: the model.
+        device: where the encoder runs.
+        fake: the test network.
+        progress: progress handle of the job (checked for cancellation).
+    """
+    state = store(project_dir)
+    with state.lock:
+        if state.read().get("status") != QUEUED:  # cancelled while waiting
+            return
+        state.update(status=RUNNING, started=now(), phase="environment")
+    try:
+        if not fake:
+            runner.environment.ensure(model.packages, progress.check, partial(tell_message, state))
+            state.update(phase="weights", message="")
+            download_weights(workspace, model, progress.check)
+        state.update(phase="encode", message="")
+        encode_images(runner, project, project_dir, workspace, image_ids, model, device, fake, progress)
+        state.update(status=DONE, finished=now(), phase="")
+    except Cancelled:
+        state.update(status=CANCELLED, finished=now(), phase="")
+        raise
+    except Exception as exc:  # noqa: BLE001 - shown to the person
+        LOG.exception("Preparing click-to-segment in project %s failed", project.id)
+        state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        raise RecordedFailure from exc
+
+
+def encode_images(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    workspace: Path,
+    image_ids: list[str],
+    model: ClickModel,
+    device: str,
+    fake: bool,
+    progress: Progress,
+) -> None:
+    """Encode the images into the cache with the warm worker (an image already there is skipped).
+
+    Args:
+        runner: the training runner.
+        project: the project.
+        project_dir: folder of the project.
+        workspace: the workspace folder.
+        image_ids: the images to encode.
+        model: the model.
+        device: where the encoder runs.
+        fake: the test network.
+        progress: progress handle of the job.
+
+    Raises:
+        CodedError: ``sam_image_unreadable`` when an image cannot be read.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    warm = helper(runner, workspace, model, device, fake)
+    state = store(project_dir)
+    for done, image_id in enumerate(image_ids):
+        progress.check()
+        target = cache_path(workspace, model, project.id, image_id)
+        if image_id in records and not target.is_file():
+            path = manifest.file_path(records[image_id]).resolve()
+            answer = warm.request("encode", path=str(path), out=str(target))
+            if answer.get("error"):
+                raise CodedError("sam_image_unreadable", "An image could not be read.", image=image_id)
+        state.update(done=done + 1)
+        progress.update(done=done + 1, total=len(image_ids))
+    trim_cache(workspace)
+
+
+def decode(
+    runner: TrainingRunner,
+    workspace: Path,
+    project_id: int,
+    image_id: str,
+    model: ClickModel,
+    device: str,
+    prompt: dict[str, Any],
+    fake: bool = False,
+) -> dict[str, Any]:
+    """The candidate masks of a prompt on a prepared image (the decoder alone, in the warm worker).
+
+    Args:
+        runner: the training runner.
+        workspace: the workspace folder.
+        project_id: id of the project.
+        image_id: id of the image.
+        model: the model.
+        device: where the decoder runs.
+        prompt: ``{points, box, multimask}`` (relative coordinates).
+        fake: the test network.
+
+    Returns:
+        ``{candidates: [{mask, score, area}], best, seconds}``: smallest first (part, piece, whole),
+        ``area`` the share of the image, ``best`` the index of the highest score.
+
+    Raises:
+        CodedError: ``sam_not_prepared`` before the image is encoded, ``sam_<code>`` for a prompt the worker
+            refuses (``sam_bad_prompt``, ``sam_embedding_unreadable``) and ``sam_unavailable``.
+    """
+    path = cache_path(workspace, model, project_id, image_id)
+    if not path.is_file():
+        raise CodedError("sam_not_prepared", "The image is not prepared yet.", image=image_id)
+    os.utime(path)  # the least recently used embeddings leave the cache first
+    answer = helper(runner, workspace, model, device, fake).request("decode", embedding=str(path), **prompt)
+    if answer.get("error"):
+        raise CodedError(f"sam_{answer['error']}", str(answer.get("message") or answer["error"]))
+    candidates = [
+        {"mask": mask, "score": score, "area": mask_share(mask)}
+        for mask, score in zip(answer["masks"], answer["scores"], strict=True)
+    ]
+    candidates.sort(key=lambda c: c["area"])
+    best = max(range(len(candidates)), key=lambda k: candidates[k]["score"]) if candidates else -1
+    return {"candidates": candidates, "best": best, "seconds": answer.get("seconds", 0)}
+
+
+def mask_share(mask: dict[str, Any]) -> float:
+    """The share of the image a run-length mask covers.
+
+    Args:
+        mask: ``{"size": [h, w], "counts": [...]}``, zeros first.
+
+    Returns:
+        A number from 0 to 1.
+    """
+    height, width = mask["size"]
+    return round(sum(mask["counts"][1::2]) / max(1, height * width), 6)

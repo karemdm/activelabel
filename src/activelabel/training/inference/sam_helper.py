@@ -1,0 +1,252 @@
+"""The warm process of click-to-segment (#1665): one worker per model and device, kept loaded between clicks.
+
+Loading SAM takes seconds; each click must answer at once. :class:`SamHelper` starts
+``training/workers/sam_click.py`` in the training environment, waits for its ``ready`` line and then sends
+one JSON request per line and reads the matching ``reply``. Requests are answered one at a time (a lock), so
+the clicks of two tabs never mix. :class:`Helpers` keeps one helper per model, weights and device, and stops
+a helper that had no request for :data:`IDLE_SECONDS` (the annotator was left) or when the annotator closes
+(``POST /api/sam/close``). The worker also ends by itself when the server is gone
+(``workers/parent_watch.py``).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import queue
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from activelabel.core.errors import CodedError
+from activelabel.training.environment import orphans
+from activelabel.training.environment.processes import PARENT_VAR, download_env, pump_lines, thread_env
+from activelabel.training.environment.shell import remove_tree
+
+LOG = logging.getLogger(__name__)
+#: A helper with no request for this long is stopped (the annotator was left without closing).
+IDLE_SECONDS = 600.0
+#: Longest wait for the network to load.
+LOAD_SECONDS = 300.0
+#: Longest wait for one answer (an encode on a slow CPU included).
+ANSWER_SECONDS = 300.0
+
+
+class SamHelper:
+    """One warm worker process.
+
+    Args:
+        python: the Python of the training environment.
+        script: ``sam_click.py``.
+        spec: what the worker reads (``model``, ``weights``, ``device``, ``fake``).
+        tmp_root: where its temporary folder is made.
+        log_file: file that receives the worker's other output.
+    """
+
+    def __init__(
+        self, python: Path, script: Path, spec: dict[str, Any], tmp_root: Path, log_file: Path
+    ) -> None:
+        self.python, self.script, self.spec = python, script, spec
+        self.tmp_root, self.log_file = tmp_root, log_file
+        self.lock = threading.Lock()
+        self.proc: subprocess.Popen[str] | None = None
+        self.lines: queue.Queue[str | None] = queue.Queue()
+        self.tmp: Path | None = None
+        self.used = time.monotonic()
+        self.count = 0
+
+    def alive(self) -> bool:
+        """Whether the worker process runs.
+
+        Returns:
+            True while it runs.
+        """
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self) -> None:
+        """Start the worker and wait until its network is loaded.
+
+        Raises:
+            CodedError: ``sam_unavailable`` when it fails to load (its message says why).
+        """
+        self.tmp_root.mkdir(parents=True, exist_ok=True)
+        self.tmp = Path(tempfile.mkdtemp(prefix="sam-click-", dir=self.tmp_root))
+        spec_file = self.tmp / "spec.json"
+        spec_file.write_text(json.dumps(self.spec), encoding="utf-8")
+        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, **download_env(self.tmp), **thread_env(), PARENT_VAR: str(os.getpid())}
+        env["HF_HUB_OFFLINE"] = env["TRANSFORMERS_OFFLINE"] = "1"  # the weights are local files
+        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        with self.log_file.open("a", encoding="utf-8", errors="replace") as log:
+            self.proc = subprocess.Popen(
+                [str(self.python), str(self.script), str(spec_file)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=log,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                cwd=self.tmp,
+                env=env,
+                creationflags=creation,
+            )
+        orphans.record_worker(self.proc, self.tmp)
+        assert self.proc.stdout is not None
+        threading.Thread(target=pump_lines, args=(self.proc.stdout, self.lines), daemon=True).start()
+        event = self._next_event(LOAD_SECONDS)
+        if event.get("event") != "ready":
+            self.stop()
+            raise CodedError("sam_unavailable", str(event.get("message") or "SAM did not start."))
+
+    def _next_event(self, seconds: float) -> dict[str, Any]:
+        """The next JSON line of the worker (other output goes to the log).
+
+        Args:
+            seconds: longest wait.
+
+        Returns:
+            The event; ``{"event": "error"}`` when the worker ended or did not answer in time.
+        """
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            try:
+                line = self.lines.get(timeout=left)
+            except queue.Empty:
+                break
+            if line is None:
+                return {"event": "error", "message": "SAM stopped."}
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                LOG.info("sam_click: %s", line)
+                continue
+            if isinstance(event, dict):
+                return event
+        return {"event": "error", "message": "SAM did not answer in time."}
+
+    def request(self, op: str, **fields: Any) -> dict[str, Any]:
+        """Send one request and wait for its answer (the worker is started first if needed).
+
+        Args:
+            op: ``encode`` or ``decode``.
+            **fields: the fields of the request.
+
+        Returns:
+            The answer, without ``event`` and ``id``; ``{error, message}`` for a request the worker refused.
+
+        Raises:
+            CodedError: ``sam_unavailable`` when the worker cannot start or stopped.
+        """
+        with self.lock:
+            if not self.alive():
+                self.start()
+            assert self.proc is not None and self.proc.stdin is not None
+            self.count += 1
+            self.used = time.monotonic()
+            try:
+                self.proc.stdin.write(json.dumps({"id": self.count, "op": op, **fields}) + "\n")
+                self.proc.stdin.flush()
+            except OSError as exc:
+                self.stop()
+                raise CodedError("sam_unavailable", "SAM stopped.") from exc
+            while True:
+                event = self._next_event(ANSWER_SECONDS)
+                if event.get("event") == "error":
+                    self.stop()
+                    raise CodedError("sam_unavailable", str(event.get("message") or "SAM stopped."))
+                if event.get("event") == "reply" and event.get("id") == self.count:
+                    self.used = time.monotonic()
+                    return {k: v for k, v in event.items() if k not in ("event", "id")}
+
+    def stop(self) -> bool:
+        """Stop the worker and remove its temporary folder.
+
+        Returns:
+            True when it was running.
+        """
+        proc, self.proc = self.proc, None
+        running = proc is not None and proc.poll() is None
+        if proc is not None:
+            try:
+                if proc.stdin is not None:
+                    proc.stdin.write(json.dumps({"op": "stop"}) + "\n")
+                    proc.stdin.close()
+                proc.wait(timeout=5)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                proc.kill()
+        if self.tmp is not None:
+            remove_tree(self.tmp)
+            self.tmp = None
+        return running
+
+
+class Helpers:
+    """The warm workers of the server, by model, weights and device, with the stop on inactivity."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.helpers: dict[tuple[str, str, str], SamHelper] = {}
+        self.watcher: threading.Timer | None = None
+
+    def get(self, key: tuple[str, str, str], make: Any) -> SamHelper:
+        """The helper of a key, made with ``make()`` the first time.
+
+        Args:
+            key: ``(model, weights, device)``.
+            make: builds the :class:`SamHelper`.
+
+        Returns:
+            The helper (its worker starts at the first request).
+        """
+        with self.lock:
+            helper = self.helpers.get(key)
+            if helper is None:
+                helper = self.helpers[key] = make()
+            self._watch()
+            return helper
+
+    def _watch(self) -> None:
+        """Check again for idle helpers in a while (the caller holds the lock)."""
+        if self.watcher is None:
+            self.watcher = threading.Timer(IDLE_SECONDS / 4, self.stop_idle)
+            self.watcher.daemon = True
+            self.watcher.start()
+
+    def stop_idle(self, now: float | None = None) -> int:
+        """Stop the helpers that had no request for :data:`IDLE_SECONDS`.
+
+        Args:
+            now: the time to compare with (``time.monotonic()``; tests give another).
+
+        Returns:
+            How many were stopped.
+        """
+        moment = time.monotonic() if now is None else now
+        with self.lock:
+            self.watcher = None
+            idle = [k for k, h in self.helpers.items() if moment - h.used >= IDLE_SECONDS]
+            gone = [self.helpers.pop(k) for k in idle]
+            if self.helpers:
+                self._watch()
+        return sum(1 for helper in gone if helper.stop())
+
+    def close(self) -> int:
+        """Stop every helper (the annotator closed, or the server stops).
+
+        Returns:
+            How many workers were running.
+        """
+        with self.lock:
+            gone, self.helpers = list(self.helpers.values()), {}
+            if self.watcher is not None:
+                self.watcher.cancel()
+                self.watcher = None
+        return sum(1 for helper in gone if helper.stop())
+
+
+#: The warm workers of this server.
+HELPERS = Helpers()

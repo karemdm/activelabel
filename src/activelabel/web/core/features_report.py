@@ -13,12 +13,13 @@ from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
 from activelabel.training.environment.packages import GpuInfo
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.inference.box_masks import KIND as BOX_MASKS_KIND
+from activelabel.training.inference.sam_click import KIND as SAM_KIND
 from activelabel.training.runs.spec import RUNNER_KINDS
 from activelabel.training.storage import folder_size
 from activelabel.web.core.state import AppState
 
 #: Kinds of job that use the training environment (it cannot be removed while one waits or runs).
-ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
+ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND, SAM_KIND)
 
 
 #: The measured size of each environment folder, with the signature it was measured for.
