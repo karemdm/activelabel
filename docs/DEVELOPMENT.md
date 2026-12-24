@@ -213,7 +213,7 @@ flowchart TB
 
 ## Light install
 
-`pip install activelabel` is the core; FiftyOne is an extra (issue #218):
+Installing ActiveLabel without an extra gives the core; FiftyOne is an extra (issue #218):
 
 | Extra | Contents |
 | --- | --- |
@@ -222,7 +222,7 @@ flowchart TB
 | `all` | the same as `fiftyone` |
 | `dev` | the test tools, and `fiftyone` (the tests cover its parts too) |
 
-**The rule: only `src/activelabel/optional.py` imports FiftyOne.** It is an adapter: `fo`, `fob`, `F`,
+**The rule: only `src/activelabel/core/optional.py` imports FiftyOne.** It is an adapter: `fo`, `fob`, `F`,
 `to_slug` and `fouc` are `None` when FiftyOne is missing, and `FIFTYONE` says whether it can be used. Any
 module that needs FiftyOne imports these names from `optional` (never `import fiftyone`), and the entry
 point of the feature calls `require_fiftyone()` first, which raises `FeatureMissing` with the code
