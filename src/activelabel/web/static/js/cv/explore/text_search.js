@@ -170,7 +170,7 @@ async function read(block) {
   if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(block, { textQuery: search.query, textCount: block.count });  // a new result: show it
   else if (block.filter && !block.data.available.ready) setFilter(block, null);   // the map changed: nothing left to show
   if (JSON.stringify(block.data) !== block.drawn) draw(block);   // nothing new: what is typed and the focus stay as they are
-  return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot);
+  return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot) || isActiveJob(block.data.available.map_job);
 }
 /** @param {TextSearchBlock} block The block. */
 function load(block) {
@@ -336,8 +336,15 @@ function divergingChip(block, zs) {
  * @returns {HTMLElement} The note.
  */
 function unavailableNote(block, why) {
+  const job = block.data.available.map_job;
+  if (isActiveJob(job)) {   // the map is being made: say so, with the way to the details, and no button to press again (#2368)
+    const text = job.status === 'queued' ? t('ts.map_queued') : tr(`sim.phase.${job.phase || 'embedding'}`, t('ts.map_running'));
+    return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable', 'aria-live': 'polite' }, icon('info'), el('span', null, text),
+      el('a', { class: 'btn small', href: '/activity' }, t('sim.details')));
+  }
+  const noMap = block.data.available.reason !== 'text_model_needed';   // no map yet: "Compute", not "Recompute"
   return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable' }, icon('info'), el('span', null, why),
-    block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, t('ts.recompute')) : null);
+    block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, noMap ? t('ts.compute') : t('ts.recompute')) : null);
 }
 /**
  * Draws the block again, keeping the focus and the caret of a field being typed in.

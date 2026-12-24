@@ -175,6 +175,14 @@ def test_while_the_map_is_computed_nothing_starts(client):
     assert response.status_code == 409 and response.json()["code"] == "similarity_running"
 
 
+def test_the_state_tells_that_the_map_is_being_computed(client):
+    test_client, state = client
+    assert test_client.get(URL).json()["available"]["map_job"] == {}
+    similarity.SimilarityStore(state.store.dir(1)).update(status="queued", job="j", phase="embedding")
+    state.runner.tool_job = lambda job_id: object()
+    assert test_client.get(URL).json()["available"]["map_job"] == {"status": "queued", "phase": "embedding"}
+
+
 def test_the_default_template_is_used_without_a_body(client):
     test_client, state = client
     save_map(state)
