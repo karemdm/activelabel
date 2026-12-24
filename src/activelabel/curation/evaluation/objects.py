@@ -37,8 +37,9 @@ def cut_results(results: Any, threshold: float) -> Any:
         threshold: Lowest confidence a prediction needs to count.
 
     Returns:
-        A ``BaseClassificationResults`` with the same classes, whose ``report`` and ``confusion_matrix`` are
-        those of the predictions at or above the threshold.
+        A ``BaseClassificationResults`` whose ``report`` and ``confusion_matrix`` are those of the predictions
+        at or above the threshold; its classes are those still present in the ground truth or in those
+        predictions (a class only guessed below the threshold would list an empty row and column).
     """
     ytrue, ypred = numpy.asarray(results.ytrue, dtype=object), numpy.asarray(results.ypred, dtype=object)
     given = results.confs if results.confs is not None else [None] * len(ytrue)
@@ -46,6 +47,7 @@ def cut_results(results: Any, threshold: float) -> Any:
     low = (ypred != results.missing) & (confs < threshold)
     ypred = numpy.where(low, results.missing, ypred)  # the object of a dropped prediction is missed
     keep = (ytrue != results.missing) | (ypred != results.missing)  # a dropped false positive is gone
+    present = set(ytrue[keep].tolist()) | set(ypred[keep].tolist())
     return BaseClassificationResults(
         results.samples,
         results.config,
@@ -53,7 +55,7 @@ def cut_results(results: Any, threshold: float) -> Any:
         ytrue[keep].tolist(),
         ypred[keep].tolist(),
         confs=numpy.where(numpy.isinf(confs), numpy.nan, confs)[keep].tolist(),
-        classes=list(results.classes),
+        classes=[c for c in results.classes if c in present],
         missing=results.missing,
     )
 
