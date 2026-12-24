@@ -23,6 +23,7 @@ from activelabel.annotations import cleanup_staging
 from activelabel.core import server_log
 from activelabel.core.config import Settings
 from activelabel.exporting.version import clear_exports
+from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.web.api.curation import active_learning as active_learning_api
 from activelabel.web.api.curation import curation as curation_api
 from activelabel.web.api.curation import fiftyone_runs as fiftyone_runs_api
@@ -54,6 +55,7 @@ from activelabel.web.api.model import gradcam as gradcam_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
 from activelabel.web.api.model import run_detail as run_detail_api
+from activelabel.web.api.model import sam_click as sam_click_api
 from activelabel.web.api.model import training as training_api
 from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.model import weights_cache as weights_cache_api
@@ -213,6 +215,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     threading.Thread(target=features_report.warm_up, args=(state.settings.workspace,), daemon=True).start()
     await asyncio.to_thread(pages.warm_up)  # hashing the static files takes seconds: not in the first request
     yield
+    HELPERS.close()  # the warm workers of click-to-segment
     state.jobs.shutdown()
     state.runner.shutdown()
 
@@ -279,6 +282,7 @@ def create_app(
     app.include_router(batch_predict_api.router)
     app.include_router(gradcam_api.router)
     app.include_router(box_masks_api.router)
+    app.include_router(sam_click_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
     app.include_router(map_groups_api.router)

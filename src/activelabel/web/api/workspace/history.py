@@ -32,6 +32,7 @@ JOB_TYPES = {
     "own_check": "model",
     "batch_prediction": "model",
     "box_masks": "preannotate",
+    "sam_prepare": "preannotate",
     "preannotate": "preannotate",
     "sync_plan": "sync",
     "sync_apply": "sync",

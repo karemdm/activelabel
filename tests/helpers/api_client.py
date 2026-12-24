@@ -37,6 +37,7 @@ from activelabel.web.api.model import gradcam as gradcam_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
 from activelabel.web.api.model import run_detail as run_detail_api
+from activelabel.web.api.model import sam_click as sam_click_api
 from activelabel.web.api.model import training as training_api
 from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.workspace import backups as backups_api
@@ -90,6 +91,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app.include_router(batch_predict_api.router)
     app.include_router(gradcam_api.router)
     app.include_router(box_masks_api.router)
+    app.include_router(sam_click_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
     app.include_router(map_groups_api.router)
