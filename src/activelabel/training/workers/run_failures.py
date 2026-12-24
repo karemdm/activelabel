@@ -57,6 +57,38 @@ class OutOfMemory(CodedFailure, RuntimeError):
     code = "out_of_memory"
 
 
+#: Code of a failure when the computer's own memory (RAM, or the Windows paging file) is not enough.
+HOST_OUT_OF_MEMORY = "host_out_of_memory"
+#: What the memory of the computer running out looks like in a message: PyTorch's CPU allocator, numpy's
+#: ``Unable to allocate`` and the Windows error 1455 (the GPU's own ``out of memory`` is another failure).
+HOST_MEMORY_MESSAGES = ("not enough memory", "unable to allocate", "paging file is too small")
+#: ``ERROR_COMMITMENT_LIMIT`` of Windows: the paging file cannot back the memory asked for.
+COMMITMENT_LIMIT_ERROR = 1455
+
+
+def host_memory_failure(exc: BaseException) -> bool:
+    """Whether a failure is the computer running out of memory (RAM), in the error or its causes.
+
+    Args:
+        exc: the error that stopped the process.
+
+    Returns:
+        True for a ``MemoryError``, Windows error 1455 or a message of the CPU allocator that says there is
+        not enough memory; False for the GPU running out of it (:func:`is_out_of_memory`).
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        text = str(current).lower()
+        if isinstance(current, MemoryError) or getattr(current, "winerror", None) == COMMITMENT_LIMIT_ERROR:
+            return True
+        if isinstance(current, RuntimeError | OSError) and any(m in text for m in HOST_MEMORY_MESSAGES):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 #: Code of a failure to download the pretrained weights (no internet, the server refused): the same in every
 #: training of a grid, which then stops (#732).
 DOWNLOAD_FAILED = "weights_download_failed"
@@ -160,8 +192,9 @@ def coded(exc: BaseException) -> dict[str, Any]:
         ``{"code", "params"}`` for a :class:`CodedFailure`, ``single_image_batch`` for batch norm given a
         batch of one image (#998), ``path_too_long`` for a path Windows refuses as too long
         (:func:`long_path_failure`), ``{"code": "weights_download_failed"}`` for a network failure
-        (:func:`network_failure`), ``train_package_missing`` with the ``package`` for a package missing from
-        the environment (:func:`missing_package`), else an empty dict (the message alone).
+        (:func:`network_failure`), ``host_out_of_memory`` for the computer's memory running out
+        (:func:`host_memory_failure`), ``train_package_missing`` with the ``package`` for a package missing
+        from the environment (:func:`missing_package`), else an empty dict (the message alone).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
@@ -171,6 +204,8 @@ def coded(exc: BaseException) -> dict[str, Any]:
         return {"code": PATH_TOO_LONG, "params": {}}
     if network_failure(exc):
         return {"code": DOWNLOAD_FAILED, "params": {}}
+    if host_memory_failure(exc):
+        return {"code": HOST_OUT_OF_MEMORY, "params": {}}
     package = missing_package(exc)
     if package:
         return {"code": PACKAGE_MISSING, "params": {"package": package}}

@@ -3438,6 +3438,7 @@
   "error.device_invalid": "The device must be automatic, CPU, a GPU (cuda:N) or MPS.",
   "error.device_unavailable": "The device {device} is not available. Choose another device or use the CPU.",
   "error.out_of_memory": "Not even a batch of 1 image fits in the GPU memory: lower the image size or train on the CPU.",
+  "error.host_out_of_memory": "The computer ran out of memory (RAM) during the training. Close other programs, lower the batch size or the image size, and resume the run: it goes on from its last epoch.",
   "error.process_crashed": "The process stopped suddenly with a system fault ({code}) and no error message. It is often too little memory or a fault in a native library: close other heavy programs and try again (in a training, a smaller batch size also helps).",
   "error.single_image_batch": "The last training batch had a single image, and batch norm needs at least two: add images to the training part or change the batch size.",
   "error.path_too_long": "A folder path is too long for Windows. Move the workspace to a shorter path (for example C:\\activelabel) or turn on long paths in Windows, then try again. Help: docs/TROUBLESHOOTING.md",
