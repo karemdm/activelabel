@@ -18,7 +18,7 @@ test('no filter, no order, the first page: nothing in the address, and what is n
 });
 
 test('every filter, the order and the page go into the address and come back the same', () => {
-  const shown = state({ annotated: ['yes', 'pre'], issue: true, classes: ['a b', 'c,d'], size: ['tiny'], objects: '2-3', scope: 'cluster:1', name: 'dog' }, 'name', 2);
+  const shown = state({ annotated: ['yes', 'pre'], issue: true, classes: ['a b', 'c,d'], tags: ['night', 'a b'], size: ['tiny'], objects: '2-3', scope: 'cluster:1', name: 'dog' }, 'name', 2);
   const search = withGallery('?task=2&job=1', shown);
   assert.match(search, /^\?task=2&job=1&/);
   assert.match(search, /page=3/);

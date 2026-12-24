@@ -1,6 +1,6 @@
 """Filters of the image list by annotation, class, number of objects and object size, with facets (#901).
 
-One filter object serves the gallery, the selection by filter and the viewer. It has four groups, combined
+One filter object serves the gallery, the selection by filter and the viewer. It has five groups, combined
 with AND; the values inside a group are combined with OR:
 
 * ``annotated``: ``yes`` (the image has at least one label) or ``no``;
@@ -8,7 +8,8 @@ with AND; the values inside a group are combined with OR:
 * ``objects_min`` / ``objects_max``: the number of labels of the image, both ends included;
 * ``size``: keys of :data:`AREA_BUCKETS` (``tiny``, ``small``, ``medium``,
   ``large``); the image has at least one box of one of these sizes (relative area, as the distributions
-  count it).
+  count it);
+* ``tags``: tags of the image itself (``Apply tag…``, kept in ``tags.json``); at least one of them.
 
 :func:`facets` counts, for each group, the images per value among the images the *other* groups keep (as
 FiftyOne ``count_values`` next to its filters): picking a value of one group never hides the other values of
@@ -20,7 +21,7 @@ from __future__ import annotations
 import threading
 from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import AnnotationSet, Label, is_preannotation
@@ -47,7 +48,7 @@ AREA_BUCKETS: tuple[tuple[str, float | None], ...] = (
 )
 
 SIZES = tuple(key for key, _ in AREA_BUCKETS)
-GROUPS = ("annotated", "classes", "objects", "size")
+GROUPS = ("annotated", "classes", "objects", "size", "tags")
 
 
 class FilterError(CodedError):
@@ -65,6 +66,8 @@ class Facts:
         reviewed: In the annotations with no objects (confirmed empty), not just not annotated yet.
         pending: Number of pre-annotations waiting for review; while there is one, the image has no objects,
             classes nor sizes (a suggestion is not ground truth, #1806).
+        tags: Tags of the image itself. Not set by :func:`facts_of` (the memo follows the labels and the tags
+            change on their own): :func:`with_tags` adds them.
     """
 
     objects: int = 0
@@ -72,6 +75,7 @@ class Facts:
     sizes: frozenset[str] = frozenset()
     reviewed: bool = False
     pending: int = 0
+    tags: frozenset[str] = frozenset()
 
     @property
     def status(self) -> str:
@@ -93,6 +97,7 @@ class ImageFilter:
         objects_min: Fewest labels, or None.
         objects_max: Most labels, or None.
         size: Size keys (any of them).
+        tags: Tags of the image (any of them).
     """
 
     annotated: str | None = None
@@ -100,6 +105,7 @@ class ImageFilter:
     objects_min: int | None = None
     objects_max: int | None = None
     size: frozenset[str] = field(default_factory=frozenset)
+    tags: frozenset[str] = field(default_factory=frozenset)
 
     @property
     def active(self) -> bool:
@@ -112,6 +118,7 @@ class ImageFilter:
             self.annotated
             or self.classes
             or self.size
+            or self.tags
             or self.objects_min is not None
             or self.objects_max is not None
         )
@@ -135,6 +142,7 @@ def parse(
     objects_min: int | None = None,
     objects_max: int | None = None,
     size: str = "",
+    tags: str = "",
 ) -> ImageFilter:
     """Build a filter from the query parameters of the image list.
 
@@ -144,6 +152,7 @@ def parse(
         objects_min: Fewest labels (0 or more), or None.
         objects_max: Most labels (0 or more), or None.
         size: Comma-separated size keys.
+        tags: Comma-separated tags of the image.
 
     Returns:
         The filter.
@@ -166,7 +175,9 @@ def parse(
         raise FilterError(
             "image_filter_range", "objects_min is above objects_max.", min=objects_min, max=objects_max
         )
-    return ImageFilter(annotated or None, split_list(classes), objects_min, objects_max, sizes)
+    return ImageFilter(
+        annotated or None, split_list(classes), objects_min, objects_max, sizes, split_list(tags)
+    )
 
 
 def size_of(label: Label) -> str | None:
@@ -263,6 +274,19 @@ def facts_for(annotations: AnnotationSet | None, ids: Iterable[str]) -> dict[str
     return out
 
 
+def with_tags(facts: Mapping[str, Facts], tags: Mapping[str, Sequence[str]]) -> dict[str, Facts]:
+    """The facts with the tags of each image, so the filters and facets can count them.
+
+    Args:
+        facts: Facts of the images (from :func:`facts_for`; not changed).
+        tags: Tags by image id (:func:`activelabel.images.tags.load_tags`).
+
+    Returns:
+        New facts for the same images, each with its ``tags``.
+    """
+    return {i: replace(f, tags=frozenset(tags.get(i, ()))) for i, f in facts.items()}
+
+
 def _objects_keep(flt: ImageFilter, facts: Facts) -> bool:
     """Whether the number of objects of an image is in the range of the filter.
 
@@ -302,6 +326,8 @@ def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
         out.append("objects")
     if flt.size and not flt.size & facts.sizes:
         out.append("size")
+    if flt.tags and not flt.tags & facts.tags:
+        out.append("tags")
     return out
 
 
@@ -322,7 +348,9 @@ def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
         return False
     if skip != "objects" and not _objects_keep(flt, facts):
         return False
-    return skip == "size" or not flt.size or bool(flt.size & facts.sizes)
+    if skip != "size" and flt.size and not flt.size & facts.sizes:
+        return False
+    return skip == "tags" or not flt.tags or bool(flt.tags & facts.tags)
 
 
 def count_bucket(objects: int) -> str:
@@ -353,16 +381,18 @@ def facets(
 
     Returns:
         ``{"annotated": {"yes", "no", "pre"}, "classes": {name: images}, "objects": {bucket: images},
-        "size": {key: images}}``.
+        "size": {key: images}, "tags": {tag: images}}`` (``tags`` lists only the tags some image has).
     """
     out: dict[str, Counter[str]] = {
         "annotated": Counter(dict.fromkeys(ANNOTATED, 0)),
         "classes": Counter(dict.fromkeys(classes, 0)),
         "objects": Counter({key: 0 for key, _, _ in COUNT_BUCKETS}),
         "size": Counter(dict.fromkeys(SIZES, 0)),
+        "tags": Counter(),
     }
     empty = Facts()
     annotated, by_class, by_count, by_size = out["annotated"], out["classes"], out["objects"], out["size"]
+    by_tag = out["tags"]
     for image_id in ids:
         fact = facts.get(image_id, empty)
         rejected = _rejected_by(flt, fact) if flt.active else []
@@ -380,4 +410,7 @@ def facets(
         if skip in ("", "size"):
             for key in fact.sizes:
                 by_size[key] += 1
+        if skip in ("", "tags"):
+            for tag in fact.tags:
+                by_tag[tag] += 1
     return {group: dict(counts) for group, counts in out.items()}

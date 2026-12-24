@@ -17,6 +17,9 @@ const SIZES = [60, 120, 240];
 /** A uniqueness score (0 to 1) as the person reads it: two decimals (the lightbox shows it too). */
 export const score = (value) => nf2.format(value);
 
+/** The most tags a card shows by name; the rest are one "+n" chip. */
+const USER_TAGS_SHOWN = 3;
+
 /** The query string of one page of the grid: `q` is what query() returns. */
 function filterParams(q, offset, limit) {
   const params = new URLSearchParams({ status: q.status || 'active', offset: String(offset), limit: String(limit) });
@@ -40,6 +43,7 @@ function filterParams(q, offset, limit) {
   if (q.name) params.set('name', q.name);                         // part of a file name (#1396)
   if (q.annotated) params.set('annotated', q.annotated);          // the side filters of the gallery (#863)
   if (q.classes && q.classes.length) params.set('classes', q.classes.join(','));
+  if (q.tags && q.tags.length) params.set('tags', q.tags.join(','));    // the tags of Apply tag… (#2520)
   if (q.size && q.size.length) params.set('size', q.size.join(','));
   if (q.objectsMin != null) params.set('objects_min', String(q.objectsMin));
   if (q.objectsMax != null) params.set('objects_max', String(q.objectsMax));
@@ -418,6 +422,7 @@ function card(grid, img, index) {
         : grid.cardInfo ? infoLine(img, grid.cardInfo()) : null,   // the same line on every page that lists images (#2268)
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
+      userTags(img),
       img.status === 'excluded' && img.excluded_reason
         ? el('span', { class: 'thumb-uniq thumb-reason' }, exclusionReason(img.excluded_reason))   // why it left the dataset (#1742)
         : null,
@@ -444,6 +449,18 @@ function tagsOf(grid, img) {
   return !grid.classes && issues.length
     ? el('span', { class: 'thumb-tags' }, ...issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
     : null;
+}
+/**
+ * The tags the person put on an image (Apply tag…, #2520): the first few as chips, the rest said in a "+n" chip.
+ * @param {*} img The image (`tags` when it has some).
+ * @returns {HTMLElement|null} The chips, or null for an image without tags.
+ */
+function userTags(img) {
+  const tags = img.tags || [];
+  if (!tags.length) return null;
+  return el('span', { class: 'thumb-tags', 'aria-label': t('lightbox.tags') },
+    ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => el('span', { class: 'tag tag-user', translate: 'no', title: tag }, tag)),
+    tags.length > USER_TAGS_SHOWN ? el('span', { class: 'tag tag-user', title: tags.join(', ') }, `+${num(tags.length - USER_TAGS_SHOWN)}`) : null);
 }
 /** The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the informative
  *  checks every image has, said once here instead of on each card (#2292).

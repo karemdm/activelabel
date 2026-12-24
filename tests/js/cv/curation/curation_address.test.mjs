@@ -60,3 +60,13 @@ test('the task scope of Curation is kept in `scope`, apart from the gallery\'s `
   assert.equal(curationFromSearch('?scope=0'), null);
   assert.equal(withoutCuration('?lang=en&scope=5&problem=any'), '?lang=en', 'the other steps do not carry the scope');
 });
+
+test('#2520: the tag of the images is its own parameter, kept with a problem and left out of the Excluded tab and of the other steps', () => {
+  assert.equal(withCuration('', state({ tag: 'night' })), '?tag=night');
+  assert.equal(withCuration('', state({ issue: 'blurry', decided: true, tag: 'a b', task: 3 })), '?scope=3&tag=a+b&problem=blurry');
+  assert.equal(withCuration('?tag=old', state({ view: 'excluded', tag: 'night' })), '?view=excluded');
+  assert.deepEqual(curationFromSearch('?tag=night'), state({ tag: 'night' }));
+  assert.deepEqual(curationFromSearch('?problem=blurry&tag=a+b'), state({ issue: 'blurry', decided: true, tag: 'a b' }));
+  assert.equal(curationFromSearch('?tag=%20'), null);
+  assert.equal(withoutCuration('?lang=en&tag=night&problem=any'), '?lang=en');
+});

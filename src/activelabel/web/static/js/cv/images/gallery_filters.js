@@ -1,5 +1,5 @@
 // @ts-check
-/* The side filters of the gallery (#863): status, classes, object size and objects per image, each value with the
+/* The side filters of the gallery (#863): status, classes, the tags of the images (Apply tag…, #2520), object size and objects per image, each value with the
  * number of images the server counts for it (the facets of GET /images, #901), and the chips of the filters in use.
  * The groups combine with AND and the values inside a group with OR, as the server reads them. The parts of a dataset
  * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
@@ -42,17 +42,17 @@ const OBJECTS_LABEL = { 0: 'gal.objects_0', 1: 'gal.objects_1', '2-3': 'gal.obje
 
 /**
  * No filter in use.
- * @returns {{annotated: string[], issue: boolean, classes: string[], size: string[], objects: string|null, scope: string, name: string}}
+ * @returns {{annotated: string[], issue: boolean, classes: string[], tags: string[], size: string[], objects: string|null, scope: string, name: string}}
  *   The filters (`scope`: the cluster of the map, see cluster_scope.js; `name`: part of a file name, #1396).
  */
 export function noFilters() {
-  return { annotated: [], issue: false, classes: [], size: [], objects: null, scope: ALL, name: '' };
+  return { annotated: [], issue: false, classes: [], tags: [], size: [], objects: null, scope: ALL, name: '' };
 }
 
 /**
  * What the filters add to the query of the grid: both status values, or none, keep every image.
  * @param {ReturnType<typeof noFilters>} f The filters in use.
- * @returns {{annotated: string, issue: string, classes: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
+ * @returns {{annotated: string, issue: string, classes: string[], tags: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
  *   group: number|null, name: string}} The values of the query (empty when not filtered).
  */
 export function filterQuery(f) {
@@ -61,6 +61,7 @@ export function filterQuery(f) {
     annotated: f.annotated.length === 1 ? f.annotated[0] : '',
     issue: f.issue ? 'any' : '',
     classes: [...f.classes],
+    tags: [...f.tags],
     size: [...f.size],
     objectsMin: bucket ? bucket.min : null,
     objectsMax: bucket ? bucket.max : null,
@@ -81,6 +82,7 @@ export function activeChips(f, info = null) {
     ...f.annotated.map((v) => ({ group: 'annotated', value: v, label: t(STATUS_LABEL[v]) })),
     ...(f.issue ? [{ group: 'issue', value: 'any', label: t('gal.issue') }] : []),
     ...f.classes.map((v) => ({ group: 'classes', value: v, label: v })),
+    ...f.tags.map((v) => ({ group: 'tags', value: v, label: t('gal.tag_chip', { name: v }) })),
     ...f.size.map((v) => ({ group: 'size', value: v, label: t(SIZE_LABEL[v]) })),
     ...(f.objects != null ? [{ group: 'objects', value: f.objects, label: t(OBJECTS_LABEL[f.objects]) }] : []),
     ...(f.scope && f.scope !== ALL ? [{ group: 'scope', value: f.scope, label: drawnOf(f.scope, info) ? t('scope.chip_group', { name: scopeName(f.scope, info) }) : scopeName(f.scope, info) }] : []),
@@ -105,7 +107,7 @@ export function withoutValue(f, group, value) {
 /**
  * The filters with one value of a group turned on or off.
  * @param {ReturnType<typeof noFilters>} f The filters in use.
- * @param {string} group annotated, classes or size.
+ * @param {string} group annotated, classes, tags or size.
  * @param {string} value The value.
  * @param {boolean} on Whether it is now in use.
  * @returns {ReturnType<typeof noFilters>} New filters.
@@ -193,6 +195,20 @@ function scopeGroupBox(f, info, choose, counted) {
       type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, user: c.kind === 'drawn', count: counted(c.value) ?? c.count, dot: dot(c.value),
       colour: c.kind === 'cluster' ? groupColour(scopeCluster(c.value) ?? 0) : undefined, onchange: () => choose(c.value),
     }))),
+  ]);
+}
+
+/**
+ * The group of the tags the images carry (Apply tag…, #2520): every tag the server counts, plus the ones in use; the list
+ * scrolls when the tags are many. Nothing while no image has a tag and none is in use.
+ * @param {GalleryFilters} filters The filters.
+ * @returns {HTMLElement|null} The group, or null without tags.
+ */
+function tagGroup(filters) {
+  const names = [...new Set([...Object.keys((filters.facets && filters.facets.tags) || {}), ...filters.f.tags])].sort((a, b) => a.localeCompare(b));
+  if (!names.length) return null;
+  return group('gf-h-tags', t('gal.tags'), filters.f.tags.length > 0, () => change(filters, { ...filters.f, tags: [] }), [
+    el('div', { class: 'gf-scroll' }, ...names.map((v, i) => option({ type: 'checkbox', name: 'gf-tag', id: `gf-tag-${i}`, checked: filters.f.tags.includes(v), label: v, user: true, count: counted(filters, 'tags', v) ?? 0, onchange: (on) => change(filters, toggled(filters.f, 'tags', v, on)) }))),
   ]);
 }
 
@@ -332,6 +348,7 @@ function draw(filters) {
           },
         })])
       : null,
+    tagGroup(filters),
     boxes
       ? group('gf-h-size', t('gal.size'), filters.f.size.length > 0, () => change(filters, { ...filters.f, size: [] }),
         SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: filters.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(filters, 'size', v), onchange: (on) => change(filters, toggled(filters.f, 'size', v, on)) })))

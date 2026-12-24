@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from pydantic import Field
 
 from activelabel.images.manifest import EXCLUDED, active_among
-from activelabel.images.tags import add_tag
+from activelabel.images.tags import add_tag, remove_tag
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.fiftyone_follow import follow_images
@@ -43,14 +43,30 @@ def tag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[s
         ``{total, changed}``: the images of the scope and how many got the tag (the others had it).
 
     Raises:
-        ApiError: 400 ``tag_invalid`` for an empty or reserved tag (plus the errors of the scope).
+        ApiError: 400 ``tag_invalid`` for an empty, reserved or comma tag (plus the errors of the scope).
     """
     ids = scope_image_ids(state, project_id, body)
     try:
         changed = add_tag(state.store.dir(project_id), ids, body.tag)
     except ValueError:
-        raise ApiError(400, "tag_invalid", "Type a tag (not excluded or exclude).") from None
+        raise ApiError(400, "tag_invalid", "Type a tag without commas (not excluded or exclude).") from None
     return {"total": len(ids), "changed": changed}
+
+
+@router.post("/projects/{project_id}/curation/scope/untag")
+def untag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[str, Any]:
+    """Take a tag off every image of a cluster, drawn group or selection (the other tags stay).
+
+    Args:
+        project_id: Id of the project.
+        body: The scope and the tag.
+        state: The shared state of the application.
+
+    Returns:
+        ``{total, changed}``: the images of the scope and how many had the tag and lost it.
+    """
+    ids = scope_image_ids(state, project_id, body)
+    return {"total": len(ids), "changed": remove_tag(state.store.dir(project_id), ids, body.tag)}
 
 
 class ExcludeBody(Scope):

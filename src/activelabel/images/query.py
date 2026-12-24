@@ -113,12 +113,14 @@ class Ranks:
         suggested: the zero-shot suggestion per image id.
         distance: distance to the image of ``similar_to``.
         text_score: cosine of the text search.
+        tags: the tags of each image that has some (``Apply tag…``).
     """
 
     scores: dict[str, float]
     suggested: dict[str, dict[str, Any]]
     distance: dict[str, float] = field(default_factory=dict)
     text_score: dict[str, float] = field(default_factory=dict)
+    tags: dict[str, list[str]] = field(default_factory=dict)
 
 
 def page_items(
@@ -159,6 +161,8 @@ def page_items(
             )  # a model's guess waits for review (#1463)
         if record.id in ranks.scores:
             item["uniqueness"] = ranks.scores[record.id]
+        if record.id in ranks.tags:
+            item["tags"] = ranks.tags[record.id]
         if measured and annotations:  # the values, and the predicted ones waiting for review (#712)
             item["values"], item["suggested"] = image_values(annotations.images.get(record.id, []))
         original = duplicate_of.get(record.id)

@@ -167,8 +167,23 @@ export function curationCard(s, counts, showTab) {
   const notes = present.filter((issue) => INFORMATIVE.includes(issue));
   const info = notes.length ? el('p', { class: 'muted ov-more ov-info' }, `${t('ovc.informative')}: ${notes.map((issue) => `${issueName(issue)} ${num(s.issues[issue])}`).join(', ')}`) : null;
   if (!kinds.length) return card(emptyState('check', { text: t('ovc.curation_clean'), compact: true }), info);
-  return card(el('ul', { class: 'ov-list' }, ...kinds.map((issue) =>
+  return card(curationStats(s, counts), el('ul', { class: 'ov-list' }, ...kinds.map((issue) =>
     el('li', null, el('span', null, issueName(issue)), el('span', { class: 'ov-n' }, num(s.issues[issue]))))), info);
+}
+
+/**
+ * The two numbers on top of the curation card, as the health card has its own: the images analyzed (with the excluded
+ * ones noted) and the share of them without a problem.
+ * @param {object} s The answer of /summary.
+ * @param {object} counts The counts of the project (`with_issues`).
+ * @returns {HTMLElement} The numbers.
+ */
+function curationStats(s, counts) {
+  const measured = s.totals.measured || 0;
+  const clean = Math.max(0, measured - (counts.with_issues || 0));
+  return el('div', { class: 'ov-stats' },
+    stat(t('ovc.analyzed'), num(measured), s.totals.excluded ? tn('ovc.excluded', s.totals.excluded) : null),
+    stat(t('ovc.clean'), percent(clean, measured), tn('ovc.images', clean)));
 }
 
 /** Where a part goes in the legend: train, validation, the folds in turn, then test. */

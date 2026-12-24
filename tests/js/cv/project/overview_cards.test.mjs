@@ -17,7 +17,7 @@ setMessages({
   'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation',
-  'ovc.no_issues': 'No problems', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
+  'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
   'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split',
@@ -89,6 +89,7 @@ test('#861: the curation card lists only the kinds with problems, and says when 
   const card = curationCard(summary(), { active: 8, analyzed: 8, with_issues: 2 }, () => {});
   assert.equal(card.querySelector('.status-badge').textContent, '2 images with problems');
   assert.deepEqual(texts(card.querySelectorAll('.ov-list li')), ['Blurry2']);
+  assert.deepEqual(texts(card.querySelectorAll('.ov-stat')), ['Analyzed images82 excluded', 'Without problems75%6 images'], 'two numbers fill the card like the health one');
   const clean = curationCard(summary({ issues: { blurry: 0 } }), { active: 8, analyzed: 8, with_issues: 0 }, () => {});
   assert.equal(clean.querySelector('.status-badge').textContent, 'No problems');
   assert.equal(clean.querySelector('.ds-empty p').textContent, 'No problem found.');

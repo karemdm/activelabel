@@ -18,6 +18,7 @@ import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
 import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
+import { tagFilter } from './curation_tag.js';
 import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
@@ -45,7 +46,7 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} refreshCounts Reads the project again and redraws the step bar, without reopening a step.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
- * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[]}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void}} tabsView Makes a step's tabs.
+ * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[], onShow?: () => void}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void, current: () => string|null}} tabsView Makes a step's tabs.
  */
 
 /**
@@ -66,6 +67,8 @@ const SETTLE_MS = 600;
  * @property {Record<string, any>|null} dists The distributions of the annotations.
  * @property {string} issue The problem chosen as filter (a key, ANY, or empty).
  * @property {boolean} lowOn Whether the low-uniqueness chip is chosen.
+ * @property {string} tag The tag of the images the grid keeps (#2520); empty for every image.
+ * @property {ReturnType<typeof tagFilter>} tagFilter The tag picker above the grid.
  * @property {string} view The tab of the grid: active or excluded.
  * @property {number|null} task The task the step is limited to (#2422), or null for the whole project.
  * @property {ReturnType<typeof scopeBar>} scope The task picker at the top.
@@ -116,6 +119,7 @@ export function curationPanel(page) {
     issue: '',
     lowOn: false, // the low-uniqueness chip is chosen: the grid keeps the images below the summary's `low_uniqueness_below` (#865)
     view: 'active',
+    tag: '',
     task: null,
     firstLoad: true,
     noticeBox: el('div', { class: 'cur-notice' }),
@@ -167,15 +171,16 @@ function buildPanel(state) {
   state.grid = imageGrid({
     projectId: state.projectId,
     selectable: true,
-    query: () => ({ task: state.task, uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    query: () => ({ task: state.task, uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, tags: state.view === 'active' && state.tag ? [state.tag] : [], issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
-    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); curationToUrl(addressOf(state)); },
+    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); syncAddress(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
     cardInfo: () => ({ classes: state.ctx.project ? state.ctx.project.classes : [], class_colors: state.ctx.project ? state.ctx.project.class_colors : {}, single: can(state.ctx.project, 'single_class') }),
     onValue: () => state.refreshProject(),
     quiet: () => (state.view === 'active' && state.ctx.project && state.ctx.project.notes_everywhere) || [],   // #2292
   });
+  state.tagFilter = tagFilter({ projectId: state.projectId, task: () => state.task, onChange: (tag) => { state.tag = tag; drawToolbar(state); syncAddress(state); state.grid.reload(); } });
   state.ctx.curationSelected = () => [...state.grid.selected];
   clearOnEscape({ node: state.node, grid: state.grid });   // Esc clears the selection (#1334)
   state.analyzing = false;
@@ -198,10 +203,10 @@ function buildPanel(state) {
     /* the limits take the whole width above the problems, their histograms side by side; the grid takes the rest:
        one map only, in Explore (#2248, #2251), which "Show on the map" opens with the images of the problem */
     /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node)] },
-    { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [state.labelCheck.node] },
-    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [state.distBox] },
+    { id: 'problems', label: t('cur.tab.problems'), onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.selLine.node, state.grid.node)] },
+    { id: 'labelcheck', label: t('cur.tab.labelcheck'), onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
+    { id: 'distribution', label: t('cur.tab.distribution'), onShow: () => syncAddress(state), nodes: [state.distBox] },
   ], 'problems');
   add(state.node,
     el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
@@ -215,7 +220,7 @@ function buildPanel(state) {
   state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
   state.panel.mount = () => {
     const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the chip chosen (the problem, low uniqueness or Excluded)
-    if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, task: asked.task ?? null, firstLoad: asked.decided ? false : state.firstLoad }); state.selLine.draw(); }
+    if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, tag: asked.tag || '', task: asked.task ?? null, firstLoad: asked.decided ? false : state.firstLoad }); state.tagFilter.set(state.tag); state.selLine.draw(); }
     state.scope.set(state.task);
     reserve(state);
     return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state), state.scope.load()]);   // a skeleton shows meanwhile (#1103)
@@ -226,14 +231,28 @@ function buildPanel(state) {
     await state.refreshCounts();   // not refreshProject: that one ends by opening this step again (#2053)
     if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
     else drawTabs(state);
-    curationToUrl(addressOf(state));   // the address was cleared on leaving the step (#2281)
+    syncAddress(state);   // the address was cleared on leaving the step (#2281)
   };
   state.panel.refresh = () => { load(state); state.labelCheck.load(); loadMap(state); };
 }
 
-/** What the step keeps in the address. @param {CurationState} state The step. */
+/**
+ * Writes the step's address while the step is the one on screen (another step keeps its own, #2281).
+ * @param {CurationState} state The step.
+ */
+function syncAddress(state) {
+  if (state.ctx.tab === 'curation') curationToUrl(addressOf(state));
+}
+
+/**
+ * What the step keeps in the address: the filter of the problems only while the Problems tab is open (Label check and
+ * Distribution have none), the task always.
+ * @param {CurationState} state The step.
+ * @returns {import('./curation_address.js').CurationAddress} The address state.
+ */
 function addressOf(state) {
-  return { issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad, task: state.task };
+  if (state.sections && state.sections.current() !== 'problems') return { issue: '', low: false, view: 'active', decided: false, task: state.task };
+  return { issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad, task: state.task, tag: state.tag };
 }
 /**
  * The task picker chose a task (or all of them): the numbers, groups, limits and grid are read again for it (#2422).
@@ -322,6 +341,7 @@ async function load(state) {
   if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedCount(state)) state.issue = ANY; }  // problems first
   else if (state.issue === ANY && !flaggedCount(state)) state.issue = '';
   draw(state);
+  state.tagFilter.load();   // the tags and their counts of the task
   state.grid.reload();
 }
 /* asks Explore for the map (read once there): the preview and the label check follow each of its changes */
@@ -343,6 +363,7 @@ function draw(state) {
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
   state.chipsBox.hidden = !analyzed(state) || state.view !== 'active';
+  state.tagFilter.hide(state.view !== 'active');
 }
 /**
  * The line of what was measured, only when images wait for the analysis (#2275): "50 of 50 measured" says nothing.

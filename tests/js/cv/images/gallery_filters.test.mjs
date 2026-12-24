@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { activeChips, filterQuery, galleryFilters, noFilters, splitParts, toggled, withoutValue } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_filters.js');
 
 setMessages({
-  'scope.chip_group': 'Group {name}',
+  'scope.chip_group': 'Group {name}', 'gal.tag_chip': 'Tag: {name}',
   'gal.annotated': 'Annotated', 'gal.not_annotated': 'Not annotated', 'gal.issue': 'With a curation issue', 'gal.objects_0': 'No object',
   'gal.objects_2_3': '2 to 3 objects', 'dist.area.tiny': 'Tiny', 'gal.results_one': '{n} image', 'gal.results_other': '{n} images',
   'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters',
@@ -20,7 +20,7 @@ setMessages({
 }, 'en');
 
 test('#863: no filter adds nothing to the query; both status values keep every image', () => {
-  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: null, name: '' });
+  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], tags: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: null, name: '' });
   const both = { ...noFilters(), annotated: ['yes', 'no'] };
   assert.equal(filterQuery(both).annotated, '');
   assert.equal(filterQuery({ ...noFilters(), annotated: ['no'] }).annotated, 'no');
@@ -31,16 +31,17 @@ test('#863: classes and sizes are OR lists, objects per image is one range, a cu
   f = toggled(f, 'classes', 'bus', true);
   f = toggled(f, 'size', 'tiny', true);
   f = { ...f, objects: '0', issue: true };
-  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0, group: null, drawn: null, name: '' });
-  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], size: [], objectsMin: 11, objectsMax: null, group: null, drawn: null, name: '' });
+  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], tags: [], size: ['tiny'], objectsMin: 0, objectsMax: 0, group: null, drawn: null, name: '' });
+  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], tags: [], size: [], objectsMin: 11, objectsMax: null, group: null, drawn: null, name: '' });
   assert.deepEqual(toggled(f, 'classes', 'car', false).classes, ['bus']);
 });
 
 test('#863: one chip per value in use, and its × takes only that value away', () => {
-  const f = { annotated: ['no'], issue: true, classes: ['car'], size: ['tiny'], objects: '2-3' };
+  const f = { annotated: ['no'], issue: true, classes: ['car'], tags: ['night'], size: ['tiny'], objects: '2-3' };
   const chips = activeChips(f);
-  assert.deepEqual(chips.map((c) => c.label), ['Not annotated', 'With a curation issue', 'car', 'Tiny', '2 to 3 objects']);
+  assert.deepEqual(chips.map((c) => c.label), ['Not annotated', 'With a curation issue', 'car', 'Tag: night', 'Tiny', '2 to 3 objects']);
   assert.deepEqual(withoutValue(f, 'classes', 'car'), { ...f, classes: [] });
+  assert.deepEqual(withoutValue(f, 'tags', 'night'), { ...f, tags: [] });
   assert.deepEqual(withoutValue(f, 'issue', 'any'), { ...f, issue: false });
   assert.deepEqual(withoutValue(f, 'objects', '2-3'), { ...f, objects: null });
   assert.deepEqual(activeChips(noFilters()), []);
@@ -188,7 +189,7 @@ test('#1288: a cluster the new map no longer has is dropped and the gallery relo
 test('#1290: a drawn group filters the gallery with drawn= and its chip names it', () => {
   const info = { total: 4, clusters: [], noise: 4, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 2, status: 'ok' }] };
   const f = { ...noFilters(), scope: 'group:g1' };
-  assert.deepEqual(filterQuery(f), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: 'g1', name: '' });
+  assert.deepEqual(filterQuery(f), { annotated: '', issue: '', classes: [], tags: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: 'g1', name: '' });
   assert.deepEqual(activeChips(f, info), [{ group: 'scope', value: 'group:g1', label: 'Group Night' }]);
 });
 
@@ -237,4 +238,25 @@ test('the count of results is written again in the number format of the new lang
   assert.equal(side.bar.querySelector('.gf-results').textContent, '1.234 imagens');
   side.bar.remove();
   side.panel.remove();
+});
+
+test('#2520: the tags of the images are a group of the panel with the counts of the server, an OR filter with a chip', () => {
+  setMessages({ 'gal.tags': 'Tags', 'gal.tag_chip': 'Tag: {name}', 'gal.clear_group': 'Clear', 'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters' }, 'en');
+  const queries = [];
+  const side = galleryFilters({ project: () => projectOf('classification'), classes: () => [], onChange: () => queries.push(side.query().tags) });
+  document.body.append(side.panel, side.bar);
+  assert.equal(side.panel.querySelector('#gf-h-tags'), null, 'no group while no image has a tag');
+  side.setFacets({ annotated: {}, tags: { night: 3, check: 1 } }, 4);
+  assert.deepEqual([...side.panel.querySelectorAll('input[name="gf-tag"]')].map((i) => i.closest('label').textContent), ['check1', 'night3']);
+  side.panel.querySelector('#gf-tag-1').click();
+  side.panel.querySelector('#gf-tag-0').click();
+  assert.deepEqual(queries.at(-1), ['night', 'check']);
+  assert.deepEqual(side.bar.querySelectorAll('.filter-chip').length, 2);
+  assert.equal(side.bar.querySelector('.filter-chip').textContent.trim(), 'Tag: night');
+  side.setFacets({ annotated: {}, tags: {} }, 0);
+  assert.equal(side.panel.querySelectorAll('input[name="gf-tag"]').length, 2, 'a tag in use stays in the list when no image has it now');
+  side.clear();
+  assert.equal(side.panel.querySelector('#gf-h-tags'), null);
+  side.panel.remove();
+  side.bar.remove();
 });

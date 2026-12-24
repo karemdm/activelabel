@@ -161,3 +161,21 @@ def test_an_image_with_suggestions_is_pre_annotated_not_annotated():
     assert facets(ImageFilter(), every, list(every))["annotated"] == {"yes": 1, "no": 1, "pre": 1}
     assert [i for i, f in every.items() if keeps(parse(annotated="pre"), f)] == ["p"]
     assert [i for i, f in every.items() if keeps(parse(annotated="yes"), f)] == ["y"]
+
+
+def test_the_tags_filter_keeps_an_image_with_any_of_the_tags_and_counts_them_as_a_facet():
+    flt = parse(tags="night, check")
+    assert flt.tags == frozenset({"night", "check"}) and flt.active
+    facts = filters.with_tags(
+        {"a": Facts(), "b": Facts(objects=1, classes=frozenset({"cat"})), "c": Facts()},
+        {"a": ["night"], "b": ["check", "night"]},
+    )
+    assert facts["a"].tags == {"night"} and facts["c"].tags == frozenset()
+    assert [i for i, f in facts.items() if keeps(flt, f)] == ["a", "b"]
+    assert not keeps(parse(tags="other"), facts["a"])
+    assert keeps(parse(tags="other"), facts["a"], skip="tags")  # the facet of the group leaves it aside
+    # the counts of the tags are among the images the other groups keep, the tags themselves left aside
+    found = facets(parse(classes="cat", tags="night"), facts, ["a", "b", "c"])
+    assert found["tags"] == {"check": 1, "night": 1}
+    assert facets(ImageFilter(), facts, ["a", "b", "c"])["tags"] == {"night": 2, "check": 1}
+    assert facets(ImageFilter(), {}, [])["tags"] == {}

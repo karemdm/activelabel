@@ -20,7 +20,7 @@ const { actionItems, scopeActions, scopeBody, tagDialog } = await import('../../
 
 setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
-  'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…',
+  'scopeact.tag': 'Apply tag…', 'scopeact.untag': 'Remove tag…', 'scopeact.untag_title': 'Remove a tag from the images of {name}', 'scopeact.untag_text_other': 'The tag is taken off the {n} images.', 'scopeact.untag_apply': 'Remove tag', 'scopeact.exclude': 'Exclude from the dataset version…',
   'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
   'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag', 'scopeact.tag_where': 'Shows in FiftyOne.',
 }, 'en');
@@ -39,11 +39,11 @@ test('the menu is headed by the size of the scope, has a separator and opens wit
   assert.equal(menu.querySelector('.menu-head').textContent, 'On the 175 images of Cluster 3');
   assert.equal(menu.querySelectorAll('[role="separator"]').length, 1);
   const items = [...menu.querySelectorAll('[role="menuitem"]')];
-  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Exclude from the dataset version…', 'Check labels']);
+  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Remove tag…', 'Exclude from the dataset version…', 'Check labels']);
   assert.equal(document.activeElement, items[0]);
   items[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-  assert.equal(document.activeElement, items[2]);
-  items[2].click();
+  assert.equal(document.activeElement, items[3]);
+  items[3].click();
   assert.deepEqual(checked, [['cluster:2', 'Cluster 3']]);
   assert.equal(document.activeElement, trigger);
   wrap.remove();
@@ -53,7 +53,7 @@ test('every item of an empty scope says why it cannot run', () => {
   const items = actionItems(ENV, { scope: 'group:g1', n: 0, name: 'Night', label: 'Group actions' }).filter((i) => !i.separator);
   assert.ok(items.every((i) => i.disabled && i.reason === 'No image in this scope.'));
   const full = actionItems(ENV, { scope: 'group:g1', n: 4, name: 'Night', label: 'Group actions' });
-  assert.deepEqual(full.map((i) => !!i.disabled), [false, false, false, false]);
+  assert.deepEqual(full.map((i) => !!i.disabled), [false, false, false, false, false]);
   assert.ok(!full.some((i) => /task/i.test(i.label || '')));  // no "Send to a task" (#1339)
 });
 
@@ -75,7 +75,7 @@ test('the tag dialog gives the tag typed, or nothing when cancelled', async () =
   assert.equal(await cancelled, '');
 });
 
-test('the tag dialog says where the tag shows, since the app itself does not list tags', async () => {
+test('the tag dialog says where the tag shows (Images, Curation and FiftyOne)', async () => {
   const typed = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
   const dlg = document.querySelector('dialog');
   assert.equal(dlg.querySelector('p.hint').textContent, 'Shows in FiftyOne.');
@@ -86,8 +86,8 @@ test('the tag dialog says where the tag shows, since the app itself does not lis
 test('#1406: the actions on a selection of the map leave out "Check labels"', () => {
   const env = { projectId: 1, onDone() {}, onCheck() {} };
   const labels = (o) => actionItems(env, o).filter((i) => !i.separator).map((i) => i.label);
-  assert.equal(labels({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' }).length, 3);
-  assert.equal(labels({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] }).length, 2);
+  assert.equal(labels({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' }).length, 4);
+  assert.equal(labels({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] }).length, 3);
 });
 
 test('#1534: the tag dialog of a selection speaks of the selected images, not of a scope', async () => {
@@ -97,4 +97,25 @@ test('#1534: the tag dialog of a selection speaks of the selected images, not of
   assert.equal(dlg.querySelector('p').textContent, 'The tag goes to the 3 selected images.');
   dlg.close('cancel');
   assert.equal(await typed, '');
+});
+
+test('#2520: a tag is taken off the images of the scope with a dialog of its own, and the server says how many had it', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => { asked.push([String(url), JSON.parse(init.body)]); return { ok: true, status: 200, text: async () => JSON.stringify({ total: 3, changed: 2 }) }; };
+  try {
+    const remove = actionItems({ ...ENV, projectId: 4 }, { scope: 'cluster:0', n: 3, name: 'Cluster 1', label: 'Actions' })[1];
+    assert.equal(remove.label, 'Remove tag…');
+    remove.onclick();
+    const dlg = document.querySelector('dialog');
+    assert.equal(dlg.querySelector('h2').textContent, 'Remove a tag from the images of Cluster 1');
+    assert.equal(dlg.querySelector('.hint'), null, 'the "where it shows" hint is for applying a tag');
+    assert.equal(dlg.querySelector('button[type=submit]').textContent, 'Remove tag');
+    dlg.querySelector('input').value = ' night ';
+    dlg.close('ok');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(asked.length, 1);
+    assert.match(asked[0][0], /\/projects\/4\/curation\/scope\/untag$/);
+    assert.deepEqual(asked[0][1], { group: 0, drawn: '', tag: 'night' });
+  } finally { globalThis.fetch = real; }
 });

@@ -2,11 +2,11 @@
 /* What the Curation step keeps in the address, so a reload (F5), Back and Forward, or a link reopen the step with the
  * same tile pressed: the problem (`problem=near_duplicate`, `dark,bright` for a tile of several problems, `any` for
  * "only with issues", `none` for every image), the low-uniqueness tile (`low=1`) and the Excluded tab
- * (`view=excluded`) and the task the step is limited to (`scope=2`, #2422; `task` stays the gallery's own). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
+ * (`view=excluded`), the tag of the images (`tag=check`, #2520) and the task the step is limited to (`scope=2`, #2422; `task` stays the gallery's own). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
  * step does not know is ignored. */
 
 /** The parameters of the step. */
-const KEYS = ['problem', 'low', 'view', 'scope'];
+const KEYS = ['problem', 'low', 'view', 'scope', 'tag'];
 
 /** The quick filter "only with issues" in the step's state (the server filter `issue=any`), and its name in the address. */
 const ANY = '*';
@@ -16,9 +16,9 @@ const NONE_NAME = 'none';
 
 /**
  * What the step keeps in the address.
- * @typedef {{issue: string, low: boolean, view: string, decided: boolean, task?: number|null}} CurationAddress
+ * @typedef {{issue: string, low: boolean, view: string, decided: boolean, task?: number|null, tag?: string}} CurationAddress
  *   `issue`: a key, `*` for only with issues or empty; `low`: the low-uniqueness tile is pressed; `view`: `active` or
- *   `excluded`; `decided`: the person (or an address) chose the filter, so an empty `issue` is "every image" and not
+ *   `excluded`; `tag`: the tag of the images shown (empty: every image); `decided`: the person (or an address) chose the filter, so an empty `issue` is "every image" and not
  *   "not looked at yet".
  */
 
@@ -32,6 +32,7 @@ export function withCuration(search, state) {
   const params = new URLSearchParams(search);
   KEYS.forEach((key) => params.delete(key));
   if (state.task != null) params.set('scope', String(state.task));
+  if (state.tag && state.view !== 'excluded') params.set('tag', state.tag);
   if (state.view === 'excluded') params.set('view', 'excluded');
   else if (state.low) params.set('low', '1');
   else if (state.issue) params.set('problem', state.issue === ANY ? ANY_NAME : state.issue);
@@ -59,8 +60,10 @@ export function curationFromSearch(search) {
   const scope = params.get('scope');
   const task = scope && /^\d+$/.test(scope) && Number(scope) > 0 ? Number(scope) : null;
   const filter = problemFromSearch(params);
-  if (task == null) return filter;
-  return { ...(filter || { issue: '', low: false, view: 'active', decided: false }), task };
+  const tag = (params.get('tag') || '').trim();
+  const more = { ...(task != null ? { task } : {}), ...(tag ? { tag } : {}) };
+  if (!Object.keys(more).length) return filter;
+  return { ...(filter || { issue: '', low: false, view: 'active', decided: false }), ...more };
 }
 
 /**

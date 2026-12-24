@@ -291,6 +291,10 @@ function draw(state, focus = null) {
     ? el('div', { class: 'lb-classes' }, el('h3', null, t('lightbox.classes')),
       el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static', translate: 'no' }, c))))
     : null;
+  const tagBox = (img.tags || []).length   // the tags of Apply tag… (#2520)
+    ? el('div', { class: 'lb-tags' }, el('h3', null, t('lightbox.tags')),
+      el('p', { class: 'thumb-tags' }, ...img.tags.map((x) => el('span', { class: 'tag tag-user', translate: 'no' }, x))))
+    : null;
   fill(lightbox,
     el('div', { class: 'lightbox-body' },
       el('div', { class: 'lightbox-stage' },
@@ -313,6 +317,7 @@ function draw(state, focus = null) {
         annots,
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         classBox,
+        tagBox,
         ...factsOf(img, metrics, state.gallery),
         exclusionOf(state, img))));
   followImage(photo, host, { w: img.width, h: img.height });
