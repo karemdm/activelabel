@@ -29,13 +29,13 @@ export const fromQueue = (row) => ({
 export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null, params: event.params }), position: null, done: 0, total: 0 });
 
 /**
- * A moment to the second ("Dec 24, 2026, 3:04:05 PM"), so two jobs of one kind started in the same minute differ.
+ * A moment to the second ("12/24/26, 3:04:05 PM"), so two jobs of one kind started in the same minute differ.
  * @param {string} iso The moment as the server writes it.
  * @returns {string} The text, or '' when it cannot be read.
  */
 export const momentText = (iso) => {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? '' : at.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
+  return Number.isNaN(at.getTime()) ? '' : at.toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'medium' });
 };
 
 /** What a finished line gave, in words (a job that runs or waits has nothing yet). */
