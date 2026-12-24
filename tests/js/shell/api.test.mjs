@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, messages } from '../helpers/load-app.mjs';
-import { api, jobFailure, nameErrorParams, errorParams, shareRead, takeShared, readOnce } from '../../../src/activelabel/web/static/js/shell/api.js';
+import { api, apiUpload, jobFailure, nameErrorParams, errorParams, shareRead, takeShared, readOnce } from '../../../src/activelabel/web/static/js/shell/api.js';
 import { setMessages } from '../../../src/activelabel/web/static/js/shell/i18n.js';
 import { isConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
@@ -176,4 +176,39 @@ test('#2112: readOnce lets the second asker take the first one\'s answer, and as
   await readOnce(failing, true, () => Promise.reject(new Error('down'))).catch(() => null);
   assert.deepEqual(await readOnce(failing, true, ask), { n: 3 }, 'a failed read is asked again');
   assert.deepEqual(await readOnce({}, false, ask), { n: 4 });
+});
+
+/** A stand-in for XMLHttpRequest: sends `steps` progress events, then answers `status` with `body`. */
+const fakeUpload = (status, body, steps) => class {
+  constructor() { this.listeners = {}; this.upload = { addEventListener: (name, fn) => { this.listeners[`up-${name}`] = fn; } }; this.status = 0; this.responseText = ''; }
+  addEventListener(name, fn) { this.listeners[name] = fn; }
+  open(method, url) { this.url = `${method} ${url}`; }
+  setRequestHeader() {}
+  abort() { this.listeners.abort(); }
+  send() {
+    queueMicrotask(() => {
+      steps.forEach((loaded) => this.listeners['up-progress']({ lengthComputable: true, loaded, total: 100 }));
+      this.status = status;
+      this.responseText = JSON.stringify(body);
+      this.listeners.load();
+    });
+  }
+};
+
+test('#2291: apiUpload says the bytes sent, answers the JSON and turns a refusal into the same error as api', async () => {
+  const real = globalThis.XMLHttpRequest;
+  try {
+    globalThis.XMLHttpRequest = fakeUpload(200, { task: { id: 3 } }, [40, 100]);
+    const seen = [];
+    const answer = await apiUpload('/projects/1/tasks', /** @type {any} */ ({}), { onProgress: (loaded, total) => seen.push(`${loaded}/${total}`) });
+    assert.deepEqual(answer, { task: { id: 3 } });
+    assert.deepEqual(seen, ['40/100', '100/100']);
+    globalThis.XMLHttpRequest = fakeUpload(409, { code: 'task_name_taken', params: { name: 'a' } }, []);
+    await assert.rejects(apiUpload('/projects/1/tasks', /** @type {any} */ ({})), (err) => err.status === 409 && err.code === 'task_name_taken');
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(apiUpload('/projects/1/tasks', /** @type {any} */ ({}), { signal: controller.signal }), (err) => err.name === 'AbortError');
+  } finally {
+    globalThis.XMLHttpRequest = real;
+  }
 });

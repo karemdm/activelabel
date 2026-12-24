@@ -371,6 +371,8 @@
   "images.uploading_one": "Uploading {done} of {n} file…",
   "images.uploading_other": "Uploading {done} of {n} files…",
   "images.upload_progress": "Upload progress",
+  "images.upload_bytes": "{done} of {total}",
+  "images.upload_left": "about {time} left",
   "images.cancelled_one": "Upload canceled. {n} file had already been sent.",
   "images.cancelled_other": "Upload canceled. {n} files had already been sent.",
   "images.incomplete": "Some files were not sent.",

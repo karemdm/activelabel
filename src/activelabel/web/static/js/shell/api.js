@@ -103,18 +103,70 @@ export async function api(method, path, { json, body, signal } = {}) {
       data = null;
     }
   }
-  if (!response.ok) {
-    const err = /** @type {ApiFailure} */ (new Error(errorMessage(data, response.status)));
-    err.status = response.status;
-    err.code = data && typeof data.code === 'string' ? data.code : null;
-    err.params = data && data.params ? data.params : {};
-    /* a gateway in front of the server that cannot reach it answers 502/503/504 with no code of ours */
-    err.offline = [502, 503, 504].includes(response.status) && !err.code;
-    setConnected(!err.offline);
-    throw err;
-  }
+  if (!response.ok) throw answerFailure(data, response.status);
   setConnected(true);
   return data;
+}
+
+/**
+ * The error of an answer that is not 2xx, with its status, code and params.
+ * @param {any} data The answer's JSON, or null.
+ * @param {number} status The HTTP status.
+ * @returns {ApiFailure} The error.
+ */
+function answerFailure(data, status) {
+  const err = /** @type {ApiFailure} */ (new Error(errorMessage(data, status)));
+  err.status = status;
+  err.code = data && typeof data.code === 'string' ? data.code : null;
+  err.params = data && data.params ? data.params : {};
+  /* a gateway in front of the server that cannot reach it answers 502/503/504 with no code of ours */
+  err.offline = [502, 503, 504].includes(status) && !err.code;
+  setConnected(!err.offline);
+  return err;
+}
+
+/**
+ * A POST of a form under /api that says how many of its bytes went (#2291): the same answer and errors as `api`, an
+ * AbortError when the signal aborts. Without XMLHttpRequest it is a plain `api` call, with no progress.
+ * @param {string} path The path after /api.
+ * @param {FormData} form The form.
+ * @param {{signal?: AbortSignal, onProgress?: (loaded: number, total: number) => void}} [options] An abort signal and
+ *   what hears the bytes sent.
+ * @returns {Promise<any>} The answer's JSON, or null when it has none.
+ * @throws {ApiFailure} On a network failure or a status that is not 2xx.
+ */
+export function apiUpload(path, form, { signal, onProgress } = {}) {
+  if (typeof XMLHttpRequest === 'undefined') return api('POST', path, { body: form, signal });
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const aborted = () => reject(new DOMException('The upload was cancelled', 'AbortError'));
+    if (signal && signal.aborted) { aborted(); return; }
+    if (signal) signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    if (onProgress) xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); });
+    xhr.addEventListener('abort', aborted);
+    xhr.addEventListener('error', () => {
+      const lost = /** @type {ApiFailure} */ (new Error(t('common.network_error')));
+      lost.offline = true;
+      setConnected(false);
+      reject(lost);
+    });
+    xhr.addEventListener('load', () => settleUpload(xhr, resolve, reject));
+    xhr.open('POST', `/api${path}`);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.send(form);
+  });
+}
+
+/**
+ * The answer of an upload: its JSON, or the error of a status that is not 2xx.
+ * @param {XMLHttpRequest} xhr The finished request.
+ * @param {(data: any) => void} resolve Gets the JSON.
+ * @param {(err: ApiFailure) => void} reject Gets the error.
+ */
+function settleUpload(xhr, resolve, reject) {
+  let data = null;
+  try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { data = null; }
+  if (xhr.status >= 200 && xhr.status < 300) { setConnected(true); resolve(data); } else reject(answerFailure(data, xhr.status));
 }
 
 /** How long a read kept for the next one stays fresh, in milliseconds. */
