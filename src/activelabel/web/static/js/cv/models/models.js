@@ -318,7 +318,7 @@ function modelDetail(state, m) {
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
       canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('wand', 14), t('md.preannotate')) : null,
       canAct(m) ? evaluateControl(m, state.evals) : null,
-      m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: state.projectId, model: m, trigger: e.currentTarget, showImages: (ids) => showMapImages(state, ids, m.number) }) }, icon('search', 14), t('md.gradcam')),
+      m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openMaps(state, m, /** @type {HTMLElement} */ (e.currentTarget)) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
       batchButton(state, m),
       isPublic(m) || isOwn(m) ? null : exportMenu(state, m),
@@ -365,6 +365,22 @@ function choose(state, numbers, on) {
   numbers.forEach((n) => (on ? state.chosen.add(n) : state.chosen.delete(n)));
   state.sig = '';
   draw(state);
+}
+/**
+ * Opens the heat maps of a model, with the images of each part of its version so the dialog can say them (#2362);
+ * without the versions it opens all the same.
+ * @param {ModelsState} state The panel's state.
+ * @param {any} m The model.
+ * @param {HTMLElement} trigger The button that opened it.
+ */
+async function openMaps(state, m, trigger) {
+  let sizes = null;
+  try {
+    const d = await api('GET', `/projects/${state.projectId}/datasets`);
+    const own = (d.versions || []).find((v) => v.version === m.dataset);
+    sizes = own && own.sizes && !Array.isArray(own.sizes.folds) ? own.sizes : null;   // folds: the part is not one count
+  } catch (err) { sizes = null; }
+  openGradcam({ projectId: state.projectId, model: m, trigger, sizes, showImages: (ids) => showMapImages(state, ids, m.number) });
 }
 /**
  * Reads how many images of each dataset version changed after it was made (#958), once the comparison opens.

@@ -6,7 +6,7 @@
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
-import { num, t } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
@@ -31,11 +31,55 @@ export function offersMaps(m) {
 /**
  * The count typed, when it is a whole number within the limit.
  * @param {string} value What the field holds.
- * @returns {number|null} The count, or null when it is out of 1..MAX_COUNT.
+ * @param {number} [max] The limit (the images of the part, at most MAX_COUNT).
+ * @returns {number|null} The count, or null when it is out of 1..max.
  */
-export function countOf(value) {
+export function countOf(value, max = MAX_COUNT) {
   const n = Number(value);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_COUNT ? n : null;
+  return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
+}
+
+/**
+ * How many maps a part allows: MAX_COUNT, or fewer when the part has fewer images (#2362).
+ * @param {{val?: number, test?: number}|null} sizes The images of each part of the model's version, when known.
+ * @param {string} part The part.
+ * @returns {number} The limit.
+ */
+export function limitOf(sizes, part) {
+  const n = sizes ? sizes[part] : null;
+  return typeof n === 'number' && n > 0 ? Math.min(MAX_COUNT, n) : MAX_COUNT;
+}
+
+/**
+ * The name of a part in the list, with its images when they are known, as Evaluate says it (#2362).
+ * @param {{val?: number, test?: number}|null} sizes The images of each part, when known.
+ * @param {string} part The part.
+ * @returns {string} The text.
+ */
+export function partLabel(sizes, part) {
+  const n = sizes ? sizes[part] : null;
+  return typeof n === 'number' ? tn('md.eval_part_images', n, { part: t(`gc.part_${part}`) }) : t(`gc.part_${part}`);
+}
+
+/**
+ * The colour scale of the maps, cold to hot, the colours the server paints them with (#2362).
+ * @returns {HTMLElement} The legend.
+ */
+function legend() {
+  return el('div', { class: 'gc-legend', role: 'img', 'aria-label': `${t('gc.legend')}: ${t('gc.legend_low')} → ${t('gc.legend_high')}` },
+    el('span', { class: 'muted', 'aria-hidden': 'true' }, t('gc.legend_low')), el('span', { class: 'gc-scale', 'aria-hidden': 'true' }),
+    el('span', { class: 'muted', 'aria-hidden': 'true' }, t('gc.legend_high')));
+}
+
+/**
+ * The part changed: the count keeps within the images it has, and the label says the limit.
+ * @param {object} gx The state of the dialog.
+ */
+export function fitCount(gx) {
+  const max = limitOf(gx.sizes, gx.part.value);
+  gx.count.max = String(max);
+  if (Number(gx.count.value) > max) gx.count.value = String(max);
+  gx.countLabel.textContent = t('gc.count', { max: num(max) });
 }
 
 /**
@@ -93,7 +137,8 @@ export function pictureUrl(projectId, name, stamp) {
  * @returns {HTMLElement} The picture.
  */
 function shot(src, label) {
-  return el('div', { class: 'gc-shot' }, el('img', { src, alt: label, loading: 'lazy' }), el('span', { class: 'muted' }, label));
+  /* a square frame of its own size before the picture comes, so the dialog does not jump and every map is as big (#2362) */
+  return el('div', { class: 'gc-shot' }, el('img', { src, alt: label, loading: 'lazy', width: '256', height: '256' }), el('span', { class: 'muted' }, label));
 }
 
 /**
@@ -122,35 +167,39 @@ export function figure(projectId, image, stamp, show = null) {
 
 /**
  * Open the dialog of a model.
- * @param {{projectId: number, model: object, trigger?: HTMLElement, showImages?: (ids: string[]) => void}} args
- *   The project, the saved model, the button that opened the dialog (focused again when it closes) and what
- *   opens images in the gallery.
+ * @param {{projectId: number, model: object, trigger?: HTMLElement, showImages?: (ids: string[]) => void, sizes?: {val?: number, test?: number}|null}} args
+ *   The project, the saved model, the button that opened the dialog (focused again when it closes), what
+ *   opens images in the gallery and the images of each part of the model's version, when known.
  * @returns {object} The state of the dialog (for the tests).
  */
-export function openGradcam({ projectId, model, trigger, showImages }) {
-  const gx = { projectId, model, trigger, state: null, error: '' };
+export function openGradcam({ projectId, model, trigger, showImages, sizes = null }) {
+  const gx = { projectId, model, trigger, sizes, state: null, error: '' };
   gx.show = showImages ? (/** @type {string[]} */ ids) => { gx.dlg.close(); showImages(ids); } : null;
   gx.path = `/projects/${projectId}/gradcam`;
-  gx.part = el('select', { id: 'gc-part' }, ...PARTS.map((p) => el('option', { value: p }, t(`gc.part_${p}`))));
+  gx.part = el('select', { id: 'gc-part' }, ...PARTS.map((p) => el('option', { value: p, disabled: sizes && sizes[p] === 0 ? '' : null }, partLabel(sizes, p))));
+  if (sizes && !sizes[gx.part.value] && sizes.test) gx.part.value = 'test';
   gx.pick = el('select', { id: 'gc-pick' }, ...PICKS.map((p) => el('option', { value: p }, t(`gc.pick_${p}`))));
   gx.count = el('input', { type: 'number', id: 'gc-count', min: '1', max: String(MAX_COUNT), step: '1', value: '8' });
   gx.names = el('textarea', { id: 'gc-names', rows: '3', placeholder: t('gc.names_placeholder') });
   gx.namesField = el('div', { class: 'field gc-names', hidden: true }, el('label', { for: 'gc-names' }, t('gc.names')), gx.names);
   gx.pick.addEventListener('change', () => { gx.namesField.hidden = gx.pick.value !== 'names'; });
+  gx.countLabel = el('label', { for: 'gc-count' });
+  gx.part.addEventListener('change', () => fitCount(gx));
   gx.status = el('p', { class: 'hint', role: 'status', 'data-testid': 'gc-status' });
   gx.grid = el('div', { class: 'gc-grid', 'data-testid': 'gc-grid' });
   gx.actions = el('div', { class: 'form-actions' });
-  gx.dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'gc-t', 'data-testid': 'gc-dialog' },
+  gx.dlg = el('dialog', { class: 'dialog gc-dialog', 'aria-labelledby': 'gc-t', 'data-testid': 'gc-dialog' },   // as wide as Evaluate (#2362)
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'gc-t' }, t('gc.title', { n: model.number })),
-      el('p', { class: 'muted' }, t('gc.help')),
+      el('p', { class: 'muted' }, t('gc.help')), legend(),
       el('div', { class: 'gc-fields' },
         el('div', { class: 'field' }, el('label', { for: 'gc-part' }, t('gc.part')), gx.part),
         el('div', { class: 'field' }, el('label', { for: 'gc-pick' }, t('gc.pick')), gx.pick),
-        el('div', { class: 'field' }, el('label', { for: 'gc-count' }, t('gc.count', { max: num(MAX_COUNT) })), gx.count)),
+        el('div', { class: 'field' }, gx.countLabel, gx.count)),
       gx.namesField,
       gx.status, gx.grid, gx.actions));
   gx.poller = poll(() => read(gx), { every: 2000, node: gx.dlg });
+  fitCount(gx);
   gx.dlg.addEventListener('close', () => close(gx));
   document.body.appendChild(gx.dlg);
   openModal(gx.dlg);
@@ -181,10 +230,11 @@ export async function read(gx) {
  */
 export async function start(gx) {
   gx.error = '';
-  const count = countOf(gx.count.value);
+  const max = limitOf(gx.sizes, gx.part.value);
+  const count = countOf(gx.count.value, max);
   const names = namesOf(gx.names.value);
   if (count == null || (gx.pick.value === 'names' && !names.length)) {
-    gx.error = count == null ? t('error.gradcam_count_invalid', { max: num(MAX_COUNT) }) : t('error.gradcam_no_names');
+    gx.error = count == null ? t('error.gradcam_count_invalid', { max: num(max) }) : t('error.gradcam_no_names');
     draw(gx);
     return;
   }
@@ -237,6 +287,7 @@ export function draw(gx) {
   fill(gx.actions,
     images.length && gx.show ? el('button', { type: 'button', class: 'btn', 'data-act': 'gc-grid', onclick: () => gx.show(images.map((i) => i.id)) }, t('gc.open_all')) : null,
     active ? el('button', { type: 'button', class: 'btn', 'data-act': 'cancel', onclick: () => cancel(gx) }, t('gc.cancel')) : null,
-    el('button', { type: 'button', class: 'btn', onclick: () => gx.dlg.close() }, t('common.close')),
+    /* while the maps are made, Close says the job goes on: Cancel is the one that stops it (#2362) */
+    el('button', { type: 'button', class: 'btn', 'data-act': 'close', title: active ? t('gc.close_keeps') : null, onclick: () => gx.dlg.close() }, t('common.close')),
     active ? null : el('button', { type: 'button', class: 'btn primary', 'data-act': 'start', onclick: () => start(gx) }, t('gc.start')));
 }
