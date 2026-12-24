@@ -18,7 +18,7 @@
 .step-tabs[data-more="start end"] { mask-image: linear-gradient(to right, transparent, currentcolor 2.5rem, currentcolor calc(100% - 2.5rem), transparent); }
 @media (max-width: 767px) {
   /* wide tables keep their first column (metric, class, image) in view while the rest scrolls */
-  .tr-table-wrap th:first-child, .ds-table-wrap th:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-default); }
+  .tr-table-wrap th:first-child, .ds-table-wrap th:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; background: var(--scroll-cover, var(--bg-surface)); box-shadow: 1px 0 0 var(--border-default); }
   .tr-rank tr.best th:first-child { background: var(--accent-soft); }
   .tr-table-wrap th[scope="row"] { max-width: 11rem; }
   /* #636: a wide split table scrolls; its first column keeps room for a class name instead of one letter per line */

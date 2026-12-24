@@ -470,3 +470,11 @@ def test_motion_forced_colors_and_the_breadcrumb_at_200_percent_zoom():
     zoomed = re.search(r"@media \(max-width: 767px\) \{\s*body:has\(\.crumb-switch\)[^@]*?\n\}", CSS)
     assert zoomed and "flex: 1 0 100%" in zoomed.group(0)
     assert "scrollIntoView({ block: 'start', behavior: 'smooth' })" not in JS
+
+
+def test_the_scroll_shadow_of_a_table_in_a_grey_panel_is_covered_in_the_grey_of_the_panel():
+    """#2361: the ends of a scrolling table are covered in the colour of the panel, not in white."""
+    assert "var(--scroll-cover, var(--bg-surface)) 40%" in CSS
+    rule = re.search(r"^table\.dt tr\.dt-detail > td \{([^}]*)\}", CSS, re.M)
+    assert rule and "background: var(--bg-surface-2)" in rule.group(1)
+    assert "--scroll-cover: var(--bg-surface-2)" in rule.group(1)
