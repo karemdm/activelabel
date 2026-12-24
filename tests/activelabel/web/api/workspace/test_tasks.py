@@ -291,7 +291,8 @@ def test_a_task_says_why_it_cannot_be_opened_in_cvat(tmp_path, monkeypatch, remo
 def test_bad_job_size_is_a_readable_400(tmp_path):
     client, _, paths = _setup(tmp_path, 2)
     r = client.post("/api/projects/1/tasks", files=_files(paths), data={"job_size": "two"})
-    assert r.status_code == 400 and r.json()["detail"] == "The job size must be a whole number."
+    assert r.status_code == 400 and r.json()["code"] == "job_size_invalid"  # the code the screens translate
+    assert r.json()["params"] == {"max": 100000}
 
 
 def _link_cvat(client, state, fake):
