@@ -3993,7 +3993,7 @@
   "md.eval_poses_other": "{n} poses desenhadas por uma pessoa, cada uma pareada com a pose mais confiante do modelo que a sobrepõe.",
   "md.eval_worst_keypoints": "As piores imagens são as de menor OKS médio entre as poses delas; uma pose que o modelo não encontrou conta como 0.",
   "md.eval_fo_hint_keypoints": "No FiftyOne, ordene ou filtre pelo campo {key} (o OKS médio da imagem).",
-  "md.eval_worst_regression": "As piores imagens são as de maior erro: a média, entre os seus alvos, do erro absoluto dividido pelo desvio padrão do alvo nas imagens avaliadas.",
+  "md.eval_worst_regression": "As piores imagens são as de maior erro: a média, entre os seus alvos, do erro absoluto dividido pelo desvio padrão do alvo na parte de treino (o mesmo MAE normalizado do treino).",
   "md.eval_worst": "Ver as piores imagens ({n})",
   "md.eval_no_worst": "Nenhuma imagem com erros.",
   "md.eval_worst_chip": "Piores imagens do m{n} · {count}",

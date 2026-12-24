@@ -297,6 +297,7 @@ def evaluate(
     truth: dict[str, list[Label]] | None = None,
     threshold: float = object_metrics.DEFAULT_THRESHOLD,
     pixels: semantic.PixelScores | None = None,
+    spreads: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Write the predictions to the dataset, evaluate them in FiftyOne and read the results back.
 
@@ -316,6 +317,8 @@ def evaluate(
         threshold: Lowest confidence of a prediction counted in the precision, recall and F1 of objects.
         pixels: The pixel counts of a semantic segmentation model (#1760): it is measured by them
             (:func:`_semantic`), not by FiftyOne's evaluation of objects.
+        spreads: The standard deviation of each target in the model's training part, a regression's errors
+            are divided by (:func:`regression.training_spreads`, #2598).
 
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "worst_notes", "fields"}``;
@@ -336,7 +339,7 @@ def evaluate(
     values = {} if task is Task.REGRESSION else {i: _prediction(task, lbs) for i, lbs in predictions.items()}
     values = {i: label for i, label in values.items() if i in present}
     if task is Task.REGRESSION:
-        return _regression(dataset, model, predictions, present)
+        return _regression(dataset, model, predictions, present, spreads or {})
     if pixels is not None:
         return _semantic(dataset, model, values, pixels)
     if task is Task.KEYPOINTS:
@@ -397,7 +400,11 @@ def evaluate(
 
 
 def _regression(
-    dataset: Any, model: int, predictions: dict[str, list[Label]], present: set[str]
+    dataset: Any,
+    model: int,
+    predictions: dict[str, list[Label]],
+    present: set[str],
+    trained: dict[str, float],
 ) -> dict[str, Any]:
     """Measure a regression model's values against the real ones and write the errors to the dataset (#960).
 
@@ -406,6 +413,8 @@ def _regression(
         model: Number of the saved model.
         predictions: Image id to the labels the model predicted (one value per target).
         present: Image ids that are in the dataset.
+        trained: The standard deviation of each target in the model's training part; a target without one
+            is divided by its spread in the evaluated images.
 
     Returns:
         ``{"kind": "regression", "view", "images", "metrics", "targets", "worst", "worst_notes", "fields"}``;
@@ -428,7 +437,7 @@ def _regression(
     errors = {i: found for i, found in errors.items() if found}
     if not errors:
         raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
-    spread = regression.spreads({i: truth[i] for i in errors})
+    spread = {**regression.spreads({i: truth[i] for i in errors}), **trained}
     scores = {i: regression.image_score(found, spread) for i, found in errors.items()}
     _clean(dataset, key, field)
     for name, kind in ((field, fo.DictField), (f"{key}_errors", fo.DictField), (key, fo.FloatField)):

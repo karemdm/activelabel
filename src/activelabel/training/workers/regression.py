@@ -498,6 +498,8 @@ def _results(
     results: dict[str, Any] = {
         "metric": metric,
         "selection": key,
+        # the spread of each target in the training part: an evaluation normalises by it too (#2598)
+        "target_std": dict(zip(targets, stats[1], strict=True)),
         "best_epoch": best["epoch"],
         "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
@@ -530,7 +532,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         spec: The checked job spec.
 
     Returns:
-        The results: ``metric``, ``best_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
+        The results: ``metric``, ``target_std`` (each target's standard deviation in the training part),
+        ``best_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
         (``None`` without a test part); each part has ``loss``, ``mae``, ``rmse``, ``r2``, ``per_target``,
         ``points`` and ``targets``.
 

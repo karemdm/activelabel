@@ -30,7 +30,7 @@ from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
-from activelabel.curation.evaluation import parts, semantic
+from activelabel.curation.evaluation import parts, regression, semantic
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -514,8 +514,13 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         dataset = push.sync_dataset(project, Manifest(project_dir), annotations)
         drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
         threshold, source = object_threshold(predictor.card)
+        target_spreads = (
+            regression.training_spreads(ModelStore(project_dir).results(model))
+            if project.task is Task.REGRESSION
+            else None
+        )
         result = evaluation_fiftyone.evaluate(
-            dataset, project.task, model, events.predictions, drawn, threshold, events.pixels
+            dataset, project.task, model, events.predictions, drawn, threshold, events.pixels, target_spreads
         )
         if result["kind"] == "detection":
             result["metrics"]["threshold_source"] = source

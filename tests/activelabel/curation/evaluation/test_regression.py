@@ -22,6 +22,14 @@ def test_the_spread_is_the_standard_deviation_or_one_when_the_target_does_not_va
     assert regression.spreads({"a": {"age": 0.0}, "b": {"age": 4.0}}) == {"age": 2.0}
 
 
+def test_the_training_spreads_come_from_target_std_or_back_from_the_normalised_mae():
+    assert regression.training_spreads({"target_std": {"age": 2.0, "kg": 0.0}}) == {"age": 2.0}
+    old = {"val": {"per_target": {"age": {"mae": 3.0, "nmae": 1.5}, "kg": {"mae": 0.0, "nmae": 0.0}}}}
+    old["test"] = {"per_target": {"age": {"mae": 9.0, "nmae": 1.0}, "kg": {"mae": 4.0, "nmae": 0.5}}}
+    assert regression.training_spreads(old) == {"age": 2.0, "kg": 8.0}  # the first part that tells wins
+    assert regression.training_spreads({}) == {}
+
+
 def test_the_error_of_an_image_is_normalised_by_the_spread_of_each_target():
     errors = regression.image_errors({"age": 10.0, "kg": 50.0, "cm": 3.0}, {"age": 12.0, "kg": 40.0})
     assert errors == {"age": 2.0, "kg": 10.0}  # cm was not predicted
@@ -96,6 +104,15 @@ def test_a_regression_model_is_evaluated_with_its_errors_and_worst_images(datase
     assert len(dataset.load_saved_view("evaluation m2")) == 4
     ef.forget(dataset, 2)
     assert not any(dataset.has_sample_field(f) for f in result["fields"])
+
+
+@pytest.mark.integration
+def test_a_regression_evaluation_normalises_by_the_training_spread(dataset):
+    predictions = {"i0": [Label("Age", value=3.0), Label("Weight", value=10.0)]}
+    result = ef.evaluate(dataset, Task.REGRESSION, 2, predictions, spreads={"Age": 4.0})
+    age, weight = result["targets"]
+    assert age["mae_norm"] == pytest.approx(0.5) and weight["mae_norm"] == 0.0  # Weight: its own spread
+    assert result["worst_notes"]["i0"]["error"] == pytest.approx(0.25)
 
 
 @pytest.mark.integration

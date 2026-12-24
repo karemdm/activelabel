@@ -116,6 +116,10 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     assert results["best_epoch"] in {f["epoch"] for f in epochs}
     state = worker.torch.load(tmp_path / "out" / "best.pt", weights_only=False)
     assert state["task"] == "regression" and state["target_mean"] == pytest.approx([21.5, 1.65])
+    # the spread of each target in the training part, that an evaluation normalises by too (#2598)
+    assert results["target_std"] == pytest.approx(
+        dict(zip(["age", "height"], state["target_std"], strict=True))
+    )
     assert json.loads((tmp_path / "out" / "results.json").read_text())["best_epoch"] == results["best_epoch"]
 
 
