@@ -478,3 +478,19 @@ def test_the_scroll_shadow_of_a_table_in_a_grey_panel_is_covered_in_the_grey_of_
     rule = re.search(r"^table\.dt tr\.dt-detail > td \{([^}]*)\}", CSS, re.M)
     assert rule and "background: var(--bg-surface-2)" in rule.group(1)
     assert "--scroll-cover: var(--bg-surface-2)" in rule.group(1)
+
+
+def test_card_grids_have_no_card_alone_on_a_row():
+    """The overview cards and the storage actions use explicit columns and an odd last card takes the row: an
+    ``auto-fit`` minimum width left one card alone (3 + 1) at some widths."""
+    overview = CSS[CSS.index(".ov-cards { display: grid;") :]
+    assert "auto-fit" not in overview.split("\n", 1)[0]
+    assert ".ov-cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in overview
+    assert re.search(r"min-width: 1280px\) \{[^\n]*\n\s*\.ov-cards:has\(> :nth-child\(3\)\)", overview)
+    storage = CSS[CSS.index(".storage-actions {") :]
+    assert "auto-fit" not in storage.split("\n", 1)[0]
+    assert ".storage-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in storage
+    assert "repeat(3, minmax(0, 1fr))" in storage.split("min-width: 1280px", 1)[1].split("\n", 1)[0]
+    charts = CSS[CSS.index(".tr-charts { display: grid;") :]
+    assert "auto-fit" not in charts.split("\n", 1)[0]
+    assert ".tr-charts > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in charts

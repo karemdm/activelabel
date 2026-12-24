@@ -234,7 +234,13 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-yaml-bar { margin: var(--space-2) 0; }
 .tr-pre { margin: 0; padding: var(--space-3); max-height: 320px; overflow: auto; background: var(--bg-sunken); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font-size: var(--text-sm); }
 
-.tr-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-4); }
+/* the charts: one column, two from 768 px (an odd last chart takes the row), exactly three or six are three across from 1280 px */
+.tr-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+@media (min-width: 768px) { .tr-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tr-charts > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 1280px) {
+  .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))), .tr-charts:has(> :nth-child(6)):not(:has(> :nth-child(7))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > :last-child { grid-column: auto; }
+}
 .tr-chart { margin: 0; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); min-width: 0; }
 .tr-chart figcaption { margin-bottom: var(--space-1); }
 .tr-svg { display: block; width: 100%; height: auto; }
@@ -282,7 +288,6 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-tip[hidden] { display: none; }
 .tr-tip.flip { transform: translateX(calc(-100% - 12px)); }
 .tr-tip b { font-family: var(--font-sans); font-weight: var(--weight-medium); }
-@media (max-width: 480px) { .tr-charts { grid-template-columns: minmax(0, 1fr); } }
 .tr-scatters { margin-top: var(--space-3); }
 
 .tr-stats { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: var(--space-3) 0; }   /* the cards keep their size and sit side by side, without empty tracks (#2273) */
@@ -439,7 +444,15 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-check-act { display: flex; align-items: center; gap: var(--space-3); flex: none; }
 .ov-check-link { font-size: var(--text-sm); }
 .ov-cards:empty { display: none; }
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-4); align-items: stretch; }   /* the cards of a row are as tall as the tallest: no hole beside a short one (#2264) */
+.ov-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }   /* the cards of a row are as tall as the tallest: no hole beside a short one (#2264) */
+@media (min-width: 961px) {   /* two columns; an odd last card takes the whole row, so no card sits alone beside an empty cell */
+  .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (min-width: 1280px) {   /* three or six cards are three across; four stay two and two, five two and two with one wide */
+  .ov-cards:has(> :nth-child(3)):not(:has(> :nth-child(4))), .ov-cards:has(> :nth-child(6)):not(:has(> :nth-child(7))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-cards:has(> :nth-child(3)):not(:has(> :nth-child(4))) > :last-child { grid-column: auto; }
+}
 .ov-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ov-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .ov-card-t { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
@@ -474,9 +487,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-spark .ov-spark-end { stroke-width: 6; stroke-linecap: round; }
 .ov-act-name { font-weight: 500; }
 .ov-rows .ov-when { margin-left: auto; }
-@media (max-width: 960px) {
-  .ov-cards { grid-template-columns: 1fr; }
-}
 @media (max-width: 480px) {
   .ov-head .btn.primary { flex: 1; justify-content: center; }
   .ov-check { flex-wrap: wrap; }
