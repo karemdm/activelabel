@@ -14,7 +14,7 @@ setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} without annotations', 'ovc.without_one': '{n} without annotations', 'ovc.coverage': 'Coverage',
   'status.empty_other': '{n} without objects', 'status.empty_one': '{n} without objects', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
-  'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class',
+  'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation',
   'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
@@ -43,22 +43,31 @@ const summary = (over = {}) => ({
 const detection = { task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cone', 'car'], counts: { active: 8 } };
 const texts = (nodes) => [...nodes].map((n) => n.textContent);
 
-test('#861: the health numbers: annotated, coverage, objects per image and the rarest class', () => {
+test('#861, #2636: the health numbers: coverage, objects per image and the rarest class (the annotated count is in the header)', () => {
   const stats = healthStats(summary(), detection);
-  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-l').textContent), ['Annotated images', 'Coverage', 'Objects', 'Rarest class']);
-  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-v').textContent), ['6', '75%', '30', 'cone']);
-  assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '5 per annotated image');
-  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
+  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-l').textContent), ['Coverage', 'Objects', 'Rarest class']);
+  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-v').textContent), ['75%', '30', 'cone']);
+  assert.equal(stats[1].querySelector('.ov-stat-d').textContent, '5 per annotated image');
+  assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
+});
+
+test('#2636: classes tied for the lowest count are all the rarest: the first is named with +N, the title lists them', () => {
+  const classes = [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }, { name: 'bus', images: 3, objects: 6 }];
+  const rarest = healthStats(summary({ classes }), detection)[2];
+  assert.equal(rarest.querySelector('.ov-stat-l').textContent, 'Rarest classes');
+  assert.equal(rarest.querySelector('.ov-stat-v').textContent, 'cone +1');
+  assert.equal(rarest.querySelector('.ov-stat-name').title, 'cone, bus');
+  assert.equal(rarest.querySelector('.ov-stat-d').textContent, '6 objects · 16.7% each');
 });
 
 test('#861: classification counts images and classes; regression has no class numbers or bars', () => {
   const cls = { task: 'classification', capabilities: CAPABILITIES.classification, classes: ['car', 'cone'] };
   const stats = healthStats(summary(), cls);
-  assert.equal(stats[2].querySelector('.ov-stat-l').textContent, 'Classes');
-  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '3 images · 33.3%');
+  assert.equal(stats[1].querySelector('.ov-stat-l').textContent, 'Classes');
+  assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '3 images · 33.3%');
   assert.equal(classBars(summary(), cls).querySelector('figcaption').textContent, 'Images per class');
   const regression = { task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'] };
-  assert.equal(healthStats(summary({ classes: [] }), regression).length, 2);
+  assert.equal(healthStats(summary({ classes: [] }), regression).length, 1);
   assert.equal(classBars(summary({ classes: [] }), regression), null);
 });
 
@@ -80,7 +89,7 @@ test('#861: the health card while reading, without images and with its numbers',
   assert.equal(empty.querySelector('button'), null, 'an empty project has one way on, the Add images of the overview');
   assert.equal(empty.querySelector('.ds-empty p').textContent, 'No active images yet.');
   const card = healthCard(summary(), detection, (step) => opened.push(step));
-  assert.equal(card.querySelectorAll('.ov-stat').length, 4);
+  assert.equal(card.querySelectorAll('.ov-stat').length, 3);
   card.querySelector('[data-step="images"]').click();
   assert.deepEqual(opened, ['images']);
 });
@@ -102,9 +111,8 @@ test('#861: the curation card lists only the kinds with problems, and says when 
 
 test('#861: images marked without objects count in the coverage, as in the Annotations step', () => {
   const stats = healthStats(summary(), { ...detection, counts: { active: 8, empty: 1 } });
-  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without objects');
-  assert.equal(stats[1].querySelector('.ov-stat-v').textContent, '87.5%');
-  assert.equal(stats[1].querySelector('.ov-stat-d').textContent, '1 without annotations');
+  assert.equal(stats[0].querySelector('.ov-stat-v').textContent, '87.5%');
+  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without annotations · 1 without objects');
 });
 
 test('#861: the parts of a version: train, val and test, or the folds and test', () => {
@@ -119,7 +127,7 @@ test('#861: the versions card lists the newest versions with their split, and sa
   const opened = [];
   const versions = [1, 2, 3, 4].map((n) => ({ version: n, sizes: { train: 6, val: n === 4 ? 0 : 2, test: 2 } }));
   const card = versionsCard(versions, { active: 10 }, (step) => opened.push(step));
-  assert.equal(card.querySelector('.status-badge').textContent, '4 versions');
+  assert.equal(card.querySelector('.status-badge'), null, 'no count above the list: the sidebar has it (#2636)');
   const rows = card.querySelectorAll('.ov-rows li');
   assert.equal(rows.length, CARD_ROWS);
   assert.deepEqual([...rows].map((li) => li.querySelector('.ov-key').textContent), ['v4', 'v3', 'v2']);
@@ -191,7 +199,7 @@ test('#861: the training card has the run, its state, model, best value and curv
   const runs = [{ number: 2, status: 'running', epoch: 3, epochs: 10, model: 'frcnn', metric: 'map50', best: { epoch: 2, value: 0.4567 } }];
   const metrics = [{ epoch: 1, val_map50: 0.2 }, { epoch: 2, val_map50: 0.4567 }];
   const card = trainingCard(runs, { active: 5 }, (step) => opened.push(step), metrics, 'Faster R-CNN');
-  assert.equal(card.querySelector('.ov-card-t .status-badge').textContent, '1 run');
+  assert.equal(card.querySelector('.ov-card-t .status-badge'), null, 'no count above the run (#2636)');
   assert.equal(card.querySelector('.ov-key').textContent, 'Run 2');
   assert.equal(card.querySelector('.ov-rows .status-badge').textContent, 'Training, epoch 3/10');
   assert.equal(card.querySelector('.ov-name').textContent, 'Faster R-CNN');
@@ -222,15 +230,15 @@ test('#861: the activity card lists the newest jobs with their kind, state and t
 test('#2159: a class with no object is not the rarest: it is counted as unused, with a link to Curation', () => {
   const classes = [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }, { name: 'carnation', images: 0, objects: 0 }];
   const stats = healthStats(summary({ classes }), detection);
-  assert.equal(stats[3].querySelector('.ov-stat-v').textContent, 'cone');
-  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
+  assert.equal(stats[2].querySelector('.ov-stat-v').textContent, 'cone');
+  assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
   const opened = [];
   const line = classBars(summary({ classes }), detection, (step) => opened.push(step)).querySelector('.ov-unused button');
   assert.equal(line.textContent, '1 class without objects');
   line.click();
   assert.deepEqual(opened, ['curation']);
   const one = [{ name: 'car', images: 6, objects: 24 }, { name: 'carnation', images: 0, objects: 0 }];
-  assert.equal(healthStats(summary({ classes: one }), detection).length, 3, 'one class in use: nothing to compare, no rarest');
+  assert.equal(healthStats(summary({ classes: one }), detection).length, 2, 'one class in use: nothing to compare, no rarest');
   assert.equal(classBars(summary(), detection).querySelector('.ov-unused'), null);
 });
 

@@ -5,7 +5,7 @@
  * versions, trainings and models) and follows each redraw of the steps in the sidebar. The health and curation
  * cards read GET /projects/{id}/summary once per change of the project's counts, and the versions, models,
  * training and activity cards draw the lists the page already read (overview_cards.js); only cards with data
- * are drawn. The mini curve of the training reads its run once per epoch. */
+ * are drawn, in two columns (data, then the lists of the steps). The mini curve of the training reads its run once per epoch. */
 import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
 import { modelName } from '../models/model_picker.js';
 import { checklistPanel, isNewProject } from './overview_checklist.js';
@@ -57,6 +57,22 @@ export function dataCards(ctx, summary, showTab, curve) {
     some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label, ctx.runCount ?? ctx.runs.length) : null,
     some(ctx.jobs) ? activityCard(ctx.jobs) : null,
   ].filter(Boolean);
+}
+
+/** The cards of the data (health, curation): the wide column; the lists of the steps go in the narrow one. */
+const MAIN_CARDS = ['ov-health', 'ov-curation'];
+
+/**
+ * The cards in two columns, each as tall as its own content (#2636): the data on the left, the short lists of the
+ * steps (versions, models, training, activity) stacked on the right, so a short card never stretches beside the tall
+ * health card. A column without cards is not drawn and the other one takes the whole width.
+ * @param {HTMLElement[]} cards The cards, as dataCards gives them.
+ * @returns {HTMLElement[]} The columns.
+ */
+export function cardColumns(cards) {
+  const main = cards.filter((c) => MAIN_CARDS.some((k) => c.classList.contains(k)));
+  const side = cards.filter((c) => !main.includes(c));
+  return [main, side].filter((list) => list.length).map((list, i) => el('div', { class: `ov-col${i === 0 && main.length ? ' ov-col-main' : ''}` }, ...list));
 }
 
 /**
@@ -113,7 +129,7 @@ export function overviewPanel(page) {
       return;
     }
     jobsSeen = jobsKey();
-    fill(cards, ...dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel(), labelOf }));
+    fill(cards, ...cardColumns(dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel(), labelOf })));
   };
   const load = async (key) => {
     read.key = key;

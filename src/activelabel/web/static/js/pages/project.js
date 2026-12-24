@@ -14,7 +14,7 @@ import { lazyPanel, preloadStep } from '../cv/project/lazy_steps.js';
 import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages } from '../cv/project/package_export.js';
 import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from '../cv/project/stepper.js';
-import { syncPageTitle } from '../cv/project/page_title.js';
+import { projectSummary, syncPageTitle } from '../cv/project/page_title.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
 import { watchQuickEdits } from '../integrations/quick_apply.js';
@@ -326,7 +326,7 @@ function renderHeader(view) {
   const p = view.ctx.project;
   /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
   document.documentElement.dataset.task = p.task;
-  /* one line: the title of the step, the type and the tools of the project; the primary action of the step goes
+  /* one line: the title of the step, the type and the tools of the project, its summary; the primary action of the step goes
      in `.step-primary`, at the right. The classes, the description and Edit are not here (the overview and the
      settings have them). */
   fill(view.headerBox,
@@ -334,6 +334,7 @@ function renderHeader(view) {
       el('h1', { title: view.ctx.tab === OVERVIEW ? p.description || null : null, translate: view.ctx.tab === OVERVIEW ? 'no' : null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
       view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
+      projectSummary(p) ? el('span', { class: 'step-summary', 'data-testid': 'project-summary' }, projectSummary(p)) : null,
       el('div', { class: 'step-primary' })),
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
     editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }),

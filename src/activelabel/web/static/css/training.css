@@ -443,14 +443,10 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-check-act { display: flex; align-items: center; gap: var(--space-3); flex: none; }
 .ov-check-link { font-size: var(--text-sm); }
 .ov-cards:empty { display: none; }
-.ov-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: stretch; }   /* the cards of a row are as tall as the tallest: no hole beside a short one (#2264) */
-@media (min-width: 961px) {   /* two columns; an odd last card takes the whole row, so no card sits alone beside an empty cell */
-  .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
-@media (min-width: 1280px) {   /* three or six cards are three across; four stay two and two, five two and two with one wide */
-  .ov-cards:has(> :nth-child(3)):not(:has(> :nth-child(4))), .ov-cards:has(> :nth-child(6)):not(:has(> :nth-child(7))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ov-cards:has(> :nth-child(3)):not(:has(> :nth-child(4))) > :last-child { grid-column: auto; }
+.ov-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }   /* each column as tall as its cards: no card stretched with an empty area (#2636) */
+.ov-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+@media (min-width: 961px) {   /* the data on the wider left, the short lists of the steps stacked on the right */
+  .ov-cards:has(> .ov-col-main + .ov-col) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 .ov-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ov-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }

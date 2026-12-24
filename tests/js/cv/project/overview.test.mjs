@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
+const { cardColumns, dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
 
 /* the answer of GET /projects/{id}/summary the panel reads; each test may change it, `reads` counts the calls */
 const SUMMARY = {
@@ -147,6 +147,15 @@ test('#1393: only the cards with data are drawn', () => {
   const ctx = { project: project({ active: 3, annotated: 3 }), models: [], runs: [{ number: 1, status: 'done' }] };
   const cards = dataCards(ctx, null, () => {}, { metrics: null, label: '' });
   assert.deepEqual(cards.map((c) => [...c.classList].find((k) => /^ov-(?!card)/.test(k))), ['ov-health', 'ov-training']);
+});
+
+test('#2636: the data cards go in the wide column, the lists of the steps in the other; an empty column is not drawn', () => {
+  const card = (kind) => { const c = document.createElement('section'); c.className = `card ov-card ${kind}`; return c; };
+  const cols = cardColumns([card('ov-health'), card('ov-curation'), card('ov-versions'), card('ov-models')]);
+  assert.deepEqual(cols.map((c) => c.className), ['ov-col ov-col-main', 'ov-col']);
+  assert.deepEqual([...cols[1].children].map((c) => c.classList[2]), ['ov-versions', 'ov-models']);
+  assert.deepEqual(cardColumns([card('ov-training')]).map((c) => c.className), ['ov-col'], 'only lists: one column, not the wide one');
+  assert.deepEqual(cardColumns([]), []);
 });
 
 test('#2144: the training card names its model from the brief catalog, not the 1.2 MB full one', async () => {

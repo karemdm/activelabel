@@ -2,11 +2,26 @@
 /* The title of the project page follows the step and the tab shown ("Curation · Labels · Cats · ActiveLabel") and a
  * change of step or tab is said once in a live region, because the focus stays on the button that was pressed (#2062). */
 import { el } from '../../shell/dom.js';
-import { t } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 import { setPageTitle } from '../../shell/language.js';
 
 /** @type {HTMLElement | null} */
 let live = null;
+
+/**
+ * The one line that sums the project up beside its title, on every step (as Continuous Learning does): its active
+ * images, its tasks and how many images are annotated (marked as having no objects included, as the coverage of the
+ * overview counts them). Nothing while the project has no image: the overview's checklist says what to do.
+ * @param {import('../../shell/types').Project} project The project (its `counts`: active, tasks, annotated, empty).
+ * @returns {string} For example "92 images · 2 tasks · 81 annotated", or ''.
+ */
+export function projectSummary(project) {
+  const c = /** @type {{active?: number, tasks?: number, annotated?: number, empty?: number}} */ (project.counts || {});
+  const active = c.active || 0;
+  if (!active) return '';
+  const annotated = Math.min(active, (c.annotated || 0) + (c.empty || 0));
+  return [tn('head.images', active), c.tasks ? tn('head.tasks', c.tasks) : '', tn('head.annotated', annotated)].filter(Boolean).join(' · ');
+}
 
 /**
  * The text that names where the person is in the project: the step, then its tab.

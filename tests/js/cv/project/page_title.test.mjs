@@ -7,9 +7,21 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { pageTitle, placeName, syncPageTitle } = await import('../../../../src/activelabel/web/static/js/cv/project/page_title.js');
+const { pageTitle, placeName, projectSummary, syncPageTitle } = await import('../../../../src/activelabel/web/static/js/cv/project/page_title.js');
 
-setMessages({ 'app.name': 'ActiveLabel', 'step.curation': 'Curation', 'step.overview': 'Overview' }, 'en');
+setMessages({
+  'app.name': 'ActiveLabel', 'step.curation': 'Curation', 'step.overview': 'Overview',
+  'head.images_one': '{n} image', 'head.images_other': '{n} images', 'head.tasks_one': '{n} task', 'head.tasks_other': '{n} tasks',
+  'head.annotated_one': '{n} annotated', 'head.annotated_other': '{n} annotated',
+}, 'en');
+
+test('#2636: the summary beside the title: images, tasks and annotated images (those without objects included)', () => {
+  assert.equal(projectSummary({ counts: { active: 92, tasks: 2, annotated: 80, empty: 1 } }), '92 images · 2 tasks · 81 annotated');
+  assert.equal(projectSummary({ counts: { active: 1, annotated: 0 } }), '1 image · 0 annotated', 'no task: not said');
+  assert.equal(projectSummary({ counts: { active: 3, annotated: 3, empty: 2 } }), '3 images · 3 annotated', 'never more than the images');
+  assert.equal(projectSummary({ counts: { active: 0 } }), '', 'no image: nothing');
+  assert.equal(projectSummary({}), '');
+});
 
 test('the title names the step, the tab, the project and the app', () => {
   assert.equal(pageTitle('Cats', 'curation', 'Label check'), 'Curation · Label check · Cats · ActiveLabel');
