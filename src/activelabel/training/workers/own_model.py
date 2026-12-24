@@ -419,6 +419,7 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
             if kind == "detection" and native_augment(network)
             else None,
             str((own.get("input") or {}).get("resize") or ""),
+            max(int(getattr(network, "stride", torch.tensor([32])).max()), 32),  # as Ultralytics' predict
         )
     return opened
 

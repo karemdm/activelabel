@@ -54,7 +54,9 @@ class DetectionModel(torch.nn.Module):
         self.boxes = boxes if boxes is not None else torch.tensor([[32.0, 32.0, 20.0, 20.0, 0.9, 0.1]])
 
     def forward(self, x, augment=False):
-        assert x.shape[1:] == (3, 64, 64)
+        # the 64 px square, or Ultralytics' minimum rectangle of a letterboxed photo (#2637)
+        assert x.shape[1] == 3 and x.shape[3] == 64 and x.shape[2] in (32, 64)
+        type(self).last_input = tuple(x.shape)
         out = self.boxes.T.unsqueeze(0) * self.scale + x.mean() * 0  # keeps the input in an exported graph
         if augment:  # Ultralytics' test-time augmentation (#325): told apart here by a lower score
             out = out.clone()
@@ -301,6 +303,8 @@ def test_an_ultralytics_checkpoint_is_read_and_run(own_model, predict, tmp_path,
     (label,) = next(e for e in events if e["event"] == "prediction")["labels"]
     # the box was 20 px wide in the 64 px letterboxed input of a 128 x 64 photo: 40 px of 128
     assert label["label"] == "gato" and label["bbox"][2] == pytest.approx(40 / 128, abs=0.01)
+    # read as Ultralytics' predict does: a 64 x 32 input, without the grey bands above and below
+    assert DetectionModel.last_input == (1, 3, 32, 64)
 
 
 def test_an_ultralytics_detector_uses_its_own_test_time_augmentation(

@@ -89,6 +89,7 @@ class YoloEngine:
         threshold: float,
         augmented: Any = None,
         resize: str = "",
+        stride: int = 0,
     ) -> None:
         """Keep how to run it.
 
@@ -105,11 +106,13 @@ class YoloEngine:
             resize: the resize policy the network was trained with. ``stretch`` and ``center_crop`` (a model
                 trained here on fitted photos) are kept; anything else is Ultralytics' own: letterbox for
                 objects, center crop for classification.
+            stride: largest stride of a PyTorch network, which then reads a letterboxed photo in Ultralytics'
+                minimum rectangle (as its ``predict`` does); 0 for the whole square (a fixed-size ONNX input).
         """
         self.forward, self.kind, self.count = forward, kind, count
         own = "center_crop" if kind == "classification" else "letterbox"
         self.policy = resize if resize in ("stretch", "center_crop") else own
-        self.size, self.points, self.threshold = size, points, threshold
+        self.size, self.points, self.threshold, self.stride = size, points, threshold, stride
         self.augmented, self.augment = augmented, False
         self.mask_threshold = MASK_THRESHOLD
 
@@ -134,40 +137,52 @@ class YoloEngine:
         """
         width, height = image.size
         forward = self.augmented if self.augment and self.augmented is not None else self.forward
-        raw = forward(to_array(image, self.size, self.policy, (0, 0, 0), (1, 1, 1)))
+        shift = (0, 0)
+        if self.policy == "letterbox":  # Ultralytics' own letterbox, the input it trained on
+            array, shift = fitting.yolo_letterbox(image, self.size, self.stride)
+        else:
+            array = to_array(image, self.size, self.policy, (0, 0, 0), (1, 1, 1))
+        raw = forward(array)
         out = first_tensor(raw)
         if self.kind == "classification":
             values = as_numpy(out)[0]
             return {"probabilities": softmax_scores(values).tolist(), "logits": values.tolist()}
         if self.kind == "instance":
-            return self.segments(raw, out, (width, height))
+            return self.segments(raw, out, (width, height), shift)
         if self.kind == "obb":
-            return self.oriented(out, (width, height))
+            return self.oriented(out, (width, height), shift)
         boxes, labels, scores, points = yolo_decode(out, self.count, self.points, self.threshold)
-        box_array = np.asarray(boxes, dtype="float64").reshape(-1, 4)
+        box_array = np.asarray(boxes, dtype="float64").reshape(-1, 4) + [*shift, *shift]
         back = fitting.unfit_boxes(box_array, width, height, self.size, self.policy).tolist()
         if points is not None:
-            points = fitting.unfit_points(np.asarray(points), width, height, self.size, self.policy).tolist()
+            shown = np.asarray(points, dtype="float64").reshape(-1, self.points, 3)
+            shown[..., :2] += shift
+            points = fitting.unfit_points(shown, width, height, self.size, self.policy).tolist()
         return {"boxes": back, "labels": labels, "scores": scores, "keypoints": points, "masks": None}
 
-    def segments(self, raw: Any, out: Any, image_size: tuple[int, int]) -> dict[str, Any]:
+    def segments(
+        self, raw: Any, out: Any, image_size: tuple[int, int], shift: tuple[int, int] = (0, 0)
+    ) -> dict[str, Any]:
         """Objects of a YOLO segmentation model: its best ``MAX_MASKED`` candidates with their masks.
 
         Args:
             raw: the whole output (the prototypes are found in it, :func:`find_protos`).
             out: its predictions ``(1, 4 + C + k, anchors)`` or ``(1, n, 6 + k)``.
             image_size: ``(width, height)`` of the photo.
+            shift: ``(x, y)`` from the input to the square letterbox (see :func:`fitting.yolo_letterbox`).
 
         Returns:
             See the module docstring (``masks``: :func:`yolo_masks`).
         """
         width, height = image_size
         protos = find_protos(raw, tuple(np.shape(out)), self.count)
+        if shift != (0, 0):
+            protos = self.square_protos(protos, shift)
         four, labels, scores, coefficients, centred = yolo_rows(
             out, self.count, int(protos.shape[1]), self.threshold
         )
         best = np.argsort(-scores, kind="stable")[:MAX_MASKED]
-        boxes = (corners_of(four) if centred else four)[best]
+        boxes = (corners_of(four) if centred else four)[best] + [*shift, *shift]
         masks = yolo_masks(
             coefficients[best], protos, boxes, image_size, (self.size, self.policy), self.mask_threshold
         )
@@ -180,7 +195,28 @@ class YoloEngine:
             "masks": masks,
         }
 
-    def oriented(self, out: Any, image_size: tuple[int, int]) -> dict[str, Any]:
+    def square_protos(self, protos: Any, shift: tuple[int, int]) -> Any:
+        """Mask prototypes of a minimum-rectangle input widened to those of the square letterbox.
+
+        The edges are repeated, which is what the bilinear scaling of the prototypes reads past them.
+
+        Args:
+            protos: the prototypes ``(1, k, h, w)`` of the input.
+            shift: ``(x, y)`` from the input to the square letterbox (see :func:`fitting.yolo_letterbox`).
+
+        Returns:
+            The prototypes ``(1, k, h', w')`` of the ``size`` x ``size`` letterbox.
+        """
+        proto = torch.from_numpy(as_numpy(protos).astype("float32"))
+        height, width = proto.shape[-2:]
+        # the input is size - 2 * shift wide and high (the bands cut come in pairs of half a stride)
+        pad_x = round(shift[0] * width / (self.size - 2 * shift[0]))
+        pad_y = round(shift[1] * height / (self.size - 2 * shift[1]))
+        return torch.nn.functional.pad(proto, (pad_x, pad_x, pad_y, pad_y), mode="replicate")
+
+    def oriented(
+        self, out: Any, image_size: tuple[int, int], shift: tuple[int, int] = (0, 0)
+    ) -> dict[str, Any]:
         """Objects of a YOLO oriented-box (OBB) model: four corners each, and the box around them.
 
         The angle is the last column of the output (radians); the four box values are the centre, the width
@@ -189,13 +225,14 @@ class YoloEngine:
         Args:
             out: the predictions ``(1, 4 + C + 1, anchors)`` or ``(1, n, 7)``.
             image_size: ``(width, height)`` of the photo.
+            shift: ``(x, y)`` from the input to the square letterbox (see :func:`fitting.yolo_letterbox`).
 
         Returns:
             See the module docstring: ``polygons`` holds the corners in photo pixels.
         """
         width, height = image_size
         four, labels, scores, angles, _ = yolo_rows(out, self.count, 1, self.threshold)
-        corners = oriented_corners(four, angles[:, 0])
+        corners = oriented_corners(four, angles[:, 0]) + shift
         back = fitting.unfit_points(corners, width, height, self.size, self.policy)
         back[..., 0], back[..., 1] = back[..., 0].clip(0, width), back[..., 1].clip(0, height)
         boxes = np.concatenate([back.min(1), back.max(1)], 1) if len(back) else np.zeros((0, 4))
