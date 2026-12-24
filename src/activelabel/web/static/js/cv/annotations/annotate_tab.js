@@ -96,7 +96,7 @@ function jobsList(list, task) {
 function nameCell(list, task) {
   const open = list.expanded.has(task.id);
   const toggle = task.job_count > 1
-    ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `annot-jobs-${task.id}`,
+    ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `annot-jobs-${task.id}` : null,   // only while the list it unfolds exists
       'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
       onclick: () => list.toggle(task) }, icon('chevron', 16))
     : el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' });   // the room of the arrow: every name starts at the same place
@@ -209,6 +209,13 @@ export function annotateTabBlock(page, ways = {}) {
     } catch (err) { toastError(err); }
     drawBody();
   };
+  /** The row link that opens what the "Continue" button above opens stays for the mouse only: one link per address for a screen reader. */
+  const hideTwin = () => {
+    for (const a of node.querySelectorAll('a.annotate-here')) {
+      const twin = !!s.where && a.getAttribute('href') === node.querySelector('#annotate-continue')?.getAttribute('href');
+      if (twin) { a.setAttribute('aria-hidden', 'true'); a.setAttribute('tabindex', '-1'); } else { a.removeAttribute('aria-hidden'); a.removeAttribute('tabindex'); }
+    }
+  };
   const drawTop = () => {
     const counts = project().counts || {};
     const waiting = counts.preannotated || 0;
@@ -217,6 +224,7 @@ export function annotateTabBlock(page, ways = {}) {
       el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), s.where ? continueLink(page.projectId, s.where) : null),
       s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
       waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null);
+    hideTwin();
   };
   const drawBody = () => {
     toolbar.hidden = !s.count || !ANNOTATOR_TYPES.includes(project().task);
@@ -230,6 +238,7 @@ export function annotateTabBlock(page, ways = {}) {
     fill(body,
       s.tasks.length ? annotateTable(s.tasks, list) : el('p', { class: 'muted' }, t(s.count ? 'tasks.no_match' : 'annot_tab.no_tasks')),
       s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: 'annot-pager', onGo: (p) => changeQuery({ page: p }) }) : null);
+    hideTwin();
     if (s.focus) { /** @type {HTMLElement|null} */ (body.querySelector(s.focus))?.focus(); s.focus = ''; }
   };
   /** Changes the query, writes it in the address and reads the page again. */

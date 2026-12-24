@@ -107,3 +107,11 @@ test('versionsTable: a regression version shows its targets, not a class balance
   const summaries = [...regression.querySelectorAll('#ds-v1 .ds-card-balance summary')].map((s) => s.textContent);
   assert.ok(!summaries.includes(en['dist.balance_title']), summaries.join('|'));
 });
+
+test('versionsTable: aria-controls names the card only while it is unfolded (#2614)', () => {
+  const { fm, env } = stepOf();
+  env.open.add(2);
+  const box = versionsTable(fm, [version(1), version(2)], env);
+  assert.equal(box.querySelector('.ds-toggle[data-n="1"]').getAttribute('aria-controls'), null);
+  assert.equal(box.querySelector('.ds-toggle[data-n="2"]').getAttribute('aria-controls'), 'ds-v2');
+});

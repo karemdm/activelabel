@@ -471,3 +471,21 @@ test('confirmDialog answers when its dialog closes even before the close event, 
   document.querySelector('dialog[aria-label="Download?"]').close('cancel');
   assert.equal(await again, false);
 });
+
+test('openModal starts the focus on the first field, not on the X (#2614)', () => {
+  const { dlg, input } = formDialog({});
+  assert.equal(document.activeElement, input);
+  dlg.remove();
+});
+
+test('openModal leaves the focus alone in a dialog without a field or one that moved it itself (#2614)', () => {
+  const dlg = document.createElement('dialog');
+  const h2 = document.createElement('h2');
+  const own = document.createElement('button');
+  dlg.append(h2, document.createElement('input'), own);
+  document.body.append(dlg);
+  own.focus();
+  openModal(dlg);
+  assert.equal(document.activeElement, own);
+  dlg.remove();
+});

@@ -45,6 +45,7 @@ test('#866: the arrow keys move a crosshair and a tooltip with every series', ()
   document.body.append(fig);
   const chart = fig.querySelector('svg');
   assert.equal(chart.getAttribute('tabindex'), '0');
+  assert.equal(chart.getAttribute('role'), 'group', 'an image role takes no keys (#2614)');
   assert.deepEqual([...fig.querySelectorAll('.tr-end')].map((n) => n.lastChild.textContent), ['train', 'val']);   // after the title with the whole name
   chart.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   const tip = fig.querySelector('.tr-tip');

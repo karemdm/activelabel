@@ -124,3 +124,12 @@ test('modelsTable: the row of a model shows its heat maps job after the dialog c
   assert.ok(badges[0].classList.contains('running'));
   assert.ok(badges[0].closest('tr').querySelector('[data-col="number"]').contains(badges[0]), 'in the model cell');
 });
+
+test('modelsTable: the unfold button names its row in aria-controls only while the row is shown (#2614)', () => {
+  const { env, chosen } = envOf({ open: new Set([2]) });
+  const box = modelsTable(chosen, [trained(1), trained(2)], env);
+  const toggles = [...box.querySelectorAll('.md-toggle')];
+  assert.equal(toggles[0].getAttribute('aria-controls'), null);
+  assert.equal(toggles[1].getAttribute('aria-controls'), 'model-2');
+  assert.ok(box.querySelector('#model-2'));
+});
