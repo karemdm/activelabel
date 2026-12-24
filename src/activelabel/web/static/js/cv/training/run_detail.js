@@ -371,10 +371,11 @@ function chartsBlock(d, r) {
   const pts = (k) => rows.filter((x) => x[k] != null).map((x) => [x.epoch, x[k]]);
   const loss = lineChart({ title: t('tr.chart_loss'), series: [{ name: t('tr.train'), points: pts('train_loss') }, { name: t('tr.val'), points: pts('val_loss') }], best });
   const score = keyOf ? lineChart({ title: `${metricName(metric || keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, series: [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best }) : null;
-  /* the learning rate of each epoch, as the schedule and the warmup set it (#529) */
+  /* the learning rate at the end of each epoch, as the schedule and the warmup set it (#529): a run of one epoch with a cosine
+     schedule ends near zero, so the title says when it is read (#2521) */
   /* learning rates are small numbers: plain decimals (0,0005) read the same in every language; scientific notation lost its minus sign (#2273) */
   const small = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 2, maximumFractionDigits: 8 });
-  const lr = pts('lr').length ? lineChart({ title: paramName('lr'), series: [{ name: paramName('lr'), points: pts('lr') }], label: (v) => small.format(v) }) : null;
+  const lr = pts('lr').length ? lineChart({ title: t('tr.chart_lr'), series: [{ name: paramName('lr'), points: pts('lr') }], label: (v) => small.format(v) }) : null;
   const csv = `/api/projects/${d.projectId}/runs/${d.number}/metrics.csv?lang=${LOCALE.slice(0, 2)}${d.childSel ? `&child=${encodeURIComponent(d.childSel)}` : ''}`;
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-curves' },
     el('div', { class: 'rl-head' }, el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),

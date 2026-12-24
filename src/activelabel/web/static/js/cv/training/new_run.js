@@ -178,6 +178,7 @@ function readCount(state, problems) {
 function drawSummary(state, count, bad) {
   const { grid, random, factors, unsearched, total } = count;
   state.summary.hidden = !grid;
+  state.needMessage = false;
   state.summary.classList.remove('bad', 'ok', 'warn');
   let blocked = bad > 0;
   const countLine = () => countText(factors, (n) => lower(paramName(n)));
@@ -187,12 +188,10 @@ function drawSummary(state, count, bad) {
       state.summary.textContent = t(random ? 'tr.search_need' : 'tr.grid_need');
       state.summary.classList.add('bad');
       blocked = true;
-      const first = state.active.find((spec) => spec.kind === 'int' || spec.kind === 'float');   // the message sits at a field that takes a list (#1110)
-      if (first && state.errEls[first.name]) {
-        state.errEls[first.name].textContent = state.summary.textContent;
-        const field = document.getElementById(`tr-p-${first.name}`);
-        if (field) field.setAttribute('aria-invalid', 'true');
-      }
+      state.needMessage = true;   // said once, in the footer; the first field only says it is invalid (#2521)
+      const first = state.active.find((spec) => spec.kind === 'int' || spec.kind === 'float');   // the field that takes a list (#1110)
+      const field = first && document.getElementById(`tr-p-${first.name}`);
+      if (field) field.setAttribute('aria-invalid', 'true');
     }
     else if (level === 'over') { state.summary.textContent = `${countLine()} · ${tn('tr.trainings_max', state.limits.max)}`; state.summary.classList.add('bad'); blocked = true; }
     else if (level === 'warn') { state.summary.textContent = `${countLine()} · ${tn('tr.near_limit', state.limits.max)}`; state.summary.classList.add('warn'); }
@@ -238,6 +237,7 @@ function drawFooter(state, problems, blocked) {
   state.countFoot.hidden = state.summary.hidden || !state.summary.textContent;
   state.countFoot.className = `${state.summary.className} tr-count-foot`;
   state.countFoot.textContent = state.summary.textContent;
+  if (state.needMessage) state.summary.hidden = true;   // the footer says it, in view next to Start
   state.blockedWhy.hidden = !wrong.length;
   state.blockedWhy.textContent = wrong.length ? t('tr.blocked_fields', { fields: wrong.join(', ') }) : '';
   state.formError.hidden = true;

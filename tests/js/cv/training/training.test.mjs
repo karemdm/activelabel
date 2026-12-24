@@ -793,13 +793,16 @@ test('#1110: in a grid the number fields say how to separate the values, and "tw
     await withApi(async () => {
       panel.startWith(1);
       await settle();
-      assert.equal(document.getElementById('tr-p-lr-list-help'), null, 'a single run takes one value');
+      assert.equal(document.getElementById('tr-list-help'), null, 'a single run takes one value');
       const grid = document.getElementById('tr-mode-grid');
       grid.checked = true;
       grid.dispatchEvent(new window.Event('change', { bubbles: true }));
-      assert.match(document.getElementById('tr-p-lr-list-help').textContent, /Separate with commas, e\.g\. 0\.1, 0\.2\./);
-      assert.match(document.getElementById('tr-p-lr').getAttribute('aria-describedby'), /tr-p-lr-list-help/);
-      assert.equal(document.getElementById('tr-p-epochs-err').textContent, 'Give two values.', 'the message is under the first number field');
+      assert.equal(document.querySelectorAll('#tr-list-help').length, 1, 'said once, not under every field');
+      assert.match(document.getElementById('tr-list-help').textContent, /Separate with commas, e\.g\. 0\.1, 0\.2\./);
+      assert.match(document.getElementById('tr-p-lr').getAttribute('aria-describedby'), /tr-list-help/);
+      assert.equal(document.getElementById('tr-p-epochs-err').textContent, '', 'said once, in the footer (#2521)');
+      assert.equal(document.querySelector('dialog[open] .tr-count-foot').textContent, 'Give two values.');
+      assert.equal(document.querySelector('dialog[open] .tr-combos:not(.tr-count-foot)').hidden, true);
       assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), 'true');
       document.querySelector('dialog[open]').close();
     });
@@ -907,9 +910,13 @@ test('#2490: a line says what the star means, and once a run is saved as a model
   document.body.appendChild(panel.node);
   ANSWERS['/api/projects/5/runs'] = { runs: [done(1)] };
   await withApi(async () => { panel.mount(); await settle(); });
+  assert.equal(panel.node.querySelector('.rt-star-legend'), null, 'one run alone is not the best of anything (#2521)');
+  assert.equal(panel.node.querySelector('.dt-best'), null);
+  ANSWERS['/api/projects/5/runs'] = { runs: [done(1), done(2, { best: { value: 0.4 } })] };
+  await withApi(async () => { panel.show(); await settle(); });
   assert.equal(panel.node.querySelector('.rt-star-legend').textContent.trim(), '★ Best value among the runs shown.');
   assert.equal(panel.node.querySelector('.rt-next .next-step'), null, 'nothing saved yet: no way on');
-  ANSWERS['/api/projects/5/runs'] = { runs: [done(1, { model_number: 1 })] };
+  ANSWERS['/api/projects/5/runs'] = { runs: [done(1, { model_number: 1 }), done(2)] };
   await withApi(async () => { panel.show(); await settle(); });
   panel.node.querySelector('.rt-next [data-act="next-step"]').click();
   assert.deepEqual(opened, [['models', true]]);

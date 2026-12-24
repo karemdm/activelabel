@@ -22,6 +22,7 @@ test('the chosen model is always compared and the others of its family can be ti
   assert.deepEqual(c.ids(), ['yn']);
   assert.equal(c.node.querySelectorAll('input').length, 3, 'only the family of the chosen model is listed');
   assert.equal(c.node.querySelector('input[value="yn"]').disabled, true);
+  assert.equal(c.node.querySelector('input[value="ys"]').getAttribute('aria-label'), 'YOLO26 s', 'the name says the architecture and the size, never the internal id (#2521)');
   tick(c.node, 'ys');
   tick(c.node, 'y11n');
   assert.deepEqual(c.ids(), ['yn', 'ys', 'y11n']);

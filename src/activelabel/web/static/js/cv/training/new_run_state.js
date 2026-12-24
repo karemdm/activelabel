@@ -133,6 +133,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [replicaSeeds] The seeds the replicas train (set by `replicaFields`).
  * @property {HTMLElement} [drawnBox] The values a random search draws.
  * @property {HTMLElement} [summary] The count of the trainings.
+ * @property {boolean} [needMessage] Whether the summary says what the grid or search still needs (the footer then says it, not the form).
  * @property {HTMLElement} [countFoot] The same count beside "Start".
  * @property {HTMLElement} [estimate] The time and download the server estimates.
  * @property {HTMLElement} [planError] The problem the server's plan found.

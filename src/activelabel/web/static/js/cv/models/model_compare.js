@@ -82,7 +82,8 @@ function sameFamily(state) {
  */
 function box(state, m, label) {
   const isPrimary = state.primary && m.id === state.primary.id;
-  const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, checked: isPrimary || state.extra.has(m.id), disabled: isPrimary,
+  const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, 'aria-label': modelName(m),   /* "ResNet 18", not the variant alone or the internal id (#2521) */
+    checked: isPrimary || state.extra.has(m.id), disabled: isPrimary,
     onchange: () => { if (input.checked) state.extra.add(m.id); else state.extra.delete(m.id); refresh(state); state.onChange(ids(state)); } });
   const facts = sizeFacts(m);
   return el('label', { class: `tr-cmp-box${isPrimary ? ' primary' : ''}`, title: [modelName(m), facts, isPrimary ? t('tr.compare_chosen') : ''].filter(Boolean).join(' · ') },
