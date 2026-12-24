@@ -12,7 +12,7 @@ const { importCount, modeChooser, modeSummary, replaceImpact } = await import('.
 setMessages({
   'ann.mode_title': 'Mode', 'ann.mode_merge': 'Complete', 'ann.mode_add': 'Add', 'ann.mode_replace': 'Replace',
   'ann.completion_images_other': '{n} images kept', 'ann.completion_labels_other': '{n} labels out',
-  'ann.addition_objects_one': '{n} added', 'ann.addition_objects_other': '{n} added', 'ann.addition_skipped_one': '{n} skipped', 'ann.addition_skipped_other': '{n} skipped',
+  'ann.addition_objects_one': '{n} added', 'ann.addition_objects_other': '{n} added', 'ann.addition_skipped_one': '{n} skipped', 'ann.addition_skipped_other': '{n} skipped', 'ann.addition_repeated_other': '{n} repeated',
   'ann.replace_backup': 'A copy is made.', 'ann.replace_impact_other': '{n} labels in {images} go',
   'ann.impact_images_other': '{n} images', 'ann.summary_merge_other': 'Completes {n}', 'ann.summary_add_other': 'Adds {n}',
   'ann.summary_replace_other': 'Replaces {n} with {entering}',
@@ -93,4 +93,15 @@ test('#2356: importCount is what Import would write in each mode', () => {
   const report = { counts: { labels_total: 9 }, completion: { labels_skipped: 9 }, addition: { objects_added: 3 }, update: { values_updated: 1, values_added: 1 }, replacement: { labels_entering: 8 } };
   assert.deepEqual(['merge', 'add', 'update', 'replace'].map((m) => importCount(report, m)), [0, 3, 2, 8]);
   assert.equal(importCount({}, 'merge'), 0);
+});
+
+test('#2517: Add objects says how many objects the file repeats for one image, and nothing when none', () => {
+  const report = { addition: { objects_added: 3, objects_skipped: 1, objects_repeated: 2 } };
+  const chooser = modeChooser(report);
+  const line = () => chooser.node.querySelector('[data-role=addition-counts]').lastElementChild;
+  assert.equal(line().hidden, false);
+  assert.match(line().textContent, /2/);
+  report.addition.objects_repeated = 0;
+  chooser.update();
+  assert.equal(line().hidden, true);
 });

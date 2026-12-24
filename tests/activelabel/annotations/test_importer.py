@@ -355,9 +355,17 @@ def test_previews_count_a_mapped_column_under_the_target_of_the_project(tmp_path
     )
     token = stage(store.dir(project.id), [regression_file("image,value\na.png,0.25\nb.png,0.75\n")])
     unmapped = mapped_previews(store, project.id, manifest, token, {})
-    assert unmapped["addition"] == {"objects_added": 2, "objects_skipped": 0}  # "value" is a new target
+    assert unmapped["addition"] == {
+        "objects_added": 2,
+        "objects_skipped": 0,
+        "objects_repeated": 0,
+    }  # "value" is a new target
     mapped = mapped_previews(store, project.id, manifest, token, {"VALUE": "Brilho"})
-    assert mapped["addition"] == {"objects_added": 1, "objects_skipped": 1}  # a.png has brilho already
+    assert mapped["addition"] == {
+        "objects_added": 1,
+        "objects_skipped": 1,
+        "objects_repeated": 0,
+    }  # a.png has brilho already
     assert mapped["completion"] == {"images_skipped": 1, "labels_skipped": 1}
     assert mapped["replacement"] == {"labels_removed": 1, "images_removed": 1, "labels_entering": 2}
     again = apply(store, project.id, manifest, token, "import", mode="add", targets={"VALUE": "Brilho"})
@@ -657,8 +665,29 @@ def test_addition_preview_counts_the_objects_that_enter_and_those_already_there(
         ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5]), Label("cat", bbox=[0.6, 0, 0.1, 0.1])],
         ids["c.png"]: [Label("cat", bbox=[0, 0, 0.2, 0.2]), Label("cat")],  # the second has no box: unusable
     }
-    assert addition_preview(existing, new) == {"objects_added": 2, "objects_skipped": 1}
+    assert addition_preview(existing, new) == {
+        "objects_added": 2,
+        "objects_skipped": 1,
+        "objects_repeated": 0,
+    }
     assert addition_preview(None, new)["objects_skipped"] == 0
+
+
+def test_addition_counts_the_repeats_of_the_file_apart_and_writes_them_once(proj):
+    """#2517: two identical boxes of one file are not "already there": they are counted apart."""
+    ids = _annotated_a_and_b(proj)
+    store, project, _ = proj
+    existing = load_annotations(store.dir(project.id))
+    box = [0.6, 0, 0.1, 0.1]
+    new = {
+        ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5]), Label("cat", bbox=box), Label("cat", bbox=box)],
+        ids["c.png"]: [Label("cat", bbox=box), Label("cat", bbox=box)],  # no labels yet: written once as well
+    }
+    assert addition_preview(existing, new) == {
+        "objects_added": 2,
+        "objects_skipped": 1,
+        "objects_repeated": 2,
+    }
 
 
 def test_replacement_preview_counts_what_goes_and_what_enters(proj):
@@ -812,7 +841,7 @@ def test_the_previews_and_the_add_mode_count_the_labels_under_the_mapped_class(t
     chosen = {"class_0": "person", "class_1": "person"}
     assert mapped_previews(store, project.id, manifest, token, {})["addition"]["objects_added"] == 3
     mapped = mapped_previews(store, project.id, manifest, token, {}, chosen)
-    assert mapped["addition"] == {"objects_added": 2, "objects_skipped": 1}
+    assert mapped["addition"] == {"objects_added": 2, "objects_skipped": 1, "objects_repeated": 0}
     summary = apply(store, project.id, manifest, token, "import", mode="add", classes=chosen)
     assert summary["labels_imported"] == 2 and summary["classes_added"] == []
     assert store.get(project.id).classes == ["person"]

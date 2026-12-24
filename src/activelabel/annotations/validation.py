@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Iterable
 
 from activelabel.annotations.context import bbox_of_points
+from activelabel.annotations.duplicates import repeated_in
 from activelabel.annotations.models import MAX_EXAMPLES, PROBLEMS, ParseResult, Problem, ValidationReport
 from activelabel.labels.model import (
     KEYPOINTS_COUNT_MISMATCH,
@@ -141,7 +142,7 @@ def _nothing_matched(result: ParseResult) -> Problem:
     return Problem(level, "no_images_matched", message, result.unmatched_count, result.unmatched[:5])
 
 
-def validate(result: ParseResult, project: Project) -> ValidationReport:
+def validate(result: ParseResult, project: Project, names: dict[str, str] | None = None) -> ValidationReport:
     """Build the report the user sees before importing.
 
     Options: ``import`` (task matches), ``change_task_and_import`` (set the project task to the one the
@@ -165,9 +166,14 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     is a ``target_unknown`` warning with the target names, and is left out of ``classes_found``; all of
     them are in ``targets_unknown``, so that the person can map each to a target of the project.
 
+    Objects that repeat another of the same image (same class, same box or shape) are a ``duplicate_objects``
+    warning with their number and examples; a class that differs from the project's only in case is in
+    ``classes_merged``, with the class it joins.
+
     Args:
         result: what the parser read.
         project: the project the files are meant for.
+        names: ``{image id: file name}``, to name the images in the examples (the id is shown without it).
 
     Returns:
         The report with the inferred task, counts, problems and the options the user has.
@@ -207,6 +213,12 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
                 [f"{k}: {n}" for k, n in ignored.items()],
             )
         )
+    repeated, repeated_examples = repeated_in(
+        inferred or project.task, without_shapes(result.labels, ignored), names
+    )
+    if repeated:
+        level, message = PROBLEMS["duplicate_objects"]
+        problems.append(Problem(level, "duplicate_objects", message, repeated, repeated_examples))
     matches = inferred is not None and inferred == project.task
     unknown = unknown_targets(labels, project) if matches and inferred is Task.REGRESSION else {}
     if unknown:
@@ -236,6 +248,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
             if converts:
                 options.insert(0, CONVERT)
     known = {c.lower() for c in project.classes}
+    spelled = {c.lower(): c for c in project.classes}
     with_labels = sum(1 for v in result.labels.values() if v)
     return ValidationReport(
         format=result.format,
@@ -244,6 +257,11 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
         task_matches=matches,
         classes_found=[c for c in result.classes if c not in unknown],
         classes_new=[c for c in result.classes if known and c.lower() not in known and c not in unknown],
+        classes_merged={
+            c: spelled[c.lower()]
+            for c in result.classes
+            if c.lower() in spelled and spelled[c.lower()] != c and c not in unknown
+        },
         shapes_ignored=ignored,
         counts={
             "annotation_files": len(result.files),

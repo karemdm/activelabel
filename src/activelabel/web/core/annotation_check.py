@@ -111,14 +111,9 @@ def check_staged(
     if target is not None:
         ann.set_target(project_dir, token, {"task": target.task, "class_name": target.class_name})
     try:
-        result = ann.parse(
-            staged,
-            fmt,
-            target.images() if target else manifest.active_readonly(),
-            target,
-            manifest.excluded_readonly(),
-        )
-        report = ann.validate(result, project)
+        images = target.images() if target else manifest.active_readonly()
+        result = ann.parse(staged, fmt, images, target, manifest.excluded_readonly())
+        report = ann.validate(result, project, {r.id: r.name for r in images})
     except (ValueError, ArithmeticError) as exc:  # a parser tripping on a malformed file
         ann.discard_staged(project_dir, token)
         raise _unreadable(str(exc)) from exc

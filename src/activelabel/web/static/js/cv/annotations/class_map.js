@@ -43,9 +43,11 @@ export function moreButton(state, redraw) {
  *  @param {string[]} classes The classes found that have annotations.
  *  @param {Record<string, number>} perClass Annotations per class.
  *  @param {Set<string>} fresh The classes the project does not have.
+ *  @param {Record<string, string>} [merged] `{class of the file: class of the project}` for the classes that differ
+ *    from one of the project only in case: they join it, and the chip says so (#2517).
  *  @returns {{node: HTMLElement, mark: (chosen: Record<string, string>) => void}} The chips and a way to show the
  *    chosen `{class of the file: class of the project}`. */
-export function foundChips(classes, perClass, fresh) {
+export function foundChips(classes, perClass, fresh, merged = {}) {
   const ordered = byCount(classes, perClass);
   const state = { all: false, chosen: /** @type {Record<string, string>} */ ({}) };
   const list = el('ul', { class: 'chips static', 'data-role': 'classes-found' });
@@ -56,6 +58,7 @@ export function foundChips(classes, perClass, fresh) {
       el('span', { translate: 'no' }, c),
       el('span', { class: 'count' }, num(perClass[c] || 0)),
       target ? el('span', { class: 'muted', 'data-role': 'mapped' }, `→ ${target}`)
+        : merged[c] ? el('span', { class: 'muted', 'data-role': 'merged', title: t('ann.class_merged_help', { name: merged[c] }) }, `→ ${merged[c]}`)
         : fresh.has(c) ? el('span', { class: 'new-mark' }, t('ann.new')) : null);
   };
   const draw = () => {

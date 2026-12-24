@@ -215,3 +215,36 @@ def test_class_folders_that_matched_nothing_say_so_and_not_that_the_names_differ
     report = validate(ParseResult("folders", {}, [], [], 0), project)
     assert report.problems[0].code == "no_class_folders" and report.problems[0].level == "error"
     assert "no_images_matched" not in {p.code for p in report.problems}
+
+
+def _coco_with(proj, categories, annotations):
+    store, project, manifest = proj
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": categories,
+        "annotations": annotations,
+    }
+    token = stage(store.dir(project.id), [("labels.json", io.BytesIO(json.dumps(data).encode()))])
+    result = parse(load_staged(store.dir(project.id), token), "coco", manifest.all())
+    return validate(result, project, {r.id: r.name for r in manifest.all()})
+
+
+def test_validate_warns_of_the_objects_a_file_repeats_for_one_image(proj):
+    """#2517: the same class and box twice in one image is reported, with the file name as example."""
+    ann = {"image_id": 1, "category_id": 1, "bbox": [0, 0, 50, 25]}
+    report = _coco_with(proj, [{"id": 1, "name": "cat"}], [ann, ann, {**ann, "bbox": [50, 25, 20, 20]}])
+    found = next(p for p in report.problems if p.code == "duplicate_objects")
+    assert (found.level, found.count, found.examples) == ("warning", 1, ["a.png \u00b7 cat"])
+    assert report.can_import
+    clean = _coco_with(proj, [{"id": 1, "name": "cat"}], [ann, {**ann, "bbox": [50, 25, 20, 20]}])
+    assert not any(p.code == "duplicate_objects" for p in clean.problems)
+
+
+def test_validate_says_which_classes_join_one_of_the_project_by_case(proj):
+    """#2517: person -> Person is not new, and the report names the class it joins."""
+    store, project, manifest = proj
+    project.classes = ["Person", "cat"]
+    ann = {"image_id": 1, "category_id": 1, "bbox": [0, 0, 50, 25]}
+    report = _coco_with(proj, [{"id": 1, "name": "person"}, {"id": 2, "name": "cat"}], [ann])
+    assert report.classes_merged == {"person": "Person"} and report.classes_new == []
+    assert report.as_dict()["classes_merged"] == {"person": "Person"}

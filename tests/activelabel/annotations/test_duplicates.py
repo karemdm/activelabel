@@ -1,4 +1,4 @@
-from activelabel.annotations.duplicates import add_labels, same_object
+from activelabel.annotations.duplicates import add_labels, repeated_in, same_object
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -62,3 +62,14 @@ def test_a_polygon_with_a_hole_is_not_the_same_as_the_full_one():
         holed, Label("cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], holes=holed.holes)
     )
     assert not same_object(full, holed)
+
+
+def test_repeated_in_counts_the_objects_that_repeat_another_of_their_image():
+    box = [0.1, 0.1, 0.4, 0.4]
+    labels = {
+        "i1": [Label("cat", bbox=box), Label("Cat", bbox=box), Label("cat", bbox=[0.6, 0.6, 0.2, 0.2])],
+        "i2": [Label("cat", bbox=box)],
+        "i3": [Label("dog", bbox=box), Label("cat", bbox=box)],  # another class: not a repeat
+    }
+    assert repeated_in(Task.DETECTION, labels, {"i1": "a.png"}) == (1, ["a.png \u00b7 Cat"])
+    assert repeated_in(Task.CLASSIFICATION, labels) == (0, [])

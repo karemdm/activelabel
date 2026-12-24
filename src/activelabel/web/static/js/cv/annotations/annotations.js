@@ -303,7 +303,7 @@ function renderValidation(view, report) {
     } catch (err) { if (mine === asked) toastError(err); }
   };
   const targetMap = targetMapBlock(targets ? report.targets_found : {}, report.targets_unknown, view.ctx.project.classes || [], (chosen) => remap({ targets: chosen }));
-  const chips = foundChips(classes, perClass, fresh);
+  const chips = foundChips(classes, perClass, fresh, report.classes_merged || {});
   const projectClasses = new Set((view.ctx.project.classes || []).map((c) => c.toLowerCase()));
   const naming = nameClassesBlock(!targets && (report.problems || []).some((p) => p.code === 'missing_class_names')
     ? unnamedClasses(classes.filter((c) => !projectClasses.has(c.toLowerCase())), perClass) : [], perClass);   // files without class names (#2359)
