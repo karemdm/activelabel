@@ -60,6 +60,7 @@ class FakeCvat:
         self.fail: dict[tuple[str, str], int] = {}
         self.backup_polls = 0
         self.backup_zip = b""
+        self.backup_origin = "https://cvat.test"  # the host CVAT names in the address of a backup
         self.last_download = Resp()
         self.status_only = False  # old CVAT without /api/requests
 
@@ -127,7 +128,9 @@ class FakeCvat:
             self.backup_polls += 1
             if self.backup_polls < 2:
                 return Resp(200, {"status": "started"})
-            return Resp(200, {"status": "finished", "result_url": f"https://cvat.test/api/backup/{rq}.zip"})
+            return Resp(
+                200, {"status": "finished", "result_url": f"{self.backup_origin}/api/backup/{rq}.zip"}
+            )
 
         def backup_file(kw: dict[str, Any], rq: str) -> Resp:
             r = Resp(200, {})
