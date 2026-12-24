@@ -1,11 +1,13 @@
 // @ts-check
 /* The rows of the Activity page (#1590): a job or an event as one line, the same for both. On the left the name in
- * the language of the interface (the one control that opens its details) and the date and time; in the middle the
- * project; on the right the status, with the progress of a running job, and the menu of the row. */
+ * the language of the interface (the one control that opens its details) and the date and time, to the second so two
+ * jobs of one kind differ; then the project, what the job gave and how long it took (a finished one); on the right
+ * the status, with the progress of a running job, and the menu of the row. */
 import { clockText } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
-import { fmtDateTime, num, t } from '../shell/i18n.js';
+import { LOCALE, num, t } from '../shell/i18n.js';
+import { lineResult } from './job_result.js';
 import { percent } from '../shell/numbers.js';
 import { progressBar } from '../shell/widgets.js';
 import { jobLabel, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
@@ -26,6 +28,22 @@ export const fromQueue = (row) => ({
  */
 export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null, params: event.params }), position: null, done: 0, total: 0 });
 
+/**
+ * A moment to the second ("Dec 24, 2026, 3:04:05 PM"), so two jobs of one kind started in the same minute differ.
+ * @param {string} iso The moment as the server writes it.
+ * @returns {string} The text, or '' when it cannot be read.
+ */
+export const momentText = (iso) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? '' : at.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
+};
+
+/** What a finished line gave, in words (a job that runs or waits has nothing yet). */
+const resultOf = (item) => (item.status === 'running' || item.status === 'queued' ? '' : lineResult(item));
+
+/** How long a finished line took ('' while it runs or waits, or when unknown). */
+const tookOf = (item) => (item.status === 'running' || item.status === 'queued' || item.duration == null ? '' : durationText(item));
+
 /** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
 function stateCell(item) {
   if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
@@ -40,7 +58,7 @@ function stateCell(item) {
  * @param {object} item A line (fromQueue or fromEvent).
  * @returns {string} A text that is equal for equal rows.
  */
-export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error]);
+export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error, item.duration]);
 
 /**
  * What decides the entries of the menu of a line: a job that waits can move and be cancelled, one that runs only be
@@ -72,7 +90,11 @@ export function patchRow(li, item, items) {
   const name = li.querySelector('.act-name');
   if (name) name.textContent = item.name;
   const when = li.querySelector('.act-when');
-  if (when) when.textContent = fmtDateTime(item.when);
+  if (when) when.textContent = momentText(item.when);
+  const result = li.querySelector('.act-result');
+  if (result) { result.textContent = resultOf(item); result.setAttribute('title', resultOf(item)); }
+  const took = li.querySelector('.act-duration');
+  if (took) took.textContent = tookOf(item);
 }
 
 /**
@@ -98,8 +120,10 @@ function actions(name, items) {
 export function jobRow(item, items, open) {
   const name = el('button', { type: 'button', class: 'link-btn act-name', onclick: open }, item.name);
   return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item), 'data-acts': actionsSig(item) },
-    el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
+    el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, momentText(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),
+    el('div', { class: 'act-result muted', title: resultOf(item) }, resultOf(item)),
+    el('div', { class: 'act-duration muted', title: t('activity.col_duration') }, tookOf(item)),
     el('div', { class: 'act-state' }, stateCell(item)),
     el('div', { class: 'act-actions' }, items().length ? actions(item.name, items) : null));
 }
