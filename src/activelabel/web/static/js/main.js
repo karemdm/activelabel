@@ -1,7 +1,8 @@
 // @ts-check
 /* activelabel web interface: native ES modules, vanilla JS, no dependencies. Talks to the JSON API under /api.
  * This entry sets the texts, names the error params that need the task, tool and status names, and starts
- * the page the server rendered (body[data-page]). */
+ * the page the server rendered (body[data-page]). Each page's module is loaded with import() on that page only (the
+ * server preloads it with the shell, web/core/module_graph.py), so a page never fetches the modules of the others. */
 import { readBootData } from './shell/boot_data.js';
 import { setMessages, lower } from './shell/i18n.js';
 import { crumbsFor, setCrumbs } from './shell/crumbs.js';
@@ -16,16 +17,8 @@ import { watchErrors } from './shell/client_errors.js';
 import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/common/names.js';
-import { initProject } from './pages/project.js';
 import { OVERVIEW, STEPS } from './cv/project/stepper.js';
 import { initQueue } from './shell/queue_indicator.js';
-import { initActivity } from './pages/activity.js';
-import { initProjects } from './pages/projects.js';
-import { initNew } from './pages/new.js';
-import { initImport } from './pages/import.js';
-import { initSettings } from './pages/settings.js';
-import { initAnnotator } from './pages/annotator.js';
-import { initReview } from './pages/annotator_review.js';
 import { isReviewMode } from './cv/annotator/review_queue.js';
 
 watchErrors();  // unhandled errors of the page go to the server log (#849)
@@ -44,25 +37,37 @@ nameErrorParams({
   status: (status) => lower(statusLabel(status)),
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+/** The module of each page and the function that starts it; the annotator page opens the review queue or the editor. */
+const PAGES = {
+  projects: () => import('./pages/projects.js').then((m) => m.initProjects),
+  new: () => import('./pages/new.js').then((m) => m.initNew),
+  import: () => import('./pages/import.js').then((m) => m.initImport),
+  project: () => import('./pages/project.js').then((m) => m.initProject),
+  settings: () => import('./pages/settings.js').then((m) => m.initSettings),
+  activity: () => import('./pages/activity.js').then((m) => m.initActivity),
+  annotate: () => (isReviewMode(location.search)
+    ? import('./pages/annotator_review.js').then((m) => m.initReview)
+    : import('./pages/annotator.js').then((m) => m.initAnnotator)),
+};
+
+/* asked for now, while the page is still being parsed: the module is preloaded, so it is usually ready first */
+const pageInit = (PAGES[document.body.dataset.page] || (() => Promise.resolve(null)))();
+
+document.addEventListener('DOMContentLoaded', async () => {
   initTheme();
   initLanguage();
   initSkipLink();
-  if (document.body.dataset.page === 'annotate') { (isReviewMode(location.search) ? initReview : initAnnotator)(); return; }  // full screen: no sidebar, top bar or search (#1419, #1422)
+  const page = document.body.dataset.page;
+  if (page === 'annotate') { (await pageInit)(); return; }  // full screen: no sidebar, top bar or search (#1419, #1422)
   initSidebar();
   initCollapse();
   watchBrokenImages();
   initQueue();
   initConnection();
-  const page = document.body.dataset.page;
   const root = document.getElementById('project-root');
   const projectId = root ? root.dataset.projectId : '';
   setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });
-  if (page === 'projects') initProjects();
-  else if (page === 'new') initNew();
-  else if (page === 'import') initImport();
-  else if (page === 'project') initProject();
-  else if (page === 'settings') initSettings();
-  else if (page === 'activity') initActivity();
+  const init = await pageInit;
+  if (init) init();
 });

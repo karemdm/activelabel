@@ -19,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
 from activelabel.web.core.errors import plain_http_error
+from activelabel.web.core.module_graph import PAGE_MODULES, page_modules
 from activelabel.workspace.projects import ProjectNotFound
 
 WEB_DIR = Path(__file__).parents[1]
@@ -81,47 +82,47 @@ def asset_version() -> str:
         if watch or _VERSION["stamp"] is None:
             stamp = _static_stamp()
             if _VERSION["stamp"] != stamp:
-                _VERSION.update(stamp=stamp, value=compute_asset_version(), modules=None)
+                _VERSION.update(stamp=stamp, value=compute_asset_version(), modules_version=None)
         return str(_VERSION["value"])
 
 
-def js_modules(version: str) -> list[str]:
-    """The versioned address of every JavaScript module, for the page's ``modulepreload`` links.
+def js_modules(version: str, template: str) -> list[str]:
+    """The versioned address of each JavaScript module one page needs, for its ``modulepreload`` links.
 
     The page loads ``main.js`` from ``/static/v/<version>/js/`` (:data:`VERSIONED_PREFIX`) and the modules
     import each other by relative paths, so each one is asked for under the same version: after an edit every
     address changes at once, and a browser going back or forward (which reuses its cached copies without
     asking) never mixes old and new modules. This replaces an inline import map, which the
-    Content-Security-Policy would refuse (#2102).
+    Content-Security-Policy would refuse (#2102). Only the shell and the page's own module graph are listed
+    (:func:`~activelabel.web.core.module_graph.page_modules`): the modules of the other pages are not fetched.
 
     Args:
         version: The version stamp of the static files (:func:`asset_version`).
+        template: The template name of the page (``project.html``...).
 
     Returns:
         ``["/static/v/<version>/js/main.js", ...]``, sorted.
     """
-    base = STATIC_DIR / "js"
-    return [
-        f"{VERSIONED_PREFIX}/{version}/js/{p.relative_to(base).as_posix()}"
-        for p in sorted(base.rglob("*.js"))
-    ]
+    return [f"{VERSIONED_PREFIX}/{version}/js/{m}" for m in page_modules(STATIC_DIR / "js", template)]
 
 
-def cached_js_modules(version: str) -> list[str]:
-    """:func:`js_modules`, listed once per version (the ~230 modules are not listed again for each page).
+def cached_js_modules(version: str, template: str) -> list[str]:
+    """:func:`js_modules`, listed once per version and page (the import graph is not read again per request).
 
     Args:
         version: The version stamp of the static files (:func:`asset_version`).
+        template: The template name of the page.
 
     Returns:
         The versioned addresses of the modules.
     """
     with _VERSION_LOCK:
-        cached = _VERSION.get("modules")
-        if cached is None or cached[0] != version:
-            cached = (version, js_modules(version))
-            _VERSION["modules"] = cached
-        return list(cached[1])
+        if _VERSION.get("modules_version") != version:
+            _VERSION.update(modules_version=version, modules={})
+        per_page: dict[str, list[str]] = _VERSION["modules"]
+        if template not in per_page:
+            per_page[template] = js_modules(version, template)
+        return list(per_page[template])
 
 
 @cache
@@ -152,7 +153,9 @@ def boot_json(lang: str, vl: dict[str, Any]) -> Markup:
 
 def warm_up() -> None:
     """Compute what every page needs (version, modules, texts) so the first request is not slow."""
-    cached_js_modules(asset_version())
+    version = asset_version()
+    for template in (*PAGE_MODULES, "notfound.html"):
+        cached_js_modules(version, template)
     for lang in SUPPORTED:
         messages_json(lang)
     for name in templates.env.list_templates(extensions=["html"]):
@@ -211,7 +214,7 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
         "t": _bound_translate(lang),
         "asset_version": version,
         "boot_json": boot_json(lang, vl),
-        "modules": cached_js_modules(version),
+        "modules": cached_js_modules(version, template),
         "entry": f"{VERSIONED_PREFIX}/{version}/js/main.js",
         **extra,
     }

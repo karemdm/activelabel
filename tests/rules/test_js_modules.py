@@ -30,6 +30,9 @@ ALLOWED = {
 
 # static ``import ... from '...'``, ``export ... from '...'`` and bare ``import '...'``
 IMPORT = re.compile(r"""^\s*(?:import|export)\s*(?:[^'";]*?\bfrom\s*)?(['"])([^'"\n]+)\1""", re.M)
+# a module loaded on demand, ``() => import('./pages/x.js')`` (main.js loads each page this way); a JSDoc type
+# ``{import('./x.js').Name}`` is not one (it follows ``{`` or ``(``)
+DYNAMIC_IMPORT = re.compile(r"""(?:=>|\breturn|\bawait|[=?:])\s*import\(\s*(['"])([^'"\n]+)\1\s*\)""")
 
 
 # a module, or a classic script that a template loads in <head> (shell/theme_init.js, before the first paint)
@@ -69,7 +72,7 @@ def imports(module: str) -> list[str]:
         The imported paths relative to ``static/js`` (relative specifiers only), in order.
     """
     text = (JS / module).read_text(encoding="utf-8")
-    found = [m.group(2) for m in IMPORT.finditer(text)]
+    found = [m.group(2) for pattern in (IMPORT, DYNAMIC_IMPORT) for m in pattern.finditer(text)]
     return [
         posixpath.normpath(posixpath.join(posixpath.dirname(module), s)) for s in found if s.startswith(".")
     ]
@@ -78,7 +81,7 @@ def imports(module: str) -> list[str]:
 def test_every_import_is_relative_and_names_an_existing_file():
     for module in modules():
         text = (JS / module).read_text(encoding="utf-8")
-        for match in IMPORT.finditer(text):
+        for match in [*IMPORT.finditer(text), *DYNAMIC_IMPORT.finditer(text)]:
             assert match.group(2).startswith(("./", "../")), (module, match.group(2))
             assert match.group(2).endswith(".js"), (module, match.group(2))
         for target in imports(module):

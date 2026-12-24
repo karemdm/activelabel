@@ -25,6 +25,7 @@
   <div id="toasts" class="toasts"></div>
   {#- data only: the browser never runs it (shell/boot_data.js reads it), so the policy allows it -#}
   <script type="application/json" id="al-boot">{{ boot_json }}</script>
+  {% for address in modules %}<link rel="modulepreload" href="{{ address }}">{% endfor %}
   <script type="module" src="{{ entry }}"></script>
 </body>
 </html>
