@@ -94,6 +94,21 @@ def test_pixel_counts_include_the_background_and_the_bands(data, tmp_path):
     assert boxed[0] > 0 and boxed[2] > 0 and sum(boxed) == 256 and boxed[1] == 0
 
 
+def test_pixel_counts_draw_the_masks_on_the_photo_as_shown(data, tmp_path, monkeypatch):
+    """The EXIF rotation swaps width and height before the masks are drawn (as the training loader does)."""
+    sizes = []
+    real = data.rasterize_mask
+    monkeypatch.setattr(data, "rasterize_mask", lambda o, w, h, c: sizes.append((w, h)) or real(o, w, h, c))
+    plain, turned = tmp_path / "plain.jpg", tmp_path / "turned.jpg"
+    Image.new("RGB", (32, 16)).save(plain)
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotated 90 degrees: shown 16 wide and 32 tall
+    Image.new("RGB", (32, 16)).save(turned, exif=exif)
+    for path in (plain, turned):
+        data.pixel_counts([{"path": str(path), "objects": []}], CLASSES, 16, "stretch")
+    assert sizes == [(32, 16), (16, 32)]
+
+
 def test_the_training_loader_never_ends_with_one_image(data):
     """#998: the guard segmentation had is now the shared one."""
     items = [{"path": "x.png", "regions": []}] * 5
