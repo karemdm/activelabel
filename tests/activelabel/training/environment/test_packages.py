@@ -115,18 +115,6 @@ def test_a_package_that_needs_a_newer_python_is_refused_with_a_reason():
 
 
 def test_pip_installs_only_from_the_folder_of_wheels_when_one_is_given():
-    wheels = Path("w")
-    cmds = pip_commands(
-        PY, ["torch", "torchvision", "timm"], GpuInfo("RTX", "561", "12.6"), "linux", wheels=wheels
-    )
-    assert len(cmds) == 2
-    for cmd in cmds:
-        assert cmd[-6:-3] != ["--index-url"] and "--index-url" not in cmd
-        assert cmd[cmd.index("--no-index") + 1 : cmd.index("--no-index") + 3] == ["--find-links", "w"]
-    assert cmds[0][-2:] == ["torch", "torchvision"] and cmds[1][-1] == "timm"
-
-
-def test_pip_installs_only_from_the_folder_of_wheels_when_one_is_given():
     gpu = GpuInfo("RTX", "561", "12.6")
     cmds = pip_commands(PY, ["torch", "torchvision", "timm"], gpu, "linux", wheels=Path("w"))
     assert len(cmds) == 2
