@@ -7,11 +7,12 @@ import subprocess
 import time
 from functools import partial
 from pathlib import Path
-from typing import IO, Any
+from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
 from activelabel.jobs.jobs import Progress
+from activelabel.training.environment.log_text import LogSink
 from activelabel.training.environment.processes import (
     PROGRESS_EVERY,
     ProcessRunner,
@@ -134,7 +135,7 @@ class WorkerTraining(ProcessRunner):
     def _handle(
         self,
         text: str,
-        log: IO[str],
+        log: LogSink,
         target: Target,
         progress: Progress,
         metric_key: str,

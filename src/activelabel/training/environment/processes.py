@@ -25,6 +25,7 @@ from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import downloads, orphans, weights_cache
+from activelabel.training.environment.log_text import BarLog, LogSink, split_line
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
@@ -235,7 +236,7 @@ def pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
 
 
 def tool_line(
-    state: dict[str, Any], on_event: Callable[[dict[str, Any]], None] | None, text: str, log: IO[str]
+    state: dict[str, Any], on_event: Callable[[dict[str, Any]], None] | None, text: str, log: LogSink
 ) -> None:
     """Handle one output line of a tool process (export, pre-annotation): log it and keep its outcome.
 
@@ -375,7 +376,7 @@ class ProcessRunner:
         progress: Progress,
         procs: dict[K, subprocess.Popen[str]],
         key: K,
-        on_line: Callable[[str, IO[str]], None],
+        on_line: Callable[[str, LogSink], None],
     ) -> int:
         """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
 
@@ -390,7 +391,9 @@ class ProcessRunner:
             progress: progress handle of the job (checked for cancellation).
             procs: registry of the running processes.
             key: key of the process in ``procs``.
-            on_line: function called with each line (without its line break) and the open log file.
+            on_line: function called with each clean piece of the output (no terminal codes, a JSON event
+                apart from the text before it, #2640) and the log (of which only the last of a run of progress
+                bar lines is kept).
 
         Returns:
             The exit code of the process.
@@ -399,7 +402,8 @@ class ProcessRunner:
             Cancelled: the job was cancelled (the process tree is killed).
         """
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-        with log_file.open("a", encoding="utf-8", errors="replace") as log:
+        with log_file.open("a", encoding="utf-8", errors="replace") as file:
+            log = BarLog(file)
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -435,7 +439,8 @@ class ProcessRunner:
                         continue
                     if line is None:
                         break
-                    on_line(line.rstrip("\r\n"), log)
+                    for piece in split_line(line.rstrip("\r\n")):
+                        on_line(piece, log)
                 code = proc.wait()
                 progress.check()  # a cancelled job also ends its pipe: do not report it as a failure
             except BaseException:
@@ -443,6 +448,7 @@ class ProcessRunner:
                 raise
             finally:
                 reader.join(timeout=2)
+                log.finish()
         return code
 
     @staticmethod
