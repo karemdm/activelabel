@@ -15,7 +15,14 @@ import { FILTERS, isLabelled } from './annotator_queue.js';
 import { scopeControl } from './annotator_scope.js';
 import { MAX_ZOOM } from './canvas_view.js';
 
-/** A button with an icon or a text, and its name as aria-label and title. */
+/**
+ * A button with an icon or a text, and its name as aria-label and title.
+ * @param {string} cls Its class.
+ * @param {string} label Its name.
+ * @param {() => void} onclick What it does.
+ * @param {string|Node} content The icon or the text.
+ * @returns {HTMLButtonElement} The button.
+ */
 const tool = (cls, label, onclick, content) => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, content);
 
 /**

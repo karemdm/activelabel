@@ -70,3 +70,12 @@ test('area8 r2: narrowing the window closes the queue that would cover the canva
   media.dispatchEvent(Object.assign(new window.Event('change'), { matches: false }));
   assert.equal(queue.element.hidden, false);
 });
+
+test('area8 r2: → / D and ← / A step through the queue and repeat when held', () => {
+  const went = [];
+  const [next, prev] = l.stepBindings((where) => went.push(where));
+  next.handler();
+  prev.handler();
+  assert.deepEqual(went, ['next', 'prev']);
+  assert.deepEqual([next.codes, prev.codes, next.repeat, prev.repeat], [['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA'], true, true]);
+});

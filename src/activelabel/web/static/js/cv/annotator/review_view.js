@@ -11,7 +11,11 @@ import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
 import { isAbove } from './review_queue.js';
 
-/** A score as people read it: 0,80, and 0,502 when the third decimal tells two predictions apart. */
+/**
+ * A score as people read it: 0,80, and 0,502 when the third decimal tells two predictions apart.
+ * @param {number|null|undefined} score The score from 0 to 1.
+ * @returns {string} The text ("—" without a score).
+ */
 const scoreText = (/** @type {number|null|undefined} */ score) => (score == null ? '—' : scoreNum(Math.round(score * 1000) / 1000));
 
 /**
@@ -35,7 +39,15 @@ export function originText(origins, model) {
  *  @returns {HTMLOptionElement[]} The options. */
 const choiceOptions = (allText, names, text) => [el('option', { value: '' }, allText), ...names.map((n) => el('option', { value: n }, text(n)))];
 
-/** A select with an "all" option first; `text` names each option. */
+/**
+ * A select with an "all" option first; `text` names each option.
+ * @param {string} label Its name for screen readers.
+ * @param {string} allText The text of the first option.
+ * @param {string[]} names The values.
+ * @param {(value: string) => void} onchange Told the value chosen ('' for all).
+ * @param {(name: string) => string} [text] The text of each value (the value itself by default).
+ * @returns {HTMLSelectElement} The select.
+ */
 function choice(label, allText, names, onchange, text = (/** @type {string} */ n) => n) {
   const select = el('select', { class: 'review-select', 'aria-label': label, onchange: () => { onchange(select.value); select.blur(); } },
     ...choiceOptions(allText, names, text));

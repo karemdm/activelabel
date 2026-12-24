@@ -20,9 +20,9 @@ import { onLanguage } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { backPath, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { backPath, placeFor, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
-import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, topBar } from '../cv/annotator/annotator_view.js';
@@ -306,13 +306,14 @@ async function go(a, at) {
 
 /** Goes to a place of the queue typed in the floating bar (the pages read so far). */
 function goTo(a, at) {
-  if (at !== a.at && at >= 0 && at < a.items.length) go(a, at);
+  const to = placeFor(at, a.at, a.items.length);
+  if (to >= 0) go(a, to);
 }
 
 /** Goes to the first, previous, next or last image. */
 function goBy(a, where) {
-  const to = { first: 0, prev: a.at - 1, next: a.at + 1, last: a.items.length - 1 }[where];   // "last": the last read yet
-  if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
+  const to = placeFor(where, a.at, a.items.length);   // "last": the last read yet
+  if (to >= 0) go(a, to);
 }
 
 /**
@@ -473,8 +474,7 @@ function reviewKeys(a) {
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
     ...(a.sam ? [{ id: 'review.refine', codes: ['KeyS'], label: 'S', description: () => t('review.refine_key'), handler: () => toggleSam(a, !a.sam.state.on) },
       { id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
-    { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
-    { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
+    ...stepBindings((where) => goBy(a, where)),
     ...endBindings((where) => goBy(a, where)),
     ...historyBindings((way) => travel(a, way, go)),
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),

@@ -146,6 +146,18 @@ export function stepTo(at, delta, total) {
 }
 
 /**
+ * The place a move goes to, when it goes anywhere.
+ * @param {'first'|'prev'|'next'|'last'|number} where A step, an end of the queue or a place.
+ * @param {number} at The place now.
+ * @param {number} count The images read so far.
+ * @returns {number} The place, or -1 when it is the one now or outside the queue.
+ */
+export function placeFor(where, at, count) {
+  const to = typeof where === 'number' ? where : { first: 0, prev: at - 1, next: at + 1, last: count - 1 }[where];
+  return to !== at && to >= 0 && to < count ? to : -1;
+}
+
+/**
  * The images per class in the queue, for the counts of the class list.
  * @param {QueueItem[]} items The queue.
  * @returns {Record<string, number>} Class name to images.
