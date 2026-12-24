@@ -1,4 +1,4 @@
-"""No very long module and no very long function.
+"""No very long module and no very long function, in ``src/activelabel`` and in ``tests``.
 
 The aim is about 600 lines for a module and about 80 for a function; the limits below are the tolerance, a
 guide rather than an exact count (cohesive code is not split to reach a number). A module has at most
@@ -15,7 +15,8 @@ back under the limit or no longer exists, so remove an entry in the same change 
 import ast
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "activelabel"
+ROOT = Path(__file__).resolve().parents[2]
+ROOTS = (ROOT / "src" / "activelabel", ROOT / "tests")
 MAX_MODULE_LINES = 1000
 MAX_FUNCTION_LINES = 120
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -25,10 +26,15 @@ LONG_MODULES: set[str] = set()
 LONG_FUNCTIONS: set[str] = set()
 
 
+def _python_files() -> list[Path]:
+    """Every Python file of the application and of its tests."""
+    return sorted(path for base in ROOTS for path in base.rglob("*.py"))
+
+
 def _long_modules() -> set[str]:
     return {
         path.name
-        for path in SOURCE.rglob("*.py")
+        for path in _python_files()
         if len(path.read_text(encoding="utf-8").splitlines()) > MAX_MODULE_LINES
     }
 
@@ -49,7 +55,7 @@ def _walk(node: ast.AST, scope: list[str], found: set[str], file: str) -> None:
 
 def _long_functions() -> set[str]:
     found: set[str] = set()
-    for path in sorted(SOURCE.rglob("*.py")):
+    for path in _python_files():
         _walk(ast.parse(path.read_text(encoding="utf-8")), [], found, path.name)
     return found
 
