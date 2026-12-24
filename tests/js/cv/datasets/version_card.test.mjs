@@ -145,6 +145,15 @@ test('a version with parts of one video on both sides of the split flags it in a
   assert.equal(alert.textContent, en['ds.w_video_parts_shared']);
 });
 
+test('a card says "no leakage" only when the perceptual hashes were compared, never next to "duplicates not checked" (#2522)', () => {
+  const step = stepOf();
+  const none = { pairs: 0, images: 0, groups: { count: 0 }, unchecked: {} };
+  const exactOnly = versionDetail(step, { ...BASE, leaks: { ...none, checked: ['exact'] } });
+  assert.doesNotMatch(exactOnly.textContent, /identical copies|no leakage/);
+  const hashed = versionDetail(step, { ...BASE, leaks: { ...none, checked: ['exact', 'phash'] } });
+  assert.match(hashed.textContent, new RegExp(en['leaks.badge_none']));
+});
+
 test('the class balance of a card puts first a class that is missing from a part with images, however many it has in all (#867)', () => {
   const stats = {
     train: { images: 30, objects: { common: 500, rare: 400, tiny: 2 } },

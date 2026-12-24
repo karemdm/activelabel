@@ -64,6 +64,14 @@ test('leakPanel says none were found and what was compared; compact leaves it ou
   assert.equal(leakPanel({ ...full, pairs: 0, images: 0 }, 1, true), null);
 });
 
+test('leakPanel does not say "none found" when only identical copies were compared (#2522)', () => {
+  const none = leakPanel({ checked: ['exact'], unchecked: { phash: 3, map: 3 }, pairs: 0, images: 0 }, 1);
+  assert.ok(none.classList.contains('ds-info'));
+  assert.ok(!none.classList.contains('ds-ok'));
+  assert.doesNotMatch(none.textContent, /No near-identical images/);
+  assert.match(none.textContent, /near-identical images were not checked/);
+});
+
 test('leakPanel alerts with the pairs, the pairs per part and a button to see them', () => {
   const report = {
     ...full, pairs: 5, images: 8, by_kind: { exact: 1, phash: 4, map: 0 },
