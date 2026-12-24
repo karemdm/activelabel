@@ -180,7 +180,9 @@ function withoutCvat(view) {
 function drawTask(view) {
   view.taskBox.hidden = !view.videoTasks.length;
   if (!view.videoTasks.length) return;
-  if (!view.videoTasks.some((x) => String(x.id) === view.chosenTask)) view.chosenTask = view.videoTasks.length === 1 ? String(view.videoTasks[0].id) : '';
+  /* "Project images" by default: a chosen task matches YOLO and COCO by frame number, so labels of the project's
+     images would land on video frames; the server already uses the only video task for CVAT video and MOT */
+  if (!view.videoTasks.some((x) => String(x.id) === view.chosenTask)) view.chosenTask = '';
   fill(view.taskBox,
     el('label', { for: 'ann-task' }, t('ann.for_task')),
     el('select', { id: 'ann-task', onchange: (e) => { view.chosenTask = e.target.value; } },

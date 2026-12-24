@@ -750,3 +750,26 @@ test('#2356: Import stays off when the mode chosen would write nothing, and the 
     panel.node.remove();
   });
 });
+
+test('with one video task the files still go to the project images by default: YOLO and COCO are not matched by frame', async () => {
+  const sent = [];
+  const handler = (url, init) => {
+    if (url.endsWith('/tasks')) return { tasks: [{ id: 3, name: 'clip', source: { video: 'v1' } }, { id: 1, name: 'Task 1', source: null }] };
+    if (url.endsWith('/annotations') && init.method === 'POST') { sent.push(init.body); return mkReport({}); }
+    return {};
+  };
+  await withFetch(handler, async () => {
+    const panel = await mountPanel();
+    const select = panel.node.querySelector('#ann-task');
+    assert.deepEqual([...select.options].map((o) => o.value), ['', '3'], 'only the video task is offered, after the project images');
+    assert.equal(select.value, '', 'nothing is chosen for the person');
+    await checkFiles(panel);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].get('task'), null, 'no task: the server matches the images by name');
+    select.value = '3';
+    select.dispatchEvent(new window.Event('change'));
+    await checkFiles(panel);
+    assert.equal(sent[1].get('task'), '3', 'a task chosen by the person is sent');
+    panel.node.remove();
+  });
+});
