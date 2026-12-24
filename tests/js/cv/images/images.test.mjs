@@ -251,7 +251,7 @@ async function deleteTheTask({ impact, refuse = null }) {
     for (let step = 0; step < 2; step += 1) {
       const dlg = document.querySelector('dialog[open]');
       if (!dlg) break;
-      dialogs.push([dlg.getAttribute('aria-label'), dlg.querySelector('p').textContent, dlg.querySelector('button[type="submit"]').textContent]);
+      dialogs.push([dlg.getAttribute('aria-label'), [dlg.querySelector('p').textContent, ...[...dlg.querySelectorAll('li')].map((li) => li.textContent)].join(' | '), dlg.querySelector('button[type="submit"]').textContent]);
       submitDialog(dlg);
       await settle();
     }
@@ -264,7 +264,7 @@ async function deleteTheTask({ impact, refuse = null }) {
 
 test('#1826: a task used by split versions is asked once, with the versions, runs and models named', async () => {
   const { calls, dialogs } = await deleteTheTask({ impact: { versions: [1, 2], images: 5, runs: [3], models: [4] } });
-  assert.deepEqual(dialogs, [['Used by versions', 'The task and its 2 images go. Versions v1, v2 use 5 images. Run #3 stays. Model m4 stays.', 'Delete both']]);
+  assert.deepEqual(dialogs, [['Used by versions', 'The task and its 2 images go. | Versions v1, v2 use 5 images. | Run #3 stays. | Model m4 stays.', 'Delete both']]);
   assert.deepEqual(calls, [['IMPACT'], ['DELETE', { confirm: true, delete_versions: true }]]);   // one answer, one deletion
 });
 
