@@ -2,7 +2,7 @@
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.act-chip { min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.act-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .act-chip:hover { background: var(--bg-hover); color: var(--text-primary); }
 .act-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text-primary); font-weight: var(--weight-medium); }
 .act-filter { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
@@ -27,7 +27,6 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 .act-duration { font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: right; }
 .act-actions { justify-self: end; }
 .act-actions .menu-wrap { display: inline-block; }
-.act-chip { display: inline-flex; align-items: center; gap: var(--space-2); }
 .act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
 .act-status { display: inline-flex; align-items: center; gap: 8px; }
 .act-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); box-sizing: border-box; }

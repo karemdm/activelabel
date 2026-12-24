@@ -28,17 +28,6 @@ export function takenBy(classes, name, except = '') {
 }
 
 /**
- * Whether a class of this name is already in the list (letter case ignored).
- * @param {string[]} classes The classes.
- * @param {string} name The name typed.
- * @param {string} [except] A class that does not count (the one being renamed).
- * @returns {boolean} True when another class has it.
- */
-export function isTaken(classes, name, except = '') {
-  return takenBy(classes, name, except) !== undefined;
-}
-
-/**
  * Sends a change of the classes; when removed classes are still used by annotations, asks whether to remove
  * those annotations too and sends it again.
  * @param {number|string} projectId The project.

@@ -2382,7 +2382,6 @@
   "md.imported_from": "Importado de outro projeto · lá: treino {run}, dados v{dataset}",
   "md.imported": "Importado de outro projeto",
   "md.measured_origin": "medido no projeto de origem",
-  "md.import_classes": "Classes do modelo: {classes}",
   "md.import_added": "Modelo importado como m{n}.",
   "md.download_pt": "PyTorch (.pt)",
   "md.download_package": "Pacote do modelo (.zip)",

@@ -16,13 +16,10 @@ test('#1426: the box of a polygon label is the box around all its rings, and a l
   assert.equal(g.hasRings({ label: 'x', polygons: [[[0, 0], [1, 1]]] }), false, 'two points are not a ring');
 });
 
-test('#1426: moving a vertex keeps the others, the box and every other field, and stays on the image', () => {
-  const out = g.withRings(LABELS, 0, g.moveVertex(LABELS[0].polygons, 0, 1, 1.5, 0.3));
-  assert.deepEqual(out[0].polygons, [[[0.2, 0.2], [1, 0.3], [0.4, 0.6]]]);
-  assert.deepEqual(out[0].bbox, [0.2, 0.2, 0.8, 0.4]);
-  assert.equal(out[0].track, 7);
-  assert.deepEqual(out[0].attributes, { k: 1 });
-  assert.equal(out[1], LABELS[1]);
+test('#1426: moving a vertex keeps the others, stays on the image and leaves the input as it was', () => {
+  const out = g.moveVertex(LABELS[0].polygons, 0, 1, 1.5, 0.3);
+  assert.deepEqual(out, [[[0.2, 0.2], [1, 0.3], [0.4, 0.6]]]);
+  assert.deepEqual(g.ringsBox(out), [0.2, 0.2, 0.8, 0.4]);
   assert.deepEqual(LABELS[0].polygons, [TRI], 'the input is not changed');
 });
 
@@ -34,22 +31,21 @@ test('#1426: moving a polygon or nudging it by pixels keeps its shape whole on t
   assert.deepEqual(nudged[0][0], [0.3, 0.1]);
 });
 
-test('#1426: a vertex is added in the middle of an edge (the last edge joins the first vertex) and a polygon keeps its box', () => {
+test('#1426: a vertex is added in the middle of an edge (the last edge joins the first vertex)', () => {
   assert.deepEqual(g.edgeMiddle(TRI, 0), [0.4, 0.2]);
   assert.deepEqual(g.edgeMiddle(TRI, 2), [0.3, 0.4]);
-  const out = g.withInsertedVertex(LABELS, 0, 0, 2);
-  assert.equal(out[0].polygons[0].length, 4);
-  assert.deepEqual(out[0].polygons[0][3], [0.3, 0.4]);
+  const out = g.insertVertex([TRI], 0, 2);
+  assert.equal(out[0].length, 4);
+  assert.deepEqual(out[0][3], [0.3, 0.4]);
   assert.deepEqual(g.insertVertex([TRI], 0, 0, 0.45, 0.1)[0][1], [0.45, 0.1]);
 });
 
-test('#1426: a vertex is taken away; under 3 points the ring goes, and a label with no ring left goes with it', () => {
+test('#1426: a vertex is taken away and a ring left with fewer than 3 points goes', () => {
   const square = [[[0, 0], [1, 0], [1, 1], [0, 1]]];
-  const fewer = g.withoutVertex([{ label: 'a', polygons: square }], 0, 0, 2);
-  assert.deepEqual(fewer[0].polygons[0], [[0, 0], [1, 0], [0, 1]]);
-  assert.deepEqual(g.withoutVertex(fewer, 0, 0, 0), []);
-  const two = g.withoutVertex([{ label: 'a', polygons: [TRI, square[0]] }], 0, 0, 0);
-  assert.deepEqual(two[0].polygons, [square[0]], 'the other ring stays');
+  const fewer = g.removeVertex(square, 0, 2);
+  assert.deepEqual(fewer[0], [[0, 0], [1, 0], [0, 1]]);
+  assert.deepEqual(g.removeVertex(fewer, 0, 0), []);
+  assert.deepEqual(g.removeVertex([TRI, square[0]], 0, 0), [square[0]], 'the other ring stays');
 });
 
 test('#1426: a new polygon is a plain label with its box; a copy is moved a little and drops the track, score and model', () => {

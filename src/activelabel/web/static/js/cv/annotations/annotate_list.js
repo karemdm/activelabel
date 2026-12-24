@@ -74,7 +74,12 @@ export async function readJobs(projectId, taskId, offset) {
   return { jobs: page.jobs || [], total: Number(page.total) || 0 };
 }
 
-const lastKey = (/** @type {number|string} */ projectId) => `activelabel.annotate.last.${projectId}`;
+/**
+ * The browser storage key of the place the annotator was last opened on, per project.
+ * @param {number|string} projectId The project.
+ * @returns {string} The key.
+ */
+const lastKey = (projectId) => `activelabel.annotate.last.${projectId}`;
 
 /**
  * The task or job the annotator was last opened on from the lists.
