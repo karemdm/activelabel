@@ -251,9 +251,9 @@ function startPage(view) {
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !view.ctx.gone) refreshProject(view); });
   /* leaving (a link, the language switch, closing the tab) in the middle of an upload, with an import report still
-     waiting for a decision, or with a form dialog changed (#852), loses it: ask first */
+     waiting for a decision, with a form dialog changed (#852) or with Project settings typed and not saved, loses it: ask first */
   window.addEventListener('beforeunload', (e) => {
-    if (view.ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
+    if (view.ctx.busy.size || dirtyDialogOpen() || view.ctx.panels.settings?.pending?.() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', () => followHash(view));

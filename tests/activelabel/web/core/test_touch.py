@@ -80,6 +80,13 @@ def test_a_finished_job_moves_updated(tmp_path):
 
     class Done:
         project_id = 1
+        kind = "similarity"
 
+    class Exported:
+        project_id = 1
+        kind = "project_export"
+
+    state.scheduler.finished(Exported())
+    assert state.store.get(1).updated == OLD, "an export only reads the project"
     state.scheduler.finished(Done())
     assert state.store.get(1).updated != OLD

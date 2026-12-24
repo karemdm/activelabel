@@ -29,8 +29,8 @@ test('a moment is said relative to now', () => {
 
 test('the result is the error of a failure, the number of a run or version, or the numbers of a job', () => {
   assert.equal(format.resultText({ type: 'map', status: 'failed', error: 'Out of memory', result: {} }), 'Out of memory');
-  assert.equal(format.resultText({ type: 'training', status: 'done', result: { number: 3 } }), '#3');
-  assert.equal(format.resultText({ type: 'version', status: 'done', result: { version: 2 } }), 'v2');
+  assert.equal(format.resultText({ type: 'training', status: 'done', result: { number: 3 } }), '', 'the number is in the name of the line already');
+  assert.equal(format.resultText({ type: 'version', status: 'done', result: { version: 2 } }), '');
   assert.equal(format.resultText({ type: 'import', status: 'done', result: { added: 120, note: 'x' } }), '120 added');
   assert.equal(format.resultText({ type: 'other', status: 'done', result: { files: 83 } }), '', '#1693: a number without a translated name is left out');
   assert.equal(format.resultText({ type: 'map', status: 'done', result: {} }), '');

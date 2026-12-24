@@ -5,6 +5,7 @@ dialog { color: var(--text-primary); background: var(--bg-surface); border: 1px 
 dialog.wide { max-width: min(1100px, calc(100vw - 2rem)); }
 dialog::backdrop { background: var(--bg-overlay); }
 .dialog-body { padding: 1.25rem; max-height: 92vh; overflow: auto; overflow-wrap: anywhere; } /* only the body scrolls: one scroll bar */
+.dialog-body > .hint + .field { margin-top: var(--space-4); }   /* the first field does not stick to the help text above it */
 /* the actions of a dialog (#868): on the right, Cancel first and the primary last, the primary always shown (off
    while the form cannot be sent yet); a destructive extra (Forget) stays apart on the left */
 .dialog-body .form-actions { justify-content: flex-end; position: sticky; bottom: -1.25rem; z-index: 2; margin: var(--space-4) -1.25rem -1.25rem; padding: var(--space-3) 1.25rem; background: var(--bg-surface); border-top: 1px solid var(--border-default); }

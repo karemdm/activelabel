@@ -29,16 +29,16 @@ export function relativeTime(iso, now = Date.now()) {
 export const eventName = (event) => jobName(event.kind || '', event.type);
 
 /**
- * The outcome of an event in one line: the first line of the error of a failure, the number of a training or
- * version, otherwise up to two numbers of the job's result that the interface has a name for ("40 images").
+ * The outcome of an event in one line: the first line of the error of a failure, otherwise up to two numbers of the
+ * job's result that the interface has a name for ("40 images"). A training or a version has none: its number is
+ * already the name of the line ("Training #1"), and repeating it said nothing.
  * @param {{type: string, status: string, error?: string, result?: Record<string, *>}} event The event.
  * @returns {string} The text ('' when there is nothing to say).
  */
 export function resultText(event) {
   const result = event.result || {};
   if (event.status === 'failed') return event.error || '';
-  if (event.type === 'training' && result.number != null) return `#${result.number}`;
-  if (event.type === 'version' && result.version != null) return `v${result.version}`;
+  if (event.type === 'training' || event.type === 'version') return '';
   return Object.entries(result)
     .filter(([key, value]) => typeof value === 'number' && tr(`activity.result_${key}`, ''))
     .slice(0, 2)

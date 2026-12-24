@@ -18,7 +18,7 @@ import { jobName } from '../shell/activity_format.js';
 import { onLanguage } from '../shell/language.js';
 import { menuItems, moveJob, showDetails, showJobById } from './activity_running.js';
 import { jobInAddress } from './activity_detail.js';
-import { followQueue, refreshQueue } from '../shell/queue_indicator.js';
+import { endedTotal, followQueue, refreshQueue } from '../shell/queue_indicator.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
@@ -127,18 +127,20 @@ function announce(s, before) {
 
 /** One read of the queue: the count of the chip, the live rows and, when a job left it, the new finished events.
  *  A read that changed nothing leaves the list as it is; one that did patches only the rows that changed. */
-async function readLive(s, rows, failed) {
-  const before = { queue: s.queue, sig: s.sig };
+async function readLive(s, rows, failed, ended) {
+  const before = { queue: s.queue, sig: s.sig, ended: s.endedCount };
+  s.endedCount = failed ? before.ended : endedTotal(ended);
+  const endedNews = before.ended !== undefined && s.endedCount !== before.ended;   // a job began and ended between two reads: no row ever showed it
   if (!failed) s.queue = rows;
   s.queueFailed = failed;
   s.sig = JSON.stringify(s.queue.map((r) => [r.id, r.status, r.position, r.done, r.total])) + s.queueFailed;
   const first = !s.queueSeen;
   s.queueSeen = true;
   drawChips(s);
-  if (!first && s.sig === before.sig) return;
+  if (!first && s.sig === before.sig && !endedNews) return;
   if (!first) announce(s, before.queue);
-  if (s.body.querySelector('[aria-expanded="true"]')) { s.sig = before.sig; s.queue = before.queue; return; }   // a menu is open: read again next time
-  const left = before.queue.some((r) => !s.queue.some((q) => q.id === r.id));
+  if (s.body.querySelector('[aria-expanded="true"]')) { s.sig = before.sig; s.queue = before.queue; s.endedCount = before.ended; return; }   // a menu is open: read again next time
+  const left = endedNews || before.queue.some((r) => !s.queue.some((q) => q.id === r.id));
   if (!first && left && s.filters.status !== 'running') await addNewest(s);
   drawList(s);
 }
@@ -183,7 +185,7 @@ export function initActivity() {
   const filters = readFilters(location.search, location.hash);
   const jobId = jobInAddress(location.href);
   history.replaceState(null, '', filtersHref(filters));
-  const s = { filters, queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '',
+  const s = { filters, queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', endedCount: undefined,
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
     picked: null,
     bulk: el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-waiting', hidden: true }),
@@ -200,5 +202,5 @@ export function initActivity() {
   if (jobId) api('GET', '/projects?brief=true').then((list) => showJobById(jobId, list), () => showJobById(jobId, []));   // the drawer names the project of the job
   onLanguage(root, () => { drawChips(s); s.list = null; drawList(s); });   // the names and the dates of the lines are built from the language
   loadEvents(s, false);
-  followQueue(s.body, (rows, failed) => readLive(s, rows, failed));
+  followQueue(s.body, (rows, failed, ended) => readLive(s, rows, failed, ended));
 }

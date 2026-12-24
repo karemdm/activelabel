@@ -62,14 +62,15 @@ function order(a, b) {
 }
 
 /* the one read of the queue is shared: the Activity page follows it instead of reading again (#1600) */
-const shared = { watchers: 0, last: /** @type {{rows: object[], failed: boolean}|null} */ (null), refresh: /** @type {null|(() => Promise<void>)} */ (null) };
+const shared = { watchers: 0, last: /** @type {{rows: object[], failed: boolean, ended: Record<string, number>}|null} */ (null), refresh: /** @type {null|(() => Promise<void>)} */ (null) };
 
 /**
  * Follows the top bar's read of the queue (no second loop): `onRows` gets every snapshot, the last one at once, and
  * while a follower is there the read runs every 3 s even with the popover closed. It stops by itself when `node`
  * leaves the page.
  * @param {Node} node The node of the page that follows.
- * @param {(rows: object[], failed: boolean) => void} onRows Called with the rows (each with its `device`) and whether the read failed.
+ * @param {(rows: object[], failed: boolean, ended: Record<string, number>) => void} onRows Called with the rows (each with its `device`),
+ *   whether the read failed and how many jobs ended per project id (a job that began and ended between two reads is seen only there).
  * @returns {() => void} Stops following.
  */
 export function followQueue(node, onRows) {
@@ -82,11 +83,11 @@ export function followQueue(node, onRows) {
   };
   const listener = (e) => {
     if (!node.isConnected) { stop(); return; }
-    onRows(e.detail.rows, !!e.detail.failed);
+    onRows(e.detail.rows, !!e.detail.failed, e.detail.ended || {});
   };
   shared.watchers += 1;
   document.addEventListener(QUEUE_ROWS, listener);
-  if (shared.last) onRows(shared.last.rows, shared.last.failed);
+  if (shared.last) onRows(shared.last.rows, shared.last.failed, shared.last.ended);
   if (shared.refresh) shared.refresh();   // the next read comes now, then every 3 s
   return stop;
 }
@@ -95,6 +96,14 @@ export function followQueue(node, onRows) {
 export function refreshQueue() {
   return shared.refresh ? shared.refresh() : Promise.resolve();
 }
+
+/**
+ * How many jobs have ended, in all projects (the count only grows: a change says a job ended, even one that began and
+ * ended between two reads of the queue and so was never in its rows).
+ * @param {Record<string, number>|undefined} ended Jobs ended per project id, as the queue tells.
+ * @returns {number} The sum.
+ */
+export const endedTotal = (ended) => Object.values(ended || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
 
 /** Reads the heavy work of every project from the global queue, and how many jobs ended per project id. */
 export async function loadQueue() {
@@ -238,6 +247,7 @@ async function checkFailures(fm) {
  */
 async function read(fm) {
   const before = fm.rows.length;
+  const endedBefore = fm.ended === undefined ? undefined : endedTotal(fm.ended);
   try {
     ({ rows: fm.rows, ended: fm.ended } = await loadQueue());
     fm.lastError = '';
@@ -247,10 +257,10 @@ async function read(fm) {
     if (!fm.panel.hidden && err.message !== fm.lastError) toastError(err);
     fm.lastError = err.message;
   }
-  const finished = fm.rows.length < before;   // something left the queue: it may have failed, and it is news for the list
+  const finished = fm.rows.length < before || (endedBefore !== undefined && endedTotal(fm.ended) !== endedBefore);   // something left the queue: it may have failed, and it is news for the list
   draw(fm);
   if (finished) { checkFailures(fm); if (!fm.panel.hidden) loadRecent(fm); }
-  shared.last = { rows: fm.rows, failed: fm.failed };
+  shared.last = { rows: fm.rows, failed: fm.failed, ended: fm.ended || {} };
   document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows, failed: fm.failed, ended: fm.ended } }));
 }
 /**

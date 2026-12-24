@@ -29,7 +29,7 @@ export function syncList(list, lines, itemsOf, openOf) {
   for (const line of lines) {
     let li = old.get(String(line.id));
     if (!li) li = jobRow(line, itemsOf(line), openOf(line));
-    else if (li.dataset.sig !== rowSig(line)) patchRow(li, line);
+    else if (li.dataset.sig !== rowSig(line)) patchRow(li, line, itemsOf(line));
     if (li !== cursor) list.insertBefore(li, cursor);
     else cursor = cursor.nextElementSibling;
   }
