@@ -158,7 +158,8 @@ function drawMain(page) {
   if (!page.state.tool) { fill(page.listBox); return; }
   const name = toolName(page.state.tool);
   if (page.state.error) {
-    const notSet = page.state.error.status === 400;
+    const { code } = /** @type {{code?: string}} */ (page.state.error);
+    const notSet = page.state.error.status === 400 && (!code || code === 'tool_not_configured');   // a login CVAT refused (also a 400) is not "not set up"
     if (notSet && !ready(page, page.state.tool)) {   // nothing failed: the setup is only pending, and the card above has the button
       fill(page.listBox, el('div', { class: 'callout', role: 'status' }, icon('info'), el('p', null, t('import.not_configured', { tool: name }))));
       return;
