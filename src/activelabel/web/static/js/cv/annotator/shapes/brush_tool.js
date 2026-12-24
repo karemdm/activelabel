@@ -17,7 +17,7 @@ import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, st
 /** The simplification of the outlines, as a share of their perimeter (as Segment by click). */
 const SIMPLIFY = 0.002;
 /** The colour the strokes are painted in on the grids (the preview shows it at half opacity). */
-const PAINT = 'rgb(37, 99, 235)';
+const PAINT = 'royalblue';
 
 /**
  * A stroke in progress: the grids of the shapes it changes (`place` null: a new shape) and where it went.
