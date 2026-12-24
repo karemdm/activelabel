@@ -1144,7 +1144,7 @@
   "sync.apply_failed_reading": "Nada foi alterado no {tool} nem neste projeto: você pode aplicar de novo.",
   "sync.apply_failed_writing": "Algumas alterações podem já estar no {tool}; este projeto não foi atualizado. Compare de novo para ver o que falta.",
   "sync.apply_failed_updating": "O {tool} foi atualizado, mas este projeto não. Compare de novo para ver o que falta.",
-  "sync.again": "Sincronizar de novo",
+  "sync.again": "Comparar de novo",
   "sync.scope_title": "O que comparar",
   "sync.scope_project": "Projeto inteiro",
   "sync.scope_task": "Task",

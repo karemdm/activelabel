@@ -240,13 +240,32 @@ test('a failed apply keeps the comparison and says nothing was changed when it s
 });
 
 test('a failed apply that had begun to write hides the old comparison and offers a new one (#2512)', () => {
-  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.apply_failed_writing': 'Some changes may be in {tool}.', 'sync.again': 'Synchronize again' }, 'en');
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.apply_failed_writing': 'Some changes may be in {tool}.', 'sync.again': 'Compare again' }, 'en');
   const { sync, ctx } = makePage();
   ctx.jobs = [planOf('a', '2026-01-01'), { id: 'ap', kind: 'sync_apply', status: 'failed', created: '2026-01-02', params: { plan_id: 'p-a', stage: 'writing' } }];
   const block = sync.syncBlock();
   block.draw();
   assert.equal(block.node.querySelector('#sync-plan'), null);
-  assert.match(block.node.querySelector('.error-state').textContent, /Some changes may be in CVAT.*Synchronize again/);
+  assert.match(block.node.querySelector('.error-state').textContent, /Some changes may be in CVAT.*Compare again/);
+});
+
+test('Compare again after a failed apply asks for the same scope and direction, and creates the remote project while there is no link', async () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.apply_failed_writing': 'Some changes may be in {tool}.', 'sync.again': 'Compare again' }, 'en');
+  const plan = planOf('a', '2026-01-01');
+  Object.assign(plan.result, { scope: { scope: 'task', task: 3, job: null }, direction: 'push' });
+  for (const [links, create] of [[[], true], [[{ tool: 'cvat' }], false]]) {
+    const { sync, ctx } = makePage();
+    ctx.links = links;
+    ctx.jobs = [plan, { id: 'ap', kind: 'sync_apply', status: 'failed', created: '2026-01-02', params: { plan_id: 'p-a', stage: 'writing' } }];
+    const block = sync.syncBlock();
+    block.draw();
+    const asked = await withApi({ id: 'j9' }, async () => {
+      [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compare again').click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(asked[0][0], '/api/projects/5/sync/cvat');
+    assert.deepEqual(JSON.parse(asked[0][1].body), { scope: 'task', task: 3, direction: 'push', ...(create ? { create } : {}) });
+  }
 });
 
 test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
