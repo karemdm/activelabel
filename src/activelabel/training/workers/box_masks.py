@@ -38,13 +38,22 @@ from typing import Any
 import torch
 
 try:
-    from activelabel.training.workers import common, hf_models, options, parent_watch, predict_labels, tiles
+    from activelabel.training.workers import (
+        common,
+        hf_models,
+        options,
+        parent_watch,
+        predict_labels,
+        run_failures,
+        tiles,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import common  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
     import predict_labels  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
 
 read_image = common.read_image
@@ -66,10 +75,12 @@ def load_sam(checkpoint: str) -> tuple[Any, Any]:
         ``(model, processor)``.
 
     Raises:
-        ValueError: ``transformers`` is missing from the training environment.
+        run_failures.CodedFailure: ``transformers`` is missing from the training environment.
     """
     if hf_models.transformers is None:
-        raise ValueError("SAM needs the 'transformers' package in the training environment.")
+        raise run_failures.CodedFailure(
+            "SAM needs the 'transformers' package in the training environment.", "sam_unavailable"
+        )
     tf = hf_models.transformers
     return tf.Sam2Model.from_pretrained(checkpoint), tf.Sam2Processor.from_pretrained(checkpoint)
 
@@ -88,8 +99,9 @@ def load_sam_video(checkpoint: str) -> tuple[Any, Any]:
     """
     tf = hf_models.transformers
     if tf is None or not hasattr(tf, "Sam2VideoModel"):
-        raise ValueError(
-            "SAM 2 video needs the 'transformers' package (with Sam2VideoModel) in the training environment."
+        raise run_failures.CodedFailure(
+            "SAM 2 video needs the 'transformers' package (with Sam2VideoModel) in the training environment.",
+            "sam_unavailable",
         )
     return tf.Sam2VideoModel.from_pretrained(checkpoint), tf.Sam2VideoProcessor.from_pretrained(checkpoint)
 

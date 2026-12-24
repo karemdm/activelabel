@@ -589,7 +589,7 @@ def run(
     try:
         items = video_items(project_dir, images) if video else worker_items(project_dir, images)
         if not items:
-            raise ValueError("None of the chosen images has a box to segment.")
+            raise CodedError("box_masks_no_boxes", "None of the chosen images has a box to segment.")
         runner.environment.ensure(PACKAGES, progress.check, partial(tell_message, state))
         progress.check()
         state.update(phase="masks", message="", total=len(items), done=0)

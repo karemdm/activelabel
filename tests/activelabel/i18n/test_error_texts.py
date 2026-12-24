@@ -16,6 +16,7 @@ CODED = {
     "ApiError": 1,
     "AugmentationError": 0,
     "CodedError": 0,
+    "CodedFailure": 1,
     "ConfigError": 0,
     "ModelError": 0,
     "RemoteChanged": 1,
