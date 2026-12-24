@@ -62,3 +62,35 @@ test('#1667: the place under the list shows what belongs to the selected shape a
   assert.equal(box.hidden, true);
   assert.equal(box.children.length, 0);
 });
+
+test('area8 r2: a saved attribute change keeps the form on screen, so Tab and typing keep their control', () => {
+  const list = s.createShapeList({ colorOf: () => '#000', onSelect: () => {}, onDelete: () => {} });
+  document.body.append(list.element);
+  const form = (key, note, flag) => {
+    const box = document.createElement('fieldset');
+    box.dataset.key = key;
+    const text = document.createElement('input');
+    text.setAttribute('data-attr', 'note');
+    text.value = note;
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.setAttribute('data-attr', 'flag');
+    check.checked = flag;
+    box.append(text, check);
+    return box;
+  };
+  list.setDetails(form('k', 'a', false));
+  const box = list.element.querySelector('.annot-shape-details');
+  const shown = box.firstElementChild;
+  const text = box.querySelector('[data-attr="note"]');
+  text.focus();
+  text.value = 'typing';
+  list.setDetails(form('k', 'saved', true));
+  assert.equal(box.firstElementChild, shown, 'the same form stays');
+  assert.equal(document.activeElement, text);
+  assert.equal(text.value, 'typing', 'what is being typed stays');
+  assert.equal(box.querySelector('[data-attr="flag"]').checked, true, 'the other values follow the labels');
+  list.setDetails(form('other', 'b', false));
+  assert.notEqual(box.firstElementChild, shown, 'another class or attribute set replaces it');
+  list.element.remove();
+});

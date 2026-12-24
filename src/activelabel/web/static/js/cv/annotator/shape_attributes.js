@@ -100,13 +100,13 @@ function control(spec, value, editable, onChange) {
  * The attributes of a shape, or null when its class has none.
  * @param {{specs: AttributeSpec[]|undefined, label: Record<string, any>, editable: boolean, onChange: (spec: AttributeSpec, value: string|number|boolean) => void}} o
  *   The attributes of the project, the shape, whether it can change and what a change does.
- * @returns {HTMLElement|null} The group of controls.
+ * @returns {HTMLElement|null} The group of controls; its `data-key` names the class and the attributes.
  */
 export function attributeForm({ specs, label, editable, onChange }) {
   const mine = specsFor(specs, String(label.label ?? ''));
   if (!mine.length) return null;
   const values = new Map(labelValues(mine, label).map((v) => [v.name, v.value]));
-  return el('fieldset', { class: 'annot-attrs' },
+  return el('fieldset', { class: 'annot-attrs', 'data-key': JSON.stringify([label.label, mine.map((spec) => spec.name)]) },   // the same key: the form on screen only takes the values (shape_list.js)
     el('legend', {}, t('annotator.attributes')),
     ...mine.map((spec) => control(spec, values.get(spec.name), editable, (value) => onChange(spec, value))));
 }

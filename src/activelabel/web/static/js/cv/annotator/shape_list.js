@@ -104,17 +104,42 @@ function onKey(s, event) {
 }
 
 /**
- * Shows what belongs to the selected shape under the list; the control that had the focus (by its `data-attr`) keeps it.
+ * Copies the values of a new attribute form into the one on screen, control by control (same `data-attr`).
+ * @param {HTMLElement} shown The form on screen.
+ * @param {HTMLElement} next The form of the labels now.
+ */
+function syncControls(shown, next) {
+  const mineByName = new Map([...shown.querySelectorAll('[data-attr]')].map((c) => [c.getAttribute('data-attr'), /** @type {HTMLInputElement} */ (c)]));
+  for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (next.querySelectorAll('[data-attr]'))) {
+    const mine = mineByName.get(control.getAttribute('data-attr'));
+    if (!mine) continue;
+    mine.disabled = control.disabled;
+    if (mine.type === 'checkbox') mine.checked = control.checked;
+    else if (mine !== document.activeElement) mine.value = control.value;   // what is being typed stays
+  }
+}
+
+/**
+ * Shows what belongs to the selected shape under the list. A form with the same `data-key` as the one on screen (the
+ * same class and attributes) only takes the new values, so a change saved while Tab moves the focus, or while the
+ * person types, never loses the control in use; another one replaces it, and the control that had the focus (by its
+ * `data-attr`) keeps it.
  * @param {HTMLElement} box The place under the list.
  * @param {HTMLElement|null} node What to show, or null for nothing.
  */
 function setDetails(box, node) {
+  const shown = /** @type {HTMLElement|null} */ (box.firstElementChild);
+  if (node && shown && node.dataset.key && shown.dataset.key === node.dataset.key) {
+    syncControls(shown, node);
+    box.hidden = false;
+    return;
+  }
   const focused = /** @type {HTMLElement|null} */ (box.contains(document.activeElement) ? document.activeElement : null);
   const name = focused?.getAttribute('data-attr') ?? null;
   fill(box, node);
   box.hidden = !node;
   if (name === null) return;
-  const same = [...box.querySelectorAll('[data-attr]')].find((node) => node.getAttribute('data-attr') === name);
+  const same = [...box.querySelectorAll('[data-attr]')].find((control) => control.getAttribute('data-attr') === name);
   /** @type {HTMLElement|undefined} */ (same)?.focus({ preventScroll: true });
 }
 
