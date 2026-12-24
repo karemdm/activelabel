@@ -14,7 +14,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
+const { initAnnotator, scopeName, suggestionAt, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
   'tasks.job_name': 'Job {n}',
@@ -524,4 +524,12 @@ test('#2104: "last" waits for the pages still being read, and an image named in 
   assert.equal(screen.items.length, 700);
   history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
   screen.keys.destroy();
+});
+
+test('#1674: Segment by click refines only a model suggestion that is selected, never a label of a person', () => {
+  const labels = [{ label: 'cat', polygons: [] }, { label: 'dog', polygons: [], score: 0.5, model: 'm1' }];
+  const shapes = (place) => ({ selected: () => place, labels: () => labels });
+  assert.deepEqual(suggestionAt(shapes(1)), { place: 1, label: labels[1] });
+  assert.equal(suggestionAt(shapes(0)), null);
+  assert.equal(suggestionAt(shapes(null)), null);
 });

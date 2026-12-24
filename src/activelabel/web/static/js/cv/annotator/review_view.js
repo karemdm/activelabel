@@ -87,7 +87,8 @@ export function reviewBar(o) {
 
 /**
  * The decision bar over the canvas.
- * @param {{onReject: () => void, onChange: () => void, onAccept: () => void}} o What the buttons do.
+ * @param {{onReject: () => void, onChange: () => void, onAccept: () => void, onRefine?: () => void}} o What the buttons do
+ *   (`onRefine`: Segment by click on the suggestion selected, in a segmentation project, #1674).
  * @returns {{element: HTMLElement, setEnabled: (on: boolean) => void}} The bar and its update (off when the image has
  *   nothing waiting).
  */
@@ -96,6 +97,7 @@ export function decisionBar(o) {
   const buttons = [
     button('btn review-reject', t('review.reject'), 'Del', o.onReject),
     button('btn review-change', t('review.change'), 'C', o.onChange),
+    ...(o.onRefine ? [button('btn review-refine', t('review.refine'), 'S', o.onRefine)] : []),
     button('btn primary review-accept', t('review.accept'), 'Enter', o.onAccept),
   ];
   return {

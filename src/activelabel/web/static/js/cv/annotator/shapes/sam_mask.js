@@ -69,3 +69,25 @@ export function withSamObjects(labels, name, objects) {
   });
   return [...labels, ...added];
 }
+
+/**
+ * The labels with a model's suggestion replaced by the objects of a mask (#1674: SAM refines a pre-annotated shape).
+ * The new polygons keep the class and the attributes of the suggestion and lose its `model` and `score`: a person
+ * made them, so they count as reviewed.
+ * @param {object[]} labels The labels of the image.
+ * @param {number} place The place of the suggestion.
+ * @param {Array<{polygons: number[][][], holes?: number[][][]}>} objects The objects of the outline.
+ * @returns {object[]} The new list (one change), the objects in the place of the suggestion.
+ */
+export function withRefined(labels, place, objects) {
+  const { score: _score, model: _model, polygons: _rings, holes: _holes, bbox: _box, ...kept } = /** @type {Record<string, any>} */ (labels[place]);
+  const made = withSamObjects([], kept.label, objects).map((lb) => ({ ...kept, ...lb }));
+  return [...labels.slice(0, place), ...made, ...labels.slice(place + 1)];
+}
+
+/**
+ * The SAM box of a label: its `bbox` (x, y, width, height, 0..1) as two corners.
+ * @param {{bbox?: number[]|null}} label The label.
+ * @returns {number[]|null} `[x0, y0, x1, y1]`, or null without a box.
+ */
+export const boxOf = (label) => (label.bbox?.length === 4 ? [label.bbox[0], label.bbox[1], label.bbox[0] + label.bbox[2], label.bbox[1] + label.bbox[3]] : null);

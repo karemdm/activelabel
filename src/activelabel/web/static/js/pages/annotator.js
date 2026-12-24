@@ -192,7 +192,8 @@ function addPolygons(a) {
   a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
-    currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels) => a.shapes.add(labels),
+    currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
+    target: () => suggestionAt(a.shapes),
   });
   a.brush = createBrushTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
@@ -202,6 +203,17 @@ function addPolygons(a) {
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
   window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
   addTools(a);
+}
+
+/**
+ * The model's suggestion selected on the canvas, which Segment by click refines when it is picked (#1674).
+ * @param {any} shapes The polygon layer.
+ * @returns {{place: number, label: any}|null} The suggestion and its place, or null when none is selected.
+ */
+export function suggestionAt(shapes) {
+  const place = shapes.selected();
+  const label = place === null || place === undefined ? null : shapes.labels()[place];
+  return label && isPrediction(label) ? { place, label } : null;
 }
 
 /** The tool column of the project type. */

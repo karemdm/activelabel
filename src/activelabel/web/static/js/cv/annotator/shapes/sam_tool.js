@@ -7,13 +7,15 @@
  * holes, simplified as the panel's slider says) in one change, so one Ctrl+Z takes them back; Esc lets the prompt go.
  * The image on screen and the next ones of the queue are prepared ahead (the encoder runs in a job of the queue); the
  * first time, a dialog says the size and the licence of the weights and what will be installed, and nothing is
- * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. */
+ * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. With a model's
+ * suggestion selected when the tool is picked, the prompt starts from the box of the suggestion and Enter puts the
+ * mask in its place, as a label of the person (#1674: SAM refines a pre-annotated shape). */
 import { el, fill } from '../../../shell/dom.js';
 import { confirmDialog } from '../../../shell/dialogs.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { cancelById } from '../../../shell/job_cancel.js';
 import { pointOnImage } from './shape_draw.js';
-import { candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, withSamObjects } from './sam_mask.js';
+import { boxOf, candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, withRefined, withSamObjects } from './sam_mask.js';
 
 /** How long to wait before asking again whether the image is prepared, in milliseconds. */
 export const POLL_MS = 1500;
@@ -40,6 +42,7 @@ export const SIMPLIFY = 0.004;
  * @property {any[]} candidates The masks.
  * @property {number} chosen The chosen one.
  * @property {number} simplify The simplification.
+ * @property {{place: number, label: any}|null} refine The suggestion being refined (null: the mask makes new polygons).
  * @property {Record<string, HTMLElement>} ui The panel.
  */
 
@@ -107,6 +110,7 @@ function statusText(s) {
   if (s.phase === 'preparing') return s.job?.phase === 'environment' || s.job?.phase === 'weights' ? t('shapes.sam_installing') : t('shapes.sam_preparing');
   if (s.phase === 'decoding') return t('shapes.sam_decoding');
   if (s.phase === 'idle') return t('shapes.sam_preparing');
+  if (s.refine) return t('shapes.sam_refine', { label: s.refine.label.label });
   if (s.candidates.length) return t('shapes.sam_choose', { label: s.o.currentClass() ?? '' });
   return t('shapes.sam_hint');
 }
@@ -172,7 +176,7 @@ async function prepare(s, asking = true) {
  */
 function settle(s, image) {
   if (image !== s.o.image()) return;   // another image came meanwhile: its own prepare follows
-  if (s.ready.has(image)) { s.phase = 'ready'; render(s); return; }
+  if (s.ready.has(image)) { s.phase = 'ready'; render(s); if (s.points.length || s.box) decode(s); return; }   // a prompt given while it was prepared
   const status = s.job?.status;
   if (status === 'failed') { fail(s, { message: s.job.error || t('shapes.sam_failed') }); return; }
   if (status === 'cancelled') { s.phase = 'error'; s.message = t('shapes.sam_cancelled'); render(s); return; }
@@ -226,7 +230,7 @@ async function decode(s) {
  */
 async function accept(s) {
   const mask = s.candidates[s.chosen];
-  const name = s.o.currentClass();
+  const name = s.refine?.label.label ?? s.o.currentClass();
   if (!mask || !name) return false;
   const image = s.o.image();
   let objects;
@@ -238,9 +242,26 @@ async function accept(s) {
   }
   if (image !== s.o.image()) return false;
   if (!objects.length) { s.phase = 'error'; s.message = t('shapes.sam_nothing'); render(s); return false; }
-  s.o.commit(withSamObjects(s.o.labels(), name, objects));
+  const labels = s.o.labels();
+  const place = s.refine && labels[s.refine.place] === s.refine.label ? s.refine.place : -1;   // the suggestion is still there, unchanged
+  if (place >= 0) s.o.commit(withRefined(labels, place, objects), place);
+  else s.o.commit(withSamObjects(labels, name, objects));
   clear(s);
   return true;
+}
+
+/**
+ * Starts the prompt from the box of the suggestion to refine, when one is selected (#1674).
+ * @param {SamState} s The state.
+ */
+function seed(s) {
+  const target = s.o.target?.() ?? null;
+  const box = target ? boxOf(target.label) : null;
+  if (!target || !box) return;
+  s.refine = target;
+  s.box = box;
+  paint(s);
+  decode(s);
 }
 
 /**
@@ -253,6 +274,7 @@ function clear(s) {
   s.points = [];
   s.box = null;
   s.candidates = [];
+  s.refine = null;
   s.asked += 1;
   if (s.phase === 'decoding' || (s.phase === 'error' && s.ready.has(s.o.image() ?? ''))) s.phase = 'ready';
   paint(s);
@@ -377,14 +399,17 @@ function listen(s) {
  * @param {() => string[]} o.upcoming The next images of the queue.
  * @param {() => string|null} o.currentClass The class of the new polygons.
  * @param {() => object[]} o.labels The labels of the image on screen.
- * @param {(labels: object[]) => void} o.commit Hands over the new labels (one change).
+ * @param {(labels: object[], place?: number) => void} o.commit Hands over the new labels (one change); `place`: where
+ *   the refined suggestion was.
+ * @param {() => ({place: number, label: any}|null)} [o.target] The model's suggestion to refine when the tool is
+ *   picked (a selected polygon with a `model` or `score`), or null.
  * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
  * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
  *   The tool: its panel (to place over the canvas) and its commands.
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
   s.ui = panel(s);
   listen(s);
   return {
@@ -395,7 +420,7 @@ export function createSamTool(o) {
       s.on = on;
       o.canvas.element.classList.toggle('is-sam', on);
       clear(s);
-      if (on) prepare(s); else { clearTimeout(s.timer); render(s); }
+      if (on) { seed(s); prepare(s); } else { clearTimeout(s.timer); render(s); }
     },
     imageChanged() { clear(s); if (s.on) { s.phase = 'idle'; prepare(s); } },
     clear: () => clear(s),

@@ -60,6 +60,9 @@ function serve(task = 'detection', start = null) {
       const all = queue();
       body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task };
     }
+    else if (url === '/api/projects/5/sam/prepare') body = { ready: Object.fromEntries(JSON.parse(options.body).images.map((id) => [id, true])), job: null };
+    else if (url === '/api/projects/5/sam/decode') { calls.push(`BODY ${options.body}`); body = { candidates: [{ mask: { size: [3, 4], counts: [0, 12] }, score: 0.9, area: 0.5 }], best: 0 }; }
+    else if (url === '/api/projects/5/sam/outline') body = { objects: [{ polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }] };
     else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
     else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
     else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked: false, count: 0 };
@@ -436,4 +439,28 @@ test('#1809: "Back" returns to the tab the review was opened from, else to Annot
   await settle();
   assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations');
   second.keys.destroy();
+});
+
+test('#1674: S on a selected suggestion of a segmentation project starts SAM from its box, and Enter puts the mask in its place, reviewed', async () => {
+  const server = serve('segmentation');
+  const ring = [[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]];
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4], polygons: [ring], score: 0.6, model: 'm1' }], revision: 'r0' };
+  const root = mount();
+  window.HTMLCanvasElement.prototype.getContext = () => null;   // jsdom draws no canvas
+  const screen = await initReview();
+  await settle();
+  assert.ok(root.querySelector('.review-refine'), 'the decision bar offers it');
+  root.querySelector('.shape-poly').focus();
+  press('KeyS');
+  await settle();
+  await settle();
+  const sent = server.calls.filter((c) => c.startsWith('BODY')).map((c) => JSON.parse(c.slice(5)));
+  assert.deepEqual(sent.at(-1).box.map((v) => Math.round(v * 10) / 10), [0.1, 0.1, 0.5, 0.5], 'the box of the suggestion');
+  assert.equal(root.querySelector('.review-refine').getAttribute('aria-pressed'), 'true');
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  await settle();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }], 'a label of the person, no score');
+  assert.equal(screen.sam.state.on, false, 'the tool leaves once the mask is kept');
+  screen.keys.destroy();
 });
