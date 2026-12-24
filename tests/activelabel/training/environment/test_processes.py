@@ -85,6 +85,29 @@ def test_run_process_gives_every_line_and_returns_the_exit_code(tmp_path):
     assert "k" in procs  # the caller removes it
 
 
+def test_run_process_logs_clean_lines_and_the_last_bar_of_each_epoch(tmp_path):
+    """#2640: no terminal codes, the event apart from the bar, one bar line per epoch."""
+    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path)
+    script = (
+        "import sys\n"
+        'sys.stdout.write(\'\\x1b[34m 50%|##| 1/2 1it/s\\r100%|##| 2/2 1it/s\\x1b[K{"event": "epoch"}\\n\')\n'
+        "print('after')\n"
+    )
+    seen = []
+    log_file = tmp_path / "log.txt"
+    runner._run_process(
+        [sys.executable, "-c", script],
+        tmp_path,
+        log_file,
+        Progress(Job("j", 1, "training"), threading.Event()),
+        {},
+        "k",
+        lambda text, log: (seen.append(text), log.write(text + "\n")),
+    )
+    assert seen == ["50%|##| 1/2 1it/s", "100%|##| 2/2 1it/s", '{"event": "epoch"}', "after"]
+    assert log_file.read_text(encoding="utf-8") == '100%|##| 2/2 1it/s\n{"event": "epoch"}\nafter\n'
+
+
 def test_the_temporary_folder_of_a_run_has_a_short_name(tmp_path):
     """#991: the eight random letters of mkdtemp and ``hf/hub`` pushed downloads past 260 characters."""
     first, second = short_tmp(tmp_path / "tmp", "r12"), short_tmp(tmp_path / "tmp", "r12")
