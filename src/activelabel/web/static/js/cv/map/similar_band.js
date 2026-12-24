@@ -33,6 +33,8 @@ const STEPS = 100;
  * @property {(ids: string[]) => void} [show] Shows the images of a group in the grid, selected.
  * @property {() => unknown} [changed] Runs after images were excluded (the step reads itself again).
  * @property {(total: number|null) => void} [onCount] Tells how many groups there are (null: not known).
+ * @property {boolean} [deferred] The block starts hidden (a tab not open): the groups are counted, but their cards and
+ *  thumbnails are drawn only once `show` is called.
  */
 
 /**
@@ -48,6 +50,7 @@ const STEPS = 100;
  * @property {number} timer The pending request after a move of the cut-off.
  * @property {Map<string, {id: string, name: string}>} images The names of the images of the groups, once asked.
  * @property {Map<string, string>} keep The image to keep of each group, by the group's centre.
+ * @property {boolean} shown Whether the block was shown (before it, the cards and their thumbnails are not drawn).
  */
 
 /** What the block says in place of the groups: the loading state (`ready` null, nothing is known yet #1358), the
@@ -80,12 +83,13 @@ export function othersOf(group, kept) {
   return group.ids.filter((id) => id !== stays);
 }
 
-/** The block. Returns {node, set(ready), reload()}: `set` tells whether the map is ready (null: not read yet, the block
- *  shows that it is loading) and reads the groups when it is; `reload` reads them again (images were excluded).
+/** The block. Returns {node, set(ready), reload(), show()}: `set` tells whether the map is ready (null: not read yet,
+ *  the block shows that it is loading) and reads the groups when it is; `reload` reads them again (images were
+ *  excluded); `show` draws the cards of a deferred block, when its tab opens.
  * @param {SimilarBandPage} page What the step gives the block. */
 export function similarBandBlock(page) {
   /** @type {SimilarBandState} */
-  const state = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), data: null, ready: null, distance: null, offset: 0, turn: 0, timer: 0, images: new Map(), keep: new Map() };
+  const state = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), data: null, ready: null, distance: null, offset: 0, turn: 0, timer: 0, images: new Map(), keep: new Map(), shown: !page.deferred };
   draw(state);
   return {
     node: state.node,
@@ -95,6 +99,7 @@ export function similarBandBlock(page) {
       if (state.ready && was !== true) load(state); else if (!state.ready) { state.data = null; draw(state); page.onCount?.(null); }
     },
     reload: () => { if (state.ready) load(state); },
+    show: () => { if (!state.shown) { state.shown = true; draw(state); } },
   };
 }
 
@@ -196,6 +201,7 @@ function body(state) {
   }
   const control = cutoffControl(state);
   if (kind === 'none') return [control, el('p', { class: 'hint', id: 'similar-none' }, t('similar.none'))];
+  if (!state.shown) return [control];   // a hidden tab asks no thumbnails nor names
   const groups = /** @type {SimilarGroup[]} */ (state.data.groups);
   loadNames(state, groups);
   const pages = pager({ page: Math.floor(state.offset / PAGE), size: PAGE, total: state.data.total, id: 'similar-pager', onGo: (p) => { state.offset = p * PAGE; load(state); } });

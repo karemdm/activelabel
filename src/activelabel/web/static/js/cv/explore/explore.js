@@ -146,7 +146,7 @@ function buildBlocks(state) {
   state.taskPicker = taskPicker({ projectId: state.projectId, task: () => state.task, onChange: (task) => changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.taskPicker.draw(); }, reload: () => { state.sim.load(); return state.grid.reload(); }, onKept: (n) => state.selLine.from('task', n) }, task) });
   state.uniq = uniquenessBlock({ projectId: state.projectId, onChange: () => { state.grid.reload(); state.videoClips.load(); } });
   state.similarBand = similarBandBlock({
-    projectId: state.projectId, compute: (button) => state.sim.compute(button), show: (ids) => showGroup(state, ids), changed: () => after(state),
+    projectId: state.projectId, deferred: true, compute: (button) => state.sim.compute(button), show: (ids) => showGroup(state, ids), changed: () => after(state),
     onCount: (n) => { if (state.sections) state.sections.setCount('similar', n); },
     onOpen: (items, i) => openLightbox(state.projectId, items, i, { similar: state.sim.ready() ? (img) => showSimilar(state, img, 'similar') : null, changed: () => after(state) }),
   });
@@ -202,7 +202,7 @@ function buildPanel(state) {
   state.sections = state.page.tabsView('explore', t('explore.sections'), [
     { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node], onShow: () => { state.scopeRow.picker(false); syncBrowse(state); } },   // the bar of the map has the select (#1741)
     { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },
-    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },
+    { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => { state.similarBand.show(); state.scopeRow.picker(true); syncBrowse(state); } },   // its thumbnails only once open
     { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');
   fill(state.node,
