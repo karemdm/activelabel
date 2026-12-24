@@ -93,6 +93,7 @@ TASKS = ("detection", "instance", "keypoints", "classification")
 #: Selection metrics of each task.
 TASK_METRICS = {
     "classification": ("accuracy", "macro_f1"),
+    "instance": ("mask_map50_95", "mask_map50", "map50_95", "map50"),  # the masks' own mAP first
     "keypoints": ("kp_map50_95", "kp_map50", "map50_95", "map50"),  # the points' own mAP first (#1773)
 }
 STATE_FILE = "yolo_state.json"

@@ -84,6 +84,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 METRICS = ("map50_95", "map50")
 #: The keypoints are also selected by the OKS mAP of their points (#1773).
 KEYPOINT_METRICS = ("kp_map50_95", "kp_map50", *METRICS)
+#: Selection metrics of an instance segmentation: the mask mAP first, what the model draws.
+INSTANCE_METRICS = ("mask_map50_95", "mask_map50", *METRICS)
 #: The metric that decides between epochs the selection metric scores the same (#2233).
 TIE_METRICS = {"keypoints": "pck"}
 TASKS = ("detection", "instance", "keypoints")
@@ -125,7 +127,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
         raise SpecError(f"This worker trains torchvision and transformers models, not {spec['family']}.")
     if spec["start"] not in ("transfer", "finetune", "scratch"):
         raise SpecError(f"Unknown start '{spec['start']}'.")
-    allowed = KEYPOINT_METRICS if spec["task"] == "keypoints" else METRICS
+    allowed = {"keypoints": KEYPOINT_METRICS, "instance": INSTANCE_METRICS}.get(spec["task"], METRICS)
     if spec["metric"] not in allowed:
         raise SpecError(f"The selection metric must be one of: {', '.join(allowed)}.")
     parts = spec["parts"]
