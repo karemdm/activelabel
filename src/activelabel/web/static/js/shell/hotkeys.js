@@ -207,7 +207,7 @@ export function createHotkeys(o = {}) {
     },
     list() {
       const seen = new Set();
-      const shown = (b) => (typeof b.listLabel === 'function' ? b.listLabel() : b.listLabel || labelOf(b));
+      const shown = (b) => (typeof b.listLabel === 'function' ? b.listLabel() : b.listLabel ?? labelOf(b));
       return current()
         .filter(({ binding: b }) => shown(b) !== '' && !seen.has(shown(b)) && seen.add(shown(b)))
         .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: shown(b), description: b.description() }));
