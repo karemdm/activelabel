@@ -1,5 +1,6 @@
 import io
 import random
+from functools import partial
 
 import pytest
 from curation_images import LIMITS, add, build
@@ -92,6 +93,13 @@ def test_excluded_are_ignored(tmp_path):
     assert summary(manifest)["totals"] == {"images": 7, "active": 6, "excluded": 1, "measured": 6}
 
 
+def _find_root(parent, x):
+    """The root of ``x`` in the union-find forest ``parent``."""
+    while parent[x] != x:
+        x = parent[x]
+    return x
+
+
 def test_group_duplicates_matches_a_brute_force_search():
     rng = random.Random(7)
     hashes = [rng.getrandbits(64) for _ in range(150)]
@@ -102,12 +110,7 @@ def test_group_duplicates_matches_a_brute_force_search():
     ids = [f"i{n}" for n in range(len(texts))]
     for limit in (0, 3, 6, 10):
         parent = list(range(len(ids)))
-
-        def find(x, parent=parent):
-            while parent[x] != x:
-                x = parent[x]
-            return x
-
+        find = partial(_find_root, parent)
         for a in range(len(ids)):
             for b in range(a + 1, len(ids)):
                 if hamming(texts[a], texts[b]) <= limit:

@@ -33,12 +33,14 @@ def test_histogram_of_nothing_and_of_equal_values():
     assert sum(flat["counts"]) == 3 and flat["counts"][0] == 3 and flat["edges"][:2] == [5.0, 5.05]
 
 
-def test_suggest_exclusions_is_conservative():
-    def record(image_id, *issues):
-        return ImageRecord(
-            image_id, f"{image_id}.png", f"images/{image_id}.png", 64, 48, 1, "2026", issues=list(issues)
-        )
+def record(image_id, *issues):
+    """An image record of 64x48 with the given issues."""
+    return ImageRecord(
+        image_id, f"{image_id}.png", f"images/{image_id}.png", 64, 48, 1, "2026", issues=list(issues)
+    )
 
+
+def test_suggest_exclusions_is_conservative():
     assert _suggestion_kind(record("a", NEAR_DUPLICATE), set()) == NEAR_DUPLICATE
     assert _suggestion_kind(record("a", NEAR_DUPLICATE), {"a"}) == EXACT_DUPLICATE
     assert _suggestion_kind(record("b", BLURRY, DARK), set()) == BLURRY

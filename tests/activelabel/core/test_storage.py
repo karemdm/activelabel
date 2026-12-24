@@ -5,24 +5,28 @@ import json
 import os as _os
 import time
 from dataclasses import dataclass
+from functools import partial
 
 import pytest
+from raisers import Raises
 
 from activelabel.core import storage
+
+
+def _flaky_replace(real, calls, src, dst):
+    """Fail the first two replaces of ``a.json`` as Windows does for a file in use; the rest go through."""
+    if not str(dst).endswith("a.json"):  # the work queue may write its own files
+        return real(src, dst)
+    calls.append(1)
+    if len(calls) < 3:
+        raise PermissionError("in use")
+    real(src, dst)
 
 
 def test_replace_retried_while_windows_reports_file_in_use(tmp_path, monkeypatch):
     real, calls = _os.replace, []
 
-    def flaky(src, dst):
-        if not str(dst).endswith("a.json"):  # the work queue may write its own files
-            return real(src, dst)
-        calls.append(1)
-        if len(calls) < 3:
-            raise PermissionError("in use")
-        real(src, dst)
-
-    monkeypatch.setattr(storage.os, "replace", flaky)
+    monkeypatch.setattr(storage.os, "replace", partial(_flaky_replace, real, calls))
     monkeypatch.setattr(storage, "RETRY_DELAY", 0)
     storage.write_json(tmp_path / "a.json", {"x": 1})
     assert storage.read_json(tmp_path / "a.json") == {"x": 1} and len(calls) == 3
@@ -155,10 +159,7 @@ def test_write_text_is_atomic_and_leaves_no_temporary_file(tmp_path, monkeypatch
     storage.write_text(path, '{"é": 1}')
     assert path.read_bytes() == '{"é": 1}'.encode()
 
-    def broken(src, dst):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(storage.os, "replace", broken)
+    monkeypatch.setattr(storage.os, "replace", Raises(OSError("disk full")))
     with pytest.raises(OSError):
         storage.write_text(path, "new")
     assert path.read_text(encoding="utf-8") == '{"é": 1}'  # the old file stays whole
@@ -185,6 +186,11 @@ def test_cached_build_builds_again_when_any_of_its_files_changed(tmp_path):
     assert storage.cached_build((second, first), build, "n") == 6  # other files, other value
 
 
+def _cached_name(runs, path):
+    """Build the name of ``path`` through ``cached_build``, noting each real build in ``runs``."""
+    return storage.cached_build((path,), lambda: runs.append(path.name) or path.name, "lru")
+
+
 def test_cached_build_drops_the_least_recently_used_entry(tmp_path, monkeypatch):
     """A hit makes an entry the last used: with the cache full, the one not used for longest goes."""
     monkeypatch.setattr(storage, "MAX_CACHED_READS", 2)
@@ -194,9 +200,7 @@ def test_cached_build_drops_the_least_recently_used_entry(tmp_path, monkeypatch)
         storage.write_json(path, {})
         _written_long_ago(path)
 
-    def get(path):
-        return storage.cached_build((path,), lambda: runs.append(path.name) or path.name, "lru")
-
+    get = partial(_cached_name, runs)
     get(paths[0])
     get(paths[1])
     get(paths[0])  # hit: a is now newer than b

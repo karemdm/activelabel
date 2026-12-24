@@ -90,6 +90,22 @@ def test_swapped_labels_are_found_and_their_class_suggested():
     assert all(rows[f"i{k}"]["suggested"] == names[real[k]] for k in found & set(swapped.tolist()))
 
 
+def _logits_following(rng, real, given, classes, memorised):
+    """Logits that point at ``classes``; for a share ``memorised`` of the images, at the given label."""
+    logits = rng.normal(size=(len(real), 3))
+    logits[np.arange(len(real)), classes] += 5.0
+    learnt = rng.random(len(real)) < memorised  # the images whose given label the model learnt
+    logits[learnt] = rng.normal(size=(int(learnt.sum()), 3))
+    logits[np.where(learnt)[0], given[learnt]] += 5.0
+    return {f"i{k}": list(v) for k, v in enumerate(logits)}
+
+
+def _swapped_found(truth, names, swapped, logits):
+    """How many of the ``swapped`` images the label check flags."""
+    rows = label_check.score(Task.CLASSIFICATION, truth, {}, logits, names)
+    return len({int(i[1:]) for i, r in rows.items() if r["issue"]} & set(swapped.tolist()))
+
+
 def test_out_of_fold_scores_find_more_swapped_labels_than_in_sample_ones():
     """A model that learnt the labels it is asked about hides their errors; one that did not shows them."""
     rng = np.random.default_rng(3)
@@ -100,19 +116,11 @@ def test_out_of_fold_scores_find_more_swapped_labels_than_in_sample_ones():
     given[swapped] = (real[swapped] + 1) % 3
     truth = {f"i{k}": [Label(names[g])] for k, g in enumerate(given)}
 
-    def logits_following(classes, memorised):
-        logits = rng.normal(size=(len(real), 3))
-        logits[np.arange(len(real)), classes] += 5.0
-        learnt = rng.random(len(real)) < memorised  # the images whose given label the model learnt
-        logits[learnt] = rng.normal(size=(int(learnt.sum()), 3))
-        logits[np.where(learnt)[0], given[learnt]] += 5.0
-        return {f"i{k}": list(v) for k, v in enumerate(logits)}
-
     def found(logits):
-        rows = label_check.score(Task.CLASSIFICATION, truth, {}, logits, names)
-        return len({int(i[1:]) for i, r in rows.items() if r["issue"]} & set(swapped.tolist()))
+        return _swapped_found(truth, names, swapped, logits)
 
-    in_sample, out_of_fold = found(logits_following(real, 0.8)), found(logits_following(real, 0.0))
+    in_sample = found(_logits_following(rng, real, given, real, 0.8))
+    out_of_fold = found(_logits_following(rng, real, given, real, 0.0))
     assert out_of_fold > in_sample and out_of_fold >= 25
 
 

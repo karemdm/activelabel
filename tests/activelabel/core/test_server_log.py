@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from raisers import Raises
 
 from activelabel.core import server_log
 from activelabel.jobs.jobs import DONE, FAILED, JobManager
@@ -39,10 +40,7 @@ def test_the_log_is_in_the_logs_folder_of_the_workspace(tmp_path: Path) -> None:
 
 
 def test_a_failed_job_writes_its_traceback_to_the_log_of_the_workspace(logged: Path) -> None:
-    def fail(progress: object) -> None:
-        raise ValueError("broken label file")
-
-    job = JobManager().submit(1, "demo", fail)
+    job = JobManager().submit(1, "demo", Raises(ValueError("broken label file")))
     end = time.time() + 5
     while job.status not in (DONE, FAILED) and time.time() < end:
         time.sleep(0.01)
