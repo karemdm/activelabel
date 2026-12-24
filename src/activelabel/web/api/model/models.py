@@ -11,12 +11,13 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.datasets.store import DatasetNotFound, DatasetStore, sizes_of
-from activelabel.jobs.jobs import QUEUED, RUNNING
+from activelabel.jobs.jobs import QUEUED
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import PreannotationStore, pending_by_model
 from activelabel.training.catalog.public_models import (
@@ -237,13 +238,13 @@ def _in_use(state: AppState, project_id: int, number: int) -> bool:
     if evaluation_job.active_model(project_dir) == number:
         return True
     if any(
-        r.get("model") == number and r.get("status") in (QUEUED, RUNNING)
+        r.get("model") == number and r.get("status") in UNFINISHED
         for r in PreannotationStore(project_dir).list()
     ):
         return True
     tools = (gradcam.lifecycle(project_dir), batch_predict.lifecycle(project_dir))
     return any(
-        job.get("model") == number and job.get("status") in (QUEUED, RUNNING)
+        job.get("model") == number and job.get("status") in UNFINISHED
         for job in (tool.state(state.runner) for tool in tools)
     )
 
@@ -458,7 +459,7 @@ def change_own_model(
         if own_models.run_digest(own_models.effective(changed)) != before:
             if (
                 own_checks.state_of(state.runner, state.store.dir(project_id), number).get("status")
-                in own_checks.ACTIVE
+                in UNFINISHED
             ):
                 raise ApiError(409, "own_check_running", "This model is being checked: wait for it to end.")
             store.set_check(number, status="pending", digest="")

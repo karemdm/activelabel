@@ -12,6 +12,7 @@ from fastapi import APIRouter, Query
 from pydantic import Field
 
 from activelabel.annotations import bulk
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
@@ -163,7 +164,7 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
         raise bad_request(error) from None
-    if label_job.state_of(state.runner, project_dir).get("status") in label_job.ACTIVE:
+    if label_job.state_of(state.runner, project_dir).get("status") in UNFINISHED:
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
         with state.starting(project.id):  # a write of the project waits or is waited for
@@ -227,7 +228,7 @@ def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dic
     store = label_job.store(state.store.dir(project_id))
     with store.lock:
         data = store.read()
-        if data.get("status") in label_job.ACTIVE:
+        if data.get("status") in UNFINISHED:
             raise ApiError(409, "mistakenness_running", "The labels are being checked.")
         kept = sorted({*(data.get("kept") or []), *body.ids})
         store.update(kept=kept)
@@ -254,7 +255,7 @@ def accept_suggestions(project_id: int, body: AcceptBody, state: AppState = STAT
     """
     if not state.project(project_id).task.capabilities.single_class:
         raise ApiError(400, "accept_needs_classification", "Only a classification project takes suggestions.")
-    if label_job.store(state.store.dir(project_id)).read().get("status") in label_job.ACTIVE:
+    if label_job.store(state.store.dir(project_id)).read().get("status") in UNFINISHED:
         raise ApiError(409, "mistakenness_running", "The labels are being checked.")
     rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id)) or []
     names = {

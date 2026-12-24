@@ -17,6 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -273,7 +274,7 @@ class Predictions(ProcessRunner):
         """
         runs = preannotate.PreannotationStore(self._project_dir(project_id))
         run = runs.get(number)
-        if run["status"] not in (QUEUED, RUNNING):
+        if run["status"] not in UNFINISHED:
             return
         with self._lock:
             job_id = self._pre_jobs.get((project_id, number))

@@ -12,6 +12,8 @@ def test_job_states_are_the_words_the_api_uses():
         "cancelled",
     )
     assert constants.FINISHED == (constants.DONE, constants.FAILED, constants.CANCELLED)
+    assert constants.UNFINISHED == (constants.QUEUED, constants.RUNNING)
+    assert not set(constants.FINISHED) & set(constants.UNFINISHED)
 
 
 def test_jobs_reexports_the_job_states():

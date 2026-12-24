@@ -25,7 +25,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
@@ -40,7 +40,6 @@ LOG = logging.getLogger(__name__)
 WORKER = "sam_click"
 KIND = "sam_prepare"
 STATE_FILE = "sam_click.json"
-ACTIVE = (QUEUED, RUNNING)
 #: Embedding files kept in the cache (about 8 MB each for SAM 2.1 Tiny).
 CACHE_FILES = 120
 #: Bytes read at a time while downloading.
@@ -378,7 +377,7 @@ def settled(
     """
     if all(cache_path(workspace, model, project_id, i).is_file() for i in image_ids):
         return True
-    return current(runner, project_dir).get("status") in ACTIVE
+    return current(runner, project_dir).get("status") in UNFINISHED
 
 
 def needs(runner: TrainingRunner, workspace: Path, model: ClickModel) -> dict[str, Any]:
@@ -430,7 +429,7 @@ def prepare(
     ready = {i: cache_path(workspace, model, project.id, i).is_file() for i in image_ids}
     missing = [i for i, done in ready.items() if not done]
     job = current(runner, project_dir)
-    if missing and job.get("status") not in ACTIVE:
+    if missing and job.get("status") not in UNFINISHED:
         enqueue = partial(
             runner.enqueue_tool,
             project.id,

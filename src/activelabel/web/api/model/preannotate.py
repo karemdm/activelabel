@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from activelabel.annotations import review
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate import marks
@@ -306,7 +307,7 @@ def _overlaps(project_dir: Path, run: dict[str, Any], body: StartBody) -> bool:
         task overlaps any task; a whole task overlaps each of its jobs); a selection overlaps the runs that
         share an image with it.
     """
-    if run["status"] not in ("queued", "running") or run["scope"] != body.scope:
+    if run["status"] not in UNFINISHED or run["scope"] != body.scope:
         return False
     if body.images is not None or run.get("images") is not None:
         try:

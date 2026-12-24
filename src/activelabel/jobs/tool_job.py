@@ -12,11 +12,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-from activelabel.core.constants import CANCELLED, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, FAILED, QUEUED, UNFINISHED
 from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
-
-ACTIVE = (QUEUED, RUNNING)
 
 #: Makes the lifecycle of a job from the project folder and, for the jobs of several entries, a key after it.
 Lifecycle = Callable[..., "ToolJob"]
@@ -136,7 +134,7 @@ class ToolJob:
             JobRunning: the job is already queued or running.
         """
         with self.lock:
-            if self._settled(runner).get("status") in ACTIVE:
+            if self._settled(runner).get("status") in UNFINISHED:
                 raise JobRunning(self.running, "This job is already queued or running.")
             self.write(status=QUEUED, **fields)
             return self.write(job=enqueue())
@@ -170,7 +168,7 @@ class ToolJob:
         """
         with self.lock:
             data = self._settled(runner)
-            if data.get("status") not in ACTIVE:
+            if data.get("status") not in UNFINISHED:
                 return data
             runner.cancel_tool(project_id, str(data.get("job") or ""), self.worker)
             if data.get("status") == QUEUED:
@@ -251,7 +249,7 @@ def _lost(runner: ToolRunner, data: dict[str, Any]) -> bool:
     Returns:
         True for a job left by a previous start of the app.
     """
-    return data.get("status") in ACTIVE and runner.tool_job(str(data.get("job") or "")) is None
+    return data.get("status") in UNFINISHED and runner.tool_job(str(data.get("job") or "")) is None
 
 
 def _cleared(data: dict[str, Any]) -> dict[str, Any]:

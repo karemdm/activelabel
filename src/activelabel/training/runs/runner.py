@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel import __version__
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.storage import now, write_text
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.jobs.history import JobHistory
@@ -184,7 +185,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         store = self.store(project_id)
         with self._lock:  # the status is read with the queue, so a run that starts meanwhile is seen
             run = store.get(number)
-            if run["status"] not in (QUEUED, RUNNING):
+            if run["status"] not in UNFINISHED:
                 return run
             job_id = self._job_ids.get(key)
             was_waiting = key in self._waiting

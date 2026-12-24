@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks import similar
 from activelabel.curation.similarity import class_pairs, clustering_job, embedding_models
@@ -392,9 +393,9 @@ def _refuse_running(state: AppState, project_dir: Path, active: set[str]) -> Non
     Raises:
         ApiError: 409 ``clustering_running`` or ``similarity_running``.
     """
-    if clustering_job.state(state.runner, project_dir).get("status") in clustering_job.ACTIVE:
+    if clustering_job.state(state.runner, project_dir).get("status") in UNFINISHED:
         raise ApiError(409, "clustering_running", "The map is being regrouped.")
-    if similarity_job.state(state.runner, project_dir, active).get("status") in similarity_job.ACTIVE:
+    if similarity_job.state(state.runner, project_dir, active).get("status") in UNFINISHED:
         raise ApiError(409, "similarity_running", "The similarity map is being computed.")
 
 

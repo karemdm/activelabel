@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import file_sha256, now, read_json, write_json
@@ -643,9 +644,7 @@ class ModelStore:
         """
         with self._lock:
             card = self.get(number)
-            if any(
-                (e or {}).get("status") in ("queued", "running") for e in (card.get("exports") or {}).values()
-            ):
+            if any((e or {}).get("status") in UNFINISHED for e in (card.get("exports") or {}).values()):
                 raise ModelError("export_running", "An export of this model is running: wait for it to end.")
             # renamed first: if a file is in use the rename fails and the model stays as it was
             trash = self.dir / f".deleting-m{number}"

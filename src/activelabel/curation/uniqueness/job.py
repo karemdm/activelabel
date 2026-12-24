@@ -33,7 +33,6 @@ from activelabel.workspace.projects import Project
 LOG = logging.getLogger(__name__)
 KIND = "uniqueness"
 FIELD = "uniqueness"  # field of the FiftyOne samples
-ACTIVE = (QUEUED, RUNNING)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
