@@ -7,7 +7,7 @@
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, viewOfTool } from './map_outline.js';
 import { MIN_BOX_PX, boxPolygon, idsInBox, keysHint, toolOfKey, toolSwitch } from './map_select.js';
-import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
+import { editDown, editKey, editMove, editUp, paintEdit, say, startEdit } from './map_edit.js';
 import { el, fill, svgEl } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { returnFocus } from '../../shell/dialogs.js';
@@ -329,12 +329,6 @@ function finish(dw) {
   const [ids, outline] = [dw.inside, dw.pts];
   cancel(dw);
   dw.o.onSelect(ids, outline);
-}
-
-/** Says a refusal in the counter of the bar (read out by screen readers). */
-function say(dw, text) {
-  const count = dw.status.querySelector('.sim-mode-count');
-  if (count) count.textContent = text;
 }
 
 /** Marks which tool is on: the Lasso while an outline is drawn, else Pan or Select. */
