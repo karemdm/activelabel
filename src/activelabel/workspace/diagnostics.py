@@ -51,6 +51,11 @@ _NAMED_VALUE = re.compile(
 _USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s@\"']+@")
 #: ``Bearer abc``, ``Basic abc``, ``Token abc``.
 _SCHEME = re.compile(r"(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{8,}")
+#: A token by its well-known shape, wherever it stands in a text (Hugging Face, GitHub, GitLab, Slack, AWS).
+_LOOSE_TOKEN = re.compile(
+    r"\b(?:hf_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30,}|sk-[A-Za-z0-9_-]{20,})"
+)
 
 
 def is_secret_name(name: str) -> bool:
@@ -120,6 +125,7 @@ def scrub(text: str, home: Path | None = None) -> str:
         text = re.sub(re.escape(form), "~", text, flags=re.IGNORECASE if os.name == "nt" else 0)
     text = _USERINFO.sub(rf"\1{MASK}@", text)
     text = _SCHEME.sub(rf"\1 {MASK}", text)
+    text = _LOOSE_TOKEN.sub(MASK, text)
     return _NAMED_VALUE.sub(lambda m: m.group(1) + (f'"{MASK}"' if m.group(0)[-1:] == '"' else MASK), text)
 
 
