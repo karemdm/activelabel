@@ -56,6 +56,19 @@ function usedShown(r, key) {
 }
 
 /**
+ * Every hyperparameter the training started with, the catalogue defaults included (the config keeps only what was set).
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The folded list, or null for a run made before it was recorded.
+ */
+function appliedBlock(r) {
+  const applied = appliedParams(r.applied_params);
+  if (!applied.length) return null;
+  return el('details', { class: 'tr-yaml tr-applied' },
+    el('summary', null, t('tr.applied')),
+    el('dl', { class: 'tr-dl' }, ...applied.map(([k, v]) => el('div', { class: 'tr-kv' }, el('dt', null, paramName(k)), el('dd', null, paramValueText(k, v))))));
+}
+
+/**
  * The section with the configuration the run was asked for, or the error that stopped its reading.
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
@@ -88,6 +101,7 @@ function configBlock(d, r) {
         ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramValueText(k, v))),
         ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), v)))
       : null,
+    appliedBlock(r),
     el('details', { class: 'tr-yaml' },
       el('summary', null, t('tr.yaml')),
       el('div', { class: 'tr-yaml-bar' },
