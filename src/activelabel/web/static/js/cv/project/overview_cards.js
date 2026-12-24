@@ -7,7 +7,7 @@
  * jobs of the project. Each card leads to its step; the overview draws only the cards that have data. */
 import { barList, SHOWN } from '../datasets/distributions.js';
 import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../common/names.js';
-import { LOWER_IS_BETTER } from '../models/compare.js';
+import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';

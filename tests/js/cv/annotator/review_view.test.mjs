@@ -150,3 +150,25 @@ test('#1674: the decision bar has "Refine with SAM" only when the page gives it'
   bar.setEnabled(false);
   assert.equal(bar.element.querySelector('.review-refine').disabled, true);
 });
+
+test('#2489: the warning sits before the batch buttons, which stay together; a new queue replaces the models of the filter', () => {
+  const origins = { m1: { arch: 'yolo26n', version: 1 }, m2: { arch: 'yolo26s', version: 2 } };
+  const bar = v.reviewBar({ projectId: 1, models: ['m1', 'm2'], origins, classes: ['cat'], threshold: 0.5, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
+  const warning = bar.element.querySelector('.review-warning');
+  assert.equal(warning.hidden, true);
+  bar.setWarning('Low result');
+  assert.equal(warning.hidden, false);
+  assert.equal(warning.textContent, 'Low result');
+  const actions = bar.element.querySelector('.review-actions');
+  assert.deepEqual([...actions.children].map((b) => b.className.split(' ').pop()), ['review-below', 'review-all']);
+  assert.equal(warning.nextElementSibling, actions);
+  bar.setWarning('');
+  assert.equal(warning.hidden, true);
+  const select = bar.element.querySelector('select');
+  select.value = 'm2';
+  assert.equal(bar.setModels(['m2', 'm3'], { ...origins, m3: { arch: 'rtdetr', version: 3 } }), 'm2', 'the model chosen stays when the new queue has it');
+  assert.deepEqual([...select.options].map((o) => o.value), ['', 'm2', 'm3']);
+  assert.equal(select.options[2].textContent, 'm3 · rtdetr · version 3');
+  assert.equal(bar.setModels(['m3'], origins), '', 'a model gone from the queue is no longer chosen');
+  assert.equal(select.value, '');
+});

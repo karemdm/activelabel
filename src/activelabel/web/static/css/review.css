@@ -13,10 +13,10 @@
 .review-slider { width: 200px; }
 .review-value { min-width: 2.5rem; font-variant-numeric: tabular-nums; }
 .review-all, .review-below { white-space: nowrap; }
-.review-below { margin-inline-start: auto; }
+.review-actions { display: flex; gap: var(--space-3); margin-inline-start: auto; }   /* reject and accept never split over two rows */
 .review-hide { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .review-suggested { font-size: var(--text-xs); }
-.review-warning { flex: 1 1 100%; padding: var(--space-1) 0; color: var(--warning-text); font-size: var(--text-xs); font-weight: 600; }
+.review-warning { flex: 1 1 20rem; padding: var(--space-1) 0; color: var(--warning-text); font-size: var(--text-xs); font-weight: 600; }
 /* "hide under the minimum confidence": what the threshold dims goes, except the one selected */
 .annot-review.hide-low .is-dim:not(.is-selected), .annot-review.hide-low .review-row.is-low:not(.is-selected) { display: none; }
 

@@ -28,10 +28,17 @@ export function originText(origins, model) {
   return parts.filter(Boolean).join(' · ');   // " · " parts: the language switch swaps the version word in place
 }
 
+/** The options of a select: an "all" option first, then one per name (`text` names each).
+ *  @param {string} allText The text of the first option.
+ *  @param {string[]} names The values.
+ *  @param {(name: string) => string} text The text of each value.
+ *  @returns {HTMLOptionElement[]} The options. */
+const choiceOptions = (allText, names, text) => [el('option', { value: '' }, allText), ...names.map((n) => el('option', { value: n }, text(n)))];
+
 /** A select with an "all" option first; `text` names each option. */
 function choice(label, allText, names, onchange, text = (/** @type {string} */ n) => n) {
   const select = el('select', { class: 'review-select', 'aria-label': label, onchange: () => { onchange(select.value); select.blur(); } },
-    el('option', { value: '' }, allText), ...names.map((n) => el('option', { value: n }, text(n))));
+    ...choiceOptions(allText, names, text));
   return select;
 }
 
@@ -43,9 +50,11 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
  *   control does.
  * @returns {{element: HTMLElement, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
- *   setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setLoaded: (loaded: number, total: number) => void}} The bar and its updates
+ *   setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
+ *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons; `setSuggested`: says
- *   the threshold is the one the model's validation suggested; `setLoaded`: images of the queue read of all, said until
+ *   the threshold is the one the model's validation suggested; `setWarning`: the warning about a poor model, '' for none;
+ *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
  *   they are all read).
  */
 export function reviewBar(o) {
@@ -60,12 +69,16 @@ export function reviewBar(o) {
   const hide = el('input', { type: 'checkbox', id: 'review-hide-low', checked: !!o.hideLow, onchange: () => o.onHideLow?.(hide.checked) });
   const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
   const warning = el('span', { class: 'review-warning', role: 'status', hidden: true });   // a model with a poor or missing test result (#2489)
+  let origins = o.origins;
+  const modelText = (/** @type {string} */ m) => originText(origins, m);
+  const models = choice(t('review.model'), t('review.model_all'), o.models, o.onModel, modelText);
   let now = o.threshold;
+  /* the two batch buttons stay side by side; the warning takes the room left before them, so the bar wraps once at most on a wide screen */
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
-    choice(t('review.model'), t('review.model_all'), o.models, o.onModel, (m) => originText(o.origins, m)),
+    models,
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above,
-    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), loaded, warning, below, all);
+    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), loaded, warning, el('span', { class: 'review-actions' }, below, all));
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {
@@ -73,6 +86,13 @@ export function reviewBar(o) {
     setThreshold,
     setSuggested(on) { suggested.hidden = !on; },
     setWarning(text) { warning.textContent = text; warning.hidden = !text; },
+    setModels(names, known) {
+      origins = known;
+      const keep = names.includes(models.value) ? models.value : '';
+      fill(models, ...choiceOptions(t('review.model_all'), names, modelText));
+      models.value = keep;
+      return keep;
+    },
     setCounts(count, under = 0) {
       above.textContent = tn('review.above', count);
       all.textContent = t('review.accept_all', { score: scoreNum(now), n: num(count) });

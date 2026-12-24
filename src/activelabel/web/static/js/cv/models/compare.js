@@ -8,12 +8,11 @@ import { fmtBytes, fmtMetric, num, t, tn } from '../../shell/i18n.js';
 import { configTable, dataVerdict, verdictTexts } from './compare_config.js';
 import { ciOf, ciText, withinInterval } from '../training/metric_ci.js';
 import { metricName } from '../common/names.js';
+import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { pairedPanel } from './paired.js';
 import { foldsNote } from '../training/run_format.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
-/** Rows whose best value is the lowest: the loss and the error metrics (catalog.LOWER_IS_BETTER, #619). */
-export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse'];
 
 
 /** The rows of a comparison of `cols`, read through `resultsOf(col)` (an object with `val` and `test` parts).

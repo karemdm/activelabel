@@ -83,7 +83,7 @@ export function topBar(o) {
   const element = el('header', { class: 'annot-top' },
     el('h1', { class: 'sr-only' }, t('annotator.title'), ': ', el('span', { translate: 'no' }, o.project)),   // the screen has no visible title; one heading names it (#2064)
     el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
-    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project', translate: 'no' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
+    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project', translate: 'no', title: o.project }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
     mode,
     el('div', { class: 'annot-progress' }, bar, done),
     el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));

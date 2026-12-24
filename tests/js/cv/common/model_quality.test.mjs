@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelQuality, qualityWarning, qualityWarnings } = await import('../../../../src/activelabel/web/static/js/cv/common/model_quality.js');
+const { LOWER_IS_BETTER, modelQuality, qualityWarning, qualityWarnings } = await import('../../../../src/activelabel/web/static/js/cv/common/model_quality.js');
 
 setMessages({ 'quality.weak': 'Low {metric} {value}', 'quality.unknown': 'No result', 'tr.metric.map50_95': 'mAP' }, 'en');
 
@@ -18,6 +18,7 @@ test('modelQuality: weak under the limit, unknown without a result, fine otherwi
   assert.equal(modelQuality({}), 'unknown');
   assert.equal(modelQuality({ metric: 'rmse', value: 5 }), null);
   assert.equal(modelQuality(null), null);
+  assert.deepEqual(LOWER_IS_BETTER, ['loss', 'mae', 'rmse']);   // the error metrics, as in catalog.LOWER_IS_BETTER
 });
 
 test('qualityWarning shows the metric and value; qualityWarnings names the model when there are several', () => {
