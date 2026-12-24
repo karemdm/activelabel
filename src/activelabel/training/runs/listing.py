@@ -27,7 +27,7 @@ ACTIVE = (QUEUED, RUNNING)
 MAX_PAGE = 200
 #: Fields of ``run.json`` only the details of a run show (``GET /runs/{n}``): the list leaves them out of an
 #: ended run. A run still training keeps them (its setup shows while it starts).
-DETAIL_FIELDS = ("packages", "device", "setup", "classes", "digest")
+DETAIL_FIELDS = ("packages", "device", "setup", "applied_params", "classes", "digest")
 
 
 @dataclass(frozen=True)

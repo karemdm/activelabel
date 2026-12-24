@@ -9,7 +9,7 @@ from activelabel.training.runs import ranking as runs_ranking
 from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
-from activelabel.training.runs.worker_run import failure_fields, warning_entry
+from activelabel.training.runs.worker_run import applied_params, failure_fields, warning_entry
 
 
 def test_failures_and_warnings_keep_their_code_and_params():
@@ -33,6 +33,16 @@ def test_failures_and_warnings_keep_their_code_and_params():
         "message": "m",
     }
     assert warning_entry({"message": "m", "params": "bad"}) == {"code": "", "params": {}, "message": "m"}
+
+
+def test_the_applied_params_are_the_defaults_of_the_day_with_what_was_set():
+    """``config.yaml`` keeps what was set; ``run.json`` applied_params has every value the training got."""
+    config = RunConfig(dataset=1, model="resnet18", params={"epochs": 3, "lr": 0.02})
+    applied = applied_params({"params": config.effective_params()})
+    assert applied["epochs"] == 3 and applied["lr"] == 0.02
+    assert applied["optimizer"] and applied["scheduler"] and applied["image_size"]  # defaults
+    assert "start" not in applied
+    assert applied_params({"params": {"a": 1, "b": None, "start": "scratch"}}) == {"a": 1}
 
 
 def test_setup_events_add_up_in_the_status_and_the_log_says_each_value_once(tmp_path):

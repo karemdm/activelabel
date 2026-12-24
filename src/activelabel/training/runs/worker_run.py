@@ -38,6 +38,21 @@ def failure_fields(exc: BaseException) -> dict[str, Any]:
     return {"error": str(exc) or type(exc).__name__, "error_code": code, "error_params": params}
 
 
+def applied_params(spec: dict[str, Any]) -> dict[str, Any]:
+    """The hyperparameters a training starts with, defaults included, for ``run.json``.
+
+    ``config.yaml`` keeps only what was set; the catalogue defaults of the day fill the rest, so the values
+    the training really used are recorded here (``applied_params``).
+
+    Args:
+        spec: the spec given to the worker.
+
+    Returns:
+        The ``params`` of the spec without ``start`` (it is its own field) and without unset values.
+    """
+    return {k: v for k, v in spec["params"].items() if k != "start" and v is not None}
+
+
 def warning_entry(event: dict[str, Any]) -> dict[str, Any]:
     """A worker ``warning`` event as kept in ``run.json``: ``{"code", "params", "message"}``.
 
@@ -84,6 +99,7 @@ class WorkerTraining(ProcessRunner):
         """
         run_dir = target.dir
         metric_key = selection_key(spec["metric"])
+        target.update(applied_params=applied_params(spec))
         state: dict[str, Any] = {"results": None, "error": "", "last": 0.0, "warnings": []}
         handle = partial(self._handle, target=target, progress=progress, metric_key=metric_key, state=state)
         code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle)

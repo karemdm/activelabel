@@ -1821,6 +1821,7 @@
   "tr.select_metric": "Best-epoch metric",
   "tr.select_metric_help": "Chooses the best epoch (and the best run).",
   "tr.params": "Hyperparameters",
+  "tr.applied": "All values the training used (defaults included)",
   "tr.params_default": "default values",
   "tr.params_more": "+{n}",
   "tr.packages_ready": "Already installed: {list}.",

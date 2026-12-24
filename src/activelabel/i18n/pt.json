@@ -1821,6 +1821,7 @@
   "tr.select_metric": "Métrica do melhor epoch",
   "tr.select_metric_help": "Escolhe o melhor epoch (e o melhor treino).",
   "tr.params": "Hiperparâmetros",
+  "tr.applied": "Todos os valores que o treino usou (com os padrões)",
   "tr.params_default": "valores padrão",
   "tr.params_more": "+{n}",
   "tr.packages_ready": "Já instalados: {list}.",

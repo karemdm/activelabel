@@ -199,3 +199,15 @@ test('a failed run that can be resumed has Resume in the header of its detail, a
   const without = await open(failed);
   assert.equal(without.dialog.querySelector('[data-act="resume"]'), null);
 });
+
+test('the detail folds the values the training really used, the defaults included, and has none for a run made before they were recorded', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const { dialog } = await open({ ...RUN, applied_params: { epochs: 10, lr: 0.001, optimizer: 'adamw', scheduler: 'cosine' } });
+  const applied = dialog.querySelector('details.tr-applied');
+  assert.match(applied.querySelector('summary').textContent, /All values the training used/);
+  assert.match(applied.textContent, /Learning rate\s*0\.001/);
+  assert.equal(applied.querySelectorAll('.tr-kv').length, 4);
+  dialog.close();
+  const old = await open(RUN);
+  assert.equal(old.dialog.querySelector('details.tr-applied'), null);
+});
