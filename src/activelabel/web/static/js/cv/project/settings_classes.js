@@ -43,9 +43,10 @@ export function isTaken(classes, name, except = '') {
  * those annotations too and sends it again.
  * @param {number|string} projectId The project.
  * @param {object} changes The fields to change (`classes`, `class_colors`).
+ * @param {boolean} [targets] True for a regression project, whose classes are its targets (the words of the question say so).
  * @returns {Promise<object|null>} The project as the server has it, or null when the person kept the annotations.
  */
-async function patchClasses(projectId, changes) {
+async function patchClasses(projectId, changes, targets = false) {
   const decisions = {};
   for (let round = 0; round < 2; round += 1) {
     try {
@@ -54,7 +55,8 @@ async function patchClasses(projectId, changes) {
       if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
       const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
       const n = ((err.params && err.params.classes) || []).length;   // the words are singular for one class
-      const ok = await confirmDialog({ title: tn('classes.in_use_title', n), text: tn('classes.in_use_text', n, { list }), confirmLabel: tn('classes.in_use_remove', n) });
+      const words = targets ? 'targets.in_use' : 'classes.in_use';
+      const ok = await confirmDialog({ title: tn(`${words}_title`, n), text: tn(`${words}_text`, n, { list }), confirmLabel: tn(`${words}_remove`, n) });
       if (!ok) return null;
       decisions.classes_action = 'remove_annotations';
     }
@@ -80,17 +82,18 @@ async function readCounts(projectId) {
  * The Classes section.
  * @param {{ctx: any, refreshProject: () => Promise<boolean>}} page The page object.
  * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @param {boolean} [targets] True for a regression project: the section is Targets, with no colour and no Merge.
  * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void}} The section, `load` reads the counts and draws, `draw` redraws.
  */
-export function classesSection(page, id) {
+export function classesSection(page, id, targets = false) {
   const { ctx } = page;
   const state = { counts: null, query: '', limit: ROWS_PAGE };
   const title = el('h2', { id: `${id}-title` });
-  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'ps-new-class', maxlength: '100', placeholder: t('ps.new_class'), 'aria-label': t('ps.new_class') }));
+  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'ps-new-class', maxlength: '100', placeholder: t(targets ? 'ps.new_target' : 'ps.new_class'), 'aria-label': t(targets ? 'ps.new_target' : 'ps.new_class') }));
   const inputError = fieldError(input, 'ps-new-class-error', input);
   const add = el('button', { type: 'submit', class: 'btn' }, t('ps.add'));
   const form = el('form', { class: 'ps-add', novalidate: true }, input, add);
-  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'ps-search', 'aria-label': t('ps.search'), placeholder: t('ps.search') }));
+  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'ps-search', 'aria-label': t(targets ? 'ps.search_target' : 'ps.search'), placeholder: t(targets ? 'ps.search_target' : 'ps.search') }));
   const body = el('div', { class: 'ps-classes-body' });
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('div', { class: 'ps-head' }, title, form), search, body);
@@ -110,7 +113,7 @@ export function classesSection(page, id) {
       return false;
     }
   };
-  const patch = (changes) => send(() => patchClasses(ctx.project.id, changes));
+  const patch = (changes) => send(() => patchClasses(ctx.project.id, changes, targets));
   const classes = () => ctx.project.classes || [];
   const colors = () => ctx.project.class_colors || {};
 
@@ -136,13 +139,13 @@ export function classesSection(page, id) {
 
   const draw = () => {
     const names = classes();
-    title.textContent = tn('ps.classes_heading', names.length);
+    title.textContent = tn(targets ? 'ps.targets_heading' : 'ps.classes_heading', names.length);
     search.hidden = names.length < SEARCH_FROM;
     if (search.hidden) state.query = '';
     const counts = state.counts && { images: state.counts.images_per_class || {}, objects: state.counts.labels_per_class || {} };
     const table = names.length
-      ? classTable({ classes: names, colors: colors(), counts, query: state.query, limit: state.limit, on })
-      : el('p', { class: 'muted' }, t('ps.none'));
+      ? classTable({ classes: names, colors: colors(), counts, query: state.query, limit: state.limit, on, targets })
+      : el('p', { class: 'muted' }, t(targets ? 'ps.none_targets' : 'ps.none'));
     const found = names.length ? matching(names, state.query).length : 0;
     const drawn = Math.min(found, state.limit);
     fill(body, table, names.length && !found ? el('p', { class: 'muted', role: 'status' }, t('ps.no_match')) : null,

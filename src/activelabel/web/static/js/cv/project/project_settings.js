@@ -1,6 +1,6 @@
 // @ts-check
 /* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
- * small screen) marks the section in view: General, Classes, the editors that apply to the type (Keypoints, Attributes),
+ * small screen) marks the section in view: General, Classes (Targets for a regression project), the editors that apply to the type (Keypoints, Attributes),
  * CVAT, Integrity, Storage, Export and, last, Delete. The sections that hold fields (General, Keypoints, Attributes) have one
  * Save for the whole page, in a bar at the bottom: it is active when any of them has a change and sends the ones that do. */
 import { classesSection } from './settings_classes.js';
@@ -22,11 +22,11 @@ export const sectionId = (name) => `settings/${name}`;
 /**
  * The sections the page shows for a project, in order.
  * @param {Record<string, any>} project The project, with its capabilities.
- * @returns {string[]} Their names; a regression project (its classes are targets) has no Classes or Attributes section, only a keypoints project has Keypoints, and Delete is always the last.
+ * @returns {string[]} Their names; a regression project (its classes are targets) has Targets in place of Classes and no Attributes section, only a keypoints project has Keypoints, and Delete is always the last.
  */
 export function sectionsOf(project) {
   const targets = can(project, 'numeric_targets');
-  return ['general', ...(targets ? [] : ['classes']), ...(can(project, 'keypoint_schema') ? ['keypoints'] : []), ...(targets ? [] : ['attributes']),
+  return ['general', targets ? 'targets' : 'classes', ...(can(project, 'keypoint_schema') ? ['keypoints'] : []), ...(targets ? [] : ['attributes']),
     'cvat', 'integrity', 'storage', 'package', 'delete'];
 }
 
@@ -35,6 +35,7 @@ export function sectionsOf(project) {
 const MAKERS = {
   general: generalSection,
   classes: classesSection,
+  targets: (page, id) => classesSection(page, id, true),
   keypoints: keypointsSection,
   attributes: attributesSection,
   cvat: cvatSection,
