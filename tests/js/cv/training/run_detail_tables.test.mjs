@@ -42,6 +42,13 @@ test('partResults: the scalar numbers of a part, then its tables', () => {
   assert.ok(node.querySelector('.tr-table'));
 });
 
+test('partResults: a regression of several targets shows no RMSE or MAE mean of mixed units (#2598)', () => {
+  const part = { rmse: 10.8, mae: 7.8, r2: -0.2, rmse_norm: 1.1, mae_norm: 0.8 };
+  const shown = (selection) => [...partResults(part, selection).querySelectorAll('dt')].map((x) => x.textContent);
+  assert.deepEqual(shown('rmse_norm'), ['R²', 'Normalized RMSE', 'Normalized MAE']);
+  assert.equal(shown('rmse').length, 5);   // one target: its RMSE is in its unit
+});
+
 test('partResults: the test metric with its 95 % interval and the line that explains it (#964)', () => {
   const ci = { metric: 'accuracy', level: 0.95, low: 0.75, high: 0.85, resamples: 200, discarded: 3, images: 40 };
   const node = partResults({ accuracy: 0.8, macro_f1: 0.7, images: 40, ci });
