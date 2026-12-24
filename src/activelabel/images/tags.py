@@ -93,14 +93,36 @@ def add_tag(project_dir: Path, image_ids: list[str], tag: str) -> int:
         How many images got the tag (the ones that had it already are not counted).
 
     Raises:
-        ValueError: the tag is empty or a system tag.
+        ValueError: the tag is empty, a system tag or has a comma (the image list filters by a comma list).
     """
     cleaned = image_tags([tag])
-    if not cleaned:
+    if not cleaned or "," in cleaned[0]:
         raise ValueError(tag)
     with _lock:
         current = load_tags(project_dir)
         return set_tags(project_dir, {i: [*current.get(i, []), cleaned[0]] for i in dict.fromkeys(image_ids)})
+
+
+def remove_tag(project_dir: Path, image_ids: list[str], tag: str) -> int:
+    """Take one tag off some images; their other tags stay.
+
+    Args:
+        project_dir: the project folder.
+        image_ids: the images to untag.
+        tag: the tag to remove (compared as :func:`image_tags` cleans it).
+
+    Returns:
+        How many images had the tag and lost it.
+    """
+    cleaned = image_tags([tag])
+    if not cleaned:
+        return 0
+    with _lock:
+        current = load_tags(project_dir)
+        wanted = {
+            i: [t for t in current[i] if t != cleaned[0]] for i in dict.fromkeys(image_ids) if i in current
+        }
+        return set_tags(project_dir, wanted)
 
 
 def forget_images(project_dir: Path, image_ids: list[str] | set[str]) -> None:

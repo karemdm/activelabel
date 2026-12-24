@@ -19,12 +19,13 @@ const { curationPanel } = await import('../../../../src/activelabel/web/static/j
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
 
 /** The tabs of a step, as the stepper makes them: every pane in one node; the ids shown and the selected one are kept. */
-const SECTIONS = { ids: [], selected: [], counts: {} };
+const SECTIONS = { ids: [], selected: [], counts: {}, tabs: [], open: 'problems' };
 function tabsView(key, label, tabs) {
   SECTIONS.ids = tabs.map((x) => x.id);
+  SECTIONS.tabs = tabs;
   const node = document.createElement('div');
   tabs.forEach((x) => node.append(...x.nodes));
-  return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => 'problems' };
+  return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => SECTIONS.open };
 }
 
 test('the Curation step loads the analysis, updates the step bar and draws the not-analyzed notice', async () => {
@@ -520,13 +521,13 @@ test('#1870: a chip chosen goes into the address, and opening the step on that a
   const asked = [];
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
-    if (path.endsWith('/images')) asked.push(new URL(url, 'http://localhost').searchParams.get('issue'));
+    if (path.endsWith('/images') && !url.includes('facets=true')) asked.push(new URL(url, 'http://localhost').searchParams.get('issue'));   // not the read of the tags
     const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, flagged: 3, thresholds: { dark: 40 } };
     const body = path.endsWith('/images') ? { total: 3, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const open = async () => {
-    const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+    const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
     const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
     document.body.appendChild(panel.node);
     await panel.mount();
@@ -662,5 +663,43 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
+  }
+});
+
+test('#2520 and the address: the problem filter and the tag go in the address only while Problems is the open tab, and come back with it', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) asked.push(new URL(url, 'http://localhost').searchParams);
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 0, blurry: 3 }, flagged: 3, thresholds: { dark: 40 } };
+    const body = path.endsWith('/images') ? { total: 3, items: [], facets: { tags: { night: 2 } } } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    window.history.replaceState(null, '', '/projects/6?tag=night#curation/problems');
+    const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+    document.body.appendChild(panel.node);
+    await panel.mount();
+    await wait();
+    assert.equal(window.location.search, '?tag=night&problem=any');
+    assert.ok(asked.some((q) => q.get('tags') === 'night' && q.get('issue') === 'any'), 'the grid asks for the images with the tag and the problems');
+    assert.equal(panel.node.querySelector('#cur-tag').value, 'night');
+    SECTIONS.open = 'labelcheck';   // Label check and Distribution have neither
+    SECTIONS.tabs.find((x) => x.id === 'labelcheck').onShow();
+    assert.equal(window.location.search, '');
+    SECTIONS.open = 'problems';
+    SECTIONS.tabs.find((x) => x.id === 'problems').onShow();
+    assert.equal(window.location.search, '?tag=night&problem=any');
+    ctx.tab = 'images';   // on another step the filter of Curation stays out of the address
+    window.history.replaceState(null, '', '/projects/6#images');
+    SECTIONS.tabs.find((x) => x.id === 'problems').onShow();
+    assert.equal(window.location.search, '');
+    panel.node.remove();
+  } finally {
+    SECTIONS.open = 'problems';
+    globalThis.fetch = real;
+    window.history.replaceState(null, '', '/');
   }
 });

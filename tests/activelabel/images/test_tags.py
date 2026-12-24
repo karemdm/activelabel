@@ -3,7 +3,15 @@ import json
 import pytest
 
 from activelabel.core.storage import DamagedFile
-from activelabel.images.tags import TAGS_FILE, add_tag, forget_images, image_tags, load_tags, set_tags
+from activelabel.images.tags import (
+    TAGS_FILE,
+    add_tag,
+    forget_images,
+    image_tags,
+    load_tags,
+    remove_tag,
+    set_tags,
+)
 
 
 def test_image_tags_cleans_dedupes_and_drops_system_tags():
@@ -91,3 +99,20 @@ def test_add_tag_keeps_the_other_tags_and_counts_the_images_that_changed(tmp_pat
     assert load_tags(tmp_path) == {"a": ["blurry", "night"], "b": ["night"], "c": ["night"]}
     with pytest.raises(ValueError):
         add_tag(tmp_path, ["a"], "excluded")
+
+
+def test_add_tag_refuses_a_comma_because_the_image_list_filters_by_a_comma_separated_list(tmp_path):
+    with pytest.raises(ValueError):
+        add_tag(tmp_path, ["a"], "a,b")
+    assert load_tags(tmp_path) == {}
+
+
+def test_remove_tag_takes_one_tag_off_and_counts_the_images_that_had_it(tmp_path):
+    set_tags(tmp_path, {"a": ["blurry", "night"], "b": ["night"], "c": ["blurry"]})
+    assert remove_tag(tmp_path, ["a", "b", "c", "never", "a"], " night ") == 2
+    assert load_tags(tmp_path) == {
+        "a": ["blurry"],
+        "c": ["blurry"],
+    }  # b had only that tag: it is not listed any more
+    assert remove_tag(tmp_path, ["a", "b"], "night") == 0
+    assert remove_tag(tmp_path, ["a"], "") == 0 and remove_tag(tmp_path, ["a"], "excluded") == 0

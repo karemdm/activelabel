@@ -46,6 +46,7 @@ export function actionItems(env, o) {
   const item = (label, onclick) => ({ label, onclick, disabled: !!empty, reason: empty });
   return [
     item(t('scopeact.tag'), () => askTag(env, o)),
+    item(t('scopeact.untag'), () => askTag(env, o, true)),
     item(t('scopeact.exclude'), () => askExclude(env, o)),
     ...(o.ids ? [] : [{ separator: true }, item(t('scopeact.check'), () => env.onCheck(o.scope, o.name))]),
   ];
@@ -68,13 +69,19 @@ export function scopeBody(scope, task = null, ids = undefined) {
 /** The task of the actions (null: every image). */
 const taskOf = (env) => (env.task ? env.task() : null);
 
-/** Asks for the tag, then adds it to every image of the scope. */
-async function askTag(env, o) {
-  const tag = await tagDialog(o);
+/**
+ * Asks for the tag, then adds it to every image of the scope (or takes it off them).
+ * @param {ActionsEnv} env What the actions need.
+ * @param {ActionsOf} o The scope.
+ * @param {boolean} [remove] Take the tag off instead of adding it.
+ */
+async function askTag(env, o, remove = false) {
+  const tag = await tagDialog(o, remove);
   if (!tag) return;
   try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/tag`, { json: { ...scopeBody(o.scope, taskOf(env), o.ids), tag } });
-    toast(tn('scopeact.tagged', r.total, { tag }), 'success', 5000);
+    const r = await api('POST', `/projects/${env.projectId}/curation/scope/${remove ? 'untag' : 'tag'}`, { json: { ...scopeBody(o.scope, taskOf(env), o.ids), tag } });
+    if (!remove) toast(tn('scopeact.tagged', r.total, { tag }), 'success', 5000);
+    else toast(r.changed ? tn('scopeact.untagged', r.changed, { tag }) : t('scopeact.untagged_none', { tag }), r.changed ? 'success' : 'info', 5000);
   } catch (err) { toastError(err); }
 }
 
@@ -109,21 +116,23 @@ async function askExclude(env, o) {
 /**
  * The dialog that asks for a tag.
  * @param {ActionsOf} o The scope.
+ * @param {boolean} [remove] The tag is to be taken off the images, not applied.
  * @returns {Promise<string>} The tag typed, or '' when cancelled.
  */
-export function tagDialog(o) {
+export function tagDialog(o, remove = false) {
+  const key = remove ? 'untag' : 'tag';
   return new Promise((resolve) => {
     const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'scope-tag', maxlength: String(TAG_MAX), autocomplete: 'off', required: true }));
-    const title = o.ids ? t('scopeact.tag_title_sel') : t('scopeact.tag_title', { name: o.name });
+    const title = o.ids ? t(`scopeact.${key}_title_sel`) : t(`scopeact.${key}_title`, { name: o.name });
     const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog', 'aria-label': title },
       el('form', { method: 'dialog', class: 'dialog-body' },
         el('h2', null, title),
-        el('p', null, tn(o.ids ? 'scopeact.tag_text_sel' : 'scopeact.tag_text', o.n)),
+        el('p', null, tn(o.ids ? `scopeact.${key}_text_sel` : `scopeact.${key}_text`, o.n)),
         el('div', { class: 'field' }, el('label', { for: 'scope-tag' }, t('scopeact.tag_label')), input),
-        el('p', { class: 'hint' }, t('scopeact.tag_where')),
+        remove ? null : el('p', { class: 'hint' }, t('scopeact.tag_where')),
         el('div', { class: 'form-actions' },
           el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')),
-          el('button', { type: 'submit', value: 'ok', class: 'btn primary' }, t('scopeact.tag_apply'))))));
+          el('button', { type: 'submit', value: 'ok', class: 'btn primary' }, t(`scopeact.${key}_apply`))))));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok' ? input.value.trim() : ''); });
     document.body.appendChild(dlg);
     openModal(dlg);

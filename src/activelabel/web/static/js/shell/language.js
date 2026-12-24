@@ -21,17 +21,22 @@ function reloadIn(code) {
   location.href = url.toString();
 }
 
+/** Drops a `?lang=` from the address: the server already kept the language in a cookie, and the parameter would follow
+ *  into every tab and step of the page. */
+function dropLangParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('lang')) return;
+  url.searchParams.delete('lang');
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 /** Marks the language in the header switch and drops a stale `?lang=` from the address. */
 function paintSwitch(code) {
   for (const link of document.querySelectorAll('.lang-switch a[data-lang]')) {
     if (link.getAttribute('data-lang') === code) link.setAttribute('aria-current', 'true');
     else link.removeAttribute('aria-current');
   }
-  const url = new URL(location.href);
-  if (url.searchParams.has('lang')) {
-    url.searchParams.delete('lang');
-    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  }
+  dropLangParam();
 }
 
 /** Points the links that carry the language (the CSV exports) at the new one. */
@@ -106,6 +111,7 @@ export function onLanguage(node, redraw) {
  * @returns {void}
  */
 export function initLanguage(root = document) {
+  dropLangParam();     // a link with `?lang=` set the language on the server: the address does not keep it
   for (const link of root.querySelectorAll('.lang-switch a[data-lang]')) {
     link.addEventListener('click', (event) => {
       event.preventDefault();

@@ -98,3 +98,29 @@ def test_the_atypical_scope_is_tagged_and_excluded_as_group_minus_one(tmp_path):
     assert test_client.post(f"{URL}/tag", json={**odd, "tag": "odd"}).json() == {"total": 1, "changed": 1}
     assert list(load_tags(state.store.dir(1))) == [ids[3]]
     assert test_client.post(f"{URL}/exclude", json=odd).json() == {"total": 1, "changed": 1, "ids": [ids[3]]}
+
+
+def test_a_tag_is_taken_off_a_scope_and_the_image_list_shows_and_filters_the_tags(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    test_client.post(f"{URL}/tag", json={"group": 1, "tag": "night"})
+    test_client.post(f"{URL}/tag", json={"ids": ids[:3], "tag": "check"})
+    listing = test_client.get("/api/projects/1/images", params={"facets": 1}).json()
+    assert listing["facets"]["tags"] == {"check": 3, "night": 2}
+    assert {i["id"]: i["tags"] for i in listing["items"] if "tags" in i} == {
+        ids[0]: ["check"],
+        ids[1]: ["check"],
+        ids[2]: ["night", "check"],
+        ids[3]: ["night"],
+    }
+    only = test_client.get("/api/projects/1/images", params={"tags": "night", "facets": 1}).json()
+    assert {i["id"] for i in only["items"]} == set(ids[2:])
+    assert only["facets"]["tags"] == {"check": 3, "night": 2}  # picking a tag does not hide the others
+    either = test_client.get("/api/projects/1/images", params={"tags": "night,check", "ids_only": 1}).json()
+    assert either["total"] == 4
+    removed = test_client.post(f"{URL}/untag", json={"group": 1, "tag": "night"})
+    assert removed.json() == {"total": 2, "changed": 2}
+    assert load_tags(state.store.dir(1)) == {ids[0]: ["check"], ids[1]: ["check"], ids[2]: ["check"]}
+    assert test_client.post(f"{URL}/untag", json={"group": 1, "tag": "night"}).json()["changed"] == 0
+    assert test_client.get("/api/projects/1/images", params={"tags": "night"}).json()["total"] == 0
+    comma = test_client.post(f"{URL}/tag", json={"group": 1, "tag": "a,b"})
+    assert (comma.status_code, comma.json()["code"]) == (400, "tag_invalid")

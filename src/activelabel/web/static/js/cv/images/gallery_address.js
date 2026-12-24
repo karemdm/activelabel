@@ -7,7 +7,7 @@ import { SIZES, OBJECT_KEYS, noFilters } from './gallery_filters.js';
 import { ALL } from '../map/cluster_scope.js';
 
 /** The parameters of the gallery, in the order they are written. */
-const KEYS = ['annotated', 'issue', 'class', 'size', 'objects', 'scope', 'name', 'sort', 'page'];
+const KEYS = ['annotated', 'issue', 'class', 'tag', 'size', 'objects', 'scope', 'name', 'sort', 'page'];
 
 /** The status values and the orders the server knows. */
 const STATUSES = ['yes', 'no', 'pre'];
@@ -35,6 +35,7 @@ export function withGallery(search, state) {
   f.annotated.forEach((v) => params.append('annotated', v));
   if (f.issue) params.set('issue', '1');
   f.classes.forEach((v) => params.append('class', v));
+  f.tags.forEach((v) => params.append('tag', v));
   f.size.forEach((v) => params.append('size', v));
   if (f.objects != null) params.set('objects', f.objects);
   if (f.scope && f.scope !== ALL) params.set('scope', f.scope);
@@ -63,6 +64,7 @@ export function galleryFromSearch(search) {
       annotated: some('annotated', STATUSES),
       issue: params.has('issue'),
       classes: [...new Set(params.getAll('class'))].filter(Boolean),
+      tags: [...new Set(params.getAll('tag'))].filter(Boolean),
       size: some('size', SIZES),
       objects: objects != null && OBJECT_KEYS.includes(objects) ? objects : null,
       scope: SCOPE.test(scope) ? scope : ALL,

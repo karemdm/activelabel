@@ -20,6 +20,7 @@ from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
+from activelabel.images import tags as image_tags
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
@@ -72,7 +73,8 @@ class ImageQuery:
         objects_max: Keep the images with at most this many labels.
         size: Comma-separated object sizes (``tiny``, ``small``, ``medium``, ``large``): keep the images with
             a box of any of them.
-        facets: Also answer ``facets``: images per value of each of these four filters, among the images
+        tags: Comma-separated tags (``Apply tag…``): keep the images with any of them.
+        facets: Also answer ``facets``: images per value of each of these five filters, among the images
             the other filters keep.
             ``facets.issue.any`` has the images with a curation problem among those the label filters keep
             (0 until the Curation checks ran).
@@ -110,6 +112,7 @@ class ImageQuery:
     objects_min: int | None = Query(None, ge=0)
     objects_max: int | None = Query(None, ge=0)
     size: str = ""
+    tags: str = ""
     facets: bool = False
     ids_only: bool = False
     offset: int = Query(0, ge=0)
@@ -133,7 +136,7 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
     project_dir = state.store.dir(project_id)
     try:
         wanted = filters.parse(
-            query.annotated, query.classes, query.objects_min, query.objects_max, query.size
+            query.annotated, query.classes, query.objects_min, query.objects_max, query.size, query.tags
         )
         records = _restricted(state, project_id, query)
         scores = uniqueness.saved_scores(project_dir)
@@ -151,7 +154,7 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
             query,
             wanted,
             (_in_scope(project_dir, records, query), records),
-            images_query.Ranks(scores, suggested),
+            images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir)),
         )
     except CodedError as error:
         raise coded_error(error) from None
@@ -283,6 +286,7 @@ def _ranked(
     ):  # one pass over the labels of the images kept
         # worked out once per version (#1009); with facets, also for the images of the other scopes
         facts = filters.facts_for(annotations, (r.id for r in (unscoped if query.facets else records)))
+        facts = filters.with_tags(facts, ranks.tags)
     counted = None
     if query.facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)

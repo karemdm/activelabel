@@ -7,7 +7,7 @@ const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Images · App
 for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, Node: dom.window.Node, localStorage: dom.window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { switchLanguage, onLanguage, languageSwitch, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
+const { switchLanguage, onLanguage, languageSwitch, initLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
 const i18n = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 
 const EN = { save: 'Save', images: 'Images', selected_one: '{n} selected', selected_other: '{n} selected', size: 'Size {a} of {b}', same: 'OK', search: 'Search' };
@@ -88,4 +88,16 @@ test('#2201: a title the screen writes is written again from its parts, so a nam
   globalThis.fetch = window.fetch;
   await switchLanguage('pt');
   assert.equal(document.title, 'Imagens · Save', 'the project named "Save" is not "Salvar"');
+});
+
+test('a ?lang= in the address is dropped when the page starts, so it does not follow into every tab and step', () => {
+  window.history.replaceState(null, '', '/projects/2?lang=en&problem=any#curation/problems');
+  globalThis.location = window.location;
+  globalThis.history = window.history;
+  document.body.innerHTML = '<div class="lang-switch"><a data-lang="en" href="?lang=en">EN</a><a data-lang="pt" href="?lang=pt">PT</a></div>';
+  initLanguage();
+  assert.equal(window.location.pathname + window.location.search + window.location.hash, '/projects/2?problem=any#curation/problems');
+  initLanguage();   // nothing to drop the second time
+  assert.equal(window.location.search, '?problem=any');
+  window.history.replaceState(null, '', '/');
 });
