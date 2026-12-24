@@ -214,11 +214,9 @@ def test_detections_are_evaluated_with_the_map_and_their_misses(detection):
     assert metrics["precision"] == 0.5 and metrics["recall"] == 0.5 and metrics["f1"] == 0.5
     assert 0 < metrics["map"] <= 1
     assert result["worst"] == ["i3", "i1", "i2"]  # two mistakes, then one each; i0 was right
-    assert result["worst_notes"] == {
-        "i3": {"fp": 1, "fn": 1},
-        "i1": {"fp": 0, "fn": 1},
-        "i2": {"fp": 1, "fn": 0},
-    }
+    counts = {i: {"fp": note["fp"], "fn": note["fn"]} for i, note in result["worst_notes"].items()}
+    assert counts == {"i3": {"fp": 1, "fn": 1}, "i1": {"fp": 0, "fn": 1}, "i2": {"fp": 1, "fn": 0}}
+    assert all(note["boxes"] for note in result["worst_notes"].values())  # each note carries its boxes
     assert result["confusion"]["missing"] is True and result["confusion"]["other"] is False
     assert len(result["confusion"]["matrix"]) == len(result["confusion"]["classes"]) + 1
     assert result["fields"] == ["eval_m4", "eval_m4_tp", "eval_m4_fp", "eval_m4_fn"]

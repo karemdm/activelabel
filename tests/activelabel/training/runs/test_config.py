@@ -46,7 +46,7 @@ def test_validation_normalises():
     assert validate(_cfg(), "classification", 3).fold == "all"
     assert validate(_cfg(fold=2), "classification", 3).fold == 2
     assert validate(_cfg(model="lraspp_mobilenet_v3_large"), "segmentation").metric == "miou"
-    assert validate(_cfg(model="maskrcnn_resnet50_fpn"), "segmentation").metric == "map50_95"
+    assert validate(_cfg(model="maskrcnn_resnet50_fpn"), "segmentation").metric == "mask_map50_95"
 
 
 def test_yaml_round_trip_has_no_device_or_paths():

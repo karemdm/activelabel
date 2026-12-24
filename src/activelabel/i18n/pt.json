@@ -3177,6 +3177,8 @@
   "error.run_val_no_objects": "A parte de validação não tem objetos anotados.",
   "error.run_no_keypoints": "As anotações não têm pontos-chave.",
   "error.run_labels_unusable": "{count} imagens desta versão da divisão têm anotações sem a forma que um modelo de {kind} usa no treino (por exemplo {examples}): crie uma nova versão, que deixa essas anotações de fora.",
+  "error.run_labels_unusable_one": "{count} imagem desta versão da divisão tem anotações sem a forma que um modelo de {kind} usa no treino (por exemplo {examples}): crie uma nova versão, que deixa essas anotações de fora.",
+  "error.run_labels_unusable_other": "{count} imagens desta versão da divisão têm anotações sem a forma que um modelo de {kind} usa no treino (por exemplo {examples}): crie uma nova versão, que deixa essas anotações de fora.",
   "error.dataset_no_validation": "Esta versão dos dados não tem imagens de validação: faça uma versão com validação.",
   "error.dataset_train_empty": "A parte de treino desta versão dos dados não tem imagens: faça outra versão.",
   "error.dataset_wrong_type": "Esta versão dos dados foi feita para outro tipo de projeto.",

@@ -139,7 +139,7 @@ def test_a_model_that_does_not_fit_the_project_is_a_400(client):
     test_client, state = client
     state.store.update(1, task="detection")
     response = test_client.post(URL, json={})
-    assert code(response, 400) == "evaluation_model_unusable"
+    assert code(response, 400) == "preannotation_kind_mismatch"
     assert "the project is now" in response.json()["detail"]
 
 
