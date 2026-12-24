@@ -10,7 +10,7 @@ import { once } from '../../shell/dialogs.js';
 import { fill, icon } from '../../shell/dom.js';
 import { listSeparator, num, t, tn, tr } from '../../shell/i18n.js';
 import { PLAN_DELAY_MS, singleClassRisk } from './new_run_rules.js';
-import { reviewModelName, reviewNodes } from './review_step.js';
+import { reviewModelName, reviewNodes, setupFacts } from './review_step.js';
 import { augEntries, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchSpace } from './new_run_search.js';
 import { readReplicas } from './new_run_replicas.js';
@@ -28,6 +28,7 @@ export async function showReview(state) {
     const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
     state.review = plan.review;
+    state.reviewDownloadMb = plan.download_mb;
     fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
     state.reviewing = true;
     state.formMain.hidden = true;
@@ -45,7 +46,8 @@ export async function showReview(state) {
 
 /**
  * What the form chose that changes the result and the table of the review does not show: the version, how it starts,
- * the metric of the best epoch and the device.
+ * the metric of the best epoch, the device and, while the training environment is missing, what the run installs and
+ * downloads first.
  *
  * @param {NewRunState} state The dialog's state.
  * @returns {Array<[string, string]>} `[name, value]` pairs, as the form shows them.
@@ -59,7 +61,7 @@ export function reviewFacts(state) {
     [t('tr.start'), start],
     [t('tr.select_metric'), chosen(state.metricSel)],
     [t('tr.device_label'), chosen(state.deviceSel)],
-  ].filter(([, value]) => value));
+  ].filter(([, value]) => value).concat(setupFacts(state.st.env, state.reviewDownloadMb)));
 }
 
 /**
