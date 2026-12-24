@@ -3,6 +3,7 @@
 import copy
 import json
 import threading
+from functools import partial, partialmethod
 from pathlib import Path
 
 import pytest
@@ -45,16 +46,25 @@ def store_status(state, n):
     return RunStore(state.store.dir(1)).get(n)["status"]
 
 
+def _build_spec_noting_device(seen, real, *args, **kwargs):
+    """``build_spec`` that notes the device of the spec it builds."""
+    spec = real(*args, **kwargs)
+    seen.append(spec["device"])
+    return spec
+
+
+def _update_noting_progress(self, seen, real, done=None, total=None, message=None):
+    """``Progress.update`` that notes the done and total the job shows after the call's values are applied."""
+    if done is not None or total is not None:
+        job = self._job
+        seen.append((job.done if done is None else done, job.total if total is None else total))
+    real(self, done, total, message)
+
+
 def record_devices(monkeypatch):
     """Make build_spec note the device it is given, single or composite run (the real one still runs)."""
-    seen = []
-    real = queue_runner.build_spec
-
-    def spy(*args, **kwargs):
-        spec = real(*args, **kwargs)
-        seen.append(spec["device"])
-        return spec
-
+    seen: list = []
+    spy = partial(_build_spec_noting_device, seen, queue_runner.build_spec)
     monkeypatch.setattr(queue_runner, "build_spec", spy)
     monkeypatch.setattr(run_children, "build_spec", spy)
     return seen
@@ -230,16 +240,8 @@ def detection_version(client, state):
 
 
 def record_progress(monkeypatch):
-    seen = []
-    real = Progress.update
-
-    def update(self, done=None, total=None, message=None):
-        if done is not None or total is not None:
-            job = self._job
-            seen.append((job.done if done is None else done, job.total if total is None else total))
-        real(self, done, total, message)
-
-    monkeypatch.setattr(Progress, "update", update)
+    seen: list = []
+    monkeypatch.setattr(Progress, "update", partialmethod(_update_noting_progress, seen, Progress.update))
     return seen
 
 

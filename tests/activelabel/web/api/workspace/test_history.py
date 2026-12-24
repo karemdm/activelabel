@@ -5,6 +5,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from api_client import make_client
+from raisers import Raises
 
 from activelabel.jobs.jobs import Job
 
@@ -159,9 +160,7 @@ def test_a_run_that_changes_is_read_again_and_the_failures_count_reads_no_versio
         json.dumps({"number": 1, "status": "failed", "created": _ago(0), "finished": _ago(0)}), "utf-8"
     )
 
-    def no_versions(*_args, **_kwargs):
-        raise AssertionError("the versions are read")
-
+    no_versions = Raises(AssertionError("the versions are read"))
     monkeypatch.setattr("activelabel.datasets.store.DatasetStore.versions", no_versions)
     assert _ids(client.get(url)) == ["run-1-1"]
     assert client.get("/api/activity/history?type=import").json()["total"] == 0

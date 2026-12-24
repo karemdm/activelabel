@@ -18,20 +18,20 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 BASELINE: set[str] = set()  # every nested definition is gone; keep it empty
 
 
+def _visit(node: ast.AST, scopes: list[ast.AST], relative: str, found: set[str]) -> None:
+    """Collect in ``found`` the definitions under ``node`` whose nearest enclosing scope is a function."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (*FUNCTIONS, ast.ClassDef)):
+            if scopes and isinstance(scopes[-1], FUNCTIONS):
+                found.add(f"{relative}:{'.'.join(s.name for s in scopes)}.{child.name}")
+            _visit(child, [*scopes, child], relative, found)
+        else:
+            _visit(child, scopes, relative, found)
+
+
 def _nested_definitions(path: Path) -> set[str]:
     found: set[str] = set()
-    relative = path.relative_to(SOURCE).as_posix()
-
-    def visit(node: ast.AST, scopes: list[ast.AST]) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (*FUNCTIONS, ast.ClassDef)):
-                if scopes and isinstance(scopes[-1], FUNCTIONS):
-                    found.add(f"{relative}:{'.'.join(s.name for s in scopes)}.{child.name}")
-                visit(child, [*scopes, child])
-            else:
-                visit(child, scopes)
-
-    visit(ast.parse(path.read_text(encoding="utf-8")), [])
+    _visit(ast.parse(path.read_text(encoding="utf-8")), [], path.relative_to(SOURCE).as_posix(), found)
     return found
 
 
