@@ -3,6 +3,7 @@
 import logging
 import tempfile
 import weakref
+from functools import partial
 
 import pytest
 from make_video import make_video
@@ -97,20 +98,20 @@ class _Frame(bytearray):
     """A buffer that can be counted while alive (bytes cannot be weakly referenced)."""
 
 
+def _tracked_frame(alive, most, original, settings, task_id, frame):
+    """``frame`` that notes how many frames are alive at once."""
+    data = _Frame(original(settings, task_id, frame))
+    alive.append(weakref.ref(data))
+    most[0] = max(most[0], sum(1 for r in alive if r() is not None) + 1)
+    return data
+
+
 def test_frames_are_not_all_held_in_memory(tmp_path):
     remote = FakeRemote()
     items = _frames(remote, 12)
     alive: list[weakref.ref] = []
     most = [0]
-    original = remote.frame
-
-    def tracked(settings, task_id, frame):
-        data = _Frame(original(settings, task_id, frame))
-        alive.append(weakref.ref(data))
-        most[0] = max(most[0], sum(1 for r in alive if r() is not None) + 1)
-        return data
-
-    remote.frame = tracked
+    remote.frame = partial(_tracked_frame, alive, most, remote.frame)
     store, project, args = _import(tmp_path, remote, items)
     remote_import.import_remote_task(*args)
     assert len(Manifest(store.dir(project.id)).all()) == 12

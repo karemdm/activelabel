@@ -1,6 +1,7 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,28 +44,34 @@ class Context:
         self.triggered.append((uri, params))
 
 
+class _Handler(BaseHTTPRequestHandler):
+    """Answers from the ``routes`` of its server and notes each request in its ``seen``."""
+
+    def answer(self):
+        """Answer the request with the status and JSON body of its route, or a 404."""
+        self.server.seen.append((self.command, self.path))  # type: ignore[attr-defined]
+        routes = self.server.routes  # type: ignore[attr-defined]
+        status, body = routes.get((self.command, self.path), (404, {"detail": "no such route"}))
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *args):
+        """Keep the test output quiet."""
+
+
 @pytest.fixture
 def server():
     """A fake ActiveLabel server on a free local port: ``routes`` maps (method, path) to (status, JSON)."""
     routes: dict = {}
     seen: list = []
 
-    class Handler(BaseHTTPRequestHandler):
-        def answer(self):
-            seen.append((self.command, self.path))
-            status, body = routes.get((self.command, self.path), (404, {"detail": "no such route"}))
-            data = json.dumps(body).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        do_GET = do_POST = answer
-
-        def log_message(self, *args):
-            pass
-
-    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    httpd = HTTPServer(("127.0.0.1", 0), _Handler)
+    httpd.routes, httpd.seen = routes, seen  # type: ignore[attr-defined]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_port}", routes, seen
@@ -310,12 +317,8 @@ def test_the_output_links_to_the_review():
 
 
 def test_the_operator_is_registered_and_placed_in_the_grid():
-    registered = []
-
-    class Plugin:
-        register = registered.append
-
-    plugin.register(Plugin)
+    registered: list = []
+    plugin.register(SimpleNamespace(register=registered.append))
     assert registered == [plugin.SendToActiveLabel, plugin.SendFromImage, plugin.EditInActiveLabel]
     op = plugin.SendToActiveLabel()
     assert op.config.name == "send_to_activelabel"

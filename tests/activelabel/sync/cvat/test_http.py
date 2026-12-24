@@ -1,5 +1,6 @@
 import pytest
 import requests
+from raisers import Raises
 
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
@@ -65,12 +66,14 @@ def test_failed_answers_become_readable_errors(monkeypatch, status, error, code)
     assert caught.value.code == code
 
 
-def test_network_errors_do_not_repeat_the_exception(monkeypatch) -> None:
-    class Dead:
-        def get(self, *args, **kwargs):
-            raise requests.ConnectionError("pw-secret leaked?")
+class _Dead:
+    """A session whose every request fails to connect."""
 
-    monkeypatch.setattr(requests, "Session", Dead)
+    get = Raises(requests.ConnectionError("pw-secret leaked?"))
+
+
+def test_network_errors_do_not_repeat_the_exception(monkeypatch) -> None:
+    monkeypatch.setattr(requests, "Session", _Dead)
     with pytest.raises(ToolError) as caught:
         Http(SETTINGS).get("/api/projects")
     assert caught.value.code == "cvat_unreachable" and "pw-secret" not in str(caught.value)

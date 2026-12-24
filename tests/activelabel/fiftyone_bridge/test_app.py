@@ -2,6 +2,7 @@
 
 import socket
 import threading
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -90,22 +91,26 @@ def test_default_port_is_dedicated():
     assert app.APP_PORT == 5161
 
 
+class _FakeSession:
+    """The session ``launch_app`` gives back."""
+
+    def __init__(self, port):
+        self.port = port
+
+
+def _launch_unless_busy(tried, target, port, remote):
+    """``fo.launch_app`` where the ports below 5163 are busy."""
+    tried.append(port)
+    if port < 5163:
+        raise OSError("busy")
+    return _FakeSession(port)
+
+
 def test_launch_app_tries_next_port_when_busy(tmp_path, project, monkeypatch):
     manifest = build(tmp_path, 1)
     dataset = push.sync_dataset(project, manifest, None)
-    tried = []
-
-    class Fake:
-        def __init__(self, port):
-            self.port = port
-
-    def fake_launch(target, port, remote):
-        tried.append(port)
-        if port < 5163:
-            raise OSError("busy")
-        return Fake(port)
-
-    monkeypatch.setattr(app.fo, "launch_app", fake_launch)
+    tried: list = []
+    monkeypatch.setattr(app.fo, "launch_app", partial(_launch_unless_busy, tried))
     monkeypatch.setattr(app, "_session", None)
     monkeypatch.setattr(app, "port_answers", lambda port: False)
     url = app.launch_app(dataset)

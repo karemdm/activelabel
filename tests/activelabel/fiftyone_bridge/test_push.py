@@ -127,18 +127,18 @@ def test_sync_reports_how_many_images_it_has_handled(tmp_path, project):
     assert seen[0] == (0, 3) and seen[-1] == (3, 3)
 
 
-def test_the_app_port_is_5161_unless_the_environment_names_another():
+def _app_port(value):
+    """The ``APP_PORT`` of a new process whose ``ACTIVELABEL_FIFTYONE_PORT`` is ``value`` (unset for None)."""
     code = "from activelabel.fiftyone_bridge import app as b; print(b.APP_PORT)"
+    env = {k: v for k, v in os.environ.items() if k != "ACTIVELABEL_FIFTYONE_PORT"}
+    if value is not None:
+        env["ACTIVELABEL_FIFTYONE_PORT"] = value
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
+    return int(out.stdout.strip())
 
-    def port(value):
-        env = {k: v for k, v in os.environ.items() if k != "ACTIVELABEL_FIFTYONE_PORT"}
-        if value is not None:
-            env["ACTIVELABEL_FIFTYONE_PORT"] = value
-        out = subprocess.run(
-            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
-        )
-        return int(out.stdout.strip())
 
+def test_the_app_port_is_5161_unless_the_environment_names_another():
+    port = _app_port
     assert (port(None), port(""), port("5183")) == (5161, 5161, 5183)
 
 
