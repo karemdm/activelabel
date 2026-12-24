@@ -117,7 +117,7 @@ def test_a_model_that_does_not_fit_the_project_is_a_conflict(client):
     test_client, state = client
     state.store.update(1, task="detection")
     response = test_client.post(URL, json={"model": 1})
-    assert code(response, 409) == "preannotation_kind_mismatch"
+    assert code(response, 400) == "preannotation_kind_mismatch"
     assert "the project is now" in response.json()["detail"]
 
 

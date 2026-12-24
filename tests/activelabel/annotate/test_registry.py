@@ -19,8 +19,8 @@ def test_overrides_win(monkeypatch):
 
 
 def test_fiftyone_tool_without_fiftyone_says_how_to_install_it(monkeypatch):
-    monkeypatch.setattr(registry, "FIFTYONE", False)
-    with pytest.raises(ToolError) as caught:
+    monkeypatch.setattr(optional, "FIFTYONE", False)
+    with pytest.raises(optional.FeatureMissing) as caught:
         registry.get_tool("fiftyone")
     assert caught.value.code == "fiftyone_not_installed"
     assert caught.value.params == {"install": optional.FIFTYONE_INSTALL}

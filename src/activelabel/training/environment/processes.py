@@ -18,8 +18,9 @@ import threading
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, ClassVar
 
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.threads import cpu_threads
 from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.preannotate import run as preannotate
@@ -51,8 +52,14 @@ NOT_SUPPORTED = "is not supported"
 PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 
 
-class RunnerError(RuntimeError):
-    """A readable reason why a run cannot start or failed, with a translation code when there is one."""
+class RunnerError(CodedError):
+    """A readable reason why a run cannot start or failed, with a translation code when there is one.
+
+    A coded error (HTTP 400 at the web layer; :class:`RunConflict` is a 409). The code is an empty text
+    when the failure has none: the web layer then sends ``run_failed`` and the English message as the text.
+    """
+
+    FALLBACK_CODE: ClassVar[str] = "run_failed"
 
     def __init__(self, message: str, code: str = "", params: dict[str, Any] | None = None) -> None:
         """Keep the message and, when known, its code and parameters.
@@ -62,9 +69,11 @@ class RunnerError(RuntimeError):
             code: a key ``error.<code>`` of the translations ("" when the failure has none).
             params: the values the translated text names.
         """
-        super().__init__(message)
-        self.code = code
-        self.params = dict(params or {})
+        super().__init__(code, message, **(params or {}))
+
+
+class RunConflict(RunnerError, ConflictError):
+    """A run the state of the project or of the run refuses for now (HTTP 409): one that cannot resume."""
 
 
 #: Windows reports a process ended by the system (access violation, stack overflow, fail-fast...) with an

@@ -171,10 +171,8 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
             if model is None:
                 return label_estimate_job.start(state.runner, project, project_dir, scope)
             return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
-    except RunnerError as error:
-        raise ApiError(409, error.code or "mistakenness_model_unusable", str(error), **error.params) from None
-    except NotFoundError:
-        raise  # an unknown model is a 404 (central handler), not a refused start
+    except (RunnerError, NotFoundError):
+        raise  # the central handler answers with the status of the kind of error (an unknown model is a 404)
     except CodedError as error:
         raise ApiError(409, error.code, str(error), **error.params) from None
 

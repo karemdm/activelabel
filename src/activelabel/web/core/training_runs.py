@@ -16,7 +16,7 @@ from activelabel.training.environment.licences import (
     LicenceStore,
     licence_of_model,
 )
-from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs.config import (
     ConfigError,
     RunConfig,
@@ -269,16 +269,14 @@ def queue_run(state: AppState, project: Project, config: RunConfig, device: str 
         The new run, queued.
 
     Raises:
-        ApiError: the configuration is not right, or the training environment would be in a folder too long
+        ApiError: the configuration is not right.
+        TrainingEnvError: the training environment would be in a folder too long
             for Windows (``path_too_long``).
     """
     store = run_store(state, project.id)
-    try:
-        TrainingEnvironment(
-            state.settings.workspace
-        ).check_path()  # a folder Windows would refuse: no run to fail
-    except TrainingEnvError as error:
-        raise ApiError(400, error.code, str(error), **error.params) from None
+    TrainingEnvironment(
+        state.settings.workspace
+    ).check_path()  # a folder Windows would refuse: no run to fail
     # A delete or restore waits, no run is stored on a deleted project, and the version is checked and used
     # in one step: deleting it (also under this lock) cannot slip in between.
     with state.starting(project.id):

@@ -499,11 +499,8 @@ def check_own_model(project_id: int, number: int, state: AppState = STATE) -> di
         The model, its check queued.
     """
     project = state.project(project_id)
-    try:
-        with state.starting(project.id):  # a write of the project waits or is waited for
-            return own_checks.start(state.runner, project, state.store.dir(project_id), number)
-    except RunnerError as error:
-        raise ApiError(400, "own_check_refused", str(error), detail=str(error)) from None
+    with state.starting(project.id):  # a write of the project waits or is waited for
+        return own_checks.start(state.runner, project, state.store.dir(project_id), number)
 
 
 @router.post("/projects/{project_id}/models")

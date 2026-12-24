@@ -10,10 +10,9 @@ from pydantic import Field
 
 from activelabel.i18n import pick_language
 from activelabel.training.environment import devices
-from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict
 from activelabel.web.core.api_common import UPLOADS, Body
-from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.errors import bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
 
@@ -92,15 +91,10 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
         raise bad_request(error) from None
-    try:
-        with state.starting(project.id):  # a write of the project waits or is waited for
-            return batch_predict.start(
-                state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
-            )
-    except RunnerError as error:
-        raise ApiError(
-            400, error.code or "batch_prediction_model_unusable", str(error), **error.params
-        ) from None
+    with state.starting(project.id):  # a write of the project waits or is waited for
+        return batch_predict.start(
+            state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
+        )
 
 
 @router.delete(URL)

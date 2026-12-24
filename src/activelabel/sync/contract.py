@@ -10,8 +10,9 @@ are the same for every tool. The contract lives with the sync, the lowest packag
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.labels.model import Label
 from activelabel.workspace.projects import Project
 
@@ -19,7 +20,7 @@ TOOLS = ("fiftyone", "cvat")
 GROUND_TRUTH = "ground_truth"
 
 
-class ToolError(RuntimeError):
+class ToolError(CodedError):
     """A readable problem with a tool (bad login, server not reachable, task deleted...).
 
     The message is English (API and logs). An error the interface should show in its own language also
@@ -31,10 +32,25 @@ class ToolError(RuntimeError):
         params: values for the translated text, e.g. ``{"status": 500}``.
     """
 
+    FALLBACK_CODE: ClassVar[str] = "tool_failed"
+
     def __init__(self, message: str, code: str = "", **params: Any) -> None:
-        super().__init__(message)
-        self.code = code
-        self.params = params
+        """Keep the message and, when known, its code and parameters.
+
+        Args:
+            message: the readable (English) message.
+            code: stable identifier ("" when the problem has none).
+            **params: the values the translated text names.
+        """
+        super().__init__(code, message, **params)
+
+
+class ToolConflict(ToolError, ConflictError):
+    """A problem of a tool the state of the projects refuses for now (HTTP 409): a project already linked."""
+
+
+class ToolNotFound(ToolError, NotFoundError):
+    """Something a tool names that does not exist (HTTP 404): a remote project or task."""
 
 
 def need_dataset(dataset: Any) -> None:

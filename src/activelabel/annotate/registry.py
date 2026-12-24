@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
-from activelabel.core.optional import FIFTYONE, FIFTYONE_INSTALL
+from activelabel.core.optional import require_fiftyone
 from activelabel.sync.contract import AnnotationTool, ToolError
 
 OVERRIDES: dict[str, AnnotationTool] = {}  # tests register fakes here
@@ -19,16 +19,12 @@ def get_tool(name: str) -> AnnotationTool:
         The tool.
 
     Raises:
-        ToolError: unknown or not available tool (``fiftyone_not_installed`` without FiftyOne).
+        FeatureMissing: ``fiftyone`` without FiftyOne installed (code ``fiftyone_not_installed``, HTTP 501).
+        ToolError: unknown tool.
     """
     if name in OVERRIDES:
         return OVERRIDES[name]
-    if name == "fiftyone" and not FIFTYONE:
-        raise ToolError(
-            f"FiftyOne is not installed. Add it with: {FIFTYONE_INSTALL}",
-            "fiftyone_not_installed",
-            install=FIFTYONE_INSTALL,
-        )
     if name == "fiftyone":
+        require_fiftyone()
         return FiftyOneTool()
     raise ToolError(f"The tool '{name}' is not available.")

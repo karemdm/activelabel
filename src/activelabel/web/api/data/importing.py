@@ -14,7 +14,6 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import remote_import
 from activelabel.sync.contract import ToolError, ToolSettings
-from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, need_fiftyone, tool_failure
@@ -192,16 +191,14 @@ def start_import(body: ImportBody, state: AppState = STATE) -> dict[str, Any]:
     remote_id = str(body.remote_id)
     guard = getattr(importer, "already_imported", None)  # a project that already has a local one linked
     if guard is not None and body.kind == "project" and (again := guard(state.store, settings, remote_id)):
-        raise tool_failure(again, body.tool, 409) from again
+        raise tool_failure(again, body.tool) from again
     try:
         found = importer.check_remote(settings, body.kind, remote_id)
-    except RemoteNotFound as exc:
-        raise tool_failure(exc, body.tool, 404) from exc
     except ToolError as exc:
         raise tool_failure(exc, body.tool) from exc
     parent = found.get("project_id")  # set for a task that belongs to a project
     if guard is not None and parent and (again := guard(state.store, settings, str(parent))):
-        raise tool_failure(again, body.tool, 409) from again
+        raise tool_failure(again, body.tool) from again
     if body.kind == "task" and not parent:  # only a task outside any project is read with FiftyOne
         need_fiftyone()
     job = partial(_import_job, importer, state, settings, body, remote_id)

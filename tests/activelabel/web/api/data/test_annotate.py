@@ -9,8 +9,8 @@ from api_client import make_client, upload
 from raisers import Raises
 from sample_images import make_image
 
-from activelabel.annotate import registry
 from activelabel.annotations.links import label_hash
+from activelabel.core import optional
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import (
@@ -36,7 +36,7 @@ def test_sending_to_fiftyone_without_it_installed_has_the_code_the_interface_tra
 ) -> None:
     """Light install (#218): "Send to FiftyOne" answered an English 400 without a code, so the Portuguese
     interface showed English; now it is the 501 ``fiftyone_not_installed`` of the other FiftyOne parts."""
-    monkeypatch.setattr(registry, "FIFTYONE", False)
+    monkeypatch.setattr(optional, "FIFTYONE", False)
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
     response = client.post("/api/projects/1/annotate", json={"tool": "fiftyone", "scope": "all"})

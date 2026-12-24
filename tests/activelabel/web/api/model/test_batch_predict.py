@@ -74,7 +74,7 @@ def test_a_model_that_cannot_predict_is_refused(project, tmp_path, monkeypatch):
     send(client, tmp_path)
     monkeypatch.setattr(runner, "predictor", _unusable)
     response = client.post(URL, json={"model": 1})
-    assert response.status_code == 400 and response.json()["code"] == "batch_prediction_model_unusable"
+    assert response.status_code == 400 and response.json()["code"] == "run_failed"
 
 
 def _unusable(project_id, model):
