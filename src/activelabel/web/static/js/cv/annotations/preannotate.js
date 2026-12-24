@@ -3,7 +3,7 @@
  * result. */
 import { annotatorPath } from '../annotator/annotator_queue.js';
 import { deviceName, metricName } from '../common/names.js';
-import { api } from '../../shell/api.js';
+import { api, jobFailure } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -487,7 +487,7 @@ function historyBlock(block) {
       const parts = [done, c.replaced ? tn('pre.result_replaced', c.replaced) : null, c.at_limit ? tn('pre.limit_short', c.at_limit) : null];   // the suggestions it took away (#1808); images the limit may have cut (#1809)
       return parts.filter(Boolean).join(' · ');
     }
-    if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : r.error}`;
+    if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : jobFailure(r)}`;   // the failure in the language of the page, by its code
     const kept = r.counts || {};
     if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: num(kept.images), objects: num(kept.objects || 0) });   // what a stopped run wrote stays (#1810)
     return t('tr.st_cancelled');
