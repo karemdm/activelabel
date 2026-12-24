@@ -125,22 +125,92 @@ export function queueList(o) {
     ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f))));
   const list = el('ol', { class: 'annot-rows' });
   const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, list);
+  /** @type {QueueView} */
+  const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), rowPx: ROW_PX };
+  list.addEventListener('scroll', () => drawWindow(view), { passive: true });
   return {
     element,
     render(items, rows, at, failed) {
-      fill(list, ...rows.map((i) => {
-        const item = items[i];
-        const dot = failed.has(item.id) ? 'is-failed' : (o.isDone ?? isLabelled)(item) ? 'is-done' : '';
-        return el('li', {}, el('button', {
-          type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
-        },
-        el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
-        el('span', { class: 'annot-row-n' }, num(i + 1)),
-        el('span', { class: `annot-dot ${dot}`, 'aria-label': t(dot === 'is-failed' ? 'annotator.row_failed' : dot ? 'annotator.row_done' : 'annotator.row_todo') })));
-      }));
-      list.querySelector('.is-current')?.scrollIntoView?.({ block: 'nearest' });
+      Object.assign(view, { items, rows, at, failed });
+      showCurrent(view);
+      drawWindow(view);
     },
   };
+}
+
+/**
+ * What the queue list draws from: only the rows in sight are in the page, so a queue of 20,000 images keeps a few
+ * dozen rows and a step to the next image does not rebuild them all.
+ * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, isDone?: (item: any) => boolean},
+ *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, rowPx: number}} QueueView
+ */
+
+/** Height of a row of the queue list until one is measured (a 42 px thumbnail and its padding). */
+const ROW_PX = 50;
+/** Rows drawn above and below the ones in sight, so a quick scroll does not show an empty list. */
+const OVERSCAN = 10;
+/** Rows drawn when the list has no height yet (hidden, or before the first layout). */
+const MIN_ROWS = 40;
+
+/**
+ * Scrolls the list so the image now is in sight, when it is not.
+ * @param {QueueView} view The list.
+ */
+function showCurrent(view) {
+  const place = view.rows.indexOf(view.at);
+  if (place < 0) return;
+  const top = place * view.rowPx;
+  const height = view.list.clientHeight;
+  if (top < view.list.scrollTop) view.list.scrollTop = top;
+  else if (height && top + view.rowPx > view.list.scrollTop + height) view.list.scrollTop = top + view.rowPx - height;
+}
+
+/**
+ * Draws the rows in sight between two spacers that keep the height of the whole queue.
+ * @param {QueueView} view The list.
+ */
+function drawWindow(view) {
+  const { list, rows, rowPx } = view;
+  const shown = Math.max(MIN_ROWS, Math.ceil(list.clientHeight / rowPx) + 2 * OVERSCAN);
+  // a filter that leaves fewer rows than the old scroll reached starts from the end of the new list
+  const first = Math.max(0, Math.min(Math.floor(list.scrollTop / rowPx) - OVERSCAN, rows.length - shown));
+  const last = Math.min(rows.length, first + shown);
+  fill(list, gap(first, rowPx), ...rows.slice(first, last).map((i, k) => queueRow(view, i, first + k)), gap(rows.length - last, rowPx));
+  const drawn = list.querySelector('.annot-row')?.closest('li')?.offsetHeight;
+  if (drawn && drawn !== view.rowPx) {   // the real height, once laid out
+    view.rowPx = drawn;
+    showCurrent(view);
+    drawWindow(view);
+  }
+}
+
+/**
+ * The empty space that stands for rows not drawn, so the scroll bar keeps the size of the whole queue.
+ * @param {number} count The rows it stands for.
+ * @param {number} rowPx The height of a row.
+ * @returns {HTMLElement} The spacer.
+ */
+function gap(count, rowPx) {
+  return el('li', { class: 'annot-rows-gap', 'aria-hidden': 'true', style: `height:${count * rowPx}px` });
+}
+
+/**
+ * One row of the queue list: the thumbnail, the place and the done dot; a click opens its image.
+ * @param {QueueView} view The list.
+ * @param {number} i The place of the image in the queue.
+ * @param {number} place The place of the row in the list (for the screen reader's "n of N").
+ * @returns {HTMLElement} The row.
+ */
+function queueRow(view, i, place) {
+  const { o, items, at, failed } = view;
+  const item = items[i];
+  const dot = failed.has(item.id) ? 'is-failed' : (o.isDone ?? isLabelled)(item) ? 'is-done' : '';
+  return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, el('button', {
+    type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
+  },
+  el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
+  el('span', { class: 'annot-row-n' }, num(i + 1)),
+  el('span', { class: `annot-dot ${dot}`, 'aria-label': t(dot === 'is-failed' ? 'annotator.row_failed' : dot ? 'annotator.row_done' : 'annotator.row_todo') })));
 }
 
 /**

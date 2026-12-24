@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, location: window.location, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -68,6 +68,34 @@ test('#1419: the queue marks the image now, the labeled ones and the failed ones
   assert.deepEqual(picked, [2]);
   list.render(items, [1], 1, new Set());
   assert.equal(list.element.querySelectorAll('.annot-row').length, 1);
+});
+
+test('the queue list draws only the rows in sight, and scrolls to the image now in a queue of 20,000', () => {
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {}, onFilter: () => {} });
+  const ol = list.element.querySelector('.annot-rows');
+  let top = 0;
+  Object.defineProperty(ol, 'scrollTop', { get: () => top, set: (value) => { top = value; }, configurable: true });
+  Object.defineProperty(ol, 'clientHeight', { get: () => 500, configurable: true });
+  const items = Array.from({ length: 20000 }, (_, i) => ({ id: `i${i}`, name: `i${i}`, classes: i % 2 ? ['x'] : [] }));
+  const rows = items.map((_, i) => i);
+  list.render(items, rows, 0, new Set());
+  assert.equal(ol.querySelectorAll('.annot-row').length, 40, 'a list 500 px high gets its 10 rows and 10 more on each side, at least 40');
+  const gaps = ol.querySelectorAll('.annot-rows-gap');
+  assert.equal(gaps[0].style.height, '0px');
+  assert.equal(gaps[1].style.height, `${(20000 - 40) * 50}px`, 'the spacer keeps the height of the rows not drawn');
+  list.render(items, rows, 15000, new Set());
+  assert.equal(top, 15001 * 50 - 500, 'the list scrolls so the image now is the last row in sight');
+  const current = ol.querySelector('.annot-row.is-current');
+  assert.equal(current.querySelector('.annot-row-n').textContent, '15,001');
+  assert.equal(current.closest('li').getAttribute('aria-posinset'), '15001');
+  assert.equal(current.closest('li').getAttribute('aria-setsize'), '20000');
+  top = 0;
+  ol.dispatchEvent(new window.Event('scroll'));
+  assert.equal(ol.querySelector('.annot-row-n').textContent, '1', 'a scroll draws the rows it brings in sight');
+  top = 15001 * 50 - 500;
+  list.render(items, [3, 5], 15000, new Set());
+  assert.equal(ol.querySelectorAll('.annot-row').length, 2, 'a filter that keeps two rows draws them, wherever the list was scrolled');
+  assert.deepEqual([...ol.querySelectorAll('.annot-rows-gap')].map((g) => g.style.height), ['0px', '0px']);
 });
 
 test('#1419: the floating bar shows the place and the zoom, and Undo is off with nothing to undo', () => {

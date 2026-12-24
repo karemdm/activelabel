@@ -503,7 +503,8 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   await screen.rest;
   assert.deepEqual(asked(), ['0', '100', '600', '1100']);
   assert.equal(screen.items.length, 1300);
-  assert.equal(root.querySelectorAll('.annot-row').length, 1300);
+  assert.equal(root.querySelectorAll('.annot-row').length, 40, 'only the rows in sight are drawn');
+  assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '1300');
   press('ArrowRight');
   await settle();
   assert.match(place(root), /^2\/1,300/);
