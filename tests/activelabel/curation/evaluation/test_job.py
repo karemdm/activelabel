@@ -603,3 +603,17 @@ def test_objects_are_counted_at_the_confidence_the_validation_suggested_else_the
     assert evaluation_job.object_threshold({"suggested_threshold": 0.42}) == (0.42, "validation")
     assert evaluation_job.object_threshold({}) == (0.25, "default")
     assert evaluation_job.object_threshold({"suggested_threshold": float("nan")}) == (0.25, "default")
+
+
+def test_the_boxes_of_the_worst_images_are_read_one_image_at_a_time(setup):
+    """#2545: the state of the evaluation stays small; one image's boxes have their own call."""
+    client, state, runner, _ = setup
+    boxes = [{"status": "fp", "label": "cat", "score": 0.8, "bbox": [0, 0, 1, 1]}]
+    note = {"fp": 1, "fn": 0, "boxes": boxes}
+    result = {"kind": "detection", "version": 1, "worst": ["a"], "worst_notes": {"a": note}}
+    evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
+    shown = evaluation_job.state_of(runner, state.store.dir(1), 1)
+    assert shown["result"]["worst_notes"] == {"a": {"fp": 1, "fn": 0}}
+    assert evaluation_job.image_note(state.store.dir(1), 1, "a") == {"kind": "detection", "note": note}
+    assert evaluation_job.image_note(state.store.dir(1), 1, "b") is None
+    assert evaluation_job.image_note(state.store.dir(1), 2, "a") is None

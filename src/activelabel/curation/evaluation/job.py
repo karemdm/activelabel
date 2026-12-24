@@ -425,7 +425,8 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
     Returns:
         The saved entry (``{}`` before the first evaluation) with ``active``: the model being evaluated
         now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane); its
-        ``result`` has ``version_deleted`` when it names a version (#1827).
+        ``result`` has ``version_deleted`` when it names a version (#1827); the ``boxes`` of the worst images
+        are left out (:func:`image_note` gives them one image at a time, #2545).
     """
     entry = lifecycle(project_dir, model).state(runner)
     if entry.get("status") == QUEUED and entry.get("job"):
@@ -433,8 +434,31 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
     result = entry.get("result")
     if isinstance(result, dict) and isinstance(result.get("version"), int):
         gone = not DatasetStore(project_dir).exists(result["version"])
-        entry = {**entry, "result": {**result, "version_deleted": gone}}
+        shown = {**result, "version_deleted": gone}
+        if "worst_notes" in result:
+            shown["worst_notes"] = {
+                i: {k: v for k, v in n.items() if k != "boxes"} for i, n in result["worst_notes"].items()
+            }
+        entry = {**entry, "result": shown}
     return {**entry, "active": active_model(project_dir)}
+
+
+def image_note(project_dir: Path, model: int, image_id: str) -> dict[str, Any] | None:
+    """What the evaluation of a model found on one of its worst images (#2545).
+
+    Args:
+        project_dir: Folder of the project.
+        model: Number of the saved model.
+        image_id: Id of the image.
+
+    Returns:
+        ``{"kind", "note"}``: the kind of evaluation and the note of the image (``fp``, ``fn`` and the
+        ``boxes`` of an objects evaluation; ``truth``, ``prediction`` and ``score`` of a classification); None
+        when the image is not among the worst ones of the saved result.
+    """
+    result = entry_of(project_dir, model).get("result") or {}
+    note = (result.get("worst_notes") or {}).get(image_id)
+    return {"kind": result["kind"], "note": note} if note is not None else None
 
 
 #: Cancel a queued or running evaluation (its worker is killed; the previous result stays).

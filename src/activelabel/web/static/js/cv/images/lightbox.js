@@ -9,6 +9,7 @@ import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { imageInSearch, leaveImageAddress, showImageInAddress } from './lightbox_address.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
+import { mountEvaluation } from './viewer_evaluation.js';
 import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -34,6 +35,7 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {number} count The images of the filter.
  * @property {boolean} turning Whether a neighbour page is being read.
  * @property {boolean} gallery Opened from the Images gallery: the image is in the address and "Not analyzed" links to Curation.
+ * @property {number|null} evaluation The model whose evaluation the images are the worst of (#2545): the window draws what it found on each image instead of the annotations.
  * @property {boolean} added Whether the window added a history entry for its address.
  * @property {number} i The image shown, in `items`.
  * @property {AbortController|null} reading The request for the labels of the image shown.
@@ -77,14 +79,16 @@ const lightboxPositionText = (offset, index, count, total) => {
  * @param {number} [options.size] The images of one page of `fetchPage`.
  * @param {boolean} [options.gallery] Opened from the Images gallery (#2516): the image shown is in the address (Back
  *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
+ * @param {number|null} [options.evaluation] The model whose worst images these are (#2545): the window draws what its
+ *   evaluation found on each image (right, false positive, missed) instead of the annotations.
  * @param {(shown: {position: number, id: string}) => void} [options.onClose] Gets the position and id of the image
  *   shown last.
  * @returns {void}
  */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false } = {}) {
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false, evaluation = null } = {}) {
   /** @type {LightboxState} */
   const state = {
-    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery,
+    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery, evaluation,
     added: false, // the window put a history entry in the address (Back closes it)
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
@@ -325,7 +329,8 @@ function draw(state, focus = null) {
     onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
   });
   if (state.reading) state.reading.abort();
-  state.reading = mountAnnotations(state.projectId, img.id, host, annots, () => { if (classBox) classBox.hidden = true; });
+  const listed = () => { if (classBox) classBox.hidden = true; };
+  state.reading = state.evaluation == null ? mountAnnotations(state.projectId, img.id, host, annots, listed) : mountEvaluation(state.projectId, state.evaluation, img.id, host, annots, listed);
   if (focus === 'exclusion') {
     lightbox.querySelector('[data-action="exclusion"]').focus();
   } else if (focus) {

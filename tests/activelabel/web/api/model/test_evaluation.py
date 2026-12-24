@@ -167,3 +167,14 @@ def test_one_evaluation_at_a_time_and_cancel(client):
     assert test_client.get(URL).json()["status"] == "cancelled"
     assert test_client.post(URL, json={}).status_code == 200  # a new one may start
     assert wait_for(finished(test_client))["status"] == "done"
+
+
+def test_the_note_of_a_worst_image_is_read_on_its_own(client):
+    """#2545: the boxes right and wrong of one image; an image that is not among the worst ones is 404."""
+    test_client, state = client
+    note = {"fp": 1, "fn": 0, "boxes": [{"status": "fp", "label": "cat", "score": 0.8, "bbox": [0, 0, 1, 1]}]}
+    result = {**RESULT, "kind": "detection", "version": 1, "worst": ["x"], "worst_notes": {"x": note}}
+    evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
+    assert test_client.get(f"{URL}/images/x").json() == {"kind": "detection", "note": note}
+    assert code(test_client.get(f"{URL}/images/y"), 404) == "evaluation_image_not_found"
+    assert code(test_client.get("/api/projects/1/models/9/evaluation/images/x"), 404) == "model_not_found"

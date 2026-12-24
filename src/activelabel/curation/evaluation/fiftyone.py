@@ -324,8 +324,8 @@ def evaluate(
         ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
         and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`); a semantic
         segmentation has the scores of its pixels (:func:`_semantic`). ``worst_notes`` says, for each of the
-        ``worst`` images, what went wrong: its false positives and misses (objects), or its real class and the
-        model's class and score (:func:`class_notes`).
+        ``worst`` images, what went wrong: its false positives and misses (objects, with their ``boxes``,
+        #2545), or its real class and the model's class and score (:func:`class_notes`).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
@@ -362,7 +362,10 @@ def evaluate(
             "threshold": threshold,
         }
         worst = object_metrics.worst(counts, WORST_IMAGES)
-        notes = {i: {"fp": counts[i][1], "fn": counts[i][2]} for i in worst}
+        shown = object_metrics.image_boxes(
+            view.match(F("image_id").is_in(worst)), task, key, field, threshold
+        )
+        notes = {i: {"fp": counts[i][1], "fn": counts[i][2], "boxes": shown.get(i, [])} for i in worst}
         results = object_metrics.cut_results(results, threshold)
     else:
         results = view.evaluate_classifications(
