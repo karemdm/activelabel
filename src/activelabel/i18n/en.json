@@ -5048,6 +5048,8 @@
   "annotator.announce_no_class": "no class",
   "annotator.queue_toggle": "Show or hide the image queue",
   "annotator.fit_named": "Fit the image to the screen (0)",
+  "annotator.undo_named": "Undo (Ctrl+Z)",
+  "annotator.redo_named": "Redo (Ctrl+Shift+Z or Ctrl+Y)",
   "annotator.full_enter": "Full screen (F)",
   "annotator.full_leave": "Leave full screen (F or Esc)",
   "annotator.key_full": "Enter or leave full screen",

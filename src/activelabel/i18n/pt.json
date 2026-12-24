@@ -5048,6 +5048,8 @@
   "annotator.announce_no_class": "sem classe",
   "annotator.queue_toggle": "Mostrar ou ocultar a fila de imagens",
   "annotator.fit_named": "Ajustar a imagem à tela (0)",
+  "annotator.undo_named": "Desfazer (Ctrl+Z)",
+  "annotator.redo_named": "Refazer (Ctrl+Shift+Z ou Ctrl+Y)",
   "annotator.full_enter": "Tela cheia (F)",
   "annotator.full_leave": "Sair da tela cheia (F ou Esc)",
   "annotator.key_full": "Entrar ou sair da tela cheia",
