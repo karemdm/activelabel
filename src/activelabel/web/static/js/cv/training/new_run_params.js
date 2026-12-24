@@ -106,6 +106,9 @@ export function fieldText(value, grid) {
   return grid && /^-?\d+\.\d+$/.test(text) ? text.replace('.', decimalSign()) : text;
 }
 
+/** The hyperparameters whose help has one more sentence that holds only for the Ultralytics models, by the key of the sentence. */
+const ULTRALYTICS_NOTES = { accumulate: 'tr.ph.accumulate_ultralytics', deterministic: 'tr.ph.deterministic_ultralytics' };
+
 /**
  * The help of a hyperparameter, with the note that only holds for some models (#2521).
  * @param {NewRunState} state The state of the dialog.
@@ -114,7 +117,8 @@ export function fieldText(value, grid) {
  */
 function helpText(state, spec) {
   const base = tr(`tr.ph.${spec.name}`, spec.help || '');
-  return spec.name === 'accumulate' && state.modelNow().family === 'ultralytics' ? `${base} ${t('tr.ph.accumulate_ultralytics')}` : base;
+  const note = ULTRALYTICS_NOTES[spec.name];
+  return note && state.modelNow().family === 'ultralytics' ? `${base} ${t(note)}` : base;
 }
 
 /** The kinds of project whose annotations are boxes (the rotation of an image turns each one into its enclosing box). */
