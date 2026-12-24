@@ -87,6 +87,8 @@ dialog::backdrop { background: var(--bg-overlay); }
 .toasts { position: fixed; bottom: calc(1rem + var(--jobs-h, 0px)); right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: var(--space-2); width: min(380px, calc(100vw - 2rem)); }
 .toast { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-left-width: 6px; box-shadow: var(--shadow-lg); }
 .toast-text { flex: 1; overflow-wrap: anywhere; }
+.toast-lines { display: grid; gap: var(--space-2); }
+.toast-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .toast-error { border-left-color: var(--danger-text); }
 .toast-error .icon-error { color: var(--danger-text); }
 .toast-success { border-left-color: var(--success-text); }

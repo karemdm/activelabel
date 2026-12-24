@@ -72,7 +72,8 @@ export function showDeletedToast(reload = () => location.reload()) {
   const undo = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-delete' }, t('bulk.undo')));
   undo.addEventListener('click', () => undoDelete(item, undo, reload));
   const link = el('a', { href: TRASH_HREF, 'data-act': 'open-trash' }, t('trash.open'));
-  return toast(el('span', null, t('delete.done', { name: String(item.name || '') }), ' ', undo, ' ', link), 'success', 15000);
+  link.classList.add('btn', 'small');
+  return toast(el('div', { class: 'toast-lines' }, el('span', null, t('delete.done', { name: String(item.name || '') })), el('span', { class: 'toast-actions' }, undo, link)), 'success', 15000);   // the actions on their own line, apart from the sentence (#2367)
 }
 
 /**

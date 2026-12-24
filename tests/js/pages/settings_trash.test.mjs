@@ -43,6 +43,8 @@ const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event
 test('a free name for a restored project skips the names in use, in any case', () => {
   assert.equal(s.freeName('Cats', ['cats', 'CATS (2)']), 'Cats (3)');
   assert.equal(s.freeName('Cats', []), 'Cats (2)');
+  assert.equal(s.shortName('Cats'), 'Cats');
+  assert.equal(s.shortName('x'.repeat(98)).length, 40, 'a long name is cut in the titles (#2367)');
 });
 
 test('the section lists the deleted projects with type, date and size, or says it is empty', async () => {

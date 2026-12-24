@@ -33,6 +33,9 @@ test('the next page shows the deleted project once, with Undo and the link to th
     const note = u.showDeletedToast(() => {});
     assert.match(note.textContent, /Project "Birds" moved to the Trash\.\s*Undo\s*Open Trash/);
     assert.equal(note.querySelector('a').getAttribute('href'), '/settings#trash');
+    const actions = note.querySelector('.toast-actions');
+    assert.ok(actions && actions.querySelector('[data-act="undo-delete"]') && actions.querySelector('a'), 'Undo and the link are buttons on their own line, apart from the sentence (#2367)');
+    assert.equal(actions.parentElement.querySelector('span').textContent.includes('Undo'), false);
     assert.equal(u.showDeletedToast(), null, 'shown once');
   });
 });

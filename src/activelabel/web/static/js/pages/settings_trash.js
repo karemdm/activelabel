@@ -15,6 +15,15 @@ import { toast, toastError } from '../shell/toast.js';
  */
 
 /**
+ * A long name cut for a title (the full name is typed to confirm and is in the row).
+ * @param {string} name The name.
+ * @returns {string} The name, at most 40 characters.
+ */
+export function shortName(name) {
+  return name.length > 40 ? `${name.slice(0, 39)}…` : name;
+}
+
+/**
  * The name proposed when another project took the name of the one restored: "Name (2)", "Name (3)"...
  * @param {string} name The name the project had.
  * @param {string[]} taken The names in use (any letter case).
@@ -95,12 +104,12 @@ function trashRow(item, redraw) {
   const restore = async () => {
     const back = await restoreProject(item);
     if (!back) return;
-    toast(el('span', null, t('trash.restored', { name: back.name }), ' ', el('a', { href: `/projects/${back.id}` }, t('trash.open_project'))), 'success');
+    toast(el('div', { class: 'toast-lines' }, el('span', null, t('trash.restored', { name: back.name })), el('span', { class: 'toast-actions' }, el('a', { class: 'btn small', href: `/projects/${back.id}` }, t('trash.open_project')))), 'success');
     redraw(item.id);
   };
   const remove = async () => {
     const ok = await confirmDialog({
-      title: t('trash.delete_title', { name: item.name }), text: `${t('trash.delete_text', { size: fmtBytes(item.bytes) })} ${t('delete.type_to_confirm')}`, confirmLabel: t('trash.delete'),
+      title: t('trash.delete_title', { name: shortName(item.name) }), text: `${t('trash.delete_text', { size: fmtBytes(item.bytes) })} ${t('delete.type_to_confirm')}`, confirmLabel: t('trash.delete'),
       requireText: item.name,
       work: () => api('DELETE', `/trash/${encodeURIComponent(item.id)}`, { json: { confirm: true } }),
     });
