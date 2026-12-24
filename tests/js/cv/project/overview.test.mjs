@@ -81,7 +81,7 @@ test('#1393: a new project shows the checklist and no Continue; its current row 
   assert.ok(panel.node.querySelector('.ov-checklist'));
   assert.equal(panel.node.querySelector('[data-act="overview-next"]'), null);
   assert.equal(panel.node.querySelectorAll('.btn.primary').length, 1);
-  assert.equal(panel.node.querySelector('.is-current').getAttribute('data-item'), 'explore');
+  assert.equal(panel.node.querySelector('.is-current').getAttribute('data-item'), 'annotate');
   assert.equal(panel.node.querySelectorAll('.ov-card').length, 0);   // no data, no cards
   ctx.project = project({ active: 3, annotated: 3 });
   panel.refresh();
