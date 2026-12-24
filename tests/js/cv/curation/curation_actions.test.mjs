@@ -69,6 +69,7 @@ test('deleting many images goes in parts and the button counts them', async () =
     labels.push(document.querySelector('dialog button[type="submit"]').textContent);
     return { ok: true, status: 200, text: async () => JSON.stringify({ deleted: JSON.parse(init.body).ids.length }) };
   };
+  document.querySelector('#toasts').innerHTML = '<div class="toast"><button data-act="undo-exclude">Undo</button></div>';   // the Undo of the exclusion
   try {
     const run = remove(state);
     while (!document.querySelector('dialog')) await settle();   // the question comes after the impact is read
@@ -80,6 +81,7 @@ test('deleting many images goes in parts and the button counts them', async () =
   assert.deepEqual(labels, ['Deleting… 0 of 450', 'Deleting… 200 of 450', 'Deleting… 400 of 450']);
   assert.equal(after, 1);
   assert.match(document.querySelector('#toasts').textContent, /450 images deleted/);
+  assert.equal(document.querySelector('[data-act="undo-exclude"]'), null, 'the Undo of images that are gone for good is closed');
 });
 
 test('#1826: the delete question names the split versions the images leave incomplete, with their runs and models', () => {

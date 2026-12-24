@@ -5,7 +5,7 @@ import { api } from '../../shell/api.js';
 import { once, openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { closeToast, toast, toastError } from '../../shell/toast.js';
 
 /** How many images the confirmation shows. */
 export const PREVIEW = 8;
@@ -88,17 +88,15 @@ export async function excludeWithUndo(o) {
   let r;
   try { r = await o.send(); } catch (err) { toastError(err); return false; }
   const ids = (r && r.ids) || [];
-  /** @type {HTMLElement|null} */
-  let note = null;
-  const undo = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-exclude', onclick: once(async () => {
-    if (note) note.remove();
+  const undo = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-exclude', onclick: once(async (button) => {
+    closeToast(button);   // its Undo is spent: the message must not stay next to "restored"
     try {
       const back = await api('POST', `/projects/${o.projectId}/images/restore`, { json: { ids } });
       toast(tn('cur.restored_n', (back && back.changed) ?? ids.length), 'success', 5000);
     } catch (err) { toastError(err); }
     await o.done();
   }) }, t('bulk.undo'));
-  note = toast(el('span', null, tn(o.text || 'cur.excluded_here_n', (r && r.changed) ?? ids.length), ' ', ids.length ? undo : null, o.extra ? ' ' : null, o.extra || null), 'success', 12000);
+  toast(el('span', null, tn(o.text || 'cur.excluded_here_n', (r && r.changed) ?? ids.length), ' ', ids.length ? undo : null, o.extra ? ' ' : null, o.extra || null), 'success', 12000);
   await o.done();
   return true;
 }

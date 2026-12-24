@@ -769,7 +769,7 @@
   "cur.delete_versions_other": "As versões da divisão {versions} usam {n} delas e ficam incompletas: não servem mais para treinar nem exportar.",
   "cur.delete_undo": "Não é possível desfazer.",
   "cur.delete_confirm": "Apagar definitivamente",
-  "cur.deleting": "Excluindo… {done} de {total}",
+  "cur.deleting": "Apagando… {done} de {total}",
   "cur.no_excluded": "Nenhuma imagem excluída.",
   "cur.no_match": "Nenhuma imagem corresponde a este filtro.",
   "cur.thresholds_help": "Mudar um limite remarca as imagens sem medi-las de novo.",

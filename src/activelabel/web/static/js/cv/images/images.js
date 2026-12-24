@@ -377,9 +377,10 @@ function drawExcludedNote(step) {
   step.excludedNote.hidden = excludedCount(step) === 0;
   if (step.excludedNote.hidden) return;
   const all = allExcluded(step);
-  fill(step.excludedNote, icon('info'), el('div', null,
-    el('p', null, tn(all ? 'images.all_excluded' : 'images.some_excluded', excludedCount(step))),
-    el('button', { type: 'button', class: all ? 'btn primary' : 'btn', id: 'gallery-view-excluded', onclick: () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'))));
+  step.excludedNote.classList.toggle('excluded-line', !all);
+  const view = el('button', { type: 'button', class: all ? 'btn primary' : 'btn small', id: 'gallery-view-excluded', onclick: () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'));
+  const text = el('p', null, tn(all ? 'images.all_excluded' : 'images.some_excluded', excludedCount(step)));
+  fill(step.excludedNote, icon('info'), all ? el('div', null, text, view) : text, all ? null : view);
 }
 /** Reads the dataset versions again (one may have been made or deleted in step 4).
  *  @param {ImagesStep} step */
