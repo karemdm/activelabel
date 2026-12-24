@@ -11,13 +11,13 @@ import { metricName } from '../common/names.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
-import { compareFromHash, keepCompareAddress, runFromHash } from './run_address.js';
+import { compareFromHash, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, readOnce } from '../../shell/api.js';
-import { menuButton, once } from '../../shell/dialogs.js';
+import { menuButton, once, requestClose } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
@@ -127,7 +127,8 @@ function assemblePanel(state) {
 
 // ---- small helpers
 /**
- * Opens the detail of the run the address names, or closes the one open when the address names none.
+ * Opens the detail of the run the address names, or closes the one open when the address names none (a form with
+ * unsaved changes asks first).
  *
  * @param {TrainingState} state The panel's state.
  */
@@ -135,7 +136,12 @@ function followRunAddress(state) {
   const number = runFromHash(window.location.hash);
   const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
   if (number && !open) state.openDetail(number);
-  else if (!number && open) open.close();
+  else if (!number && open) {
+    /* Back with unsaved name, tags or note asks first; "Keep editing" puts the run's address back (#2350) */
+    requestClose(open).then((closed) => {
+      if (!closed && open.dataset.run) window.history.pushState(null, '', runAddress(Number(open.dataset.run)));
+    });
+  }
   /* Back or Forward to a comparison: its runs (#2365) */
   const compared = compareFromHash(window.location.hash);
   if (compared.length && compared.join() !== [...state.chosen].sort((a, b) => a - b).join()) {
