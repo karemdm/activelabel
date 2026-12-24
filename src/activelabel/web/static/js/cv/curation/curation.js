@@ -508,28 +508,25 @@ function drawToolbar(state) {
   const n = state.grid.selected.size;
   if (state.lastSelected !== n > 0) { state.lastSelected = n > 0; drawActions(state); }   // the primary moves to the selection and back
   const buttons = [];
-  /* the actions on a selection appear once something is selected (no greyed-out buttons) */
+  /* the actions on a selection are always there, disabled until something is selected (and primary only then: one
+   primary at a time, #2086): the row does not change size */
   if (state.view === 'active') {
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
       onMapButton(state),
       el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(state) || state.suggestedCount === 0, 'aria-describedby': analyzed(state) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })));
-    if (n) {
-      buttons.push(
-        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
-        el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')));
-    }
+    buttons.push(
+      el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+      el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
     buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })));
-    if (n) {
-      buttons.push(
-        el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
-        el('button', { type: 'button', class: 'btn primary', 'data-act': 'restore', onclick: once(() => restore(state)) }, t('cur.restore')),
-        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: once(() => remove(state)) }, t('cur.delete')));
-    }
+    buttons.push(
+      el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+      el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', disabled: !n, onclick: once(() => restore(state)) }, t('cur.restore')),
+      el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', disabled: !n, onclick: once(() => remove(state)) }, t('cur.delete')));
   }
   const needsAnalysis = state.view === 'active' && !analyzed(state);  // "suggested" comes from the analysis
-  const hint = n && !needsAnalysis ? null : el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null },
+  const hint = el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null, style: n && !needsAnalysis ? 'visibility:hidden' : null },   // hidden, not removed: the row keeps its size
     t(needsAnalysis ? 'cur.suggested_needs_analysis' : state.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
   redraw(state.toolbar, ...buttons, hint);
   keepEven(state.toolbar);
