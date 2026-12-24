@@ -173,3 +173,14 @@ test('#2201: the name of a class in the list is marked as the person\'s', () => 
   const marks = [...picker.element.querySelectorAll('.picker-name')].map((n) => n.getAttribute('translate'));
   assert.deepEqual(marks, ['no', 'no']);
 });
+
+test('a digit typed first in the search box picks the class with that number; after some text it is typed', () => {
+  const { picker, picks } = make(['cat', 'dog', 'bird']);
+  key(picker, '2');
+  assert.deepEqual(picks, [['dog', 'number']]);
+  key(picker, '7');   // no seventh class: nothing is picked
+  assert.equal(picks.length, 1);
+  type(picker, 'b');
+  key(picker, '1');
+  assert.equal(picks.length, 1);
+});
