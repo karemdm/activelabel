@@ -481,12 +481,15 @@ def test_the_scroll_shadow_of_a_table_in_a_grey_panel_is_covered_in_the_grey_of_
 
 
 def test_card_grids_have_no_card_alone_on_a_row():
-    """The overview cards and the storage actions use explicit columns and an odd last card takes the row: an
-    ``auto-fit`` minimum width left one card alone (3 + 1) at some widths."""
+    """The storage actions and the charts use explicit columns and an odd last card takes the row: an
+    ``auto-fit`` minimum width left one card alone (3 + 1) at some widths. The overview stacks its cards in
+    two columns, each as tall as its own cards, so no short card is stretched beside the tall one (#2636)."""
     overview = CSS[CSS.index(".ov-cards { display: grid;") :]
-    assert "auto-fit" not in overview.split("\n", 1)[0]
-    assert ".ov-cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in overview
-    assert re.search(r"min-width: 1280px\) \{[^\n]*\n\s*\.ov-cards:has\(> :nth-child\(3\)\)", overview)
+    assert "align-items: start" in overview.split("\n", 1)[0]
+    columns = (
+        ".ov-cards:has(> .ov-col-main + .ov-col) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }"
+    )
+    assert columns in overview
     storage = CSS[CSS.index(".storage-actions {") :]
     assert "auto-fit" not in storage.split("\n", 1)[0]
     assert ".storage-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in storage

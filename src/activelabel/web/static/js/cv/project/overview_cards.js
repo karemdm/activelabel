@@ -64,9 +64,11 @@ function stat(label, value, note) {
 }
 
 /**
- * The numbers of the health card: annotated images, coverage, objects (classes in a classification project) and
- * the rarest class; a regression project, without classes, has only the first two. Images marked as having no
- * objects count as annotated, as in the Annotations step (`counts.empty` of the project).
+ * The numbers of the health card: the coverage (what is left to annotate and the suggestions to review under it),
+ * objects (classes in a classification project) and the rarest class; a regression project, without classes, has
+ * only the coverage. How many images are annotated is in the summary beside the title, so it is not repeated here.
+ * Images marked as having no objects count as annotated, as in the Annotations step (`counts.empty` of the project).
+ * When several classes share the lowest count, the first is named with "+N" and the title lists them all.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
  * @returns {HTMLElement[]} The numbers.
@@ -76,8 +78,7 @@ export function healthStats(s, project) {
   const empty = (project.counts && project.counts.empty) || 0;
   const done = Math.min(active, (s.annotated || 0) + empty);
   const out = [
-    stat(t('ovc.annotated'), num(s.annotated), [empty ? tn('status.empty', empty) : '', s.preannotated ? tn('ovc.to_review', s.preannotated) : ''].filter(Boolean).join(' · ') || null),   // suggestions apart (#1806)
-    stat(t('ovc.coverage'), percent(done, active), tn('ovc.without', active - done)),
+    stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done), empty ? tn('status.empty', empty) : '', s.preannotated ? tn('ovc.to_review', s.preannotated) : ''].filter(Boolean).join(' · ')),   // suggestions apart (#1806)
   ];
   const classes = s.classes || [];
   if (can(project, 'numeric_targets') || !classes.length) return out;
@@ -88,8 +89,11 @@ export function healthStats(s, project) {
   const used = classes.filter((c) => (c[unit] || 0) > 0);   // a class nobody uses is not the rarest: it is unused (#2159)
   if (used.length > 1) {
     const rarest = used.reduce((low, c) => (c[unit] < low[unit] ? c : low));
+    const tied = used.filter((c) => c[unit] === rarest[unit]);
     const total = used.reduce((sum, c) => sum + c[unit], 0);
-    out.push(stat(t('ovc.rarest'), el('span', { class: 'ov-stat-name', translate: 'no', title: rarest.name }, rarest.name), `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}`));
+    const name = tied.length > 1 ? `${rarest.name} +${num(tied.length - 1)}` : rarest.name;
+    const note = `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}${tied.length > 1 ? ` ${t('ovc.each')}` : ''}`;
+    out.push(stat(tied.length > 1 ? t('ovc.rarest_tied') : t('ovc.rarest'), el('span', { class: 'ov-stat-name', translate: 'no', title: tied.map((c) => c.name).join(', ') }, name), note));
   }
   return out;
 }
@@ -224,7 +228,7 @@ function versionRow(v) {
  * @returns {HTMLElement} The card.
  */
 export function versionsCard(versions, counts, showTab) {
-  const head = cardHead(t('ovc.versions'), statusBadge('', tn('status.versions', versions.length)),
+  const head = cardHead(t('ovc.versions'), null,
     counts.active > 0 ? { label: t('ovc.open_versions'), step: 'datasets' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-versions' }, head, ...body);
   const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
@@ -278,7 +282,7 @@ function modelRow(m, labelOf) {
  * @returns {HTMLElement} The card.
  */
 export function modelsCard(models, counts, showTab, labelOf = () => '') {
-  const head = cardHead(t('step.models'), statusBadge('', tn('status.models', models.length)),
+  const head = cardHead(t('step.models'), null,
     counts.active > 0 ? { label: t('ovc.open_models'), step: 'models' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-models' }, head, ...body);
   const shown = models.slice().sort(modelOrder).slice(0, CARD_ROWS);
@@ -355,7 +359,7 @@ function runState(r) {
  * @returns {HTMLElement} The card.
  */
 export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '', total = runs.length) {
-  const head = cardHead(t('step.training'), statusBadge('', tn('status.runs', total)),
+  const head = cardHead(t('step.training'), null,
     counts.active > 0 ? { label: t('ovc.open_training'), step: 'training' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-training' }, head, ...body);
   const r = shownRun(runs);
