@@ -5,6 +5,8 @@ import { settle } from '../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?task=2&job=1' });
 class FakeImage { addEventListener() {} }
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 for (const [name, value] of Object.entries({
   window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, KeyboardEvent: window.KeyboardEvent,
   history: window.history, location: window.location, localStorage: window.localStorage, Image: FakeImage,
@@ -174,6 +176,36 @@ test('#1419: a revision conflict shows the notice and overwrites nothing', async
   await settle();
   assert.equal(root.querySelector('.annot-notice').hidden, true);
   assert.match(root.querySelector('.annot-tag').textContent, /cat/);
+  screen.keys.destroy();
+});
+
+test('#1668: a conflict asks what stays: Use mine sends this screen over the saved labels, Keep the saved one shows them', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  server.labels.a = { labels: [{ label: 'cat' }], revision: 'other' };
+  press('Digit2');
+  await settle();
+  let dlg = document.querySelector('dialog.annot-conflict');
+  assert.ok(dlg, 'the dialog is open');
+  assert.deepEqual([...dlg.querySelectorAll('.annot-conflict-sides li')].map((li) => li.textContent), ['annotator.conflict_saved_one', 'annotator.conflict_mine_one']);
+  assert.equal(document.activeElement, dlg.querySelector('[data-act="saved"]'), 'Enter keeps the saved one');
+  dlg.querySelector('[data-act="mine"]').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog' }]);
+  assert.equal(root.querySelector('.annot-notice').hidden, true);
+  assert.equal(document.querySelector('dialog.annot-conflict'), null);
+  server.labels.a = { labels: [{ label: 'cat' }], revision: 'again' };
+  press('Digit2');
+  await settle();
+  dlg = document.querySelector('dialog.annot-conflict');
+  dlg.querySelector('[data-act="saved"]').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }], 'nothing was overwritten');
+  assert.match(root.querySelector('.annot-tag').textContent, /cat/);
+  assert.equal(root.querySelector('.annot-notice').hidden, true);
   screen.keys.destroy();
 });
 

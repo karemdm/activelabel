@@ -3,8 +3,9 @@
  * the revision they were read at (annotations/edit.py `save_image_labels`): nothing is kept in the browser beyond the
  * images already read, and nothing goes to CVAT. The saves run one after the other, so a quick series of keys never
  * sends an old revision. Every save can be undone and redone, in the order it was made, also from another image.
- * A 409 `labels_changed` (the image changed somewhere else) overwrites nothing: the state becomes `conflict` until the
- * image is read again; a failed call keeps what was not saved so "Try again" sends it. */
+ * A 409 `labels_changed` (the image changed somewhere else) overwrites nothing: the state becomes `conflict` and the
+ * refused labels are kept until the person picks the saved ones or theirs (#1668); a failed call keeps what was not
+ * saved so "Try again" sends it. When the page is left the saves still go (`leave`: fetch keepalive). */
 import { api } from '../../shell/api.js';
 
 /**
@@ -31,6 +32,11 @@ import { api } from '../../shell/api.js';
  *   undo: () => Promise<string|null>,
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
+ *   refused: () => {id: string, labels: Array<{label: string}>}|null,
+ *   keepMine: () => Promise<boolean>,
+ *   keepSaved: () => Promise<{id: string, data: ImageData}|null>,
+ *   unsaved: () => boolean,
+ *   leave: () => void,
  *   forget: () => void,
  *   state: () => SaveState,
  *   queued: () => number,
@@ -38,7 +44,10 @@ import { api } from '../../shell/api.js';
  *   canRedo: () => boolean,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
  *   says whether it worked; `undo`/`redo`: put back the labels before/after the last change and give its image
- *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `forget`: drops what was read, so the next
+ *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `refused`: the image and labels
+ *   a conflict refused; `keepMine`: sends them over what is saved now (an undoable change); `keepSaved`: drops them and
+ *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
+ *   the next saves are sent so that they finish without it; `forget`: drops what was read, so the next
  *   read asks the server (labels were written by something else, as the suggestions of the neighbours); `queued`: how many saves are
  *   waiting or running (the one that just finished still counts in `onSaved`).
  */
@@ -51,7 +60,9 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     chain: Promise.resolve(true),
     state: /** @type {SaveState} */ ('idle'),
     pending: /** @type {{id: string, labels: Array<{label: string}>, record: string}|null} */ (null),
+    refused: /** @type {{id: string, labels: Array<{label: string}>}|null} */ (null),
     queued: 0,
+    leaving: false,
   };
   return {
     read: (imageId, again = false) => read(s, imageId, again),
@@ -60,12 +71,20 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     redo: () => travel(s, s.future, s.past, 'after'),
     forget: () => { s.data.clear(); },
     retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record) : Promise.resolve(false)),
+    refused: () => s.refused,
+    keepMine: () => keepMine(s),
+    keepSaved: () => keepSaved(s),
+    unsaved: () => s.queued > 0 || s.pending !== null || s.refused !== null,
+    leave: () => { s.leaving = true; },
     state: () => s.state,
     queued: () => s.queued,
     canUndo: () => s.past.length > 0,
     canRedo: () => s.future.length > 0,
   };
 }
+
+/** The largest body sent with fetch keepalive (browsers allow 64 KiB in all); a larger one is sent as usual. */
+const KEEPALIVE_MAX = 60000;
 
 /** The address of the labels of an image. */
 const path = (s, imageId) => `/projects/${s.projectId}/images/${encodeURIComponent(imageId)}/labels`;
@@ -76,14 +95,15 @@ function setState(s, state, imageId) {
   s.onState(state, imageId);
 }
 
-/** The labels of an image: read from the server the first time, or again after a conflict. */
+/** The labels of an image: read from the server the first time, or again after a conflict (whose state stays until
+ * the refused labels are settled). */
 async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
   const answer = await s.call('GET', `${path(s, imageId)}?schema=false`);   // the classes came with the project (#1957)
   const data = { labels: answer.labels || [], revision: answer.revision };
   s.data.set(imageId, data);
-  if (again && s.state === 'conflict') setState(s, 'idle', imageId);
+  if (again && s.state === 'conflict' && !s.refused) setState(s, 'idle', imageId);
   return data;
 }
 
@@ -99,7 +119,8 @@ async function write(s, imageId, labels, record) {
   setState(s, 'saving', imageId);
   try {
     const before = await read(s, imageId, false);
-    const answer = await s.call('PUT', path(s, imageId), { json: { labels, revision: before.revision } });
+    const json = { labels, revision: before.revision };
+    const answer = await s.call('PUT', path(s, imageId), { json, keepalive: s.leaving && JSON.stringify(json).length < KEEPALIVE_MAX });
     const data = { labels: answer.labels || labels, revision: answer.revision };
     s.data.set(imageId, data);
     s.pending = null;
@@ -114,6 +135,7 @@ async function write(s, imageId, labels, record) {
     const failure = /** @type {{status?: number, code?: string|null}} */ (err);
     const conflict = failure.status === 409 && failure.code === 'labels_changed';
     s.pending = conflict ? null : { id: imageId, labels, record };
+    if (conflict) s.refused = { id: imageId, labels };
     setState(s, conflict ? 'conflict' : 'failed', imageId);
     return false;
   }
@@ -127,4 +149,27 @@ async function travel(s, from, to, side) {
   if (ok) to.push(change);
   else from.push(change);
   return ok ? change.id : null;
+}
+
+/** After a conflict: reads the image as it is saved now (its revision) and sends the refused labels over it. */
+async function keepMine(s) {
+  const mine = s.refused;
+  if (!mine) return false;
+  s.refused = null;
+  try {
+    await read(s, mine.id, true);
+  } catch {
+    s.refused = mine;
+    return false;
+  }
+  return queue(s, mine.id, mine.labels, 'new');
+}
+
+/** After a conflict: drops the refused labels and reads the image as it is saved now. */
+async function keepSaved(s) {
+  const mine = s.refused;
+  if (!mine) return null;
+  s.refused = null;
+  const data = await read(s, mine.id, true);
+  return { id: mine.id, data };
 }

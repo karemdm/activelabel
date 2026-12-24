@@ -71,13 +71,15 @@ export function jobFailure(job) {
  * One call to the JSON API under /api.
  * @param {string} method The HTTP method.
  * @param {string} path The path after /api.
- * @param {{json?: unknown, body?: BodyInit|null, signal?: AbortSignal}} [options] A JSON body, or a raw one, and an abort signal.
+ * @param {{json?: unknown, body?: BodyInit|null, signal?: AbortSignal, keepalive?: boolean}} [options] A JSON body, or a
+ *   raw one, an abort signal, and whether the call must finish when the page is left (a small body only).
  * @returns {Promise<any>} The answer's JSON, or null when it has none.
  * @throws {ApiFailure} On a network failure or a status that is not 2xx.
  */
-export async function api(method, path, { json, body, signal } = {}) {
+export async function api(method, path, { json, body, signal, keepalive = false } = {}) {
   /** @type {RequestInit & {headers: Record<string, string>}} */
   const init = { method, headers: { Accept: 'application/json' }, signal };
+  if (keepalive) init.keepalive = true;
   if (json !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(json);
