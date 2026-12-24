@@ -9,12 +9,10 @@
 .tr-warnings li { display: flex; gap: 0.4rem; align-items: flex-start; overflow-wrap: anywhere; }
 .tr-warnings .icon { color: var(--warning-text); flex: none; margin-top: 0.1rem; }
 .tr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: auto; }
-.tr-badge { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 0.1rem 0.7rem; font-size: var(--text-sm); font-weight: 700; background: var(--bg-sunken); color: var(--text-secondary); }
+.tr-badge { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 0.1rem 0.7rem; font-size: var(--text-sm); font-weight: 700; background: var(--bg-sunken); color: var(--text-secondary); font-family: inherit; }
 .tr-badge.running { color: var(--text-primary); border-color: var(--text-secondary); background: var(--bg-sunken); }
 .tr-badge.done { color: var(--success-text); border-color: var(--success-text); background: var(--success-soft); }
 .tr-badge.failed { color: var(--danger-text); border-color: var(--danger-text); background: var(--danger-soft); }
-.tr-alerts { margin: 0.25rem 0 0; }
-.tr-badge { font-family: inherit; }
 button.tr-badge { cursor: pointer; }
 button.tr-badge:hover { filter: brightness(0.96); }
 .tr-badge.alert { color: var(--warning-text); border-color: var(--warning-text); background: var(--warning-soft); }
@@ -73,8 +71,7 @@ table.dt > tbody > tr:last-child > td { border-bottom: 0; }
 table.dt > tbody > tr:hover { background: var(--bg-hover); }
 table.dt tbody tr.is-chosen td { background: var(--accent-soft); }
 table.dt th.num, table.dt td.num { text-align: right; }
-table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
-table.dt td.dt-menu { overflow: visible; }
+table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; overflow: visible; }
 .tr-table-wrap.dt-wrap { overflow-y: auto; }   /* the plain .tr-table-wrap (hidden, for the short tables) beat .dt-wrap: the 70vh box cut the rows below it with no way to scroll to them */
 .dt-wrap:has(.menu-wrap .menu) { overflow: visible; }   /* a row menu opens over the table: the scrolling box cut it to its first items (#1634) */
 .dt-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
@@ -170,11 +167,10 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .attr-class-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tr-more summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-3); }
 .tr-more summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
-.tr-combos { margin: 0.4rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tr-combos { margin: 0.4rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tr-combos.ok { color: var(--success-text); }
 .tr-combos.bad { color: var(--danger-text); }
 .tr-combos.warn { color: var(--warning-text); }
-.tr-combos { overflow-wrap: anywhere; }
 .tr-estimate { margin: var(--space-1) 0 0; }
 /* random search (#968): trials and seed side by side, a number field with its list or range choice, the drawn list */
 .tr-search { margin-top: var(--space-3); }
@@ -266,7 +262,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-curve-table summary { cursor: pointer; }
 .tr-curve-table summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 /* regression run (#713): predicted x actual chart (dots over the dotted line of a perfect prediction) and the epoch points above the scale */
-.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surface); stroke-width: 0.5; }
+circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surface); stroke-width: 0.5; }
 .tr-ident { stroke: var(--text-primary); stroke-width: 1.2; stroke-dasharray: 4 4; }
 .tr-swatch.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: 0.7; }
 .tr-swatch.ident { background: none; border-top: 2px dashed var(--text-primary); height: 0; }
@@ -417,9 +413,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .cmp-config-bar .cmp-check { min-height: 44px; font-size: inherit; color: inherit; }
 .cmp-config-table th[scope="col"], .cmp-config-table td { text-align: left; overflow-wrap: anywhere; }
 .md-star { color: var(--accent-text); margin-left: var(--space-1); vertical-align: middle; }
+.md-mapping { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .md-mapping > summary, .md-map > summary { cursor: pointer; min-height: var(--control-h); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .md-mapping > summary:focus-visible, .md-map > summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
-.md-mapping { margin: 0; }
 .md-mapping > p { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 .md-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0 var(--space-3); }
 .md-map[open] { padding-bottom: var(--space-3); }
@@ -575,7 +571,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-detail .tr-facts strong { font-weight: var(--weight-medium); color: var(--text-primary); }
 .md-part-name { font-weight: 400; }
 .md-metric-v { font-size: var(--text-xl); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
-.md-mapping { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .md-public-list { display: grid; gap: 0.4rem; }
 .field .md-public-choice, .md-public-choice { display: flex; font-weight: 400; gap: 0.6rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); cursor: pointer; }
 .md-public-choice.selected { border-color: var(--accent); background: var(--accent-soft); }
