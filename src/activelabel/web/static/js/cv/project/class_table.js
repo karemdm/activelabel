@@ -115,7 +115,7 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
       el('td', { class: 'ps-col-color' }, targets ? null : colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
-      targets ? null : el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
+      ...(targets ? [] : [el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name]))]),   // row.append would write a null as the text "null"
       el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
         ...(targets ? [] : [
           { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },

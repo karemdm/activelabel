@@ -132,4 +132,5 @@ test('the targets of a regression project have no Objects column: it would repea
   assert.equal(table.querySelectorAll('.ps-col-objects').length, 0);
   assert.deepEqual([...table.querySelectorAll('thead th')].map((th) => th.textContent), ['Order', 'Color', 'Name', 'Images', 'Actions']);
   assert.deepEqual([...table.querySelectorAll('td.num')].map((td) => td.textContent), ['3']);
+  assert.equal(table.querySelector('tbody tr').textContent.includes('null'), false, 'no stray text in the row');
 });
