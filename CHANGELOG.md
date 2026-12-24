@@ -44,7 +44,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Projects (#1455, #1456, #1501, #1517, #1986): one *New project* menu (blank, CVAT, package, example), a project settings
   page with General, Classes, CVAT, Integrity and Delete sections, one CVAT connection in Settings, a projects list
   paged and searched on the server, and an Activity page with the queue, history and a top-bar indicator (#1444, #1450).
-- Classes and import (#1511, #1740, #2198, #2205): merge two classes; map the classes (and regression columns, #1823) of
+- Classes and import (#1511, #2198, #2205): merge two classes; map the classes (and regression columns, #1823) of
   imported annotations to the project's classes.
 - Trash (#2203, #2212, #2466): deleting a project moves it to a Trash in Settings that restores or deletes for good,
   with Undo; the Trash has search, pages and bulk actions.
