@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { wait } from '../../helpers/wait.mjs';
+import { until } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/3?lang=pt#images' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
@@ -36,14 +36,14 @@ test('a gallery lightbox puts the image in the address, follows the arrows in th
   assert.equal(where(), '/projects/3?lang=pt&image=i1#images');
   assert.equal(window.history.length, before + 1);   // moving between images adds no Back stop
   window.history.back();
-  await wait(() => !lightboxIsOpen() && !window.location.search.includes('image='));   // the address follows Back a turn after the window closes
+  await until(() => !lightboxIsOpen() && !window.location.search.includes('image='));   // the address follows Back a turn after the window closes
   assert.equal(where(), '/projects/3?lang=pt#images');
 });
 
 test('closing the window goes back over its entry, and an address opened by F5 just loses the parameter', async () => {
   openLightbox(3, images(2), 0, { gallery: true });
   box().close();
-  await wait(() => !window.location.search.includes('image='));
+  await until(() => !window.location.search.includes('image='));
   assert.equal(where(), '/projects/3?lang=pt#images');
   window.history.replaceState(null, '', '/projects/3?lang=pt&image=i1#images');   // F5 or a shared link
   const length = window.history.length;

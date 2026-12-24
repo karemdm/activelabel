@@ -501,7 +501,7 @@ def test_without_settings_the_defaults_of_the_kind_are_used(pre):
     client, state, runner, empty = pre
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
     resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id})
-    assert resp.json()["options"] == {"confidence": 0.5, "tta": False, "margin": 0.0}
+    assert resp.json()["options"] == {"confidence": 0.25, "tta": False, "margin": 0.0}
     assert resp.json()["classes"] == [
         "a",
         "b",
