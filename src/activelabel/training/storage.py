@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import FINISHED
+from activelabel.core.constants import CHECKPOINT, FINISHED
 from activelabel.training.models.store import EXPORT_FILES, ModelStore
 from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
 from activelabel.workspace.backups import NAME as BACKUP_NAME
@@ -31,7 +31,6 @@ CATEGORIES = (
     "analyses",
     "other",
 )
-CHECKPOINT = "last.pt"
 IMAGE_FOLDERS = ("images", "videos", "thumbs")
 #: The results of the analyses of the images, at the top of a project folder.
 ANALYSIS_FILES = frozenset(

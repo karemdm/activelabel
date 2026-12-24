@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from activelabel.core.constants import CHECKPOINT
 from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog import augmentations
@@ -126,7 +127,7 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         "warnings": _warnings(run),
         "error_code": run.get("error_code") or "",
         "error_params": run.get("error_params") or {},
-        "has_checkpoint": (store.path(run["number"]) / "last.pt").exists(),
+        "has_checkpoint": (store.path(run["number"]) / CHECKPOINT).exists(),
     }
     try:
         config = store.config(run["number"])
