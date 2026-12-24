@@ -299,7 +299,7 @@
 /* ---- the bar of the map and the "Compute map" dialog (#1398) ---- */
 .sim:has(.map-bar) { margin-top: var(--space-4); }
 .map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
-.map-bar-tools { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.map-bar-tools { display: contents; }   /* its controls wrap with the buttons of the end in one flow: two rows at 1024, not three */
 .map-bar-tools .sim-bar { margin: 0; }
 .map-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
