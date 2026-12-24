@@ -415,6 +415,27 @@ class DatasetStore:
             write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
             self._file(number).unlink()
 
+    def prune_kept(self, used: set[int]) -> list[int]:
+        """Remove the kept parts of deleted versions that no model was trained on any more.
+
+        Args:
+            used: The version numbers that saved models were trained on.
+
+        Returns:
+            The numbers whose kept file was removed.
+        """
+        folder = self.dir / KEPT_DIR
+        gone: list[int] = []
+        with self._lock:
+            for file in sorted(folder.glob("v*.json")) if folder.is_dir() else []:
+                number = file.stem[1:]
+                if number.isdigit() and int(number) not in used and not self.exists(int(number)):
+                    file.unlink(missing_ok=True)
+                    gone.append(int(number))
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        return gone
+
     def exists(self, number: int) -> bool:
         """Whether a version exists (a deleted one does not, even with its parts kept).
 
