@@ -282,3 +282,34 @@ test('#336: the session that waits for its next step is the FiftyOne tab\'s prim
   assert.equal(leadSession([s('a', 'pulled', { diff: { images_changed: 2 } })], null), 'a');
   assert.equal(leadSession([{ id: 'x', tool: 'label_studio', status: 'open' }], null), null, 'a tool this version has no more');
 });
+
+test('showing the tab again reads the saved logins: CVAT set up in another tab is not still asked for', async () => {
+  const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
+  const page = {
+    ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    diffView: () => null, issueName: (x) => x,
+  };
+  const answers = { ...ANSWERS };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = answers[url];
+    return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
+  };
+  try {
+    const block = annotateBlock(page);
+    await block.mount();
+    const asking = () => !block.cvatSection.querySelector('#cvat-setup').closest('[hidden]');
+    assert.ok(asking(), 'not set up yet');
+    answers['/api/annotation-tools'] = [{ tool: 'cvat', configured: true, url: 'https://cvat.test', username: 'u' }, { tool: 'fiftyone', configured: true }];
+    await block.show();
+    await settle();
+    assert.equal(asking(), false, 'the setup button goes once the login is saved');
+    answers['/api/annotation-tools'] = ANSWERS['/api/annotation-tools'];
+    await block.refresh();
+    await settle();
+    assert.ok(asking(), 'a refresh reads the logins too');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
