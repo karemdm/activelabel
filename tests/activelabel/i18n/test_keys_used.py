@@ -31,6 +31,10 @@ SERVER_KEYS: dict[str, str] = {
     ).split()
 }
 
+# prefixes whose last part the interface adds (``${words}_title``): the module names the prefix in quotes
+# (settings_classes.js picks 'targets.in_use' or 'classes.in_use' and adds _title, _text or _remove)
+SUFFIXED = ("targets.in_use",)
+
 QUOTED = re.compile(r"['\"`]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_\-]+)+)['\"`]")
 BUILT = re.compile(r"`([A-Za-z0-9_]+\.[A-Za-z0-9_.]*)\$\{")
 PLURAL = re.compile(r"_(one|other)$")
@@ -63,6 +67,7 @@ def unused_keys() -> list[str]:
         and key not in quoted
         and PLURAL.sub("", key) not in quoted
         and not key.startswith(prefixes)
+        and not any(key.startswith(f"{prefix}_") and prefix in quoted for prefix in SUFFIXED)
     ]
 
 
