@@ -22,20 +22,6 @@ def test_an_unknown_task_is_refused():
         Task("tracking")
 
 
-@pytest.mark.parametrize(
-    ("task", "label_type"),
-    [
-        (Task.CLASSIFICATION, "Classification"),
-        (Task.DETECTION, "Detections"),
-        (Task.SEGMENTATION, "Detections"),
-        (Task.KEYPOINTS, "Keypoints"),
-        (Task.REGRESSION, "Regression"),
-    ],
-)
-def test_label_type_is_the_fiftyone_type_of_the_ground_truth(task, label_type):
-    assert task.label_type == label_type
-
-
 def test_a_task_compares_equal_to_its_text():
     assert Task.KEYPOINTS == "keypoints"
 

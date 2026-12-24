@@ -106,15 +106,6 @@ def _store(state: AppState, project_id: int) -> ModelStore:
     return ModelStore(state.store.dir(project_id))
 
 
-def _missing() -> ApiError:
-    """The HTTP 404 error for a model that does not exist.
-
-    Returns:
-        The 404 error for a model that does not exist.
-    """
-    return ApiError(404, "model_not_found", "This model does not exist.")
-
-
 def _dataset_view(versions: DatasetStore, card: dict[str, Any]) -> dict[str, Any]:
     """Whether the data split version of a model was deleted, and the sizes of its parts that were kept.
 
