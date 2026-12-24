@@ -7,7 +7,7 @@
 import { clamp } from '../../../shell/numbers.js';
 
 /** The smallest side of a box, in image pixels. */
-export const MIN_PIXELS = 2;
+const MIN_PIXELS = 2;
 
 /** The handles of a box: corners and middles of the sides, named by compass point. */
 export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];

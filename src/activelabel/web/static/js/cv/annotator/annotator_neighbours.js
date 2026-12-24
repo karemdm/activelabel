@@ -10,7 +10,7 @@ import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** The project types that get the item. */
-export const NEIGHBOUR_TYPES = ['classification'];
+const NEIGHBOUR_TYPES = ['classification'];
 
 /**
  * Asks the server for the suggestions of a queue and says what came of it.

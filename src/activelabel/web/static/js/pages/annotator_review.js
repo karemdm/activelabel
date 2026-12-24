@@ -53,7 +53,7 @@ function editorOf(project, editor) {
 /**
  * Asks for one page of the queue of the review, with the counts of the whole queue.
  * @param {number} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {number} [offset] The images to skip.
  * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
  *   suggested?: Record<string, number>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
@@ -65,13 +65,13 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  * @param {HTMLElement} root The page root.
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
- * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null}} scope The queue asked for.
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -332,7 +332,7 @@ async function batch(a, kind) {
   const accept = kind === 'accept';
   const count = (accept ? aboveCount : belowCount)(a.scores, choiceOf(a), a.threshold);
   if (!count) return;
-  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
+  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, ids: (a.scope.ids || []).join(','), model: a.model || null, label: a.label || null };
   const path = `/projects/${a.project.id}/review/${kind}`;
   try {
     const plan = await api('POST', path, { json: { ...body, dry_run: true } });

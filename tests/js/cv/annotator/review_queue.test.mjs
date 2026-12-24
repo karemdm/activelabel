@@ -85,6 +85,7 @@ test('#1422: the address of the queue carries the task and job', () => {
   assert.equal(q.reviewPath(5, { task: null, job: null }), `/projects/5/review?offset=0&limit=${q.REVIEW_PAGE}`);
   assert.equal(q.reviewPath(5, { task: 2, job: 3 }, { offset: 500, limit: 2 }), '/projects/5/review?offset=500&limit=2&task=2&job=3');
   assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&round=4');
+  assert.equal(q.reviewPath(5, { task: null, job: null, ids: ['a1', 'b2'] }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&ids=a1%2Cb2', 'the images chosen in the gallery are counted alone');
 });
 
 test('#1807: the threshold starts from the confidence the models suggested, else the default', () => {

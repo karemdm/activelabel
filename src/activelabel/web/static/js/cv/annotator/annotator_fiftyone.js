@@ -10,10 +10,10 @@ import { toast, toastError } from '../../shell/toast.js';
 import { isHttp, toolName } from '../../integrations/tools.js';
 
 /** How often the job that opens the App is read, in milliseconds. */
-export const POLL_MS = 1500;
+const POLL_MS = 1500;
 
 /** The project types whose boxes the FiftyOne App edits here. */
-export const FIFTYONE_TYPES = ['detection'];
+const FIFTYONE_TYPES = ['detection'];
 
 /**
  * Where a finished job left the App: the address of its edit session.
@@ -32,7 +32,7 @@ export function appUrl(job) {
  * @param {number} wait Milliseconds between two reads.
  * @returns {Promise<any>} The job when it is done, failed or cancelled.
  */
-export async function waitJob(id, wait = POLL_MS) {
+async function waitJob(id, wait = POLL_MS) {
   for (;;) {
     const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
     if (job.status !== 'queued' && job.status !== 'running') return job;

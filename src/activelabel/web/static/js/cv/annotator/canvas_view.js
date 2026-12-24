@@ -4,10 +4,10 @@
    (1 is "fit") and moved by `x, y` pixels inside the panel; a "box" is the panel's `{width, height}`. */
 import { clamp } from '../../shell/numbers.js';
 
-export const MIN_ZOOM = 1;
+const MIN_ZOOM = 1;
 export const MAX_ZOOM = 12;
 /** Zoom change per pixel of wheel. */
-export const WHEEL_SPEED = 0.0018;
+const WHEEL_SPEED = 0.0018;
 /** What the zoom buttons multiply the zoom by. */
 export const BUTTON_STEP = 1.4;
 /** The zoom a double click goes to from "fit". */

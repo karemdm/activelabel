@@ -259,7 +259,7 @@ export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => (
 /**
  * The address of one page of the review queue.
  * @param {number|string} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {{offset?: number, limit?: number}} [page] The images to skip and the most to return (default: the first page).
  * @returns {string} The API path.
  */
@@ -268,5 +268,6 @@ export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE }
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
   if (scope.round != null) q.set('round', String(scope.round));
+  if (scope.ids && scope.ids.length) q.set('ids', scope.ids.join(','));
   return `/projects/${projectId}/review?${q}`;
 }

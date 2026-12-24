@@ -61,6 +61,17 @@ def test_accept_above_clears_model_and_score_and_the_queue_shrinks(tmp_path):
     assert client.post("/api/projects/1/review/accept", json={"min_score": 2}).status_code == 422
 
 
+def test_the_queue_of_the_images_chosen_counts_and_accepts_only_them(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("dog", 0.9)])
+    body = client.get(f"/api/projects/1/review?ids={ids[1]},{ids[2]}").json()
+    assert [i["id"] for i in body["items"]] == [ids[1]] and body["total"] == 1
+    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.5, "ids": ids[1]}).json()
+    assert answer["labels"] == 1
+    assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]
+
+
 def test_the_queue_of_a_round_keeps_only_its_images(tmp_path):
     client, _state, ids = setup(tmp_path)
     put(client, ids[0], [guess("cat", 0.9)])

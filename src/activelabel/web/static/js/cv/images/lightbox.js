@@ -3,7 +3,7 @@
  * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include,
  * Open in annotator). */
 import { shown, score } from './grid.js';
-import { annotatorPath } from '../annotator/annotator_queue.js';
+import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
@@ -179,7 +179,7 @@ function actionsOf(state, img) {
   return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar
     ? el('p', { class: 'lightbox-actions' },
       canAnnotate
-        ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }) },
+        ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }, false, placeOf(window.location.hash), window.location.search) },
           icon('edit', 18), t('lightbox.annotate'))
         : null,
       state.edit && img.status !== 'excluded'
