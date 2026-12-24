@@ -382,7 +382,7 @@ function listen(s) {
  *   selected: () => number|null, nudge: (px: number, py: number) => boolean, resize: (px: number, py: number) => boolean, remove: () => boolean,
  *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
  *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[], setTool: (id: string) => void,
- *   tool: () => string, duplicate: () => boolean, cancel: () => boolean,
+ *   tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
  * }} The editor: `notice` (to place over the canvas, shown when read only) and its commands; the commands that act
  *   on the selection say whether they did anything.
  */
@@ -409,6 +409,7 @@ export function createShapeEditor({ canvas, classes, colors = () => ({}), onChan
     setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
     flush: () => flush(s),
     labels: () => s.labels,
+    replace: (labels) => { if (!s.editable) return false; flush(s); change(s, labels); render(s); return true; },
     setTool: (id) => setTool(s, id),
     tool: () => s.tool,
     duplicate: () => duplicate(s),

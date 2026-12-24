@@ -26,6 +26,7 @@ import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
+import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
 import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
@@ -223,7 +224,16 @@ function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
   a.list.update(shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null), a.shapes.selected());
+  a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
+}
+
+/** The attributes of the selected shape for the Shapes tab (#1667), or null when it has none. */
+function selectedAttributes(a) {
+  const place = a.shapes.selected();
+  const label = place === null ? null : a.shapes.labels()[place];
+  if (!label) return null;
+  return attributeForm({ specs: a.project.attributes, label, editable: a.shapes.editable(), onChange: (spec, value) => a.shapes.replace(withAttribute(a.shapes.labels(), place, spec, value)) });
 }
 
 /** A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class. */

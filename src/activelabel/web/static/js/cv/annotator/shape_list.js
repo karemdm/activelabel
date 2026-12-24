@@ -104,18 +104,35 @@ function onKey(s, event) {
 }
 
 /**
+ * Shows what belongs to the selected shape under the list; the control that had the focus (by its `data-attr`) keeps it.
+ * @param {HTMLElement} box The place under the list.
+ * @param {HTMLElement|null} node What to show, or null for nothing.
+ */
+function setDetails(box, node) {
+  const focused = /** @type {HTMLElement|null} */ (box.contains(document.activeElement) ? document.activeElement : null);
+  const name = focused?.getAttribute('data-attr') ?? null;
+  fill(box, node);
+  box.hidden = !node;
+  if (name === null) return;
+  const same = [...box.querySelectorAll('[data-attr]')].find((node) => node.getAttribute('data-attr') === name);
+  /** @type {HTMLElement|undefined} */ (same)?.focus({ preventScroll: true });
+}
+
+/**
  * Makes the list.
  * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void}} o
  *   The colour of a class, and what selecting and deleting a row do (with the place of its label).
- * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null) => void, count: () => number}}
- *   The list, its redraw (the rows of the image and the place selected) and how many rows it has.
+ * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
+ *   The list, its redraw (the rows of the image and the place selected), how many rows it has, and the place under
+ *   the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).
  */
 export function createShapeList({ colorOf, onSelect, onDelete }) {
   const s = { colorOf, onSelect, onDelete, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
     title: el('p', { class: 'annot-shapes-title' }), empty: el('p', { class: 'annot-shapes-empty muted' }, t('annotator.shapes_empty')),
     list: el('ul', { class: 'annot-shapes', role: 'listbox', 'aria-label': t('annotator.tab_shapes') }) };
   s.list.addEventListener('keydown', (event) => onKey(s, event));
-  const element = el('div', { class: 'annot-shapes-panel' }, s.title, s.empty, s.list);
+  const details = el('div', { class: 'annot-shape-details' });
+  const element = el('div', { class: 'annot-shapes-panel' }, s.title, s.empty, s.list, details);
   const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected) => {
     s.rows = rows;
     s.selected = selected;
@@ -129,5 +146,5 @@ export function createShapeList({ colorOf, onSelect, onDelete }) {
     if (focused) (current ?? /** @type {HTMLElement|null} */ (s.list.firstElementChild))?.focus({ preventScroll: true });
   };
   update([], null);
-  return { element, update, count: () => s.rows.length };
+  return { element, update, count: () => s.rows.length, setDetails: (node) => setDetails(details, node) };
 }

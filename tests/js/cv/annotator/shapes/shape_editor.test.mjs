@@ -263,3 +263,13 @@ test('#2054: the key listener of the window goes away with the canvas that left 
     window.removeEventListener = remove;
   }
 });
+
+test('#1667: replace hands over labels made elsewhere (an attribute) as one change, and not when read only', () => {
+  const { editor, changes } = make();
+  const next = [{ ...LABELS[0], attributes: { occluded: false } }, LABELS[1], LABELS[2]];
+  assert.equal(editor.replace(next), true);
+  assert.deepEqual(changes.at(-1), { labels: next, key: 'a' });
+  editor.setEditable(false);
+  assert.equal(editor.replace(LABELS), false);
+  assert.equal(changes.at(-1).labels, next);
+});
