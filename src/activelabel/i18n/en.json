@@ -3427,6 +3427,7 @@
   "ds.delete_models_stay_one": "The model {models}, trained on this version, stays and keeps working.",
   "ds.delete_models_stay_other": "The {n} models trained on this version ({models}) stay and keep working.",
   "md.delete_text_current": "This is the project's current model: once it is deleted, the project has no current model.",
+  "md.delete_text_imported": "Its weights and exports are removed. The package it came from can be imported again.",
   "md.delete_text_norun": "Its weights and exports are removed. The training run it came from was already deleted.",
   "md.no_weights": "The weights went with the deleted model. Train again to get a model.",
   "md.delete_text_public": "The model and its exports are removed from the project. You can add it again from the list of public models.",

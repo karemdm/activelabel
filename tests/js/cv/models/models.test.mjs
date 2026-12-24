@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('../../../../src/activelabel/web/static/js/cv/models/models.js');
+const { deleteWhat, modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('../../../../src/activelabel/web/static/js/cv/models/models.js');
 
 setMessages({ 'step.models': 'Models', 'md.add_model': 'Add model', 'md.add_public': 'Public' }, 'en');
 
@@ -795,4 +795,11 @@ test('#2351: a double click on "Check" of an own model asks for one check', asyn
     globalThis.fetch = real;
     panel.node.remove();
   }
+});
+
+test('deleting an imported model says its package can be imported again, not that its training run stays', () => {
+  setMessages({ 'md.delete_text': 'The run stays.', 'md.delete_text_imported': 'The package can be imported again.', 'md.delete_text_norun': 'The run was deleted.' }, 'en');
+  assert.equal(deleteWhat({ number: 1, source: 'imported', run: 1 }), 'The package can be imported again.');
+  assert.equal(deleteWhat({ number: 2, run: 1 }), 'The run stays.');
+  assert.equal(deleteWhat({ number: 3, run: 1, run_deleted: true }), 'The run was deleted.');
 });

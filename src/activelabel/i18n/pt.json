@@ -3427,6 +3427,7 @@
   "ds.delete_models_stay_one": "O modelo {models}, treinado nesta versão, continua e segue funcionando.",
   "ds.delete_models_stay_other": "Os {n} modelos treinados nesta versão ({models}) continuam e seguem funcionando.",
   "md.delete_text_current": "Este é o modelo atual do projeto: depois de excluí-lo, o projeto fica sem modelo atual.",
+  "md.delete_text_imported": "Os pesos e as exportações dele são apagados. O pacote de origem pode ser importado de novo.",
   "md.delete_text_norun": "Os pesos e as exportações dele são apagados. O treino de origem já foi excluído.",
   "md.no_weights": "Os pesos foram com o modelo excluído. Treine de novo para ter um modelo.",
   "md.delete_text_public": "O modelo e as exportações dele são apagados do projeto. Você pode adicioná-lo de novo pela lista de modelos públicos.",

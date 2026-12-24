@@ -231,13 +231,25 @@ function editNote(state, m, trigger) {
   input.focus();
 }
 /**
+ * What deleting a model removes, by where it came from: a public model, a file sent, a package imported (no training
+ * run of this project) or a training run of this project.
+ * @param {any} m The model.
+ * @returns {string} The sentence.
+ */
+export function deleteWhat(m) {
+  if (isPublic(m)) return t('md.delete_text_public');
+  if (isOwn(m)) return t('md.delete_text_own');
+  if (isImported(m)) return t('md.delete_text_imported');
+  return t(m.run_deleted ? 'md.delete_text_norun' : 'md.delete_text');
+}
+/**
  * Asks, then deletes a model.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
  */
 async function removeModel(state, m) {
   const pending = m.pending_images ? tn('md.delete_text_pending', m.pending_images) : null;   // its suggestions stay to review (#1808)
-  const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t(m.run_deleted ? 'md.delete_text_norun' : 'md.delete_text'), t('md.delete_text_eval'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
+  const text = [deleteWhat(m), t('md.delete_text_eval'), m.current ? t('md.delete_text_current') : null, pending].filter(Boolean).join(' ');
   try {
     const ok = await confirmDialog({
       title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete'),
