@@ -20,7 +20,7 @@ const SOURCES = ['cvat'];
  * @property {HTMLElement} root The element of the page.
  * @property {{tools: Record<string, *>, tool: string|null, items: any[]|null, error: *, search: string, selected: *, job: *, conn: Record<string, *>}} state
  *   The tools and their connections, the projects of the chosen one, the search, the project chosen and the job.
- * @property {HTMLElement} sourceBox The choice of the server.
+ * @property {HTMLElement} sourceBox The state of the connection to the server.
  * @property {HTMLElement} listBox The projects of the server.
  * @property {HTMLElement} jobBox The progress and the result of the import.
  * @property {*} poller Follows the import job.
@@ -44,7 +44,7 @@ export function initImport() {
   fill(page.root, page.sourceBox, page.listBox, page.jobBox);
   page.poller = poll(() => readJob(page), { every: 2000, retry: 4000, tries: Infinity, onError: (err) => readFailed(page, err) });
   drawSource(page);
-  loadTools(page).then(() => choose(page, 'cvat'));
+  loadTools(page).then(() => { page.state.tool = 'cvat'; return loadItems(page); });
 }
 
 /** @param {ImportPage} page */
@@ -68,35 +68,22 @@ async function loadTools(page) {
   } catch (err) { toastError(err); }
   drawSource(page);
 }
-/** @param {ImportPage} page */
+/**
+ * The state of the connection to the source: one line with its name, whether it is ready and the way to its settings
+ * (CVAT is the only source, so there is nothing to choose).
+ * @param {ImportPage} page The page.
+ */
 function drawSource(page) {
-  const focused = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'import-tool' ? /** @type {HTMLInputElement} */ (document.activeElement).value : null;
   fill(page.sourceBox,
     el('h2', { id: 'h-source' }, t('import.step_source')),
-    el('div', { class: 'task-cards tool-cards', role: 'radiogroup', 'aria-labelledby': 'h-source' }, ...SOURCES.map((tool) => {
-      const id = `import-tool-${tool}`;
-      const ok = ready(page, tool);
+    ...SOURCES.map((tool) => {
       const [kind, mark, label] = badge(page, tool);
-      const input = el('input', { type: 'radio', name: 'import-tool', id, value: tool, class: 'sr-only' });
-      input.checked = tool === page.state.tool;
-      input.addEventListener('change', () => choose(page, tool));
-      return el('div', { class: `tool-card${tool === page.state.tool ? ' selected' : ''}`, 'data-tool': tool },
-        el('label', { for: id, class: 'tool-card-main' },
-          input, icon(tool, 28),
-          el('span', { class: 'task-card-title' }, toolName(tool)),
-          el('span', { class: 'task-card-help' }, t(`import.tool.${tool}.help`))),
-        el('div', { class: 'tool-card-foot' },
-          el('span', { class: `ready-badge ${kind}` }, icon(mark, 14), label),
-          el('a', { class: 'btn small', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
-            ok ? t('annotate.settings') : t('annotate.setup'))));
-    })));
-  if (focused) { const f = /** @type {HTMLElement|null} */ (page.sourceBox.querySelector(`input[value="${focused}"]`)); if (f) f.focus(); }
-}
-/** @param {ImportPage} page */
-async function choose(page, tool) {
-  page.state.tool = tool;
-  drawSource(page);
-  await loadItems(page);
+      return el('div', { class: 'import-source-line', 'data-tool': tool },
+        icon(tool, 22), el('strong', null, toolName(tool)),
+        el('span', { class: `ready-badge ${kind}` }, icon(mark, 14), label),
+        el('a', { class: 'btn small', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
+          ready(page, tool) ? t('annotate.settings') : t('annotate.setup')));
+    }));
 }
 /** @param {ImportPage} page */
 async function loadItems(page) {

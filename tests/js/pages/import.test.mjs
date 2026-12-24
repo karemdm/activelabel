@@ -42,13 +42,13 @@ test('without a CVAT login the page offers the setup and does not ask CVAT for p
   const { root, asked } = await render({ '/api/annotation-tools': [{ tool: 'cvat', configured: false }] });
   // what is installed is read once per page (#658); CVAT itself is not asked
   assert.deepEqual(asked.filter((url) => url !== '/api/features'), ['/api/annotation-tools']);
-  const card = root.querySelector('.tool-card[data-tool="cvat"]');
-  assert.ok(card.classList.contains('selected'));
+  const card = root.querySelector('.import-source-line[data-tool="cvat"]');
+  assert.equal(root.querySelector('.tool-card'), null, 'one source: a line of state, not a card to choose');
   assert.equal(card.querySelector('.ready-badge').textContent, 'Not set up');
-  const link = card.querySelector('.tool-card-foot a');
+  const link = card.querySelector('a');
   assert.equal(link.textContent, 'Set up');
   assert.equal(link.getAttribute('href'), '/settings#integrations', 'the connection is set up in the settings of the app (#1432)');
-  assert.equal(card.querySelector('.tool-card-foot button'), null, 'no second form of the connection here');
+  assert.equal(card.querySelector('button'), null, 'no second form of the connection here');
 });
 
 test('with a login it lists the remote projects', async () => {

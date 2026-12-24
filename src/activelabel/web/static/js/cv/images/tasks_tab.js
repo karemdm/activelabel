@@ -207,6 +207,8 @@ export function drawTasks(step) {
   } else {
     step.tasksEnv.view.sort = headSort(step.taskQuery);
     fill(step.tasksBody, tasksTable(step.tasks, step.tasksEnv));
+    const searching = Boolean(step.taskQuery.q.trim() || step.taskQuery.progress);
+    if (searching && step.taskTotal <= TASKS_PAGE) add(step.tasksBody, el('p', { class: 'muted small tasks-count', role: 'status' }, t('tasks.showing_of', { shown: num(step.taskTotal), total: num(step.taskCount) })));   // the pager says it from 50 on
     if (step.taskTotal > TASKS_PAGE) add(step.tasksBody, pager({ id: 'tasks-pager', page: step.taskQuery.page, size: TASKS_PAGE, total: step.taskTotal, onGo: (p) => goTo(step, p) }));
   }
   if (step.view.focusAfter) {

@@ -48,3 +48,4 @@
   .import-table .num { text-align: right; }
 }
 .import-table td:last-child { white-space: nowrap; }
+.import-source-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

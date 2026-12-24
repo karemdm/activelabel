@@ -246,3 +246,4 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .job-more-line { display: inline-flex; align-items: center; gap: var(--space-3); padding-left: calc(var(--control-h-sm) + var(--space-1)); }
 .jobs-toolbar { margin: var(--space-1) 0; padding-left: calc(var(--control-h-sm) + var(--space-1)); }
 .jobs-toolbar input[type="search"] { flex: 0 1 200px; }
+.tasks-count { margin: var(--space-2) 0 0; }

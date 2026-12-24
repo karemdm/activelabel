@@ -92,6 +92,7 @@ test('the pager reads another page and writes it in the address; a search goes b
   assert.match(window.location.search, /tq=lote\+11/);
   assert.equal(rows(step).length, 11);
   assert.equal(step.tasksBox.querySelector('#tasks-pager'), null, 'one page needs no pager');
+  assert.equal(step.tasksBox.querySelector('.tasks-count').textContent, 'Showing 11 of 120 tasks', 'what the search leaves, out of all the tasks (#2515)');
 });
 
 test('a search that finds nothing says so and clears; a project without tasks shows the drop zone', async () => {

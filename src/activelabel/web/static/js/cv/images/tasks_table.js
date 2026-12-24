@@ -15,6 +15,15 @@ import { toast, toastError } from '../../shell/toast.js';
 import { jobCount } from '../../shell/task_picker.js';
 import { progressBar } from '../../shell/widgets.js';
 
+/**
+ * Says why a task could not be renamed or deleted when it changed elsewhere (a 404 or a 409): the table reads itself
+ * again, so the message of a deleted task does not send the person to the screen they are on.
+ * @param {Error & {code?: string|null}} err The failure of the call.
+ */
+export function toastTaskChanged(err) {
+  toastError(err.code === 'task_not_found' ? new Error(t('tasks.gone')) : err);
+}
+
 /** A progress bar of the thin kind (jobs and tasks). */
 const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
 
@@ -61,7 +70,7 @@ function taskTitle(task, env, cid, filtered, src) {
           await env.reload();
         } catch (err) {
           busy(false);
-          if (err.status === 404 || err.status === 409) { toastError(err); await env.changed(err); } else { say(err.message); input.focus(); }
+          if (err.status === 404 || err.status === 409) { toastTaskChanged(err); await env.changed(err); } else { say(err.message); input.focus(); }
         }
       } },
     input, save, cancelBtn, limit, error);

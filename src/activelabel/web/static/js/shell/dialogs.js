@@ -331,6 +331,7 @@ const openQuestions = new Map();
  * @param {string} options.text The explanation.
  * @param {string} [options.warning] A warning said under the explanation, in the warning colour (none when empty); with one,
  *   Cancel has the focus, as for a destructive question.
+ * @param {string[]} [options.lines] What else goes with it, one short line each, as a list under the text.
  * @param {string} options.confirmLabel The text of the confirming button.
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
@@ -344,8 +345,8 @@ const openQuestions = new Map();
  *   with that error.
  * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when cancelled or closed.
  */
-export function confirmDialog({ title, text, warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
-  const key = `${title}\n${text}`;
+export function confirmDialog({ title, text, lines = [], warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
+  const key = `${title}\n${text}\n${lines.join('\n')}`;
   const existing = openQuestions.get(key);
   if (existing && existing.isConnected) return Promise.resolve(false);   // a dialog taken out of the page without closing is not open any more
   return new Promise((resolve, reject) => {
@@ -366,6 +367,7 @@ export function confirmDialog({ title, text, warning = '', confirmLabel, danger 
     const form = el('form', { method: 'dialog', class: 'dialog-body' },
       el('h2', null, title),
       el('p', null, text),
+      lines.length ? el('ul', { class: 'confirm-lines' }, ...lines.map((line) => el('li', null, line))) : null,
       warning ? el('p', { class: 'model-warning' }, warning) : null,
       input,
       input ? mismatch : null,

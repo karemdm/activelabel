@@ -14,6 +14,7 @@ import { withImageParam } from './lightbox_address.js';
 import { thumbLabels } from './thumb_labels.js';
 import { newTaskDialog } from './new_task.js';
 import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
+import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
@@ -451,27 +452,27 @@ function markBusy(step, id, on) {
   if (on) step.view.busy.add(id); else step.view.busy.delete(id);
   drawTasks(step);
 }
-/** The text of the second question: the data split versions that hold images of the task (#875).
+/** What else goes with a task that split versions hold images of (#875): the versions, then the runs and the models that touches.
  *  @param {any} p The `params` of the `task_used_by_versions` error.
- *  @returns {string} What is deleted with the task. */
-function versionsQuestion(p) {
+ *  @returns {string[]} One line each. */
+function versionLines(p) {
   return [
     tn('tasks.delete_versions_text', p.images, errorParams({ versions: p.versions })),
     p.runs && p.runs.length ? tn('tasks.delete_versions_runs', p.runs.length, errorParams({ runs: p.runs })) : null,
     p.models && p.models.length ? tn('tasks.delete_versions_models', p.models.length, errorParams({ models: p.models })) : null,
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean);
 }
 /** The one question of a task: what goes with it, and, when split versions hold its images, which versions go too
- *  and which runs and models that touches (read before asking, so the person confirms once, #1826).
+ *  and which runs and models that touches, a line each (read before asking, so the person confirms once, #1826).
  *  @param {any} task The task.
  *  @param {any} impact The answer of `.../delete-impact`.
- *  @returns {{title: string, text: string, confirmLabel: string, versions: boolean}} The question.
+ *  @returns {{title: string, text: string, lines: string[], confirmLabel: string, versions: boolean}} The question.
  */
 function taskQuestion(task, impact) {
   const versions = !!(impact && impact.versions && impact.versions.length);
   const cvat = task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null;   // it stays in CVAT unless the comparison deletes it too (#684)
-  if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), versionsQuestion(impact), cvat].filter(Boolean).join(' '), confirmLabel: t('tasks.delete_versions_confirm'), versions };
-  return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), confirmLabel: t('tasks.delete_confirm'), versions };
+  if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: tn('tasks.delete_text', task.images), lines: [...versionLines(impact), cvat].filter(Boolean), confirmLabel: t('tasks.delete_versions_confirm'), versions };
+  return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), lines: [], confirmLabel: t('tasks.delete_confirm'), versions };
 }
 /** @param {ImagesStep} step */
 async function deleteTask(step, task) {
@@ -500,7 +501,7 @@ async function deleteTask(step, task) {
     if (!ok) return;
     if (withVersions) { if (step.ctx.panels.datasets.mounted) step.ctx.panels.datasets.refresh(); else step.ctx.panels.datasets.count(); }
     markBusy(step, task.id, true);   // the row stays dimmed while the lists are read again
-  } catch (err) { toastError(err); await reloadIfChanged(step, err); return; }
+  } catch (err) { toastTaskChanged(err); await reloadIfChanged(step, err); return; }
   step.expanded.delete(task.id);
   try {
     await step.refreshProject();
