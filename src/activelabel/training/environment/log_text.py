@@ -23,7 +23,14 @@ class LogSink(Protocol):
     """What a line handler needs of the log: write a text and flush it."""
 
     def write(self, text: str, /) -> object:
-        """Write a text."""
+        """Write a text.
+
+        Args:
+            text: what to write.
+
+        Returns:
+            What the stream returns (the number of characters for a file).
+        """
 
     def flush(self) -> None:
         """Flush what was written."""
