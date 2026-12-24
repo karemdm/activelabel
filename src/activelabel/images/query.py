@@ -87,7 +87,7 @@ def sort_records(
 
     Args:
         records: the images kept.
-        sort: ``name``, ``added``, ``objects``, ``uniqueness_desc`` or ``uniqueness_asc``.
+        sort: ``name``, ``added``, ``added_desc``, ``objects``, ``uniqueness_desc`` or ``uniqueness_asc``.
         scores: uniqueness per image id (images without one go last).
         facts: the label facts per image id (``objects`` sorts by their count).
 
@@ -98,6 +98,8 @@ def sort_records(
         return sorted(records, key=lambda r: r.name.casefold())
     if sort == "added":
         return sorted(records, key=lambda r: r.added)
+    if sort == "added_desc":
+        return sorted(records, key=lambda r: r.added, reverse=True)
     if sort == "objects":
         return sorted(records, key=lambda r: -facts[r.id].objects)
     sign = -1 if sort == "uniqueness_desc" else 1
