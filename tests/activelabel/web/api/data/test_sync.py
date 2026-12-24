@@ -77,7 +77,8 @@ def test_plan_and_apply_through_the_api(env):
     assert job["result"]["unchanged"] == 2 and job["result"]["remote"]["id"] == env.rid
     done = apply(env, job["result"]["plan_id"])
     assert done["status"] == "done" and done["message"] == "Updating the project"
-    assert done["params"] == {"plan_id": job["result"]["plan_id"]}  # names its comparison
+    expected = {"plan_id": job["result"]["plan_id"], "stage": "updating"}
+    assert done["params"] == expected
     shown = env.client.get(f"/api/projects/{env.pid}/links").json()["links"]
     assert [(x["tool"], x["remote_id"], x["images"]) for x in shown] == [("cvat", env.rid, 2)]
     key = env.remote.key_of(env.rid, "img0.png")

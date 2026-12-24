@@ -123,13 +123,9 @@ def apply_plan(
     sent.new_keys = add_and_push(run, rid, push_ids, sent)
     deleted_tasks = remove_and_restore(run, dropping, tmap)
 
-    renamed_tasks = apply_renames(TaskStore(project_dir), remote, settings, plan, tmap, run.warnings)
-    recorded_name, renamed_project = apply_project_rename(
-        store, project_id, remote, settings, plan, rid, run.warnings
+    renamed_tasks, renamed_project, recorded_name, names_open = _apply_names(
+        store, project_id, remote, settings, plan, rid, tmap, run.warnings
     )
-    # the names were not compared, or are still to settle: the old local name is kept
-    names_open = not recorded_name or bool(plan.get("project_rename_conflict"))
-    names_open = names_open or bool(plan.get("project_rename") and not renamed_project)
 
     # Writing tracked objects makes the tool re-interpolate their neighbouring frames (and a tool may
     # give a track a new id): read the touched tasks again and take their tracked frames as they are now
@@ -172,6 +168,41 @@ def apply_plan(
         "videos_as_images": run.videos_as_images,
         "images_rejected": len(run.rejected),
     }
+
+
+def _apply_names(
+    store: ProjectStore,
+    project_id: int,
+    remote: RemoteProject,
+    settings: ToolSettings,
+    plan: dict[str, Any],
+    rid: str,
+    tmap: dict[str, Any],
+    warnings: list[str],
+) -> tuple[int, bool, str, bool]:
+    """Send or take the task names and the project name planned.
+
+    Args:
+        store: projects.
+        project_id: the project.
+        remote: the tool's remote adapter.
+        settings: login of the tool.
+        plan: the saved plan.
+        rid: id of the remote project.
+        tmap: remote task ids by task.
+        warnings: receives the warnings of the renames.
+
+    Returns:
+        The tasks renamed, whether the project was renamed, the name recorded for the link, and whether the
+        names are still open (not compared, or still to settle: the old local name is kept).
+    """
+    renamed_tasks = apply_renames(TaskStore(store.dir(project_id)), remote, settings, plan, tmap, warnings)
+    recorded_name, renamed_project = apply_project_rename(
+        store, project_id, remote, settings, plan, rid, warnings
+    )
+    names_open = not recorded_name or bool(plan.get("project_rename_conflict"))
+    names_open = names_open or bool(plan.get("project_rename") and not renamed_project)
+    return renamed_tasks, renamed_project, recorded_name, names_open
 
 
 def _safe_drops(

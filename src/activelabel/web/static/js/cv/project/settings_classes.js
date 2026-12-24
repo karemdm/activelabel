@@ -44,8 +44,9 @@ async function patchClasses(projectId, changes, targets = false) {
       if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
       const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
       const n = ((err.params && err.params.classes) || []).length;   // the words are singular for one class
-      const words = targets ? 'targets.in_use' : 'classes.in_use';
-      const ok = await confirmDialog({ title: tn(`${words}_title`, n), text: tn(`${words}_text`, n, { list }), confirmLabel: tn(`${words}_remove`, n) });
+      const ok = await confirmDialog(targets
+        ? { title: tn('targets.in_use_title', n), text: tn('targets.in_use_text', n, { list }), confirmLabel: tn('targets.in_use_remove', n) }
+        : { title: tn('classes.in_use_title', n), text: tn('classes.in_use_text', n, { list }), confirmLabel: tn('classes.in_use_remove', n) });
       if (!ok) return null;
       decisions.classes_action = 'remove_annotations';
     }

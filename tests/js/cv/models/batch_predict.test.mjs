@@ -74,7 +74,7 @@ test('starting without files says so; with files they go in chunks, then the mod
     'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict',
   ]);
   assert.deepEqual(JSON.parse(calls[2].body), { model: 1, confidence: 0.4 });
-  assert.match(bx.status.textContent, /Waiting 1 file is not an image: x.txt/);
+  assert.match(bx.status.textContent, /Waiting in the queue 1 file is not an image: x.txt/);
   assert.ok(bx.actions.querySelector('[data-act="cancel"]'));
   assert.equal(bx.actions.querySelector('[data-act="start"]'), null);
   assert.equal(bx.file.disabled, true);
