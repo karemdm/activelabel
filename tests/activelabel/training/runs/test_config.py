@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from activelabel.training.catalog.registry import MODELS, get_model
-from activelabel.training.catalog.types import TILE_PARAM_NAMES
+from activelabel.training.catalog.types import TILE_PARAM_NAMES, ParamSpec
 from activelabel.training.runs import config as config_module
 from activelabel.training.runs.config import MAX_GRID, ConfigError, RunConfig, double_compensations, validate
 
@@ -492,3 +492,22 @@ def test_replicas_errors(kw, code):
     with pytest.raises(ConfigError) as error:
         validate(_cfg(mode="replicas", **kw), "classification")
     assert error.value.code == code
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), 10**400])
+def test_param_rejects_non_finite_and_huge(bad):
+    for kind in ("int", "float"):
+        spec = ParamSpec("x", kind, 1, 0, 1000)
+        with pytest.raises(ValueError):
+            spec.check(bad)
+
+
+def test_semantic_needs_batch_of_two():
+    base = {"dataset": 1, "model": "deeplabv3_resnet50"}
+    with pytest.raises(ConfigError, match="at least 2"):
+        validate(RunConfig(**base, params={"batch_size": 1}), "segmentation")
+    with pytest.raises(ConfigError, match="at least 2"):
+        validate(RunConfig(**base, mode="grid", grid={"batch_size": [4, 1]}), "segmentation")
+    assert validate(RunConfig(**base, params={"batch_size": 2}), "segmentation").params["batch_size"] == 2
+    # other kinds keep accepting 1
+    validate(RunConfig(dataset=1, model="resnet18", params={"batch_size": 1}), "classification")

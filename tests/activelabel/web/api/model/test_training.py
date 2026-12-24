@@ -585,3 +585,32 @@ def test_training_and_model_errors_have_codes(tmp_path) -> None:
     assert _code(client.get(f"{models}/9/download/zip"), 404) == "download_unknown"
     body = client.get(f"{models}/9/download/zip").json()
     assert body["params"] == {"kind": "zip"} and body["detail"]
+
+
+def test_create_run_rejections(setup):
+    client, state, runner = setup
+    runs = "/api/projects/1/runs"
+    assert client.post(runs, json={"dataset": 1, "model": "resnet18"}).status_code == 200
+    # a version with no validation images
+    no_val = client.post("/api/projects/1/datasets", json={"split": {"train": 100, "val": 0, "test": 0}})
+    assert no_val.status_code == 200, no_val.text
+    resp = client.post(runs, json={"dataset": no_val.json()["version"], "model": "resnet18"})
+    assert resp.status_code == 400 and "no validation" in resp.json()["detail"]
+    # a version that lost images
+    state.manifest(1).delete([r.id for r in state.manifest(1).all()][:1])
+    resp = client.post(runs, json={"dataset": 1, "model": "resnet18"})
+    assert resp.status_code == 400 and "deleted" in resp.json()["detail"]
+
+
+def test_yolo_is_rejected_before_the_environment_until_the_licence_is_accepted(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(10)]
+    upload(client, 1, paths)
+    ids = [r.id for r in state.manifest(1).all()]
+    images = {i: [Label("a", bbox=[0, 0, 0.5, 0.5])] for i in ids}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a"], images, {}))
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    resp = client.post("/api/projects/1/runs", json={"dataset": 1, "model": "yolov8n"})
+    assert resp.status_code == 400 and resp.json()["code"] == "licence_not_accepted"
+    assert client.get("/api/projects/1/runs").json()["runs"] == []

@@ -2,6 +2,7 @@
 
 import copy
 import json
+import textwrap
 import threading
 from functools import partial, partialmethod
 from pathlib import Path
@@ -255,3 +256,25 @@ class Reports:
 
 def child_weights(store, n):
     return sorted(p.relative_to(store.path(n)).as_posix() for p in store.path(n).glob("c*/*.pt"))
+
+
+FAKE_EXPORT_PARTIAL = textwrap.dedent(
+    """
+    import json, sys
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    Path(spec["output"]).with_suffix(".part").write_bytes(b"half")
+    print(json.dumps({"event": "error", "message": "disk full"}), flush=True)
+    sys.exit(1)
+    """
+)
+
+
+def save_model(client, state, runner, **params):
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, epochs=2, **params)
+    runner.enqueue(1, n)
+    wait_for(lambda: store.get(n)["status"] == "done")
+    assert client.post("/api/projects/1/models", json={"run": n}).status_code == 200
+    return n

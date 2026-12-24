@@ -1,17 +1,22 @@
 """Recovery at startup: interrupted runs, children, tools and exports; the saved order of the queue."""
 
 import json
+import os
+import stat
 import subprocess
 import sys
 
+from raisers import Raises
 from runner_cases import (  # noqa: F401  (pytest fixtures)
     Hold,
     Recorder,
+    composite,
     finished_model,
     fresh,
     new_run,
     new_run_on,
 )
+from training_fakes import tmp_dirs
 
 from activelabel.core.constants import QUEUED
 from activelabel.jobs.scheduler import Scheduler
@@ -198,3 +203,67 @@ def test_a_queued_preannotation_and_export_submit_their_jobs_on_the_right_lane(s
     assert kinds["export"].device == "cpu" and kinds["export"].params == {"number": model, "format": "onnx"}
     assert kinds["preannotate"].status == QUEUED and kinds["export"].status == QUEUED
     hold.release.set()
+
+
+def test_recover_composite_children_and_current(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", grid={"score": [0.1, 0.2, 0.3]})
+    store.update(
+        n,
+        status="running",
+        current="c2",
+        children=[
+            {"id": "c1", "status": "done"},
+            {"id": "c2", "status": "running"},
+            {"id": "c3", "status": "queued"},
+        ],
+    )
+    runner.recover()
+    run = store.get(n)
+    assert run["status"] == "failed" and run["error"] == "interrupted" and run["current"] is None
+    assert run["error_code"] == "server_restarted"
+    assert [c["status"] for c in run["children"]] == ["done", "failed", "skipped"]  # c3 never started
+    assert run["children"][1]["error"] == "interrupted"
+    assert run["children"][1]["error_code"] == "server_restarted" and "error" not in run["children"][2]
+
+
+def test_recover_never_raises(setup, caplog):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running")
+    broken = new_run(state)
+    (store.path(broken) / "run.json").write_text("{not json")
+    runner._project_ids = lambda: [1, 99]  # project 99 has no folder at all
+    runner.recover()
+    assert store.get(n)["status"] == "failed"
+
+    runner._project_ids = Raises(RuntimeError("no list"))
+    runner.recover()  # nothing to recover, nothing raised
+    assert "Could not list the projects" in caplog.text
+
+
+def test_recover_removes_leftovers_even_read_only(setup):
+    _, _, runner = setup
+    leftover = runner.tmp_root / "r1-xyz" / "sub"
+    leftover.mkdir(parents=True)
+    locked = leftover / "weights.bin"
+    locked.write_text("x")
+    os.chmod(locked, stat.S_IREAD)
+    stray = runner.tmp_root / "stray.txt"
+    stray.write_text("y")
+    runner.recover()
+    assert tmp_dirs(runner) == []
+
+
+def test_recover_survives_failing_cleanup(setup, monkeypatch):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running")
+    runner.tmp_root.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(type(runner.tmp_root), "iterdir", Raises(PermissionError("denied")))
+    runner.recover()
+    assert store.get(n)["status"] == "failed"

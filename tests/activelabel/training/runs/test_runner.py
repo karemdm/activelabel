@@ -23,6 +23,7 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     new_run_on,
     record_progress,
     resumable,
+    save_model,
     store_status,
     times_of,
 )
@@ -676,3 +677,93 @@ def test_a_single_run_reports_its_epochs_to_the_queue(setup, monkeypatch):
     runner.enqueue(1, n)
     assert wait_for(finished(RunStore(state.store.dir(1)), n))["status"] == "done"
     assert seen == [(0, 2), (1, 2), (2, 2)]
+
+
+def test_has_active_covers_training_until_it_ends(setup, tmp_path):
+    _, state, runner = setup
+    gate = tmp_path / "gate"
+    assert runner.has_active(1) is False
+    n = new_run(state, gate=str(gate))
+    runner.enqueue(1, n)
+    store = RunStore(state.store.dir(1))
+    assert runner.has_active(1) is True and runner.has_active(2) is False
+    wait_for(lambda: store.get(n)["status"] == "running")
+    assert runner.has_active(1) is True
+    gate.write_text("go")
+    wait_for(lambda: store.get(n)["status"] == "done")
+    wait_for(lambda: runner.has_active(1) is False)
+    assert runner._job_ids == {}
+
+
+def test_has_active_covers_export(setup, tmp_path):
+    client, state, runner = setup
+    (tmp_path / "export_onnx.py").write_text("import json, sys, time\ntime.sleep(60)\n")
+    save_model(client, state, runner)
+    runner.enqueue_export(1, 1, "onnx")
+    assert runner.has_active(1) is True
+    wait_for(lambda: ModelStore(state.store.dir(1)).get(1)["exports"]["onnx"]["status"] == "running")
+    assert runner.has_active(1) is True
+
+
+def test_busy_blocks_project_and_image_deletion(setup, tmp_path):
+    client, state, runner = setup
+    gate = tmp_path / "gate"
+    n = new_run(state, gate=str(gate))
+    runner.enqueue(1, n)
+    wait_for(lambda: RunStore(state.store.dir(1)).get(n)["status"] == "running")
+    ids = [r.id for r in state.manifest(1).all()]
+    assert (
+        client.post("/api/projects/1/images/delete", json={"ids": ids[:1], "confirm": True}).status_code
+        == 409
+    )
+    resp = client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"})
+    assert resp.status_code == 409 and "training" in resp.json()["detail"]
+    assert state.project(1).name == "P"
+    gate.write_text("go")
+    wait_for(lambda: RunStore(state.store.dir(1)).get(n)["status"] == "done")
+    wait_for(lambda: not runner.has_active(1))
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"}).status_code == 200
+
+
+def test_run_fails_readably_when_version_is_deleted(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    DatasetStore(state.store.dir(1)).delete(1)
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "failed"
+    assert run["error"] == "The data split version of this run was deleted."
+    wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
+
+
+def test_cancelled_waiting_run_leaves_no_job_entry(setup, tmp_path):
+    _, state, runner = setup
+    gate = tmp_path / "gate"
+    first, second = new_run(state, gate=str(gate)), new_run(state)
+    runner.enqueue(1, first)
+    runner.enqueue(1, second)
+    store = RunStore(state.store.dir(1))
+    wait_for(lambda: store.get(first)["status"] == "running")
+    runner.cancel(1, second)
+    gate.write_text("go")
+    wait_for(lambda: store.get(first)["status"] == "done")
+    wait_for(lambda: not runner.has_active(1))
+    assert runner._job_ids == {} and runner._pre_jobs == {}
+
+
+def test_delete_queued_run_leaves_the_queue(setup, tmp_path):
+    client, state, runner = setup
+    gate = tmp_path / "gate"
+    first, second = new_run(state, gate=str(gate)), new_run(state)
+    runner.enqueue(1, first)
+    runner.enqueue(1, second)
+    store = RunStore(state.store.dir(1))
+    wait_for(lambda: store.get(first)["status"] == "running")
+    resp = client.request("DELETE", f"/api/projects/1/runs/{second}", json={"confirm": True})
+    assert resp.status_code == 200
+    assert (second not in [r["number"] for r in store.list()]) and (1, second) not in runner._waiting
+    gate.write_text("go")
+    wait_for(lambda: store.get(first)["status"] == "done")
+    wait_for(lambda: not runner.has_active(1))
+    assert runner._job_ids == {}
