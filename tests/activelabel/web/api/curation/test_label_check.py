@@ -267,14 +267,24 @@ def test_every_suggestion_of_the_list_shown_is_accepted_at_once_and_undone_at_on
     rows = {i: {"mistakenness": 0.9, "suggested": other[i], "confidence": 0.8} for i in ids[:2]}
     rows[ids[2]] = {"mistakenness": 0.6, "suggested": other[ids[2]], "confidence": 0.8}  # under the level
     rows[ids[3]] = {"mistakenness": 0.95}  # nothing to accept
+    rows[ids[4]] = {
+        "mistakenness": 0.9,
+        "suggested": other[ids[4]],
+        "confidence": 0.4,
+    }  # too weak for all at once
     checked(state, rows)
     assert test_client.get(f"{URL}/suspects", params={"min_score": 0.8}).json()["acceptable"] == 2
     done = test_client.post(f"{URL}/accept", json={"min_score": 0.8})
     assert done.status_code == 200, done.text
     assert done.json()["changed"] == 2 and done.json()["undo"]
     now = load_annotations(state.store.dir(1)).images
-    assert [now[i][0].label for i in ids[:3]] == [other[ids[0]], other[ids[1]], given[ids[2]][0]]
-    assert [r["id"] for r in test_client.get(f"{URL}/suspects").json()["items"]] == [ids[3], ids[2]]
+    assert [now[i][0].label for i in (*ids[:3], ids[4])] == [
+        other[ids[0]],
+        other[ids[1]],
+        given[ids[2]][0],
+        given[ids[4]][0],
+    ]
+    assert [r["id"] for r in test_client.get(f"{URL}/suspects").json()["items"]] == [ids[3], ids[4], ids[2]]
     undone = test_client.post("/api/projects/1/labels/bulk/undo", json={"token": done.json()["undo"]})
     assert undone.json()["restored"] == 2
     assert test_client.post(f"{URL}/accept", json={"min_score": 0.99}).json() == {"changed": 0, "undo": ""}

@@ -3,8 +3,9 @@
  * thumbnail, its labels now, the class the check suggests and its score. A row is fixed in place: "Accept" gives the
  * image the suggested class, "Keep" says its label is right (both take it out of the list), and "Open" shows it in
  * the annotator. The list can keep the images of one class only (the class picker) and starts from a lowest score
- * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes every
- * suggestion of the list shown at once, and one Undo takes them back. */
+ * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes at once
+ * the suggestions of the list shown the model is sure enough of (`accept_confidence`, 50%), and one Undo takes them
+ * back; the weaker ones are accepted one by one. Each row says why it is under suspicion (its `reasons`). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
@@ -102,12 +103,23 @@ async function acceptAll(s, button) {
   } catch (err) { button.disabled = false; toastError(err); }
 }
 
-/** The button that accepts every suggestion of the list shown, for one class per image only. @param {SuspectsList} s The list. */
+/** The button that accepts the confident suggestions of the list shown, for one class per image only; a note when
+ *  every suggestion is below the bar. @param {SuspectsList} s The list. */
 function acceptAllButton(s) {
-  const n = (s.data && s.data.acceptable) || 0;
-  if (!n || !s.classification()) return null;
-  const button = el('button', { type: 'button', class: 'btn small', id: 'lcs-accept-all', onclick: () => acceptAll(s, button) }, tn('lcs.accept_all', n));
+  const d = s.data || {};
+  if (!d.suggestions || !s.classification()) return null;
+  const bar = scoreText(d.accept_confidence ?? 0.5);
+  if (!d.acceptable) return el('span', { class: 'muted', id: 'lcs-accept-none' }, t('lcs.accept_none', { bar }));
+  const button = el('button', { type: 'button', class: 'btn small', id: 'lcs-accept-all', title: t('lcs.accept_all_help', { bar }), onclick: () => acceptAll(s, button) },
+    tn('lcs.accept_all', d.acceptable, { bar }));
   return button;
+}
+
+/** Why a row is under suspicion, the strongest signal first (#2598 round 2): the suspicion score, confident learning or
+ *  its objects. @param {{reasons?: string[], missing?: number, spurious?: number}} row The row. */
+export function reasonsText(row) {
+  const texts = (row.reasons || []).map((code) => t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) }));
+  return texts.length ? texts.join(' · ') : '—';
 }
 
 /** The picker of the lowest score shown, each level with its count. @param {SuspectsList} s The list. */
@@ -156,6 +168,7 @@ function columns(s) {
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: (row) => scoreText(row.score) },
+    { key: 'reasons', label: t('lcs.reasons'), cell: reasonsText },
     { key: 'actions', label: el('span', { class: 'sr-only' }, t('lcs.actions')), cell: (row) => actions(s, row) },
   ];
 }
