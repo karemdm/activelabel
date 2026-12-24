@@ -91,7 +91,7 @@ def yolo_models() -> list[ModelSpec]:
                         kind,
                         ULTRA,
                         224 if kind == "classification" else 640,
-                        notes="Ultralytics is licensed AGPL-3.0: accept the licence before it is installed.",
+                        notes="Ultralytics is licensed AGPL-3.0: accept the license before it is installed.",
                         params=(MOSAIC, CLOSE_MOSAIC),
                         defaults={**YOLO_DEFAULTS, "batch_size": YOLO_BATCH[size]},
                         arch=name,

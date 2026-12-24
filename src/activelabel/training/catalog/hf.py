@@ -54,7 +54,7 @@ HF_MODELS = (
     ),
 )
 #: Weights whose licence on the Hub is "other" (NVIDIA's SegFormer, Meta's Mask2Former): read it before use.
-_HF_LICENCE_NOTE = "The Hub lists these weights' licence as 'other': read it before any commercial use."
+_HF_LICENCE_NOTE = "The Hub lists these weights' license as 'other': read it before any commercial use."
 _HF_OBJECT = {
     "optimizer": "adamw",
     "lr": 0.0001,

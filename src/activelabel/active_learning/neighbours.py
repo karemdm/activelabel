@@ -133,7 +133,7 @@ def suggest(store: ProjectStore, project_id: int, scope_ids: list[str]) -> Sugge
     project = store.get(project_id)
     if project.task is not Task.CLASSIFICATION:
         raise CodedError(
-            "neighbours_not_classification", "Neighbour suggestions are for classification projects."
+            "neighbours_not_classification", "Neighbor suggestions are for classification projects."
         )
     mapped = embeddings(project_dir)
     if mapped is None:

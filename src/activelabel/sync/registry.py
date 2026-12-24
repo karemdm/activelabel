@@ -27,7 +27,7 @@ def get_remote(tool: str) -> RemoteProject:
     if tool in OVERRIDES:
         return OVERRIDES[tool]
     if tool not in _LAZY:
-        raise ToolError(f"The tool '{tool}' cannot be synchronised (use cvat).")
+        raise ToolError(f"The tool '{tool}' cannot be synchronized (use cvat).")
     module, cls = _LAZY[tool]
     try:
         factory: Any = getattr(importlib.import_module(module), cls)

@@ -7,7 +7,7 @@ from activelabel.sync.cvat.remote import CvatRemote
 
 def test_cvat_is_the_only_remote():
     assert isinstance(registry.get_remote("cvat"), CvatRemote)
-    with pytest.raises(ToolError, match="cannot be synchronised"):
+    with pytest.raises(ToolError, match="cannot be synchronized"):
         registry.get_remote("fiftyone")
 
 

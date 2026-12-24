@@ -141,7 +141,7 @@ TECHNIQUES: tuple[Technique, ...] = (
             _p("scale_min", 0.75, 0.1, 1.0, "Smallest zoom (below 1 shows more, with a black border)."),
             _p("scale_max", 1.25, 1.0, 4.0, "Largest zoom (above 1 crops in)."),
         ),
-        "Zooms in or out by a random factor around the centre.",
+        "Zooms in or out by a random factor around the center.",
         geometric=True,
     ),
     Technique(
@@ -175,7 +175,7 @@ TECHNIQUES: tuple[Technique, ...] = (
             _p("brightness", 0.2, 0.0, 1.0, "Brightness change, up to this share."),
             _p("contrast", 0.2, 0.0, 1.0, "Contrast change, up to this share."),
             _p("saturation", 0.2, 0.0, 1.0, "Colour saturation change, up to this share."),
-            _p("hue", 0.0, 0.0, 0.5, "Hue shift, up to this share of the colour wheel."),
+            _p("hue", 0.0, 0.0, 0.5, "Hue shift, up to this share of the color wheel."),
         ),
         "Changes brightness, contrast, saturation and hue at random.",
     ),
@@ -192,7 +192,7 @@ TECHNIQUES: tuple[Technique, ...] = (
         "grayscale",
         ALL_KINDS,
         (_p("p", 0.1, 0.0, 1.0, "Chance of applying it to an image."),),
-        "Turns the image grey (the model relies less on colour).",
+        "Turns the image gray (the model relies less on color).",
     ),
     Technique(
         "random_erasing",

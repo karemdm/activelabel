@@ -74,7 +74,7 @@ def _input_lines(card: dict[str, Any]) -> list[str]:
     elif norm is not None and norm[0]:
         values = f"RGB values 0..1, then (value - mean) / std per channel: mean {norm[0]}, std {norm[1]}."
     elif norm is not None:
-        values = "RGB values 0..1: the network normalises them itself."
+        values = "RGB values 0..1: the network normalizes them itself."
     else:
         values = "RGB values 0..1, then the mean and std of best.pt (keys mean and std), when it has them."
     return [f"Input: an RGB image resized to {side} with the resize policy {policy}.", f"Values: {values}"]
