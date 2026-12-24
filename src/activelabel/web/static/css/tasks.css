@@ -40,6 +40,17 @@
 .tasks-table td { overflow: hidden; text-overflow: ellipsis; }
 .tasks-table td.dt-menu { overflow: visible; }   /* the menu of a row opens over the table (#1634) */
 .tasks-table td:first-child { max-width: 28rem; }
+/* from a tablet up the columns are fixed: opening a task to list its jobs must not move them (the width of the job rows used to resize the table); a phone scrolls sideways instead */
+@media (min-width: 768px) {
+  .tasks-table { table-layout: fixed; }
+  .tasks-table th[data-col="images"] { width: 6.5rem; }
+  .tasks-table th[data-col="jobs"] { width: 5rem; }
+  .tasks-table th[data-col="progress"] { width: 24rem; }
+  .tasks-table th[data-col="edited"] { width: 10rem; }
+  .tasks-table th[data-col="annotate"] { width: 6rem; }
+  .tasks-table th[data-col="menu"] { width: 44px; }
+}
+@media (min-width: 768px) and (max-width: 1279px) { .tasks-table th[data-col="progress"] { width: 20rem; } }
 @media (max-width: 1279px) { .tasks-table .dt-secondary { display: none; } }
 /* a narrow window with the menu open: the number of jobs (the jobs are listed under the task) makes room; the written progress stays, it fits at 1024 (the bar alone says nothing) */
 @media (max-width: 1279px) { .tasks-table th:nth-child(3), .tasks-table td:nth-child(3) { display: none; } .tasks-table td:first-child { max-width: 16rem; } }
