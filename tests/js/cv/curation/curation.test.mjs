@@ -137,11 +137,12 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   let measured = 0;
+  let flagged = 2;
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     const summary = {
-      totals: { measured, active: 4 }, issues: { dark: 2 }, flagged: 2, thresholds: { dark: 40, bright: 215, min_side: 224 },
+      totals: { measured, active: 4 }, issues: { dark: 2 }, flagged, thresholds: { dark: 40, bright: 215, min_side: 224 },
       histograms: { brightness: { counts: [1, 2, 1], edges: [0, 100, 200, 300] } },
     };
     const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { total: 2 } : path.endsWith('/curation') ? summary : {};
@@ -168,6 +169,8 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(limits.querySelector('.th-grid [name="min_side"]') !== null, true);   // the limits with no chart come after them
     assert.equal(limits.querySelector('.th-grid [name="dark"]'), null);
     assert.equal(panel.node.querySelector('.th-form button[type="submit"]').disabled, true);  // until a limit changes
+    assert.equal(panel.node.querySelector('[data-testid="cur-clean"]'), null, 'a project with problems has no "all clear" line');
+    assert.notEqual(panel.node.querySelector('.cur-actions').firstElementChild, panel.node.querySelector('.cur-reset'), 'the red reset is not the first button');
     assert.equal(panel.node.querySelector('[data-act="all"]').textContent, 'Select all (4)');
     assert.equal(panel.node.querySelector('[data-act="suggested"]').textContent, 'Select suggested (2)');
     const group = panel.node.querySelector('.issue-chips');
@@ -176,6 +179,10 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     group.querySelector('[data-issue="*"]').focus();
     group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     assert.equal(group.querySelector('.active').dataset.issue, 'dark');
+    flagged = 0;
+    await panel.refresh();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-testid="cur-clean"]').textContent, 'cur.clean', 'a clean result says that no problem is good news');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -184,7 +191,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
 
 
 test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and asks first, per kind; "reset" waits in the menu', async () => {
-  setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
+  setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reanalyze': 'Analyze again', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: (step) => shown.push(step) });
@@ -211,6 +218,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
     assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
     const reset = panel.node.querySelector('.cur-actions .cur-reset');
     assert.ok(reset && reset.tagName === 'BUTTON' && reset.classList.contains('danger-outline'));
+    assert.equal(reset.previousElementSibling.textContent, 'Analyze again');   // after the safe actions, before the primary
     assert.equal(panel.node.querySelector('.cur-actions [aria-label="More"]'), null, 'no "…" menu for one item');
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));

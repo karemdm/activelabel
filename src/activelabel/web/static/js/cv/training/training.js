@@ -210,7 +210,7 @@ function alertsBadge(state, r) {
   const list = state.alertsOf(r);
   return list.length
     ? el('button', {
-      type: 'button', class: 'tr-badge alert rt-alerts', 'data-act': 'alerts', title: list.map(state.alertText).join(' · '),
+      type: 'button', class: 'tr-badge alert rt-alerts', 'data-act': 'alerts', title: `${tn('tr.alerts_badge', list.length)}: ${list.map(state.alertText).join(' · ')}`,
       'aria-label': tn('tr.alerts_badge', list.length), onclick: () => state.openDetail(r.number, 'trd-alerts'),
     }, icon('warning', 14), String(list.length))
     : null;
