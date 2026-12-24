@@ -4,7 +4,8 @@ A nested ``def``/``async def``/``class`` hides code from tests and from readers:
 or covered on its own. Move it to module level (or to a method of a class). Methods of a class and lambdas are
 fine; what counts is a definition whose nearest enclosing scope is a function.
 
-``BASELINE`` lists today's offenders as ``file:Outer.function.inner`` (path relative to ``src/activelabel``).
+The rule covers ``src/activelabel`` and ``tests``. ``BASELINE`` lists today's offenders as
+``file:Outer.function.inner`` (path relative to ``src/activelabel`` or, for a test, to ``tests``).
 It may only shrink: a new offender fails the test, and so does an entry that no longer exists, so remove an
 entry in the same change that moves the code out.
 """
@@ -12,7 +13,9 @@ entry in the same change that moves the code out.
 import ast
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "activelabel"
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "src" / "activelabel"
+TESTS = ROOT / "tests"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 BASELINE: set[str] = set()  # every nested definition is gone; keep it empty
@@ -29,14 +32,19 @@ def _visit(node: ast.AST, scopes: list[ast.AST], relative: str, found: set[str])
             _visit(child, scopes, relative, found)
 
 
-def _nested_definitions(path: Path) -> set[str]:
+def _nested_definitions(path: Path, base: Path) -> set[str]:
     found: set[str] = set()
-    _visit(ast.parse(path.read_text(encoding="utf-8")), [], path.relative_to(SOURCE).as_posix(), found)
+    _visit(ast.parse(path.read_text(encoding="utf-8")), [], path.relative_to(base).as_posix(), found)
     return found
 
 
 def _all_nested() -> set[str]:
-    return {name for path in sorted(SOURCE.rglob("*.py")) for name in _nested_definitions(path)}
+    return {
+        name
+        for base in (SOURCE, TESTS)
+        for path in sorted(base.rglob("*.py"))
+        for name in _nested_definitions(path, base)
+    }
 
 
 def test_no_new_nested_definitions():
