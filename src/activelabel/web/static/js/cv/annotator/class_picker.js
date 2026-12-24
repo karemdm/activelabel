@@ -4,8 +4,9 @@
  * filters by name (accents and case ignored, names that start with the text first); the arrows move through the
  * matches, Enter picks, Esc clears the text and, with nothing typed, calls `onEscape`. The list is a `listbox` driven
  * from the search box (`aria-activedescendant`), so a screen reader hears how many classes match. The number keys
- * themselves are shortcuts of the annotator (shell/hotkeys.js `digitBindings` calling `pickByNumber`): while the search
- * box has the focus the digits are typed. */
+ * themselves are shortcuts of the annotator (shell/hotkeys.js `digitBindings` calling `pickByNumber`); in the search box
+ * a digit typed first still picks the class with that number (the box opens focused when the review changes a class), and
+ * the digits after some text are typed. */
 import { el, fill } from '../../shell/dom.js';
 import { classColour } from '../common/class_colors.js';
 import { t, tn, num } from '../../shell/i18n.js';
@@ -186,9 +187,13 @@ function render(s) {
   else s.input.removeAttribute('aria-activedescendant');
 }
 
-/** The keys of the search box: arrows move through the matches, Enter picks, Esc clears. */
+/** The keys of the search box: a digit with nothing typed picks that class, arrows move through the matches, Enter picks, Esc clears. */
 function onKey(s, e) {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+  const number = /^[1-9]$/.test(e.key) && !s.input.value && !e.ctrlKey && !e.altKey && !e.metaKey ? Number(e.key) : 0;
+  if (number && number <= Math.min(s.classes.length, KEYED)) {
+    e.preventDefault();
+    pick(s, s.classes[number - 1], 'number');
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!s.shown.length) return;
     e.preventDefault();
     const at = s.active === null ? -1 : s.shown.indexOf(s.active);
