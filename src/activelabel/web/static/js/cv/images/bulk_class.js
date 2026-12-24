@@ -8,7 +8,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { classPicker, readClassCounts } from '../../shell/class_picker.js';
 import { onLanguage } from '../../shell/language.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { closeToast, toast, toastError } from '../../shell/toast.js';
 import { can } from '../../shell/capabilities.js';
 
 /** How long the toast with "Undo" stays (ms). */
@@ -231,6 +231,7 @@ async function undo(bar, token, button) {
   button.disabled = true;
   try {
     const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk/undo`, { json: { token } });
+    closeToast(button);   // its Undo is spent
     toast(tn('bulk.undone', r.restored), 'success', UNDO_MS);
     bar.known.clear();
     bar.o.grid.reload();

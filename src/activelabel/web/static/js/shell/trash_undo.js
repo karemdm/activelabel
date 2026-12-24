@@ -7,7 +7,7 @@ import { el } from './dom.js';
 import { t } from './i18n.js';
 import { onLanguage } from './language.js';
 import { readJson, removeItem, writeJson } from './storage.js';
-import { toast, toastError } from './toast.js';
+import { closeToast, toast, toastError } from './toast.js';
 
 /** The session key of the project just deleted (or just restored), for the next page. */
 const DELETED_KEY = 'al-deleted-project';
@@ -51,6 +51,7 @@ async function undoDelete(item, button, reload, inPage) {
   button.disabled = true;
   try {
     const back = await api('POST', `/trash/${encodeURIComponent(item.trash)}/restore`);
+    closeToast(button);   // its Undo is spent: "moved to the Trash" must not stay next to "restored"
     if (inPage) toast(t('trash.restored', { name: back.name }), 'success');
     else writeJson(DELETED_KEY, { restored: back.name }, 'session');
     reload();

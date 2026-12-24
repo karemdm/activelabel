@@ -61,6 +61,7 @@ test('on the page itself, Undo says the project is back at once and reads the li
     note.querySelector('[data-act="undo-delete"]').click();
     await settle();
     assert.equal(reads, 1);
+    assert.equal(document.querySelector('[data-act="undo-delete"]'), null, 'the "moved to the Trash" toast goes with the Undo');
     assert.match(document.querySelector('.toast.success:last-child, .toast:last-child').textContent, /Project "Birds" restored/);
     assert.equal(u.showDeletedToast(), null, 'nothing is kept for another page');
   });

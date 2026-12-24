@@ -12,7 +12,7 @@ import { dataTable } from '../../shell/data_table.js';
 import { el, fill } from '../../shell/dom.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { closeToast, toast, toastError } from '../../shell/toast.js';
 
 /** Rows per page. */
 export const PAGE_SIZE = 50;
@@ -85,8 +85,7 @@ async function undo(s, token, button) {
   button.disabled = true;
   try {
     const r = await api('POST', `/projects/${s.projectId}/labels/bulk/undo`, { json: { token } });
-    const spent = button.closest('.toast');
-    if (spent) spent.remove();   // its Undo is spent
+    closeToast(button);   // its Undo is spent
     toast(tn('bulk.undone', r.restored), 'success', 4000);
     changed(s);
   } catch (err) { button.disabled = false; toastError(err); }

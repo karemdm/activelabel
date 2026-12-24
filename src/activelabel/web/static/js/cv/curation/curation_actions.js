@@ -8,7 +8,7 @@ import { el } from '../../shell/dom.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { closeToastsWith, toast, toastError } from '../../shell/toast.js';
 import { withTask } from './curation_scope.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
@@ -101,6 +101,7 @@ export async function remove(state) {
       },
     });
     if (!ok) return;
+    closeToastsWith('[data-act="undo-exclude"]');   // the Undo of images that are now gone for good
     await state.after();
     toast(tn('cur.deleted_n', deleted), 'success', 5000);
   } catch (err) {

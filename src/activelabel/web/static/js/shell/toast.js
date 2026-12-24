@@ -52,6 +52,24 @@ export function toast(message, kind = 'info', ms = 7000) {
 }
 
 /**
+ * Closes the toast an element is in (an Undo button whose action is spent: its message must not stay next to the result).
+ * @param {Element|null|undefined} inside The toast or any element in it (null: nothing to close).
+ */
+export function closeToast(inside) {
+  const node = inside && inside.closest('.toast');
+  if (node) node.remove();
+}
+
+/**
+ * Closes every toast that has an element matching the selector, in the page and in open dialogs (an Undo that the
+ * action just done made stale, such as the one of images that were then deleted for good).
+ * @param {string} selector What marks the toasts, for example `[data-act="undo-exclude"]`.
+ */
+export function closeToastsWith(selector) {
+  document.querySelectorAll(`.toast ${selector}`).forEach((n) => closeToast(n));
+}
+
+/**
  * The red toast with its icon already says it is an error: no "Error:" in front of the server's own words; a call
  * that reached no server raises none while the connection warning is up (shell/connection.js says it once)
  * @param {any} err The error (its `message` is shown).

@@ -12,7 +12,7 @@ window.document.querySelectorAll = (selector) => {
   try { return query(selector); } catch (err) { return []; }
 };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { toast, toastError } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
+const { closeToast, closeToastsWith, toast, toastError } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
 const { setConnected } = await import('../../../src/activelabel/web/static/js/shell/online.js');
 
 setMessages({ 'common.close': 'Close' }, 'en');
@@ -107,3 +107,19 @@ function cleanUpDialogs() {
   for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
   clear();
 }
+
+test('closeToast closes the toast an element is in; closeToastsWith closes the ones that hold a marked element', () => {
+  clear();
+  const el = (text) => { const b = document.createElement('button'); b.dataset.act = 'undo'; b.textContent = text; return b; };
+  const first = el('Undo');
+  toast(first, 'success', 0);
+  toast('Other', 'info', 0);
+  closeToast(first);
+  assert.deepEqual([...box().children].map((n) => n.textContent.replace('Close', '')), ['Other']);
+  toast(el('Undo again'), 'success', 0);
+  closeToastsWith('[data-act="undo"]');
+  assert.equal(box().querySelector('[data-act="undo"]'), null);
+  assert.equal(box().children.length, 1);
+  closeToast(null);   // nothing to close: no error
+  clear();
+});
