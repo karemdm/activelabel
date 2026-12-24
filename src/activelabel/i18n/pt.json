@@ -3269,6 +3269,7 @@
   "error.no_images_for_choice": "Nenhuma imagem desta task corresponde à escolha.",
   "error.preannotation_kind_unsupported": "A pré-anotação ainda não funciona com este modelo.",
   "error.preannotation_not_found": "Esta pré-anotação não existe. Ela pode ter sido excluída: recarregue Pré-anotar e escolha outra.",
+  "error.preannotation_already_done": "Este modelo já analisou todas as imagens desta escolha com estas configurações: mude uma configuração, como uma confiança mínima menor, para rodar de novo.",
   "error.preannotation_running": "Estas imagens já estão sendo pré-anotadas.",
   "error.threshold_range": "A confiança mínima deve ficar entre 0,001 e 0,999.",
   "error.option_unknown": "Este modelo não tem estes ajustes: {options}.",

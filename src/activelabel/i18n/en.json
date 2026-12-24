@@ -3269,6 +3269,7 @@
   "error.no_images_for_choice": "No image of this task matches this choice.",
   "error.preannotation_kind_unsupported": "Pre-annotation does not work with this model yet.",
   "error.preannotation_not_found": "This pre-annotation does not exist. It may have been deleted: reload Pre-annotate and pick another.",
+  "error.preannotation_already_done": "This model already looked at every image of this choice with these settings: change a setting, such as a lower minimum confidence, to run it again.",
   "error.preannotation_running": "These images are already being pre-annotated.",
   "error.threshold_range": "The minimum confidence must be between 0.001 and 0.999.",
   "error.option_unknown": "This model does not have these settings: {options}.",
