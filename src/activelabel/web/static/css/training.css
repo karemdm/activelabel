@@ -80,7 +80,7 @@ table.dt td.dt-menu { overflow: visible; }
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
 .dt-best { margin-left: 4px; color: var(--warning-text); }
 table.dt tr.dt-detail:hover { background: transparent; }
-table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
+table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); --scroll-cover: var(--bg-surface-2); }   /* the scroll shadow of a table in it (app.css) covers its ends in the colour of the panel, not in white (#2361) */   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
 @media (max-width: 767px) { .dt .dt-secondary { display: none; } }
 .md-phone-only { display: none; }   /* a value the table's own column shows, kept in the detail for the phone (#2087) */
 @media (max-width: 767px) { .md-phone-only { display: inline; } }
