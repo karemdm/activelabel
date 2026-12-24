@@ -95,7 +95,7 @@
 .cvat-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .cvat-info .link-facts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 0.4rem; }
 .cvat-info > p { margin: 0.6rem 0 0.4rem; }
-.cvat-dir .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }   /* long options: equal cells that wrap in rows (#2243) */
+.cvat-dir .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* the three directions: equal cells, their long names wrap inside (#2243, #2515) */
 .cvat-dir .seg-opt { white-space: normal; }
 .dir-help { margin: var(--space-2) 0 0; }
 .cvat-card .send-row { margin-top: 0.2rem; }
@@ -120,6 +120,7 @@
 }
 /* ---- Annotations, Import and sync (#1401): files, CVAT and FiftyOne side by side, stacked on small screens ---- */
 .sync-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--space-4); align-items: start; }
+.sync-panels > .sync-panel:nth-child(2) { grid-row: span 2; }   /* the tall CVAT card: the panel after it fills the room under the first, not under CVAT (#2515) */
 .sync-panel { min-width: 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .sync-panel:has(.ann-report .report-card) { grid-column: 1 / -1; }   /* the import report (about 70 class chips) gets the whole row, not one column (#1630) */
 .sync-panel > h3 { margin: 0 0 var(--space-3); }
