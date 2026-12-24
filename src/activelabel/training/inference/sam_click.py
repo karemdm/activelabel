@@ -32,6 +32,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob, tell_message, tool_state
+from activelabel.training.environment.packages import IMAGE_PACKAGES
 from activelabel.training.inference.sam_helper import HELPERS, SamHelper
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
@@ -99,14 +100,13 @@ SAM2_REVISION = (
 MOBILE_REVISION = (
     "https://huggingface.co/dhkim2810/MobileSAM/resolve/4e2e5245fe9dc63096d575d36e70eb39b03b3aba"
 )
-BASE_PACKAGES = ("torch", "torchvision", "pillow", "numpy")
 DEFAULT = "sam2.1-tiny"
 MODELS: tuple[ClickModel, ...] = (
     ClickModel(
         DEFAULT,
         "SAM 2.1 Tiny",
         "Apache-2.0",
-        (*BASE_PACKAGES, "transformers"),
+        (*IMAGE_PACKAGES, "transformers"),
         (
             WeightFile(
                 "model.safetensors",
@@ -140,7 +140,7 @@ MODELS: tuple[ClickModel, ...] = (
         "MobileSAM",
         "MIT",
         (
-            *BASE_PACKAGES,
+            *IMAGE_PACKAGES,
             "timm",
             "mobile_sam @ https://github.com/ChaoningZhang/MobileSAM/archive/"
             "f706ad9c4eb7f219c00d9050e46328518ffb65d2.zip",

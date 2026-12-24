@@ -21,12 +21,13 @@ from activelabel.labels.keypoints import schema_for
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import shell
+from activelabel.training.environment.packages import IMAGE_PACKAGES
 from activelabel.training.environment.processes import FAMILY_WORKER_FILES, WORKERS_DIR
 from activelabel.training.runs.spec import augment_item
 
 PREVIEW_SCRIPT = WORKERS_DIR / "augment_preview.py"
 #: Packages the preview needs in the training environment.
-PACKAGES = ("torch", "torchvision", "pillow", "numpy")
+PACKAGES = IMAGE_PACKAGES
 COUNT = 6
 MAX_SIDE = 384
 TIMEOUT = 180  # seconds: the first import of torch can be slow

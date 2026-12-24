@@ -2,6 +2,7 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import embedding_models
+from activelabel.training.environment.packages import IMAGE_PACKAGES
 
 
 def test_the_default_is_the_small_torchvision_network():
@@ -15,8 +16,8 @@ def test_dinov2_comes_from_the_hub_with_its_licence_and_needs_transformers():
         model = embedding_models.get(key)
         assert model.source == "huggingface" and model.licence == "Apache-2.0"
         assert model.checkpoint.startswith("facebook/dinov2-")
-        assert embedding_models.packages(key) == (*embedding_models.BASE_PACKAGES, "transformers")
-    assert embedding_models.packages(embedding_models.DEFAULT) == embedding_models.BASE_PACKAGES
+        assert embedding_models.packages(key) == (*IMAGE_PACKAGES, "transformers")
+    assert embedding_models.packages(embedding_models.DEFAULT) == IMAGE_PACKAGES
 
 
 def test_gated_models_are_not_offered():

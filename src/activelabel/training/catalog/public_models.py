@@ -35,6 +35,7 @@ from typing import Any
 from activelabel.training.catalog.category_names import coco_name, name_key
 from activelabel.training.catalog.imagenet_categories import IMAGENET_CATEGORIES
 from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment.packages import TORCH_PACKAGES
 
 #: COCO categories in the order of torchvision's detection outputs ("N/A" are unused indexes).
 COCO_CATEGORIES = (
@@ -60,8 +61,7 @@ COCO_KEYPOINTS = (
 )  # fmt: skip
 SOURCE = "torchvision (BSD-3-Clause code); weights trained on COCO 2017"
 OPEN_SOURCE = "Hugging Face transformers (Apache-2.0 code); weights under the Apache-2.0 licence"
-TORCHVISION_PACKAGES = ("torch", "torchvision")  # what a public torchvision model needs
-OPEN_PACKAGES = ("torch", "torchvision", "transformers")  # what an open-vocabulary model needs
+OPEN_PACKAGES = (*TORCH_PACKAGES, "transformers")  # what an open-vocabulary model needs
 #: Said with every classification model: its weights were trained on ImageNet-1k.
 IMAGENET_TERMS = (
     "weights trained on ImageNet-1k, whose terms of access are for non-commercial research and education: "
@@ -124,7 +124,7 @@ class PublicModel:
     note: str
     keypoints: tuple[str, ...] = field(default=())
     open_vocabulary: bool = False
-    packages: tuple[str, ...] = TORCHVISION_PACKAGES
+    packages: tuple[str, ...] = TORCH_PACKAGES
     source: str = SOURCE
     top1: float | None = None
     mask_map: float | None = None

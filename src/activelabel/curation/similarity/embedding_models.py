@@ -16,9 +16,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 from activelabel.core.errors import CodedError
-
-#: Packages every embedding network needs in the training environment.
-BASE_PACKAGES = ("torch", "torchvision", "pillow", "numpy")
+from activelabel.training.environment.packages import IMAGE_PACKAGES
 
 
 @dataclass(frozen=True)
@@ -32,7 +30,7 @@ class EmbeddingModel:
         checkpoint: The Hub repository (``huggingface`` only; ``""`` otherwise).
         licence: Licence of the weights.
         size_mb: Approximate download size of the weights, in MB.
-        packages: Packages the training environment needs besides ``BASE_PACKAGES``.
+        packages: Packages the training environment needs besides ``IMAGE_PACKAGES``.
         text: ``""`` for an image-only network; for an image-text model, how its scores against texts
             become probabilities: ``softmax`` (CLIP: over the texts compared) or ``sigmoid`` (SigLIP: each
             text alone).
@@ -117,12 +115,12 @@ def packages(key: str) -> tuple[str, ...]:
         key: A key of ``MODELS``.
 
     Returns:
-        ``BASE_PACKAGES`` plus the packages of the model.
+        ``IMAGE_PACKAGES`` plus the packages of the model.
 
     Raises:
         CodedError: ``embedding_model_unknown`` when no model has this key.
     """
-    return (*BASE_PACKAGES, *get(key).packages)
+    return (*IMAGE_PACKAGES, *get(key).packages)
 
 
 def reads_text(key: str) -> bool:

@@ -20,6 +20,11 @@ from typing import Any
 #: oldest of them gets the CPU build. Update together with ``PINNED_VERSIONS``.
 CUDA_TAGS = ("cu130", "cu126")
 TORCH_PACKAGES = ("torch", "torchvision")
+#: What a job that reads images with PyTorch needs (embeddings, click-to-segment, augmentation preview).
+IMAGE_PACKAGES = (*TORCH_PACKAGES, "pillow", "numpy")
+#: What a Hugging Face model needs; scipy: the Hungarian matcher of the DETR, RT-DETR and Mask2Former losses
+#: (#1778).
+HF_PACKAGES = (*TORCH_PACKAGES, "transformers", "scipy")
 TORCH_INDEX = "https://download.pytorch.org/whl/"
 #: Tested versions of the training packages (issue #160): a new release of PyTorch or timm must not change
 #: results or break a first install. Keys are normalized distribution names. The CI job "training workers"

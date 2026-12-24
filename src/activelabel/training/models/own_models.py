@@ -33,6 +33,7 @@ from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import KIND_TASK
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
+from activelabel.training.environment.packages import HF_PACKAGES, TORCH_PACKAGES
 
 FORMATS = ("checkpoint", "ultralytics", "onnx", "hf")
 #: Kinds of task each format can pre-annotate.
@@ -47,9 +48,9 @@ FORMAT_KINDS: dict[str, tuple[str, ...]] = {
 CHECKPOINT_FAMILIES = ("torchvision", "timm", "smp")
 #: Training-environment packages each format needs (a checkpoint: those of its architecture).
 PACKAGES: dict[str, tuple[str, ...]] = {
-    "ultralytics": ("torch", "torchvision", "ultralytics"),
-    "onnx": ("torch", "torchvision", "onnxruntime"),
-    "hf": ("torch", "torchvision", "transformers", "scipy"),  # scipy: the matcher of a detector loss
+    "ultralytics": (*TORCH_PACKAGES, "ultralytics"),
+    "onnx": (*TORCH_PACKAGES, "onnxruntime"),
+    "hf": HF_PACKAGES,
 }
 #: The Hugging Face model class suffixes ActiveLabel can run, and the kind of task of each.
 HF_KINDS = {
@@ -399,9 +400,7 @@ def packages(card: dict[str, Any]) -> tuple[str, ...]:
     if fmt != "checkpoint":
         return PACKAGES[fmt]
     spec = get_model(str(card.get("model") or ""))
-    base = (
-        spec.packages if spec is not None and spec.family in CHECKPOINT_FAMILIES else ("torch", "torchvision")
-    )
+    base = spec.packages if spec is not None and spec.family in CHECKPOINT_FAMILIES else TORCH_PACKAGES
     extra = ("safetensors",) if str(card.get("file") or "").endswith(".safetensors") else ()
     return (*base, *extra)
 
