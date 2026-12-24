@@ -176,3 +176,61 @@ test('#2201: the name of a deleted project is marked as the person\'s', async ()
     section.remove();
   });
 });
+
+const many = (n) => Array.from({ length: n }, (_, i) => ({ ...CATS, id: `${i + 1}-x`, project_id: i + 1, name: `${i % 2 ? 'Cats' : 'Dogs'} ${i + 1}` }));
+
+test('a long Trash has a search, pages and a select box on each row (#2367)', async () => {
+  await withApi({ 'GET /api/trash': { projects: many(45), bytes: 45000 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.equal(section.querySelectorAll('[data-trash]').length, 20, 'one page');
+    assert.ok(section.querySelector('#trash-pager'));
+    assert.ok(section.querySelector('#trash-pick-all'));
+    const search = section.querySelector('#trash-search');
+    search.value = 'cats 1';
+    search.dispatchEvent(new window.Event('input'));
+    assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Cats 10', 'Cats 12', 'Cats 14', 'Cats 16', 'Cats 18']);
+    search.value = 'zebra';
+    search.dispatchEvent(new window.Event('input'));
+    assert.match(section.querySelector('[data-trash-none]').textContent, /No deleted project matches “zebra”/);
+    section.querySelector('[data-act="search-clear"]').click();
+    assert.equal(section.querySelectorAll('[data-trash]').length, 20);
+  });
+});
+
+test('a short Trash has no search; the selection restores or deletes the chosen ones together (#2367)', async () => {
+  const [a, b, c] = many(3);
+  const asked = await withApi({
+    'GET /api/trash': [{ projects: [a, b, c], bytes: 3000 }, { projects: [c], bytes: 1000 }, { projects: [], bytes: 0 }],
+    [`POST /api/trash/${a.id}/restore`]: { id: 1, name: a.name }, [`POST /api/trash/${b.id}/restore`]: { id: 2, name: b.name },
+    [`DELETE /api/trash/${c.id}`]: { deleted: 3 },
+  }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.equal(section.querySelector('#trash-search'), null);
+    for (const row of [...section.querySelectorAll('[data-trash]')].slice(0, 2)) {
+      const box = row.querySelector('.trash-pick');
+      box.checked = true;
+      box.dispatchEvent(new window.Event('change'));
+    }
+    assert.match(section.querySelector('[data-testid="trash-selected"]').textContent, /2 selected/);
+    section.querySelector('[data-act="restore-selected"]').click();
+    await settle();
+    assert.match(document.querySelector('.toast').textContent, /2 projects restored/);
+    assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), [c.name]);
+    section.querySelector('#trash-pick-all').checked = true;
+    section.querySelector('#trash-pick-all').dispatchEvent(new window.Event('change'));
+    section.querySelector('[data-act="delete-selected"]').click();
+    await settle();
+    const dlg = document.querySelector('dialog[open]');
+    const ok = [...dlg.querySelectorAll('button')].find((x) => x.textContent === 'Delete selected for good');
+    assert.equal(ok.disabled, true, 'the number of projects is typed');
+    dlg.querySelector('input').value = '1';
+    dlg.querySelector('input').dispatchEvent(new window.Event('input'));
+    assert.equal(ok.disabled, false);
+    submit(dlg);
+    await settle();
+    assert.match(section.textContent, /The Trash is empty/);
+  });
+  assert.ok(asked.includes(`DELETE /api/trash/${c.id} {"confirm":true}`));
+});

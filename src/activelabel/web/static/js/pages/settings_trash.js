@@ -1,14 +1,17 @@
 // @ts-check
 /* The Trash section of the settings (#1911): the deleted projects with their type, the date they were deleted and the
  * disk they take, each with Restore and Delete for good, and Empty the trash. A project whose name another project
- * took is restored under a new name, asked in a small dialog. Deleting for good asks first and cannot be undone. */
+ * took is restored under a new name, asked in a small dialog. Deleting for good asks first and cannot be undone. A long
+ * Trash has a search, pages and a selection for restoring or deleting many at once (#2367). */
 import { taskName } from '../cv/common/names.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtBytes, fmtDateTime, t, tn } from '../shell/i18n.js';
 import { onLanguage } from '../shell/language.js';
+import { pager } from '../shell/pager.js';
 import { toast, toastError } from '../shell/toast.js';
+import { SEARCH_FROM, TRASH_PAGE, allPicked, filterItems, keepPicked, pageOf, pickPage } from './trash_list.js';
 
 /**
  * @typedef {{id: string, project_id: number, name: string, task: string, deleted_at: string, bytes: number}} Trashed
@@ -98,9 +101,10 @@ export async function restoreProject(item) {
  * @param {Trashed} item The copy in the trash.
  * @param {(focus: string) => void} redraw Reads the trash again and puts the focus on the row with that id (or the
  *   next one).
+ * @param {{on: boolean, change: (on: boolean) => void}} pick Whether the row is selected, and what a click on its box does.
  * @returns {HTMLElement} The row.
  */
-function trashRow(item, redraw) {
+function trashRow(item, redraw, pick) {
   const restore = async () => {
     const back = await restoreProject(item);
     if (!back) return;
@@ -118,6 +122,7 @@ function trashRow(item, redraw) {
     redraw(item.id);
   };
   return el('li', { class: 'trash-row', 'data-trash': item.id },
+    el('input', { type: 'checkbox', class: 'trash-pick', 'aria-label': t('trash.select_one', { name: item.name }), checked: pick.on, onchange: (e) => pick.change(e.currentTarget.checked) }),
     el('div', null,
       el('strong', { translate: 'no', title: item.name }, item.name),
       el('p', { class: 'hint' }, [item.task ? taskName(item.task) : '', t('trash.deleted_at', { date: fmtDateTime(item.deleted_at) }), fmtBytes(item.bytes)].filter(Boolean).join(' · '))),
@@ -143,6 +148,116 @@ async function emptyTrash(answer, redraw) {
   redraw('');
 }
 
+/** What each drawn Trash remembers while it is on the page: the search, the page and the selection (by its body). */
+const VIEWS = new WeakMap();
+
+/**
+ * The view of a drawn Trash.
+ * @param {HTMLElement} body Where the list goes.
+ * @returns {import('./trash_list.js').View} Its search, page and selection.
+ */
+function viewOf(body) {
+  if (!VIEWS.has(body)) VIEWS.set(body, { query: '', page: 0, picked: new Set() });
+  return VIEWS.get(body);
+}
+
+/**
+ * Restores the selected projects one after another (a taken name is asked for each) and says how many came back.
+ * @param {Trashed[]} chosen The selected copies, in list order.
+ * @returns {Promise<void>} Done when every one was tried.
+ */
+async function restoreChosen(chosen) {
+  let back = 0;
+  for (const item of chosen) {
+    if (await restoreProject(item)) back += 1;
+  }
+  if (back) toast(tn('trash.bulk_restored', back), 'success');
+}
+
+/**
+ * Asks to delete the selected projects for good (the number of projects is typed) and deletes them.
+ * @param {Trashed[]} chosen The selected copies.
+ * @returns {Promise<boolean>} True when they were deleted.
+ */
+async function deleteChosen(chosen) {
+  const n = chosen.length;
+  const ok = await confirmDialog({
+    title: tn('trash.bulk_delete_title', n), text: t('trash.bulk_delete_text', { size: fmtBytes(chosen.reduce((sum, c) => sum + c.bytes, 0)) }),
+    confirmLabel: t('trash.delete_selected'), requireText: String(n), typing: { label: t('trash.bulk_type_label'), mismatch: t('trash.bulk_mismatch') },
+    work: async (report) => {
+      for (const [i, item] of chosen.entries()) {
+        report(t('trash.bulk_delete_progress', { done: i, total: n }));
+        await api('DELETE', `/trash/${encodeURIComponent(item.id)}`, { json: { confirm: true } });
+      }
+    },
+  });
+  if (ok) toast(tn('trash.bulk_deleted', n), 'success');
+  return ok;
+}
+
+/**
+ * The search of a long Trash: kept between draws (typing keeps the focus), it goes back to the first page.
+ * @param {HTMLElement} body Where the list goes.
+ * @param {() => void} again Draws the list from what was already read.
+ * @returns {HTMLElement} The field.
+ */
+function searchField(body, again) {
+  const view = viewOf(body);
+  const field = el('input', { type: 'search', id: 'trash-search', autocomplete: 'off', placeholder: t('trash.search'), 'aria-label': t('trash.search'), value: view.query });
+  field.addEventListener('input', () => { view.query = field.value; view.page = 0; again(); field.focus(); });
+  return field;
+}
+
+/**
+ * The line above the rows: select the page, how many are selected and what to do with them.
+ * @param {HTMLElement} body Where the list goes.
+ * @param {Trashed[]} items Every copy in the trash.
+ * @param {Trashed[]} rows The page shown.
+ * @param {{again: () => void, redraw: (focus: string) => void}} ways Draws the list again, or reads it again.
+ * @returns {HTMLElement} The line.
+ */
+function selectionBar(body, items, rows, ways) {
+  const view = viewOf(body);
+  const chosen = items.filter((item) => view.picked.has(item.id));
+  const all = el('input', { type: 'checkbox', id: 'trash-pick-all', checked: allPicked(view.picked, rows), onchange: (e) => { pickPage(view.picked, rows, e.currentTarget.checked); ways.again(); } });
+  return el('div', { class: 'trash-select' },
+    el('label', null, all, t('trash.select_all', { n: rows.length })),
+    chosen.length ? el('span', { class: 'hint', role: 'status', 'data-testid': 'trash-selected' }, tn('trash.selected', chosen.length)) : null,
+    chosen.length ? el('button', { type: 'button', class: 'btn small', 'data-act': 'restore-selected', onclick: async () => { await restoreChosen(chosen); view.picked.clear(); ways.redraw(''); } }, t('trash.restore_selected')) : null,
+    chosen.length ? el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'delete-selected', onclick: async () => { if (await deleteChosen(chosen)) { view.picked.clear(); ways.redraw(''); } } }, t('trash.delete_selected')) : null,
+    chosen.length ? el('button', { type: 'button', class: 'btn small', 'data-act': 'clear-selection', onclick: () => { view.picked.clear(); ways.again(); } }, t('trash.clear_selection')) : null);
+}
+
+/**
+ * Draws the list from the trash as read: the search, the selection bar, one page of rows and the pager.
+ * @param {HTMLElement} body Where the list goes.
+ * @param {{projects: Trashed[], bytes: number}} answer The trash as read.
+ * @param {(focus: string) => void} redraw Reads the trash again (the focus goes to the row after the one acted on).
+ */
+function paintTrash(body, answer, redraw) {
+  const items = answer.projects;
+  const view = viewOf(body);
+  keepPicked(view.picked, items);
+  const again = () => paintTrash(body, answer, redraw);
+  const found = filterItems(items, view.query);
+  const { rows, page } = pageOf(found, view.page);
+  view.page = page;
+  const searching = items.length >= SEARCH_FROM || !!view.query.trim();
+  fill(body,
+    el('div', { class: 'trash-bar' },
+      el('p', { class: 'hint', role: 'status' }, tn('trash.summary', items.length, { size: fmtBytes(answer.bytes) })),
+      el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'empty-trash', onclick: () => emptyTrash(answer, redraw) }, t('trash.empty'))),
+    searching ? el('div', { class: 'trash-tools', role: 'search' }, searchField(body, again)) : null,
+    found.length ? selectionBar(body, items, rows, { again, redraw }) : null,
+    found.length
+      ? el('ul', { class: 'trash-list' }, ...rows.map((item) => trashRow(item, redraw, { on: view.picked.has(item.id), change: (on) => { if (on) view.picked.add(item.id); else view.picked.delete(item.id); again(); } })))
+      : el('p', { class: 'muted', role: 'status', 'data-trash-none': '' }, t('trash.search_none', { query: view.query.trim() }), ' ',
+        el('button', { type: 'button', class: 'btn small', 'data-act': 'search-clear', onclick: () => { view.query = ''; view.page = 0; again(); } }, t('trash.search_clear'))),
+    found.length > rows.length || page > 0 ? pager({ page, size: TRASH_PAGE, total: found.length, id: 'trash-pager', onGo: (p) => { view.page = p; again(); } }) : null);
+  const search = /** @type {HTMLInputElement|null} */ (body.querySelector('#trash-search'));
+  if (search && document.activeElement === document.body && view.query) search.focus();
+}
+
 /**
  * Reads the trash and draws it in `body`; the focus goes to the row after `focus` (the one acted on), or the title.
  * @param {HTMLElement} body Where the list goes.
@@ -159,13 +274,9 @@ export async function drawTrash(body, focus = '') {
     return;
   }
   const items = /** @type {Trashed[]} */ (answer.projects);
-  if (!items.length) { fill(body, el('p', { class: 'muted', 'data-trash-empty': '' }, t('trash.none'))); focusAfter(body, focus, -1); return; }
+  if (!items.length) { VIEWS.delete(body); fill(body, el('p', { class: 'muted', 'data-trash-empty': '' }, t('trash.none'))); focusAfter(body, focus, -1); return; }
   const before = [...body.querySelectorAll('[data-trash]')].map((n) => /** @type {HTMLElement} */ (n).dataset.trash);
-  fill(body,
-    el('div', { class: 'trash-bar' },
-      el('p', { class: 'hint', role: 'status' }, tn('trash.summary', items.length, { size: fmtBytes(answer.bytes) })),
-      el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'empty-trash', onclick: () => emptyTrash(answer, redraw) }, t('trash.empty'))),
-    el('ul', { class: 'trash-list' }, ...items.map((item) => trashRow(item, redraw))));
+  paintTrash(body, answer, redraw);
   focusAfter(body, focus, before.indexOf(focus));
 }
 

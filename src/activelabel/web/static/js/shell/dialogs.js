@@ -332,6 +332,8 @@ const openQuestions = new Map();
  * @param {string} options.confirmLabel The text of the confirming button.
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
+ * @param {{label?: string, mismatch?: string}|null} [options.typing] What the typed field is called and what is said when
+ *   the text is wrong (default: the project name).
  * @param {string|null} [options.cancelLabel] The text of the cancelling button.
  * @param {((report: (text: string) => void) => Promise<any>)|null} [options.work] What confirming does (the request). It gets
  *   `report(text)` to replace "Working…" on the button with a progress ("Deleting… 200 of 1,000"). The dialog then stays open
@@ -340,16 +342,16 @@ const openQuestions = new Map();
  *   with that error.
  * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when cancelled or closed.
  */
-export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, cancelLabel = null, work = null }) {
+export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
   const key = `${title}\n${text}`;
   const existing = openQuestions.get(key);
   if (existing && existing.isConnected) return Promise.resolve(false);   // a dialog taken out of the page without closing is not open any more
   return new Promise((resolve, reject) => {
     const input = requireText
-      ? el('input', { type: 'text', 'aria-label': t('delete.type_name'), autocomplete: 'off' })
+      ? el('input', { type: 'text', 'aria-label': (typing && typing.label) || t('delete.type_name'), autocomplete: 'off' })
       : null;
     const okBtn = el('button', { type: 'submit', value: 'ok', class: `btn ${danger ? 'danger' : 'primary'}` }, confirmLabel);
-    const mismatch = el('p', { class: 'hint', role: 'status', hidden: true }, t('delete.mismatch'));
+    const mismatch = el('p', { class: 'hint', role: 'status', hidden: true }, (typing && typing.mismatch) || t('delete.mismatch'));
     if (input) {
       okBtn.disabled = true;
       input.addEventListener('input', () => {

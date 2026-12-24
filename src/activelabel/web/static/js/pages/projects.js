@@ -37,7 +37,8 @@ const readPage = (choice) => api('GET', `/projects?${listQuery(choice)}`);
 export async function initProjects() {
   const root = document.getElementById('projects-root');
   const head = document.getElementById('new-project-slot');
-  if (head) fill(head, trashLink(), newProjectMenu());
+  const trash = trashLink();
+  if (head) fill(head, trash, newProjectMenu());
   showDeletedToast();
   const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, 'local'), ...readAddress(location.search) };
   let first;
@@ -56,7 +57,7 @@ export async function initProjects() {
         newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example')), trashLink()));
     return;
   }
-  const list = projectList(root, state, first);
+  const list = projectList(root, state, first, () => trash.refresh && trash.refresh());
   /* the rows are drawn again on each change: the live region of the loading text would read them all */
   root.removeAttribute('aria-live');
   fill(root, ...list.nodes);
@@ -71,9 +72,10 @@ export async function initProjects() {
  * @param {HTMLElement} host The element the list is in (it is marked busy while a page is read).
  * @param {import('./projects_toolbar.js').Chosen} state What is chosen (kept up to date here).
  * @param {{tasks: Record<string, number>, all: number}} first The first answer (its totals draw the type chips).
+ * @param {() => void} [trashChanged] Called when a delete or an Undo changed what the Trash holds.
  * @returns {{nodes: HTMLElement[], show: (answer: object) => void}} What goes on the page, and a way to show the first answer.
  */
-function projectList(host, state, first) {
+function projectList(host, state, first, trashChanged = () => {}) {
   const status = el('p', { class: 'pl-status', role: 'status' });
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
@@ -97,7 +99,16 @@ function projectList(host, state, first) {
       if (mine === run.seq) host.removeAttribute('aria-busy');
     }
   };
-  const actions = { onChange: () => load(), onDelete: deleteProject };
+  /* the row leaves the list at once, in place: the list is read again and the toast with Undo shows on this page; Undo reads it
+     again and the project is back where its order puts it (restoring keeps its dates) (#2367) */
+  const afterDelete = async () => {
+    await load();
+    if (!run.answer.all) { location.reload(); return; }   // the last project went: the page with the empty state shows the toast
+    showDeletedToast(async () => { await load(); trashChanged(); }, true);
+    focusNeighbour(host);
+    trashChanged();
+  };
+  const actions = { onChange: () => load(), onDelete: (p) => deleteProject(p, afterDelete) };
   const detailsOf = (p) => {
     const read = cache.known.get(p.id);
     const steps = projectSteps(p, read && read.details);
@@ -155,12 +166,16 @@ export function neighbourOf(id) {
   return at < 0 ? '' : hrefs[at + 1] || hrefs[at - 1] || '';
 }
 
-/** Asks for the name of the project again and deletes it with all its files. */
-async function deleteProject(p) {
+/**
+ * Asks to delete the project (it goes to the Trash) and, once it is gone, lets the list say so.
+ * @param {{id: number, name: string}} p The project.
+ * @param {() => Promise<void>} afterDelete Draws the list without it and shows the toast with Undo.
+ */
+async function deleteProject(p, afterDelete) {
   try {
     /* the dialog stays open, buttons off, until the project is gone; then the page is built again: nothing of the project stays in its reads */
     const ok = await confirmDeleteProject({ id: p.id, name: p.name, next: neighbourOf(p.id) });
-    if (ok) location.reload();
+    if (ok) await afterDelete();
   } catch (err) {
     toastError(err);
   }

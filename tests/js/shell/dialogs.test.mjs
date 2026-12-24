@@ -74,6 +74,18 @@ test('choiceDialog resolves with the chosen value and null when cancelled', asyn
   assert.equal(await cancelled, null);
 });
 
+test('confirmDialog names the typed field and its complaint when asked to (#2367)', async () => {
+  const pending = confirmDialog({ title: 'Delete many', text: 'Sure?', confirmLabel: 'Delete', requireText: '3', typing: { label: 'Number of projects', mismatch: 'Not the number.' } });
+  const dlg = document.querySelector('dialog[aria-label="Delete many"]');
+  const input = dlg.querySelector('input');
+  assert.equal(input.getAttribute('aria-label'), 'Number of projects');
+  input.value = '2';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(dlg.querySelector('p.hint').textContent, 'Not the number.');
+  dlg.close('cancel');
+  assert.equal(await pending, false);
+});
+
 test('confirmDialog with requireText enables its button only for the exact text', async () => {
   const pending = confirmDialog({ title: 'Delete', text: 'Sure?', confirmLabel: 'Delete', requireText: 'cats' });
   const dlg = document.querySelector('dialog[aria-label="Delete"]');
