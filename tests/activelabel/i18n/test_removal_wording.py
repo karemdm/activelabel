@@ -49,3 +49,11 @@ def test_outdated_notes_do_not_promise_new_images() -> None:
         texts = messages(lang)
         for key in ("sim.outdated", "uniq.outdated"):
             assert "novas" not in texts[key] and "new ones" not in texts[key]
+
+
+def test_leaving_the_dataset_is_ignorar_and_deleting_is_excluir() -> None:
+    """In pt "Excluir" only deletes; taking an image out of the dataset is "Ignorar" (#2626)."""
+    pt = messages("pt")
+    for key in ("lightbox.exclude", "cur.exclude", "bulk.confirm_one", "mgal.exclude", "scopeact.exclude"):
+        assert "Ignorar" in pt[key] and "xclu" not in pt[key], key
+    assert "Ignoradas" in pt["cur.tab_excluded"]

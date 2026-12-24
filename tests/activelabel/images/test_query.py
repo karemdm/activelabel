@@ -57,3 +57,11 @@ def test_a_card_counts_reviewed_labels_and_suggestions_apart(tmp_path):
         (0, 1, []),
         (0, 0, []),
     ]
+
+
+def test_sort_by_date_added_goes_both_ways():
+    """The sorts "Oldest first" and "Newest first" are the two directions of the same column."""
+    old, new = _record("old"), _record("new")
+    old.added, new.added = "2026-01-01", "2026-02-01"
+    assert [r.id for r in query.sort_records([new, old], "added", {}, {})] == ["old", "new"]
+    assert [r.id for r in query.sort_records([old, new], "added_desc", {}, {})] == ["new", "old"]

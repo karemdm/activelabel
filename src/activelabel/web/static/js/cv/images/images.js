@@ -182,7 +182,7 @@ function buildGallery(step) {
   step.sort = '';
   step.labelsButton = el('button', { type: 'button', class: step.thumbs.on() ? 'chip-btn active' : 'chip-btn', id: 'gallery-labels', 'aria-pressed': String(step.thumbs.on()) }, t('gal.labels'));
   step.sortSelect = el('select', { id: 'gallery-sort' },
-    ...[['', 'gal.sort_default'], ['added', 'gal.sort_added'], ['name', 'gal.sort_name'], ['objects', 'gal.sort_objects']]
+    ...[['', 'gal.sort_default'], ['added', 'gal.sort_added'], ['added_desc', 'gal.sort_added_desc'], ['name', 'gal.sort_name'], ['objects', 'gal.sort_objects']]
       .map(([value, key]) => el('option', { value }, t(key))));
   step.grid = imageGrid({
     projectId: step.projectId,
