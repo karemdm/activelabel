@@ -75,6 +75,26 @@ test('openNewRun: the licence button shows only with the family that waits for i
   document.querySelector('dialog[open]').close();
 });
 
+test('#2521: the sentence about what Ultralytics does by default shows only for its models', async () => {
+  const deterministic = { name: 'deterministic', kind: 'bool', default: false, help: 'Deterministic' };
+  const withParam = (m) => ({ ...m, params: [EPOCHS, deterministic] });
+  const answers = { ...ANSWERS };
+  const saved = catalog.models.slice();
+  catalog.models = saved.map(withParam);
+  try {
+    await open(answers);
+    const family = document.getElementById('tr-family');
+    const note = () => document.querySelector('dialog[open]').textContent.includes('On by default in Ultralytics');
+    assert.equal(note(), false, 'torchvision chosen: no sentence about Ultralytics');
+    family.value = 'ultralytics';
+    family.dispatchEvent(new Event('change'));
+    assert.equal(note(), true, 'ultralytics chosen: the sentence is there');
+  } finally {
+    catalog.models = saved;
+    document.querySelector('dialog[open]')?.close();
+  }
+});
+
 test('openNewRun: without a dataset version it opens no dialog', async () => {
   document.querySelectorAll('dialog').forEach((d) => d.remove());
   await open({ ...ANSWERS, '/api/projects/5/datasets': { versions: [] } });
