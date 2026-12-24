@@ -30,6 +30,7 @@ from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelStore
+from activelabel.training.runs.config import ConfigError, RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.dataset_usage import prune_kept_versions
@@ -144,7 +145,8 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
         which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
         ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
         with its pre-annotations still to review, #1808), ``run_deleted`` (the run it was saved from is gone,
-        #1826), ``dataset_deleted`` and ``dataset_kept`` (see :func:`_dataset_view`, #1827); ``evaluating`` is
+        #1826), ``dataset_deleted`` and ``dataset_kept`` (see :func:`_dataset_view`, #1827), and a trained
+        model's ``params`` and ``augmentations`` (:func:`_config_view`, for the comparison); ``evaluating`` is
         the model being evaluated now, or None.
     """
     store = _store(state, project_id)
@@ -168,12 +170,30 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "run_deleted": isinstance(card.get("run"), int) and card["run"] not in runs,
             **_dataset_view(versions, card),
             **_own_view(state, project_id, card, classes),
+            **_config_view(store.path(card["number"])),
         }
         for card in store.list()
         if wanted is None or card["number"] in wanted
     ]
     evaluating = evaluation_job.active_model(project_dir)
     return {"models": models, "current": store.current(), "evaluating": evaluating}
+
+
+def _config_view(folder: Path) -> dict[str, Any]:
+    """The training configuration of a trained model, so that a comparison shows what differs (resize, size…).
+
+    Args:
+        folder: The model's folder.
+
+    Returns:
+        ``{params, augmentations}`` of its ``config.yaml`` (the hyperparameters set explicitly, and the custom
+        augmentation techniques or None); ``{}`` for a public or own model, which has no configuration.
+    """
+    try:
+        config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
+    except (OSError, ConfigError):
+        return {}
+    return {"params": dict(config.params), "augmentations": config.augmentations}
 
 
 def _list_results(results: dict[str, Any]) -> dict[str, Any]:
