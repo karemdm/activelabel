@@ -25,7 +25,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import read_json, write_json, write_text
+from activelabel.core.storage import TRAINING_DIR, read_json, write_json, write_text
 from activelabel.training.environment.downloads import WEIGHT_SUFFIXES
 
 SETTINGS_FILE = "settings.json"
@@ -57,7 +57,7 @@ def cache_dir(workspace: Path) -> Path:
     Returns:
         ``<workspace>/training/weights-cache`` (it may not exist).
     """
-    return workspace / "training" / CACHE_DIR
+    return workspace / TRAINING_DIR / CACHE_DIR
 
 
 def workspace_of(tmp: Path) -> Path:
@@ -118,7 +118,7 @@ def wheels_dir(workspace: Path) -> Path:
         The folder in ``ACTIVELABEL_WHEELS``, or ``<workspace>/training/wheels``.
     """
     given = os.environ.get(WHEELS_VAR, "").strip()
-    return Path(given) if given else workspace / "training" / WHEELS_DIR
+    return Path(given) if given else workspace / TRAINING_DIR / WHEELS_DIR
 
 
 def weight_files(folder: Path) -> list[Path]:

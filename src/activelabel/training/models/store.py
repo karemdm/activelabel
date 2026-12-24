@@ -21,7 +21,16 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, CHECKPOINT, DONE, FAILED, UNFINISHED
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import file_sha256, keep_number, next_number, now, read_json, write_json
+from activelabel.core.storage import (
+    RUN_CONFIG_FILE,
+    RUN_RESULTS_FILE,
+    file_sha256,
+    keep_number,
+    next_number,
+    now,
+    read_json,
+    write_json,
+)
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.public_models import get_public
@@ -241,7 +250,7 @@ class ModelStore:
             raise ModelError("run_no_weights", "This training run has no weights to save.")
         run_config = runs.config(run_number)
         best_child = run.get("best_child")
-        config_file = runs.child_path(run_number, best_child) / "config.yaml" if best_child else None
+        config_file = runs.child_path(run_number, best_child) / RUN_CONFIG_FILE if best_child else None
         config = runs.child_config(run_number, best_child) if best_child else run_config
         results = runs.results(run_number) or {}
         spec = get_model(config.model)
@@ -262,11 +271,11 @@ class ModelStore:
             self._check_unsaved(run_number)
             number, folder = self._reserve()
             if config_file is None:
-                shutil.copy2(run_dir / "config.yaml", folder / "config.yaml")
+                shutil.copy2(run_dir / RUN_CONFIG_FILE, folder / RUN_CONFIG_FILE)
             else:  # the weights' own configuration; the grid's lists stay beside it
-                shutil.copy2(config_file, folder / "config.yaml")
-                shutil.copy2(run_dir / "config.yaml", folder / "grid.yaml")
-            write_json(folder / "results.json", results)
+                shutil.copy2(config_file, folder / RUN_CONFIG_FILE)
+                shutil.copy2(run_dir / RUN_CONFIG_FILE, folder / "grid.yaml")
+            write_json(folder / RUN_RESULTS_FILE, results)
             card: dict[str, Any] = {
                 "number": number,
                 "created": now(),
@@ -510,7 +519,7 @@ class ModelStore:
         Raises:
             ModelNotFound: unknown number.
         """
-        return dict(read_json(self._require(number) / "results.json", {}) or {})
+        return dict(read_json(self._require(number) / RUN_RESULTS_FILE, {}) or {})
 
     def list(self) -> builtins.list[dict[str, Any]]:
         """Cards of every model, newest first.

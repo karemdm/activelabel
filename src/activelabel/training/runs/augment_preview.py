@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import RUN_SPEC_FILE
 from activelabel.datasets.plan import common_count
 from activelabel.images.manifest import Manifest
 from activelabel.labels.keypoints import schema_for
@@ -204,8 +205,8 @@ def preview(
             "max_side": MAX_SIDE,
             "output_dir": str(out / "pictures"),
         }
-        (out / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
-        _, stdout = shell.capture([str(python), str(PREVIEW_SCRIPT), str(out / "spec.json")], TIMEOUT)
+        (out / RUN_SPEC_FILE).write_text(json.dumps(spec), encoding="utf-8")
+        _, stdout = shell.capture([str(python), str(PREVIEW_SCRIPT), str(out / RUN_SPEC_FILE)], TIMEOUT)
         results = worker_answer(stdout)
         pictures = [
             "data:image/jpeg;base64,"

@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 from activelabel.core.constants import QUEUED, UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
+from activelabel.core.storage import RUN_CONFIG_FILE
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.datasets.store import DatasetNotFound, DatasetStore, sizes_of
@@ -190,7 +191,7 @@ def _config_view(folder: Path, card: dict[str, Any]) -> dict[str, Any]:
         augmentation techniques or None); ``{}`` for a public or own model, which has no configuration.
     """
     try:
-        config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
+        config = RunConfig.from_yaml((folder / RUN_CONFIG_FILE).read_text(encoding="utf-8"))
     except (OSError, ConfigError):
         return {}
     resize = {"resize": card["resize"]} if card.get("resize") else {}

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import write_json
+from activelabel.core.storage import RUN_RESULTS_FILE, write_json
 from activelabel.jobs.jobs import Progress
 from activelabel.training.environment.log_text import LogSink
 from activelabel.training.environment.processes import (
@@ -109,9 +109,9 @@ class WorkerTraining(ProcessRunner):
         if state["error"]:
             raise RunnerError(state["error"], state.get("error_code", ""), state.get("error_params"))
         if state["results"] is not None:
-            write_json(run_dir / "results.json", state["results"])
+            write_json(run_dir / RUN_RESULTS_FILE, state["results"])
             self._final_value(target, state["results"], spec["metric"])
-        if not (run_dir / "results.json").exists():
+        if not (run_dir / RUN_RESULTS_FILE).exists():
             raise RunnerError("The training process ended without results.")
 
     @staticmethod

@@ -14,7 +14,7 @@ from typing import Any
 
 from activelabel import __version__
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
-from activelabel.core.storage import now, write_text
+from activelabel.core.storage import RUN_LOG_FILE, RUN_SPEC_FILE, TRAINING_DIR, now, write_text
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progress
@@ -81,7 +81,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         self.environment = environment or TrainingEnvironment(self.workspace)
         self._scripts = scripts
         self._poll = poll
-        self.tmp_root = self.workspace / "training" / "tmp"
+        self.tmp_root = self.workspace / TRAINING_DIR / "tmp"
         self._jobs = JobManager(scheduler=scheduler, history=history)
         self._lane = lane or self._auto_lane
         self._gpus: tuple[int, bool] | None = None
@@ -292,7 +292,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         Returns:
             The ``results`` of the worker's ``done`` event.
         """
-        spec_file = tmp / "spec.json"
+        spec_file = tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
         script = self._scripts("classification").parent / f"{name}.py"
         cmd = [str(self.environment.python()), str(script), str(spec_file)]
@@ -507,7 +507,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             spec["resume"] = True
         store.update(number, resume=False, digest=spec["digest"])
         spec = tiling.cut(spec, tmp / "tiles", progress.check)  # tiles of large photos (#331), when asked
-        spec_file = tmp / "spec.json"
+        spec_file = tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
         store.update(
             number,
@@ -520,5 +520,5 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         store.update(number, phase="training")
         clock = EpochClock(int(spec["params"]["epochs"]))
         clock.report(progress)
-        target = Target(run_dir, run_dir / "log.txt", lambda **f: store.update(number, **f), clock)
+        target = Target(run_dir, run_dir / RUN_LOG_FILE, lambda **f: store.update(number, **f), clock)
         self._train(key, target, progress, [python, str(script), str(spec_file)], tmp, spec)

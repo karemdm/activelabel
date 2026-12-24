@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 
 from activelabel.core.constants import QUEUED, UNFINISHED
 from activelabel.core.errors import NotFoundError
-from activelabel.core.storage import now
+from activelabel.core.storage import RUN_LOG_FILE, now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
@@ -50,7 +50,7 @@ def run_log(project_id: int, number: int, lines: int = 200, state: AppState = ST
     store = run_store(state, project_id)
     folder = store.require(number)
     count = max(1, min(int(lines), 2000))
-    return {"lines": tail_lines(folder / "log.txt", count)}
+    return {"lines": tail_lines(folder / RUN_LOG_FILE, count)}
 
 
 @router.get("/projects/{project_id}/runs/{number}/log.txt")
@@ -66,7 +66,7 @@ def download_log(project_id: int, number: int, state: AppState = STATE) -> Respo
         ``log.txt`` as an attachment named ``run-<number>-log.txt`` (an empty file when the run wrote none).
     """
     store = run_store(state, project_id)
-    path = store.require(number) / "log.txt"
+    path = store.require(number) / RUN_LOG_FILE
     name = f"run-{number}-log.txt"
     if not path.exists():
         return Response(

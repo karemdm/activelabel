@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
-from activelabel.core.storage import now
+from activelabel.core.storage import RUN_CONFIG_FILE, RUN_SPEC_FILE, now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.labels.model import Label, load_annotations_readonly
@@ -335,7 +335,7 @@ class Predictions(ProcessRunner):
             tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=self.tmp_root))
             device = str(run.get("device") or "auto")
             spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
-            spec_file = tmp / "spec.json"
+            spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
             writer = ChunkWriter(
                 project_dir,
@@ -634,7 +634,7 @@ class Predictions(ProcessRunner):
         else:
             model = predictor.model
             assert model is not None
-            config = RunConfig.from_yaml((predictor.folder / "config.yaml").read_text(encoding="utf-8"))
+            config = RunConfig.from_yaml((predictor.folder / RUN_CONFIG_FILE).read_text(encoding="utf-8"))
             spec["checkpoint"] = str((predictor.folder / "best.pt").resolve())
             spec["worker"] = self._scripts(model.task_kind).stem
             spec["build"] = {
@@ -742,7 +742,7 @@ class Predictions(ProcessRunner):
         tmp = Path(tempfile.mkdtemp(prefix=f"q{project_id}-", dir=self.tmp_root))
         try:
             spec = {**self.prediction_spec(predictor, items, options, None, device), "logits": logits}
-            spec_file = tmp / "spec.json"
+            spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
             script = self._scripts(predictor.kind or "classification").parent / PREDICT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]

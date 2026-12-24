@@ -13,7 +13,14 @@ SOURCE = Path(__file__).resolve().parents[2] / "src" / "activelabel"
 OWNED = {
     "project.json": "core/storage.py",
     "thumbs": "core/storage.py",
+    "counter.json": "core/storage.py",
+    "log.txt": "core/storage.py",
+    "config.yaml": "core/storage.py",
+    "spec.json": "core/storage.py",
+    "results.json": "core/storage.py",
 }
+#: The workspace folder ``training`` is also a word elsewhere (a job kind, a phase): only a path is checked.
+TRAINING_PATH = "workspace / "
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -52,6 +59,16 @@ def _copies() -> list[str]:
                 if OWNED[node.value] != relative:
                     found.append(f"{relative}:{node.lineno} {node.value}")
     return found
+
+
+def test_the_training_folder_of_the_workspace_is_named_once():
+    """``workspace / "training"`` is written as ``workspace / TRAINING_DIR`` (the folder has one owner)."""
+    found = []
+    for path in sorted(SOURCE.rglob("*.py")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if TRAINING_PATH + '"training"' in line:
+                found.append(f"{path.relative_to(SOURCE).as_posix()}:{number}")
+    assert found == []
 
 
 def test_no_module_repeats_the_name_of_a_file_or_folder_it_does_not_own():

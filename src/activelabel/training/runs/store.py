@@ -17,7 +17,17 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, CHECKPOINT, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import keep_number, next_number, now, read_json, retry, write_json, write_text
+from activelabel.core.storage import (
+    RUN_CONFIG_FILE,
+    RUN_RESULTS_FILE,
+    keep_number,
+    next_number,
+    now,
+    read_json,
+    retry,
+    write_json,
+    write_text,
+)
 from activelabel.training.runs.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
@@ -272,7 +282,7 @@ class RunStore:
             number = next_number(self.dir, self.numbers())
             folder = self.path(number)
             folder.mkdir(parents=True)
-            write_text(folder / "config.yaml", config.to_yaml())
+            write_text(folder / RUN_CONFIG_FILE, config.to_yaml())
             run = {
                 "number": number,
                 "status": QUEUED,
@@ -311,7 +321,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
         """
-        return _cached_config(self.require(number) / "config.yaml")
+        return _cached_config(self.require(number) / RUN_CONFIG_FILE)
 
     def list(self) -> list[dict[str, Any]]:
         """``run.json`` of every run, newest first.
@@ -412,7 +422,7 @@ class RunStore:
             RunNotFound: unknown run or child.
         """
         folder = self.require(number) / child
-        if not (child.startswith("c") and child[1:].isdigit() and (folder / "config.yaml").exists()):
+        if not (child.startswith("c") and child[1:].isdigit() and (folder / RUN_CONFIG_FILE).exists()):
             raise RunNotFound(f"{number}/{child}")
         return folder
 
@@ -429,7 +439,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown run or child.
         """
-        text = (self.child_path(number, child) / "config.yaml").read_text(encoding="utf-8")
+        text = (self.child_path(number, child) / RUN_CONFIG_FILE).read_text(encoding="utf-8")
         return RunConfig.from_yaml(text)
 
     def metrics(self, number: int, child: str | None = None) -> builtins.list[dict[str, Any]]:
@@ -462,7 +472,7 @@ class RunStore:
             RunNotFound: unknown run or child.
         """
         folder = self.child_path(number, child) if child else self.require(number)
-        return read_json(folder / "results.json")
+        return read_json(folder / RUN_RESULTS_FILE)
 
     def delete(self, number: int) -> None:
         """Remove a run and its files (its number is not reused).

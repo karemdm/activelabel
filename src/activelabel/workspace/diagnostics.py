@@ -29,6 +29,7 @@ from typing import Any
 
 from activelabel import __version__
 from activelabel.core.server_log import LOG_DIR
+from activelabel.core.storage import TRAINING_DIR
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import capture
 from activelabel.workspace.integrity import check_project
@@ -218,7 +219,7 @@ def _workspace_files(workspace: Path) -> dict[str, Path]:
     logs = workspace / LOG_DIR
     if logs.is_dir():
         files.update({f"{LOG_DIR}/{p.name}": p for p in sorted(logs.iterdir()) if p.is_file()})
-    training = workspace / "training"
+    training = workspace / TRAINING_DIR
     for name in ("install.log", "install.log.1", "env.json"):
         files[f"training/{name}"] = training / name
     return {member: path for member, path in files.items() if path.is_file()}

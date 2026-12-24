@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import write_text
+from activelabel.core.storage import TRAINING_DIR, write_text
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 from activelabel.training.environment.packages import (
@@ -114,7 +114,7 @@ class TrainingEnvironment:
             workspace: folder of the app's data (the record and log live in ``training/`` inside it).
         """
         self.workspace = Path(workspace)
-        self.training_dir = self.workspace / "training"
+        self.training_dir = self.workspace / TRAINING_DIR
         self.record = self.training_dir / "env.json"
         self.log = self.training_dir / "install.log"
 

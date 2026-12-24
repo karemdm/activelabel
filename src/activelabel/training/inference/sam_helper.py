@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import RUN_SPEC_FILE
 from activelabel.training.environment import orphans
 from activelabel.training.environment.processes import PARENT_VAR, download_env, pump_lines, thread_env
 from activelabel.training.environment.shell import remove_tree
@@ -75,7 +76,7 @@ class SamHelper:
         """
         self.tmp_root.mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="sam-click-", dir=self.tmp_root))
-        spec_file = self.tmp / "spec.json"
+        spec_file = self.tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(self.spec), encoding="utf-8")
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, **download_env(self.tmp), **thread_env(), PARENT_VAR: str(os.getpid())}
