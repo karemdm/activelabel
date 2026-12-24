@@ -218,7 +218,7 @@ export function annotateTabBlock(page, ways = {}) {
       s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
       waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null);
   };
-  function drawBody() {
+  const drawBody = () => {
     toolbar.hidden = !s.count || !ANNOTATOR_TYPES.includes(project().task);
     if (!ANNOTATOR_TYPES.includes(project().task)) {
       fill(body, emptyState('info', { text: t('annotator.only_types'), compact: true }));
@@ -231,7 +231,7 @@ export function annotateTabBlock(page, ways = {}) {
       s.tasks.length ? annotateTable(s.tasks, list) : el('p', { class: 'muted' }, t(s.count ? 'tasks.no_match' : 'annot_tab.no_tasks')),
       s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: 'annot-pager', onGo: (p) => changeQuery({ page: p }) }) : null);
     if (s.focus) { /** @type {HTMLElement|null} */ (body.querySelector(s.focus))?.focus(); s.focus = ''; }
-  }
+  };
   /** Changes the query, writes it in the address and reads the page again. */
   const changeQuery = (/** @type {Partial<import('./annotate_list.js').AnnotQuery>} */ change) => {
     s.query = { ...s.query, page: 0, ...change };
