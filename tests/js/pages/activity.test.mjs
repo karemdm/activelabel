@@ -56,15 +56,15 @@ const open = (url) => {
 };
 const pressed = () => document.querySelector('.act-chip[aria-pressed="true"]').dataset.status;
 
-test('All lists the running job first and then the finished ones, with translated names and the count on Running', async () => {
+test('All lists the running job first and then the finished ones, with translated names and no count on the Running chip (the sidebar and the top bar say it)', async () => {
   await withApi([RUNNING], async () => {
     open('/activity');
     await settle();
     const names = [...document.querySelectorAll('.act-row .act-name')].map((n) => n.textContent);
     assert.deepEqual(names, ['Training', 'Map']);
     assert.ok(!document.body.textContent.includes('curation_map'));
-    assert.equal(document.querySelector('.act-chip[data-status="running"]').textContent, 'Running1');
-    assert.equal(document.querySelector('.act-chip[data-status="running"] .count').textContent, '1');   // a badge, not text in parentheses (#2278)
+    assert.equal(document.querySelector('.act-chip[data-status="running"]').textContent, 'Running');   // #2528: the number lives in the sidebar and the top bar only
+    assert.equal(document.querySelector('.act-chip .count'), null);
     assert.equal(pressed(), 'all');
   });
 });

@@ -78,3 +78,15 @@ test('a job that ends loses its Cancel button, and a running job keeps its butto
   patchRow(row, ended, cancel(ended));
   assert.equal(row.querySelector('.act-actions').children.length, 0, 'done: no Cancel left');
 });
+
+test('#2528: a finished row shows what it gave and how long it took, the time to the second; a live row has neither', () => {
+  const done = jobRow(fromEvent({ id: 'e', kind: 'project_export', type: 'export', status: 'done', when: '2026-12-01T10:00:05Z', duration: 65, project_id: 3, project_name: 'Cats', project_deleted: false, result: { images: 3, files: 9 } }), none, noop);
+  assert.equal(done.querySelector('.act-duration').textContent, '1:05');
+  assert.equal(done.querySelector('.act-when').textContent.split(':').length, 3, 'hours, minutes and seconds');
+  assert.equal(done.querySelector('.act-result').getAttribute('title'), done.querySelector('.act-result').textContent);
+  const failed = jobRow(fromEvent({ id: 'f', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00Z', duration: 3, project_id: 3, project_name: 'Cats', project_deleted: false, error: 'boom' }), none, noop);
+  assert.equal(failed.querySelector('.act-result').textContent, 'boom');
+  const live = jobRow(fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats', started: '2026-12-01T10:00:00Z' }), none, noop);
+  assert.equal(live.querySelector('.act-duration').textContent, '');
+  assert.equal(live.querySelector('.act-result').textContent, '');
+});

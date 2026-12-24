@@ -1,13 +1,13 @@
 // @ts-check
 /* The Activity page (#1590), /activity: one list of the jobs of every project, newest first, with the chips All,
- * Running (and how many run or wait), Done, Failed or cancelled and Versions, and the Project select. The jobs that
+ * Running, Done, Failed or cancelled and Versions, and the Project select. The jobs that
  * run or wait come from the top bar's read of GET /api/queue (every 3 s here); the finished ones from GET /api/activity/history, 50 at a time
  * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
  * link keep them; the old #running and #history addresses open the chips that took their place. */
 import { api } from '../shell/api.js';
 import { cancelJob } from '../shell/job_cancel.js';
 import { el, fill } from '../shell/dom.js';
-import { num, t } from '../shell/i18n.js';
+import { t } from '../shell/i18n.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
 import { newList, syncList } from './activity_list.js';
@@ -34,14 +34,13 @@ function drawBulk(s) {
   if (!s.bulk.hidden) s.bulk.textContent = bulkLabel(waiting.length);
 }
 
-/** The chips: the chosen one is pressed and Running carries how many jobs run or wait. */
+/** The chips: the chosen one is pressed. How many jobs run or wait is told by the sidebar and the top bar, once each. */
 function drawChips(s) {
   drawBulk(s);
-  const count = s.queue.length;
   [...s.chips.children].forEach((chip) => {
     const key = /** @type {HTMLElement} */ (chip).dataset.status || '';
     chip.setAttribute('aria-pressed', String(key === s.filters.status));
-    fill(/** @type {HTMLElement} */ (chip), t(`activity.chip_${key}`), key === 'running' && count ? el('span', { class: 'count' }, num(count)) : null);   // a badge, like the type chips of the project list
+    fill(/** @type {HTMLElement} */ (chip), t(`activity.chip_${key}`));
   });
 }
 
