@@ -354,7 +354,7 @@ function resultNode(block) {
 /** @param {NextImagesState} block */
 function reviewNode(block) {
   if (!block.data.review) return null;   // nothing waits: no section with only "none" (#2084)
-  return el('section', { class: 'pre-section', 'aria-labelledby': 'al-review-h' },
+  return el('section', { class: 'pre-section card', 'aria-labelledby': 'al-review-h' },
     el('h3', { id: 'al-review-h' }, t('al.review_title')),
     el('div', { class: 'cur-actions' },
       el('span', null, tn('al.review_text', block.data.review)),
@@ -400,7 +400,7 @@ function roundsTable(block, list) {
 function roundsNode(block) {
   const list = block.data.rounds || [];
   if (!list.length) return null;   // no round yet: the Next round form above says how to start one (#2084)
-  return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
+  return el('section', { class: 'pre-section card', 'aria-labelledby': 'al-rounds-h' },
     el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
     el('p', { class: 'muted' }, t('al.rounds_intro')),
     roundsTable(block, list));
@@ -413,8 +413,9 @@ function draw(block) {
     fill(block.node, emptyState('target', { title: t('al.title'), text: t(needsTraining(block) ? 'al.missing_train' : 'al.missing'), level: 3 }, ...prerequisiteButtons(block), annotateYourself(block)), block.live);
     return;
   }
+  /* each part of the tab is a card, as the steps' other blocks: the texts and buttons do not float on the page (#2636) */
   fill(block.node,
-    el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
+    el('section', { class: 'pre-section card', 'aria-labelledby': 'al-h' },
       el('h3', { id: 'al-h' }, t('al.title')),
       missingPrerequisite(block) ? null : el('p', { class: 'muted' }, tn('al.intro', block.data.pool, { done: num(block.data.annotated) })),
       missingPrerequisite(block) ? prerequisiteNode(block) : formNode(block),
