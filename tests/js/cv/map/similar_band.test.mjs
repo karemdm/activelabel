@@ -122,3 +122,23 @@ test('#1541: an image of a group opens, with the images of the group as the list
     assert.deepEqual(opened, [[['a', 'b'], 'two.jpg', 1]]);
   } finally { globalThis.fetch = real; block.node.remove(); }
 });
+
+test('a deferred block counts the groups but asks no thumbnails nor names until it is shown', async () => {
+  const real = globalThis.fetch;
+  const asked = serve(() => answer({ groups: [{ ids: ['a', 'b'], distance: 0.1 }], total: 1, images: 2 }));
+  const counts = [];
+  const block = similarBandBlock({ projectId: 4, compute: () => {}, deferred: true, onCount: (n) => counts.push(n) });
+  document.body.append(block.node);
+  try {
+    block.set(true);
+    await wait();
+    assert.deepEqual(counts, [1], 'the tab still has its count');
+    assert.ok(block.node.querySelector('#similar-count'));
+    assert.equal(block.node.querySelectorAll('img').length, 0, 'no thumbnail while the tab is closed');
+    assert.ok(!asked.some((url) => url.includes('/images?')), 'no names asked while the tab is closed');
+    block.show();
+    await wait();
+    assert.equal(block.node.querySelectorAll('.cur-group img').length, 2);
+    assert.equal(block.node.querySelector('[data-image="a"] img').alt, 'one.jpg');
+  } finally { globalThis.fetch = real; block.node.remove(); }
+});

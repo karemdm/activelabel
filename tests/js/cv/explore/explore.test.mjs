@@ -19,9 +19,10 @@ const { explorePanel, exploreQuery } = await import('../../../../src/activelabel
 setMessages({ 'step.explore': 'Explore' }, 'en');
 
 /** The tabs of a step, as the stepper makes them: every pane in one node; the ids shown and the selected one are kept. */
-const SECTIONS = { ids: [], selected: [], counts: {} };
+const SECTIONS = { ids: [], selected: [], counts: {}, tabs: [] };
 function tabsView(key, label, tabs) {
   SECTIONS.ids = tabs.map((x) => x.id);
+  SECTIONS.tabs = tabs;
   const node = document.createElement('div');
   tabs.forEach((x) => node.append(...x.nodes));
   return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => 'map' };
@@ -283,6 +284,9 @@ test('#1541: when the map is computed again the groups of similar images are rea
     await panel.loadMap(true);
     await wait();
     assert.ok(summaries > before, 'a new map reads the summary again');
+    assert.equal(SECTIONS.counts.similar, 1, 'the closed tab has its count');
+    assert.equal(panel.node.querySelectorAll('.cur-group').length, 0, 'the closed tab draws no group, nor its thumbnails');
+    SECTIONS.tabs.find((x) => x.id === 'similar').onShow();
     assert.equal(panel.node.querySelectorAll('.cur-group').length, 1);
   } finally {
     globalThis.fetch = real;
