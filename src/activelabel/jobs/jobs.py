@@ -197,6 +197,14 @@ class Progress:
             self._job.message = message
         self.check()
 
+    def tag(self, **params: Any) -> None:
+        """Add values to the job's ``params`` (what the job is about), e.g. the stage it reached.
+
+        Args:
+            **params: values to set; they stay on the job after it ends, also when it fails.
+        """
+        self._job.params.update(params)
+
     def share(self, start: int, end: int, message: str | None = None) -> Callable[[int, int], None]:
         """A reporter of a stage of the job: its own ``done`` of ``total`` fills ``start`` to ``end``.
 

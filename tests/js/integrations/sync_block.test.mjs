@@ -229,6 +229,26 @@ test('an apply hides the comparison it names, not the next one that starts in th
   assert.equal(shown([planOf('a', '2026-12-23T14:59:59+00:00'), apply('p-z')]), false, 'a later apply hides an older comparison');
 });
 
+test('a failed apply keeps the comparison and says nothing was changed when it stopped while reading (#2512)', () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.apply_failed_reading': 'Nothing was changed in {tool}.', 'common.close': 'Close' }, 'en');
+  const { sync, ctx } = makePage();
+  ctx.jobs = [planOf('a', '2026-01-01'), { id: 'ap', kind: 'sync_apply', status: 'failed', created: '2026-01-02', params: { plan_id: 'p-a', stage: 'reading' } }];
+  const block = sync.syncBlock();
+  block.draw();
+  assert.equal(block.node.querySelector('#sync-plan').dataset.plan, 'p-a');
+  assert.match(block.node.querySelector('.error-state').textContent, /Nothing was changed in CVAT/);
+});
+
+test('a failed apply that had begun to write hides the old comparison and offers a new one (#2512)', () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.apply_failed_writing': 'Some changes may be in {tool}.', 'sync.again': 'Synchronize again' }, 'en');
+  const { sync, ctx } = makePage();
+  ctx.jobs = [planOf('a', '2026-01-01'), { id: 'ap', kind: 'sync_apply', status: 'failed', created: '2026-01-02', params: { plan_id: 'p-a', stage: 'writing' } }];
+  const block = sync.syncBlock();
+  block.draw();
+  assert.equal(block.node.querySelector('#sync-plan'), null);
+  assert.match(block.node.querySelector('.error-state').textContent, /Some changes may be in CVAT.*Synchronize again/);
+});
+
 test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
   const { sync, ctx } = makePage();
   ctx.jobs = [planOf('a', '2026-01-01')];

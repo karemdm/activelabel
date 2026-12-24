@@ -83,7 +83,17 @@ function planJob(block) {
   const applied = (/** @type {any} */ j) => j.kind === 'sync_apply' && j.status !== 'failed'
     && (j.params?.plan_id ? j.params.plan_id === job.result.plan_id || String(j.created) > String(job.created) : String(j.created) >= String(job.created));
   const later = jobs.some(applied);
-  return later ? null : job;
+  /* an apply that failed after it began to write left the comparison out of date: the card offers a new one */
+  const wrote = jobs.some((j) => j.kind === 'sync_apply' && j.status === 'failed' && j.params?.plan_id === job.result.plan_id && wroteBefore(j));
+  return later || wrote ? null : job;
+}
+/**
+ * Whether an apply that failed had begun to write (to the tool or here) before it did.
+ * @param {any} job The failed apply.
+ * @returns {boolean} False when it failed while reading, with nothing written.
+ */
+function wroteBefore(job) {
+  return job.params?.stage === 'writing' || job.params?.stage === 'updating';
 }
 /**
  * The tools a comparison is running for now.
@@ -176,21 +186,27 @@ function resultCard(block, job) {
 function failedCard(block, job) {
   const tool = block.sync.syncJobTool(job) || (block.sync.ctx.links[0] && block.sync.ctx.links[0].tool) || 'cvat';
   const close = () => { block.sync.ctx.syncDismissed.add(job.id); draw(block, true); };
-  let actions;
+  const closeBtn = el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'));
+  const again = el('button', { type: 'button', class: 'btn primary', onclick: once(async () => {
+    block.sync.ctx.syncDismissed.add(job.id);
+    try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
+    draw(block, true);
+  }) }, t('sync.again'));
+  let actions = [closeBtn];
   if (block.sync.isStale(job)) {
-    actions = [el('button', { type: 'button', class: 'btn primary', onclick: once(async () => {
-      block.sync.ctx.syncDismissed.add(job.id);
-      try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
-      draw(block, true);
-    }) }, t('sync.again'))];
+    actions = [again];
   } else if (block.sync.isRemoteGone(job)) {
     actions = [el('button', { type: 'button', class: 'btn danger-outline', onclick: once(async () => {
       if (await unlinkFrom(block, tool, { ask: false })) block.sync.ctx.syncDismissed.add(job.id);
-    }) }, t('sync.unlink')), el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
-  } else {
-    actions = [el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
+    }) }, t('sync.unlink')), closeBtn];
+  } else if (job.kind === 'sync_apply' && wroteBefore(job)) {
+    actions = [again, closeBtn];
   }
-  return errorState({ text: block.sync.jobError(job), card: true }, ...actions);
+  /* what was done before the failure: nothing yet (reading), or some changes are already there (writing, updating) */
+  const stage = job.kind === 'sync_apply' ? job.params?.stage : null;
+  const note = stage ? t(`sync.apply_failed_${stage}`, { tool: toolName(tool) }) : '';
+  const why = block.sync.jobError(job);
+  return errorState({ text: note ? `${why} ${note}` : why, card: true }, ...actions);
 }
 /**
  * Draws the block (only when what it shows changed, unless `force`): the links, the progress, the failure, the result or the comparison.
@@ -202,7 +218,7 @@ function draw(block, force) {
   const st = plan && block.states.get(plan.plan_id);
   const applying = block.sync.ctx.jobs.some((j) => j.kind === 'sync_apply' && block.sync.isActive(j));
   const latest = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created))).find((j) => /^sync_/.test(j.kind));
-  const failedJob = latest && latest.status === 'failed' && !block.sync.ctx.syncDismissed.has(latest.id) && !plan ? latest : null;
+  const failedJob = latest && latest.status === 'failed' && !block.sync.ctx.syncDismissed.has(latest.id) && (!plan || latest.kind === 'sync_apply') ? latest : null;
   const done = !plan && !applying ? resultJob(block) : null;
   const scope = plan && plan.scope;   // the name of its task is read once, then the block is drawn again
   if (scope && scope.task != null) learnTaskNames(block.sync.ctx, block.sync.projectId, [scope.task]).then((added) => { if (added) draw(block, true); });

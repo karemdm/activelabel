@@ -236,7 +236,6 @@ function bindApply(view) {
     view.st.error = null;
     try {
       const job2 = await api('POST', `/projects/${view.block.sync.projectId}/sync/${view.tool}/${encodeURIComponent(view.pid)}/apply`, { json: { resolutions: view.st.res, default: view.st.def, delete_tasks: !!(view.st.del && view.tDelete.length) } });
-      view.block.sync.ctx.syncDismissed.add(view.pid);
       if (job2 && job2.id) view.block.sync.ctx.syncTool[job2.id] = view.tool;
       toast(t('sync.apply_started'), 'info', 3000);
       await view.block.sync.jobStarted(job2);

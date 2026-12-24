@@ -333,7 +333,8 @@ async function readJobs(fm) {
     if (before && (before === 'queued' || before === 'running') && !isActive(job)) {
       finished = true;
       const reason = jobFailure(job) || statusText('failed');
-      if (job.status === 'failed') toastError(new Error(fm.ctx.openWhenDone.has(job.id) ? t('cur.fo_failed', { reason }) : reason));
+      const hasCard = job.kind.startsWith('sync_') && fm.ctx.panels?.annotations?.mounted;   // the sync block shows it and stays
+      if (job.status === 'failed' && !hasCard) toastError(new Error(fm.ctx.openWhenDone.has(job.id) ? t('cur.fo_failed', { reason }) : reason));
       if (fm.ctx.openWhenDone.has(job.id)) {
         const tab = fm.ctx.openWhenDone.get(job.id);
         fm.ctx.openWhenDone.delete(job.id);
