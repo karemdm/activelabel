@@ -586,3 +586,9 @@ def test_a_preview_given_up_by_the_screen_stops_with_its_own_code(tmp_path):
         datasets_api._preview(state, 1, datasets_api.DatasetBody(), lambda: True)
     assert (stopped.value.status_code, stopped.value.code) == (409, "preview_stopped")
     assert datasets_api._preview(state, 1, datasets_api.DatasetBody(), lambda: False)["sizes"]
+
+
+def test_data_split_needs_values(regression):
+    client, _ = regression
+    answer = client.post("/api/projects/1/datasets", json={})
+    assert answer.status_code == 400 and answer.json()["code"] == "nothing_to_split"  # no value yet

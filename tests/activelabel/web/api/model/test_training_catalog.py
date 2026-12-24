@@ -176,3 +176,12 @@ def test_the_environment_is_read_once_and_the_gpus_once_a_minute(tmp_path, monke
     answers = [client.get("/api/training/environment").json() for _ in range(3)]
     assert answers[0] == answers[2] and answers[0]["exists"] is True
     assert reads == {"installed": 1, "gpu": 1}
+
+
+def test_the_catalogues_offer_regression_models_and_augmentations(regression):
+    client, _ = regression
+    models = client.get("/api/training/catalog", params={"type": "regression"}).json()["models"]
+    assert models and all(m["id"].startswith("reg_") and m["task_kind"] == "regression" for m in models)
+    kinds = client.get("/api/training/augmentations", params={"type": "regression"}).json()["kinds"]
+    names = {t["name"] for t in kinds["regression"]["techniques"]}
+    assert "hflip" in names and not {"random_resized_crop", "mixup", "cutmix", "random_erasing"} & names

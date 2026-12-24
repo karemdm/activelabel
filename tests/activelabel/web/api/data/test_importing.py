@@ -282,3 +282,14 @@ def test_a_remote_project_that_is_already_linked_is_marked_and_not_imported_agai
         client.post("/api/import", json={"tool": "cvat", "remote_id": 8, "kind": "project"}).status_code
         == 200
     )
+
+
+def _refused(response, code):
+    assert response.status_code == 400, response.text
+    assert response.json()["code"] == code
+
+
+def test_importing_from_cvat_as_a_regression_project_is_refused(regression):
+    client, _ = regression
+    body = {"tool": "cvat", "kind": "project", "remote_id": 1, "name": "x", "task": "regression"}
+    _refused(client.post("/api/import", json=body), "cvat_not_for_regression")

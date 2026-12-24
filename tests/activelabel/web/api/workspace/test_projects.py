@@ -487,3 +487,9 @@ def test_every_project_and_the_list_of_types_carry_the_capabilities_of_the_task(
         assert created.json()["capabilities"] == expected
         assert client.get(f"/api/projects/{number}").json()["capabilities"] == expected
         assert listed[number - 1]["capabilities"] == expected
+
+
+def test_a_regression_project_is_created_with_its_targets(regression):
+    client, _ = regression
+    body = client.get("/api/projects/1").json()
+    assert body["task"] == "regression" and body["classes"] == ["age"]
