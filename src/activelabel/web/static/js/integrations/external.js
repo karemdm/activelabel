@@ -43,7 +43,7 @@ export function leadSession(sessions, edited) {
  * @property {number} projectId The project.
  * @property {() => Promise<void>} refreshProject Reads the project again.
  * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronisation.
- * @property {() => {node: HTMLElement, draw: () => void, reveal: () => void}} syncBlock Makes the sync block.
+ * @property {() => {node: HTMLElement, draw: () => void, reveal: () => void, plan: () => (object|null)}} syncBlock Makes the sync block.
  */
 
 /**

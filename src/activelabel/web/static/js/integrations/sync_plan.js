@@ -6,7 +6,7 @@ import { TOOLS, isHttp, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
-import { toast, toastError } from '../shell/toast.js';
+import { toastError } from '../shell/toast.js';
 
 /**
  * What the card of a comparison reads of the sync block.
@@ -237,7 +237,6 @@ function bindApply(view) {
     try {
       const job2 = await api('POST', `/projects/${view.block.sync.projectId}/sync/${view.tool}/${encodeURIComponent(view.pid)}/apply`, { json: { resolutions: view.st.res, default: view.st.def, delete_tasks: !!(view.st.del && view.tDelete.length) } });
       if (job2 && job2.id) view.block.sync.ctx.syncTool[job2.id] = view.tool;
-      toast(t('sync.apply_started'), 'info', 3000);
       await view.block.sync.jobStarted(job2);
       view.block.redraw();
     } catch (err) {

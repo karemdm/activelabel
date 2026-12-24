@@ -359,6 +359,19 @@ def test_two_concurrent_syncs_queue_one_job_and_answer_409_busy_to_the_other(env
     assert len(env.state.jobs.list(env.pid)) == 1
 
 
+def test_a_comparison_is_refused_while_an_apply_of_the_project_runs(env, monkeypatch):
+    """#2642: Compare is off during the apply, and the API refuses it too (409 busy)."""
+    found = plan(env, remote_id=env.rid)
+    release = threading.Event()
+    monkeypatch.setattr(sync_api, "_apply_job", lambda *args: release.wait(10) and None)
+    url = f"/api/projects/{env.pid}/sync/cvat"
+    started = env.client.post(f"{url}/{found['result']['plan_id']}/apply", json={})
+    assert started.status_code == 200
+    refused = env.client.post(url, json={})
+    release.set()
+    assert refused.status_code == 409 and refused.json()["code"] == "busy"
+
+
 def test_applying_a_comparison_that_does_not_exist_answers_404(tmp_path):
     """404 tells the page the comparison is gone, so it offers to compare again (409: a job is running)."""
     client, _ = make_client(tmp_path)

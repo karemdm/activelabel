@@ -51,7 +51,7 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
  * The sync block of the Annotations step: the plan of a comparison with CVAT, its review, applying it, and the older
  * links of a tool that is paused. It redraws itself from the jobs of the page.
  * @param {SyncHost} sync The state of the synchronisation (`ctx`, `projectId`, `startSync`, and what the page brings).
- * @returns {{node: HTMLElement, draw: function(): void, reveal: function(...*): void}} The block, how to redraw it and how to bring a result into view.
+ * @returns {{node: HTMLElement, draw: function(): void, reveal: function(...*): void, plan: function(): (object|null)}} The block, how to redraw it, how to bring a result into view and the comparison it shows.
  */
 export function syncBlock(sync) {
   /* the review area of the CVAT section: the plan, its result and (paused tools) older links */
@@ -63,7 +63,7 @@ export function syncBlock(sync) {
   sync.ctx.syncDraw = () => {
     if (sync.ctx.panels && sync.ctx.panels.annotations && sync.ctx.panels.annotations.mounted) { draw(block, false); if (sync.ctx.cvatDraw) sync.ctx.cvatDraw(false); }
   };
-  return { node: block.node, draw: block.redraw, reveal: () => reveal(block) };
+  return { node: block.node, draw: block.redraw, reveal: () => reveal(block), plan: () => (planJob(block) || {}).result || null };
 }
 
 /**

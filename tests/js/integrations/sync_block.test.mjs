@@ -14,7 +14,7 @@ window.document.querySelectorAll = (selector) => {
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createSync } = await import('../../../src/activelabel/web/static/js/integrations/sync.js');
 
-setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.started': 'Comparing with {tool}' }, 'en');
+setMessages({ 'annotate.tool.cvat': 'CVAT' }, 'en');
 
 /** A page object with what the sync reads; `started` collects the jobs handed to jobStarted. */
 function makePage() {

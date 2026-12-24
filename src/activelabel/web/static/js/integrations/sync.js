@@ -1,10 +1,8 @@
 // @ts-check
 /* Synchronisation with CVAT on the project page: the links, the comparison (plan) and applying it, and the
  * sync block of the Annotations step. */
-import { toolName } from './tools.js';
 import { api } from '../shell/api.js';
-import { t } from '../shell/i18n.js';
-import { toast, toastError } from '../shell/toast.js';
+import { toastError } from '../shell/toast.js';
 import { syncBlock } from './sync_block.js';
 
 /**
@@ -89,6 +87,5 @@ async function loadLinks(sync) {
 async function startSync(sync, tool, body = {}) {
   const job = await api('POST', `/projects/${sync.projectId}/sync/${tool}`, { json: body });
   if (job && job.id) sync.ctx.syncTool[job.id] = tool;
-  toast(t('sync.started', { tool: toolName(tool) }), 'info', 3000);
   await sync.jobStarted(job);
 }
