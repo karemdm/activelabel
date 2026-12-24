@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
-from activelabel.core.storage import file_sha256, now
+from activelabel.core.storage import RUN_CONFIG_FILE, RUN_SPEC_FILE, file_sha256, now
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -188,7 +188,7 @@ class ModelExports(ProcessRunner):
             card = store.get(number)
             folder = store.path(number)
             part = (folder / EXPORT_FILES[fmt]).with_suffix(".part")
-            config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
+            config = RunConfig.from_yaml((folder / RUN_CONFIG_FILE).read_text(encoding="utf-8"))
             model = get_model(card["model"])
             if model is None:
                 raise RunnerError(f"Unknown model '{card['model']}'.")
@@ -224,7 +224,7 @@ class ModelExports(ProcessRunner):
                 },
                 "check_image": check_image(self._project_dir(project_id), config) if fmt == "onnx" else None,
             }
-            spec_file = tmp / "spec.json"
+            spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
             script = self._scripts(model.task_kind).parent / EXPORT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]

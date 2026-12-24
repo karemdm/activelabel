@@ -27,7 +27,7 @@ from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import now
+from activelabel.core.storage import TRAINING_DIR, now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
@@ -185,7 +185,7 @@ def root(workspace: Path) -> Path:
     Returns:
         ``<workspace>/training/sam-click``.
     """
-    return workspace / "training" / "sam-click"
+    return workspace / TRAINING_DIR / "sam-click"
 
 
 def weights_dir(workspace: Path, model: ClickModel) -> Path:

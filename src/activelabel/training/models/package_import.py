@@ -20,7 +20,7 @@ from typing import Any
 
 from activelabel.core.checkpoint_scan import check_weights
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import file_sha256
+from activelabel.core.storage import RUN_CONFIG_FILE, file_sha256
 from activelabel.labels.tasks import Task
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.package import (
@@ -64,7 +64,7 @@ def _read_card(archive: zipfile.ZipFile) -> dict[str, Any]:
     """
     names = {info.filename for info in archive.infolist()}
     if (
-        not {CARD_FILE, WEIGHTS, "config.yaml"} <= names
+        not {CARD_FILE, WEIGHTS, RUN_CONFIG_FILE} <= names
         or archive.getinfo(CARD_FILE).file_size > MAX_CARD_BYTES
     ):
         raise PackageImportError("package_not_a_model", NOT_A_PACKAGE)

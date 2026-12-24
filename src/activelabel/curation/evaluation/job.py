@@ -27,7 +27,7 @@ from typing import Any
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import ConflictError
-from activelabel.core.storage import now
+from activelabel.core.storage import RUN_CONFIG_FILE, now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
 from activelabel.curation.evaluation import parts, regression, semantic
@@ -176,7 +176,7 @@ def trained_fold(project_dir: Path, card: dict[str, Any]) -> int | str | None:
     number = card.get("number")
     if card.get("source") == "public" or number is None:
         return None
-    path = ModelStore(project_dir).path(int(number)) / "config.yaml"
+    path = ModelStore(project_dir).path(int(number)) / RUN_CONFIG_FILE
     if not path.exists():
         return None
     return RunConfig.from_yaml(path.read_text(encoding="utf-8")).fold

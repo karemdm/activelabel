@@ -22,7 +22,7 @@ from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import now
+from activelabel.core.storage import RUN_CONFIG_FILE, now
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
@@ -287,7 +287,7 @@ def start(
         raise CodedError("gradcam_no_names", "Type the file names of the images.")
     explained_model(project_dir, model)
     folder = ModelStore(project_dir).path(model)
-    config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
+    config = RunConfig.from_yaml((folder / RUN_CONFIG_FILE).read_text(encoding="utf-8"))
     items = chosen_items(project_dir, config, part, pick, count, asked)
     if not items and pick == "names":
         raise CodedError("gradcam_names_not_found", "No image of this part has these names.", part=part)
@@ -385,7 +385,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         number = int(entry["model"])
         card, spec, layer = explained_model(project_dir, number)
         folder = ModelStore(project_dir).path(number)
-        config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
+        config = RunConfig.from_yaml((folder / RUN_CONFIG_FILE).read_text(encoding="utf-8"))
         pick = str(entry.get("pick") or "first")
         items = chosen_items(
             project_dir, config, str(entry["part"]), pick, int(entry["count"]), set(entry.get("names") or [])

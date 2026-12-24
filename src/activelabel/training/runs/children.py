@@ -10,7 +10,15 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, RUNNING
-from activelabel.core.storage import now, write_json, write_text
+from activelabel.core.storage import (
+    RUN_CONFIG_FILE,
+    RUN_LOG_FILE,
+    RUN_RESULTS_FILE,
+    RUN_SPEC_FILE,
+    now,
+    write_json,
+    write_text,
+)
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment.processes import RunnerError
@@ -46,7 +54,7 @@ def _open_child(child_dir: Path, log_file: Path, child: RunConfig, entry: dict[s
         entry: the child in ``run.json``.
     """
     child_dir.mkdir(parents=True, exist_ok=True)
-    write_text(child_dir / "config.yaml", child.to_yaml())
+    write_text(child_dir / RUN_CONFIG_FILE, child.to_yaml())
     with log_file.open("a", encoding="utf-8") as log:
         log.write(f"== {entry['id']}: {describe(entry)} ==\n")
 
@@ -123,7 +131,7 @@ class ChildRuns(WorkerTraining):
         planned = [int(child.effective_params(models[child.model])["epochs"]) for child in children]
         clock = EpochClock(sum(planned))
         clock.report(progress)
-        log_file = run_dir / "log.txt"
+        log_file = run_dir / RUN_LOG_FILE
         for i, child in enumerate(children):
             try:
                 progress.check()
@@ -204,7 +212,7 @@ class ChildRuns(WorkerTraining):
         spec_dir = tmp / cid
         spec_dir.mkdir(parents=True, exist_ok=True)
         spec = tiling.cut(spec, spec_dir / "tiles", progress.check)
-        spec_file = spec_dir / "spec.json"
+        spec_file = spec_dir / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
         epochs = spec["params"]["epochs"]
         top = {"current": cid, "phase": "training", "epoch": 0, "epochs": epochs, "step": None, "steps": None}
@@ -249,7 +257,7 @@ class ChildRuns(WorkerTraining):
         message = failure["error"]
         run = store.update_child(number, index, status=FAILED, finished=now(), **failure)
         cid = run["children"][index]["id"]
-        log_file = store.path(number) / "log.txt"
+        log_file = store.path(number) / RUN_LOG_FILE
         with log_file.open("a", encoding="utf-8") as log:
             log.write(f"{cid} failed: {message}\n")
         if stops_grid(failure, prepared, run["children"][:index]):
@@ -388,7 +396,7 @@ class ChildRuns(WorkerTraining):
         extra: dict[str, Any] = {"partial": True} if partial else {}
         if store.config(number).mode == "replicas":
             extra["replicas"] = replica_summary(entries, results)
-        write_json(run_dir / "results.json", {**best_results, **summary, "metric": metric, **extra})
+        write_json(run_dir / RUN_RESULTS_FILE, {**best_results, **summary, "metric": metric, **extra})
         if best_id is None:
             store.update(number, current=None)
             return

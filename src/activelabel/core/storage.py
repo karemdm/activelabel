@@ -35,6 +35,13 @@ UNVERSIONED_FILES = frozenset({PROJECT_FILE, "links.json", "pulled.json"})
 #: File of a numbered store (dataset versions, runs, models) that keeps the next number: numbers are never
 #: reused, even after a delete.
 COUNTER_FILE = "counter.json"
+#: The folder of the workspace that holds the training environment, the weights cache and the temporary work.
+TRAINING_DIR = "training"
+#: Files of a run (and, for the configuration and the results, of a model made from it).
+RUN_LOG_FILE = "log.txt"
+RUN_CONFIG_FILE = "config.yaml"
+RUN_SPEC_FILE = "spec.json"
+RUN_RESULTS_FILE = "results.json"
 MAX_CACHED_READS = 64  # results of :func:`cached_read` and :func:`cached_build` kept (the last used)
 #: A file changed less than this long before it is read is not kept by :func:`cached_read`: two writes in the
 #: same tick of the file clock, of the same size, would look unchanged.
