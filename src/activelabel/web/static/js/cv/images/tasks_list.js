@@ -52,6 +52,28 @@ export function withTaskQuery(query, href = window.location.href) {
 }
 
 /**
+ * The tasks whose jobs were unfolded, as the address keeps them (`?topen=3,7`).
+ * @param {string} [search] The query string of the address.
+ * @returns {number[]} The task ids.
+ */
+export function readOpenTasks(search = window.location.search) {
+  return (new URLSearchParams(search).get('topen') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+}
+
+/**
+ * The address with the unfolded tasks in it (none: the parameter is left out; the rest of the address is kept).
+ * @param {Iterable<number>} open The task ids.
+ * @param {string} [href] The address now.
+ * @returns {string} The new address.
+ */
+export function withOpenTasks(open, href = window.location.href) {
+  const url = new URL(href);
+  const ids = [...open].join(',');
+  if (ids) url.searchParams.set('topen', ids); else url.searchParams.delete('topen');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
  * The address of a page of the table (no jobs; CVAT is read apart).
  * @param {number} projectId The project.
  * @param {TaskQuery} query The query.
@@ -94,12 +116,47 @@ export async function addRemote(projectId, tasks, refresh) {
  * @param {number} projectId The project.
  * @param {number} taskId The task.
  * @param {number} offset Jobs skipped.
- * @returns {Promise<{jobs: object[], total: number}>} The page.
+ * @param {{q: string, progress: string}} [query] The job number typed and the progress filter.
+ * @returns {Promise<{jobs: object[], total: number, count: number}>} The page, how many jobs match and how many the task has.
  */
-export async function readJobs(projectId, taskId, offset) {
+export async function readJobs(projectId, taskId, offset, query = { q: '', progress: '' }) {
   const params = new URLSearchParams({ offset: String(offset), limit: String(JOBS_PAGE), remote_state: 'true' });
+  if (query.q.trim()) params.set('q', query.q.trim());
+  if (query.progress) params.set('progress', query.progress);
   const page = await api('GET', `/projects/${projectId}/tasks/${taskId}/jobs?${params}`);
-  return { jobs: page.jobs || [], total: Number(page.total) || 0 };
+  const total = Number(page.total) || 0;
+  return { jobs: page.jobs || [], total, count: Number(page.count ?? total) || 0 };
+}
+
+/**
+ * Whether a task has so many jobs that they need a search (a page of the jobs is all that is listed at once).
+ * @param {{count: number}} page The jobs read of a task.
+ * @returns {boolean} True when the jobs do not fit in one page.
+ */
+export const needsJobSearch = (page) => page.count > JOBS_PAGE;
+
+/**
+ * The options of the progress filter (the same for tasks and jobs).
+ * @param {string} current The filter now.
+ * @returns {HTMLElement[]} The options.
+ */
+const progressOptions = (current) => [['', 'tasks.progress_all'], ['todo', 'tasks.progress_todo'], ['partial', 'tasks.progress_partial'], ['done', 'tasks.progress_done']]
+  .map(([value, key]) => el('option', { value, selected: value === current }, t(key)));
+
+/**
+ * The job number box and the progress filter over the jobs of an unfolded task; typing waits a moment.
+ * @param {{id: number, name: string}} task The task.
+ * @param {{q: string, progress: string}} query The query now.
+ * @param {(change: Partial<{q: string, progress: string}>) => void} onChange Called with what changed.
+ * @returns {HTMLElement} The bar.
+ */
+export function jobToolbar(task, query, onChange) {
+  let timer = 0;
+  const search = el('input', { type: 'search', id: `jobs-search-${task.id}`, class: 'jobs-search', inputmode: 'numeric', value: query.q, autocomplete: 'off',
+    placeholder: t('tasks.job_search'), 'aria-label': t('tasks.job_search_label', { name: task.name }) });
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onChange({ q: search.value }), SEARCH_DELAY); });
+  const progress = el('select', { id: `jobs-progress-${task.id}`, 'aria-label': t('tasks.job_progress_label', { name: task.name }), onchange: (e) => onChange({ progress: e.target.value }) }, ...progressOptions(query.progress));
+  return el('div', { class: 'tasks-toolbar jobs-toolbar', role: 'search' }, search, progress);
 }
 
 /**
@@ -113,8 +170,6 @@ export function taskToolbar(query, onChange) {
   let timer = 0;
   const search = el('input', { type: 'search', id: 'tasks-search', value: query.q, autocomplete: 'off', placeholder: t('tasks.search'), 'aria-label': t('tasks.search') });
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onChange({ q: search.value }), SEARCH_DELAY); });
-  const progress = el('select', { id: 'tasks-progress', 'aria-label': t('tasks.progress_filter'), onchange: (e) => onChange({ progress: e.target.value }) },
-    ...[['', 'tasks.progress_all'], ['todo', 'tasks.progress_todo'], ['partial', 'tasks.progress_partial'], ['done', 'tasks.progress_done']]
-      .map(([value, key]) => el('option', { value, selected: value === query.progress }, t(key))));
+  const progress = el('select', { id: 'tasks-progress', 'aria-label': t('tasks.progress_filter'), onchange: (e) => onChange({ progress: e.target.value }) }, ...progressOptions(query.progress));
   return el('div', { class: 'tasks-toolbar', role: 'search' }, search, progress);
 }

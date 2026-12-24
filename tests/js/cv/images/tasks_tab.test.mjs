@@ -26,7 +26,10 @@ function serve({ linked = false } = {}) {
     const p = u.searchParams;
     let body;
     if (u.pathname.endsWith('/remote')) body = { tasks: { 1: { cvat: { id: 9 } } }, linked };
-    else if (u.pathname.endsWith('/jobs')) body = { jobs: JOBS.slice(Number(p.get('offset')), Number(p.get('offset')) + 50), total: JOBS.length };
+    else if (u.pathname.endsWith('/jobs')) {
+      const found = JOBS.filter((j) => String(j.n).includes(p.get('q') || ''));
+      body = { jobs: found.slice(Number(p.get('offset')), Number(p.get('offset')) + 50), total: found.length, count: JOBS.length };
+    }
     else {
       const ids = p.get('ids') ? p.get('ids').split(',').map(Number) : null;
       const found = ALL.filter((x) => x.name.includes(p.get('q') || '') && (!ids || ids.includes(x.id)));
@@ -39,7 +42,8 @@ function serve({ linked = false } = {}) {
 }
 
 /** A step with what the tab asks of it. */
-function makeStep() {
+function makeStep(keepAddress = false) {
+  if (!keepAddress) window.history.replaceState(null, '', '/project/2?tq=lote#images/tasks');   // what an earlier test wrote in the address is not this test's
   const step = {
     projectId: 2, tasks: [], expanded: new Set(), filter: { task: null, job: null, dataset: null, ids: null },
     view: { renaming: null, renameDraft: null, focusAfter: null }, tasksBox: document.createElement('div'),
@@ -121,6 +125,43 @@ test('unfolding a task reads its first page of jobs, and "Show more jobs" the ne
   await settle();
   assert.equal(step.tasksBox.querySelectorAll('.job-row').length, 60);
   assert.equal(step.tasksBox.querySelector('.job-more'), null);
+});
+
+test('a task with many jobs has a job number box under it; typing reads the jobs with q and keeps the focus (#2514)', async () => {
+  const asked = serve();
+  const step = makeStep();
+  step.taskQuery.q = '';
+  await loadTasks(step);
+  step.tasksBox.querySelector('tr[data-key="1"] .task-toggle').click();
+  await until(() => step.tasksBox.querySelector('.job-row'));
+  const box = /** @type {HTMLInputElement} */ (step.tasksBox.querySelector('#jobs-search-1'));
+  assert.ok(box, 'the box is under the task');
+  assert.equal(step.tasksBox.querySelectorAll('#jobs-search-1').length, 1);
+  box.value = '5';
+  box.dispatchEvent(new window.Event('input'));
+  await until(() => asked.some((u) => u.includes('/tasks/1/jobs') && u.includes('q=5')));
+  await settle();
+  assert.equal(step.tasksBox.querySelectorAll('.job-row').length, 15, 'jobs with a 5 in the number');
+  assert.equal(document.activeElement && document.activeElement.id, 'jobs-search-1');
+  const again = /** @type {HTMLInputElement} */ (step.tasksBox.querySelector('#jobs-search-1'));
+  again.value = '999';
+  again.dispatchEvent(new window.Event('input'));
+  await until(() => step.tasksBox.querySelector('.job-more .muted'), { timeout: 3000 });
+  assert.match(step.tasksBox.textContent, /No job matches/);
+  assert.ok(step.tasksBox.querySelector('#jobs-search-1'), 'the box stays to clear it');
+});
+
+test('the tasks that were open before a reload are open again, and the address names them (#2514)', async () => {
+  serve();
+  window.history.replaceState(null, '', '/project/2?topen=1#images/tasks');
+  const step = makeStep(true);
+  step.taskQuery.q = '';
+  await loadTasks(step);
+  await settle();
+  assert.ok(step.expanded.has(1));
+  assert.equal(step.tasksBox.querySelectorAll('.job-row').length, 50);
+  step.tasksBox.querySelector('tr[data-key="1"] .task-toggle').click();
+  assert.equal(new URL(window.location.href).searchParams.get('topen'), null);
 });
 
 test('a filter on a task not in the page is read by id; one that is gone is dropped', async () => {

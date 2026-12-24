@@ -5,7 +5,7 @@
 import { tasksById } from '../../shell/task_picker.js';
 import { drawFilter, filterToUrl } from './task_filter.js';
 import { tasksTable } from './tasks_table.js';
-import { addRemote, headSort, pagePath, readJobs, readTaskQuery, taskToolbar, TASKS_PAGE, withTaskQuery } from './tasks_list.js';
+import { addRemote, headSort, pagePath, readJobs, readOpenTasks, readTaskQuery, taskToolbar, TASKS_PAGE, withOpenTasks, withTaskQuery } from './tasks_list.js';
 import { dropEntries } from './upload_report.js';
 import { api } from '../../shell/api.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -27,6 +27,8 @@ export function initTasksTab(step) {
   step.taskCount = 0;
   step.linked = false;
   step.jobsOf = new Map();
+  step.jobQuery = new Map();
+  for (const id of readOpenTasks()) step.expanded.add(id);   // the tasks open before a reload stay open
   step.tasksHead = el('div', { class: 'tasks-head' });
   step.newTaskBtn = el('button', { type: 'button', class: 'btn primary', id: 'tasks-new', hidden: true, onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'));   // in the tab row (#2086)
   step.tasksToolbar = taskToolbar(step.taskQuery, (change) => changeQuery(step, { ...change, page: 0 }));
@@ -36,6 +38,8 @@ export function initTasksTab(step) {
     onSort: (sort) => changeQuery(step, { sort: sort.key, desc: sort.dir === 'descending', page: 0 }),
     jobsOf: (task) => jobsOf(step, task),
     moreJobs: (task) => moreJobs(step, task),
+    jobQuery: (task) => jobQueryOf(step, task),
+    onJobQuery: (task, change) => changeJobQuery(step, task, change),
   });
 }
 
@@ -113,12 +117,35 @@ async function loadRemote(step, gen, refresh) {
   } catch { /* no state of CVAT: the rows say nothing about it */ }
 }
 
+/** The job number and progress filter typed under a task.
+ *  @param {ImagesStep} step */
+function jobQueryOf(step, task) {
+  return step.jobQuery.get(task.id) || { q: '', progress: '' };
+}
+
+/** Changes the search of the jobs of a task and reads them again; the box keeps the focus. The old rows stay until the
+ *  answer comes, and an answer to words typed over since is kept without drawing (the next read draws).
+ *  @param {ImagesStep} step */
+async function changeJobQuery(step, task, change) {
+  const query = { ...jobQueryOf(step, task), ...change };
+  step.jobQuery.set(task.id, query);
+  try {
+    const page = await readJobs(step.projectId, task.id, 0, query);
+    if (jobQueryOf(step, task) !== query) return;   // a newer search was typed meanwhile
+    step.jobsOf.set(task.id, page);
+  } catch (err) { toastError(err); return; }
+  const box = /** @type {HTMLInputElement|null} */ (step.tasksBox.querySelector(`#jobs-search-${task.id}`));
+  if (box && box.value.trim() !== query.q.trim()) return;
+  step.view.focusAfter = `#${'q' in change ? 'jobs-search' : 'jobs-progress'}-${task.id}`;
+  redrawKeepingFocus(step);
+}
+
 /** The jobs read so far of an unfolded task; the first page is read the first time (null until it comes).
  *  @param {ImagesStep} step */
 function jobsOf(step, task) {
   if (step.jobsOf.has(task.id)) return step.jobsOf.get(task.id);
   step.jobsOf.set(task.id, null);
-  readJobs(step.projectId, task.id, 0)
+  readJobs(step.projectId, task.id, 0, jobQueryOf(step, task))
     .then((page) => { step.jobsOf.set(task.id, page); redrawKeepingFocus(step); })
     .catch((err) => { step.jobsOf.delete(task.id); toastError(err); });
   return null;
@@ -130,8 +157,8 @@ async function moreJobs(step, task) {
   const now = step.jobsOf.get(task.id);
   if (!now) return;
   try {
-    const page = await readJobs(step.projectId, task.id, now.jobs.length);
-    step.jobsOf.set(task.id, { jobs: [...now.jobs, ...page.jobs], total: page.total });
+    const page = await readJobs(step.projectId, task.id, now.jobs.length, jobQueryOf(step, task));
+    step.jobsOf.set(task.id, { jobs: [...now.jobs, ...page.jobs], total: page.total, count: page.count });
     redrawKeepingFocus(step);
   } catch (err) { toastError(err); }
 }
@@ -161,6 +188,8 @@ const newTaskButton = (step) => el('button', { type: 'button', class: 'btn prima
  * @param {ImagesStep} step The step.
  */
 export function drawTasks(step) {
+  const open = withOpenTasks(step.expanded);
+  if (open !== withOpenTasks(readOpenTasks())) window.history.replaceState(window.history.state, '', open);
   const any = step.taskCount > 0;
   fill(step.tasksHead,
     el('h3', { class: 'tasks-title sr-only' }, t('tasks.title'), any ? el('span', { class: 'count-badge' }, num(step.taskCount)) : null),   // the tab already names and counts them
@@ -183,7 +212,11 @@ export function drawTasks(step) {
   if (step.view.focusAfter) {
     const f = /** @type {HTMLElement|null} */ (step.tasksBox.querySelector(step.view.focusAfter));
     step.view.focusAfter = null;
-    if (f) f.focus();
+    if (f) {
+      f.focus();
+      const box = /** @type {HTMLInputElement} */ (f);
+      if (f.tagName === 'INPUT' && box.type === 'search') box.setSelectionRange(box.value.length, box.value.length);   // the caret after what was typed
+    }
   }
 }
 

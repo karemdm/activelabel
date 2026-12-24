@@ -7,7 +7,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { addRemote, headSort, pagePath, readJobs, readTaskQuery, SEARCH_DELAY, taskToolbar, TASKS_PAGE, withTaskQuery } = await import('../../../../src/activelabel/web/static/js/cv/images/tasks_list.js');
+const { addRemote, headSort, pagePath, readJobs, readOpenTasks, readTaskQuery, withOpenTasks, SEARCH_DELAY, taskToolbar, TASKS_PAGE, withTaskQuery } = await import('../../../../src/activelabel/web/static/js/cv/images/tasks_list.js');
 
 /** Answers every request with `body` and records the addresses asked. */
 function serve(body) {
@@ -56,10 +56,24 @@ test('addRemote: reads CVAT for the tasks of the page only and writes it on them
 
 test('readJobs: a page of jobs with their CVAT state', async () => {
   const asked = serve({ jobs: [{ n: 51 }], total: 60 });
-  assert.deepEqual(await readJobs(2, 7, 50), { jobs: [{ n: 51 }], total: 60 });
+  assert.deepEqual(await readJobs(2, 7, 50), { jobs: [{ n: 51 }], total: 60, count: 60 });
   const url = new URL(asked[0], 'http://localhost');
   assert.equal(url.pathname, '/api/projects/2/tasks/7/jobs');
   assert.deepEqual([url.searchParams.get('offset'), url.searchParams.get('remote_state')], ['50', 'true']);
+});
+
+test('readJobs asks for the job number and the progress that were typed (#2514)', async () => {
+  const asked = serve({ jobs: [{ n: 110 }], total: 1, count: 120 });
+  assert.deepEqual(await readJobs(2, 7, 0, { q: ' 110 ', progress: 'todo' }), { jobs: [{ n: 110 }], total: 1, count: 120 });
+  const params = new URL(asked[0], 'http://localhost').searchParams;
+  assert.deepEqual([params.get('q'), params.get('progress')], ['110', 'todo']);
+});
+
+test('the unfolded tasks live in the address and come back from it (#2514)', () => {
+  assert.deepEqual(readOpenTasks('?topen=3,7,x,-1'), [3, 7]);
+  assert.deepEqual(readOpenTasks(''), []);
+  assert.equal(withOpenTasks(new Set([3, 7]), 'http://localhost/project/2?x=1#images/tasks'), '/project/2?x=1&topen=3%2C7#images/tasks');
+  assert.equal(withOpenTasks([], 'http://localhost/project/2?topen=3#images/tasks'), '/project/2#images/tasks');
 });
 
 test('taskToolbar: starts from the query; typing waits a moment, the filter changes at once', async () => {
