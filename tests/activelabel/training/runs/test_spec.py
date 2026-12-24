@@ -168,19 +168,30 @@ def test_options_added_later_keep_the_digest_of_older_runs_at_their_default():
     assert runs_spec.spec_digest(changed, neutral) != runs_spec.spec_digest(old)
 
 
+def _check_items_code(model, parts, unusable=()):
+    """The code and params of the error ``_check_items`` raises.
+
+    Args:
+        model: the model the run uses.
+        parts: the items of each part.
+        unusable: the images whose labels are unusable.
+
+    Returns:
+        The error code and its params.
+    """
+    with pytest.raises(RunnerError) as info:
+        runs_spec._check_items(parts, 0, 0, list(unusable), model)
+    return info.value.code, info.value.params
+
+
 def test_check_items_refuses_empty_parts_and_unusable_labels_with_a_code():
     """An empty train or validation part, or labels with no trainable shape, stop the run with a code."""
     model = get_model("resnet18")
     item = [{"id": "a"}]
 
-    def code(parts, unusable=()):
-        with pytest.raises(RunnerError) as info:
-            runs_spec._check_items(parts, 0, 0, list(unusable), model)
-        return info.value.code, info.value.params
-
-    assert code({"train": [], "val": item}) == ("run_train_empty", {})
-    assert code({"train": item, "val": []}) == ("run_val_empty", {})
-    assert code({"train": item, "val": item}, ["x", "y"]) == (
+    assert _check_items_code(model, {"train": [], "val": item}) == ("run_train_empty", {})
+    assert _check_items_code(model, {"train": item, "val": []}) == ("run_val_empty", {})
+    assert _check_items_code(model, {"train": item, "val": item}, ["x", "y"]) == (
         "run_labels_unusable",
         {"count": 2, "kind": model.task_kind, "examples": "x, y"},
     )
