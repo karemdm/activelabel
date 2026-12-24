@@ -1,7 +1,6 @@
 // @ts-check
 /* The title of the project page follows the step and the tab shown ("Curation · Labels · Cats · ActiveLabel") and a
  * change of step or tab is said once in a live region, because the focus stays on the button that was pressed (#2062). */
-import { annotatedCount } from '../common/names.js';
 import { el } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 import { setPageTitle } from '../../shell/language.js';
@@ -20,7 +19,8 @@ export function projectSummary(project) {
   const c = /** @type {{active?: number, tasks?: number, annotated?: number, empty?: number}} */ (project.counts || {});
   const active = c.active || 0;
   if (!active) return '';
-  return [tn('head.images', active), c.tasks ? tn('head.tasks', c.tasks) : '', tn('head.annotated', annotatedCount(c))].filter(Boolean).join(' · ');
+  const annotated = Math.min(active, (c.annotated || 0) + (c.empty || 0));
+  return [tn('head.images', active), c.tasks ? tn('head.tasks', c.tasks) : '', tn('head.annotated', annotated)].filter(Boolean).join(' · ');
 }
 
 /**

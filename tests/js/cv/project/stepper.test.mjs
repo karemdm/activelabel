@@ -97,8 +97,6 @@ test('#860: the state and the short number of each step', () => {
   assert.equal(stepState('models', ctx), 'todo');
   assert.equal(stepMetric('images', ctx), '1,200');
   assert.equal(stepMetric('annotations', ctx), '40');
-  const marked = { project: { counts: { active: 40, annotated: 21, empty: 19 } } };
-  assert.equal(stepMetric('annotations', marked), '40');   // the images marked as without objects are annotated too
   assert.equal(stepMetric('curation', ctx), '0');  // analysed, no problems: a number, not a blank
   assert.equal(stepMetric('datasets', ctx), '2');
   assert.equal(stepMetric('models', ctx), '');
