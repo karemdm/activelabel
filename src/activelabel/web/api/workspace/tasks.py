@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
+from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
@@ -24,6 +25,7 @@ from activelabel.web.core.task_page import PAGE_MAX, id_list, job_page, task_pag
 from activelabel.web.core.task_view import task_for_ui, task_sets, task_view
 from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import (
+    MAX_JOB_SIZE,
     STALE_UPLOAD_SECONDS,
     ImageTask,
     TaskNotFound,
@@ -320,14 +322,18 @@ def _whole_number(text: str) -> int | None:
         The number, or ``None`` when the text is empty.
 
     Raises:
-        ValueError: not a whole number (readable message).
+        CodedError: ``job_size_invalid``, the code of every wrong job size (translated by the screens).
     """
     if not text.strip():
         return None
     try:
         return int(text)
     except ValueError:
-        raise ValueError("The job size must be a whole number.") from None
+        raise CodedError(
+            "job_size_invalid",
+            f"Images per job must be a whole number from 1 to {MAX_JOB_SIZE} (or empty).",
+            max=MAX_JOB_SIZE,
+        ) from None
 
 
 @router.post("/projects/{project_id}/tasks")
@@ -364,7 +370,7 @@ def create_task(
         task_name = clean_name(name) if name.strip() else None
         if task_name:
             store.check_name_free(task_name)  # before any image is stored
-    except ValueError as exc:
+    except (ValueError, CodedError) as exc:
         raise bad_request(exc) from None
     with store.locked():  # ingest and registration are atomic
         store.ensure()  # migrate before the new images exist
