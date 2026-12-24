@@ -94,13 +94,13 @@ def tool_adapter(name: str) -> Any:
         The tool adapter.
 
     Raises:
-        ApiError: 501 ``fiftyone_not_installed`` (the light install, #218), or 400 with the tool's code.
+        ApiError: 400 with the tool's code for an unknown tool; without FiftyOne the central handler answers
+            501 ``fiftyone_not_installed`` (the light install, #218).
     """
     try:
         return get_tool(name)
     except ToolError as exc:
-        status = 501 if exc.code == "fiftyone_not_installed" else 400
-        raise tool_failure(exc, name, status) from exc
+        raise tool_failure(exc, name) from exc
 
 
 def session_tool(name: str) -> Any:

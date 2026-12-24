@@ -236,15 +236,12 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         try:
             check_resume(state.store.dir(project_id), store, number)
             run = store.get(number)
-        except NotFoundError:
-            raise  # an unknown run is not a damaged configuration: the central handler answers 404
+        except (NotFoundError, RunnerError):
+            raise  # an unknown run is 404, a run that cannot resume 409: the central handler answers
         except (OSError, ValueError):
             raise ApiError(
                 409, "run_config_damaged", "The configuration of this run is missing or damaged."
             ) from None
-        except RunnerError as error:
-            status = 400 if error.code == "resume_composite" else 409
-            raise ApiError(status, error.code or "run_not_resumable", str(error)) from None
         resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
         store.update(
             number,

@@ -13,6 +13,10 @@ from activelabel.core import optional
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import DamagedFile
 from activelabel.jobs.tool_job import JobRunning
+from activelabel.sync.contract import ToolConflict, ToolError
+from activelabel.sync.cvat.http import RemoteNotFound
+from activelabel.training.environment.processes import RunConflict, RunnerError
+from activelabel.training.environment.setup import TrainingEnvError
 from activelabel.web.core.errors import (
     ApiError,
     api_error,
@@ -179,8 +183,22 @@ def test_the_status_of_a_coded_error_comes_from_its_kind_in_one_place() -> None:
         (NotFoundError("task_not_found", "Gone."), 404),
         (ConflictError("similarity_map_needed", "Map first."), 409),
         (JobRunning("x_running", "Already queued."), 409),
+        (optional.FeatureMissing("fiftyone_not_installed", "Install it."), 501),
+        (RunnerError("The model does not fit.", "model_unusable"), 400),
+        (RunConflict("Only a failed run can be resumed.", "run_not_resumable"), 409),
+        (TrainingEnvError("The folder is too long.", "path_too_long"), 400),
+        (ToolError("Cannot reach it", "cvat_unreachable"), 400),
+        (ToolConflict("Already imported.", "cvat_already_imported"), 409),
+        (RemoteNotFound("Gone.", "remote_gone"), 404),
     ],
 )
 def test_a_coded_error_a_route_leaves_uncaught_answers_the_status_of_its_kind(exc, status) -> None:
     answer = asyncio.run(coded(None, exc))  # type: ignore[arg-type]
     assert answer.status_code == status and json.loads(answer.body)["code"] == exc.code
+
+
+def test_an_error_without_a_code_gets_the_fallback_code_of_its_class() -> None:
+    assert coded_error(RunnerError("The process stopped.")).code == "run_failed"
+    assert coded_error(TrainingEnvError("Install failed.")).code == "training_env_failed"
+    assert coded_error(ToolError("odd")).code == "tool_failed"
+    assert coded_error(RunnerError("Stopped.", "run_x")).code == "run_x"

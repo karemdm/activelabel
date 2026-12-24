@@ -19,7 +19,7 @@ from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import TILE_PARAM_NAMES, ModelSpec, lower_is_better
 from activelabel.training.environment.packages import PINNED_VERSIONS, normalize
-from activelabel.training.environment.processes import NOT_SUPPORTED, RunnerError
+from activelabel.training.environment.processes import NOT_SUPPORTED, RunConflict, RunnerError
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, FAILED, RunStore
 
@@ -538,18 +538,19 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
 
     Raises:
         RunNotFound: unknown run.
-        RunnerError: with the code ``run_not_resumable`` (not failed or cancelled), ``resume_composite`` (a
-            grid or all-folds run), ``resume_no_checkpoint`` or ``resume_config_changed``.
+        RunConflict: with the code ``run_not_resumable`` (not failed or cancelled), ``resume_no_checkpoint``
+            or ``resume_config_changed`` (HTTP 409).
+        RunnerError: with the code ``resume_composite`` (a grid or all-folds run, HTTP 400).
     """
     run = store.get(number)
     if run["status"] not in RESUMABLE:
-        raise RunnerError("Only a failed or cancelled run can be resumed.", "run_not_resumable")
+        raise RunConflict("Only a failed or cancelled run can be resumed.", "run_not_resumable")
     config = store.config(number)
     if config.is_composite():
         raise RunnerError(f"Resuming a grid or all-folds run {NOT_SUPPORTED}.", "resume_composite")
     run_dir = store.path(number)
     if not run.get("checkpoint_epoch") or not run.get("digest") or not (run_dir / CHECKPOINT).exists():
-        raise RunnerError("This run has no checkpoint to resume from.", "resume_no_checkpoint")
+        raise RunConflict("This run has no checkpoint to resume from.", "resume_no_checkpoint")
     changed = "The configuration or the data of this run changed since it stopped: start a new run."
     model = get_model(config.model)
     try:
@@ -560,7 +561,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
             project_dir, config, model, run_dir, version, str(run.get("device_choice") or "auto")
         )
     except (RunnerError, KeyError):  # DatasetNotFound is a KeyError
-        raise RunnerError(changed, "resume_config_changed") from None
+        raise RunConflict(changed, "resume_config_changed") from None
     if spec["digest"] != run["digest"]:
-        raise RunnerError(changed, "resume_config_changed")
+        raise RunConflict(changed, "resume_config_changed")
     return {**spec, "resume": True}

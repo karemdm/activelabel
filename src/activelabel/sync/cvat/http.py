@@ -10,13 +10,13 @@ from typing import Any
 
 import requests
 
-from activelabel.sync.contract import ToolError, ToolSettings
+from activelabel.sync.contract import ToolError, ToolNotFound, ToolSettings
 
 TIMEOUT = 30
 PAGE = 100
 
 
-class RemoteNotFound(ToolError):
+class RemoteNotFound(ToolNotFound):
     """The remote project or task does not exist (HTTP 404 in the API)."""
 
 

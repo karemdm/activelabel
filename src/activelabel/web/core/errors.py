@@ -49,9 +49,12 @@ def status_of(exc: CodedError) -> int:
         exc: The coded error.
 
     Returns:
-        404 for :class:`~activelabel.core.errors.NotFoundError`, 409 for
+        501 for :class:`~activelabel.core.optional.FeatureMissing` (a package that is not installed), 404 for
+        :class:`~activelabel.core.errors.NotFoundError`, 409 for
         :class:`~activelabel.core.errors.ConflictError` (a job already queued or running is one), else 400.
     """
+    if isinstance(exc, FeatureMissing):
+        return 501
     if isinstance(exc, NotFoundError):
         return 404
     if isinstance(exc, ConflictError):
@@ -66,9 +69,9 @@ def coded_error(exc: CodedError) -> ApiError:
         exc: The coded error.
 
     Returns:
-        The API error, with the code and params of ``exc``.
+        The API error, with the code and params of ``exc`` (the fallback code of its class when it has none).
     """
-    return ApiError(status_of(exc), exc.code, message_of(exc), **exc.params)
+    return ApiError(status_of(exc), exc.code or exc.FALLBACK_CODE, message_of(exc), **exc.params)
 
 
 def bad_request(exc: Exception) -> HTTPException:
@@ -234,21 +237,20 @@ async def plain_http_error(request: Request, exc: Exception) -> Response:
     )
 
 
-def tool_failure(exc: ToolError, tool: str, status: int = 400) -> ApiError:
+def tool_failure(exc: ToolError, tool: str) -> ApiError:
     """An HTTP error for a problem of an annotation tool, with the code the tool's error carries.
 
     Args:
         exc: The error of the tool.
         tool: Name of the tool (``cvat``), for an error that has no code of its own.
-        status: HTTP status of the answer.
 
     Returns:
-        An :class:`ApiError` with the code and params of ``exc``; an error without a code becomes
-        ``tool_error`` with the tool and the English text as params.
+        An :class:`ApiError` with the status of the kind of ``exc`` (see :func:`status_of`) and its code and
+        params; an error without a code becomes ``tool_error`` with the tool and the English text as params.
     """
     if exc.code:
-        return ApiError(status, exc.code, str(exc), **exc.params)
-    return ApiError(status, "tool_error", str(exc), tool=tool, reason=str(exc))
+        return coded_error(exc)
+    return ApiError(status_of(exc), "tool_error", str(exc), tool=tool, reason=str(exc))
 
 
 def need_fiftyone() -> None:

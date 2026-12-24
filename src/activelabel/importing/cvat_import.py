@@ -40,7 +40,7 @@ from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import plan as sync_plan
-from activelabel.sync.contract import ToolError, ToolSettings
+from activelabel.sync.contract import ToolConflict, ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.http import Http, RemoteNotFound
 from activelabel.sync.registry import get_remote
@@ -181,7 +181,7 @@ def linked_projects(store: ProjectStore, settings: ToolSettings) -> dict[str, Pr
     return found
 
 
-def already_imported(store: ProjectStore, settings: ToolSettings, remote_id: str) -> ToolError | None:
+def already_imported(store: ProjectStore, settings: ToolSettings, remote_id: str) -> ToolConflict | None:
     """The error to raise when a remote project already has a local project linked to it.
 
     Importing it again would link two projects to one remote project, and each would then see the
@@ -198,7 +198,7 @@ def already_imported(store: ProjectStore, settings: ToolSettings, remote_id: str
     project = linked_projects(store, settings).get(str(remote_id))
     if project is None:
         return None
-    return ToolError(
+    return ToolConflict(
         f"This CVAT project is already in ActiveLabel as '{project.name}'.",
         "cvat_already_imported",
         project_id=project.id,

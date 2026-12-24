@@ -18,8 +18,9 @@ import shutil
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
+from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_text
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
@@ -65,13 +66,15 @@ print(json.dumps({
 StepFn = Callable[[str], None]
 
 
-class TrainingEnvError(RuntimeError):
+class TrainingEnvError(CodedError):
     """A readable problem with the training environment (creation, install, detection).
 
     Attributes:
         code: a key ``error.<code>`` of the translations ("" when the problem has none).
         params: the values the translated text names.
     """
+
+    FALLBACK_CODE: ClassVar[str] = "training_env_failed"
 
     def __init__(self, message: str, code: str = "", **params: Any) -> None:
         """Keep the message and, when known, its code and parameters.
@@ -81,9 +84,7 @@ class TrainingEnvError(RuntimeError):
             code: the translation code ("" when the problem has none).
             **params: the values the translated text names.
         """
-        super().__init__(message)
-        self.code = code
-        self.params = params
+        super().__init__(code, message, **params)
 
 
 #: Code of a training environment whose folder is too long for Windows (#991).

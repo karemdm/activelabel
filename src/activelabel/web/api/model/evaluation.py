@@ -9,7 +9,6 @@ from fastapi import APIRouter
 from activelabel.core.errors import CodedError
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.training.environment import devices
-from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
@@ -142,7 +141,5 @@ def start_evaluation(
                 body.fold,
                 body.tta,
             )
-    except RunnerError as error:
-        raise ApiError(400, error.code or "evaluation_model_unusable", str(error), **error.params) from None
     except CodedError as error:
         raise bad_request(error) from None

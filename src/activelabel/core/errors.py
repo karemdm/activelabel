@@ -19,12 +19,15 @@ class CodedError(ValueError):
     A ``ValueError``, so code that handles bad input in general keeps working.
 
     Attributes:
-        code: stable identifier, e.g. ``project_name_taken``.
+        code: stable identifier, e.g. ``project_name_taken``. A class whose failures often have none sets
+            ``FALLBACK_CODE``: the code the web layer sends then (the interface shows the English message).
         params: values the translated text needs, e.g. ``{"name": "Cats"}``.
     """
 
-    def __init__(self, code: str, message: str, **params: Any) -> None:
-        """Build the error.
+    FALLBACK_CODE: ClassVar[str] = ""
+
+    def __init__(self, code: str, message: str, /, **params: Any) -> None:
+        """Build the error (``code`` and ``message`` are positional: a param may be called ``code``).
 
         Args:
             code: stable identifier, e.g. ``project_name_taken``.
