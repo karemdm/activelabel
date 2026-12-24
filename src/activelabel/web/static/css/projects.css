@@ -14,7 +14,7 @@
 .pl-view .seg-btn + .seg-btn { border-left: 1px solid var(--border-default); }
 .pl-view .seg-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
 @media (max-width: 767px) { .pl-view { display: none; } }
-@media (max-width: 1439px) {  /* it does not fit in one line: the search, the order and the view on top, the chips under them, in both views */
+@media not all and (min-width: 1680px) {  /* below 1680 px the search, chips, order and view do not fit in one line (at 1440 the search shrank to a cut hint): the search, the order and the view on top, the chips under them, in both views */
   .pl-search { max-width: none; flex-basis: 200px; flex-grow: 1; }
   .pl-chips { order: 3; flex-basis: 100%; }
 }
