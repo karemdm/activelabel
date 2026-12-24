@@ -1,6 +1,7 @@
 import threading
 import time
 import uuid
+from functools import partial
 from pathlib import Path
 
 import fiftyone as fo
@@ -9,6 +10,7 @@ import requests
 from api_client import make_client
 from fiftyone.utils import cvat as fouc
 from import_fakes import FakeResp, FakeSession, make_images
+from raisers import Raises
 from sync_fakes import FakeRemote, box
 
 from activelabel.annotations import links
@@ -120,23 +122,31 @@ def test_list_remote(cvat):
     assert "pw-secret" not in str([c[1] for c in cvat.calls])
 
 
-def test_list_remote_pagination(monkeypatch):
-    def page(kw):
-        n = kw["params"]["page"]
-        return FakeResp(
-            200,
-            {
-                "next": "more" if n < 5 else None,
-                "results": [{"id": n * 100 + i, "name": "p"} for i in range(100)],
-            },
-        )
+def _page(kw):
+    """The answer for page ``kw["params"]["page"]`` of the projects: 100 of them, five pages in all."""
+    n = kw["params"]["page"]
+    return FakeResp(
+        200,
+        {
+            "next": "more" if n < 5 else None,
+            "results": [{"id": n * 100 + i, "name": "p"} for i in range(100)],
+        },
+    )
 
+
+def test_list_remote_pagination(monkeypatch):
     fake = FakeSession(
-        {("GET", "/api/projects"): page, ("GET", "/api/tasks"): FakeResp(200, {"results": []})}, BASE
+        {("GET", "/api/projects"): _page, ("GET", "/api/tasks"): FakeResp(200, {"results": []})}, BASE
     )
     monkeypatch.setattr(requests, "Session", lambda: fake)
     items = ci.list_remote(SETTINGS)
     assert len(items) == 200  # capped
+
+
+class _Dead:
+    """A session whose every request fails to connect."""
+
+    get = Raises(requests.ConnectionError("pw-secret leaked?"))
 
 
 def test_list_remote_errors(monkeypatch):
@@ -145,13 +155,7 @@ def test_list_remote_errors(monkeypatch):
     with pytest.raises(ToolError, match="login failed"):
         ci.list_remote(SETTINGS)
 
-    def down(*a, **k):
-        raise requests.ConnectionError("pw-secret leaked?")
-
-    class Dead:
-        get = down
-
-    monkeypatch.setattr(requests, "Session", Dead)
+    monkeypatch.setattr(requests, "Session", _Dead)
     with pytest.raises(ToolError, match="Cannot reach CVAT") as err:
         ci.list_remote(SETTINGS)
     assert "pw-secret" not in str(err.value)
@@ -173,20 +177,21 @@ def test_check_remote(cvat):
 
 def fake_download(files, calls=None):
     """Replacement of ``_download``: writes the images and answers with labels per image."""
+    return partial(_download_files, files, calls)
 
-    def download(settings, kind, remote_id, data_dir):
-        if calls is not None:
-            calls.append((kind, remote_id, data_dir))
-        sources = make_images(data_dir.parent / "src", len(files))
-        out = []
-        for name, values, source in zip(files, files.values(), sources, strict=True):
-            target = data_dir / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read_bytes())
-            out.append(ci.SampleLabels(target, values))
-        return out
 
-    return download
+def _download_files(files, calls, settings, kind, remote_id, data_dir):
+    """Write the images of ``files`` in ``data_dir`` and answer with their labels."""
+    if calls is not None:
+        calls.append((kind, remote_id, data_dir))
+    sources = make_images(data_dir.parent / "src", len(files))
+    out = []
+    for name, values, source in zip(files, files.values(), sources, strict=True):
+        target = data_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        out.append(ci.SampleLabels(target, values))
+    return out
 
 
 def run(store, tmp_path, progress=None, **kw):
@@ -234,12 +239,14 @@ def test_import_task_without_annotations(cvat, tmp_path, monkeypatch):
     assert store.get(result["project_id"]).description == ""
 
 
-def test_unreadable_files_are_reported(cvat, tmp_path, monkeypatch):
-    def download(settings, kind, remote_id, data_dir):
-        (data_dir / "bad.png").write_bytes(b"not an image at all")
-        return [ci.SampleLabels(data_dir / "bad.png", [Detections(Detection("car", [0.1, 0.1, 0.3, 0.3]))])]
+def _download_a_bad_image(settings, kind, remote_id, data_dir):
+    """A ``_download`` whose only file is not an image."""
+    (data_dir / "bad.png").write_bytes(b"not an image at all")
+    return [ci.SampleLabels(data_dir / "bad.png", [Detections(Detection("car", [0.1, 0.1, 0.3, 0.3]))])]
 
-    monkeypatch.setattr(ci, "_download", download)
+
+def test_unreadable_files_are_reported(cvat, tmp_path, monkeypatch):
+    monkeypatch.setattr(ci, "_download", _download_a_bad_image)
     store = ProjectStore(tmp_path / "projects")
     result = run(store, tmp_path)
     assert result["images_added"] == 0 and result["images_rejected"] == 1
@@ -247,10 +254,7 @@ def test_unreadable_files_are_reported(cvat, tmp_path, monkeypatch):
 
 
 def test_download_failure_creates_nothing(cvat, tmp_path, monkeypatch):
-    def boom(*a):
-        raise ToolError("CVAT login failed")
-
-    monkeypatch.setattr(ci, "_download", boom)
+    monkeypatch.setattr(ci, "_download", Raises(ToolError("CVAT login failed")))
     store = ProjectStore(tmp_path / "projects")
     with pytest.raises(ToolError, match="login failed"):
         run(store, tmp_path)
@@ -274,17 +278,18 @@ def test_rollback_when_conversion_fails(cvat, tmp_path, monkeypatch):
     assert list((tmp_path / "ws" / "tmp").glob("import-*")) == []
 
 
+def _download_then_cancel_on_read(inner, cancel, monkeypatch, *a):
+    """A ``_download`` after which reading the id of the first file cancels the job."""
+    samples = inner(*a)
+    orig = ci.common.file_id
+    monkeypatch.setattr(ci.common, "file_id", lambda p: (cancel.set(), orig(p))[1])
+    return samples
+
+
 def test_cancel_while_reading_annotations(cvat, tmp_path, monkeypatch):
     cancel = threading.Event()
     files = {"a.png": [Detections()], "b.png": [Detections()]}
-    inner = fake_download(files)
-
-    def download(*a):
-        samples = inner(*a)
-        orig = ci.common.file_id
-        monkeypatch.setattr(ci.common, "file_id", lambda p: (cancel.set(), orig(p))[1])
-        return samples
-
+    download = partial(_download_then_cancel_on_read, fake_download(files), cancel, monkeypatch)
     monkeypatch.setattr(ci, "_download", download)
     store = ProjectStore(tmp_path / "projects")
     with pytest.raises(Cancelled):
@@ -292,33 +297,34 @@ def test_cancel_while_reading_annotations(cvat, tmp_path, monkeypatch):
     assert store.list() == []
 
 
+def _fake_import_annotations(
+    made, dataset, data_path=None, download_media=False, url=None, username=None, password=None, **kw
+):
+    """Stands in for FiftyOne's ``import_annotations``: fills ``dataset`` with two samples."""
+    assert download_media and kw == {"task_ids": [12]} and password == "pw-secret"
+    sources = make_images(Path(data_path).parent / "src", 2)
+    made.append(dataset.name)
+    for i, source in enumerate(sources):
+        target = Path(data_path) / f"f{i}.png"
+        target.write_bytes(source.read_bytes())
+        sample = fo.Sample(filepath=str(target))
+        sample["detections"] = fo.Detections(
+            detections=[fo.Detection(label="car", bounding_box=[0.1, 0.1, 0.3, 0.3])]
+        )
+        if i == 0:
+            sample["polylines"] = fo.Polylines(
+                polylines=[fo.Polyline(label="tree", points=[RING], filled=True, closed=True)]
+            )
+            sample["tags_field"] = fo.Classification(label="day")
+        dataset.add_sample(sample)
+
+
 @pytest.mark.integration
 def test_real_fiftyone_dataset(cvat, tmp_path, monkeypatch):
     """The real temporary dataset, with ``import_annotations`` replaced by a function that fills it."""
 
-    made = []
-
-    def fake_import(
-        dataset, data_path=None, download_media=False, url=None, username=None, password=None, **kw
-    ):
-        assert download_media and kw == {"task_ids": [12]} and password == "pw-secret"
-        sources = make_images(Path(data_path).parent / "src", 2)
-        made.append(dataset.name)
-        for i, source in enumerate(sources):
-            target = Path(data_path) / f"f{i}.png"
-            target.write_bytes(source.read_bytes())
-            sample = fo.Sample(filepath=str(target))
-            sample["detections"] = fo.Detections(
-                detections=[fo.Detection(label="car", bounding_box=[0.1, 0.1, 0.3, 0.3])]
-            )
-            if i == 0:
-                sample["polylines"] = fo.Polylines(
-                    polylines=[fo.Polyline(label="tree", points=[RING], filled=True, closed=True)]
-                )
-                sample["tags_field"] = fo.Classification(label="day")
-            dataset.add_sample(sample)
-
-    monkeypatch.setattr(fouc, "import_annotations", fake_import)
+    made: list = []
+    monkeypatch.setattr(fouc, "import_annotations", partial(_fake_import_annotations, made))
     store = ProjectStore(tmp_path / "projects")
     result = run(store, tmp_path)
     assert result["task"] == "detection" and result["images_added"] == 2
@@ -413,12 +419,15 @@ def test_import_project_failure_rolls_back(tasks_remote, tmp_path):
     assert store.list() == []
 
 
-def test_an_address_that_is_not_the_cvat_api(monkeypatch):
-    class Page(FakeResp):
-        def json(self):
-            raise ValueError("Expecting value: line 1 column 1")
+class _NotJson(FakeResp):
+    """An answer whose body is not JSON."""
 
-    page = Page(200, content=b"<html>", content_type="text/html")
+    def json(self):
+        raise ValueError("Expecting value: line 1 column 1")
+
+
+def test_an_address_that_is_not_the_cvat_api(monkeypatch):
+    page = _NotJson(200, content=b"<html>", content_type="text/html")
     fake = FakeSession({("GET", "/api/projects"): page}, BASE)
     monkeypatch.setattr(requests, "Session", lambda: fake)
     with pytest.raises(ToolError, match="did not answer as the CVAT API"):
@@ -457,14 +466,17 @@ def test_explain_gives_codes():
     assert (other.code, other.params) == ("cvat_error_other", {"reason": "something odd"})
 
 
-def test_http_failures_of_the_import_client_carry_codes(monkeypatch):
-    def ask(status):
-        fake = FakeSession({("GET", "/api/projects"): FakeResp(status, {})}, BASE)
-        monkeypatch.setattr(requests, "Session", lambda: fake)
-        with pytest.raises(ToolError) as err:
-            ci.list_remote(SETTINGS)
-        return err.value
+def _ask_status(monkeypatch, status):
+    """The error ``list_remote`` raises when the server answers ``status``."""
+    fake = FakeSession({("GET", "/api/projects"): FakeResp(status, {})}, BASE)
+    monkeypatch.setattr(requests, "Session", lambda: fake)
+    with pytest.raises(ToolError) as err:
+        ci.list_remote(SETTINGS)
+    return err.value
 
+
+def test_http_failures_of_the_import_client_carry_codes(monkeypatch):
+    ask = partial(_ask_status, monkeypatch)
     assert ask(401).code == "cvat_login_failed"
     assert ask(429).code == "cvat_rate_limited"
     server = ask(500)
@@ -604,10 +616,7 @@ def test_a_video_that_could_not_be_used_is_reported(tasks_remote, tmp_path, monk
     tasks_remote.mark_video("10", frames=4)
     tasks_remote.mark_video("11")
 
-    def refuse(*args, **kwargs):
-        raise ToolError("backup refused")
-
-    monkeypatch.setattr(tasks_remote, "video_source", refuse)
+    monkeypatch.setattr(tasks_remote, "video_source", Raises(ToolError("backup refused")))
     store = ProjectStore(tmp_path / "projects")
     result = run(store, tmp_path, kind="project", remote_id="1")
     problems = {p["code"]: p for p in result["problems"]}
@@ -620,10 +629,7 @@ def test_a_video_that_could_not_be_used_is_reported(tasks_remote, tmp_path, monk
 def test_a_video_that_fails_to_register_leaves_no_temporary_copy(tasks_remote, tmp_path, monkeypatch):
     tasks_remote.mark_video("10", frames=4)
 
-    def fail(*args, **kwargs):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(VideoStore, "add", fail)
+    monkeypatch.setattr(VideoStore, "add", Raises(OSError("disk full")))
     store = ProjectStore(tmp_path / "projects")
     result = run(store, tmp_path, kind="project", remote_id="1")
     assert "video_as_images" in {p["code"] for p in result["problems"]}
