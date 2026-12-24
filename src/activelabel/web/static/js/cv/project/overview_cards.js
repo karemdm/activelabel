@@ -77,8 +77,9 @@ export function healthStats(s, project) {
   const active = (s.totals && s.totals.active) || 0;
   const empty = (project.counts && project.counts.empty) || 0;
   const done = Math.min(active, (s.annotated || 0) + empty);
+  const toReview = Math.min(active - done, s.preannotated || 0);   // suggestions are counted apart, never twice (#1806): the gallery facets add up to the images
   const out = [
-    stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done), empty ? tn('status.empty', empty) : '', s.preannotated ? tn('ovc.to_review', s.preannotated) : ''].filter(Boolean).join(' · ')),   // suggestions apart (#1806)
+    stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done - toReview), empty ? tn('status.empty', empty) : '', toReview ? tn('ovc.to_review', toReview) : ''].filter(Boolean).join(' · ')),
   ];
   const classes = s.classes || [];
   if (can(project, 'numeric_targets') || !classes.length) return out;
