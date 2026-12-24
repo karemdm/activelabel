@@ -1,8 +1,8 @@
 // @ts-check
 /* The List mode of the Projects page (#1383): one row of 44 px per project, as a table with the name, the type,
  * the classes as colour chips, the numbers, the current model, the steps as a mini bar and the last update. The
- * rows come from GET /projects; the model and the steps 4-6 are read later (projects.js) and drawn into the cells
- * that `fillDetails` gives back. The sort is made by the heads of the table. */
+ * rows come from GET /projects, with the model and the steps 4-6 of each project (projects.js, #2583). The sort is made
+ * by the heads of the table. */
 import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { classColour } from '../cv/common/class_colors.js';
@@ -56,13 +56,11 @@ export function classesCell(p) {
 }
 
 /**
- * The current model of a row: "#3 · mAP50 0.81" (the same line as the card), a grey bar while it is read and a dash
- * without a model.
- * @param {string|null} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3"; null while it is read.
+ * The current model of a row: "#3 · mAP50 0.81" (the same line as the card), or a dash without a model.
+ * @param {string} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3"; '' without a model.
  * @returns {HTMLElement} The cell's content.
  */
 export function modelCell(line) {
-  if (line === null) return el('span', { class: 'pt-model skeleton', 'aria-hidden': 'true' });
   return el('span', { class: 'pt-model' }, line || '—');
 }
 
@@ -130,8 +128,8 @@ function nameCell(p, next) {
  * @param {object[]} o.projects The rows, as GET /projects gives them (one page, already in the order of `sort`).
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
- * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf What is
- *   known of a project's model and steps (the steps from the list alone before the details are read).
+ * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf The
+ *   model and steps of a project, from what the list says of it.
  * @param {{onChange: (p: object) => void, onDelete: (p: object) => void}} o.actions What the menu of a row does after a
  *   rename or a description, and when Delete is chosen.
  * @returns {HTMLElement} The table in its scrolling box.
@@ -158,21 +156,4 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
 function updatedCell(p) {
   const { date, time, full } = updatedParts(p.updated || p.created);
   return el('span', { class: 'pt-updated', title: full || null }, date, time ? el('span', { class: 'pt-time' }, `, ${time}`) : null);
-}
-
-/**
- * Draws what was read of a project's model and steps into its row, without drawing the table again.
- * @param {ParentNode} table The table (or its box).
- * @param {object} p The project.
- * @param {{steps: Array<{step: string, state: string}>, next: string, model: string}} d What is known of it.
- */
-export function refreshRow(table, p, d) {
-  const row = table.querySelector(`tr[data-key="${p.id}"]`);
-  if (!row) return;
-  const model = row.querySelector('.pt-model');
-  if (model) model.replaceWith(modelCell(d.model));
-  const steps = row.querySelector('.pt-steps');
-  if (steps) steps.replaceWith(stepsCell(d.steps, d.next));
-  const sub = row.querySelector('.pt-sub');
-  if (sub) sub.textContent = summaryLine(p, d.next);
 }

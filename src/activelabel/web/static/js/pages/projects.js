@@ -1,9 +1,8 @@
 // @ts-check
 /* The home page: the list of projects (#862). Its List mode is a table (projects_table.js, #1383); its Blocks mode a
  * grid of cards with a cover of three of its images, its type, its numbers, how far its steps are and the next one.
- * The list comes from GET /projects; the model and steps 4-6 of a row or card are read later, a few at a time, so
- * they never hold the page back. Only the mode on screen reads (the rows in List, the cards in view in Blocks), and
- * each project is read once: both modes share the result (#1600). */
+ * The list comes from GET /projects with the model and steps 4-6 of each project (#2583): a row reads nothing more.
+ * A card reads its cover once it is in view, a few at a time, and each cover is read once (#1600). */
 import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { PROGRESS_STEPS, stepState } from '../cv/project/stepper.js';
@@ -14,7 +13,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
-import { projectsTable, refreshRow } from './projects_table.js';
+import { projectsTable } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { newProjectMenu, openExample } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
@@ -22,8 +21,8 @@ import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddres
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
 import { can } from '../shell/capabilities.js';
 
-/** How many cards read their details at the same time. */
-const DETAIL_READS = 3;
+/** How many cards read their cover at the same time. */
+const COVER_READS = 3;
 
 /** Reads the page of projects the choice asks for.
  * @param {import('./projects_query.js').Choice} choice What is chosen.
@@ -67,8 +66,8 @@ export async function initProjects() {
 
 /**
  * The list of projects: the toolbar, the table or the blocks of the page on screen and the pager. A change of the
- * search, the type, the order or the page asks the server for that page; the details of a row or card (model, steps,
- * cover) are read for the projects of the page only, once each.
+ * search, the type, the order or the page asks the server for that page, with the model and steps of each project;
+ * the cover of a card is read for the cards in view only, once each.
  * @param {HTMLElement} host The element the list is in (it is marked busy while a page is read).
  * @param {import('./projects_toolbar.js').Chosen} state What is chosen (kept up to date here).
  * @param {{tasks: Record<string, number>, all: number}} first The first answer (its counts draw the type chips).
@@ -81,7 +80,7 @@ function projectList(host, state, first, trashChanged = () => {}) {
   const tableBox = el('div', { class: 'pt-panel' });
   const grid = el('ul', { class: 'project-grid' });
   const pagerBox = el('div', { class: 'pl-pager' });
-  const cache = detailsCache();
+  const cover = coverCache();
   const run = { seq: 0, push: false, stop: () => {}, answer: /** @type {any} */ (first) };
   /* a page that is empty because it lies past the end (projects deleted, a narrower search, an old address) */
   const pastTheEnd = (answer) => !answer.items.length && answer.total > 0 && state.page > lastPage(answer.total);
@@ -110,9 +109,9 @@ function projectList(host, state, first, trashChanged = () => {}) {
   };
   const actions = { onChange: () => load(), onDelete: (p) => deleteProject(p, afterDelete) };
   const detailsOf = (p) => {
-    const read = cache.known.get(p.id);
-    const steps = projectSteps(p, read && read.details);
-    return { steps, next: nextStep(steps), model: read ? read.model : null };   // null: not read yet
+    const { details, model } = progressOf(p);
+    const steps = projectSteps(p, details);
+    return { steps, next: nextStep(steps), model };
   };
   const paint = (answer) => {
     run.answer = answer;
@@ -123,11 +122,11 @@ function projectList(host, state, first, trashChanged = () => {}) {
     if (asList) {
       const onSort = ({ key, dir }) => { Object.assign(state, { sort: key, desc: dir === 'descending', page: 0 }); remember(SORT_KEY, key); remember(DIR_KEY, state.desc ? 'desc' : 'asc'); toolbar.sync(); load(); };
       fill(tableBox, projectsTable({ projects: answer.items, sort: tableSort(state), onSort, detailsOf, actions }));
-      run.stop = watchRows(answer.items, cache, (p) => refreshRow(tableBox, p, detailsOf(p)));
+      run.stop = () => {};
     } else {
       const cards = answer.items.map((p) => [p, projectCard(p, actions)]);
       fill(grid, ...cards.map(([, card]) => el('li', null, card)));
-      run.stop = watchCards(cards, cache);
+      run.stop = watchCards(cards, cover);
     }
     toolbar.node.classList.toggle('is-list', asList);
     toolbar.count(answer.tasks);
@@ -192,8 +191,7 @@ const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY
 
 /**
  * Where each step of a project stands, from what is known of it (Explore aside: its map is read on the project
- * page only): the list gives the first steps;
- * `details` (read later) the versions, trainings and models.
+ * page only): the counts give the first steps; `details` (see `progressOf`) the versions, trainings and models.
  * @param {object} p The project, as GET /projects gives it.
  * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
  *   was read of the project's last three steps (`runCount` is the finished runs: a failed or canceled one is not a training done).
@@ -215,16 +213,14 @@ export function nextStep(steps) {
 }
 
 /**
- * The model line of a card: the current model, its metric on the validation part and the value.
- * @param {{models?: object[], current?: number|null}} answer The answer of GET /projects/{id}/models.
+ * The model line of a card or row: the current model, its metric on the validation part and the value.
+ * @param {{number: number, metric?: string, value?: number|null}|null|undefined} model The current model, as the
+ *   `progress` of GET /projects gives it (none without a current model).
  * @returns {string} For example "#3 · mAP50 0.812", "#3" without a metric, or '' without a current model.
  */
-export function modelLine(answer) {
-  const models = (answer && answer.models) || [];
-  const current = models.find((m) => m.number === (answer && answer.current));
-  if (!current) return '';
-  const value = ((current.results || {}).val || {})[current.metric];
-  return value == null ? `#${current.number}` : `#${current.number} · ${tr(`tr.metric.${current.metric}`, current.metric)} ${fmtMetric(value)}`;
+export function modelLine(model) {
+  if (!model) return '';
+  return model.value == null || !model.metric ? `#${model.number}` : `#${model.number} · ${tr(`tr.metric.${model.metric}`, model.metric)} ${fmtMetric(model.value)}`;
 }
 
 /** One number of a card: what it is above, the value in mono below. */
@@ -241,7 +237,8 @@ const meta = (label, value, cls) => el('div', { class: cls }, el('dt', null, lab
 export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {} }) {
   const c = p.counts || {};
   const href = `/projects/${p.id}`;
-  const steps = projectSteps(p);
+  const { details, model } = progressOf(p);
+  const steps = projectSteps(p, details);
   return el('article', { class: `project-card card task-${p.task}`, 'data-project': String(p.id) },
     el('div', { class: 'pc-cover', 'aria-hidden': 'true' },
       el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' })),
@@ -255,7 +252,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),
         meta(t(can(p, 'numeric_targets') ? 'projects.targets' : 'projects.classes'), num(p.class_count ?? (p.classes || []).length)),
-        meta(t('projects.model'), el('span', { class: 'skeleton', 'aria-hidden': 'true' }), 'pc-model')),
+        meta(t('projects.model'), model || '—', 'pc-model')),
       stepsBar(steps),
       el('div', { class: 'pc-foot' },
         el('span', { class: 'project-created', title: `${t('projects.updated')} ${fmtDate(p.updated || p.created)}` }, fmtDate(p.updated || p.created)),
@@ -278,97 +275,57 @@ function nextLink(href, steps) {
 }
 
 /**
- * Reads what a project's last three steps hold: the data versions, the trainings and the models. A failed read
- * leaves its part out, so the steps stay right about what the list said.
- * @param {object} p The project.
- * @returns {Promise<{details: object, model: string}>} The counts for `projectSteps` and the line of the current model.
+ * What the list says of a project's last three steps: the data versions, the trainings and the models. A part the
+ * server could not read is left out, so the steps stay right about what the list said.
+ * @param {object} p The project, as GET /projects gives it (with `progress`, #2583).
+ * @returns {{details: object, model: string}} The counts for `projectSteps` and the line of the current model.
  */
-export async function readDetails(p) {
-  const base = `/projects/${p.id}`;
-  const [datasets, runs, models] = await Promise.all([
-    api('GET', `${base}/datasets?limit=0`).catch(() => null),   // only the count
-    api('GET', `${base}/runs?limit=1`).catch(() => null),   // the counts come with the summary of every run (#1775)
-    api('GET', `${base}/models`).catch(() => null),
-  ]);
-
+export function progressOf(p) {
+  const g = p.progress || {};
   const details = {
-    ...(datasets ? { datasetCount: datasets.total } : {}),
-    ...(runs ? { runCount: (runs.counts || {}).done || 0, runActive: (runs.active || []).length } : {}),   // only a finished run is a training done (#2219)
-    ...(models ? { modelCount: (models.models || []).length } : {}),
+    ...(g.versions != null ? { datasetCount: g.versions } : {}),
+    ...(g.runs_done != null ? { runCount: g.runs_done, runActive: g.runs_active || 0 } : {}),   // only a finished run is a training done (#2219)
+    ...(g.models != null ? { modelCount: g.models } : {}),
   };
-  return { details, model: models ? modelLine(models) : '' };
+  return { details, model: modelLine(g.model) };
 }
 
 /**
- * What was read of the projects, so the table and the cards ask the API once per project: the details (versions,
- * trainings, models) and the three images of the cover. Reads that are under way are shared too.
- * @returns {{known: Map<number, {details: object, model: string}>, details: (p: object) => Promise<{details: object, model: string}>, cover: (p: object) => Promise<object|null>}}
- *   `known` holds the details already read; `details` and `cover` read once and answer the same promise after.
+ * The covers already asked for, by project, so a card that is drawn again reads nothing again.
+ * @returns {(p: object) => Promise<object|null>} Reads the three images of a project's cover once.
  */
-function detailsCache() {
-  const known = new Map();
-  const reads = new Map();
+function coverCache() {
   const covers = new Map();
-  const details = (p) => {
-    if (!reads.has(p.id)) reads.set(p.id, readDetails(p).then((read) => { known.set(p.id, read); return read; }));
-    return reads.get(p.id);
-  };
-  const cover = (p) => {
+  return (p) => {
     if (!covers.has(p.id)) covers.set(p.id, api('GET', `/projects/${p.id}/images?limit=3`).catch(() => null));
     return covers.get(p.id);
   };
-  return { known, details, cover };
 }
 
 /**
- * Reads the details of a card (its cover, its versions, trainings and models) and draws them in. A failed read
- * leaves the neutral cover and the dash: the card stays right about what the list said.
+ * Reads the cover of a card (three of its images) and draws it in. A failed read leaves the neutral cover.
  * @param {object} p The project.
  * @param {HTMLElement} card Its card.
- * @param {ReturnType<typeof detailsCache>} [cache] What was read already (a new one by default).
- * @returns {Promise<void>} Resolves once the card is drawn.
+ * @param {ReturnType<typeof coverCache>} [cover] What was read already (a new cache by default).
+ * @returns {Promise<void>} Resolves once the cover is drawn.
  */
-export async function loadCardDetails(p, card, cache = detailsCache()) {
-  const base = `/projects/${p.id}`;
-  const [images, read] = await Promise.all([cache.cover(p), cache.details(p)]);
+export async function loadCover(p, card, cover = coverCache()) {
+  const images = await cover(p);
   const media = card.querySelectorAll('.pc-media');
   ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
-    media[i].appendChild(el('img', { src: `/api${base}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
+    media[i].appendChild(el('img', { src: `/api/projects/${p.id}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
   });
-  card.querySelector('.pc-model dd').textContent = read.model || '—';
-  const steps = projectSteps(p, read.details);
-  card.querySelector('.pc-steps').replaceWith(stepsBar(steps));
-  card.querySelector('.pc-next').replaceWith(nextLink(`/projects/${p.id}`, steps));
 }
 
-/**
- * Reads the model and the steps of every project for the table, DETAIL_READS at a time, and calls `drawn` as each
- * one arrives (at once for one the cards read already).
- * @param {object[]} projects The projects.
- * @param {ReturnType<typeof detailsCache>} cache Where the reads are kept, by project id.
- * @param {(p: object) => void} drawn Called with a project once its details are in the cache.
- * @returns {() => void} Stops the reads that did not start yet.
- */
-function watchRows(projects, cache, drawn) {
-  const waiting = [...projects];
-  const pump = () => {
-    const p = waiting.shift();
-    if (!p) return;
-    cache.details(p).then(() => drawn(p)).catch(() => {}).finally(pump);
-  };
-  for (let i = 0; i < DETAIL_READS; i += 1) pump();
-  return () => { waiting.length = 0; };   // a page left: its rows that did not start reading never will
-}
-
-/** Reads the details of each card once it is in view, DETAIL_READS at a time. Returns a function that stops it. */
-function watchCards(cards, cache) {
+/** Reads the cover of each card once it is in view, COVER_READS at a time. Returns a function that stops it. */
+function watchCards(cards, cover) {
   const waiting = [];
   let reading = 0;
   const pump = () => {
-    while (reading < DETAIL_READS && waiting.length) {
+    while (reading < COVER_READS && waiting.length) {
       const [p, card] = waiting.shift();
       reading += 1;
-      loadCardDetails(p, card, cache).catch(() => {}).finally(() => { reading -= 1; pump(); });
+      loadCover(p, card, cover).catch(() => {}).finally(() => { reading -= 1; pump(); });
     }
   };
   const queue = (pair) => { waiting.push(pair); pump(); };

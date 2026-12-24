@@ -20,6 +20,7 @@ from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_list import MAX_PAGE, Sort, ordered, page_of
 from activelabel.web.core.project_overview import project_overview, project_overview_cached
+from activelabel.web.core.project_progress import project_progress
 from activelabel.web.core.state import AppState
 from activelabel.workspace.class_merge import merge_project_classes
 from activelabel.workspace.projects import (
@@ -108,9 +109,10 @@ def list_projects(  # noqa: PLR0913 - the filters of the list are query paramete
     Without ``limit`` and ``brief`` every project is listed with its counts, newest first. A project with a
     damaged file is still listed, with ``damaged`` (a readable message) and empty counts, so one bad file does
     not hide the others. With ``limit`` the answer is ``{items, total, all, tasks}``: the page (the classes
-    cut to their first ones, with ``class_count``), the projects that pass ``q`` and ``task``, every project
-    and the projects of each type. With ``brief`` every project is only its id, name, description, type and
-    dates: nothing is counted, so it answers at once (the project switcher and the search use it).
+    cut to their first ones, with ``class_count``, and ``progress``: see :func:`project_progress`, None for a
+    damaged project), the projects that pass ``q`` and ``task``, every project and the projects of each type.
+    With ``brief`` every project is only its id, name, description, type and dates: nothing is counted, so it
+    answers at once (the project switcher and the search use it).
 
     Args:
         q: Words that must all be in the name, description, type or ``#id`` of a project.
@@ -136,7 +138,7 @@ def list_projects(  # noqa: PLR0913 - the filters of the list are query paramete
     if limit is not None:
         overview = partial(_overview_of, projects, damaged)
         descending = sort != "name" if desc is None else desc
-        return page_of(
+        page = page_of(
             state,
             bases,
             overview,
@@ -147,6 +149,13 @@ def list_projects(  # noqa: PLR0913 - the filters of the list are query paramete
             offset=offset,
             limit=limit,
         )
+        for item in page[
+            "items"
+        ]:  # what the row shows of the last steps, so it reads nothing of its own (#2583)
+            item["progress"] = (
+                project_progress(state.store.dir(item["id"])) if item["id"] in projects else None
+            )
+        return page
     items = [_safe_overview(state, p) for p in projects.values()]
     items += [_damaged_overview(i, message) for i, message in damaged.items()]
     return sorted(items, key=lambda item: item["id"], reverse=True)

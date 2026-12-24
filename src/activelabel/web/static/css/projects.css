@@ -114,8 +114,6 @@
 .pt-classes { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; }
 .pt-dots { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; }
 .pt-table .task-badge, .pt-model, .pt-updated { white-space: nowrap; }
-.pt-model.skeleton { display: inline-block; width: 64px; height: 12px; vertical-align: middle; }
-.pc-model .skeleton { width: 80px; height: 14px; }   /* the tag, the metric and the date are never cut in the middle */
 .pt-total { padding: 0 6px; border-radius: var(--radius-xs); background: var(--bg-sunken); color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .pt-steps { display: inline-flex; flex-direction: column; gap: 4px; max-width: 100%; vertical-align: middle; }
 .pt-bar { display: inline-grid; grid-template-columns: repeat(var(--n, 7), 14px); gap: 3px; }

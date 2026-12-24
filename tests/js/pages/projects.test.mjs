@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initProjects, loadCardDetails, modelLine, neighbourOf, nextStep, projectCard, projectSteps, readDetails } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { initProjects, loadCover, modelLine, neighbourOf, nextStep, progressOf, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
@@ -105,8 +105,7 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(cards[0].querySelector('.pc-link').getAttribute('href'), '/projects/1');
   assert.equal(cards[0].querySelector('h2').textContent, 'Cats');
   assert.ok(cards[0].querySelector('.badge.task-detection'));
-  assert.deepEqual([...cards[0].querySelectorAll('.pc-meta dd')].map((d) => d.textContent), ['1,240', '2', '']);   // the model is a grey bar until it is read (#2261)
-  assert.ok(cards[0].querySelector('.pc-model dd .skeleton'));
+  assert.deepEqual([...cards[0].querySelectorAll('.pc-meta dd')].map((d) => d.textContent), ['1,240', '2', '—']);   // no current model
   assert.equal(cards[0].querySelectorAll('.pc-cover .pc-media').length, 3);
   /* images done, annotations done, curation needs attention: the next step is curation */
   assert.equal(cards[0].querySelector('.pc-steps').getAttribute('aria-label'), '2 of 6 steps done');
@@ -134,35 +133,32 @@ test('#862: the steps, the next one and the model line', () => {
   assert.deepEqual(projectSteps(p, { datasetCount: 1, runCount: 2, runActive: 1, modelCount: 0 }).map((s) => s.state), ['done', 'todo', 'done', 'done', 'busy', 'todo']);   // Explore aside (#1397)
   assert.equal(nextStep(projectSteps(p)), 'curation');
   assert.equal(nextStep([{ step: 'images', state: 'done' }]), '');
-  const models = [{ number: 2, metric: 'map50', results: { val: { map50: 0.81234 } } }, { number: 3, metric: 'map50' }];
-  assert.equal(modelLine({ models, current: 2 }), '#2 · mAP50 0.812');
-  assert.equal(modelLine({ models, current: 3 }), '#3');
-  assert.equal(modelLine({ models, current: null }), '');
+  assert.equal(modelLine({ number: 2, metric: 'map50', value: 0.81234 }), '#2 · mAP50 0.812');
+  assert.equal(modelLine({ number: 3, metric: 'map50', value: null }), '#3');
+  assert.equal(modelLine(null), '');
 });
 
-test('#862: once in view a card gets its cover, its model and the last three steps; a failed read keeps the card', async () => {
-  const p = { id: 5, name: 'Bees', task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 2, annotated: 2, analyzed: 2 } };
+test('#2583: a card draws its model and last three steps from the list; once in view it reads only its cover', async () => {
+  const progress = { versions: 1, runs_done: 0, runs_active: 0, models: 1, model: { number: 1, metric: 'map50', value: 0.5 } };
+  const p = { id: 5, name: 'Bees', task: 'detection', capabilities: CAPABILITIES.detection, counts: { active: 2, annotated: 2, analyzed: 2 }, progress };
   const card = projectCard(p);
-  const answers = {
-    '/api/projects/5/images': { total: 2, items: [{ id: 'a1' }, { id: 'a2' }] },
-    '/api/projects/5/datasets': { versions: [], total: 1 },
-    '/api/projects/5/models': { models: [{ number: 1, metric: 'map50', results: { val: { map50: 0.5 } } }], current: 1 },
-  };
+  assert.equal(card.querySelector('.pc-model dd').textContent, '#1 · mAP50 0.500');
+  /* no finished run: training stays to do, and it is the next step */
+  assert.equal(card.querySelector('.pc-steps').getAttribute('aria-label'), '5 of 6 steps done');
+  assert.equal(card.querySelector('.pc-next').getAttribute('href'), '/projects/5#training');
+  const calls = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
-    const body = answers[url.split('?')[0]];
-    return { ok: body !== undefined, status: body !== undefined ? 200 : 500, text: async () => JSON.stringify(body ?? {}) };
+    calls.push(url.split('?')[0]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items: [{ id: 'a1' }, { id: 'a2' }] }) };
   };
   try {
-    await loadCardDetails(p, card);
+    await loadCover(p, card);
   } finally {
     globalThis.fetch = real;
   }
+  assert.deepEqual(calls, ['/api/projects/5/images']);
   assert.deepEqual([...card.querySelectorAll('.pc-media img')].map((i) => i.getAttribute('src')), ['/api/projects/5/images/a1/thumb', '/api/projects/5/images/a2/thumb']);
-  assert.equal(card.querySelector('.pc-model dd').textContent, '#1 · mAP50 0.500');
-  /* the runs failed: training stays to do, and it is the next step */
-  assert.equal(card.querySelector('.pc-steps').getAttribute('aria-label'), '5 of 6 steps done');
-  assert.equal(card.querySelector('.pc-next').getAttribute('href'), '/projects/5#training');
 });
 
 const SAMPLE = [
@@ -274,17 +270,15 @@ async function renderCounting(projects) {
   return { root, calls, reads: () => calls.filter((c) => c !== '/api/projects' && c !== '/api/trash'), done: () => { root.remove(); if (page) page.id = 'projects-root'; } };
 }
 
-test('#1600: List reads 3 things per project; Blocks adds the cover only; going back and forth reads nothing again', async () => {
+test('#1600/#2583: List reads nothing per project; Blocks reads the cover only; going back and forth reads nothing again', async () => {
   window.sessionStorage.clear();
   window.localStorage.clear();
   const list = await renderCounting(SAMPLE);
-  assert.equal(list.reads().length, 9);
-  assert.ok(list.reads().every((c) => !c.endsWith('/images')));
-  assert.equal(new Set(list.reads()).size, 9);
+  assert.deepEqual(list.reads(), []);
   window.localStorage.setItem(VIEW_KEY, 'grid');
   const blocks = await renderCounting(SAMPLE);
-  assert.equal(blocks.reads().length, 12);   // 3 reads + the cover, once per card, not twice
-  assert.equal(blocks.reads().filter((c) => c.endsWith('/images')).length, 3);
+  assert.equal(blocks.reads().length, 3);   // the cover, once per card, not twice
+  assert.ok(blocks.reads().every((c) => c.endsWith('/images')));
   const before = blocks.calls.length;
   const real = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error('no new read expected'); };
@@ -383,20 +377,15 @@ test('the project next to the one deleted is the one after it, or the one before
   root.remove();
 });
 
-test('#2219: a project whose only run failed goes on to Training, not Models', async () => {
-  const answers = { runs: { runs: [{ number: 1, status: 'failed' }], total: 1, counts: { failed: 1 }, active: [] }, datasets: { total: 1 }, models: { models: [] } };
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(/\/runs/.test(url) ? answers.runs : /\/datasets/.test(url) ? answers.datasets : answers.models) });
-  try {
-    const p = { id: 7, counts: { active: 3, annotated: 3, analyzed: 3 }, steps: {} };
-    const failed = await readDetails(p);
-    assert.equal(failed.details.runCount, 0);
-    assert.equal(nextStep(projectSteps(p, failed.details)), 'training');
-    answers.runs = { runs: [{ number: 1, status: 'done' }, { number: 2, status: 'failed' }], total: 2, counts: { done: 1, failed: 1 }, active: [] };
-    const done = await readDetails(p);
-    assert.equal(done.details.runCount, 1);
-    assert.equal(nextStep(projectSteps(p, done.details)), 'models');
-  } finally {
-    globalThis.fetch = real;
-  }
+test('#2219: a project whose only run failed goes on to Training, not Models', () => {
+  const p = { id: 7, counts: { active: 3, annotated: 3, analyzed: 3 }, steps: {}, progress: { versions: 1, runs_done: 0, runs_active: 0, models: 0, model: null } };
+  const failed = progressOf(p);
+  assert.equal(failed.details.runCount, 0);
+  assert.equal(nextStep(projectSteps(p, failed.details)), 'training');
+  const done = progressOf({ ...p, progress: { ...p.progress, runs_done: 1 } });
+  assert.equal(done.details.runCount, 1);
+  assert.equal(nextStep(projectSteps(p, done.details)), 'models');
+  /* a part the server could not read is left out: the steps stay as the counts say */
+  assert.deepEqual(progressOf({ id: 8, progress: { versions: null, runs_done: null, models: null, model: null } }).details, {});
+  assert.deepEqual(progressOf({ id: 9 }), { details: {}, model: '' });
 });

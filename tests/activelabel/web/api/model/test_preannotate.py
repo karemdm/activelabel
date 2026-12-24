@@ -41,6 +41,16 @@ def test_the_poll_of_a_run_asks_only_the_newest_runs(env: tuple[TestClient, int]
     assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 3
 
 
+def test_the_annotate_step_asks_only_how_many_images_wait_for_review(
+    env: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2583: ``unreviewed_only`` adds up the tasks without sending every task and job."""
+    client, pid = env
+    counts = [{"id": 1, "unreviewed": 2, "jobs": [{"n": 1}]}, {"id": 2, "unreviewed": 3}]
+    monkeypatch.setattr(preannotate_api.preannotate, "task_counts", lambda _folder: counts)
+    assert client.get(f"/api/projects/{pid}/preannotations?unreviewed_only=true").json() == {"unreviewed": 5}
+
+
 def test_cancelling_a_missing_run_is_a_404(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.post(f"/api/projects/{pid}/preannotations/5/cancel")

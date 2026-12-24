@@ -373,8 +373,8 @@ async function loadTasks(block) {
  */
 async function loadPre(block) {
   try {
-    const d = await api('GET', `/projects/${block.projectId}/preannotations`);
-    block.state.pre = (d.tasks || []).reduce((a, x) => a + (x.unreviewed || 0), 0);
+    const d = await api('GET', `/projects/${block.projectId}/preannotations?unreviewed_only=true`);   // not every task and job (#2583)
+    block.state.pre = d.unreviewed || 0;
   } catch (err) { block.state.pre = 0; }
 }
 /**
