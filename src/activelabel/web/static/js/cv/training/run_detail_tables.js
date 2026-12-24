@@ -56,13 +56,16 @@ export function perClassTable(per) {
 }
 
 /**
- * The results of one part (validation or test): the metrics, their intervals, the per-class table and the matrix.
+ * The results of one part (validation or test): the metrics, their intervals, the per-class table and the matrix. A
+ * regression of several targets (`selection` `rmse_norm` or `mae_norm`) leaves out its RMSE and MAE means: each
+ * target's are in their units in the table of targets, a mean of mixed units means nothing (#2598).
  * @param {any} part The results of the part.
  * @param {string} [selection] The metric that chose the best epoch.
  * @returns {HTMLElement} The block.
  */
 export function partResults(part, selection = '') {
-  const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold');   // in the curves
+  const mixed = /_norm$/.test(selection) ? ['rmse', 'mae'] : [];
+  const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold' && !mixed.includes(k));   // in the curves
   const classes = part.classes || Object.keys(part.per_class || {});
   const ci = scalars.some(([k]) => ciOf(part, k)) ? part.ci : null;   // the interval of the test metric (#964)
   return el('div', { class: 'tr-part' },
