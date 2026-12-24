@@ -543,7 +543,10 @@ class ProjectStore:
         }
         unknown = set(changes) - allowed
         if unknown:
-            raise ValueError(f"These fields cannot be changed: {', '.join(sorted(unknown))}")
+            fields = ", ".join(sorted(unknown))
+            raise CodedError(
+                "project_fields_fixed", f"These fields cannot be changed: {fields}", fields=fields
+            )
         with self._lock:
             project = self.get(project_id)
             name, description = self._check(
