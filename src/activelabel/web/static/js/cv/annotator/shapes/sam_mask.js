@@ -28,6 +28,31 @@ export function maskPixels(mask) {
 }
 
 /**
+ * The part of the image the candidates' thumbnails show: a square around every candidate, with a margin, so a small
+ * object fills its thumbnail instead of being a dot in the whole image.
+ * @param {Array<{size: number[], counts: number[]}>} masks The masks of the candidates (same size).
+ * @returns {{x: number, y: number, side: number}|null} The square, in image pixels (clamped to the image when it can);
+ *   null without a pixel on.
+ */
+export function thumbCrop(masks) {
+  if (!masks.length) return null;
+  const [height, width] = masks[0].size;
+  let [x0, y0, x1, y1] = [width, height, -1, -1];
+  for (const mask of masks) {
+    maskPixels(mask).forEach((on, k) => {
+      if (!on) return;
+      const x = k % width;
+      const y = (k - x) / width;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    });
+  }
+  if (x1 < 0) return null;
+  const side = Math.min(Math.max(x1 - x0 + 1, y1 - y0 + 1) * 1.2, Math.max(width, height));
+  const clamp = (start, length) => Math.max(0, Math.min(start, length - side));
+  return { x: Math.round(clamp((x0 + x1 + 1 - side) / 2, width)), y: Math.round(clamp((y0 + y1 + 1 - side) / 2, height)), side: Math.round(side) };
+}
+
+/**
  * Whether a press moved far enough to be a drag.
  * @param {number[]} from Where it started, on screen.
  * @param {number[]} to Where the pointer is.
