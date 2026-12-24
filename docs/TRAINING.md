@@ -430,8 +430,9 @@ version has one) is evaluated with the best epoch.
 Besides the selection metric, the results of a keypoint model carry the object-keypoint-similarity mAP
 (`kp_map50`, `kp_map50_95`, as in COCO: the tolerance of each point is described under *Metrics*) and
 PCK@0.1; those of an instance
-segmentation model carry the mask mAP (`mask_map50`, `mask_map50_95`). The selection metric of both stays the
-box mAP.
+segmentation model carry the mask mAP (`mask_map50`, `mask_map50_95`). The default selection metric of both is
+that own mAP (`kp_map50_95`, `mask_map50_95`): a model is ranked by what it draws; the box mAP can still be
+chosen.
 
 A grid search or a run over *all folds* of a K-fold version trains several **children**, one after
 another in the same place of the queue (never two at once, on the run's device) and the same temporary folder: every child works in it and uses its download caches, so the pretrained
@@ -923,7 +924,7 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
   `mosaic` and `close_mosaic` options (four images in one; off for the last epochs), not a technique of the
   list, because only Ultralytics can apply it.
 - **Selection and patience.** The best epoch is chosen by the run's selection metric (`map50_95` or `map50`
-  of the boxes), not by the fitness of Ultralytics: `best.pt` is a copy of the checkpoint of that epoch, and
+  of the boxes; of the masks or the keypoints for instance and pose runs), not by the fitness of Ultralytics: `best.pt` is a copy of the checkpoint of that epoch, and
   patience stops the training by the same metric. Instance runs also report the mask mAP, pose runs the
   keypoint mAP.
 - **EMA and gradient clipping.** Built into Ultralytics' trainer (an EMA of the weights, which is what it

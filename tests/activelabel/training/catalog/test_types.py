@@ -49,6 +49,12 @@ def test_keypoint_models_are_selected_by_the_mean_ap_of_their_points():
     assert default == "kp_map50_95" and allowed[0] == "kp_map50_95" and "map50_95" in allowed
 
 
+def test_instance_models_are_selected_by_the_mean_ap_of_their_masks():
+    """An instance model ranks by the mAP of the masks it draws, not by their boxes."""
+    allowed, default = METRICS["instance"]
+    assert default == "mask_map50_95" and allowed[0] == "mask_map50_95" and "map50_95" in allowed
+
+
 def test_the_name_shown_is_the_architecture_and_the_variant():
     """The model lists name a network as the Models page does (architecture, variant)."""
     assert get_model("yolo26n").display_name == "YOLO26 n"

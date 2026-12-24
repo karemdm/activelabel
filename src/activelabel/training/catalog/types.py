@@ -22,7 +22,8 @@ METRICS: dict[str, tuple[tuple[str, ...], str]] = {
     "classification": (("accuracy", "macro_f1"), "accuracy"),
     "detection": (("map50_95", "map50"), "map50_95"),
     "semantic": (("miou", "pixel_accuracy"), "miou"),
-    "instance": (("map50_95", "map50"), "map50_95"),
+    # an instance model is ranked by its masks, what it draws, not by their boxes (as the keypoints, #1773)
+    "instance": (("mask_map50_95", "mask_map50", "map50_95", "map50"), "mask_map50_95"),
     # the keypoints are ranked by their own OKS mAP, not by the box around the person (#1773)
     "keypoints": (("kp_map50_95", "kp_map50", "map50_95", "map50"), "kp_map50_95"),
     "regression": (("rmse", "mae", "r2"), "rmse"),
