@@ -23,7 +23,7 @@ from activelabel.training.runs.config import RunConfig
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
 #: File of a run folder (and of a model folder) with the ``pip freeze`` of the training environment it ran in.
 ENVIRONMENT_FILE = "environment.txt"
-#: Weights and optimizer state a failed or cancelled run resumes from; a finished run drops it (#1775).
+#: Weights and optimizer state a failed or canceled run resumes from; a finished run drops it (#1775).
 #: Longest name, note and tag of a run (characters) and most tags a run keeps.
 MAX_NAME = 80
 MAX_NOTE = 500

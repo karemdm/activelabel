@@ -1,11 +1,11 @@
-"""The colour roles of ``tokens.css`` meet WCAG AA contrast in the light and the dark theme.
+"""The color roles of ``tokens.css`` meet WCAG AA contrast in the light and the dark theme.
 
-Every colour role is written as ``--name: light-dark(<light>, <dark>);`` (or a plain ``var()`` of another
+Every color role is written as ``--name: light-dark(<light>, <dark>);`` (or a plain ``var()`` of another
 token) and the values are primitives (``--gray-900``), ``#rrggbb`` or ``rgba()``. The test resolves them for
-each theme, lays a translucent colour over what it is drawn on (soft backgrounds over the card) and checks the
+each theme, lays a translucent color over what it is drawn on (soft backgrounds over the card) and checks the
 pairs the interface really draws: text on the page, on cards and on soft backgrounds, the accent, the status
-colours, the focus ring, the disabled state and the task type colours. 4.5:1 is the AA minimum for normal
-text, 3:1 for focus rings, icons, fills and other UI parts. The task colours are also kept apart.
+colors, the focus ring, the disabled state and the task type colors. 4.5:1 is the AA minimum for normal
+text, 3:1 for focus rings, icons, fills and other UI parts. The task colors are also kept apart.
 """
 
 import itertools
@@ -48,14 +48,14 @@ def _split(args: str) -> tuple[str, str]:
 
 
 def _colour(value: str, theme: int) -> Rgba:
-    """Resolves a token value to a colour for one theme.
+    """Resolves a token value to a color for one theme.
 
     Args:
         value: a ``#rrggbb``, ``rgba()``, ``var(--token)`` or ``light-dark()`` value.
         theme: 0 for light, 1 for dark.
 
     Returns:
-        The colour as (red, green, blue) from 0 to 255 and alpha from 0 to 1.
+        The color as (red, green, blue) from 0 to 255 and alpha from 0 to 1.
 
     Raises:
         ValueError: the value is not one of these forms.
@@ -77,11 +77,11 @@ def _over(top: Rgba, base: Rgba) -> Rgba:
     """``top`` drawn over an opaque ``base`` (alpha compositing).
 
     Args:
-        top: the colour on top, maybe translucent.
-        base: the opaque colour under it.
+        top: the color on top, maybe translucent.
+        base: the opaque color under it.
 
     Returns:
-        The opaque colour that is seen.
+        The opaque color that is seen.
     """
     alpha = top[3]
     red, green, blue = (top[i] * alpha + base[i] * (1 - alpha) for i in range(3))
@@ -92,28 +92,28 @@ def _mix(colour: Rgba, base: Rgba, share: float) -> Rgba:
     """``color-mix(in srgb, colour share, base)`` as the browser computes it.
 
     Args:
-        colour: the mixed-in colour.
-        base: the base colour.
+        colour: the mixed-in color.
+        base: the base color.
         share: the share of ``colour``, from 0 to 1.
 
     Returns:
-        The mixed colour.
+        The mixed color.
     """
     red, green, blue = (round(colour[i] * share + base[i] * (1 - share)) for i in range(3))
     return (red, green, blue, 1.0)
 
 
 def _token(name: str, theme: int, on: str = "bg-surface") -> Rgba:
-    """The opaque colour of a token as it is seen on another one.
+    """The opaque color of a token as it is seen on another one.
 
     Args:
         name: the token name without ``--``; ``task-soft:<type>`` is the 12% tint of a task type on a card
             (``--task-soft`` in ``app.css``).
         theme: 0 for light, 1 for dark.
-        on: the token it is drawn on (a translucent colour is laid over it).
+        on: the token it is drawn on (a translucent color is laid over it).
 
     Returns:
-        The colour as an opaque (red, green, blue, 1).
+        The color as an opaque (red, green, blue, 1).
     """
     surface = _colour(TOKENS["bg-surface"], theme)
     if name.startswith("task-soft:"):
@@ -123,10 +123,10 @@ def _token(name: str, theme: int, on: str = "bg-surface") -> Rgba:
 
 
 def _luminance(colour: Rgba) -> float:
-    """Relative luminance of an opaque colour (WCAG 2.x).
+    """Relative luminance of an opaque color (WCAG 2.x).
 
     Args:
-        colour: the colour as (red, green, blue, alpha).
+        colour: the color as (red, green, blue, alpha).
 
     Returns:
         The relative luminance, from 0 (black) to 1 (white).
@@ -137,11 +137,11 @@ def _luminance(colour: Rgba) -> float:
 
 
 def _ratio(first: Rgba, second: Rgba) -> float:
-    """WCAG contrast ratio between two opaque colours.
+    """WCAG contrast ratio between two opaque colors.
 
     Args:
-        first: one colour.
-        second: the other colour.
+        first: one color.
+        second: the other color.
 
     Returns:
         The contrast ratio, from 1 to 21.
@@ -202,7 +202,7 @@ def test_every_checked_token_is_defined():
 
 
 def test_colour_roles_set_both_themes():
-    """A colour role with a raw value is light-dark(), so the theme switch reaches every one (the shell's
+    """A color role with a raw value is light-dark(), so the theme switch reaches every one (the shell's
     text and border are the same in both themes: the shell is dark in both)."""
     roles = TOKENS_CSS[TOKENS_CSS.index("=== semantic roles") :]
     for name, value in DECLARATION.findall(re.sub(r"/\*.*?\*/", "", roles, flags=re.S)):
@@ -225,7 +225,7 @@ PART_SERIES = {"train": 1, "val": 3, "test": 4, "fold-2": 7, "fold-3": 5, "fold-
 
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
 def test_data_series_parts_stay_apart(theme: int):
-    """#335, #867: each part of a data split has a series colour (train, validation, test and the folds) that
+    """#335, #867: each part of a data split has a series color (train, validation, test and the folds) that
     stands out from the card at 2:1 and stays a CIELAB distance of 20 or more from every other part's. Every
     segment also has its written label, so 2:1 is enough here
     (WCAG 1.4.11: the bar is not the only carrier)."""
@@ -255,10 +255,10 @@ def test_data_series_and_best_values_do_not_use_status_colours():
 
 
 def _lab(colour: Rgba) -> tuple[float, float, float]:
-    """CIELAB coordinates of an opaque colour (sRGB, D65 white).
+    """CIELAB coordinates of an opaque color (sRGB, D65 white).
 
     Args:
-        colour: the colour as (red, green, blue, alpha).
+        colour: the color as (red, green, blue, alpha).
 
     Returns:
         The (L*, a*, b*) coordinates.
@@ -275,10 +275,10 @@ def _lab(colour: Rgba) -> tuple[float, float, float]:
 
 
 def _hue(colour: Rgba) -> float:
-    """CIELAB hue angle of an opaque colour, in degrees from 0 to 360.
+    """CIELAB hue angle of an opaque color, in degrees from 0 to 360.
 
     Args:
-        colour: the colour as (red, green, blue, alpha).
+        colour: the color as (red, green, blue, alpha).
 
     Returns:
         The hue angle of its (a*, b*) coordinates.
@@ -291,7 +291,7 @@ def _hue(colour: Rgba) -> float:
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
 def test_task_colours_stay_apart(first: str, second: str, theme: int):
     """#621: a CIELAB distance of 20 or more between two task types and hue angles 24 degrees or more apart
-    (blue detection and violet classification are the closest pair). The colour is never the only carrier:
+    (blue detection and violet classification are the closest pair). The color is never the only carrier:
     the type badge has the icon and the name."""
     one, other = _token(f"type-{first}", theme), _token(f"type-{second}", theme)
     distance = math.dist(_lab(one), _lab(other))

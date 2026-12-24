@@ -1,4 +1,4 @@
-"""Learning-rate schedules, mixed precision, the moving average of the weights and the optimiser step."""
+"""Learning-rate schedules, mixed precision, the moving average of the weights and the optimizer step."""
 
 from __future__ import annotations
 
@@ -255,7 +255,7 @@ class LrSchedule:
 
 
 def amp_enabled(choice: str, device: str) -> tuple[bool, str]:
-    """Whether a training uses mixed precision, and a warning when ``on`` cannot be honoured.
+    """Whether a training uses mixed precision, and a warning when ``on`` cannot be honored.
 
     Args:
         choice: the ``amp`` parameter (one of :data:`AMP_CHOICES`).

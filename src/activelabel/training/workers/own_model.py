@@ -459,8 +459,8 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     its kind (detection, or instance segmentation with mask prototypes) and its number of categories by its
     shape; a torchvision-style detector its kind by its outputs. The input settings an ActiveLabel export
     records in its metadata win over the others (:func:`metadata_input`); a torchvision-style detector takes
-    values 0..1 unless the metadata gives a normalisation, and a YOLO network is letterboxed unless the
-    metadata names the stretch or centre crop it was trained with.
+    values 0..1 unless the metadata gives a normalization, and a YOLO network is letterboxed unless the
+    metadata names the stretch or center crop it was trained with.
 
     Args:
         own: the ``own`` part of the spec.

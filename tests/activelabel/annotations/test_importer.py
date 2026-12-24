@@ -118,7 +118,7 @@ def test_apply_merge_keeps_existing(proj):
 
 
 def test_a_merge_leaves_the_shared_labels_alone_and_rewrites_only_the_images_it_fills(proj, monkeypatch):
-    """#1950: the import read a copy of every label and serialised them all again at each batch."""
+    """#1950: the import read a copy of every label and serialized them all again at each batch."""
     store, project, manifest = proj
     ids = {r.name: r.id for r in manifest.all()}
     project_dir = store.dir(project.id)

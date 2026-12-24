@@ -8,7 +8,7 @@ Everything is numpy, with no FiftyOne and no cleanlab. Two ways to look at a lab
   the confidence of the predicted class. The value is 0..1; 0.5 is "no opinion", above it the label is
   probably wrong, below it probably right.
 - **Confident learning** (:func:`label_issues`): a class's own threshold is the mean probability the model
-  gives to that class on the images labelled with it; an image is *confidently* of the class whose
+  gives to that class on the images labeled with it; an image is *confidently* of the class whose
   probability reaches its threshold. A label is a likely error when the image is confidently of another
   class and not of its own. This needs the probabilities of every class, so it is only done with logits.
 
@@ -23,7 +23,7 @@ Array = np.ndarray
 
 #: Mistakenness of an image the model gave no class to (it is not sure of anything).
 NO_PREDICTION = 1.0
-#: Threshold of a class no image is labelled with: no probability reaches it, so it never counts as confident.
+#: Threshold of a class no image is labeled with: no probability reaches it, so it never counts as confident.
 UNSEEN_THRESHOLD = np.inf
 
 
@@ -70,7 +70,7 @@ def class_mistakenness(agrees: Array | bool, certainty: Array | float) -> Array:
     """Mistakenness of a class from the prediction's certainty (FiftyOne Brain's rule).
 
     Args:
-        agrees: Whether the predicted class is the labelled one, per image.
+        agrees: Whether the predicted class is the labeled one, per image.
         certainty: How much the prediction is to be trusted, 0..1 (the confidence, or ``exp(-entropy)``).
 
     Returns:
@@ -86,7 +86,7 @@ def mistakenness_from_logits(logits: Array, given: Array) -> Array:
 
     Args:
         logits: Raw outputs, ``(images, classes)``.
-        given: Labelled class of each image, as an index of the model's classes (-1 when the model does not
+        given: Labeled class of each image, as an index of the model's classes (-1 when the model does not
             have it, which is always a disagreement).
 
     Returns:
@@ -103,7 +103,7 @@ def mistakenness_from_labels(predicted: list[int | None], confidence: list[float
     Args:
         predicted: Best class of each image as an index (None: the model gave none).
         confidence: Confidence of that class, 0..1.
-        given: Labelled class of each image, same index (-1 when the model does not have it).
+        given: Labeled class of each image, same index (-1 when the model does not have it).
 
     Returns:
         One value per image, 0..1 (:data:`NO_PREDICTION` where the model gave no class).
@@ -114,14 +114,14 @@ def mistakenness_from_labels(predicted: list[int | None], confidence: list[float
 
 
 def class_thresholds(probs: Array, given: Array) -> Array:
-    """The confident-learning threshold of each class: the mean probability on the images labelled with it.
+    """The confident-learning threshold of each class: the mean probability on the images labeled with it.
 
     Args:
         probs: Probabilities, ``(images, classes)``.
-        given: Labelled class of each image, as a column of ``probs`` (-1: not a class of the model).
+        given: Labeled class of each image, as a column of ``probs`` (-1: not a class of the model).
 
     Returns:
-        One threshold per class (:data:`UNSEEN_THRESHOLD` for a class no image is labelled with).
+        One threshold per class (:data:`UNSEEN_THRESHOLD` for a class no image is labeled with).
     """
     classes = probs.shape[1]
     out = np.full(classes, UNSEEN_THRESHOLD)
@@ -150,13 +150,13 @@ def confident_classes(probs: Array, thresholds: Array) -> Array:
 def label_issues(probs: Array, given: Array) -> tuple[Array, Array]:
     """The images whose label is a likely error by confident learning, and the class they are likely of.
 
-    An image is flagged when it is confidently of a class other than the labelled one. An image whose label
+    An image is flagged when it is confidently of a class other than the labeled one. An image whose label
     is not a class of the model is never flagged (the model has nothing to say about it), nor is one that
     reaches no threshold.
 
     Args:
         probs: Probabilities, ``(images, classes)``; the better the more they are out-of-sample.
-        given: Labelled class of each image, as a column of ``probs`` (-1: not a class of the model).
+        given: Labeled class of each image, as a column of ``probs`` (-1: not a class of the model).
 
     Returns:
         ``(flagged, suggested)``: a boolean per image and the confident class of each image (-1 when it
@@ -172,16 +172,16 @@ def suggestions(probs: Array, given: Array) -> tuple[Array, Array, Array]:
     """The confident-learning issues, and the class to suggest for every image whose label looks wrong.
 
     The suggestion is the confident class of a flagged image (:func:`label_issues`), else the likeliest
-    class when it is not the labelled one (#1936: an image high in the list because the estimate prefers
+    class when it is not the labeled one (#1936: an image high in the list because the estimate prefers
     another class must show that class, even when no class reaches its confident-learning threshold).
 
     Args:
         probs: Probabilities, ``(images, classes)``.
-        given: Labelled class of each image, as a column of ``probs`` (-1: not a class of the model).
+        given: Labeled class of each image, as a column of ``probs`` (-1: not a class of the model).
 
     Returns:
         ``(flagged, suggested, confidence)``: a boolean per image, the suggested class (-1 when the likeliest
-        class is the labelled one) and the probability of that class (0 without a suggestion).
+        class is the labeled one) and the probability of that class (0 without a suggestion).
     """
     given = np.asarray(given)
     flagged, confident = label_issues(probs, given)

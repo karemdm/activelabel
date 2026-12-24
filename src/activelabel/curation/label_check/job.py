@@ -1,7 +1,7 @@
 """The job that looks for possible label errors with a saved model (global queue, device lane; #605).
 
 Phases: ``environment`` (the model's packages in the training environment), ``predicting`` (the worker
-``predict.py`` runs the model on every active image that has labels; cancelling kills it), ``scoring`` (the
+``predict.py`` runs the model on every active image that has labels; canceling kills it), ``scoring`` (the
 numbers of each image, :mod:`activelabel.curation.label_check.check`, without FiftyOne) and ``fiftyone`` (only
 when FiftyOne is installed: the numbers written to the project's dataset for the App, see
 :mod:`activelabel.curation.label_check.view`; a failure is kept as ``fiftyone_error``). The state and the
@@ -48,7 +48,7 @@ KIND = "mistakenness"
 #: What the rows came from: a saved model, or the estimate without one (:mod:`.estimate_job`, #1295).
 SOURCE = "model"
 STATE_FILE = "mistakenness.json"
-WORKER = "predict"  # name of the worker process (what cancelling kills)
+WORKER = "predict"  # name of the worker process (what canceling kills)
 #: Lowest confidence of a prediction kept: low, so the comparison also sees the doubtful ones.
 CONFIDENCE = 0.05
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
@@ -258,7 +258,7 @@ cancel = partial(cancel_tool, lifecycle)
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
-    """Body of the job: predict on the labelled images, then compare the predictions with the labels.
+    """Body of the job: predict on the labeled images, then compare the predictions with the labels.
 
     Args:
         runner: The training runner (environment, worker processes).
@@ -269,7 +269,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
     state = store(project_dir)
     with state.lock:
         data = state.read()
-        if data.get("status") != QUEUED:  # cancelled while waiting
+        if data.get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     try:
@@ -326,14 +326,14 @@ def _predict(
     events: _Events,
     progress: Progress,
 ) -> dict[str, Any]:
-    """Run the model (or, out-of-fold, each fold's model on its own images) on the labelled images.
+    """Run the model (or, out-of-fold, each fold's model on its own images) on the labeled images.
 
     Args:
         runner: The training runner (environment, worker processes).
         project: The project.
         project_dir: Folder of the project.
         data: The state of the check (``model``, ``device``, ``out_of_fold``).
-        items: The labelled images, as :func:`labelled_images` gives them.
+        items: The labeled images, as :func:`labelled_images` gives them.
         events: The collector of the worker's events (receives every prediction).
         progress: Progress handle of the job.
 

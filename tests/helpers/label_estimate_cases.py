@@ -14,10 +14,10 @@ DIM = 8
 
 
 def estimate_project(tmp_path, images=8, wrong=0):
-    """A classification project (classes a, b; every image labelled) with embeddings and no model.
+    """A classification project (classes a, b; every image labeled) with embeddings and no model.
 
     The embeddings of the class ``a`` images lie around one axis and those of ``b`` around another; the image
-    at index ``wrong`` (an ``a``) is labelled ``b``.
+    at index ``wrong`` (an ``a``) is labeled ``b``.
 
     Args:
         tmp_path: A folder of the test.

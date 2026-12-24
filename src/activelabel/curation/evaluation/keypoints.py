@@ -25,13 +25,13 @@ FOUND_OKS = 0.5
 
 
 def poses(labels: list[Label]) -> list[Label]:
-    """The objects with at least one labelled point.
+    """The objects with at least one labeled point.
 
     Args:
         labels: The objects of an image.
 
     Returns:
-        Those whose keypoints have a visible (or occluded but labelled) point.
+        Those whose keypoints have a visible (or occluded but labeled) point.
     """
     return [lb for lb in labels if any(len(k) > 2 and k[2] > 0 for k in lb.keypoints or [])]
 

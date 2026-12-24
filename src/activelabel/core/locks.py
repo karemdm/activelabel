@@ -1,6 +1,6 @@
 """One re-entrant lock per folder or file, for the stores that keep their data in JSON files.
 
-Several store objects of the same project (one per request) must serialise their writes, so each store module
+Several store objects of the same project (one per request) must serialize their writes, so each store module
 asks for the lock of its path: the same path always gives the same lock. Every module that uses this keeps its
 own registry (:func:`folder_lock_registry` is called once per module), so two kinds of store never share a
 lock and cannot deadlock each other. :class:`KeyLockRegistry` does the same for keys that are not paths (the

@@ -1,6 +1,6 @@
 """Grad-CAM maps with small networks built without pretrained weights (nothing is downloaded).
 
-Each torchvision family with a target layer in the catalogue is checked on its smallest network; a timm
+Each torchvision family with a target layer in the catalog is checked on its smallest network; a timm
 network is stood in for by a small module with ``forward_features`` and ``forward_head`` (timm is not
 installed where these tests run).
 """

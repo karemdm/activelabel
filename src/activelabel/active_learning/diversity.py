@@ -30,7 +30,7 @@ METHODS = ("typical", "kcenter", "clusters", "none")
 REDUCED_DIMS = 50
 BLOCK = 2048  # rows of distances computed at once, to bound the memory
 DENSITY_BLOCK = 512  # rows of the all-pairs distances computed at once for the density
-DENSITY_NEIGHBOURS = 20  # neighbours (inside the cluster) whose mean distance gives the density of a point
+DENSITY_NEIGHBOURS = 20  # neighbors (inside the cluster) whose mean distance gives the density of a point
 SEED = 0
 
 
@@ -59,7 +59,7 @@ def reduce(vectors: np.ndarray, seed: int = SEED) -> np.ndarray:
 
     Args:
         vectors: Embeddings, one row per image.
-        seed: Seed of the PCA (its randomised solver on big sets).
+        seed: Seed of the PCA (its randomized solver on big sets).
 
     Returns:
         The reduced embeddings (the same ones when they are already small enough).
@@ -124,7 +124,7 @@ def cluster_balanced(
 ) -> list[int]:
     """Split the candidates into ``count`` groups (k-means) and take one image from each.
 
-    A group gives its most uncertain image; without uncertainty, the image closest to the centre of the group.
+    A group gives its most uncertain image; without uncertainty, the image closest to the center of the group.
 
     Args:
         points: Candidates, one row each.
@@ -154,7 +154,7 @@ def cluster_balanced(
 
 
 def density(points: np.ndarray) -> np.ndarray:
-    """How typical each point is: the inverse of its mean distance to its nearest neighbours (TypiClust).
+    """How typical each point is: the inverse of its mean distance to its nearest neighbors (TypiClust).
 
     Args:
         points: One row per point (the members of one cluster).
@@ -208,7 +208,7 @@ def typical_in_cluster(points: np.ndarray, count: int) -> list[int]:
     """The ``count`` most typical points of one cluster, not alike each other.
 
     The first is the densest point; each next one is the densest weighed by its distance to those already
-    picked, so a cluster asked for several picks does not give a handful of neighbours.
+    picked, so a cluster asked for several picks does not give a handful of neighbors.
 
     Args:
         points: The members of the cluster, one row each.

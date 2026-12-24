@@ -306,7 +306,7 @@ class TrainingEnvironment:
     def create(self, check: CheckFn, step: StepFn) -> None:
         """Create the virtual environment when it is missing (or broken: no Python or no pip).
 
-        A creation that is cancelled or fails does not leave a half-made folder behind.
+        A creation that is canceled or fails does not leave a half-made folder behind.
 
         Args:
             check: function called while the command runs; it raises to cancel.
@@ -374,7 +374,7 @@ class TrainingEnvironment:
         Raises:
             TrainingEnvError: the environment could not be created, a package could not be installed, a
                 package needs a newer Python (``PYTHON_FLOORS``) or the offline mode has no folder of wheels.
-            LicenceNotAccepted: a package needs a licence the person has not accepted (nothing is installed).
+            LicenceNotAccepted: a package needs a license the person has not accepted (nothing is installed).
         """
         packages = list(packages)
         problem = python_floor_problem(packages, sys.version_info[:2])

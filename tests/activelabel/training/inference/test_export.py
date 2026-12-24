@@ -85,7 +85,7 @@ def test_an_onnx_file_is_checked_on_a_validation_image_of_the_model_version(tmp_
 
 
 def test_a_queued_export_can_be_cancelled_and_says_its_place_in_the_queue(tmp_path):
-    """#1759: an export waiting behind another job leaves the queue when cancelled and is marked so."""
+    """#1759: an export waiting behind another job leaves the queue when canceled and is marked so."""
     store = own_model(tmp_path / "project")
     runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
     gate = threading.Event()
@@ -107,7 +107,7 @@ def test_a_queued_export_can_be_cancelled_and_says_its_place_in_the_queue(tmp_pa
 
 
 def test_a_running_export_is_marked_cancelling_until_it_stops_and_a_new_one_clears_it(tmp_path, monkeypatch):
-    """#1759: a running export stops at its next check; meanwhile the card says it is being cancelled."""
+    """#1759: a running export stops at its next check; meanwhile the card says it is being canceled."""
     store = own_model(tmp_path / "project")
     runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
     gate = threading.Event()
@@ -132,7 +132,7 @@ def test_a_running_export_is_marked_cancelling_until_it_stops_and_a_new_one_clea
 
 
 def test_the_cancelling_mark_is_cleared_once_the_cancel_completes(tmp_path, monkeypatch):
-    """A running export marked ``cancelling`` ends as cancelled with the mark cleared."""
+    """A running export marked ``cancelling`` ends as canceled with the mark cleared."""
     store = own_model(tmp_path / "project")
     runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
 

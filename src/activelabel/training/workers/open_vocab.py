@@ -1,13 +1,13 @@
 """Open-vocabulary detectors (#625): OWL-ViT, OWLv2 and Grounding DINO find the objects a text names.
 
-``predict.py`` uses this module for a public model of the catalogue whose ``public`` spec has ``queries``:
+``predict.py`` uses this module for a public model of the catalog whose ``public`` spec has ``queries``:
 the classes of the project, as typed, are the texts the network looks for, so the model needs no training and
 no mapping. :func:`open_engine` downloads the checkpoint from the Hugging Face Hub into the run's temporary
 folder (``HF_HOME``, removed afterwards) and returns an :class:`OpenVocabEngine`, which answers ``run(image)``
 like the engines of ``own_model.py``: ``boxes`` (photo pixels ``[x1, y1, x2, y2]``), ``labels`` (the
 position of the class plus one), ``scores``, ``keypoints`` and ``masks`` (both ``None``). A class may
 have several texts (queries): ``groups`` gives the class of each query, and the score of a class is the best
-of its queries (:func:`class_scores`), so the objects are always labelled with the class, never with the
+of its queries (:func:`class_scores`), so the objects are always labeled with the class, never with the
 text. The test-time augmentation and the tiles of ``predict.py`` call ``run`` on the mirror image and on each
 tile, like with any other engine.
 
@@ -49,7 +49,7 @@ MAX_CANDIDATES = 300  # most boxes of a photo kept for the selection of predict.
 
 
 def split_builder(builder: str) -> tuple[str, str]:
-    """The architecture and the Hub checkpoint of a catalogue builder.
+    """The architecture and the Hub checkpoint of a catalog builder.
 
     Args:
         builder: ``<architecture>:<checkpoint>``, for example ``owlv2:google/owlv2-base-patch16-ensemble``.
@@ -242,7 +242,7 @@ class OpenVocabEngine:
 def open_engine(
     builder: str, queries: list[str], device: str, floor: float, groups: list[int] | None = None
 ) -> Any:
-    """Download (into the temporary folder) and open an open-vocabulary detector of the catalogue.
+    """Download (into the temporary folder) and open an open-vocabulary detector of the catalog.
 
     Args:
         builder: ``<architecture>:<checkpoint>`` (:func:`split_builder`).

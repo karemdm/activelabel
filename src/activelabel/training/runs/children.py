@@ -93,7 +93,7 @@ class ChildRuns(WorkerTraining):
         (:meth:`_keep_best_weights`). A failed child
         is recorded and the others still train, unless the failure would repeat in all of them
         (:func:`stops_grid`): the children left are then ``skipped`` and the run fails with the child's
-        code. A cancellation marks the remaining children cancelled and propagates. Either way the children
+        code. A cancellation marks the remaining children canceled and propagates. Either way the children
         that finished are ranked (a partial ranking, :meth:`_finish_partial`) first.
 
         Args:
@@ -101,7 +101,7 @@ class ChildRuns(WorkerTraining):
             store: runs of the project.
             progress: progress handle of the job.
             config: configuration of the composite run.
-            models: catalogue entry of each model the run trains, by id (several when the grid varies the
+            models: catalog entry of each model the run trains, by id (several when the grid varies the
                 model, #730).
             version: the dataset version.
             commands: worker command of each model without the spec file (the spec of each child is
@@ -110,7 +110,7 @@ class ChildRuns(WorkerTraining):
             device: the device the run asked for.
 
         Raises:
-            Cancelled: the job was cancelled.
+            Cancelled: the job was canceled.
             RunnerError: every child failed, or one failure stopped the grid.
         """
         project_id, number = key
@@ -127,7 +127,7 @@ class ChildRuns(WorkerTraining):
         for i, child in enumerate(children):
             try:
                 progress.check()
-            except Cancelled:  # cancelled between two children: the rest never start
+            except Cancelled:  # canceled between two children: the rest never start
                 self._cancel_rest(store, number, i, metric, n_folds)
                 raise
             cid = entries[i]["id"]
@@ -154,7 +154,7 @@ class ChildRuns(WorkerTraining):
         self._finish_children(store, number, metric, n_folds)
 
     def _cancel_rest(self, store: RunStore, number: int, index: int, metric: str, n_folds: int) -> None:
-        """Mark the children from ``index`` on as cancelled and rank those that finished.
+        """Mark the children from ``index`` on as canceled and rank those that finished.
 
         Args:
             store: runs of the project.
@@ -188,7 +188,7 @@ class ChildRuns(WorkerTraining):
             number: number of the run.
             index: position of the child.
             child: configuration of the child.
-            model: catalogue entry of the child's model.
+            model: catalog entry of the child's model.
             version: the dataset version.
             tmp: temporary folder of the run.
             device: the device the run asked for.
@@ -343,7 +343,7 @@ class ChildRuns(WorkerTraining):
         """
         try:
             self._finish_children(store, number, metric, n_folds, partial=True)
-        except Exception:  # noqa: BLE001 - the run still ends cancelled or failed
+        except Exception:  # noqa: BLE001 - the run still ends canceled or failed
             LOG.exception("Could not rank the finished trainings of run %s", number)
 
     def _finish_children(
@@ -354,7 +354,7 @@ class ChildRuns(WorkerTraining):
         Only the best child keeps weights, its ``best.pt`` in the run's folder: those of every child are
         deleted, and no checkpoint is kept, since a grid is never resumed (#1934). Replicas add the mean and
         95 % interval of each metric over the seeds (``replicas``, #965). A ``partial`` ranking
-        (a cancelled run, or a grid that stopped early) is marked ``partial`` in ``results.json``; only a
+        (a canceled run, or a grid that stopped early) is marked ``partial`` in ``results.json``; only a
         closed combination can be its best, and it may have none.
 
         Args:

@@ -45,8 +45,8 @@ def test_one_accent_and_the_task_colour_is_the_identity_of_a_project():
 
 def test_every_task_type_has_its_colour_its_icon_and_its_badge():
     """#621, #859: each task of ``TASKS`` (names.js) has a ``--type-*`` token that sets ``--task`` on its
-    badge, its picker card and its project card; the badge always carries the icon (in the type colour)
-    and the name (in the text colour, so it keeps AA contrast)."""
+    badge, its picker card and its project card; the badge always carries the icon (in the type color)
+    and the name (in the text color, so it keeps AA contrast)."""
     names = (STATIC / "js" / "cv" / "common" / "names.js").read_text(encoding="utf-8")
     tasks = re.findall(r"'(\w+)'", re.search(r"export const TASKS = \[([^\]]*)\]", names).group(1))
     dom = (STATIC / "js" / "shell" / "dom.js").read_text(encoding="utf-8")
@@ -158,7 +158,7 @@ def test_type_has_no_uppercase_and_mono_is_only_for_code_keys_and_paths():
 
 
 def test_running_badges_and_info_toasts_are_neutral():
-    """VISUAL 2.3: the area colour is for place, not for state; running is told by its word."""
+    """VISUAL 2.3: the area color is for place, not for state; running is told by its word."""
     for selector in (r"\.status-badge", r"\.tr-badge\.running", r"\.toast-info"):
         rule = re.search(rf"^{selector} \{{([^}}]*)\}}", CSS, re.M)
         assert rule and "--accent" not in rule.group(1), selector
@@ -297,11 +297,11 @@ def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
 
 
 def test_the_activity_indicator_is_a_top_bar_button_and_its_popover_is_a_sheet_on_a_phone():
-    """#1389: the count pill uses the text colour of the accent (contrast in test_contrast.py), the button
+    """#1389: the count pill uses the text color of the accent (contrast in test_contrast.py), the button
     pulses while a job runs, has a danger dot after a failure; the popover is 380 px (a sheet on a phone)."""
     count = re.search(r"^\.queue-count \{([^}]*)\}", CSS, re.M)
     assert count and "color: var(--text-on-accent)" in count.group(1)
-    assert not re.search(r"#fff|#ffffff", CSS, re.I)  # colour values live in tokens.css
+    assert not re.search(r"#fff|#ffffff", CSS, re.I)  # color values live in tokens.css
     assert re.search(r"^\.queue-btn\.is-running svg \{ animation:", CSS, re.M)
     assert re.search(r"^\.queue-alert \{[^}]*background: var\(--danger\)", CSS, re.M)
     assert "button.classList.toggle('is-running'" in JS
@@ -311,7 +311,7 @@ def test_the_activity_indicator_is_a_top_bar_button_and_its_popover_is_a_sheet_o
 
 
 def test_the_class_table_drops_its_objects_column_on_a_phone():
-    """#1514: at 375 px the table (overflow visible, for the colour palette) must not widen the page."""
+    """#1514: at 375 px the table (overflow visible, for the color palette) must not widen the page."""
     phone = CSS[CSS.index("@media (max-width: 767px) {\n  .ps-add") :]
     phone = phone[: phone.index("\n}\n")]
     assert ".ps-col-objects { display: none; }" in phone
@@ -490,7 +490,7 @@ def test_motion_forced_colors_and_the_breadcrumb_at_200_percent_zoom():
 
 
 def test_the_scroll_shadow_of_a_table_in_a_grey_panel_is_covered_in_the_grey_of_the_panel():
-    """#2361: the ends of a scrolling table are covered in the colour of the panel, not in white."""
+    """#2361: the ends of a scrolling table are covered in the color of the panel, not in white."""
     assert "var(--scroll-cover, var(--bg-surface)) 40%" in CSS
     rule = re.search(r"^table\.dt tr\.dt-detail > td \{([^}]*)\}", CSS, re.M)
     assert rule and "background: var(--bg-surface-2)" in rule.group(1)

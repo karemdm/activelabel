@@ -52,7 +52,7 @@ def packable(card: dict[str, Any]) -> bool:
 
 
 def _input_lines(card: dict[str, Any]) -> list[str]:
-    """What turns a photo into the model's input: its side and normalisation, as the exports recorded them.
+    """What turns a photo into the model's input: its side and normalization, as the exports recorded them.
 
     Args:
         card: the card of the package.

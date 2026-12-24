@@ -102,7 +102,7 @@ def test_the_dataset_is_cut_into_tiles_and_the_empty_ones_thinned_in_training(tm
     spec = _spec(tmp_path)
     calls = []
     out = tiling.cut(spec, tmp_path / "tiles", lambda: calls.append(1))
-    assert len(calls) == 2  # once per photo: cancelling stops between photos
+    assert len(calls) == 2  # once per photo: canceling stops between photos
     train, val = out["parts"]["train"], out["parts"]["val"]
     # three tiles of 100 px: the training keeps the one with the object and one empty tile of the two
     assert len(train) == 2 and len(val) == 3

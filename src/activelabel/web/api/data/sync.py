@@ -1,4 +1,4 @@
-"""HTTP API of synchronisation with CVAT (see docs/SYNC.md)."""
+"""HTTP API of synchronization with CVAT (see docs/SYNC.md)."""
 
 from __future__ import annotations
 
@@ -67,13 +67,13 @@ class ApplyBody(Body):
 
 
 def _tool(tool: str) -> str:
-    """The name of a tool that can be synchronised, or HTTP 404.
+    """The name of a tool that can be synchronized, or HTTP 404.
 
     Args:
         tool: Name of the tool.
 
     Returns:
-        The same name, when the tool can be synchronised.
+        The same name, when the tool can be synchronized.
     """
     if tool not in SYNC_TOOLS:
         raise ApiError(404, "tool_unknown", f"Unknown tool '{tool}' (use cvat).", tool=tool)
@@ -111,7 +111,7 @@ def cvat_audit(state: AppState = STATE) -> dict[str, Any]:
 def list_links(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """Links of a project with remote projects.
 
-    A link written for a tool that cannot be synchronised any more (an old workspace) is listed with
+    A link written for a tool that cannot be synchronized any more (an old workspace) is listed with
     ``supported: false``: it can only be unlinked. The ``url`` of a CVAT project is built on the server
     address set up now, so it follows a change of that address.
 
@@ -138,7 +138,7 @@ def list_links(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
 @router.get("/projects/{project_id}/sync/{tool}/unsent")
 def unsent_changes(project_id: int, tool: str, state: AppState = STATE) -> dict[str, Any]:
-    """Images changed here since the last synchronisation and not sent to the tool (local, read-only).
+    """Images changed here since the last synchronization and not sent to the tool (local, read-only).
 
     Nothing is sent and the tool is not contacted: ActiveLabel stays the source of truth and a push is
     always a reviewed comparison.
@@ -162,7 +162,7 @@ def unsent_changes(project_id: int, tool: str, state: AppState = STATE) -> dict[
 def unlink(project_id: int, tool: str, state: AppState = STATE) -> dict[str, bool]:
     """Forget the link with a tool (the remote project is not touched). Refused (409) while a job runs.
 
-    Any link can be forgotten, also one of a tool that cannot be synchronised any more.
+    Any link can be forgotten, also one of a tool that cannot be synchronized any more.
 
     Args:
         project_id: Id of the project.

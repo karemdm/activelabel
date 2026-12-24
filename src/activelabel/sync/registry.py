@@ -22,7 +22,7 @@ def get_remote(tool: str) -> RemoteProject:
         The adapter that talks to the remote project of that tool.
 
     Raises:
-        ToolError: the tool cannot be synchronised or its adapter is not available.
+        ToolError: the tool cannot be synchronized or its adapter is not available.
     """
     if tool in OVERRIDES:
         return OVERRIDES[tool]

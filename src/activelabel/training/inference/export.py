@@ -169,7 +169,7 @@ class ModelExports(ProcessRunner):
     def _export(self, project_id: int, number: int, fmt: str, progress: Progress) -> None:
         """Job of an export: set up the environment, run the export process and record the outcome.
 
-        The result (done, cancelled or failed with a readable error) is written on the model card; the
+        The result (done, canceled or failed with a readable error) is written on the model card; the
         temporary folder and the half-written file are always removed.
 
         Args:

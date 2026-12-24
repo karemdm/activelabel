@@ -285,10 +285,10 @@ def test_a_task_says_why_it_cannot_be_opened_in_cvat(tmp_path, monkeypatch, remo
     rid = fake.seed("P").id
     tid = fake.new_task(rid, "A", [(p.name, []) for p in paths[:2]])
     link = links.new_link("http://cvat", rid, "P")
-    link["tasks"] = {"1": {"remote_task": tid}}  # task 2 was never synchronised
+    link["tasks"] = {"1": {"remote_task": tid}}  # task 2 was never synchronized
     links.save_link(state.store.dir(1), "cvat", link)
     assert reasons() == ["ready", "not_synchronised"]
-    link["tasks"]["2"] = {"remote_task": 999}  # synchronised once, but CVAT answers without it: deleted there
+    link["tasks"]["2"] = {"remote_task": 999}  # synchronized once, but CVAT answers without it: deleted there
     links.save_link(state.store.dir(1), "cvat", link)
     assert reasons() == ["ready", "removed_remote"]
 
@@ -433,7 +433,7 @@ def test_annotated_is_the_same_number_on_the_step_bar_and_in_the_tasks(tmp_path)
 
 
 def _linked_task_without_remote(tmp_path, monkeypatch, tasks=1):
-    """A project whose task 1 was synchronised with CVAT task 999, which CVAT does not list."""
+    """A project whose task 1 was synchronized with CVAT task 999, which CVAT does not list."""
     client, state, paths = _setup(tmp_path, 2)
     client.post("/api/projects/1/tasks", files=_files(paths), data={"name": "A", "open": "false"})
     fake = FakeRemote("cvat")

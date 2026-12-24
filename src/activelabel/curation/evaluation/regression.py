@@ -3,8 +3,8 @@
 FiftyOne has no evaluation of numbers, so :mod:`activelabel.curation.evaluation.fiftyone` computes it with
 these functions and writes the errors next to the ground truth. The error of an image is the mean, over the
 targets it has, of the absolute error divided by the target's standard deviation in the training part of the
-model (:func:`training_spreads`, the one its training normalised by, #2598): a target in grams does not hide
-one in years, and the normalised MAE is the training's. A target without it falls back to its standard
+model (:func:`training_spreads`, the one its training normalized by, #2598): a target in grams does not hide
+one in years, and the normalized MAE is the training's. A target without it falls back to its standard
 deviation in the evaluated images (1 when it does not vary there).
 """
 
@@ -54,7 +54,7 @@ def spreads(truth: dict[str, Values]) -> Values:
 def training_spreads(results: dict[str, Any]) -> Values:
     """The standard deviation of each target in the training part of a model, from its ``results.json``.
 
-    ``target_std`` holds it (#2598); results written before it give it back as MAE / normalised MAE of a part.
+    ``target_std`` holds it (#2598); results written before it give it back as MAE / normalized MAE of a part.
 
     Args:
         results: The model's ``results.json``.
@@ -165,7 +165,7 @@ def target_rows(
 
 
 def overall(rows: list[dict[str, Any]]) -> dict[str, float | None]:
-    """The main numbers: the mean over the targets of the normalised MAE and of R².
+    """The main numbers: the mean over the targets of the normalized MAE and of R².
 
     Args:
         rows: The metrics of each target (:func:`target_rows`).

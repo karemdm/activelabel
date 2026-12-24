@@ -1,4 +1,4 @@
-"""Smoke tests of the CVAT synchronisation against a REAL CVAT server (nightly workflow ``cvat-live.yml``).
+"""Smoke tests of the CVAT synchronization against a REAL CVAT server (nightly workflow ``cvat-live.yml``).
 
 The other sync tests run the adapter against the strict in-memory fake of ``cvat_fake``. Only a real CVAT
 proves what the fake can only imitate: the serializer (unknown fields, ids in a PUT, ``version``), the ids it
@@ -386,7 +386,7 @@ def rows(env: LiveEnv) -> list[tuple[int, int, str, tuple[float, ...]]]:
 
 
 def rotated_box(pts: list[float], degrees: float) -> list[float]:
-    """Pixel box ``[x0, y0, x1, y1]`` that encloses a rectangle rotated clockwise around its centre.
+    """Pixel box ``[x0, y0, x1, y1]`` that encloses a rectangle rotated clockwise around its center.
 
     Args:
         pts: ``[xtl, ytl, xbr, ybr]``.

@@ -147,7 +147,7 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
         ApiError: 404 ``model_not_found``; 400 for a device that is not here; 409
             ``mistakenness_model_unusable`` for a model that cannot predict on this project, 409
             ``mistakenness_running`` when one is queued or running, 409
-            ``no_labelled_images`` without labelled images, 409 ``out_of_fold_unavailable`` without a K-fold
+            ``no_labelled_images`` without labeled images, 409 ``out_of_fold_unavailable`` without a K-fold
             version and a model of every fold; for the estimate, 409 ``label_check_needs_model`` (not a
             classification), ``similarity_map_needed`` or ``label_estimate_not_enough`` (``classes`` and
             ``groups`` needed); 409 ``scope_empty`` for a scope without images.

@@ -3,7 +3,7 @@
 Standalone, like the other workers: it runs in the training environment (which has no ActiveLabel) and talks
 to the runner with the same events (``log``, ``warning``, ``setup``, ``progress``, ``resumed``, ``epoch``,
 ``done``, ``error``) and the same files in ``output_dir`` (``best.pt``, ``last.pt``, ``results.json``). It
-needs the ``ultralytics`` package, whose licence (AGPL-3.0) the person accepts before it is installed
+needs the ``ultralytics`` package, whose license (AGPL-3.0) the person accepts before it is installed
 (``training/environment/licences.py``).
 
 The spec's images become an Ultralytics dataset in a temporary folder (images linked or copied, one label
@@ -49,7 +49,7 @@ os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(os.environ.get("TMPDIR") or Pa
 
 try:
     from ultralytics import YOLO, settings
-except ImportError:  # the licence was not accepted, or the package is missing: reported in train()
+except ImportError:  # the license was not accepted, or the package is missing: reported in train()
     YOLO = None
     settings = None
 
@@ -148,7 +148,7 @@ def weights_name(model_id: str, start: str) -> str:
     """The file Ultralytics loads for a model: pretrained weights, or the architecture for ``scratch``.
 
     Args:
-        model_id: catalogue id (``yolov8n``, ``yolo11s-seg``...).
+        model_id: catalog id (``yolov8n``, ``yolo11s-seg``...).
         start: ``transfer``, ``finetune`` or ``scratch``.
 
     Returns:

@@ -258,7 +258,7 @@ def build_spec(
     Args:
         project_dir: folder of the project.
         config: configuration of the single training (not a grid or an all-folds run).
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         run_dir: folder where the worker writes its outputs.
         version: the dataset version (``classes``, ``parts``, ``folds``, ``labels``, ``type``, and for pose
             ``keypoints``: the schema whose left/right pairs are the default of a keypoint flip).
@@ -343,7 +343,7 @@ def _spec_parts(
         parts: image ids of each part (:func:`_version_parts`).
         labels: labels of the version, per image id.
         classes: class names of the version (their index is the class index).
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         expected_points: keypoints per object of a keypoint model (None for other kinds).
 
     Returns:
@@ -392,7 +392,7 @@ def augment_item(
         path: absolute path of the image file.
         own: labels of the image.
         classes: class names of the version.
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         expected_points: keypoints per object of a keypoint model (None for other kinds).
 
     Returns:
@@ -426,7 +426,7 @@ def _check_items(
         missing: images no longer in the project or on disk.
         changed: images changed on disk after they were imported.
         unusable: ids of images whose labels have no shape the model trains on.
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
 
     Raises:
         RunnerError: the first problem found.
@@ -469,7 +469,7 @@ def _object_extra(
 
     Args:
         out_parts: the items of each part.
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         version: the dataset version (``keypoints``: the schema of a pose version).
         expected_points: keypoints per object of a keypoint model (None for other kinds).
 
@@ -502,7 +502,7 @@ def _techniques(
     Args:
         params: the effective parameters of the run (``augmentation``: the preset level).
         config: configuration of the run (its chosen ``augmentations``).
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         version: the dataset version (``keypoints``: the schema whose left/right pairs are the default flip).
         points: keypoints per object (0 for other kinds).
 
@@ -538,7 +538,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
 
     Raises:
         RunNotFound: unknown run.
-        RunConflict: with the code ``run_not_resumable`` (not failed or cancelled), ``resume_no_checkpoint``
+        RunConflict: with the code ``run_not_resumable`` (not failed or canceled), ``resume_no_checkpoint``
             or ``resume_config_changed`` (HTTP 409).
         RunnerError: with the code ``resume_composite`` (a grid or all-folds run, HTTP 400).
     """

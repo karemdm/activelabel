@@ -87,7 +87,7 @@ def pck_counts(
 ) -> tuple[int, int]:
     """``(correct, total)`` keypoints of an image for PCK@alpha.
 
-    A labelled point is correct when the matching prediction (same class, box IoU of 0.5) has it
+    A labeled point is correct when the matching prediction (same class, box IoU of 0.5) has it
     within ``alpha`` times the longer side of the ground-truth box; unmatched objects count as wrong.
 
     Args:
@@ -97,7 +97,7 @@ def pck_counts(
         alpha: Fraction of the longer box side allowed as distance.
 
     Returns:
-        ``(correct, total)`` counts of labelled points.
+        ``(correct, total)`` counts of labeled points.
     """
     gt_kps = gt["keypoints"]
     visible = gt_kps[..., 2] > 0

@@ -358,7 +358,7 @@ FAKE_CLS_PREDICT = textwrap.dedent(
 
 
 def test_classification_entries_are_imagenet_networks_of_the_training_catalogue():
-    """#728: a light, a medium and a strong network of torchvision and of timm, built by the catalogue."""
+    """#728: a light, a medium and a strong network of torchvision and of timm, built by the catalog."""
     found = public_for("classification")
     assert [m.id for m in found] == [
         "imagenet_mobilenet_v3_large",
@@ -381,7 +381,7 @@ def test_classification_entries_are_imagenet_networks_of_the_training_catalogue(
         assert "ImageNet-1k" in model.source and "non-commercial" in model.source
         data = model.as_dict()
         assert data["family"] == network.family and len(data["classes"]) == 1000
-        assert licences_of_packages(model.packages) == []  # nothing to accept: the licence is said
+        assert licences_of_packages(model.packages) == []  # nothing to accept: the license is said
     assert [m.build()["family"] for m in found] == ["torchvision"] * 3 + ["timm"] * 3
     assert [m.top1 is not None for m in found] == [True] * 3 + [False] * 3
     assert get_public("coco_fasterrcnn_mobilenet_v3").build() == {}  # type: ignore[union-attr]
@@ -454,7 +454,7 @@ FAKE_SEG_PREDICT = textwrap.dedent(
 
 
 def test_segmentation_entries_are_mask_rcnn_and_semantic_networks_of_the_training_catalogue():
-    """#728: Mask R-CNN on COCO for instance masks; LR-ASPP and DeepLabV3 of the catalogue, VOC weights."""
+    """#728: Mask R-CNN on COCO for instance masks; LR-ASPP and DeepLabV3 of the catalog, VOC weights."""
     found = public_for("segmentation")
     assert [m.id for m in found] == [
         "coco_maskrcnn_resnet50_v2",

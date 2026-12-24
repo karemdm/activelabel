@@ -5,7 +5,7 @@ weights become a saved model of the project (``source: "own"``) that pre-annotat
 check run on a few of the project's images worked. Formats (``FORMATS``):
 
 - ``checkpoint``: a PyTorch file (``.pt``, ``.pth``, ``.ckpt``) or a ``.safetensors`` file with the weights of
-  an architecture of the catalogue (torchvision, timm or segmentation-models-pytorch): a bare ``state_dict``,
+  an architecture of the catalog (torchvision, timm or segmentation-models-pytorch): a bare ``state_dict``,
   ``{"state_dict": ...}`` or a checkpoint saved by ActiveLabel (which names its architecture and classes);
 - ``ultralytics``: a YOLO ``.pt`` of Ultralytics (detection, pose, classification, segmentation or oriented
   boxes: OBB, written as four-point polygons, so only in a segmentation project);
@@ -43,7 +43,7 @@ FORMAT_KINDS: dict[str, tuple[str, ...]] = {
     "onnx": ("classification", "detection", "keypoints", "instance", "obb", "semantic"),
     "hf": ("classification", "detection", "semantic"),
 }
-#: Catalogue families whose architectures a ``checkpoint`` can name (YOLO and transformers have their
+#: Catalog families whose architectures a ``checkpoint`` can name (YOLO and transformers have their
 # formats).
 CHECKPOINT_FAMILIES = ("torchvision", "timm", "smp")
 #: Training-environment packages each format needs (a checkpoint: those of its architecture).
@@ -59,7 +59,7 @@ HF_KINDS = {
     "ForSemanticSegmentation": "semantic",
 }
 HUB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-MAX_TEXT = 500  # name, licence and source are cut to this length
+MAX_TEXT = 500  # name, license and source are cut to this length
 MIN_SIZE, MAX_SIZE = 16, 4096  # input side in pixels
 MAX_CATEGORIES = 5000
 RESIZES = ("stretch", "letterbox", "center_crop")
@@ -129,14 +129,14 @@ def kinds_for(project_type: Task, fmt: str) -> list[str]:
 
 
 def architecture(model_id: str, kind: str) -> ModelSpec:
-    """The catalogue architecture a checkpoint is of.
+    """The catalog architecture a checkpoint is of.
 
     Args:
-        model_id: id in the catalogue.
+        model_id: id in the catalog.
         kind: the kind of task of the model.
 
     Returns:
-        The catalogue entry.
+        The catalog entry.
 
     Raises:
         OwnModelError: ``own_model_architecture`` for an unknown id, another family or another kind of task.
@@ -191,7 +191,7 @@ def check_input(value: Any) -> dict[str, Any]:
 
     Args:
         value: ``{"size", "mean", "std", "resize"}``; missing entries get the defaults (ImageNet
-            normalisation, ``stretch``; no size: the one the file gives).
+            normalization, ``stretch``; no size: the one the file gives).
 
     Returns:
         The checked settings.
@@ -460,7 +460,7 @@ def input_defaults(fmt: str) -> dict[str, Any]:
         fmt: format of the model.
 
     Returns:
-        ``mean``, ``std`` and ``resize``: values 0..1 and letterbox for Ultralytics, ImageNet normalisation
+        ``mean``, ``std`` and ``resize``: values 0..1 and letterbox for Ultralytics, ImageNet normalization
         and stretch for the others.
     """
     if fmt == "ultralytics":

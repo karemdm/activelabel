@@ -77,7 +77,7 @@ class Evil:
 class SegmentationModel(torch.nn.Module):
     """Answers like a YOLOv8 segmentation network: ``(predictions, (features, coefficients, protos))``.
 
-    One category, two mask coefficients: the first anchor (a 20 px box at the centre of the 64 px input) takes
+    One category, two mask coefficients: the first anchor (a 20 px box at the center of the 64 px input) takes
     the prototype that is inside everywhere, the second one scores too low to be kept.
     """
 
@@ -104,7 +104,7 @@ class OBBModel(torch.nn.Module):
         self.scale = torch.nn.Parameter(torch.ones(1))
 
     def forward(self, x):
-        # a 20 x 10 box at the centre of the 64 px input, turned a quarter (pi / 2)
+        # a 20 x 10 box at the center of the 64 px input, turned a quarter (pi / 2)
         column = torch.tensor([[32.0, 32.0, 20.0, 10.0, 0.9, np.pi / 2]])
         return (column.T.unsqueeze(0) * self.scale, None)
 
@@ -303,7 +303,7 @@ def test_an_ultralytics_checkpoint_is_read_and_run(own_model, predict, tmp_path,
     (label,) = next(e for e in events if e["event"] == "prediction")["labels"]
     # the box was 20 px wide in the 64 px letterboxed input of a 128 x 64 photo: 40 px of 128
     assert label["label"] == "gato" and label["bbox"][2] == pytest.approx(40 / 128, abs=0.01)
-    # read as Ultralytics' predict does: a 64 x 32 input, without the grey bands above and below
+    # read as Ultralytics' predict does: a 64 x 32 input, without the gray bands above and below
     assert DetectionModel.last_input == (1, 3, 32, 64)
 
 

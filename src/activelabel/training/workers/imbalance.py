@@ -1,4 +1,4 @@
-"""Two ways of favouring rare classes that should not be stacked (#884).
+"""Two ways of favoring rare classes that should not be stacked (#884).
 
 ``sampling`` (``balanced`` or ``repeat_factor``) draws the images of rare classes more often, and
 ``class_weights: inverse`` makes each example of a rare class weigh more in the loss. Each one alone corrects
@@ -40,7 +40,7 @@ def message(sampling: str) -> str:
         sampling: The sampling mode of the training.
 
     Returns:
-        One line saying why the two together favour the rare classes twice.
+        One line saying why the two together favor the rare classes twice.
     """
     return (
         f"Sampling '{sampling}' and inverse class weights are both on: the rare classes are drawn more often "

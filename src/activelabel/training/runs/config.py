@@ -57,13 +57,13 @@ class RunConfig:
         dataset: dataset version number.
         dataset_fingerprint: fingerprint of that version when the run was created.
         fold: ``None`` (version without folds), ``"all"`` or a fold index (K-fold versions).
-        model: catalogue id (with ``models``: the first of them in the order the run trains them).
-        models: the catalogue ids the grid varies as one more dimension (#730), in the order the run trains
+        model: catalog id (with ``models``: the first of them in the order the run trains them).
+        models: the catalog ids the grid varies as one more dimension (#730), in the order the run trains
             them; ``None`` when the run has one model.
         start: ``transfer``, ``finetune`` or ``scratch``.
         mode: ``single``, ``grid``, ``random`` (a random search, #968) or ``replicas`` (one configuration
             trained with each seed of ``grid['seed']``, #965).
-        params: hyperparameters set explicitly (the rest take the catalogue default).
+        params: hyperparameters set explicitly (the rest take the catalog default).
         grid: hyperparameter name -> list of values (grid mode); ``start`` may be a grid key.
         search: ``{trials, seed, space}`` of a random search (:mod:`~activelabel.training.runs.search`);
             ``None`` in the other modes.
@@ -122,7 +122,7 @@ class RunConfig:
             data: the options (only the keys of ``KEYS`` are allowed).
 
         Returns:
-            The configuration (not yet checked against the catalogue: see ``validate``).
+            The configuration (not yet checked against the catalog: see ``validate``).
 
         Raises:
             ConfigError: not a mapping, unknown key (for example a device or a path), a missing dataset or
@@ -191,7 +191,7 @@ class RunConfig:
             raise ConfigError("config_invalid_yaml", "The configuration is not valid YAML.") from None
 
     def model_ids(self) -> list[str]:
-        """The catalogue ids this run trains, in the order it trains them.
+        """The catalog ids this run trains, in the order it trains them.
 
         Returns:
             ``models``, or ``[model]`` when the run has one model.
@@ -199,10 +199,10 @@ class RunConfig:
         return list(self.models) if self.models else [self.model]
 
     def effective_params(self, model: ModelSpec | None = None) -> dict[str, Any]:
-        """Every parameter of the model (catalogue default unless set here), ``start`` included.
+        """Every parameter of the model (catalog default unless set here), ``start`` included.
 
         Args:
-            model: catalogue entry; by default the one named by ``self.model``.
+            model: catalog entry; by default the one named by ``self.model``.
 
         Returns:
             Parameter name to value.
@@ -299,7 +299,7 @@ class RunConfig:
 def validate(
     config: RunConfig, project_type: str, folds: int = 0, segmentation_mode: str | None = None
 ) -> RunConfig:
-    """Check a configuration against the catalogue and the dataset version.
+    """Check a configuration against the catalog and the dataset version.
 
     With ``models`` (the model as one more dimension of a grid, #730) every fixed value and every grid value
     is checked against each model, the models must share their kind of task, and the trainings counted
@@ -313,7 +313,7 @@ def validate(
             a semantic project cannot train an instance model (an instance one trains both kinds).
 
     Returns:
-        A normalised copy: default metric filled in, fold ``"all"`` for a K-fold version, the ``custom``
+        A normalized copy: default metric filled in, fold ``"all"`` for a K-fold version, the ``custom``
         augmentation level set when a list of techniques is given, ``models`` in the order the run trains
         them (:func:`run_order`) with ``model`` the first of them (``models`` is ``None`` with one model).
 
@@ -393,7 +393,7 @@ def validate(
 
 
 def double_compensations(children: list[RunConfig]) -> int:
-    """How many trainings favour rare classes twice: rebalanced sampling and inverse class weights (#884).
+    """How many trainings favor rare classes twice: rebalanced sampling and inverse class weights (#884).
 
     Both together are allowed (the worker warns again in the training log), so this does not refuse the
     configuration: the new-run dialog shows it, for a single training or for the combinations of a grid.
@@ -412,7 +412,7 @@ def run_order(models: list[ModelSpec]) -> list[ModelSpec]:
     """The order a grid trains its models in: the smallest first, then the ones of unknown size (#730).
 
     Args:
-        models: catalogue entries, in the order they were chosen.
+        models: catalog entries, in the order they were chosen.
 
     Returns:
         The models by ``params_m`` (ties and unknown sizes keep the order they were chosen in).
@@ -440,7 +440,7 @@ def _model_ids(value: Any) -> list[str] | None:
 
 
 def _models_of(config: RunConfig, project_type: str) -> list[ModelSpec]:
-    """The catalogue entries of a configuration's models, checked against the project type.
+    """The catalog entries of a configuration's models, checked against the project type.
 
     Args:
         config: the configuration (``models``, else ``model``).
@@ -514,7 +514,7 @@ def _check_grid(models: list[ModelSpec], config: RunConfig) -> dict[str, list[An
     """Check the grid lists against every model.
 
     Args:
-        models: the run's catalogue entries.
+        models: the run's catalog entries.
         config: the configuration (its fixed values and grid lists).
 
     Returns:
@@ -557,7 +557,7 @@ def _check_search(
     """Check the random search of a configuration (#968).
 
     Args:
-        models: the run's catalogue entries.
+        models: the run's catalog entries.
         config: the configuration (its mode, grid lists and search).
         params: the checked fixed hyperparameters.
 
@@ -584,7 +584,7 @@ def _check_pretrained(model: ModelSpec, start: str, grid: dict[str, list[Any]]) 
     """Refuse a start from pretrained weights for a model that has none (the fixed start or a grid list).
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         start: the fixed start of the configuration.
         grid: the checked grid lists (``start`` may be one).
 
@@ -636,7 +636,7 @@ def _values(model: ModelSpec, params: dict[str, Any], grid: dict[str, list[Any]]
     """Every value a hyperparameter takes in a run: the fixed one, the grid list or the model's default.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         params: the checked fixed hyperparameters.
         grid: the checked grid lists.
         name: the hyperparameter.
@@ -654,7 +654,7 @@ def _check_schedule(model: ModelSpec, params: dict[str, Any], grid: dict[str, li
     """Refuse a warmup or a patience that cannot fit in the epochs (any combination of a grid counts).
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         params: the checked fixed hyperparameters.
         grid: the checked grid lists.
 
@@ -693,7 +693,7 @@ def _check_augmentations(
     list; the level cannot be a grid list together with a list of techniques.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         params: the checked fixed hyperparameters (``augmentation`` may be added to them).
         grid: the checked grid lists.
         entries: the ``augmentations`` option of the configuration (``None`` when not given).
@@ -729,7 +729,7 @@ def _check_tiles(model: ModelSpec, config: RunConfig) -> None:
     """Refuse tile settings for a model that cannot train on tiles (#331).
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         config: the configuration (its fixed values and grid lists).
 
     Raises:
@@ -748,7 +748,7 @@ def _check_one(model: ModelSpec, name: str, value: Any) -> Any:
     """Check one value of a hyperparameter against the model's parameter spec.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         name: name of the hyperparameter.
         value: the value to check.
 
@@ -774,7 +774,7 @@ def _check_values(model: ModelSpec, values: dict[str, Any]) -> dict[str, Any]:
     """Check every fixed hyperparameter of a configuration.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
         values: hyperparameter name to value (``start`` is not allowed here).
 
     Returns:

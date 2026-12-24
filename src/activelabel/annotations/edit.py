@@ -1,7 +1,7 @@
 """Edit the labels of one image inside ActiveLabel (``GET/PUT /projects/{id}/images/{image_id}/labels``).
 
 The person reads the labels of an image with a ``revision`` and sends the whole new list back with that
-revision. The save is refused when the labels changed meanwhile (another edit, a synchronisation, an
+revision. The save is refused when the labels changed meanwhile (another edit, a synchronization, an
 import, a pre-annotation), when a class is not in the project (unless the person agrees to add it) and when
 a label does not pass the same checks as an import: the shape the project type needs, geometry inside the
 image and the number of points of a pose.
@@ -93,13 +93,13 @@ def revision(labels: list[Label]) -> str:
 
 
 def project_schema(project: Project) -> dict[str, Any]:
-    """What a reader needs to draw the labels of a project: classes, colours, keypoints and attributes.
+    """What a reader needs to draw the labels of a project: classes, colors, keypoints and attributes.
 
     Args:
         project: the project.
 
     Returns:
-        ``{classes, class_colors, keypoints, attributes}`` (``class_colors``: the colour of each class,
+        ``{classes, class_colors, keypoints, attributes}`` (``class_colors``: the color of each class,
         #1503; ``keypoints``: names, flip pairs and skeleton, see
         :meth:`activelabel.workspace.projects.Project.keypoint_schema`; ``attributes``: the label
         attributes, #702).
@@ -213,7 +213,7 @@ def _outside(label: Label) -> bool:
         label: a label whose shape passed :func:`_shape_ok`.
 
     Returns:
-        True when the box, a polygon or hole point or a labelled keypoint lies outside the image.
+        True when the box, a polygon or hole point or a labeled keypoint lies outside the image.
     """
     if label.bbox:
         x, y, w, h = label.bbox

@@ -5,7 +5,7 @@ from the model's categories to the project's classes; categories that are not ma
 Its weights are downloaded into the temporary folder of each pre-annotation and removed at the end,
 like every other download.
 
-The catalogue is data: each entry names the torchvision builder, the kind of task, the categories in
+The catalog is data: each entry names the torchvision builder, the kind of task, the categories in
 the order of the network's outputs (index 0 is the background) and where the weights come from.
 
 An open-vocabulary entry (#625: OWL-ViT, OWLv2, Grounding DINO of Hugging Face ``transformers``) has no
@@ -13,14 +13,14 @@ categories: it looks for the project's classes by their names, as typed, so it i
 always writes the project's current classes. Its builder is ``<architecture>:<Hub checkpoint>``
 (``training/workers/open_vocab.py`` runs it) and it needs ``transformers`` in the training environment.
 
-A classification entry (#728) is a network of the training catalogue (``training/catalog/``) with its
-ImageNet-1k weights and classifier as published: its builder is the catalogue id, its categories the 1000 of
+A classification entry (#728) is a network of the training catalog (``training/catalog/``) with its
+ImageNet-1k weights and classifier as published: its builder is the catalog id, its categories the 1000 of
 ImageNet (``imagenet_categories.py``, no background), and the classification worker builds it from
 :meth:`PublicModel.build` (``workers/classification.py``).
 
 The segmentation entries (#728) are torchvision networks with their published weights: Mask R-CNN ResNet-50
 FPN v2 (COCO 2017, instance masks; run by the prediction worker like the detectors) and the semantic networks
-of the training catalogue (DeepLabV3, LR-ASPP) with the weights torchvision trained on a subset of COCO 2017
+of the training catalog (DeepLabV3, LR-ASPP) with the weights torchvision trained on a subset of COCO 2017
 with the 20 Pascal VOC categories (``VOC_CATEGORIES``, 0 = background); the segmentation worker builds a
 semantic one from :meth:`PublicModel.build` (``workers/segmentation.py``).
 """
@@ -78,9 +78,9 @@ VOC_SOURCE = (
     "torchvision (BSD-3-Clause code); weights trained on a subset of COCO 2017 with the 20 Pascal VOC "
     "categories"
 )
-#: Kinds of task whose public networks are built from the training catalogue (:meth:`PublicModel.build`).
+#: Kinds of task whose public networks are built from the training catalog (:meth:`PublicModel.build`).
 CATALOGUE_KINDS = ("classification", "semantic")
-#: Family of a classification network → where its code and weights come from, and their licences.
+#: Family of a classification network → where its code and weights come from, and their licenses.
 IMAGENET_SOURCES = {
     "torchvision": f"torchvision (BSD-3-Clause code); {IMAGENET_TERMS}",
     "timm": f"timm (Apache-2.0 code; the weights' license is on their Hugging Face card); {IMAGENET_TERMS}",
@@ -92,11 +92,11 @@ class PublicModel:
     """One public model.
 
     Attributes:
-        id: catalogue id.
+        id: catalog id.
         label: name shown on screen.
         task_kind: ``detection``, ``keypoints``, ``classification``, ``instance`` or ``semantic``.
         builder: torchvision.models.detection builder name (detection, keypoints, instance),
-            ``<architecture>:<checkpoint>`` of an open-vocabulary model, or the catalogue id of a
+            ``<architecture>:<checkpoint>`` of an open-vocabulary model, or the catalog id of a
             classification or semantic segmentation network.
         categories: output categories in index order (0 = background, only the background for an
             open-vocabulary model; classification: no background).
@@ -106,7 +106,7 @@ class PublicModel:
         keypoints: keypoint names (keypoint models only).
         open_vocabulary: it looks for the project's classes by name (no categories, no mapping).
         packages: what it needs in the training environment.
-        source: where the code and the weights come from, and their licences.
+        source: where the code and the weights come from, and their licenses.
         top1: ImageNet-1k top-1 accuracy (%) torchvision reports for the weights of a classification
             network; None when not given.
         mask_map: COCO mask mAP torchvision reports for an instance segmentation model; None otherwise.
@@ -145,7 +145,7 @@ class PublicModel:
 
         Returns:
             ``{model, family, image_size}``: the name torchvision or timm builds it by, its family and its
-            input size (the catalogue's); empty for any other entry.
+            input size (the catalog's); empty for any other entry.
         """
         network = get_model(self.builder) if self.task_kind in CATALOGUE_KINDS else None
         if network is None:
@@ -157,7 +157,7 @@ class PublicModel:
 
         Returns:
             The model as a dict, with ``categories`` as a list and ``classes`` and ``family`` (``torchvision``
-            or ``timm`` for a network of the training catalogue, else None) added.
+            or ``timm`` for a network of the training catalog, else None) added.
         """
         data = asdict(self)
         data["categories"] = list(self.categories)
@@ -169,7 +169,7 @@ class PublicModel:
 
 
 def _imagenet(model_id: str, note: str, top1: float | None = None) -> PublicModel:
-    """A classification network of the training catalogue with its ImageNet-1k weights (#728).
+    """A classification network of the training catalog with its ImageNet-1k weights (#728).
 
     Args:
         model_id: id of the network in ``training/catalog/`` (torchvision or timm).
@@ -177,10 +177,10 @@ def _imagenet(model_id: str, note: str, top1: float | None = None) -> PublicMode
         top1: ImageNet-1k top-1 accuracy torchvision reports for the weights, when known.
 
     Returns:
-        The public model (id ``imagenet_<model_id>``), with its size and packages taken from the catalogue.
+        The public model (id ``imagenet_<model_id>``), with its size and packages taken from the catalog.
 
     Raises:
-        ValueError: the catalogue has no such network.
+        ValueError: the catalog has no such network.
     """
     network = get_model(model_id)
     if network is None:
@@ -202,7 +202,7 @@ def _imagenet(model_id: str, note: str, top1: float | None = None) -> PublicMode
 
 
 def _voc(model_id: str, note: str, miou: float) -> PublicModel:
-    """A semantic segmentation network of the training catalogue with torchvision's COCO-VOC weights (#728).
+    """A semantic segmentation network of the training catalog with torchvision's COCO-VOC weights (#728).
 
     Args:
         model_id: id of the torchvision network in ``training/catalog/``.
@@ -210,10 +210,10 @@ def _voc(model_id: str, note: str, miou: float) -> PublicModel:
         miou: mean IoU torchvision reports for the weights (on COCO 2017 val with the VOC categories).
 
     Returns:
-        The public model (id ``voc_<model_id>``), with its size and packages taken from the catalogue.
+        The public model (id ``voc_<model_id>``), with its size and packages taken from the catalog.
 
     Raises:
-        ValueError: the catalogue has no such semantic segmentation network of torchvision.
+        ValueError: the catalog has no such semantic segmentation network of torchvision.
     """
     network = get_model(model_id)
     if network is None or network.task_kind != "semantic" or network.family != "torchvision":
@@ -371,7 +371,7 @@ def public_for(project_type: str | None) -> list[PublicModel]:
         project_type: project type (``detection``, ``keypoints``...), or ``None`` for every model.
 
     Returns:
-        The matching public models, in catalogue order.
+        The matching public models, in catalog order.
     """
     return [m for m in PUBLIC_MODELS if project_type is None or PROJECT_TYPE.get(m.task_kind) == project_type]
 

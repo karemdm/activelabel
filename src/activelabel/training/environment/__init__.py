@@ -1,1 +1,1 @@
-"""The on-demand training environment: set-up, devices, downloads, processes and licences."""
+"""The on-demand training environment: set-up, devices, downloads, processes and licenses."""

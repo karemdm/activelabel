@@ -274,7 +274,7 @@ def _check_value(spec: dict[str, Any], value: str, what: str) -> None:
 
 
 class Validator:
-    """Checks and normalises annotation objects against one task (and optionally one job's frames)."""
+    """Checks and normalizes annotation objects against one task (and optionally one job's frames)."""
 
     def __init__(self, labels: dict[int, dict[str, Any]], size: int, frames: range, ids_ok: bool) -> None:
         """Create the validator.
@@ -399,14 +399,14 @@ class Validator:
         return rotation
 
     def shape(self, raw: Any, what: str) -> dict[str, Any]:
-        """Validate and normalise one shape (with defaults filled in, as CVAT returns it).
+        """Validate and normalize one shape (with defaults filled in, as CVAT returns it).
 
         Args:
             raw: the shape received.
             what: where it is, for the error text.
 
         Returns:
-            The normalised shape.
+            The normalized shape.
 
         Raises:
             BadRequest: anything CVAT would refuse.
@@ -457,7 +457,7 @@ class Validator:
             what: where it is, for the error text.
 
         Returns:
-            The normalised parts.
+            The normalized parts.
 
         Raises:
             BadRequest: parts on a non-skeleton, or parts that do not fit the sublabels.
@@ -498,14 +498,14 @@ class Validator:
         return {"label_id": sub["id"], "shapes": shapes, "attributes": [], "group": 0, "source": "manual"}
 
     def tag(self, raw: Any, what: str) -> dict[str, Any]:
-        """Validate and normalise one tag.
+        """Validate and normalize one tag.
 
         Args:
             raw: the tag received.
             what: where it is, for the error text.
 
         Returns:
-            The normalised tag.
+            The normalized tag.
 
         Raises:
             BadRequest: anything CVAT would refuse.
@@ -542,7 +542,7 @@ class Validator:
             what: where it is, for the error text.
 
         Returns:
-            The normalised keyframes, in frame order.
+            The normalized keyframes, in frame order.
 
         Raises:
             BadRequest: empty, mixed types, repeated or out-of-range frames, bad geometry.
@@ -588,14 +588,14 @@ class Validator:
         return sorted(out, key=lambda s: s["frame"])
 
     def track(self, raw: Any, what: str) -> dict[str, Any]:
-        """Validate and normalise one track.
+        """Validate and normalize one track.
 
         Args:
             raw: the track received.
             what: where it is, for the error text.
 
         Returns:
-            The normalised track.
+            The normalized track.
 
         Raises:
             BadRequest: anything CVAT would refuse.

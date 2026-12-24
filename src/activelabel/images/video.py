@@ -330,7 +330,7 @@ def extract_frames(
         ``(frame index, file)`` in order; fewer than planned when the file ends early.
 
     Raises:
-        Cancelled: the job was cancelled (the caller removes ``target``).
+        Cancelled: the job was canceled (the caller removes ``target``).
         ValueError: a frame cannot be encoded as JPEG.
     """
     total = plan(start, stop, step)["frames"]

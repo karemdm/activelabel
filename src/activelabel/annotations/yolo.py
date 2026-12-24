@@ -1,7 +1,7 @@
 """YOLO (Ultralytics) txt labels: detection, segmentation and pose.
 
 Line shapes: ``cls cx cy w h`` (5 values) is a box; an odd count above 5 is a polygon; pose lines
-(``cls cx cy w h`` plus ``x y [v]`` per point) are recognised when ``kpt_shape`` is in data.yaml, or when
+(``cls cx cy w h`` plus ``x y [v]`` per point) are recognized when ``kpt_shape`` is in data.yaml, or when
 ``(n - 5)`` is a multiple of 3. A line with an odd count that fits both (2, 4, 6... points) is a pose when
 a visibility value is 2, a polygon when one is not 0, 1 or 2; otherwise it is settled by the other lines
 of the dataset and reported (``yolo_pose_ambiguous``): ``kpt_shape`` in data.yaml removes the doubt.

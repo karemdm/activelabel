@@ -1,4 +1,4 @@
-"""Groups drawn on the similarity map (#1290): a name, a colour, an outline and the images inside it.
+"""Groups drawn on the similarity map (#1290): a name, a color, an outline and the images inside it.
 
 A group is its images: it keeps their ids. Its outline is only how it shows on a map. The one drawn stays
 while
@@ -50,7 +50,7 @@ class DrawnGroup:
     Attributes:
         id: Its id (stays when it is renamed or drawn again).
         name: Its name, unique in the project without regard to case.
-        color_index: Its colour, 0 to 7.
+        color_index: Its color, 0 to 7.
         polygon: The corners of the outline drawn, in positions of the map (0 to 1); empty when it was never
             drawn.
         ids: The images of the group.
@@ -302,7 +302,7 @@ class GroupStore:
 
         Args:
             name: Its name.
-            color_index: Its colour, 0 to 7.
+            color_index: Its color, 0 to 7.
             polygon: Its outline (empty with ``ids``: it gets the outline of its images).
             points: The points of the map (every one, not a sample).
             version: The version of those points.
@@ -340,7 +340,7 @@ class GroupStore:
             return shown(group, version, points)
 
     def change(self, group_id: str, version: str, points: dict[str, Any], **fields: Any) -> dict[str, Any]:
-        """Rename a group, change its colour or draw its outline again.
+        """Rename a group, change its color or draw its outline again.
 
         Args:
             group_id: The group.

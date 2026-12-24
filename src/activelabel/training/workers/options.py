@@ -5,7 +5,7 @@ evaluation, pre-annotation and ONNX export:
 
 - ``stretch``: both sides scaled to the square (the proportions change);
 - ``letterbox``: the longer side fits, the rest is filled (the proportions stay, nothing is cut);
-- ``center_crop``: the shorter side fits, the centre is kept (the proportions stay, the edges are cut).
+- ``center_crop``: the shorter side fits, the center is kept (the proportions stay, the edges are cut).
 
 Each policy is one scale per axis plus a shift (an affine matrix), so boxes, masks and keypoints go into the
 network and come back to the photo with the same numbers.

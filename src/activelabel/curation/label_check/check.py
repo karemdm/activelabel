@@ -11,7 +11,7 @@ matching). The row of an image, as saved in ``mistakenness.json``:
 - ``hardness``: how undecided the model is, only with the model's logits (else None);
 - ``issue``, ``suggested`` and ``confidence`` (classification): whether confident learning finds the label to
   be an error, the class to suggest instead (its confident class, else the likeliest one when it is not the
-  labelled one, #1936) and the probability of that class; ``issue`` is None when it was not computed (no
+  labeled one, #1936) and the probability of that class; ``issue`` is None when it was not computed (no
   logits);
 - ``wrong_class`` and ``objects`` (objects): the count of wrong-class labels and the flagged objects
   (``label_objects.check_image``).
@@ -34,7 +34,7 @@ DIGITS = 6
 
 
 def _given(truth: dict[str, list[Label]], ids: list[str], classes: list[str | None]) -> Any:
-    """The class each image is labelled with, as an index of ``classes`` (-1 when it is not one of them).
+    """The class each image is labeled with, as an index of ``classes`` (-1 when it is not one of them).
 
     Args:
         truth: Image id to its labels.
@@ -62,7 +62,7 @@ def classification_rows(
             no longer has).
 
     Returns:
-        Image id to its row, for the labelled images whose best class is one of the project's.
+        Image id to its row, for the labeled images whose best class is one of the project's.
     """
     ids = sorted(i for i in logits if truth.get(i) and len(logits[i]) == len(classes))
     if not ids:
@@ -98,7 +98,7 @@ def classification_rows_from_labels(
         predictions: Image id to the model's labels, each with a ``score``.
 
     Returns:
-        Image id to its row (no ``hardness``, ``issue`` None), for the labelled images the model gave a class.
+        Image id to its row (no ``hardness``, ``issue`` None), for the labeled images the model gave a class.
     """
     best = {
         i: max(found, key=lambda lb: lb.score or 0.0)
@@ -141,7 +141,7 @@ def object_rows(
             list: all its labels are then spurious).
 
     Returns:
-        Image id to its row, for the labelled images the model looked at.
+        Image id to its row, for the labeled images the model looked at.
     """
     return {
         i: {**label_objects.check_image(task, found, truth[i]), "hardness": None}
@@ -157,7 +157,7 @@ def score(
     logits: dict[str, list[float]] | None = None,
     classes: list[str | None] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """The row of every labelled image the model looked at.
+    """The row of every labeled image the model looked at.
 
     Args:
         task: The task of the project.

@@ -1,4 +1,4 @@
-"""HTTP API of the class suggestions from neighbours (see ``active_learning.neighbours``)."""
+"""HTTP API of the class suggestions from neighbors (see ``active_learning.neighbours``)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class NeighboursBody(Body):
 
 @router.post("/projects/{project_id}/suggest/neighbours")
 def post_neighbours(project_id: int, body: NeighboursBody, state: AppState = STATE) -> dict[str, Any]:
-    """Give every unlabelled image of a scope a pre-annotation voted by its labelled neighbours.
+    """Give every unlabelled image of a scope a pre-annotation voted by its labeled neighbors.
 
     Args:
         project_id: Id of the project.
@@ -45,7 +45,7 @@ def post_neighbours(project_id: int, body: NeighboursBody, state: AppState = STA
 
     Raises:
         ApiError: 400 with the code of the refusal (another project type, no similarity map, too few
-            labelled images per class).
+            labeled images per class).
     """
     state.project(project_id)
     wanted = {

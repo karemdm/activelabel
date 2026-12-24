@@ -90,7 +90,7 @@ def test_merge_adds_only_the_classes_of_the_labels_it_added(tmp_path, fmt):
     rig.load(BUILDERS[fmt]({"a.png": [("cat", 1, 1, 5, 5)]}, ["cat"]))
     only = {"a.png": [("fish", 2, 2, 5, 5)], "b.png": [("dog", 2, 2, 5, 5)]}
     rig.load(BUILDERS[fmt](only, ["cat", "dog", "fish"]), mode="merge")
-    assert rig.classes() == ["cat", "dog"]  # fish was only on a labelled image that was skipped
+    assert rig.classes() == ["cat", "dog"]  # fish was only on a labeled image that was skipped
 
 
 # -- classes ---------------------------------------------------------------------------------------------

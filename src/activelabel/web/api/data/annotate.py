@@ -238,7 +238,7 @@ def _pull_job(
     progress: Progress,
     auto_apply: bool = False,
 ) -> dict[str, Any]:
-    """Body of the ``annotate_pull`` job: read the annotations back, summarise and keep them for applying.
+    """Body of the ``annotate_pull`` job: read the annotations back, summarize and keep them for applying.
 
     With ``auto_apply`` (the "Enviar ao ActiveLabel" button of the FiftyOne App) the edits are applied at
     once when nothing needs a look (see :func:`activelabel.annotate.session_flow.needs_review`) and the
@@ -283,7 +283,7 @@ def pull(
     apply: str = Query("", pattern="^(|auto)$"),
     state: AppState = STATE,
 ) -> dict[str, Any]:
-    """Read the annotations back and summarise the changes (job; result ``{session, diff}``).
+    """Read the annotations back and summarize the changes (job; result ``{session, diff}``).
 
     Args:
         project_id: Id of the project.

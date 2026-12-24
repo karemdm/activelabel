@@ -96,7 +96,7 @@ class CvatMedia(CvatBase):
 
         Raises:
             ToolError: the backup could not be made, downloaded or does not contain the video.
-            Cancelled: the job was cancelled while CVAT was making the backup.
+            Cancelled: the job was canceled while CVAT was making the backup.
         """
         api = self._api(settings)
         meta = api.get(f"/api/tasks/{task_id}/data/meta") or {}

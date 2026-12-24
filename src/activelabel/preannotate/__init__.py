@@ -1,1 +1,1 @@
-"""Model-assisted labelling: pre-annotation runs, their options and boxes to masks."""
+"""Model-assisted labeling: pre-annotation runs, their options and boxes to masks."""

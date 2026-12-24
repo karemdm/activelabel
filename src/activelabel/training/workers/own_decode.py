@@ -77,10 +77,10 @@ def _tensors(value: Any) -> list[Any]:
 def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any, Any, Any, Any, bool]:
     """Candidates of a YOLO output above ``threshold`` (before NMS), in input pixels.
 
-    Two layouts are read: one column per anchor ``(1, 4 + count + extra, anchors)`` with the box as centre,
+    Two layouts are read: one column per anchor ``(1, 4 + count + extra, anchors)`` with the box as center,
     width and height and one score per category (YOLOv8, YOLO11), and one row per detection
     ``(1, n, 6 + extra)`` with four box values, the score and the category (end-to-end heads such as YOLO26:
-    ``x1, y1, x2, y2``, or centre, width and height for oriented boxes). ``extra`` columns follow: keypoints
+    ``x1, y1, x2, y2``, or center, width and height for oriented boxes). ``extra`` columns follow: keypoints
     (3 per point), mask coefficients or the angle of an oriented box.
 
     Args:
@@ -91,7 +91,7 @@ def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any,
 
     Returns:
         ``(four box values (n, 4), categories from 0 (n,), scores (n,), extra columns (n, extra), centred)``:
-        ``centred`` is True for the column layout (centre, width, height).
+        ``centred`` is True for the column layout (center, width, height).
 
     Raises:
         ValueError: the output has neither layout.
@@ -136,7 +136,7 @@ def scored_points(points: Any, logits: Any) -> Any:
 
 
 def corners_of(four: Any) -> Any:
-    """Boxes ``[x1, y1, x2, y2]`` of boxes given as centre, width and height.
+    """Boxes ``[x1, y1, x2, y2]`` of boxes given as center, width and height.
 
     Args:
         four: array ``(n, 4)`` of ``cx, cy, w, h``.
@@ -172,7 +172,7 @@ def yolo_decode(
 
 
 def oriented_corners(four: Any, angles: Any) -> Any:
-    """The four corners of oriented boxes (centre, width, height and angle, as Ultralytics' OBB models give).
+    """The four corners of oriented boxes (center, width, height and angle, as Ultralytics' OBB models give).
 
     Args:
         four: array ``(n, 4)`` of ``cx, cy, w, h``.
@@ -329,7 +329,7 @@ def semantic_of(logits: Any, width: int, height: int, size: int, policy: str) ->
 
 
 def to_array(image: Any, size: int, policy: str, mean: Any, std: Any) -> Any:
-    """The ``(1, 3, size, size)`` float32 input of a photo, normalised.
+    """The ``(1, 3, size, size)`` float32 input of a photo, normalized.
 
     Args:
         image: RGB PIL image.

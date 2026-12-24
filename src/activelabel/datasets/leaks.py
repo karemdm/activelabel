@@ -10,7 +10,7 @@ duplicate of the curation:
   size matches an image of another part;
 - ``phash``: perceptual hashes within ``phash_distance`` bits (images measured by the curation);
 - ``map``: embeddings of the similarity map within ``embedding_distance`` (cosine), each image against its
-  nearest neighbours in the other parts (the idea of FiftyOne's ``compute_leaky_splits``, on the saved
+  nearest neighbors in the other parts (the idea of FiftyOne's ``compute_leaky_splits``, on the saved
   embeddings, so the preview needs neither FiftyOne nor its database).
 
 The split keeps the curation's near duplicates together, so pairs found here come from frames of a video cut

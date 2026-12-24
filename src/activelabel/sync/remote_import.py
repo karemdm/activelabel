@@ -308,7 +308,7 @@ def _attach_video(
 
     Never fails the import: without the video (not a video task, tool without the feature, download or
     probe problem, selection that does not fit) the task stays as images, with a warning when a video
-    was expected. Only a cancelled job stops here.
+    was expected. Only a canceled job stops here.
 
     Args:
         project_dir: Folder of the project.
@@ -325,7 +325,7 @@ def _attach_video(
             report turns it into the ``video_as_images`` problem); None to skip it.
 
     Raises:
-        Cancelled: the job was cancelled while the tool was preparing the video.
+        Cancelled: the job was canceled while the tool was preparing the video.
     """
     name = str(spec.get("name") or spec["remote_task"])
     folder = Path(tempfile.mkdtemp(prefix="activelabel-video-"))

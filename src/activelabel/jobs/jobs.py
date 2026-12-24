@@ -96,7 +96,7 @@ def failure_fields(exc: BaseException) -> dict[str, Any]:
 
 
 class Cancelled(Exception):
-    """The job was cancelled by the user."""
+    """The job was canceled by the user."""
 
 
 class RecordedFailure(Exception):
@@ -108,7 +108,7 @@ class RecordedFailure(Exception):
 
 
 def check_cancelled() -> None:
-    """Stop here if the job running in this thread was cancelled (nothing happens outside a job).
+    """Stop here if the job running in this thread was canceled (nothing happens outside a job).
 
     Raises:
         Cancelled: when cancellation of the current job was requested.
@@ -119,7 +119,7 @@ def check_cancelled() -> None:
 
 
 def pause(seconds: float) -> None:
-    """Wait ``seconds``, waking up at once when the job running in this thread is cancelled.
+    """Wait ``seconds``, waking up at once when the job running in this thread is canceled.
 
     Args:
         seconds: How long to wait, in seconds.
@@ -236,7 +236,7 @@ class Progress:
         self.update(done=start + round((end - start) * fraction), message=message)
 
     def check(self) -> None:
-        """Stop here if the job was cancelled.
+        """Stop here if the job was canceled.
 
         Raises:
             Cancelled: when cancellation was requested.
@@ -381,7 +381,7 @@ class JobManager:
 
         Args:
             job: the job to update.
-            cancel: set when the job is cancelled; a job cancelled before it starts does not run.
+            cancel: set when the job is canceled; a job canceled before it starts does not run.
             function: the work of the job.
         """
         try:
@@ -405,7 +405,7 @@ class JobManager:
 
         Args:
             job: the job to update.
-            cancel: set when the job is cancelled.
+            cancel: set when the job is canceled.
             function: the work of the job.
         """
         if cancel.is_set():

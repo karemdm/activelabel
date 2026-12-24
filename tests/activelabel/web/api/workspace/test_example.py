@@ -2,7 +2,7 @@ from api_client import make_client
 
 
 def test_example_project_has_real_images_classes_and_partial_labels(tmp_path):
-    """#1457: the example is a classification project: 40 images, 4 classes, 24 already labelled."""
+    """#1457: the example is a classification project: 40 images, 4 classes, 24 already labeled."""
     client, _ = make_client(tmp_path)
     project = client.post("/api/projects/example", json={"name": "Example", "description": "d"}).json()
     assert project["name"] == "Example" and project["task"] == "classification"

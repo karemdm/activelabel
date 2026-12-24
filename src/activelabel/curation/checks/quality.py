@@ -141,8 +141,8 @@ def measure_images(
 ) -> int:
     """Measure active images that have no metrics or no perceptual hash yet (all with ``recompute``).
 
-    Results are saved every ``SAVE_EVERY`` images and when the run ends or is cancelled, so a
-    cancelled run keeps what it measured. Files that cannot be read (damaged, or too large to be
+    Results are saved every ``SAVE_EVERY`` images and when the run ends or is canceled, so a
+    canceled run keeps what it measured. Files that cannot be read (damaged, or too large to be
     safe) are skipped and stay unmeasured.
 
     Args:
@@ -155,7 +155,7 @@ def measure_images(
         How many images were measured.
 
     Raises:
-        Cancelled: the user cancelled (after saving what was measured).
+        Cancelled: the user canceled (after saving what was measured).
     """
     todo = [r for r in manifest.active() if recompute or not r.metrics or not r.phash]
     if progress:

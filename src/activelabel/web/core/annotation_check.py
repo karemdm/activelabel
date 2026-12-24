@@ -68,7 +68,7 @@ def check_staged(
         The report of what is in the files, with the ``token`` and whether the project has annotations.
 
     Raises:
-        ApiError: the format is not recognised or the files cannot be read, or a video format has no task.
+        ApiError: the format is not recognized or the files cannot be read, or a video format has no task.
     """
     project = state.project(project_id)
     manifest = state.manifest_with_images(project_id)

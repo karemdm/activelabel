@@ -354,7 +354,7 @@ def same_without_ids(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def rotated_box(pts: list[float], degrees: float) -> list[float]:
-    """Pixel box ``[x0, y0, x1, y1]`` that encloses a rectangle rotated clockwise around its centre.
+    """Pixel box ``[x0, y0, x1, y1]`` that encloses a rectangle rotated clockwise around its center.
 
     Args:
         pts: ``[xtl, ytl, xbr, ybr]``.
@@ -443,7 +443,7 @@ def decorate(env: Env) -> dict[int, dict[str, Any]]:
     """Give the shapes of img0 everything a person adds in CVAT; return them by label id.
 
     Args:
-        env: the environment (synchronised).
+        env: the environment (synchronized).
 
     Returns:
         ``{label id: stored shape}``.
@@ -476,7 +476,7 @@ def add_unsupported(env: Env) -> None:
     """Draw an ellipse, a polyline and a mask on img0 and an oblong cuboid-free set of extras.
 
     Args:
-        env: the environment (synchronised, detection).
+        env: the environment (synchronized, detection).
     """
     any_label = env.label_id("cat")
     env.server.add_shape(

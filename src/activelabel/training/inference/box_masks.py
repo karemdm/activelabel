@@ -11,7 +11,7 @@ pre-annotation:
 
 Rules that keep people's work safe: an object with an outline is never touched (a person's mask is never
 replaced), and an object that changed while the job ran (moved, re-classed, outlined or deleted) is left as it
-is. Nothing is written when the job is cancelled or fails.
+is. Nothing is written when the job is canceled or fails.
 
 In a Task made from a video, the boxes are propagated instead (SAM 2.1 video predictor): the frames that
 have boxes to segment in the chosen range are the *key frames*; each box is the prompt of one object (its
@@ -72,7 +72,7 @@ class SamModel:
         key: Identifier sent to the worker and written as the ``model`` of the suggestions.
         label: Name shown in the interface (model names are not translated).
         checkpoint: The Hugging Face Hub repository of the weights.
-        licence: Licence of the weights.
+        licence: License of the weights.
         size_mb: Approximate download size of the weights, in MB.
     """
 
@@ -582,7 +582,7 @@ def run(
     """
     state = store(project_dir)
     with state.lock:
-        if state.read().get("status") != QUEUED:  # cancelled while waiting
+        if state.read().get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now(), phase="environment", done=0, message="")
     tmp: Path | None = None

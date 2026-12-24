@@ -674,7 +674,7 @@ def save_annotations(
     With ``handed_over`` the caller gives the set away (it never changes it again), and every list of labels
     it shares with the cached set is unchanged (:func:`activelabel.annotations.edit.save_image_labels`
     replaces the list of one image). The set itself is then kept, and the JSON text of the lists already
-    written is reused, so saving one image of a big project does not serialise every label again (#1957).
+    written is reused, so saving one image of a big project does not serialize every label again (#1957).
     The file is still written whole and atomically, in the same format.
 
     Args:

@@ -243,7 +243,7 @@ def public_key(model_id: str) -> str:
     """The key under which the cache records the weights of a public model.
 
     Args:
-        model_id: The catalogue id of the public model.
+        model_id: The catalog id of the public model.
 
     Returns:
         ``public:<id>`` (it cannot clash with the key of an embedding model).

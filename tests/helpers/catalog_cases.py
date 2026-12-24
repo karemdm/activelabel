@@ -5,7 +5,7 @@ from pathlib import Path
 
 from activelabel.training.catalog.registry import MODELS
 
-#: Families listed in the catalogue that no worker trains yet (the API refuses them, the form hides them).
+#: Families listed in the catalog that no worker trains yet (the API refuses them, the form hides them).
 NOT_TRAINABLE: set[str] = set()
 
 
@@ -20,7 +20,7 @@ def _is_params(node: ast.expr) -> bool:
     )
 
 
-#: Helpers of another worker that a worker calls with its spec (the regression worker builds and optimises its
+#: Helpers of another worker that a worker calls with its spec (the regression worker builds and optimizes its
 #: network with the classification worker's functions, #619).
 BORROWED = {"regression.py": ("classification.py", ("make_optimizer",))}
 

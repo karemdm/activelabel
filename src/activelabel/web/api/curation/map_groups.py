@@ -102,7 +102,7 @@ def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> d
 
     Args:
         project_id: Id of the project.
-        body: The name, the colour (0 to 7), the outline (positions of the map, 0 to 1) and, optionally,
+        body: The name, the color (0 to 7), the outline (positions of the map, 0 to 1) and, optionally,
             the ids of its images (then the outline may be left out: it is worked out from the images).
         state: The shared state of the application.
 
@@ -123,7 +123,7 @@ def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> d
 def change_group(
     project_id: int, group_id: str, body: GroupChange, state: AppState = STATE
 ) -> dict[str, Any]:
-    """Rename a group, change its colour or draw its outline again.
+    """Rename a group, change its color or draw its outline again.
 
     Args:
         project_id: Id of the project.

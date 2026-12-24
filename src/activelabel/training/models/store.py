@@ -61,8 +61,8 @@ def export_formats(card: dict[str, Any]) -> list[str]:
         card: the model's card (``model.json``).
 
     Returns:
-        The catalogue's export formats of the model; none for a public model (it has no weights here), an own
-        model (its file stays as it was sent) or a model the catalogue no longer has.
+        The catalog's export formats of the model; none for a public model (it has no weights here), an own
+        model (its file stays as it was sent) or a model the catalog no longer has.
     """
     spec = get_model(str(card.get("model") or ""))
     if card.get("source") in ("public", "own") or spec is None:
@@ -73,7 +73,7 @@ def export_formats(card: dict[str, Any]) -> list[str]:
 def savable(run: dict[str, Any]) -> bool:
     """Whether a run can be saved as a model (``ModelStore.save_run``).
 
-    A finished run can; so can a grid or all-folds run that was cancelled or failed after some of its
+    A finished run can; so can a grid or all-folds run that was canceled or failed after some of its
     trainings finished: they were ranked and the best one's weights are in the run's folder (#1934).
 
     Args:
@@ -245,7 +245,7 @@ class ModelStore:
         config = runs.child_config(run_number, best_child) if best_child else run_config
         results = runs.results(run_number) or {}
         spec = get_model(config.model)
-        # a regression of two targets or more is shown by its normalised error (``selection``, #2598)
+        # a regression of two targets or more is shown by its normalized error (``selection``, #2598)
         metric = (
             results.get("selection")
             or results.get("metric")
@@ -348,7 +348,7 @@ class ModelStore:
         """Points per object a pose model was trained with (read from its dataset version's labels).
 
         Args:
-            spec: catalogue entry of the model, or ``None``.
+            spec: catalog entry of the model, or ``None``.
             dataset: number of the dataset version.
 
         Returns:

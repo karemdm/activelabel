@@ -1,4 +1,4 @@
-"""The class settings of a project (#1391): colours, rename everywhere and the counts per class."""
+"""The class settings of a project (#1391): colors, rename everywhere and the counts per class."""
 
 from api_client import make_client, upload
 from sample_images import make_image
@@ -26,7 +26,7 @@ def test_colours_are_validated_and_follow_the_classes(tmp_path):
     bad = client.patch("/api/projects/1", json={"class_colors": {"cat": "red"}})
     assert bad.status_code == 400 and bad.json()["code"] == "class_color_invalid"
     reordered = client.patch("/api/projects/1", json={"classes": ["dog", "cat"]})
-    assert list(reordered.json()["class_colors"]) == ["dog", "cat"]  # the colours stay with their class
+    assert list(reordered.json()["class_colors"]) == ["dog", "cat"]  # the colors stay with their class
     removed = client.patch(
         "/api/projects/1", json={"classes": ["dog"], "classes_action": "remove_annotations"}
     )

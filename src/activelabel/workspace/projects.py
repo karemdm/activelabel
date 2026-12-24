@@ -40,7 +40,7 @@ MAX_CLASSES = 1000
 SEGMENTATION_MODES = ("instance", "semantic")
 DEFAULT_SEGMENTATION_MODE = "instance"  # a project with no mode (made before it existed) is an instance one
 KEYPOINT_FIELDS = frozenset({"keypoint_names", "keypoint_flip_pairs", "keypoint_skeleton"})
-#: A class colour: a slot of the palette of 12 (``cat-1`` to ``cat-12``) or a custom ``#rrggbb``.
+#: A class color: a slot of the palette of 12 (``cat-1`` to ``cat-12``) or a custom ``#rrggbb``.
 CLASS_COLOR = re.compile(r"^(cat-([1-9]|1[0-2])|#[0-9a-fA-F]{6})$")
 RESERVED_CLASS_NAMES = frozenset({"background", "__background__"})  # the detectors' own name for "no object"
 
@@ -69,8 +69,8 @@ class Project:
             gives them (empty: none).
         segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None`` in a file made
             before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
-        class_colors: the colour a class was given in the settings (``{class: "cat-3" | "#rrggbb"}``); a class
-            without one has the palette colour of its place in ``classes``.
+        class_colors: the color a class was given in the settings (``{class: "cat-3" | "#rrggbb"}``); a class
+            without one has the palette color of its place in ``classes``.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -234,11 +234,11 @@ def check_classes(classes: list[str] | tuple[str, ...]) -> None:
 
 
 def clean_class_colors(colors: dict[str, str], classes: list[str] | tuple[str, ...]) -> dict[str, str]:
-    """Check the colours given to classes and keep the ones of the classes the project has.
+    """Check the colors given to classes and keep the ones of the classes the project has.
 
     Args:
-        colors: ``{class: colour}`` as sent (a colour is ``cat-1`` to ``cat-12`` or ``#rrggbb``).
-        classes: the classes of the project; a colour of another name is dropped, and one whose name differs
+        colors: ``{class: colour}`` as sent (a color is ``cat-1`` to ``cat-12`` or ``#rrggbb``).
+        classes: the classes of the project; a color of another name is dropped, and one whose name differs
             only in letter case from a class goes to the class's spelling.
 
     Returns:

@@ -6,7 +6,7 @@ come from.
 Worked out from the saved map (``points``: ids, 2-D positions and groups) and the annotations, over the active
 images only. The mix of classes counts images in a classification project (one class each) and objects in the
 others; a regression project gives the minimum, mean and maximum of each target instead. The typical image is
-the one the map saved for the cluster while it stays active, else the active image closest to the centre of
+the one the map saved for the cluster while it stays active, else the active image closest to the center of
 the cluster on the map (the same rule finds one for the images without a cluster).
 """
 
@@ -71,7 +71,7 @@ def typical_image(data: dict[str, Any], group: int, found: Members) -> str | Non
 
     Returns:
         The typical image saved for the cluster while it is one of ``found``, else the image of ``found``
-        closest to their centre on the map; None without images.
+        closest to their center on the map; None without images.
     """
     if not found.ids:
         return None
@@ -82,7 +82,7 @@ def typical_image(data: dict[str, Any], group: int, found: Members) -> str | Non
 
 
 def central(found: Members) -> str | None:
-    """The image closest to the centre of some images on the map.
+    """The image closest to the center of some images on the map.
 
     Args:
         found: The images and their positions.
@@ -259,7 +259,7 @@ def cluster_stats(
 
 
 def image_marks(annotations: AnnotationSet | None, active: set[str], classes: list[str]) -> dict[str, Any]:
-    """Which images are annotated and the class of each, to colour the dots of the map (#1403).
+    """Which images are annotated and the class of each, to color the dots of the map (#1403).
 
     Args:
         annotations: The annotations of the project (None: none yet).
@@ -363,7 +363,7 @@ def group_summary(
     Returns:
         ``{"size", "share", "annotated", "typical", "sample", "origin"}`` plus ``mix`` or ``values`` (see
         :func:`cluster_summary`), over the active images of the group. ``typical`` is the image closest to
-        their centre on the map; ``origin`` lists ``{"group", "count"}``, the clusters of the map (``-1``:
+        their center on the map; ``origin`` lists ``{"group", "count"}``, the clusters of the map (``-1``:
         none) with the images of the group in each, the largest first. Images not on the map count in
         ``size`` only.
     """

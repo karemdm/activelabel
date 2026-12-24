@@ -221,7 +221,7 @@ class AppState:
         """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).
 
         A job of the runner (training run, pre-annotation, export, curation analysis, masks from boxes...) is
-        cancelled as from its own page (:meth:`TrainingRunner.cancel_job`); any other job is one of the job
+        canceled as from its own page (:meth:`TrainingRunner.cancel_job`); any other job is one of the job
         manager (imports, CVAT sync...) and is asked to stop.
 
         Args:

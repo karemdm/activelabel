@@ -60,7 +60,7 @@ def build(tmp_path, count, labels):
 
 @pytest.fixture
 def env(tmp_path):
-    """Three images, annotated alike on both sides and synchronised once."""
+    """Three images, annotated alike on both sides and synchronized once."""
     e = build(tmp_path, 3, {0: CAT, 1: CAT, 2: CAT})
     e.info = e.remote.seed("Pets remote", [(f"img{i}.png", CAT) for i in range(3)])
     first = plan(e, remote_id=e.info.id)

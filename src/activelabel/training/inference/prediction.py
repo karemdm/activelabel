@@ -179,7 +179,7 @@ def _keep_written(
     code: str = "",
     params: dict[str, Any] | None = None,
 ) -> None:
-    """End a cancelled or failed run, writing first the predictions it made (#1810: a stop loses little).
+    """End a canceled or failed run, writing first the predictions it made (#1810: a stop loses little).
 
     Args:
         runs: store of the pre-annotation runs.
@@ -215,8 +215,8 @@ class Predictor:
     Attributes:
         card: the model card.
         folder: the model's folder.
-        public: the catalogue entry of a public model; None for a model trained here.
-        model: the catalogue model of a model trained here; None for a public model.
+        public: the catalog entry of a public model; None for a model trained here.
+        model: the catalog model of a model trained here; None for a public model.
         kind: kind of task of the model (``classification``, ``detection``...).
         project: the project, as it is now.
         removed: classes of the model the project does not have.
@@ -298,7 +298,7 @@ class Predictions(ProcessRunner):
         (:mod:`activelabel.preannotate.signals`).
         The labels are written in chunks while the model goes (:class:`ChunkWriter`, #1810); a cancel or a
         failure writes the waiting chunk first. Nothing more is written once the project's type or classes
-        changed. The outcome (done with counts, cancelled or failed with a readable error, with the counts of
+        changed. The outcome (done with counts, canceled or failed with a readable error, with the counts of
         what was written) is written on the pre-annotation run.
 
         Args:
@@ -312,7 +312,7 @@ class Predictions(ProcessRunner):
             run = runs.get(number)
         except preannotate.RunNotFound:
             run = None
-        if run is None or run["status"] != QUEUED:  # deleted, or cancelled while waiting
+        if run is None or run["status"] != QUEUED:  # deleted, or canceled while waiting
             with self._lock:
                 self._pre_jobs.pop((project_id, number), None)
             return
@@ -464,7 +464,7 @@ class Predictions(ProcessRunner):
 
         Raises:
             ModelNotFound: unknown model.
-            RunnerError: a public model gone from the catalogue, an unknown model, a kind not supported,
+            RunnerError: a public model gone from the catalog, an unknown model, a kind not supported,
                 a model whose labels do not fit the project, no class in common or another skeleton, or an
                 own model that is not ready (see ``own_models.blocker``).
         """
@@ -617,7 +617,7 @@ class Predictions(ProcessRunner):
                 "mapping": dict(card.get("mapping") or {}),
                 "task": predictor.public.task_kind,
             }
-            build = predictor.public.build()  # a network of the catalogue with its published weights (#728)
+            build = predictor.public.build()  # a network of the catalog with its published weights (#728)
             if build:
                 spec["public"]["build"] = build
             if predictor.public.open_vocabulary:  # the classes to look for, by name or by their texts (#625)
@@ -734,7 +734,7 @@ class Predictions(ProcessRunner):
             tell: shows what the environment set-up is doing.
             logits: a classification model also sends its raw outputs (``logits`` of each prediction).
             worker: the name the process is known by, which :meth:`cancel_tool` kills: each kind of job has
-                its own, so cancelling one never stops another job's worker.
+                its own, so canceling one never stops another job's worker.
         """
         self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, tell)
         progress.check()

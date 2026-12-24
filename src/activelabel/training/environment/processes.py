@@ -2,7 +2,7 @@
 
 A worker (training) or tool (export, prediction) runs as a separate process in the training environment, with
 every download and cache sent to its temporary folder (:func:`download_env`). Its output lines are read on a
-thread and handed to the caller; the process tree is killed when its job is cancelled. :class:`ProcessRunner`
+thread and handed to the caller; the process tree is killed when its job is canceled. :class:`ProcessRunner`
 is the base of ``TrainingRunner`` that the exports (``export.py``) and predictions (``prediction.py``) share.
 """
 
@@ -130,7 +130,7 @@ def worker_key(model: ModelSpec) -> str:
     """What picks the worker of a model: its family when the family has its own worker, else its kind of task.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
 
     Returns:
         A key of ``FAMILY_WORKER_FILES`` or ``WORKER_FILES``.
@@ -355,7 +355,7 @@ class ProcessRunner:
         Raises:
             RunnerError: the process failed, reported an error (with its code, when it gave one) or ended
                 without results.
-            Cancelled: the job was cancelled (the process tree is killed).
+            Cancelled: the job was canceled (the process tree is killed).
         """
         key = (project_id, number, fmt)
         state: dict[str, Any] = {"results": None, "error": "", "tail": []}
@@ -389,7 +389,7 @@ class ProcessRunner:
     ) -> int:
         """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
 
-        The process is registered in ``procs`` under ``key`` (so that it can be cancelled); the caller removes
+        The process is registered in ``procs`` under ``key`` (so that it can be canceled); the caller removes
         it when it needs to. It gets this server's process id (``PARENT_VAR``) and ends itself when this
         server is gone (``workers/parent_watch.py``, #1931).
 
@@ -408,7 +408,7 @@ class ProcessRunner:
             The exit code of the process.
 
         Raises:
-            Cancelled: the job was cancelled (the process tree is killed).
+            Cancelled: the job was canceled (the process tree is killed).
         """
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         with log_file.open("a", encoding="utf-8", errors="replace") as file:
@@ -451,7 +451,7 @@ class ProcessRunner:
                     for piece in split_line(line.rstrip("\r\n")):
                         on_line(piece, log)
                 code = proc.wait()
-                progress.check()  # a cancelled job also ends its pipe: do not report it as a failure
+                progress.check()  # a canceled job also ends its pipe: do not report it as a failure
             except BaseException:
                 kill_tree(proc)
                 raise

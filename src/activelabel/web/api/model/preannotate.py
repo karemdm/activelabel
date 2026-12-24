@@ -87,7 +87,7 @@ def _why_not(missing: bool, blocker_text: str, kind: str, project_task: Any) -> 
     """Why a saved model cannot pre-annotate this project (#1809), so the tab can say it instead of hiding it.
 
     Args:
-        missing: The model is not in the catalogue of this version.
+        missing: The model is not in the catalog of this version.
         blocker_text: What keeps an own model from being used (empty when nothing does).
         kind: The kind of task the model makes.
         project_task: The project's type.
@@ -129,7 +129,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         public = card.get("source") == "public"
         spec = None if public or own else get_model(card["model"])
         entry = get_public(str(card.get("public") or "")) if public else None
-        # a model this version no longer knows (catalogue changed): listed, but it cannot run
+        # a model this version no longer knows (catalog changed): listed, but it cannot run
         missing = entry is None if public else spec is None and not own
         reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
@@ -226,7 +226,7 @@ def overview(
 
 
 def _usable_model(state: AppState, project_id: int, number: int) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The card and the catalogue entry of a saved model, checked to be able to pre-annotate this project.
+    """The card and the catalog entry of a saved model, checked to be able to pre-annotate this project.
 
     Args:
         state: The shared state of the application.

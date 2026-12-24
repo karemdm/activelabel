@@ -4,15 +4,15 @@ Format (docs/SYNC.md)::
 
     {"<tool>": {"url", "remote_id", "remote_name", "created", "last_sync", "revision", "tasks"?,
                 "items": {"<image_id>": {"key": "<remote item key>", "base": "<label hash>",
-                                         "labels": [<labels at the last synchronisation>],
+                                         "labels": [<labels at the last synchronization>],
                                          "removed"?: true, "edited"?: "<label hash>"}}}}
 
-The ``base`` of an image is the :func:`label_hash` of its labels at the last synchronisation; ``labels``
+The ``base`` of an image is the :func:`label_hash` of its labels at the last synchronization; ``labels``
 are those labels themselves (what a three-way merge needs). An entry with ``base`` alone is the legacy
 form. ``removed`` marks an image removed on both sides. ``edited`` is the hash of the labels an edit made
 inside ActiveLabel saved (see :func:`mark_edited`): while the image still has them, they count as a local
 change even when they are within the comparison's tolerance of ``labels``. ``revision`` goes up with every
-new link, so a comparison made before it is recognised as old. ``tasks`` (optional) maps local tasks to
+new link, so a comparison made before it is recognized as old. ``tasks`` (optional) maps local tasks to
 remote ones. The file lives with the annotations, below the sync: an edit made here marks it
 (:func:`mark_edited`), and the FiftyOne bridge hashes labels the same way (:func:`label_hash`).
 """
@@ -194,7 +194,7 @@ def _find_parts(ref: Label, rings: list[Any], labels: list[Label], free: set[int
         tol: Largest relative difference accepted between two coordinates.
 
     Returns:
-        The position of the part of each ring, or an empty list when the object is not recognised.
+        The position of the part of each ring, or an empty list when the object is not recognized.
     """
     wanted = ref.polygons or []
     same = [i for i in sorted(free) if labels[i].label == ref.label]
@@ -336,14 +336,14 @@ def carry_pose_boxes(old: list[Label], new: list[Label], tol: float = TOLERANCE)
 
 
 def base_entry(key: str, labels: list[Label], removed: bool = False) -> dict[str, Any]:
-    """Link entry of one image: its remote key, its labels at this synchronisation (and their hash).
+    """Link entry of one image: its remote key, its labels at this synchronization (and their hash).
 
-    ``removed``: the image was removed on both sides at this synchronisation (excluded or deleted here,
+    ``removed``: the image was removed on both sides at this synchronization (excluded or deleted here,
     deleted frame there), so a later restore on one side is seen as a change.
 
     Args:
         key: Key of the item in the remote project.
-        labels: The labels of the image at this synchronisation.
+        labels: The labels of the image at this synchronization.
         removed: Whether the image was removed on both sides.
 
     Returns:
@@ -360,7 +360,7 @@ def base_entry(key: str, labels: list[Label], removed: bool = False) -> dict[str
 
 
 def base_labels(entry: dict[str, Any]) -> list[Label] | None:
-    """Labels of an image at the last synchronisation, or None when unknown.
+    """Labels of an image at the last synchronization, or None when unknown.
 
     Args:
         entry: The link entry of the image (see :func:`base_entry`).
@@ -503,7 +503,7 @@ def edited_here(entry: dict[str, Any] | None, labels: list[Label]) -> bool:
 
     Returns:
         True when :func:`mark_edited` recorded these labels and they are not the labels of the last
-        synchronisation.
+        synchronization.
     """
     if not entry or not entry.get("edited"):
         return False
@@ -514,7 +514,7 @@ def edited_here(entry: dict[str, Any] | None, labels: list[Label]) -> bool:
 def new_link(
     url: str, remote_id: str, remote_name: str, items: dict[str, dict[str, str]] | None = None
 ) -> dict[str, Any]:
-    """A link record, created and synchronised now.
+    """A link record, created and synchronized now.
 
     Args:
         url: Web address of the remote project.
@@ -544,7 +544,7 @@ def public_view(tool: str, link: dict[str, Any]) -> dict[str, Any]:
         link: The stored link record.
 
     Returns:
-        The tool, address, remote id and name, last synchronisation and number of linked images.
+        The tool, address, remote id and name, last synchronization and number of linked images.
     """
     return {
         "tool": tool,

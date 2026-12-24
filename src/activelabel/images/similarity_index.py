@@ -51,12 +51,12 @@ MAX_CHOSEN_GROUPS = 50  # most groups a person may ask k-means for
 NOISE = -1  # the group of the images of no cluster (HDBSCAN's noise, the atypical images)
 OUTLIER_FENCE = 3.0  # an image is atypical past Q3 + this many IQRs of the kNN distances (Tukey's "far out")
 OUTLIER_MAX_SHARE = 0.1  # never more than this share of the images is called atypical
-OUTLIER_NEIGHBOURS = 5  # neighbours whose mean distance gives the kNN density of an image
+OUTLIER_NEIGHBOURS = 5  # neighbors whose mean distance gives the kNN density of an image
 OUTLIER_MIN_IMAGES = 20  # below this many images no image is called atypical
 #: Pairs of images farther apart than this cosine distance are not kept (the curation threshold,
 #: ``Thresholds.embedding_distance``, can only be set below it).
 PAIR_LIMIT = 0.1
-PAIR_NEIGHBOURS = 5  # nearest neighbours of each image looked at for near pairs
+PAIR_NEIGHBOURS = 5  # nearest neighbors of each image looked at for near pairs
 PAIR_BLOCK = 4_000_000  # distances computed at once (rows x images), to bound the memory
 INSTANT_KEPT = 4  # provisional layouts kept in memory (one per map key)
 
@@ -86,7 +86,7 @@ def map_key(backbone: str, ids: Any) -> str:
 def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
     """Place every embedding on a 2-D map: similar images end up close together.
 
-    t-SNE keeps neighbourhoods (groups stand out); PCA, used for very small or very large sets, keeps the
+    t-SNE keeps neighborhoods (groups stand out); PCA, used for very small or very large sets, keeps the
     main directions and is fast.
 
     Args:
@@ -255,7 +255,7 @@ def unit_vectors(vectors: np.ndarray) -> np.ndarray:
         vectors: Embeddings, one row per image.
 
     Returns:
-        A new array of the normalised rows.
+        A new array of the normalized rows.
     """
     unit = vectors.astype(np.float32)
     unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
@@ -386,7 +386,7 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
 def mark_outliers(vectors: np.ndarray, labels: np.ndarray) -> np.ndarray:
     """Give :data:`NOISE` (the "Atypical" scope of the map) to the images much less dense than the rest.
 
-    The density of an image is the inverse of its mean distance to its nearest neighbours. An image is
+    The density of an image is the inverse of its mean distance to its nearest neighbors. An image is
     atypical when that distance is past Tukey's far-out fence of all of them (Q3 + :data:`OUTLIER_FENCE`
     IQRs): clean data may have none, and never more than :data:`OUTLIER_MAX_SHARE` of the images (the
     farthest first). HDBSCAN finds its own noise, so only ``auto`` and ``kmeans`` use this. Identical
@@ -461,9 +461,9 @@ def near_pairs(
     """Pairs of images whose embeddings are almost the same: crops, brightness changes, video frames.
 
     The perceptual hash of the curation misses these. Each image is compared with its
-    :data:`PAIR_NEIGHBOURS` nearest neighbours (cosine distance of the normalised embeddings), a block of
+    :data:`PAIR_NEIGHBOURS` nearest neighbors (cosine distance of the normalized embeddings), a block of
     rows at a time. With ``apart`` (the part of a split each image is in, #609), only images of different
-    parts are paired: each image's nearest neighbours are looked for in the other parts.
+    parts are paired: each image's nearest neighbors are looked for in the other parts.
 
     Args:
         ids: Image id of each row.
@@ -486,7 +486,7 @@ def near_pairs(
     for start in range(0, rows, chunk):
         stop = min(rows, start + chunk)
         distances = 1.0 - unit[start:stop] @ unit.T
-        distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbour
+        distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbor
         if labels is not None:
             distances[labels[start:stop, None] == labels[None, :]] = np.inf  # same part: not a pair
         nearest = np.argpartition(distances, k - 1, axis=1)[:, :k]

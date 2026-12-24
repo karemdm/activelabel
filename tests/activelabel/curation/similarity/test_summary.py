@@ -114,7 +114,7 @@ def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from()
     )
     assert (out["size"], out["share"], out["annotated"]) == (4, 4 / 7, 2 / 4)
     assert out["origin"] == [{"group": 1, "count": 2}, {"group": -1, "count": 1}, {"group": 0, "count": 1}]
-    assert out["typical"] == "i6"  # the closest to the centre of its images on the map
+    assert out["typical"] == "i6"  # the closest to the center of its images on the map
     assert out["mix"]["classes"] == [{"name": "cat", "share": 1 / 4}, {"name": "dog", "share": 1 / 4}]
     off_map = summary.group_summary({}, ["i1"], ACTIVE, None, Task.CLASSIFICATION)
     assert (off_map["size"], off_map["typical"], off_map["origin"]) == (1, None, [])

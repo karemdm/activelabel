@@ -37,7 +37,7 @@ def fake_metrics(value: float, task: str = "detection") -> SimpleNamespace:
 def make_spec(
     tmp_path: Path, model: str = "yolov8n", task: str = "detection", **params: Any
 ) -> dict[str, Any]:
-    """A spec with real images, the catalogue defaults and the given parameter changes."""
+    """A spec with real images, the catalog defaults and the given parameter changes."""
     defaults = {p.name: p.default for p in get_model(model).param_specs()}
     defaults.update({"epochs": 5, "image_size": 64, "batch_size": 2, **params})
     items = []

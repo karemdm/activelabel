@@ -25,7 +25,7 @@ class PreviewBody(Body):
 
     Attributes:
         dataset: Number of the dataset version whose training images are used.
-        model: Catalogue id of the model (its kind of task picks how labels move).
+        model: Catalog id of the model (its kind of task picks how labels move).
         augmentation: The augmentation level (a preset or ``custom``).
         augmentations: The techniques of ``custom``.
         seed: Seed of the random variants (another seed draws others, and maybe another image).

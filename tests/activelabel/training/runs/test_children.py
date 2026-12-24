@@ -112,7 +112,7 @@ def test_cancel_grid(setup):
 
 
 def _train_then_cancel(client, n, real_train, *args, **kwargs):
-    """``_train`` after which the run is cancelled: the first child ends normally, the next never starts."""
+    """``_train`` after which the run is canceled: the first child ends normally, the next never starts."""
     real_train(*args, **kwargs)
     client.post(f"/api/projects/1/runs/{n}/cancel")
 

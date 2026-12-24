@@ -14,7 +14,7 @@ from activelabel.training.models import own_models
 
 
 def ready_card(**changes: Any) -> dict[str, Any]:
-    """An ONNX card whose settings, check, mapping and licence are all there."""
+    """An ONNX card whose settings, check, mapping and license are all there."""
     card = own_models.new_card({"format": "onnx", "file": "model.onnx"}, {"licence": "MIT"})
     card.update(task_kind="detection", categories=["cat"], mapping={"cat": "a"}, classes=["a"])
     card["check"] = {"status": "done", "digest": own_models.run_digest(own_models.effective(card))}

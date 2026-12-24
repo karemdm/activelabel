@@ -14,7 +14,7 @@ RESTORE_REMOTE, RESTORE_LOCAL = "restore_remote", "restore_local"  # image resto
 GONE = "gone"  # removed on both sides
 ACTIONS = (PULL, PUSH, CONFLICT, SAME, ADD, REMOVE_REMOTE, REMOVE_LOCAL, RESTORE_REMOTE, RESTORE_LOCAL, GONE)
 SCOPES = ("project", "task", "job")
-BOTH, PULL_ONLY, PUSH_ONLY = "both", "pull", "push"  # direction of a synchronisation
+BOTH, PULL_ONLY, PUSH_ONLY = "both", "pull", "push"  # direction of a synchronization
 DIRECTIONS = (BOTH, PULL_ONLY, PUSH_ONLY)
 CHOICES = ("local", "remote")
 MAX_EXAMPLES = 10
@@ -28,7 +28,7 @@ CHANGED_LINK = (
 
 
 class SyncError(ToolError):
-    """A readable problem of the synchronisation."""
+    """A readable problem of the synchronization."""
 
 
 class RemoteChanged(SyncError):

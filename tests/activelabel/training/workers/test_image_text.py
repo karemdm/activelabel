@@ -70,5 +70,5 @@ def test_siglip_texts_are_padded_to_the_full_length_and_have_a_bias(module, hub)
 def test_the_image_features_are_in_the_space_of_the_texts(module, hub):
     network = module.ImageFeatures(module.load_model("clip_vit_b32"))
     tensor = module.Preprocess("clip_vit_b32")(Image.new("RGB", (50, 30), (10, 200, 30)))
-    assert tuple(tensor.shape) == (3, 32, 32)  # the processor's resize and centre crop
+    assert tuple(tensor.shape) == (3, 32, 32)  # the processor's resize and center crop
     assert tuple(network(tensor.unsqueeze(0)).shape) == (1, 8)  # the same projection as the texts

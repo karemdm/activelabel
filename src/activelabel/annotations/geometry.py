@@ -6,7 +6,7 @@ import math
 
 
 def enclosing_box(points: list[float], rotation: float) -> list[float]:
-    """The axis-aligned box ``[x0, y0, x1, y1]`` around a rectangle turned by ``rotation`` about its centre.
+    """The axis-aligned box ``[x0, y0, x1, y1]`` around a rectangle turned by ``rotation`` about its center.
 
     CVAT keeps the corners of the rectangle before the turn (``xtl, ytl, xbr, ybr``) and the angle apart,
     in degrees. Detection works on axis-aligned boxes, so a turned rectangle becomes the smallest box that

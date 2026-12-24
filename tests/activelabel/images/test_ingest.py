@@ -429,7 +429,7 @@ def _encoded(image: Image.Image, fmt: str, **kw) -> io.BytesIO:
 
 
 def test_colour_modes_wrong_extensions_and_damaged_files(manifest):
-    """#620: CMYK, alpha and palette images are kept and look right; 16-bit grey is refused (it would turn
+    """#620: CMYK, alpha and palette images are kept and look right; 16-bit gray is refused (it would turn
     white in RGB); a truncated file is corrupt; a PNG named .jpg is stored as .png."""
     cmyk = Image.new("CMYK", (40, 30), (255, 0, 255, 0))  # pure green in CMYK
     rgba = Image.new("RGBA", (40, 30), (200, 10, 10, 128))

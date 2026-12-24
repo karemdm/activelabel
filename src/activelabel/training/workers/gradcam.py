@@ -4,16 +4,16 @@ Usage: ``python gradcam.py spec.json``. The spec has ``checkpoint`` (``best.pt``
 (``classification``) and ``build`` (as for the export: the network is rebuilt without pretrained weights and
 the saved weights are loaded into it), ``classes``, ``layer`` (the target layer: a dotted attribute path of
 the network, or ``forward_features`` for a timm network, whose features are the output of that method),
-``items`` (``[{"id", "name", "path", "truth"}]``: ``truth`` is the class the image is labelled with, or
+``items`` (``[{"id", "name", "path", "truth"}]``: ``truth`` is the class the image is labeled with, or
 None), ``output_dir``, ``max_side``, ``count`` (how many images get maps at most, all when absent) and
 ``only_wrong`` (only the images the model gets wrong get maps: the others are read and passed over). It
 runs on the CPU: a few images are explained at a time.
 
 Each photo becomes the input by the resize policy the model was trained with; the gradient of a class's
 logit weighs the channels of the target layer's output (their mean over the map), whose weighted sum, kept
-above zero, is the map. It is taken back to the photo's coordinates (``fitting.unfit_map``: a centre crop
-leaves the edges it cut empty), coloured and laid over the photo, at most ``max_side`` pixels on a side: one
-picture for the predicted class and one for the labelled class when it is another.
+above zero, is the map. It is taken back to the photo's coordinates (``fitting.unfit_map``: a center crop
+leaves the edges it cut empty), colored and laid over the photo, at most ``max_side`` pixels on a side: one
+picture for the predicted class and one for the labeled class when it is another.
 
 Prints JSON lines on stdout: ``{"event": "progress"|"skipped"|"done"|"error", ...}``.
 """
@@ -164,7 +164,7 @@ def class_map(model: Any, layer: str, batch: Any, index: int) -> tuple[Any, list
 
 
 def colour(cam: np.ndarray) -> np.ndarray:
-    """A blue-to-red colouring of a map (blue low, green middle, red high).
+    """A blue-to-red coloring of a map (blue low, green middle, red high).
 
     Args:
         cam: The map (H×W, 0..1).
@@ -248,16 +248,16 @@ def explain(spec: dict[str, Any]) -> dict[str, Any]:
 
 
 def mistaken(model: Any, batch: Any, truth: Any, classes: list[str]) -> bool:
-    """Whether the model predicts another class than the one an image is labelled with.
+    """Whether the model predicts another class than the one an image is labeled with.
 
     Args:
         model: The network.
         batch: The input of the photo.
-        truth: The labelled class, or None.
+        truth: The labeled class, or None.
         classes: The model's classes.
 
     Returns:
-        True when the image is labelled with one of the classes and the model predicts another one.
+        True when the image is labeled with one of the classes and the model predicts another one.
     """
     if truth not in classes:
         return False
@@ -275,7 +275,7 @@ def item_maps(
     out: Path,
     fit: tuple[int, str, int],
 ) -> dict[str, Any]:
-    """The pictures of one image: the predicted class, and the labelled one when it is another.
+    """The pictures of one image: the predicted class, and the labeled one when it is another.
 
     Args:
         model: The network.

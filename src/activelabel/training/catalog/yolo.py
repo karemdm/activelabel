@@ -71,7 +71,7 @@ def device_size(gpu_memory_mb: int | None, on_gpu: bool) -> str:
 
 
 def yolo_models() -> list[ModelSpec]:
-    """The Ultralytics YOLO models (trained by ``workers/yolo.py`` once the AGPL licence is accepted).
+    """The Ultralytics YOLO models (trained by ``workers/yolo.py`` once the AGPL license is accepted).
 
     Returns:
         One spec per generation, size and task.

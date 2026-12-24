@@ -3,7 +3,7 @@
 The images (files or ``.zip`` archives) are uploaded to a folder of the project, outside its images: they are
 never added to it. A job of the global queue runs the model on them with the same worker as the
 pre-annotation (``workers/predict.py``: the same resize, tiles and test-time augmentation), keeps one row per
-image or per object, and deletes the uploaded images when it ends, also when it fails or is cancelled. The
+image or per object, and deletes the uploaded images when it ends, also when it fails or is canceled. The
 CSV is written when it is downloaded, in the language of the person (:mod:`activelabel.training.runs.csv`).
 
 One batch at a time per project; its state is ``batch_predictions.json``.
@@ -37,7 +37,7 @@ from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "batch_prediction"
-WORKER = "batch_predict"  # name of the worker process (what cancelling kills)
+WORKER = "batch_predict"  # name of the worker process (what canceling kills)
 STATE_FILE = "batch_predictions.json"
 FOLDER = "batch_predict"
 MAX_FILES = 20_000
@@ -506,7 +506,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
     state = store(project_dir)
     with state.lock:
         entry = state.read()
-        if entry.get("status") != QUEUED:  # cancelled while waiting
+        if entry.get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now())
     try:

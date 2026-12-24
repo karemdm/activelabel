@@ -102,7 +102,7 @@ def cancel_waiting(body: CancelWaiting, state: AppState = STATE) -> dict[str, An
 
     Returns:
         The queue after the request (as :func:`get_queue` for every project) with ``cancelled`` (how many were
-        waiting and are cancelled) and ``skipped`` (the ids that were running, finished or unknown).
+        waiting and are canceled) and ``skipped`` (the ids that were running, finished or unknown).
     """
     waiting = {item["id"] for item in state.scheduler.snapshot()["items"] if item["status"] == "queued"}
     ids = list(dict.fromkeys(body.ids))

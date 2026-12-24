@@ -271,7 +271,7 @@ def test_review_fixes(pre):
         project_dir, project, {empty[2]: [Label("b", score=0.8, model="m1")]}, "unlabeled"
     )
     overview = client.get("/api/projects/1").json()["counts"]
-    # the empty review is counted apart from the 14 labelled images (#394)
+    # the empty review is counted apart from the 14 labeled images (#394)
     assert (overview["preannotated"], overview["annotated"], overview["empty"]) == (1, 14, 1)
     summary = client.get("/api/projects/1/annotations").json()
     assert (summary["images_preannotated"], summary["images_annotated"], summary["images_empty"]) == (

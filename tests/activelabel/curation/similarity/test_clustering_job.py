@@ -26,7 +26,7 @@ REAL_EXISTING = bridge_datasets.existing_dataset
 
 
 def never_cluster(vectors, method, groups, min_size):
-    """A grouping that must not run (the job was cancelled while it waited)."""
+    """A grouping that must not run (the job was canceled while it waited)."""
     raise AssertionError("the grouping must not run")
 
 

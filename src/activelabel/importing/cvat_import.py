@@ -563,7 +563,7 @@ def import_project(
 ) -> dict[str, Any]:
     """Run the whole import (see docs/IMPORT.md); returns the job result.
 
-    A project, or a task that belongs to one, goes through the synchronisation engine (one local task
+    A project, or a task that belongs to one, goes through the synchronization engine (one local task
     per CVAT task, linked, nothing left to do in the next sync); a task outside any project is
     downloaded with FiftyOne into a single local task.
 
@@ -583,7 +583,7 @@ def import_project(
 
     Raises:
         ToolError: login, network or CVAT problems (readable message).
-        Cancelled: cancelled by the user; the half-created project is removed.
+        Cancelled: canceled by the user; the half-created project is removed.
     """
     progress.update(message="Listing CVAT data")
     remote = check_remote(settings, kind, remote_id)

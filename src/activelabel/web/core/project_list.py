@@ -95,7 +95,7 @@ def trimmed(item: dict[str, Any]) -> dict[str, Any]:
         item: A project overview.
 
     Returns:
-        The overview with at most ``CLASSES_SHOWN`` classes, ``class_count`` and the colours of those classes.
+        The overview with at most ``CLASSES_SHOWN`` classes, ``class_count`` and the colors of those classes.
     """
     classes = list(item.get("classes") or [])
     shown = classes[:CLASSES_SHOWN]

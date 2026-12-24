@@ -62,7 +62,7 @@ PLAIN_NAMES = frozenset(
         "torchvision.transforms.functional.InterpolationMode",
     }
 )
-#: Tensor rebuilders, storage and tensor types, data types and quantisation schemes of PyTorch, numpy dtypes.
+#: Tensor rebuilders, storage and tensor types, data types and quantization schemes of PyTorch, numpy dtypes.
 PLAIN_PATTERN = re.compile(
     r"torch\._utils\._rebuild_\w+"
     r"|torch\.(cuda\.|sparse\.|cuda\.sparse\.)?[A-Z]\w*(Storage|Tensor)"

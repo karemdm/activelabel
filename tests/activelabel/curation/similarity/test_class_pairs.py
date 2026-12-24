@@ -85,7 +85,7 @@ def test_random_embeddings_give_consistent_numbers():
         assert len(pair["border"]) == pair["count_ab"] + pair["count_ba"]
     shares = [p["share"] for p in found["pairs"]]
     assert shares == sorted(shares, reverse=True)
-    # each image's nearest neighbour is of one class: the pairs plus the same class count every image
+    # each image's nearest neighbor is of one class: the pairs plus the same class count every image
     found_n = class_pairs.neighbours(vectors.astype(np.float32), [labels[i][0] for i in ids])
     same = int(np.sum(found_n.labels[found_n.nearest] == found_n.labels))
     assert same + sum(p["count_ab"] + p["count_ba"] for p in found["pairs"]) == 60

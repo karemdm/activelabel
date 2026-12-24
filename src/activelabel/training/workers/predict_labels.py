@@ -62,7 +62,7 @@ def classification_labels(
 
 
 def classification_signals(probabilities: list[float]) -> dict[str, float]:
-    """The confidence summary of a classification: the two highest probabilities and the normalised entropy.
+    """The confidence summary of a classification: the two highest probabilities and the normalized entropy.
 
     Args:
         probabilities: Probability of each class of the network (they add up to 1).
@@ -121,7 +121,7 @@ def regression_labels(
 ) -> list[dict[str, Any]]:
     """The value of each target from the outputs of a regression network (#712).
 
-    The network was trained on targets normalised with the mean and standard deviation of the training part
+    The network was trained on targets normalized with the mean and standard deviation of the training part
     (kept in its checkpoint): the value is ``output * std + mean``. A regression value has no confidence, so
     the label has no ``score``; the ``model`` tells it is a prediction waiting for review.
 

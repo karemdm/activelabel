@@ -16,12 +16,12 @@ from activelabel.web.core.state import AppState
 #: the runs of the first project
 RUNS = "/api/projects/1/runs"
 
-#: a run on the first version with a model that needs no licence
+#: a run on the first version with a model that needs no license
 BODY = {"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}
 
 
 def training_project(tmp_path: Path, kfold: int | None = None) -> tuple[TestClient, AppState]:
-    """A detection project with 20 labelled images and a dataset version.
+    """A detection project with 20 labeled images and a dataset version.
 
     Args:
         tmp_path: pytest's temporary folder.
@@ -42,7 +42,7 @@ def training_project(tmp_path: Path, kfold: int | None = None) -> tuple[TestClie
 
 
 def pose_project(tmp_path: Path, schema: dict[str, Any]) -> TestClient:
-    """A keypoints project with 20 labelled images and a dataset version.
+    """A keypoints project with 20 labeled images and a dataset version.
 
     Args:
         tmp_path: pytest's temporary folder.

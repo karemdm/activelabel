@@ -100,7 +100,7 @@ def build_groups(
         sets.union(image_id, "bond:" + key)
     for dup, kept in duplicate_of.items():
         if videos.get(dup) in split_videos and videos.get(dup) == videos.get(kept):
-            continue  # neighbouring frames are similar by nature: the safety gap handles the borders
+            continue  # neighboring frames are similar by nature: the safety gap handles the borders
         sets.union(dup, kept)  # through images that are not candidates too: they still link the others
     roots: dict[str, Group] = {}
     for image_id in candidates:  # keeps candidate order

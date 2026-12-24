@@ -1,7 +1,7 @@
 """The networks that can make the embeddings of the similarity map (#627).
 
 Each choice is a key the worker ``training/workers/embed.py`` knows (``tests`` keep the two lists equal), with
-what the interface shows next to it: the licence of the weights, their download size and the packages the
+what the interface shows next to it: the license of the weights, their download size and the packages the
 training environment needs. The default is the small torchvision network; DINOv2 (Meta, Apache-2.0, from the
 Hugging Face Hub) gives embeddings that separate near duplicates and groups better, at a higher cost on a CPU.
 DINOv3 is not offered: its weights are gated (they need a Hub token and the owner's approval).
@@ -28,7 +28,7 @@ class EmbeddingModel:
         label: Name shown in the interface (model names are not translated).
         source: Where the weights come from (``torchvision`` or ``huggingface``).
         checkpoint: The Hub repository (``huggingface`` only; ``""`` otherwise).
-        licence: Licence of the weights.
+        licence: License of the weights.
         size_mb: Approximate download size of the weights, in MB.
         packages: Packages the training environment needs besides ``IMAGE_PACKAGES``.
         text: ``""`` for an image-only network; for an image-text model, how its scores against texts

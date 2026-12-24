@@ -1,4 +1,4 @@
-"""Images changed in ActiveLabel since the last synchronisation and not yet sent to the tool (local)."""
+"""Images changed in ActiveLabel since the last synchronization and not yet sent to the tool (local)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from activelabel.labels.model import Label, load_annotations_readonly
 
 
 def _changed_here(entry: dict[str, object], local: list[Label]) -> bool:
-    """Whether the labels of an image differ from the ones of the last synchronisation.
+    """Whether the labels of an image differ from the ones of the last synchronization.
 
     Same rule as the comparison (:func:`activelabel.sync.compare._decide`): geometry within the tolerance
     is the same, and an edit made in ActiveLabel counts however small.
@@ -30,10 +30,10 @@ def _changed_here(entry: dict[str, object], local: list[Label]) -> bool:
 
 
 def unsent_images(project_dir: Path, tool: str) -> list[str] | None:
-    """Ids of the linked images whose labels changed here since the last synchronisation.
+    """Ids of the linked images whose labels changed here since the last synchronization.
 
     Nothing is read from the tool: the labels of the project are compared with the ones the link stored.
-    Images removed on both sides at the last synchronisation are left out.
+    Images removed on both sides at the last synchronization are left out.
 
     Args:
         project_dir: Folder of the project.

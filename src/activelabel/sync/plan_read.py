@@ -37,7 +37,7 @@ def _find_remote(
     remote_id: str | None,
     create: bool,
 ) -> RemoteInfo | None:
-    """The remote project to synchronise with: the linked one, the given one, or the one found by name.
+    """The remote project to synchronize with: the linked one, the given one, or the one found by name.
 
     Args:
         remote: The tool's remote adapter.

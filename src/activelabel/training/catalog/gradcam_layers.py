@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from activelabel.training.catalog.types import ModelSpec
 
-#: Target layer by ``(family, architecture)`` of the catalogue.
+#: Target layer by ``(family, architecture)`` of the catalog.
 TARGET_LAYERS: dict[tuple[str, str], str] = {
     ("torchvision", "ResNet"): "layer4",
     ("torchvision", "ResNeXt"): "layer4",
@@ -40,10 +40,10 @@ TARGET_LAYERS: dict[tuple[str, str], str] = {
 
 
 def target_layer(model: ModelSpec) -> str | None:
-    """The Grad-CAM target of a classifier of the catalogue.
+    """The Grad-CAM target of a classifier of the catalog.
 
     Args:
-        model: The catalogue entry.
+        model: The catalog entry.
 
     Returns:
         Its target layer, or None when its family has none (the maps are refused).

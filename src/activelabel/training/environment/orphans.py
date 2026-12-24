@@ -6,7 +6,7 @@ server killed from the task manager) they keep running. At the next start, :meth
 asks this module for the live workers of each leftover folder and stops them before the folder is removed,
 so a resumed run never shares its device (GPU memory, run folder) with an invisible older worker.
 
-A worker is recognised by the ``worker.json`` marker written next to it (process id and start time, so a
+A worker is recognized by the ``worker.json`` marker written next to it (process id and start time, so a
 process id reused by the operating system is not mistaken for it) and by its working folder (a worker
 that started just before the crash, before the marker was written). Both checks work on Windows, Linux
 and macOS through ``psutil``.

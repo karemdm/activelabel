@@ -208,7 +208,7 @@ def test_asset_version_follows_changed_files_when_watching(tmp_path, monkeypatch
 
 
 def test_modules_and_texts_are_built_once(monkeypatch):
-    """Pages reuse the list of modules (per version) and the serialised texts (per language)."""
+    """Pages reuse the list of modules (per version) and the serialized texts (per language)."""
     monkeypatch.setattr(pages, "_VERSION", {"stamp": None, "value": ""})
     pages.warm_up()
     version = pages.asset_version()

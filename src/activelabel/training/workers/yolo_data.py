@@ -51,7 +51,7 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
 
     Returns:
         A copy whose ``bbox``, ``polygons``, ``holes`` and ``keypoints`` are relative to the input; a point
-        the fit puts outside the input is clipped (a keypoint becomes not labelled).
+        the fit puts outside the input is clipped (a keypoint becomes not labeled).
     """
     if layout is None:
         return obj

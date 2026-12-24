@@ -1,4 +1,4 @@
-"""HTTP API of the training catalogue: the models, the augmentations, the environment and the licences."""
+"""HTTP API of the training catalog: the models, the augmentations, the environment and the licenses."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ STATE = Depends(get_state)
 
 
 def _check_type(type: str | None) -> None:  # noqa: A002 - named like the query parameter
-    """Refuse a project type the catalogues do not know.
+    """Refuse a project type the catalogs do not know.
 
     Args:
         type: The ``type`` query parameter (``None`` asks for every type).
@@ -126,11 +126,11 @@ def augmentation_catalog(
 def environment(model: str | None = None, state: AppState = STATE) -> dict[str, Any]:
     """Packages installed in the training environment and the GPU found (nothing is installed here).
 
-    With ``model`` (a catalogue id) the answer also has ``missing`` (packages that model needs and the
+    With ``model`` (a catalog id) the answer also has ``missing`` (packages that model needs and the
     environment lacks) and ``install_needed``: true when the first run with it will install packages.
 
     Args:
-        model: Catalogue id of a model, to also list what it is missing.
+        model: Catalog id of a model, to also list what it is missing.
         state: The shared state of the application.
 
     Returns:
@@ -180,7 +180,7 @@ class AcceptLicence(Body):
 
 @router.get("/training/licences")
 def licences(state: AppState = STATE) -> dict[str, Any]:
-    """The licences that must be accepted before their package is installed, and whether each was.
+    """The licenses that must be accepted before their package is installed, and whether each was.
 
     Args:
         state: The shared state of the application.
@@ -193,18 +193,18 @@ def licences(state: AppState = STATE) -> dict[str, Any]:
 
 @router.post("/training/licences/{licence_id}/accept")
 def accept_licence(licence_id: str, body: AcceptLicence, state: AppState = STATE) -> dict[str, Any]:
-    """Record that the person accepts a licence (the date is kept in the workspace settings).
+    """Record that the person accepts a license (the date is kept in the workspace settings).
 
     Args:
-        licence_id: Id of the licence (``ultralytics``).
+        licence_id: Id of the license (``ultralytics``).
         body: ``accept`` must be true.
         state: The shared state of the application.
 
     Returns:
-        The licence with its state, as in :func:`licences`.
+        The license with its state, as in :func:`licences`.
 
     Raises:
-        ApiError: unknown licence (404), or ``accept`` is not true (400, ``licence_not_confirmed``).
+        ApiError: unknown license (404), or ``accept`` is not true (400, ``licence_not_confirmed``).
     """
     if licence_id not in LICENCES:
         raise ApiError(404, "licence_not_found", "This licence does not exist.")
@@ -217,17 +217,17 @@ def accept_licence(licence_id: str, body: AcceptLicence, state: AppState = STATE
 
 @router.delete("/training/licences/{licence_id}")
 def revoke_licence(licence_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """Take back the acceptance of a licence: the package asks for it again before its next use.
+    """Take back the acceptance of a license: the package asks for it again before its next use.
 
     Args:
-        licence_id: Id of the licence (``ultralytics``).
+        licence_id: Id of the license (``ultralytics``).
         state: The shared state of the application.
 
     Returns:
-        The licence with its state, as in :func:`licences` (``accepted`` is false now).
+        The license with its state, as in :func:`licences` (``accepted`` is false now).
 
     Raises:
-        ApiError: unknown licence (404, ``licence_not_found``).
+        ApiError: unknown license (404, ``licence_not_found``).
     """
     if licence_id not in LICENCES:
         raise ApiError(404, "licence_not_found", "This licence does not exist.")

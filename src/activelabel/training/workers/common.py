@@ -64,7 +64,7 @@ def fill_rings(
     height: int,
     holes: list[list[list[float]]] | None = None,
 ) -> Any:
-    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring and in no hole.
+    """``(height, width)`` boolean mask of the pixels whose center lies inside some ring and in no hole.
 
     Rings use the pixel-edge convention of CVAT and COCO (pixel ``i`` covers ``[i, i + 1]``), so a square with
     edges on 50 and 60 fills 10 x 10 pixels, as pycocotools does (PIL would draw 11 x 11). Each ring is filled
@@ -88,7 +88,7 @@ def fill_rings(
 
 
 def _fill(rings: list[list[list[float]]] | None, width: int, height: int) -> Any:
-    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring (no hole taken out).
+    """``(height, width)`` boolean mask of the pixels whose center lies inside some ring (no hole taken out).
 
     Args:
         rings: Rings of relative ``[x, y]`` points.
@@ -109,7 +109,7 @@ def _fill(rings: list[list[list[float]]] | None, width: int, height: int) -> Any
         crosses = (y0[None, :] <= rows[:, None]) != (y1[None, :] <= rows[:, None])
         row, edge = numpy.nonzero(crosses)
         at = x0[edge] + (rows[row] - y0[edge]) * (x1[edge] - x0[edge]) / (y1[edge] - y0[edge])
-        # the centre col + 0.5 is right of a crossing at x when col >= x - 0.5: the parity flips there
+        # the center col + 0.5 is right of a crossing at x when col >= x - 0.5: the parity flips there
         flips = numpy.zeros((height, width + 1), dtype=numpy.int64)
         numpy.add.at(flips, (row, numpy.clip(numpy.ceil(at - 0.5), 0, width).astype(int)), 1)
         mask |= numpy.cumsum(flips, axis=1)[:, :width] % 2 == 1

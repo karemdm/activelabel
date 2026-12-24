@@ -136,7 +136,7 @@ def finished_or_gone(job: Job | None) -> bool:
         job: the job, or None when the job list already dropped it (only the last finished jobs are kept).
 
     Returns:
-        ``True`` when the job is unknown or has finished (done, failed or cancelled).
+        ``True`` when the job is unknown or has finished (done, failed or canceled).
     """
     return job is None or job.status in (DONE, FAILED, CANCELLED)
 
@@ -230,16 +230,16 @@ def describe(entry: dict[str, Any]) -> str:
 
 
 def run_models(config: RunConfig) -> dict[str, ModelSpec]:
-    """The catalogue entry of each model a run trains.
+    """The catalog entry of each model a run trains.
 
     Args:
         config: the run's configuration (``models``, else ``model``).
 
     Returns:
-        Id to catalogue entry, in the order the run trains them.
+        Id to catalog entry, in the order the run trains them.
 
     Raises:
-        RunnerError: a model is no longer in the catalogue.
+        RunnerError: a model is no longer in the catalog.
     """
     out = {}
     for model_id in config.model_ids():
@@ -298,14 +298,14 @@ def rank_children(
         ``best_test_value`` and ``best_test_std`` the same mean and deviation of ``metric`` on the test part,
         #1773; ``trainings`` counts the children and ``failed`` those that failed). The combinations are
         ranked by ``selection``: the ``selection`` the workers wrote in their results (a regression with
-        several targets ranks by the normalised error, #885), else ``metric``; the ranking rows hold that
+        several targets ranks by the normalized error, #885), else ``metric``; the ranking rows hold that
         value.
         A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
-        child recorded before the model was kept, or a size the catalogue does not know), ``children``,
+        child recorded before the model was kept, or a size the catalog does not know), ``children``,
         ``scores`` (per finished child), ``finished`` (how many have a score) and ``failed`` (how many
         failed), ``mean``, ``std`` (the sample standard deviation, ``None`` for fewer than two values),
         ``test_scores``, ``test_mean`` and ``test_std`` (the same of ``metric`` on the test part, empty and
-        ``None`` without one), ``complete`` and ``closed`` (every child done or failed: not cancelled,
+        ``None`` without one), ``complete`` and ``closed`` (every child done or failed: not canceled,
         skipped or still to train; an entry without ``status`` counts as done); closed then complete
         combinations come first. A value that is not a finite number counts as missing, so a combination
         without any finite value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best

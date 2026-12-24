@@ -99,7 +99,7 @@ def test_ignored_objects_follow_coco():
 
 
 def test_oks_of_an_object_without_points_uses_its_enlarged_box():
-    """COCO: with no labelled point, each predicted point is measured to the box enlarged 3x (0 inside)."""
+    """COCO: with no labeled point, each predicted point is measured to the box enlarged 3x (0 inside)."""
     gt = np.zeros((1, 2, 3))
     box = np.array([[10.0, 10.0, 20.0, 20.0]])  # enlarged: 0..30 on both axes
     inside = np.array([[[5.0, 5.0, 1], [25.0, 25.0, 1]]])

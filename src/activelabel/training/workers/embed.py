@@ -8,7 +8,7 @@ weights into ``TORCH_HOME`` and ``transformers`` the Hub weights into ``HF_HOME`
 weights cache, so a model is downloaded only once.
 
 The backbone is a small ImageNet network without its classifier, or DINOv2 (Hugging Face, #627): the image is
-resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalised with the ImageNet
+resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalized with the ImageNet
 mean and deviation, and the pooled features (for DINOv2 the class token) are the embedding, scaled to length 1
 so that distances compare directions. An image-text model (OpenCLIP or SigLIP, #624; see ``image_text``)
 prepares the image with its own processor and gives its image embedding, the one its text encoder can be
@@ -138,7 +138,7 @@ def to_tensor(image: Any) -> Any:
         image: A PIL image in RGB.
 
     Returns:
-        A float tensor ``3 x SIZE x SIZE``, normalised with the ImageNet mean and deviation.
+        A float tensor ``3 x SIZE x SIZE``, normalized with the ImageNet mean and deviation.
     """
     resized = image.resize((SIZE, SIZE), Image.Resampling.BILINEAR)
     return tf.normalize(tf.to_tensor(resized), MEAN, STD)
@@ -151,7 +151,7 @@ def input_of(name: str) -> Any:
         name: A backbone key.
 
     Returns:
-        :func:`to_tensor` (a stretched ``SIZE`` square, ImageNet normalisation), or for an image-text model
+        :func:`to_tensor` (a stretched ``SIZE`` square, ImageNet normalization), or for an image-text model
         its own processor (:class:`image_text.Preprocess`).
     """
     return image_text.Preprocess(name) if name in image_text.CHECKPOINTS else to_tensor

@@ -1,8 +1,8 @@
-"""Licences a person must accept before a training package is installed or used (docs/TRAINING.md).
+"""Licenses a person must accept before a training package is installed or used (docs/TRAINING.md).
 
 Ultralytics (the YOLO models) is licensed AGPL-3.0, which asks more of the people who distribute or offer a
 service built on it than the other training packages do. ActiveLabel therefore installs it, and trains with
-it, only after the person accepted that licence. The acceptance (the licence id, its name and the date) is
+it, only after the person accepted that license. The acceptance (the license id, its name and the date) is
 kept in the workspace settings, ``<workspace>/settings.json``, under ``licences``.
 """
 
@@ -23,11 +23,11 @@ SETTINGS_FILE = "settings.json"
 
 @dataclass(frozen=True)
 class Licence:
-    """A licence that needs an explicit acceptance.
+    """A license that needs an explicit acceptance.
 
     Attributes:
         id: stable identifier (also the family that needs it).
-        name: licence name (SPDX).
+        name: license name (SPDX).
         package: the distribution it covers.
         url: where its text is.
     """
@@ -46,13 +46,13 @@ LICENCES: dict[str, Licence] = {
 
 
 class LicenceNotAccepted(CodedError):
-    """A package or model needs a licence the person has not accepted yet (code ``licence_not_accepted``)."""
+    """A package or model needs a license the person has not accepted yet (code ``licence_not_accepted``)."""
 
     def __init__(self, licence: Licence) -> None:
-        """Build the error for a licence.
+        """Build the error for a license.
 
         Args:
-            licence: the licence that is missing.
+            licence: the license that is missing.
         """
         super().__init__(
             "licence_not_accepted",
@@ -64,25 +64,25 @@ class LicenceNotAccepted(CodedError):
 
 
 def licence_of_model(model: ModelSpec) -> Licence | None:
-    """The licence a model needs accepted.
+    """The license a model needs accepted.
 
     Args:
-        model: catalogue entry.
+        model: catalog entry.
 
     Returns:
-        The licence of its family, or ``None`` when the family needs none.
+        The license of its family, or ``None`` when the family needs none.
     """
     return LICENCES.get(model.family)
 
 
 def licences_of_packages(packages: Iterable[str]) -> list[Licence]:
-    """The licences the given requirements need accepted.
+    """The licenses the given requirements need accepted.
 
     Args:
         packages: pip requirements (``ultralytics``, ``timm``...).
 
     Returns:
-        One licence per requirement that has one, without repeats.
+        One license per requirement that has one, without repeats.
     """
     by_package = {lic.package: lic for lic in LICENCES.values()}
     found: dict[str, Licence] = {}
@@ -95,7 +95,7 @@ def licences_of_packages(packages: Iterable[str]) -> list[Licence]:
 
 
 class LicenceStore:
-    """The licence acceptances of a workspace."""
+    """The license acceptances of a workspace."""
 
     def __init__(self, workspace: Path | str) -> None:
         """Locate the settings of a workspace; nothing is written yet.
@@ -114,7 +114,7 @@ class LicenceStore:
         return read_json_object(self.path)
 
     def accepted_at(self, licence_id: str) -> str | None:
-        """When a licence was accepted.
+        """When a license was accepted.
 
         Args:
             licence_id: a key of :data:`LICENCES`.
@@ -126,7 +126,7 @@ class LicenceStore:
         return str(entry["accepted_at"]) if isinstance(entry, dict) and entry.get("accepted_at") else None
 
     def is_accepted(self, licence_id: str) -> bool:
-        """Whether a licence was accepted.
+        """Whether a license was accepted.
 
         Args:
             licence_id: a key of :data:`LICENCES`.
@@ -137,7 +137,7 @@ class LicenceStore:
         return self.accepted_at(licence_id) is not None
 
     def accept(self, licence_id: str) -> str:
-        """Record the acceptance of a licence (the first date is kept when it was accepted before).
+        """Record the acceptance of a license (the first date is kept when it was accepted before).
 
         Args:
             licence_id: a key of :data:`LICENCES`.
@@ -146,7 +146,7 @@ class LicenceStore:
             The date of the acceptance.
 
         Raises:
-            KeyError: unknown licence.
+            KeyError: unknown license.
         """
         licence = LICENCES[licence_id]
         existing = self.accepted_at(licence_id)
@@ -163,7 +163,7 @@ class LicenceStore:
         return date
 
     def revoke(self, licence_id: str) -> bool:
-        """Take back the acceptance of a licence (the package asks for it again before its next use).
+        """Take back the acceptance of a license (the package asks for it again before its next use).
 
         Args:
             licence_id: a key of :data:`LICENCES`.
@@ -172,7 +172,7 @@ class LicenceStore:
             ``True`` when it was accepted and is not any more, ``False`` when there was nothing to take back.
 
         Raises:
-            KeyError: unknown licence.
+            KeyError: unknown license.
         """
         if licence_id not in LICENCES:
             raise KeyError(licence_id)
@@ -184,23 +184,23 @@ class LicenceStore:
         return True
 
     def require(self, licences: Iterable[Licence]) -> None:
-        """Check that every licence was accepted.
+        """Check that every license was accepted.
 
         Args:
-            licences: the licences a use needs.
+            licences: the licenses a use needs.
 
         Raises:
-            LicenceNotAccepted: the first licence that was not accepted.
+            LicenceNotAccepted: the first license that was not accepted.
         """
         for licence in licences:
             if not self.is_accepted(licence.id):
                 raise LicenceNotAccepted(licence)
 
     def status(self) -> list[dict[str, Any]]:
-        """Every licence with its state, for the API.
+        """Every license with its state, for the API.
 
         Returns:
-            ``{id, name, package, url, accepted, accepted_at}`` per licence.
+            ``{id, name, package, url, accepted, accepted_at}`` per license.
         """
         return [
             {

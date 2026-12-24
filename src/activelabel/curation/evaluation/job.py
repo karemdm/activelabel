@@ -4,11 +4,11 @@ It lives next to the label check (:mod:`activelabel.curation.label_check.job`), 
 follows: it predicts with the model in the training environment, writes the predictions into the project's
 FiftyOne dataset and lets FiftyOne compare them with the ground truth (:mod:`evaluation_fiftyone`). Phases:
 ``environment``, ``predicting`` (the worker ``predict.py`` runs the model on the images of the part that have
-labels; cancelling kills it) and ``fiftyone``.
+labels; canceling kills it) and ``fiftyone``.
 
 The state is one file, ``evaluations.json``: ``{"models": {"<N>": entry}}``, an entry per model with the
 job's fields (``status``, ``job``, ``device``, ``phase``, ``done``, ``total``, ``version``, ``part``,
-``fold``, ``tta``, ``error``...) and, once one finished, its ``result``. A new run that is cancelled or fails
+``fold``, ``tta``, ``error``...) and, once one finished, its ``result``. A new run that is canceled or fails
 leaves the previous ``result``. Only one evaluation runs at a time in a project. With ``tta`` (test-time
 augmentation, #325; off by default and absent from older entries) the model also predicts on the mirror image
 of every image and the answers are merged, as in a pre-annotation; the result records it. A model trained on
@@ -52,7 +52,7 @@ from activelabel.workspace.projects import Project
 LOG = logging.getLogger(__name__)
 KIND = "evaluation"
 STATE_FILE = "evaluations.json"
-WORKER = "evaluate"  # name of the worker process (what cancelling kills; the label check has its own)
+WORKER = "evaluate"  # name of the worker process (what canceling kills; the label check has its own)
 #: Lowest confidence of a prediction kept for a model with one answer per image: low, so the metrics see the
 #: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
 CONFIDENCE = 0.05
@@ -477,7 +477,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
     state = store(project_dir)
     with state.lock:
         entry = entry_of(project_dir, model)
-        if entry.get("status") != QUEUED:  # cancelled while waiting
+        if entry.get("status") != QUEUED:  # canceled while waiting
             return
         _patch(project_dir, model, status=RUNNING, started=now(), phase="environment", done=0, total=0)
     try:

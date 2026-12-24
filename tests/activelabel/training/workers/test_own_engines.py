@@ -95,7 +95,7 @@ def test_a_yolo_network_reads_photos_with_the_resize_it_was_trained_with(own_eng
     assert seen[-1].min() == 1.0  # the whole input is the photo: no letterbox band
     boxed = own_engines.YoloEngine(forward, "detection", 1, 8, 0, 0.5)
     assert boxed.policy == "letterbox" and boxed.run(photo)["boxes"] == [[10.0, 0.0, 30.0, 20.0]]
-    assert seen[-1].min() < 1.0  # the grey bands above and below the photo
+    assert seen[-1].min() < 1.0  # the gray bands above and below the photo
     assert own_engines.YoloEngine(lambda a: a, "classification", 2, 8, 0, 0.5, None, "letterbox").policy == (
         "center_crop"
     )
@@ -111,7 +111,7 @@ def test_a_pytorch_yolo_network_reads_ultralytics_minimum_rectangle(own_engines)
     assert engine.run(photo)["boxes"] == [pytest.approx([5.0, 2.5, 15.0, 7.5])]
     assert seen[-1].shape == (1, 3, 32, 64) and seen[-1].min() == 1.0
     square = own_engines.YoloEngine(forward, "detection", 1, 64, 0, 0.5, None, "letterbox")
-    assert square.run(photo)["boxes"] == [pytest.approx([5.0, 0.0, 15.0, 0.0])]  # 16 rows of grey above
+    assert square.run(photo)["boxes"] == [pytest.approx([5.0, 0.0, 15.0, 0.0])]  # 16 rows of gray above
     assert seen[-1].shape == (1, 3, 64, 64) and seen[-1][0, 0, 0, 0] == pytest.approx(114 / 255)
     protos = engine.square_protos(np.arange(8 * 16, dtype="float32").reshape(1, 1, 8, 16), (0, 16))
     assert tuple(protos.shape) == (1, 1, 16, 16) and float(protos[0, 0, 0, 3]) == 3.0  # edge rows repeated

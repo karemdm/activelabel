@@ -65,7 +65,7 @@ class ProjectChanges(Body):
     keypoint_skeleton: list[list[int]] | None = None
     attributes: list[dict[str, Any]] | None = None
     segmentation_mode: str | None = None  # instance or semantic (#986)
-    class_colors: dict[str, str] | None = None  # the colour of each class (#1391)
+    class_colors: dict[str, str] | None = None  # the color of each class (#1391)
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )
@@ -467,7 +467,7 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
 
 @router.post("/projects/{project_id}/classes/rename")
 def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) -> dict[str, Any]:
-    """Rename one class everywhere: the project, its labels, colour, saved models and runs (#1391).
+    """Rename one class everywhere: the project, its labels, color, saved models and runs (#1391).
 
     A backup of the annotations is kept. It waits for running jobs and for training (HTTP 409).
 

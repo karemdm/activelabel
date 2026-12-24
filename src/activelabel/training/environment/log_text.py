@@ -1,7 +1,7 @@
 r"""Clean text for the log of a process: no terminal codes, one line per event, last bar per epoch (#2640).
 
 A worker prints its JSON events on stdout and its progress bars (tqdm) on stderr, both into the same pipe. The
-bars colour their text (``ESC[34m``), erase the line (``ESC[K``) and redraw it with ``\\r``; the next
+bars color their text (``ESC[34m``), erase the line (``ESC[K``) and redraw it with ``\\r``; the next
 event may end up glued after the last redraw. :func:`split_line` turns such an output line into clean
 pieces and :class:`BarLog` keeps, of a run of redraws, only the last one.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import IO, Protocol
 
-#: Terminal control sequences (colours, erase line, cursor moves).
+#: Terminal control sequences (colors, erase line, cursor moves).
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 #: Start of a JSON event (``{"event": ...``) that may be glued after other text.
 EVENT_START = re.compile(r'\{\s*"event"\s*:')

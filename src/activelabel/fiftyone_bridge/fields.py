@@ -338,7 +338,7 @@ def _visibility(point: list[float]) -> int:
         point: the keypoint ``[x, y]`` or ``[x, y, visibility]``.
 
     Returns:
-        The visibility (0 not labelled, 1 occluded, 2 visible).
+        The visibility (0 not labeled, 1 occluded, 2 visible).
     """
     return int(point[2]) if len(point) > 2 else 2
 

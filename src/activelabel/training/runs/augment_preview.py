@@ -58,7 +58,7 @@ def keypoint_count(version: dict[str, Any], model: ModelSpec) -> int | None:
 
     Args:
         version: the dataset version (its ``labels``).
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
 
     Returns:
         The most frequent number of points, or None.
@@ -77,7 +77,7 @@ def pick_item(
     Args:
         project_dir: folder of the project.
         version: the dataset version.
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         seed: picks the image when ``image`` is not given or not usable.
         image: the image id to keep (the one of a previous preview).
 
@@ -116,7 +116,7 @@ def techniques(
 
     Args:
         version: the dataset version (``keypoints``: its schema).
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         level: the ``augmentation`` level (a preset or ``custom``).
         entries: the techniques of ``custom``.
 
@@ -169,7 +169,7 @@ def preview(
         python: Python executable of the training environment.
         project_dir: folder of the project.
         version: the dataset version.
-        model: catalogue entry of the model.
+        model: catalog entry of the model.
         settings: ``augmentation`` (level), ``augmentations`` (custom list or None), ``seed``, ``image``
             (an image id or None), ``image_size`` and ``resize`` (a classifier's input).
 

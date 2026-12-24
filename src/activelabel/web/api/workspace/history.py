@@ -113,7 +113,7 @@ def _passes_status(event: dict[str, Any], status: str) -> bool:
     Args:
         event: An event of the history.
         status: ``all``, ``failed`` (failures only), ``done`` (finished work, data versions apart) or
-            ``stopped`` (failed or cancelled).
+            ``stopped`` (failed or canceled).
 
     Returns:
         True when the event is kept.
@@ -311,7 +311,7 @@ def activity_history(
         event_type: Only this type of event (query name ``type``).
         period: ``today`` (last 24 hours), ``7d``, ``30d`` or ``all``.
         status: ``failed`` keeps only the failures, ``done`` the finished work except data versions,
-            ``stopped`` the failed and cancelled ones.
+            ``stopped`` the failed and canceled ones.
         limit: Events per page.
         offset: Events to skip.
         state: The shared state of the application.

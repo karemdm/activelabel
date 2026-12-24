@@ -439,7 +439,7 @@ def _candidates(
     candidates = [
         i for i in chosen if labels.get(i) or (options.background and not people.get(i) and i not in waiting)
     ]
-    if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labelled images only: no background images
+    if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labeled images only: no background images
         candidates = [i for i in candidates if labels.get(i)]
     placed = set(candidates)
     bare = sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting)
@@ -771,7 +771,7 @@ def _curation_warnings(
     uses_map: bool,
     warnings: list[dict[str, Any]],
 ) -> bool:
-    """Warn when the near-duplicates were never analysed, or images are missing from the map the split uses.
+    """Warn when the near-duplicates were never analyzed, or images are missing from the map the split uses.
 
     Args:
         project_dir: folder of the project.
@@ -781,7 +781,7 @@ def _curation_warnings(
         warnings: the warnings of the plan, completed here.
 
     Returns:
-        Whether the near-duplicates were analysed.
+        Whether the near-duplicates were analyzed.
     """
     analysed = read_json(curation_path(project_dir), {}).get("duplicate_of") is not None
     if not analysed:

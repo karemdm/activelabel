@@ -335,7 +335,7 @@ def run(
     """
     store = store_of(kind, project_dir)
     with store.lock:
-        if store.read().get("status") != QUEUED:  # cancelled while waiting
+        if store.read().get("status") != QUEUED:  # canceled while waiting
             return
         store.update(status=RUNNING, started=now(), phase="text")
     try:

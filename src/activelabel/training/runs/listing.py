@@ -234,7 +234,7 @@ def best_run(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], s
     """The finished run with the best result, when every run has the same metric.
 
     It is the one rule of "the best run": the figure above the runs names it and the table stars its result
-    (#1934). A failed, cancelled or running run never counts, and an error metric (``mae``, ``rmse``) ranks
+    (#1934). A failed, canceled or running run never counts, and an error metric (``mae``, ``rmse``) ranks
     the lowest value first.
 
     Args:

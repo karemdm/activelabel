@@ -1,7 +1,7 @@
 """Optional parts of ActiveLabel: the one place that imports FiftyOne (docs/DEVELOPMENT.md, *Light install*).
 
 Installing the wheel of a release (README, *Install*) installs the core: projects, images, curation measures
-and the similarity map, annotations, tasks and videos, CVAT synchronisation, datasets, training and
+and the similarity map, annotations, tasks and videos, CVAT synchronization, datasets, training and
 pre-annotation (their packages go to the separate training environment, docs/TRAINING.md). The extra
 ``fiftyone`` adds FiftyOne: its App, its annotation tool, the import of CVAT projects (read with FiftyOne's
 CVAT reader) and the similarity map in the App. Without it these answer ``fiftyone_not_installed`` and the

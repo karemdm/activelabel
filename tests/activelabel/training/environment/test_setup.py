@@ -184,7 +184,7 @@ def _run_leaving_a_folder_then_fail(env, cmd, log, check, poll=0.5):
 
 
 def _run_then_cancel(env, cmd, log, check, poll=0.5):
-    """``run_logged`` that leaves a python behind, then is cancelled."""
+    """``run_logged`` that leaves a python behind, then is canceled."""
     Recorder(env)(cmd, log, check)
     raise KeyboardInterrupt
 

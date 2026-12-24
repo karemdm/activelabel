@@ -17,7 +17,7 @@ FINISHED = ("done", "failed", "cancelled")
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """A project with 8 labelled images and a saved model m1 (fake workers; FiftyOne off)."""
+    """A project with 8 labeled images and a saved model m1 (fake workers; FiftyOne off)."""
     test_client, state, runner = saved_model_project(tmp_path)
     monkeypatch.setattr(optional, "FIFTYONE", False)  # the check does not need it
     yield test_client, state
@@ -181,7 +181,7 @@ def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):
     assert queued["scope"] == {"group": 0, "drawn": "", "name": "Cluster 1", "ids": ids[:3]}
     done = wait_for(finished(test_client))
     assert done["status"] == "done" and sorted(scores(state)) == sorted(ids[:3]) and done["checked"] == 3
-    assert scores(state)[ids[0]]["issue"] is True  # still compared with every labelled image
+    assert scores(state)[ids[0]]["issue"] is True  # still compared with every labeled image
     assert done["scope"] == {"group": 0, "drawn": "", "name": "Cluster 1"}  # the poll leaves the ids out
     assert code(test_client.post(URL, json={"drawn": "nope"}), 409) == "scope_empty"
     assert test_client.post(URL, json={}).json()["scope"] is None

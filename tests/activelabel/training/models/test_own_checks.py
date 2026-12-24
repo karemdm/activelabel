@@ -22,7 +22,7 @@ JOB = "job-1"
 
 
 class FakeProgress:
-    """The progress handle of a job: cancelled when ``cancelled`` is set."""
+    """The progress handle of a job: canceled when ``cancelled`` is set."""
 
     def __init__(self) -> None:
         self.cancelled = False

@@ -10,7 +10,7 @@ POINTS = {"ids": ["a", "b", "c", "d"], "xy": [[0.1, 0.1], [0.4, 0.4], [0.9, 0.9]
 
 def test_the_even_odd_rule_leaves_the_crossed_area_out():
     assert drawn_groups.inside(SQUARE, 0.2, 0.2) and not drawn_groups.inside(SQUARE, 0.7, 0.2)
-    bow = [[0, 0], [1, 1], [1, 0], [0, 1]]  # crosses itself at the centre
+    bow = [[0, 0], [1, 1], [1, 0], [0, 1]]  # crosses itself at the center
     assert drawn_groups.inside(bow, 0.9, 0.5) and not drawn_groups.inside(bow, 0.5, 0.1)
     assert drawn_groups.ids_inside(SQUARE, POINTS) == ["a", "b"]
 

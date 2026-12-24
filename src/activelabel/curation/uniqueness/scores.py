@@ -1,10 +1,10 @@
-"""Uniqueness of the images: how far each one is from its nearest neighbours in the embeddings (#605, #610).
+"""Uniqueness of the images: how far each one is from its nearest neighbors in the embeddings (#605, #610).
 
 The embeddings are the ones the similarity map saved (:mod:`activelabel.images.similarity_index`), so
 nothing runs on the GPU here. The score follows FiftyOne Brain's ``compute_uniqueness``: the cosine distances
 to the ``K`` nearest images, weighted (``WEIGHTS``), divided by the largest value, so the most unique image
 scores 1 and an image surrounded by similar ones scores low. The score is relative to the project and weighs
-three neighbours: an image with a single twin keeps the distance to its 2nd and 3rd neighbours and does not
+three neighbors: an image with a single twin keeps the distance to its 2nd and 3rd neighbors and does not
 score near 0 (#1937: the near-identical pairs are found with the similar images, not with this score). It is
 computed in chunks of rows, so a job can stop between two chunks. The state and the scores are kept in
 ``uniqueness.json``.
@@ -52,7 +52,7 @@ def scores(vectors: np.ndarray, check: Callable[[int, int], None] | None = None)
     for start in range(0, rows, chunk):
         stop = min(rows, start + chunk)
         distances = 1.0 - unit[start:stop] @ unit.T
-        distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbour
+        distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbor
         nearest = np.sort(np.partition(distances, k - 1, axis=1)[:, :k], axis=1)
         raw[start:stop] = np.clip(nearest, 0.0, None) @ weights
         if check is not None:

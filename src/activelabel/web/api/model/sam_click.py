@@ -2,7 +2,7 @@
 
 The annotator asks ``GET /projects/{id}/sam`` what each model needs, then ``POST .../sam/prepare`` for the
 image on screen and the next ones (the encoder runs in a job of the global queue; the first time, the answer
-is 409 ``sam_consent_required`` with the size and licence of the weights and the packages to install, until
+is 409 ``sam_consent_required`` with the size and license of the weights and the packages to install, until
 the person confirms), ``POST .../sam/decode`` for each click and ``POST .../sam/outline`` for the polygons of
 the chosen mask. ``POST /api/sam/close`` stops the warm workers when the annotator closes.
 """

@@ -148,7 +148,7 @@ def test_yolo_run_needs_the_accepted_licence_before_anything_is_installed(setup)
     run = wait_for(finished(store, again))
     assert (
         run["error_code"] != "licence_not_accepted"
-    )  # past the licence: this classification version has no boxes
+    )  # past the license: this classification version has no boxes
     assert runner.environment.ensured[0][0] == "ultralytics"
 
 
@@ -162,7 +162,7 @@ def test_cancel_running(setup):
     assert resp.status_code == 200 and resp.json()["status"] == "cancelled"
     wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
     assert client.post("/api/projects/1/runs/99/cancel").status_code == 404
-    again = client.post(f"/api/projects/1/runs/{n}/cancel")  # already cancelled: nothing to do (#1772)
+    again = client.post(f"/api/projects/1/runs/{n}/cancel")  # already canceled: nothing to do (#1772)
     assert again.status_code == 409 and again.json()["code"] == "run_not_active"
 
 
@@ -175,7 +175,7 @@ def test_one_at_a_time_and_queue_position(setup, tmp_path):
     store = RunStore(state.store.dir(1))
     wait_for(lambda: store.get(first)["status"] == "running" and store.metrics(first))
     assert store.get(second)["status"] == "queued" and runner.queue_positions(1) == {second: 1, third: 2}
-    runner.cancel(1, third)  # a queued run is cancelled without starting
+    runner.cancel(1, third)  # a queued run is canceled without starting
     assert store.get(third)["status"] == "cancelled"
     gate.write_text("go")
     wait_for(lambda: store.get(second)["status"] == "done")

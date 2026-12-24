@@ -341,7 +341,7 @@ class CvatUpload(CvatBase):
 
         Raises:
             ToolError: CVAT reports a failure or does not finish within ``MAX_POLLS`` checks.
-            Cancelled: the job was cancelled while waiting (checked before each poll and during the pauses).
+            Cancelled: the job was canceled while waiting (checked before each poll and during the pauses).
         """
         for _ in range(MAX_POLLS):
             check_cancelled()

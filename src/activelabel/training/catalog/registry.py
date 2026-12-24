@@ -26,7 +26,7 @@ def get_model(model_id: str) -> ModelSpec | None:
         model_id: the model's id.
 
     Returns:
-        Its spec, or ``None`` when the catalogue has no such model.
+        Its spec, or ``None`` when the catalog has no such model.
     """
     return _BY_ID.get(model_id)
 
@@ -38,6 +38,6 @@ def models_for(project_type: str | None = None) -> list[ModelSpec]:
         project_type: a project type, or ``None`` for every model.
 
     Returns:
-        The specs, in catalogue order.
+        The specs, in catalog order.
     """
     return [m for m in MODELS if project_type is None or project_type in m.types]

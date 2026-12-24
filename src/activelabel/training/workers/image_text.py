@@ -100,7 +100,7 @@ class ImageFeatures(torch.nn.Module):
 
 
 class Preprocess:
-    """The input of one image as the model was trained on it (its processor's resize, crop, normalisation)."""
+    """The input of one image as the model was trained on it (its processor's resize, crop, normalization)."""
 
     def __init__(self, name: str) -> None:
         """Load the image processor of a model.

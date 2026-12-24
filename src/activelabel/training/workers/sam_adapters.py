@@ -235,7 +235,7 @@ class FakeAdapter:
         """Nothing to load."""
 
     def encode(self, rgb: np.ndarray) -> dict[str, np.ndarray]:
-        """The mean colour of the image as its "embedding".
+        """The mean color of the image as its "embedding".
 
         Args:
             rgb: ``(height, width, 3)`` uint8.

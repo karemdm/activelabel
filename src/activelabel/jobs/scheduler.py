@@ -187,7 +187,7 @@ class Scheduler:
         """A running job ended: free its place and start the next ones.
 
         Args:
-            job: the job that ended (done, failed or cancelled).
+            job: the job that ended (done, failed or canceled).
         """
         with self._lock:
             self._running = [j for j in self._running if j.id != job.id]
@@ -203,7 +203,7 @@ class Scheduler:
             self._dispatch()
 
     def on_finished(self, listener: Callable[[Queued], None]) -> None:
-        """Call a function with every job that ends (done, failed or cancelled), outside the queue's lock.
+        """Call a function with every job that ends (done, failed or canceled), outside the queue's lock.
 
         Args:
             listener: called with the job that ended.

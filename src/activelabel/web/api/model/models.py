@@ -411,7 +411,7 @@ def add_own_model(
             Hugging Face model folder); none with ``hub``.
         hub: A Hugging Face Hub id (``organisation/name``) instead of a file.
         label: The name shown.
-        licence: The licence of the model, as the person declares it.
+        licence: The license of the model, as the person declares it.
         origin: Where the model comes from (who trained it, on what).
         state: The shared state of the application.
 

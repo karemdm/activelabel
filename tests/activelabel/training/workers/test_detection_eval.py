@@ -79,7 +79,7 @@ def test_evaluate_writes_curves_the_suggestion_and_the_matrix_of_objects(e):
 
 
 class StandInPose:
-    """One pose 2 px off each labelled point, on the object's box."""
+    """One pose 2 px off each labeled point, on the object's box."""
 
     def __init__(self, torch):
         self.torch = torch

@@ -219,7 +219,7 @@ class YoloEngine:
     ) -> dict[str, Any]:
         """Objects of a YOLO oriented-box (OBB) model: four corners each, and the box around them.
 
-        The angle is the last column of the output (radians); the four box values are the centre, the width
+        The angle is the last column of the output (radians); the four box values are the center, the width
         and the height in both layouts (:func:`yolo_rows`).
 
         Args:
@@ -431,7 +431,7 @@ def metadata_input(meta: dict[str, str]) -> dict[str, Any]:
 
     Returns:
         ``size``, ``resize``, ``mean`` and ``std`` when the metadata gives them (``mean`` and ``std`` are
-        empty there when the network normalises the image itself: left out).
+        empty there when the network normalizes the image itself: left out).
     """
     out: dict[str, Any] = {}
     if meta.get("resize") in fitting.RESIZE_POLICIES:

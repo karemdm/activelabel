@@ -43,7 +43,7 @@ def test_fit_image_bands_and_crop(fitting):
 
 
 def test_yolo_letterbox_is_ultralytics_own(fitting, torch):
-    # grey 114 bands, bilinear without antialias: columns 1 and 2 of every 4 are white, so a scale of 1/4
+    # gray 114 bands, bilinear without antialias: columns 1 and 2 of every 4 are white, so a scale of 1/4
     # reads only white pixels (an antialiased resize would average them with the black ones)
     stripes = np.zeros((40, 128, 3), dtype="uint8")
     stripes[:, 1::4], stripes[:, 2::4] = 255, 255
@@ -51,14 +51,14 @@ def test_yolo_letterbox_is_ultralytics_own(fitting, torch):
     assert square.shape == (1, 3, 32, 32) and square.dtype == np.float32 and shift == (0, 0)
     assert square[0, :, 0] == pytest.approx(114 / 255) and square[0, :, 31] == pytest.approx(114 / 255)
     assert square[0, :, 11:21] == pytest.approx(1.0)  # 10 rows of photo, 11 above and 11 below
-    # the minimum rectangle of a stride: 22 grey rows cut to 22 % 16 = 6, 3 left above (11 - 3 = 8 shift)
+    # the minimum rectangle of a stride: 22 gray rows cut to 22 % 16 = 6, 3 left above (11 - 3 = 8 shift)
     narrow, shift = fitting.yolo_letterbox(Image.fromarray(stripes), 32, 16)
     assert narrow.shape == (1, 3, 16, 32) and shift == (0, 8)
     assert narrow[0, :, 2] == pytest.approx(114 / 255) and narrow[0, :, 3:13] == pytest.approx(1.0)
-    # an odd band: the extra grey row goes below, as in Ultralytics
+    # an odd band: the extra gray row goes below, as in Ultralytics
     odd, shift = fitting.yolo_letterbox(Image.new("RGB", (32, 27), (0, 0, 0)), 32)
     assert shift == (0, 0) and odd[0, 0, :2] == pytest.approx(114 / 255) and odd[0, 0, 2:29].max() == 0
-    assert odd[0, 0, 29:] == pytest.approx(114 / 255)  # 2 grey rows above, 3 below
+    assert odd[0, 0, 29:] == pytest.approx(114 / 255)  # 2 gray rows above, 3 below
 
 
 @pytest.mark.parametrize("policy", ["stretch", "letterbox", "center_crop"])

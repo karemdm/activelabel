@@ -159,7 +159,7 @@ def _new_conv(old: Any, out_channels: int, torch: Any, kernel: int, padding: int
         torch: The torch module.
         kernel: Kernel size.
         padding: Padding.
-        prior: Expected foreground probability for the bias initialisation; ``None`` or 0 gives a zero bias.
+        prior: Expected foreground probability for the bias initialization; ``None`` or 0 gives a zero bias.
 
     Returns:
         The new ``Conv2d``.
@@ -217,7 +217,7 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> Any:
 
     A ``transformers`` model (``<architecture>:<checkpoint>``: DETR, RT-DETR, Mask2Former) is wrapped by
     ``hf_models.HfDetector`` so that it trains and evaluates like torchvision's; its whole encoder trains in
-    fine-tuning. Its input is normalised as ``imagenet_input`` says (a trained model's checkpoint records it).
+    fine-tuning. Its input is normalized as ``imagenet_input`` says (a trained model's checkpoint records it).
 
     Args:
         spec: The job spec (``model``, ``classes``, ``start``, ``params``, ``num_keypoints`` and, when the
@@ -455,7 +455,7 @@ def _meta(spec: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         Classes, model, family, task, keypoints, image size and resize policy; for a transformers model,
-        whether its input is normalised with the ImageNet mean and deviation (``imagenet_input``).
+        whether its input is normalized with the ImageNet mean and deviation (``imagenet_input``).
     """
     p = spec["params"]
     hf: dict[str, Any] = {}

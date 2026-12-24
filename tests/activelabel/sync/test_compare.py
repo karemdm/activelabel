@@ -40,7 +40,7 @@ def test_decide_follows_the_side_that_changed_since_the_last_sync():
     assert compare._decide(entry, CAT, MOVED) == PULL
     assert compare._decide(entry, MOVED, CAT) == PUSH
     assert compare._decide(entry, MOVED, [box("cat", 0.7, 0.7)]) == CONFLICT
-    assert compare._decide(None, [], CAT) == PULL  # never synchronised: the empty side takes the other
+    assert compare._decide(None, [], CAT) == PULL  # never synchronized: the empty side takes the other
     assert compare._decide(None, CAT, []) == PUSH
 
 
