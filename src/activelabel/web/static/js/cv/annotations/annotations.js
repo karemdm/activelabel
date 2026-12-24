@@ -341,7 +341,7 @@ function renderValidation(view, report) {
         : null,
       nothing || targets ? null : el('h4', null, t('ann.classes_found')),
       nothing || targets ? null : classes.length ? chips.node : el('p', { class: 'muted' }, t('ann.no_classes')),
-      nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
+      nothing || !unused ? null : el('p', { class: 'hint' }, tn(targets ? 'ann.targets_unused' : 'ann.classes_unused', unused)),
       /* a project with no classes yet creates them all: the preview says how many, as the result will */
       nothing || targets || (view.ctx.project.classes || []).length || !classes.length ? null
         : el('p', { class: 'hint', 'data-role': 'class-map-summary' }, tn('ann.class_map_created', classes.length)),
