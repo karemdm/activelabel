@@ -4,7 +4,8 @@
  * so it is stored as before. The editor works on all the rings of a label at once: its outer rings first, then its
  * holes, so a ring number past the last outer ring is a hole. A hole must lie inside one outer ring of its label and
  * apart from its other holes. */
-import { insertVertex, isRing, paintOrder, removeVertex, ringsBox, unit } from './polygon_geometry.js';
+import { insertVertex, isRing, paintOrder, removeVertex, ringsBox } from './polygon_geometry.js';
+import { unit } from '../../../shell/numbers.js';
 import { segmentsMeet } from './polygon_crossing.js';
 
 /** @typedef {import('./polygon_geometry.js').Ring} Ring */

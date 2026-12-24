@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { clamp, percent } = await import('../../../src/activelabel/web/static/js/shell/numbers.js');
+const { clamp, percent, unit } = await import('../../../src/activelabel/web/static/js/shell/numbers.js');
 
 test('clamp keeps a number inside its limits', () => {
   assert.equal(clamp(5, 0, 1), 1);
@@ -26,4 +26,11 @@ test('percent is 0 when the total is missing, zero or negative, and a missing do
   assert.equal(percent(5, -2), 0);
   assert.equal(percent(undefined, 4), 0);
   assert.equal(percent(null, 4), 0);
+});
+
+test('unit keeps a relative coordinate between 0 and 1, rounded to 6 places', () => {
+  assert.equal(unit(1.5), 1);
+  assert.equal(unit(-0.2), 0);
+  assert.equal(unit('x'), 0);
+  assert.equal(unit(0.12345678), 0.123457);
 });

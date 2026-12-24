@@ -5,6 +5,7 @@
  * the format annotations/edit.py checks and the CVAT sync and the exports read, so nothing here changes it: a point
  * keeps its place in the list for good (a point taken away becomes "not labeled", it is never removed from the
  * list), and every other field of a label (track, score, model, tags, attributes) and every other label is kept. */
+import { unit } from '../../../shell/numbers.js';
 
 /** The visibility of a point. */
 export const VISIBLE = 2;
@@ -23,13 +24,6 @@ export const COPY_PIXELS = 12;
  * A label that may be a pose.
  * @typedef {{label: string, keypoints?: Point[]|null, score?: number|null, model?: string|null}} PoseLabel
  */
-
-/**
- * Keeps a relative coordinate on the image, rounded like the server stores it.
- * @param {number} value The coordinate.
- * @returns {number} A number between 0 and 1.
- */
-export const unit = (value) => Math.round(Math.min(1, Math.max(0, Number(value) || 0)) * 1e6) / 1e6;
 
 /**
  * Whether a label is a pose the editor can show.

@@ -6,7 +6,7 @@
  * other field of the label (track, attributes, tags, score, model) and every other label as it was, and never lets a
  * point leave the image. A ring needs at least 3 points: taking one away from a triangle takes the ring away, and a
  * label with no ring left goes with it. */
-import { clamp } from '../../../shell/numbers.js';
+import { clamp, unit } from '../../../shell/numbers.js';
 
 /** The fewest points of a ring. */
 export const MIN_POINTS = 3;
@@ -29,13 +29,6 @@ export const COPY_PIXELS = 12;
  * A label that may be a polygon (any other field is kept as it is).
  * @typedef {{label: string, bbox?: number[]|null, polygons?: Ring[]|null, score?: number|null, model?: string|null}} PolygonLabel
  */
-
-/**
- * Keeps a relative coordinate on the image, rounded like the server stores it.
- * @param {number} value The coordinate.
- * @returns {number} A number between 0 and 1.
- */
-export const unit = (value) => Math.round(clamp(Number(value) || 0, 0, 1) * 1e6) / 1e6;
 
 /**
  * Whether a list is a ring the editor can show.

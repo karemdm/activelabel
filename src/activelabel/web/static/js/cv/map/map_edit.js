@@ -166,7 +166,7 @@ async function saveOutline(dw) {
 }
 
 /** Says a refusal in the counter of the bar (read out by screen readers). */
-function say(dw, text) {
+export function say(dw, text) {
   const count = dw.status.querySelector('.sim-mode-count');
   if (count) count.textContent = text;
 }
