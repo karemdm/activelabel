@@ -15,7 +15,7 @@ import { confirmDialog } from '../../../shell/dialogs.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { cancelById } from '../../../shell/job_cancel.js';
 import { pointOnImage } from './shape_draw.js';
-import { boxOf, candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, withRefined, withSamObjects } from './sam_mask.js';
+import { boxOf, candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, thumbCrop, withRefined, withSamObjects } from './sam_mask.js';
 
 /** How long to wait before asking again whether the image is prepared, in milliseconds. */
 export const POLL_MS = 1500;
@@ -64,15 +64,22 @@ function paint(s) {
  * A mask drawn on a canvas, in the colour of the tool.
  * @param {{size: number[], counts: number[]}} mask The mask.
  * @param {string} cls The class of the canvas.
+ * @param {{x: number, y: number, side: number}|null} [crop] Only this square of the image (a thumbnail); null: all of it.
  * @returns {HTMLCanvasElement} The canvas (empty where it cannot draw).
  */
-function maskCanvas(mask, cls) {
+function maskCanvas(mask, cls, crop = null) {
   const [height, width] = mask.size;
-  const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', { class: cls, width: String(width), height: String(height), 'aria-hidden': 'true' }));
+  const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', { class: cls, width: String(crop ? crop.side : width), height: String(crop ? crop.side : height), 'aria-hidden': 'true' }));
   const ctx = canvas.getContext?.('2d');
   if (!ctx) return canvas;
-  const image = ctx.createImageData(width, height);
-  maskPixels(mask).forEach((on, k) => { if (on) image.data.set([37, 99, 235, 255], k * 4); });
+  const image = ctx.createImageData(canvas.width, canvas.height);
+  const { x = 0, y = 0 } = crop || {};
+  maskPixels(mask).forEach((on, k) => {
+    if (!on) return;
+    const col = (k % width) - x;
+    const row = Math.floor(k / width) - y;
+    if (col >= 0 && row >= 0 && col < canvas.width && row < canvas.height) image.data.set([37, 99, 235, 255], (row * canvas.width + col) * 4);
+  });
   ctx.putImageData(image, 0, 0);
   return canvas;
 }
@@ -89,13 +96,15 @@ function render(s) {
   ui.cancel.hidden = s.phase !== 'preparing' || !s.job?.job;
   ui.retry.hidden = s.phase !== 'consent' && s.phase !== 'error';
   const many = s.candidates.length;
+  const crop = thumbCrop(s.candidates.map((c) => c.mask));   // the same square in every thumbnail, so they compare
   fill(ui.thumbs, ...s.candidates.map((c, i) => el('button', {
     type: 'button', class: 'sam-thumb', 'aria-pressed': String(i === s.chosen), title: `${t(candidateName(i, many))} · ${Math.round(c.score * 100)}%`,
     onclick: () => { choose(s, i); s.ui.accept.focus(); },
-  }, maskCanvas(c.mask, 'sam-thumb-mask'), el('span', {}, t(candidateName(i, many))))));
+  }, maskCanvas(c.mask, 'sam-thumb-mask', crop), el('span', {}, t(candidateName(i, many))))));
   const mask = s.candidates[s.chosen];
   ui.warning.hidden = !(mask && mask.area > MOST_OF_IMAGE);
   /** @type {HTMLButtonElement} */ (ui.accept).disabled = !mask;
+  /** @type {HTMLInputElement} */ (ui.slider).disabled = !mask;   // the outline detail applies to a mask kept
   /** @type {HTMLButtonElement} */ (ui.discard).disabled = !s.points.length && !s.box;
 }
 

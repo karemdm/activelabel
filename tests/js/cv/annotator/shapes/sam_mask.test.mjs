@@ -40,3 +40,18 @@ test('#1674: a refined suggestion is replaced in its place by the objects, with 
   assert.deepEqual(m.boxOf({ bbox: [0.1, 0.2, 0.3, 0.4] }).map((v) => Math.round(v * 10) / 10), [0.1, 0.2, 0.4, 0.6]);
   assert.equal(m.boxOf({}), null);
 });
+
+test('the thumbnails show a square around every candidate, with a margin, kept inside the image', () => {
+  // 100 × 100 image, one candidate on rows 40–49, columns 80–89 (a 10 px object near the right edge)
+  const square = (x, y, n) => {
+    const counts = [];
+    let at = 0;
+    for (let row = y; row < y + n; row += 1) { counts.push(row * 100 + x - at, n); at = row * 100 + x + n; }
+    counts.push(100 * 100 - at);
+    return { size: [100, 100], counts };
+  };
+  assert.deepEqual(m.thumbCrop([square(80, 40, 10)]), { x: 79, y: 39, side: 12 });
+  assert.deepEqual(m.thumbCrop([square(80, 40, 10), square(90, 90, 10)]), { x: 28, y: 28, side: 72 }, 'the square holds every candidate, pushed back inside the image');
+  assert.equal(m.thumbCrop([{ size: [2, 2], counts: [4] }]), null, 'an empty mask has nothing to frame');
+  assert.equal(m.thumbCrop([]), null);
+});
