@@ -389,6 +389,17 @@ def test_an_ultralytics_onnx_export_is_read_from_its_metadata(own_model, tmp_pat
     assert ran["labels"] == [1] and ran["boxes"][0] == pytest.approx([22.0, 22.0, 42.0, 42.0], abs=0.5)
 
 
+def test_a_yolo_onnx_exported_here_is_fitted_by_its_recorded_resize(own_model, tmp_path, onnx_tools):
+    metadata = {"names": "{0: 'cat', 1: 'dog'}", "task": "detect", "imgsz": "[64, 64]", "resize": "stretch"}
+    export(DetectionModel().eval(), tmp_path / "y.onnx", 64, onnx_tools, metadata)
+    spec = {"format": "onnx", "path": str(tmp_path / "y.onnx"), "task": "", "categories": []}
+    ran = own_model.open_model(spec, "cpu", 0.5).engine.run(
+        Image.open(image(tmp_path, size=(128, 64))).convert("RGB")
+    )
+    # stretched back: x doubles, y stays (a letterbox would give y 12..52)
+    assert ran["boxes"][0] == pytest.approx([44.0, 22.0, 84.0, 42.0], abs=1.0)
+
+
 def test_an_onnx_file_without_an_input_is_refused(own_model, tmp_path, onnx_tools):
     helper = onnx_tools.helper
     constant = helper.make_node(
