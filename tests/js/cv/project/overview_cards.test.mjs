@@ -16,7 +16,7 @@ setMessages({
   'status.empty_other': '{n} without objects', 'status.empty_one': '{n} without objects', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
   'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
-  'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation',
+  'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation', 'ovc.more_classes_other': '{n} more classes in Curation',
   'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
@@ -80,6 +80,15 @@ test('#861: the bars use the colours of the classes and say how many more classe
   assert.match(fills[0].getAttribute('style'), /background: var\(--cat-1\);/);
   assert.match(fills[1].getAttribute('style'), /background: var\(--cat-2\);/);
   assert.equal(fig.querySelector('.ov-more').textContent, '1 more class in Curation');
+});
+
+test('#2643: the count of more classes leaves out the classes with no object, which the line under the bars counts', () => {
+  const classes = [...Array.from({ length: 10 }, (_, i) => ({ name: 'c' + i, images: 1, objects: 10 - i })), { name: 'z1', images: 0, objects: 0 }, { name: 'z2', images: 0, objects: 0 }];
+  const project = { task: 'detection', capabilities: CAPABILITIES.detection, classes: classes.map((c) => c.name) };
+  const fig = classBars(summary({ classes }), project);
+  assert.equal(fig.querySelectorAll('.bar-fill').length, 8);
+  assert.equal(fig.querySelector('.ov-more:not(.ov-unused)').textContent, '2 more classes in Curation');
+  assert.match(fig.querySelector('.ov-unused').textContent, /2 classes without objects/);
 });
 
 test('#861: the health card while reading, without images and with its numbers', () => {

@@ -409,10 +409,10 @@ class JobManager:
             function: the work of the job.
         """
         if cancel.is_set():
-            job.finished = now()
+            job.started, job.finished = "", now()  # the queue stamped the start; it never ran
             job.status = CANCELLED
             return
-        job.status, job.started = RUNNING, now()
+        job.status, job.started = RUNNING, job.started or now()  # the queue stamped it when it let the job go
         token = _CURRENT_CANCEL.set(cancel)
         try:
             job.result = function(Progress(job, cancel)) or {}

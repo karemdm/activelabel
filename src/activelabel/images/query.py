@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.edit import revision
 from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
@@ -166,7 +167,9 @@ def page_items(
         if record.id in ranks.tags:
             item["tags"] = ranks.tags[record.id]
         if measured and annotations:  # the values, and the predicted ones waiting for review (#712)
-            item["values"], item["suggested"] = image_values(annotations.images.get(record.id, []))
+            mine_all = annotations.images.get(record.id, [])
+            item["values"], item["suggested"] = image_values(mine_all)
+            item["revision"] = revision(mine_all)  # to send back with an edit of the values
         original = duplicate_of.get(record.id)
         if original and "near_duplicate" in record.issues:
             item["duplicate_of"], item["duplicate_of_name"] = original, names.get(original, "")

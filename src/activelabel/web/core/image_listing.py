@@ -22,7 +22,8 @@ from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images import tags as image_tags
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels.model import is_preannotation, load_annotations_readonly
+from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
+from activelabel.labels.tasks import Task
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.state import AppState
 from activelabel.workspace import task_images
@@ -311,6 +312,10 @@ def _ranked(
     if query.ids_only:  # every id of the filter in one answer, a few bytes each (#855)
         return {"total": len(records), "ids": [r.id for r in records]}
     page = records[query.offset : query.offset + query.limit]
+    if annotations is None and state.project(project_id).task is Task.REGRESSION:
+        annotations = AnnotationSet(
+            Task.REGRESSION, [], {}, {}
+        )  # no value yet: the cards still get a revision (#2643)
     items = images_query.page_items(
         project_dir,
         state.manifest(project_id),

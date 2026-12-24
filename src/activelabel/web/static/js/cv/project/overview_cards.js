@@ -114,7 +114,8 @@ function unusedLine(n, unit, showTab) {
 
 /**
  * The bars of the classes (objects, or images in a classification project), each in the colour of its class,
- * the first SHOWN of them and a line with how many more there are.
+ * the first SHOWN of the classes in use and a line with how many more there are; the classes with no object are
+ * only counted in the line under the bars.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
  * @param {((step: string) => void)|null} [showTab] Opens a step: the line of the classes with no objects leads to Curation.
@@ -124,13 +125,14 @@ export function classBars(s, project, showTab = null) {
   const classes = s.classes || [];
   if (can(project, 'numeric_targets') || !classes.length) return null;
   const unit = can(project, 'single_class') ? 'images' : 'objects';
-  const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, user: true, value: c[unit] || 0, colour: classColour(project, c.name).color }));
-  const more = classes.length - rows.length;
+  const used = classes.filter((c) => (c[unit] || 0) > 0);
+  const rows = used.slice(0, SHOWN).map((c) => ({ label: c.name, user: true, value: c[unit], colour: classColour(project, c.name).color }));
+  const more = used.length - rows.length;
   return el('figure', { class: 'ov-bars' },
     el('figcaption', null, el('strong', null, t(`ovc.by_class_${unit}`))),
     barList(rows),
     more > 0 ? el('p', { class: 'muted ov-more' }, tn('ovc.more_classes', more)) : null,
-    unusedLine(classes.filter((c) => !(c[unit] || 0)).length, unit, showTab));
+    unusedLine(classes.length - used.length, unit, showTab));
 }
 
 /**

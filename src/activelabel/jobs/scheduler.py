@@ -214,6 +214,8 @@ class Scheduler:
     def _dispatch(self) -> None:
         """Start every waiting job whose lane has room, oldest first, then save and tell the listeners.
 
+        A job that starts gets its ``started`` time here, so the saved queue has it.
+
         On a device lane the first waiting job blocks the ones after it. On the ``light`` lane a job also
         waits while a job of its own project runs or waits before it (see :meth:`_light_busy`), and the
         jobs of the other projects go ahead of it.
@@ -234,6 +236,7 @@ class Scheduler:
                     if self._light_busy(job, busy):
                         continue
                     self._waiting.remove((job, start))
+                    job.started = job.started or now()  # before the save: a restart then lists when it began
                     self._running.append(job)
                     used[lane] = used.get(lane, 0) + 1
                     starts.append(start)
