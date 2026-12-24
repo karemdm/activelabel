@@ -110,3 +110,35 @@ test('#1890: a project with many classes shows the first page, says how many, an
     globalThis.fetch = real;
   }
 });
+
+test('#2530 targets: a regression project edits its targets like classes, with no colour and no Merge, and a removal in use asks first', async () => {
+  setMessages({ 'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets', 'ps.new_target': 'New target', 'ps.targets_title': 'Targets', 'ps.target_name_of': 'Target {name}',
+    'targets.in_use_title_one': 'Delete the target?', 'targets.in_use_text_one': 'Values: {list}', 'targets.in_use_remove_one': 'Delete the target and its values', 'classes.in_use_item_one': '{name} ({n} image; {labels})', 'classes.in_use_item_other': '{name} ({n} images; {labels})', 'ps.merge': 'Merge', 'ps.delete': 'Delete', 'common.cancel': 'Cancel' }, 'en');
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'PATCH') {
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (!body.classes_action) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'classes_in_use', detail: 'in use', params: { classes: [{ name: 'age', labels: 3, images: 3 }] } }) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ classes: ['height'] }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) };
+  };
+  try {
+    const ctx = { project: { id: 2, classes: ['age', 'height'], class_colors: {} }, panels: {} };
+    const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/targets', true);
+    document.body.replaceChildren(section.node);
+    await section.load();
+    assert.equal(section.node.querySelector('h2').textContent, '2 targets');
+    assert.equal(section.node.querySelector('#ps-new-class').placeholder, 'New target');
+    assert.equal(section.node.querySelector('.ps-col-color .ps-color, .ps-col-color button, .ps-col-color input'), null, 'no colour for a target');
+    assert.equal(section.node.querySelector('.ps-name-input').getAttribute('aria-label'), 'Target age');
+    section.node.querySelector('.ps-col-menu button').click();
+    assert.equal([...document.querySelectorAll('.menu [role="menuitem"], .menu button')].some((b) => b.textContent === 'Merge'), false);
+    section.node.querySelector('#ps-new-class').value = 'weight';
+    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.deepEqual(sent.at(-1).classes, ['age', 'height', 'weight']);
+  } finally { globalThis.fetch = real; }
+});

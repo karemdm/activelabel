@@ -16,7 +16,7 @@ test('the sections: General, Classes, Keypoints (only keypoints), Attributes, CV
   const tail = ['cvat', 'integrity', 'storage', 'package', 'delete'];
   assert.deepEqual(sectionsOf({ task: 'detection', capabilities: CAPABILITIES.detection }), ['general', 'classes', 'attributes', ...tail]);
   assert.deepEqual(sectionsOf({ task: 'keypoints', capabilities: CAPABILITIES.keypoints }), ['general', 'classes', 'keypoints', 'attributes', ...tail]);
-  assert.deepEqual(sectionsOf({ task: 'regression', capabilities: CAPABILITIES.regression }), ['general', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'regression', capabilities: CAPABILITIES.regression }), ['general', 'targets', ...tail]);
   assert.equal(sectionId('classes'), 'settings/classes');
 });
 
@@ -60,6 +60,7 @@ test('#1915: for the 5 tasks the sections follow the capabilities as the task na
   for (const task of TASKS) {
     const sections = sectionsOf(projectOf(task));
     assert.equal(sections.includes('classes') && sections.includes('attributes'), task !== 'regression', task);
+    assert.equal(sections.includes('targets'), task === 'regression', task);
     assert.equal(sections.includes('keypoints'), task === 'keypoints', task);
   }
 });

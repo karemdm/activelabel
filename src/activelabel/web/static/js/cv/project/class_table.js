@@ -69,8 +69,8 @@ let nameErrors = 0;
 /** The name cell: an input that looks like text and renames on Enter or when it loses the focus; a refused name
  *  is said under the field (with the typed text kept to fix) until it changes or Esc brings the old name back.
  *  Enter on a name that was refused asks again and keeps the focus: the browser sends no `change` for a text that did not change. */
-function nameInput(name, on) {
-  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t('ps.name_of', { name }), spellcheck: 'false' }));
+function nameInput(name, on, targets) {
+  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t(targets ? 'ps.target_name_of' : 'ps.name_of', { name }), spellcheck: 'false' }));
   nameErrors += 1;
   const error = fieldError(input, `ps-name-error-${nameErrors}`);
   /** The text last sent to be renamed, while the answer may still refuse it. @type {string|null} */
@@ -97,9 +97,10 @@ function nameInput(name, on) {
  * @param {string} o.query The text of the search box ('' shows all; drag is off while it filters).
  * @param {number} [o.limit] How many rows to draw (the first matches); default `ROWS_PAGE`.
  * @param {ClassTableHandlers} o.on What to do.
+ * @param {boolean} [o.targets] The classes are the targets of a regression project: no colour and no Merge.
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, on }) {
+export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, on, targets = false }) {
   const matches = matching(classes, query);
   const shown = matches.slice(0, limit);
   const filtering = matches.length !== classes.length;
@@ -108,16 +109,17 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
   const rows = shown.map((name) => {
     const index = /** @type {number} */ (place.get(name));
     const row = el('tr', { 'data-class': name });
-    const nameField = nameInput(name, on);
+    const nameField = nameInput(name, on, targets);
     row.append(
       el('td', { class: 'ps-col-grip' }, filtering ? null : handle(name, index, classes.length, row, on)),
-      el('td', { class: 'ps-col-color' }, colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
+      el('td', { class: 'ps-col-color' }, targets ? null : colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
       el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
       el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
-        { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
-        { separator: true },
+        ...(targets ? [] : [
+          { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
+          { separator: true }]),
         { label: t('ps.delete'), onclick: () => on.remove(name) },
       ], 'ps-menu')));
     row.addEventListener('dragover', (e) => { if (!filtering) { e.preventDefault(); row.classList.add('is-over'); } });
@@ -131,10 +133,10 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
     return row;
   });
   return el('div', { class: 'table-wrap ps-table-wrap' },
-    el('table', { class: 'ps-table', 'aria-label': t('ps.classes_title') },
+    el('table', { class: 'ps-table', 'aria-label': t(targets ? 'ps.targets_title' : 'ps.classes_title') },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col', class: 'ps-col-grip' }, el('span', { class: 'sr-only' }, t('ps.col_order'))),
-        el('th', { scope: 'col', class: 'ps-col-color' }, t('ps.col_color')),
+        el('th', { scope: 'col', class: 'ps-col-color' }, targets ? el('span', { class: 'sr-only' }, t('ps.col_color')) : t('ps.col_color')),
         el('th', { scope: 'col' }, t('ps.col_name')),
         el('th', { scope: 'col', class: 'num' }, t('ps.col_images')),
         el('th', { scope: 'col', class: 'num ps-col-objects' }, t('ps.col_objects')),
