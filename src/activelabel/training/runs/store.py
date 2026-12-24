@@ -16,7 +16,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, retry, write_json, write_text
+from activelabel.core.storage import keep_number, next_number, now, read_json, retry, write_json, write_text
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.runs.config import RunConfig
 
@@ -270,9 +270,7 @@ class RunStore:
             The new ``run.json`` content.
         """
         with self._lock:
-            counter_file = self.dir / "counter.json"
-            counter = int((read_json(counter_file, {}) or {}).get("next", 1))
-            number = max([counter, *[n + 1 for n in self.numbers()]])
+            number = next_number(self.dir, self.numbers())
             folder = self.path(number)
             folder.mkdir(parents=True)
             write_text(folder / "config.yaml", config.to_yaml())
@@ -285,7 +283,7 @@ class RunStore:
                 **_no_labels(),
             }
             write_json(folder / "run.json", run)
-            write_json(counter_file, {"next": number + 1})
+            keep_number(self.dir, number)
         return run
 
     def get(self, number: int) -> dict[str, Any]:

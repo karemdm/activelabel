@@ -27,7 +27,7 @@ from typing import Any
 from activelabel import __version__
 from activelabel.core.constants import FINISHED
 from activelabel.core.progress import ignore_progress
-from activelabel.core.storage import FORMAT_KEY, FORMAT_VERSION, now, read_json
+from activelabel.core.storage import COUNTER_FILE, FORMAT_KEY, FORMAT_VERSION, now, read_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_lock, annotations_path
 from activelabel.workspace.migrations import workspace_version
@@ -137,7 +137,7 @@ def _ended_runs(runs: Path) -> list[Path]:
     Returns:
         The files of ``runs/counter.json`` and of each run whose status says it ended.
     """
-    files = [runs / "counter.json"] if (runs / "counter.json").is_file() else []
+    files = [runs / COUNTER_FILE] if (runs / COUNTER_FILE).is_file() else []
     for folder in sorted(p for p in runs.glob("r*") if p.is_dir()):
         if (read_json(folder / "run.json", {}) or {}).get("status") in FINISHED:
             files += _tree(folder, _is_checkpoint)

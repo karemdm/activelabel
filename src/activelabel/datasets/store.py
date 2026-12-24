@@ -10,7 +10,15 @@ from typing import Any
 
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import cached_build, cached_read, now, read_json, write_json
+from activelabel.core.storage import (
+    cached_build,
+    cached_read,
+    keep_number,
+    next_number,
+    now,
+    read_json,
+    write_json,
+)
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -282,9 +290,7 @@ class DatasetStore:
                     **_summary(self.read(same), self._manifest_ids(), self._stale(same)),
                     "existing": True,
                 }
-            counter_file = self.dir / "counter.json"
-            counter = int((read_json(counter_file, {}) or {}).get("next", 1))
-            number = max([counter, *[n + 1 for n in self._numbers()]])
+            number = next_number(self.dir, self._numbers())
             data = {
                 "version": number,
                 "created": now(),
@@ -308,7 +314,7 @@ class DatasetStore:
                 ),
             }
             write_json(self._file(number), data)
-            write_json(counter_file, {"next": number + 1})
+            keep_number(self.dir, number)
         return _summary(data, self._manifest_ids(), dict(FRESH))
 
     def set_note(self, number: int, note: str) -> dict[str, Any]:
