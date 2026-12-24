@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { download, exportBlocks, exportFormats, exportItems, exporting } = await import(JS + 'cv/models/model_export.js');
+const { download, exportBlocks, exportFormats, exportItems, exporting, shortHash } = await import(JS + 'cv/models/model_export.js');
 
 test('download: the address of one export of a model', () => {
   assert.equal(download({ projectId: 5 }, { number: 2 }, 'onnx'), '/api/projects/5/models/2/download/onnx');
@@ -85,4 +85,17 @@ test('exportBlocks: a failed export says so in the interface language, by its co
   assert.equal(failed({ error: 'RuntimeError deep inside' }), 'The ONNX export failed. Try again; if it keeps failing, see the activity log. Detail: RuntimeError deep inside');
   assert.match(failed({ error: 'missing', error_code: 'export_weights_missing' }), /^A file of this model is missing/);
   assert.equal(failed({ error: 'interrupted' }), 'Interrupted when ActiveLabel stopped.');
+});
+
+test('exportItems (#2364): every entry is "format · size" or "format · export", the hash is short with the whole one in the tooltip', () => {
+  const hash = 'a'.repeat(64);
+  const m = { number: 1, size: 2048, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 4096, sha256: hash } } };
+  const [pt, onnx, ts] = exportItems({ projectId: 5 }, m);
+  assert.equal(pt.label, 'PyTorch (.pt) · 2.0 KB');
+  assert.equal(onnx.label, 'ONNX · 4.0 KB');
+  assert.equal(onnx.reason, `SHA-256 ${'a'.repeat(12)}…`);
+  assert.equal(onnx.title, `SHA-256 ${hash}`);
+  assert.equal(ts.label, 'TorchScript · export');
+  assert.match(ts.reason, /PyTorch only/);
+  assert.equal(shortHash('abc'), 'abc');
 });

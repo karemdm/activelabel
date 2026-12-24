@@ -21,10 +21,10 @@ export const fromQueue = (row) => ({
 
 /**
  * An event of the history as a line of the list.
- * @param {{id: string, kind: string, type: string, status: string, when: string, project_id: number, project_name: string, project_deleted: boolean, error?: string, result?: object}} event An event of GET /api/activity/history.
+ * @param {{id: string, kind: string, type: string, status: string, when: string, project_id: number, project_name: string, project_deleted: boolean, error?: string, result?: object, params?: object}} event An event of GET /api/activity/history.
  * @returns {object} The line.
  */
-export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null }), position: null, done: 0, total: 0 });
+export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null, params: event.params }), position: null, done: 0, total: 0 });
 
 /** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
 function stateCell(item) {

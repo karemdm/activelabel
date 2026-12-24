@@ -254,7 +254,7 @@ test('a model card says which classes were renamed since training (#521)', async
 test('a model card offers each export format it has and downloads the finished ones (#326)', async () => {
   setMessages({
     'md.export_as': 'Export {format}', 'md.retry_export': 'Export {format} again', 'md.export_queued': '{format} export queued',
-    'md.exporting': 'Exporting {format}…', 'md.export_later': 'Export comes later', 'md.export_help': 'Help', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
+    'md.exporting': 'Exporting {format}…', 'md.export_later': 'Export comes later', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
   }, 'en');
   const ctx = { project: { id: 5, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });
@@ -282,7 +282,7 @@ test('a model card offers each export format it has and downloads the finished o
     const closeMenu = (card) => card.querySelector('.md-export-menu').click();
     assert.equal(first.querySelectorAll('[data-act="onnx"], [data-act="export-torchscript"], [data-act="pt"], [data-act="package"]').length, 0, 'no export button outside the menu');
     const labels = menuLabels(first);
-    assert.match(labels.join('|'), /md\.download_pt\|ONNX · 2.*\|.*TorchScript.*\|md\.download_package/);
+    assert.match(labels.join('|'), /md\.download_pt · 10 B\|ONNX · 2.*\|.*TorchScript.*\|md\.download_package/);
     assert.match(first.textContent, /TorchScript failed: boom/);
     closeMenu(first);
     assert.match(panel.node.querySelector('#model-2').textContent, /Export comes later/);
@@ -293,7 +293,7 @@ test('a model card offers each export format it has and downloads the finished o
     assert.equal(third.querySelectorAll('.md-export-menu').length, 1, 'one Export menu per model (#2085)');
     closeMenu(third);
     assert.equal(panel.node.querySelector('tr[data-key="3"] .md-delete').disabled, true);
-    assert.ok(panel.node.querySelector('.md-help'));
+    assert.equal(panel.node.querySelector('.md-help'), null, 'the help of each format is in its menu entry (#2364)');
     first.querySelector('.md-export-menu').click();
     [...first.querySelectorAll('[role="menuitem"]')].find((x) => /TorchScript/.test(x.textContent)).click();
     await settle();
@@ -498,7 +498,7 @@ test('onnxNote: checked with its time, a difference as a warning, a check that c
   assert.equal(onnxNote({ status: 'done', size: 10 }), null);
   const passed = onnxNote({ onnx_check: { passed: true, max_diff: 0.0001 }, onnx_ms: 12.345 });
   assert.equal(passed.dataset.check, 'passed');
-  assert.equal(passed.textContent.trim(), 'Checked · 12.345 ms');
+  assert.equal(passed.textContent.trim(), 'Checked · 12 ms');   // whole milliseconds (#2364)
   const failed = onnxNote({ onnx_check: { passed: false, output: 'boxes', max_diff: 0.4567, tolerance: 0.1 } });
   assert.equal(failed.dataset.check, 'failed');
   assert.equal(failed.textContent, 'Differs (boxes: 0.46, tolerance 0.10)');
