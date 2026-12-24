@@ -196,7 +196,7 @@ def _racy(stamps: tuple[Stamp, ...]) -> bool:
 
 
 def _count(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> dict[str, int]:
-    """The ``stale`` counts of a version against the current state (see :func:`version_stale`).
+    """The ``stale`` counts of a version against the current state (see :func:`versions_stale`).
 
     Args:
         frozen: what the version froze.

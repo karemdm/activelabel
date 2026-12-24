@@ -277,7 +277,8 @@ def write_tracks(
         tracks: The CVAT tracks of the task; changed in place, and new tracks (without ``id``) appended.
         per: The new labels of each updated frame, by frame index.
         ids: CVAT label id of each class name.
-        frames: The frames of the task (``width`` and ``height`` in pixels), see :func:`_meta_frames`.
+        frames: The frames of the task (``width`` and ``height`` in pixels), see
+            :func:`activelabel.sync.cvat.api.meta_frames`.
         specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
         attrs: The project attributes on the CVAT labels, or None when the project has none.
         first_group: A CVAT ``group`` no shape or track of the task uses (for a tracked object that gets a

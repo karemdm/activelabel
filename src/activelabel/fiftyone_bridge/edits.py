@@ -79,7 +79,8 @@ def apply_edit(
         duplicate_of: near-duplicate image id -> id of the image it duplicates (the flagged ones only, see
             :func:`activelabel.images.curation_record.flagged_duplicates`).
         kept: ids of the images that others duplicate.
-        where: placement (task, job, position, video name) by image id, see :func:`_placement`.
+        where: placement (task, job, position, video name) by image id
+            (:func:`activelabel.fiftyone_bridge.views.placement`).
         protected: the image is in an open FiftyOne session: when its ``ground_truth`` was edited in
             FiftyOne (see :func:`is_edited`) it is left as it is; otherwise it is rewritten like any other.
         fields: the float field of each target (regression projects, :func:`target_fields`).
