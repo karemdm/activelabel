@@ -2661,7 +2661,7 @@
   "pre.pending_one": "{n} image pre-annotated by {models}",
   "pre.pending_other": "{n} images pre-annotated by {models}",
   "pre.review_app": "Review in the app",
-  "pre.review_app_aria": "Review the pre-annotations of task {name} in the app's annotator",
+  "pre.review_app_aria": "Review in the app: pre-annotations of task {name}",
   "pre.review_cvat": "Review in CVAT",
   "pre.review_fiftyone": "Review in FiftyOne",
   "pre.accept": "Accept as they are",

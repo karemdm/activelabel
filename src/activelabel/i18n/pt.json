@@ -2661,7 +2661,7 @@
   "pre.pending_one": "{n} imagem pré-anotada por {models}",
   "pre.pending_other": "{n} imagens pré-anotadas por {models}",
   "pre.review_app": "Revisar no app",
-  "pre.review_app_aria": "Revisar as pré-anotações da task {name} no anotador do app",
+  "pre.review_app_aria": "Revisar no app: pré-anotações da task {name}",
   "pre.review_cvat": "Revisar no CVAT",
   "pre.review_fiftyone": "Revisar no FiftyOne",
   "pre.accept": "Aceitar como estão",
