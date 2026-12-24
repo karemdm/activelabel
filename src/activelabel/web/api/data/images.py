@@ -11,8 +11,9 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import Field
 
+from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
-from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest, active_among
+from activelabel.images.manifest import ImageRecord, Manifest, active_among
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS, Body

@@ -5,9 +5,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from activelabel.core.constants import CHECKPOINT
+from activelabel.core.constants import CHECKPOINT, DONE, QUEUED
 from activelabel.datasets.store import DatasetStore
-from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices
@@ -23,7 +22,7 @@ from activelabel.training.runs.config import (
     validate,
 )
 from activelabel.training.runs.quality import quality_alerts
-from activelabel.training.runs.store import QUEUED, RunStore
+from activelabel.training.runs.store import RunStore
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project

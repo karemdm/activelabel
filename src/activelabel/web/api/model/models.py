@@ -11,13 +11,12 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import QUEUED, UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import download_label
 from activelabel.core.textcheck import message_of
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.datasets.store import DatasetNotFound, DatasetStore, sizes_of
-from activelabel.jobs.jobs import QUEUED
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import PreannotationStore, pending_by_model
 from activelabel.training.catalog.public_models import (

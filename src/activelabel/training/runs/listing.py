@@ -13,8 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from activelabel.core.constants import UNFINISHED
-from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.training.catalog.types import lower_is_better
 
 #: How the status column sorts, the active runs first (as the table did).

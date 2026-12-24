@@ -1,8 +1,7 @@
 """Names shared by several packages: job states and image states.
 
-One place for the words that the API, the files and the interface agree on, so a state is spelled once.
-``activelabel.jobs.jobs`` and ``activelabel.images.manifest`` re-export these for the code that already
-imports them from there.
+One place for the words that the API, the files and the interface agree on, so a state is spelled once:
+every module imports a state from here, never from the module that happens to use it.
 """
 
 from __future__ import annotations

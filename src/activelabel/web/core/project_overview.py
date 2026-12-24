@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.images.curation_record import INFORMATIVE, has_problem
-from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
 from activelabel.web.core.state import AppState

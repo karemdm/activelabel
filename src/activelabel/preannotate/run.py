@@ -31,13 +31,12 @@ from typing import Any
 import cv2
 import numpy as np
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import ACTIVE, QUEUED, UNFINISHED
 from activelabel.core.errors import CodedError, NotFoundError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import RACY_NANOSECONDS, file_stamp, now, read_json, write_json
 from activelabel.datasets.plan import common_count
-from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.jobs.jobs import QUEUED
+from activelabel.images.manifest import Manifest
 from activelabel.labels.geometry import box_iou, label_box, rings_box
 from activelabel.labels.model import (
     AnnotationSet,

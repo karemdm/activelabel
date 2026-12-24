@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.optional import fo
 from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG
-from activelabel.images.manifest import EXCLUDED, Manifest
+from activelabel.images.manifest import Manifest
 
 
 def follow_images(dataset: fo.Dataset, manifest: Manifest) -> dict[str, int]:

@@ -18,7 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CHECKPOINT, UNFINISHED
+from activelabel.core.constants import CANCELLED, CHECKPOINT, DONE, FAILED, UNFINISHED
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import file_sha256, keep_number, next_number, now, read_json, write_json
@@ -28,7 +28,7 @@ from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import EXPORT_FORMATS
 from activelabel.training.models.own_files import FILES as OWN_FILE_NAMES
-from activelabel.training.runs.store import CANCELLED, DONE, ENVIRONMENT_FILE, FAILED, RunStore
+from activelabel.training.runs.store import ENVIRONMENT_FILE, RunStore
 
 FORMATS = EXPORT_FORMATS
 EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}

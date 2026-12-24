@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 from sample_images import make_image
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
-from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate

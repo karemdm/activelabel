@@ -5,8 +5,8 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
-from activelabel.images.manifest import EXCLUDED
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.inference import box_masks

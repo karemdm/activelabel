@@ -29,7 +29,8 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
 )
 
 from activelabel.annotations import links
-from activelabel.images.manifest import EXCLUDED, Manifest
+from activelabel.core.constants import EXCLUDED
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.constants import RemoteChanged

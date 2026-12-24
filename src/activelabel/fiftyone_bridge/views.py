@@ -5,12 +5,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.optional import F, fo, to_slug
 from activelabel.fiftyone_bridge import sessions
 from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG, is_edited, write_project_labels
 from activelabel.fiftyone_bridge.fields import fields_of
 from activelabel.images.curation_record import ISSUES, NEAR_DUPLICATE
-from activelabel.images.manifest import EXCLUDED, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task

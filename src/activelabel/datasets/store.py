@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import (
@@ -23,7 +24,7 @@ from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.stale import FRESH, version_ids, versions_stale
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.labels.tasks import Task
 
 MAX_NOTE = 1000

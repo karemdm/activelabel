@@ -13,7 +13,7 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     new_run_on,
 )
 
-from activelabel.jobs.jobs import QUEUED
+from activelabel.core.constants import QUEUED
 from activelabel.jobs.scheduler import Scheduler
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import orphans

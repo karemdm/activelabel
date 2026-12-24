@@ -35,10 +35,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE as IMAGE_ACTIVE
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import now
-from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore

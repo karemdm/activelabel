@@ -4,9 +4,9 @@ import fiftyone as fo
 import pytest
 from fiftyone_cases import build
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.fiftyone_bridge import push, views
 from activelabel.fiftyone_bridge.views import resolve_view
-from activelabel.images.manifest import EXCLUDED
 from activelabel.workspace.tasks_store import TaskStore
 
 pytestmark = pytest.mark.integration

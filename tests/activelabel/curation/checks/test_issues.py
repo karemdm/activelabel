@@ -7,6 +7,7 @@ from curation_images import LIMITS, add, build
 from PIL import Image
 from sample_images import make_image
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks.issues import (
     _group_duplicates,
@@ -29,7 +30,7 @@ from activelabel.images.curation_record import (
     load_kept_by_hand,
 )
 from activelabel.images.ingest import ingest_files
-from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task

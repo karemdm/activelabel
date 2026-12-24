@@ -22,9 +22,10 @@ from activelabel.annotations.validation import (
     validate,
     without_shapes,
 )
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import clean_label, merge_specs, specs_of
 from activelabel.labels.keypoints import check_schema, infer_pairs
 from activelabel.labels.model import (

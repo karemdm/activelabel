@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CHECKPOINT
+from activelabel.core.constants import CANCELLED, CHECKPOINT, FAILED
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
@@ -21,7 +21,7 @@ from activelabel.training.catalog.types import TILE_PARAM_NAMES, ModelSpec, lowe
 from activelabel.training.environment.packages import PINNED_VERSIONS, normalize
 from activelabel.training.environment.processes import NOT_SUPPORTED, RunConflict, RunnerError
 from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.store import CANCELLED, FAILED, RunStore
+from activelabel.training.runs.store import RunStore
 
 OBJECT_KINDS = ("detection", "instance", "keypoints", "semantic")
 #: Packages besides ``PINNED_VERSIONS`` that a run records (an ``opencv-*`` distribution is recorded too).

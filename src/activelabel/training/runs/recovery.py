@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from activelabel.core.constants import FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now
 from activelabel.preannotate import run as preannotate
 from activelabel.training.environment import orphans
@@ -15,7 +16,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.children import SKIPPED
 from activelabel.training.runs.ranking import saved_key
 from activelabel.training.runs.spec import QueueKey
-from activelabel.training.runs.store import FAILED, QUEUED, RUNNING, RunStore
+from activelabel.training.runs.store import RunStore
 
 LOG = logging.getLogger(__name__)
 #: Function that queues again a saved job of the rest of the app (``analyze``, ``video_task``...).

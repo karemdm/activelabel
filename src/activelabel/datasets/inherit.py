@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.datasets.groups import Group
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.images.manifest import ACTIVE, ImageRecord
+from activelabel.images.manifest import ImageRecord
 
 #: When a group's old images are spread evenly, its new images go to the earliest of these slots.
 SLOT_ORDER = ("train", "val", "test")

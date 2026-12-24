@@ -4,9 +4,10 @@ import os
 
 import pytest
 
+from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.images import manifest as manifest_module
-from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 
 
 def record(image_id, name="a.jpg"):

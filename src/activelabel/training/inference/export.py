@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.storage import file_sha256, now
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
@@ -31,7 +31,6 @@ from activelabel.training.environment.processes import (
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 
 EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
 #: Packages an export format needs besides the model's (installed only when a model is exported).

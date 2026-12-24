@@ -28,9 +28,9 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
 )
 from training_fakes import finished, tmp_dirs, wait_for
 
+from activelabel.core.constants import CANCELLED
 from activelabel.core.storage import now
 from activelabel.datasets.store import DatasetStore
-from activelabel.jobs.jobs import CANCELLED
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.licences import LicenceStore

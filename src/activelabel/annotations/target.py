@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.core.constants import ACTIVE
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.workspace.tasks_store import ImageTask, TaskNotFound, TaskStore
 

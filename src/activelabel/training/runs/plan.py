@@ -12,8 +12,8 @@ import statistics
 from collections.abc import Mapping
 from typing import Any
 
+from activelabel.core.constants import DONE
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.runs import search

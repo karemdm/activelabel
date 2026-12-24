@@ -11,7 +11,8 @@ import pytest
 from raisers import Raises
 
 from activelabel.core import server_log
-from activelabel.jobs.jobs import DONE, FAILED, JobManager
+from activelabel.core.constants import DONE, FAILED
+from activelabel.jobs.jobs import JobManager
 
 
 @pytest.fixture

@@ -7,15 +7,11 @@ import pytest
 from races import start, start_blocked
 from raisers import Raises
 
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import (
     BUSY,
-    CANCELLED,
-    DONE,
-    FAILED,
-    QUEUED,
-    RUNNING,
     Cancelled,
     Job,
     JobManager,
