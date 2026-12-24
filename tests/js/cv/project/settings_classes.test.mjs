@@ -141,3 +141,23 @@ test('#2530 targets: a regression project edits its targets like classes, with n
     assert.deepEqual(sent.at(-1).classes, ['age', 'height', 'weight']);
   } finally { globalThis.fetch = real; }
 });
+
+test('after a target is removed the keyboard goes to the row that took its place, not to the page', async () => {
+  setMessages({ 'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets', 'ps.new_target': 'New target', 'ps.targets_title': 'Targets', 'ps.target_name_of': 'Target {name}', 'ps.delete': 'Delete' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const body = (init.method || 'GET') === 'PATCH' ? JSON.parse(init.body) : null;
+    return { ok: true, status: 200, text: async () => JSON.stringify(body ? { classes: body.classes } : { loaded: false }) };
+  };
+  try {
+    const ctx = { project: { id: 2, classes: ['age', 'height', 'weight'], class_colors: {} }, panels: {} };
+    const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/targets', true);
+    document.body.replaceChildren(section.node);
+    await section.load();
+    section.node.querySelector('tr[data-class="height"] .ps-col-menu button').click();
+    [...document.querySelectorAll('.menu button, .menu [role="menuitem"]')].find((b) => b.textContent === 'Delete').click();
+    await settle();
+    assert.deepEqual(ctx.project.classes, ['age', 'weight']);
+    assert.equal(document.activeElement.closest('tr').dataset.class, 'weight');
+  } finally { globalThis.fetch = real; }
+});

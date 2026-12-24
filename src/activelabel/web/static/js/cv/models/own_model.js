@@ -119,7 +119,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
   document.body.appendChild(dlg);
   openModal(dlg, { dirty: true });   // Esc, X or Back with a file or fields chosen ask first (#852)
-  file.focus();
+  picker.button.focus();   // the visible button, not the native input kept out of sight
   return dlg;
 }
 

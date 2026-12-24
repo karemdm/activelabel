@@ -108,3 +108,10 @@ test('the settings send the kind, architecture, categories, input and mapping (#
     assert.equal(saved, true);
   } finally { stub.restore(); }
 });
+
+test('the own-model dialog opens with the focus on the visible file button, not on the native input', () => {
+  const dlg = own.ownUploadDialog({ projectId: 5, onAdded: () => {} });
+  assert.equal(document.activeElement.id, 'md-own-file');
+  assert.equal(document.activeElement.type, 'button');
+  dlg.close();
+});

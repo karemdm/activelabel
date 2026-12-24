@@ -64,3 +64,18 @@ test('#1915: for the 5 tasks the sections follow the capabilities as the task na
     assert.equal(sections.includes('keypoints'), task === 'keypoints', task);
   }
 });
+
+test('a page opened on the address of a section marks that section in the subnavigation', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) });
+  try {
+    window.history.replaceState(null, '', '#settings/storage');
+    window.Element.prototype.scrollIntoView = () => {};
+    const ctx = { project: { id: 1, name: 'P', description: '', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a'], class_colors: {} }, panels: {}, links: [], watchers: [], openSettings: () => {} };
+    const panel = settingsPanel({ ctx, projectId: 1, kindActive: () => false, jobStarted: async () => {}, refreshProject: async () => true });
+    panel.node.hidden = false;   // the page shows the panel when its step is open
+    document.body.replaceChildren(panel.node);
+    await panel.mount();
+    assert.equal(panel.node.querySelector('.subnav-link[aria-current]').getAttribute('href'), '#settings/storage');
+  } finally { globalThis.fetch = real; window.history.replaceState(null, '', '#'); }
+});
