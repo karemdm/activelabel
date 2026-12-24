@@ -304,7 +304,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.sortSelect.value = shown.sort;
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
-    openFromLink(step);
+    reading.then(() => openFromLink(step));   // once the page of the grid is there, the window can turn through it
     window.addEventListener('popstate', () => { if (step.grid.node.isConnected && !lightboxIsOpen() && window.location.hash.startsWith('#images')) openFromLink(step); });   // Forward onto an image of the address
     reading.then(() => openAsked(step));
     return reading;
@@ -427,6 +427,8 @@ async function openFromLink(step) {
     window.location.replace(annotatorPath(step.projectId, { image: id }));
     return;
   }
+  const at = step.grid.items().findIndex((img) => img.id === id);
+  if (at >= 0) { step.grid.open(at); return; }   // the image is on the page of the grid: the window turns through its neighbours
   try {
     const found = await api('GET', `/projects/${step.projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
     const items = (found && found.items) || [];

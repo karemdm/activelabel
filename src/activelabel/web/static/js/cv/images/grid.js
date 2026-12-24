@@ -302,7 +302,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   /** @type {ImageGrid} */
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
   buildGrid(grid);
-  return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
