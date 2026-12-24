@@ -34,7 +34,7 @@ export const modelLabel = (m) => {
 };
 
 /** Whether a saved model can check the labels: it predicts here and an own model is ready (#2250). */
-export const canCheck = (m) => !m.blocker && m.can_predict !== false;
+const canCheck = (m) => !m.blocker && m.can_predict !== false;
 
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
  *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer`, whether it is
