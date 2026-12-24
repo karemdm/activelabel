@@ -248,7 +248,7 @@ def read_remote(
     if info is not None and (read is None or read):
         items = remote.items(settings, info.id, project.task, sorted(read) if read is not None else None)
     # tasks deleted here that the person chose to keep in the tool: left alone, not offered again (#684)
-    kept_remote = {str(m.get("remote_task")) for m in tmap.values() if m.get("kept_remote")}
+    kept_remote = {str((m or {}).get("remote_task")) for m in tmap.values() if (m or {}).get("kept_remote")}
     items = [it for it in items if key_task(it.key) not in kept_remote]
     return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote)
 
