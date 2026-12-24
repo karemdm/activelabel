@@ -11,7 +11,7 @@ import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
-import { el, icon, SVG_NS } from '../../shell/dom.js';
+import { el, icon, svgEl } from '../../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { emptyState, statusBadge } from '../../shell/widgets.js';
@@ -330,15 +330,10 @@ export function sparkline(points, label) {
   const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
   const X = (x) => SPARK.pad + ((x - x0) / ((x1 - x0) || 1)) * (SPARK.w - 2 * SPARK.pad);
   const Y = (y) => (y1 === y0 ? SPARK.h / 2 : SPARK.h - SPARK.pad - ((y - y0) / (y1 - y0)) * (SPARK.h - 2 * SPARK.pad));
-  const node = (tag, attrs) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-    return n;
-  };
-  const svg = node('svg', { class: 'ov-spark', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label });
-  svg.append(node('polyline', { points: points.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
+  const svg = svgEl('svg', { class: 'ov-spark', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label });
+  svg.append(svgEl('polyline', { points: points.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
   const [lx, ly] = points[points.length - 1];   // a round cap of no length: a dot the stretched box keeps round
-  svg.append(node('path', { class: 'ov-spark-end', d: `M${X(lx).toFixed(1)} ${Y(ly).toFixed(1)}h0` }));
+  svg.append(svgEl('path', { class: 'ov-spark-end', d: `M${X(lx).toFixed(1)} ${Y(ly).toFixed(1)}h0` }));
   return svg;
 }
 

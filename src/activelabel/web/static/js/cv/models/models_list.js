@@ -2,12 +2,12 @@
 /* The list of the Models step in a large project (#1765): a search over the models, the page of the table shown
  * (sorted over every model, then cut) and the pager with "1–25 of 152". */
 import { exporting } from './model_export.js';
-import { running } from './model_evaluation.js';
 import { kindChip } from './models_table.js';
 import { checking } from './own_model.js';
 import { el } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
+import { isActiveJob } from '../../shell/poll.js';
 import { fold } from '../../shell/search.js';
 
 /** Models per page of the table. */
@@ -93,7 +93,7 @@ export function listFooter({ total, all, page, query, onGo, onClear }) {
  * @returns {number[]} Their numbers.
  */
 export function busyNumbers(state) {
-  return state.models.filter((m) => exporting(m) || checking(m) || running(m.evaluation) || (!!state.evals && running(state.evals.get(m.number)))).map((m) => m.number);
+  return state.models.filter((m) => exporting(m) || checking(m) || isActiveJob(m.evaluation) || (!!state.evals && isActiveJob(state.evals.get(m.number)))).map((m) => m.number);
 }
 /**
  * Keeps the models read: every one, or only the busy ones read again (a model gone from the answer was deleted).

@@ -32,13 +32,10 @@ const DONE = {
   ],
 };
 
-test('offersMaps only when the server says the model can be explained (not YOLO, #1763); isActive', () => {
+test('offersMaps only when the server says the model can be explained (not YOLO, #1763)', () => {
   assert.equal(mod.offersMaps({ task_kind: 'classification', can_explain: true }), true);
   assert.equal(mod.offersMaps({ task_kind: 'classification', model: 'yolo26n-cls', can_explain: false }), false);
   assert.equal(mod.offersMaps({ task_kind: 'classification', source: 'trained' }), false);
-  assert.equal(mod.isActive({ status: 'queued' }), true);
-  assert.equal(mod.isActive({ status: 'done' }), false);
-  assert.equal(mod.isActive(null), false);
 });
 
 test('statusText: queued, running, installing, failed, interrupted, cancelled', () => {

@@ -4,9 +4,9 @@
  * the middle of a side adds a corner there; Delete removes the focused corner (3 stay at least); Ctrl+Z takes the last
  * change back; Enter saves and Esc cancels. The bar says how many images the group has now and will have. The state
  * is the one of the drawing tool (map_draw.js), which hands the events of its overlay to this file. */
-import { MIN_POINTS, onView, pathOf, pointerOn, svg, viewOfTool } from './map_outline.js';
+import { MIN_POINTS, onView, pathOf, pointerOn, viewOfTool } from './map_outline.js';
 import { keysHint } from './map_select.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, svgEl } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { clamp } from '../../shell/numbers.js';
 import { toastError } from '../../shell/toast.js';
@@ -201,15 +201,15 @@ export function paintEdit(dw) {
   const view = viewOfTool(dw);
   const at = (p) => onView(p, view).map((v) => v.toFixed(1));
   fill(dw.layer,
-    svg('polygon', { points: pathOf(dw.pts, view) }),
+    svgEl('polygon', { points: pathOf(dw.pts, view) }),
     ...dw.pts.map((p, i) => {
       const q = dw.pts[(i + 1) % n];
       const [cx, cy] = at([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
-      return svg('circle', { cx, cy, r: 4, class: 'is-mid', 'data-mid': i });
+      return svgEl('circle', { cx, cy, r: 4, class: 'is-mid', 'data-mid': i });
     }),
     ...dw.pts.map((p, i) => {
       const [cx, cy] = at(p);
-      return svg('circle', { cx, cy, r: 7, class: 'is-handle', 'data-i': i, tabindex: '0', role: 'button', 'aria-label': t('groups.corner', { n: num(i + 1), total: num(n) }) });
+      return svgEl('circle', { cx, cy, r: 7, class: 'is-handle', 'data-i': i, tabindex: '0', role: 'button', 'aria-label': t('groups.corner', { n: num(i + 1), total: num(n) }) });
     }));
   if (focused >= 0) focusHandle(dw, Math.min(focused, n - 1));
 }

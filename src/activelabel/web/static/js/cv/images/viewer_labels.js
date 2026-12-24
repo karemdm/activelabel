@@ -3,7 +3,7 @@
    classes with the colour of their class, a legend, and pre-annotations (dashed, with their score) told apart
    from ground truth. The geometry and colour logic is plain functions; the DOM parts only place what they return. */
 import { api } from '../../shell/api.js';
-import { el, fill, setAttrs, SVG_NS } from '../../shell/dom.js';
+import { el, fill, svgEl } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { clamp } from '../../shell/numbers.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
@@ -105,18 +105,6 @@ export function legendOf(shapes) {
 export const chipText = (shape) => (shape.pre ? `${shape.label} ${Math.round(shape.score * 100)}%` : shape.label);
 
 /**
- * Creates an SVG element with its attributes.
- * @param {string} tag The tag.
- * @param {object} attrs The attributes.
- * @returns {SVGElement} The element.
- */
-const svg = (tag, attrs) => {
-  const node = document.createElementNS(SVG_NS, tag);
-  setAttrs(node, attrs);
-  return node;
-};
-
-/**
  * The points of a ring as the text of a `points` attribute.
  * @param {number[][]} ring The `[x, y]` points.
  * @returns {string} The text.
@@ -127,20 +115,20 @@ const ringPoints = (ring) => ring.map((p) => `${p[0]},${p[1]}`).join(' ');
  *  scales), HTML dots for keypoints and name chips. It fills its parent, so the caller sizes the parent to the
  *  drawn image (see containedRect). */
 export function annotationLayer(shapes) {
-  const drawing = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lb-svg', 'aria-hidden': 'true' });
+  const drawing = svgEl('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lb-svg', 'aria-hidden': 'true' });
   const layer = el('div', { class: 'lb-layer', 'aria-hidden': 'true' }, drawing);
   const corner = el('div', { class: 'lb-corner' });
   for (const s of shapes) {
     const style = `--c:${s.colour}`;
     const common = { class: `lb-shape${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', 'data-label': s.label };
     if (s.kind === 'box') {
-      drawing.appendChild(svg('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
+      drawing.appendChild(svgEl('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
     } else if (s.kind === 'polygon') {
-      for (const ring of s.rings) drawing.appendChild(svg('polygon', { ...common, points: ringPoints(ring) }));
+      for (const ring of s.rings) drawing.appendChild(svgEl('polygon', { ...common, points: ringPoints(ring) }));
     } else if (s.kind === 'keypoints') {
-      if (s.bbox) drawing.appendChild(svg('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
+      if (s.bbox) drawing.appendChild(svgEl('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
       for (const line of s.lines || []) {
-        drawing.appendChild(svg('line', { class: `lb-line${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', 'data-label': s.label, x1: line.from.x, y1: line.from.y, x2: line.to.x, y2: line.to.y }));
+        drawing.appendChild(svgEl('line', { class: `lb-line${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', 'data-label': s.label, x1: line.from.x, y1: line.from.y, x2: line.to.x, y2: line.to.y }));
       }
       s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, 'data-label': s.label, title: p.name || null, style: `${style};left:${p.x}%;top:${p.y}%` })));
     }

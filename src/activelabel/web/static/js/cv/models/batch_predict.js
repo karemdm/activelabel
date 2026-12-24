@@ -7,7 +7,7 @@ import { filePicker } from '../../shell/file_picker.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { poll } from '../../shell/poll.js';
+import { isActiveJob, poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
@@ -15,15 +15,6 @@ import { queuedText } from '../../shell/queued.js';
 export const CHUNK = 20;
 /** Kinds whose objects are kept above a confidence the person chooses. */
 export const OBJECT_KINDS = ['detection', 'instance', 'keypoints', 'obb'];
-
-/**
- * Whether the batch is waiting in the queue or running.
- * @param {object|null} s The state the server answered.
- * @returns {boolean} True while it is queued or running.
- */
-export function isActive(s) {
-  return !!s && (s.status === 'queued' || s.status === 'running');
-}
 
 /**
  * The line that says where the batch is.
@@ -95,7 +86,7 @@ export function openBatchPredict({ projectId, model, trigger }) {
 export async function read(bx) {
   bx.state = await api('GET', bx.path);
   draw(bx);
-  if (!isActive(bx.state)) bx.poller.stop();
+  if (!isActiveJob(bx.state)) bx.poller.stop();
 }
 
 /**
@@ -127,7 +118,7 @@ export async function send(bx) {
   }
   bx.sending = false;
   draw(bx);
-  if (isActive(bx.state)) bx.poller.start(2000);
+  if (isActiveJob(bx.state)) bx.poller.start(2000);
 }
 
 /**
@@ -157,7 +148,7 @@ export async function discard(bx) {
  */
 export function close(bx) {
   bx.poller.stop();
-  if (bx.state && bx.state.waiting && !isActive(bx.state)) api('DELETE', bx.path).catch(() => {});
+  if (bx.state && bx.state.waiting && !isActiveJob(bx.state)) api('DELETE', bx.path).catch(() => {});
   bx.dlg.remove();
   if (bx.trigger) bx.trigger.focus();
 }
@@ -168,7 +159,7 @@ export function close(bx) {
  */
 export function draw(bx) {
   const s = bx.state;
-  const active = isActive(s);
+  const active = isActiveJob(s);
   const rejected = bx.rejected.length ? tn('bp.rejected', bx.rejected.length, { n: num(bx.rejected.length), list: bx.rejected.slice(0, 5).join(', ') }) : '';
   bx.status.textContent = [bx.sending ? t('bp.sending') : statusText(s), rejected, bx.error].filter(Boolean).join(' ');
   bx.status.classList.toggle('warn', !!bx.error);

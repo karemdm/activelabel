@@ -5,10 +5,10 @@
  * colour; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
  * the groups (map_outline.js) and edits one (map_edit.js). */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
-import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg, viewOfTool } from './map_outline.js';
+import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, viewOfTool } from './map_outline.js';
 import { MIN_BOX_PX, boxPolygon, idsInBox, keysHint, toolOfKey, toolSwitch } from './map_select.js';
 import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, svgEl } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { returnFocus } from '../../shell/dialogs.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -84,9 +84,9 @@ export function nameProblem(name, groups, id = '') {
 export function drawTool(o) {
   const dw = { o, mode: '', pan: false, pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, reason: '', from: null, group: null };
   dw.api = { enter: (mode, label) => enter(dw, mode, label), cancel: (why, refocus) => cancel(dw, why, refocus), changed: () => { setInside(dw); paint(dw); }, paint: () => paint(dw) };
-  dw.outlines = svg('g');
-  dw.layer = svg('g', { class: 'sim-draft' });
-  dw.overlay = /** @type {SVGSVGElement} */ (/** @type {unknown} */ (svg('svg', { class: 'sim-overlay', viewBox: `0 0 ${VIEW} ${VIEW}`, 'aria-hidden': 'true' }, dw.outlines, dw.layer)));
+  dw.outlines = svgEl('g');
+  dw.layer = svgEl('g', { class: 'sim-draft' });
+  dw.overlay = /** @type {SVGSVGElement} */ (/** @type {unknown} */ (svgEl('svg', { class: 'sim-overlay', viewBox: `0 0 ${VIEW} ${VIEW}`, 'aria-hidden': 'true' }, dw.outlines, dw.layer)));
   dw.overlay.addEventListener('pointerdown', (e) => { if (dw.mode === 'edit') editDown(dw, e); else if (dw.mode === 'box') boxDown(dw, e); });
   dw.overlay.addEventListener('pointermove', (e) => {
     if (dw.mode === 'draw') { dw.aim = pointerOn(dw.overlay, e, viewOfTool(dw)); paint(dw); } else if (dw.mode === 'edit') editMove(dw, e); else if (dw.mode === 'box') boxMove(dw, e);
@@ -416,13 +416,13 @@ export function colourPicker(picked, onPick) {
 function paint(dw) {
   if (!dw.mode) { fill(dw.layer); return; }
   if (dw.mode === 'edit') { paintEdit(dw); return; }
-  if (dw.mode === 'box') { fill(dw.layer, dw.boxA && dw.boxB ? svg('polygon', { points: pathOf(boxPolygon(dw.boxA, dw.boxB), viewOfTool(dw)) }) : null); return; }
+  if (dw.mode === 'box') { fill(dw.layer, dw.boxA && dw.boxB ? svgEl('polygon', { points: pathOf(boxPolygon(dw.boxA, dw.boxB), viewOfTool(dw)) }) : null); return; }
   const closed = dw.mode !== 'draw';
   const pts = closed ? dw.pts : [...dw.pts, dw.aim];
   const view = viewOfTool(dw);
   const [ax, ay] = onView(dw.aim, view);
   fill(dw.layer,
-    svg(pts.length >= MIN_POINTS ? 'polygon' : 'polyline', { points: pathOf(pts, view) }),
-    ...dw.pts.map((p, i) => { const [x, y] = onView(p, view); return svg('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: i ? 4 : 6, class: i ? null : 'is-first' }); }),
-    closed ? null : svg('g', { class: 'sim-aim' }, svg('line', { x1: ax - 8, y1: ay, x2: ax + 8, y2: ay }), svg('line', { x1: ax, y1: ay - 8, x2: ax, y2: ay + 8 })));
+    svgEl(pts.length >= MIN_POINTS ? 'polygon' : 'polyline', { points: pathOf(pts, view) }),
+    ...dw.pts.map((p, i) => { const [x, y] = onView(p, view); return svgEl('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: i ? 4 : 6, class: i ? null : 'is-first' }); }),
+    closed ? null : svgEl('g', { class: 'sim-aim' }, svgEl('line', { x1: ax - 8, y1: ay, x2: ax + 8, y2: ay }), svgEl('line', { x1: ax, y1: ay - 8, x2: ax, y2: ay + 8 })));
 }

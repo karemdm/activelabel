@@ -85,6 +85,20 @@ export function setAttrs(node, attrs) {
   }
 }
 
+/**
+ * Creates an SVG element: its attributes (null ones left out) and its children (like el(): nodes, texts, arrays;
+ * null, undefined and false left out).
+ * @param {string} tag The tag.
+ * @param {Record<string, any> | null} [attrs] The attributes.
+ * @param {...any} kids The children.
+ * @returns {SVGElement} The element.
+ */
+export function svgEl(tag, attrs = null, ...kids) {
+  const node = /** @type {SVGElement} */ (document.createElementNS(SVG_NS, tag));
+  setAttrs(node, attrs || {});
+  return append(node, kids);
+}
+
 /** Replaces a node's children. Optional parts are written `cond ? node : null`: like el(), this skips them
  *  (the DOM's own replaceChildren would print "null"). */
 export const fill = (node, ...nodes) => {

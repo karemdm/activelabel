@@ -4,8 +4,8 @@
 import { openBatchPredict } from './batch_predict.js';
 import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
-import { evaluateControl, evaluationResult, evaluationStore, openApp, running } from './model_evaluation.js';
-import { isActive as mapsActive, offersMaps, openGradcam, rowState } from './model_gradcam.js';
+import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
+import { offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { exportBlocks, exportFormats, exportMenu, exporting, onnxNote } from './model_export.js';
 import { modelFullName } from './model_picker.js';
@@ -24,7 +24,7 @@ import { confirmDialog, once, openModal, dialogCancelButton } from '../../shell/
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
-import { poll } from '../../shell/poll.js';
+import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
 
@@ -567,7 +567,7 @@ async function read(state) {
   } catch (err) { if (!state.quiet) toastError(err); }
   state.quiet = true;
   state.opening = false;
-  return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy() || mapsActive(state.maps));
+  return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy() || isActiveJob(state.maps));
 }
 /**
  * Reads the models now, or at the next poll.
@@ -591,7 +591,7 @@ function visible(state) {
  * @returns {number[]} Their numbers.
  */
 function evaluatedShown(state) {
-  return visible(state).rows.filter((m) => (state.open.has(m.number) && Object.keys(m.evaluation || {}).length) || running(state.evals.get(m.number))).map((m) => m.number);
+  return visible(state).rows.filter((m) => (state.open.has(m.number) && Object.keys(m.evaluation || {}).length) || isActiveJob(state.evals.get(m.number))).map((m) => m.number);
 }
 /**
  * Draws what changed in the view (the search, the page, a model unfolded), reading the evaluations it now shows.

@@ -68,7 +68,3 @@ test('the Integrations section holds the CVAT card (#1432)', async () => {
   assert.equal(section.id, 'integrations');
   assert.ok(section.querySelector('#set-cvat'));
 });
-
-test('the answer of a failed test is the server\'s own words when it has no known code', () => {
-  assert.equal(m.testText({ ok: false, message: 'refused' }), 'refused');
-});

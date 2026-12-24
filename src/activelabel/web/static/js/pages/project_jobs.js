@@ -10,7 +10,7 @@ import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { percent } from '../shell/numbers.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { readJson, writeJson } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
@@ -29,7 +29,7 @@ export function createActivities(page) {
   const fm = { page };
 
   stage1(fm);
-  return { isActive: isActive, isRemoteGone: isRemoteGone, isStale: (job) => isStale(fm, job), jobError: jobFailure, jobStarted: (job) => jobStarted(fm, job), kindActive: (...args) => kindActive(fm, ...args), pollJobs: () => pollJobs(fm), renderJobs: () => renderJobs(fm), syncJobTool: (job) => syncJobTool(fm, job), stopPolling: fm.poller.stop, isPolling: () => fm.poller.running };
+  return { isActive: isActiveJob, isRemoteGone: isRemoteGone, isStale: (job) => isStale(fm, job), jobError: jobFailure, jobStarted: (job) => jobStarted(fm, job), kindActive: (...args) => kindActive(fm, ...args), pollJobs: () => pollJobs(fm), renderJobs: () => renderJobs(fm), syncJobTool: (job) => syncJobTool(fm, job), stopPolling: fm.poller.stop, isPolling: () => fm.poller.running };
 }
 
 /**
@@ -123,14 +123,6 @@ function kindText(fm, kind, job) {
   return jobName(kind);
 }
 /**
- * Whether a job still waits or runs.
- * @param {any} job The job.
- * @returns {boolean} True when it is queued or running.
- */
-function isActive(job) {
-  return job.status === 'queued' || job.status === 'running';
-}
-/**
  * The step of the project a job belongs to, to open it from the strip.
  * @param {any} job The job.
  * @returns {string} The step.
@@ -174,7 +166,7 @@ function jobSessionId(job) {
  * @returns {HTMLElement} The row.
  */
 function jobRow(fm, job) {
-  const active = isActive(job);
+  const active = isActiveJob(job);
   const step = jobStep(job);
   const url = job.result && job.result.url;
   return el('li', { class: `job job-${job.status}`, 'data-job': job.id },
@@ -213,8 +205,8 @@ function renderJobs(fm) {
   if (fm.ctx.syncDraw) fm.ctx.syncDraw();
   fm.ctx.watchers.forEach((watch) => watch());
   const all = [...fm.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  const running = all.filter(isActive);
-  const finished = all.filter((j) => !isActive(j));
+  const running = all.filter(isActiveJob);
+  const finished = all.filter((j) => !isActiveJob(j));
   const latest = finished.slice(0, 1).filter((j) => !fm.jobsPrefs.closed.has(j.id));
   const shown = [...running, ...latest];
   fm.jobsBox.hidden = !shown.length;
@@ -269,7 +261,7 @@ function renderJobs(fm) {
  * @param {any} fm The state of the activity strip.
  */
 function fillHistory(fm) {
-  const finished = [...fm.ctx.jobs].filter((j) => !isActive(j))
+  const finished = [...fm.ctx.jobs].filter((j) => !isActiveJob(j))
     .sort((a, b) => String(b.created).localeCompare(String(a.created)));
   const clear = el('button', { type: 'button', class: 'btn danger-outline', onclick: async () => {
     try {
@@ -330,7 +322,7 @@ async function readJobs(fm) {
   for (const job of jobs) {
     const before = fm.ctx.jobStatus.get(job.id);
     fm.ctx.jobStatus.set(job.id, job.status);
-    if (before && (before === 'queued' || before === 'running') && !isActive(job)) {
+    if (before && (before === 'queued' || before === 'running') && !isActiveJob(job)) {
       finished = true;
       const reason = jobFailure(job) || statusText('failed');
       const hasCard = job.kind.startsWith('sync_') && fm.ctx.panels?.annotations?.mounted;   // the sync block shows it and stays
@@ -357,7 +349,7 @@ async function readJobs(fm) {
     await fm.refreshProject();
     Object.values(fm.ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
   }
-  return jobs.some(isActive);
+  return jobs.some(isActiveJob);
 }
 /**
  * A failing read is said once and tried again every 5 s; a 404 means the project was deleted (maybe in another
@@ -418,5 +410,5 @@ async function jobStarted(fm, job) {
  * @returns {boolean} True when one is active.
  */
 function kindActive(fm, ...kinds) {
-  return fm.ctx.jobs.some((j) => kinds.includes(j.kind) && isActive(j));
+  return fm.ctx.jobs.some((j) => kinds.includes(j.kind) && isActiveJob(j));
 }

@@ -87,7 +87,6 @@ test('the status line follows the phase of the evaluation', () => {
   assert.equal(ev.statusText({ status: 'running', phase: 'predicting', done: 3, total: 12 }), 'Evaluating 3 of 12');
   assert.equal(ev.statusText({ status: 'running', phase: 'predicting', total: 0 }), 'Preparing');
   assert.equal(ev.statusText({ status: 'running', phase: 'fiftyone' }), 'Computing in FiftyOne');
-  assert.ok(ev.running({ status: 'queued' }) && ev.running({ status: 'running' }) && !ev.running({ status: 'done' }) && !ev.running(undefined));
 });
 
 test('the part is named with its version, a fold with its number', () => {

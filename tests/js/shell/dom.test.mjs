@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { esc, el, externalLink, fill, add, redraw, icon, safeHref, setAttrs, SVG_NS } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
+const { esc, el, externalLink, fill, add, redraw, icon, safeHref, setAttrs, SVG_NS, svgEl } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
 
 test('esc escapes the characters that matter in HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -98,4 +98,14 @@ test('SVG_NS is the namespace that makes a real SVG element', () => {
   const circle = document.createElementNS(SVG_NS, 'circle');
   assert.equal(circle.namespaceURI, SVG_NS);
   assert.equal(circle.localName, 'circle');
+});
+
+test('svgEl makes an SVG element: null attributes and null, undefined or false children are left out', () => {
+  const text = svgEl('text', { x: 3, y: null, class: 'tick' }, 'a', null, false, undefined, [svgEl('tspan', null, '1')]);
+  assert.equal(text.namespaceURI, SVG_NS);
+  assert.equal(text.getAttribute('x'), '3');
+  assert.equal(text.hasAttribute('y'), false);
+  assert.equal(text.getAttribute('class'), 'tick');
+  assert.equal(text.textContent, 'a1');
+  assert.equal(text.lastChild.namespaceURI, SVG_NS);
 });
