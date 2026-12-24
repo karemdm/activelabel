@@ -92,7 +92,7 @@ function configBlock(d, r) {
       el('summary', null, t('tr.yaml')),
       el('div', { class: 'tr-yaml-bar' },
         el('button', { type: 'button', class: 'btn small', 'data-act': 'copy', onclick: async () => { toast(t((await copyText(yaml)) ? 'tr.yaml_copied' : 'tr.yaml_failed'), 'info', 2500); } }, icon('copy', 14), t('tr.copy_yaml'))),
-      el('pre', { class: 'tr-pre', tabindex: '0', 'aria-label': t('tr.yaml') }, yaml)));
+      el('pre', { class: 'tr-pre', tabindex: '0', role: 'region', 'aria-label': t('tr.yaml') }, yaml)));
 }
 
 /**

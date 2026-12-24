@@ -12,7 +12,7 @@ import { num, t } from '../../shell/i18n.js';
 function versionCell(v, env) {
   const open = env.open.has(v.version);
   return el('span', { class: 'ds-version' },
-    el('button', { type: 'button', class: 'icon-btn small ds-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `ds-v${v.version}`,
+    el('button', { type: 'button', class: 'icon-btn small ds-toggle', 'data-n': String(v.version), 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `ds-v${v.version}` : null,   // only while the row it unfolds exists
       'aria-label': `${open ? t('ds.hide_details') : t('ds.show_details')}: v${v.version}`, title: open ? t('ds.hide_details') : t('ds.show_details'),
       onclick: () => env.toggle(v.version) }, icon('chevron', 16)),
     `v${v.version}`);

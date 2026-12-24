@@ -506,7 +506,7 @@ function tableEnv(state) {
   return {
     open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy: exporting,
     maps: (m) => rowState(state.maps, m.number),
-    toggle: async (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); await shown(state); returnFocus(state.box.querySelector(`.md-toggle[aria-controls="model-${n}"]`)); },
+    toggle: async (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); await shown(state); returnFocus(state.box.querySelector(`.md-toggle[data-n="${n}"]`)); },
     onSort: (sort) => { state.sort = sort; shown(state); },
     choose: (n, on) => choose(state, [n], on),
     makeCurrent: (m) => change(state, m, { current: true }, t('md.made_current', { n: m.number })),

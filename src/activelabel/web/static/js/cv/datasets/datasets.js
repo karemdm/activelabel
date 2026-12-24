@@ -116,7 +116,7 @@ function draw(state) {
   fill(state.listBox, state.versions.length
     ? el('div', null, versionsTable(state, state.versions, {
       open: state.open, sort: state.sort, lead,
-      toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); returnFocus(state.listBox.querySelector(`.ds-toggle[aria-controls="ds-v${n}"]`)); },
+      toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); returnFocus(state.listBox.querySelector(`.ds-toggle[data-n="${n}"]`)); },
       onSort: (sort) => { state.sort = sort; draw(state); },
     }), nextTraining(state))
     : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },

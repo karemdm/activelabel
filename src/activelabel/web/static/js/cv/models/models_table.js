@@ -69,7 +69,7 @@ function resultCell(m, mixed) {
 function nameCell(m, env) {
   const open = env.open.has(m.number);
   return el('span', { class: 'md-name' },
-    el('button', { type: 'button', class: 'icon-btn small md-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `model-${m.number}`,
+    el('button', { type: 'button', class: 'icon-btn small md-toggle', 'data-n': String(m.number), 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `model-${m.number}` : null,   // only while the row it unfolds exists
       'aria-label': `${open ? t('ds.hide_details') : t('ds.show_details')}: m${m.number}`, title: open ? t('ds.hide_details') : t('ds.show_details'),
       onclick: () => env.toggle(m.number) }, icon('chevron', 16)),
     el('strong', null, `m${m.number}`),

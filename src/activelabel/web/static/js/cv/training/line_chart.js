@@ -193,7 +193,7 @@ function buildPlot(state) {
   state.high = state.series.flatMap((s) => finite(s.points).filter(([, y]) => y > state.sc.cut));
   state.above = state.high.length ? t('tr.chart_cut', { epochs: [...new Set(state.high.map(([x]) => x))].join(', '), max: state.label(Math.max(...state.high.map(([, y]) => y))) }) : '';
   state.last = state.series.map((s) => { const p = finite(s.points).pop(); return p ? `${s.name} ${state.label(p[1])}` : ''; }).filter(Boolean).join(', ');
-  state.chart = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', tabindex: '0', 'aria-label': `${state.title}: ${state.last}. ${t('chart.keys')}` }, ...state.kids);
+  state.chart = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'group', tabindex: '0', 'aria-label': `${state.title}: ${state.last}. ${t('chart.keys')}` }, ...state.kids);
   state.tip = el('div', { class: 'tr-tip', hidden: true });
   state.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   state.epochs = epochsOf(state.series);

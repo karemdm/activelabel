@@ -259,8 +259,22 @@ export function openModal(dlg, { dirty = null } = {}) {
     head.append(title, el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dlg) }, icon('close', 18)));
   }
   dlg.showModal();
+  focusFirstField(dlg);
   closeOnEscape(dlg);
   if (dirty) guardDialog(dlg, dirty);
+}
+
+/**
+ * The browser puts the focus on the first control of a dialog, which is its X; a dialog with a field starts on that
+ * field instead (a dialog that already moved the focus itself, or has no field, is left alone).
+ * @param {HTMLDialogElement} dlg The dialog, just opened.
+ */
+function focusFirstField(dlg) {
+  const on = document.activeElement;
+  if (on && dlg.contains(on) && on !== dlg.querySelector('.dlg-head [data-act="close"]')) return;
+  const field = /** @type {HTMLElement|undefined} */ ([...dlg.querySelectorAll('input:not([type="hidden"]), select, textarea')]
+    .find((f) => !(/** @type {HTMLInputElement} */ (f)).disabled && f.checkVisibility?.() !== false));
+  field?.focus();
 }
 
 /**
