@@ -116,6 +116,7 @@
 .dist-box { margin: var(--space-4) 0; }
 .dist h3 { margin: 0 0 var(--space-1); }
 .dist-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
+@media (min-width: 700px) and (max-width: 1279px) { .dist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dist-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; } }   /* two columns: the odd last chart takes the full row, not half of it alone */
 /* a card like the others of the app (#2276); the rows share one grid, so every bar starts at the same place, a
    label is never cut (it wraps) and a value ("157 · 32") stays on one line */
 .dist-chart { margin: 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); min-width: 0; }

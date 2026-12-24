@@ -494,3 +494,10 @@ def test_card_grids_have_no_card_alone_on_a_row():
     charts = CSS[CSS.index(".tr-charts { display: grid;") :]
     assert "auto-fit" not in charts.split("\n", 1)[0]
     assert ".tr-charts > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in charts
+
+
+def test_distribution_charts_do_not_leave_one_alone_in_two_columns():
+    """The distribution charts take two columns on a mid-width screen, the odd last one on a full row."""
+    rule = CSS[CSS.index(".dist-grid {") :].split("\n", 2)[1]
+    assert "max-width: 1279px" in rule
+    assert ".dist-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in rule
