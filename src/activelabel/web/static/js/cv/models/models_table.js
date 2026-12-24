@@ -7,6 +7,7 @@ import { metricName } from '../common/names.js';
 import { isImported } from './model_package.js';
 import { isOwn } from './own_model.js';
 import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
+import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
 
@@ -88,11 +89,22 @@ function currentCell(m, env) {
   return el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => env.makeCurrent(m) }, t('md.make_current'));
 }
 
-/** The Delete button of a row: the only action besides the "Make current" button of its own column, so there is no menu (#1635); a model being exported cannot be deleted yet, and the button says why (#1759). */
-function deleteButton(m, env) {
-  const busy = env.busy(m);
-  return el('button', { type: 'button', class: 'icon-btn small danger md-delete', 'aria-label': t(busy ? 'md.delete_aria_exporting' : 'md.delete_aria', { n: m.number }),
-    title: busy ? t('md.delete_exporting') : t('md.delete'), disabled: busy, onclick: () => env.remove(m) }, icon('trash', 16));
+/**
+ * The menu of a row, as in the Data split and Training steps (#2636): Edit note, then Delete after a separator. A
+ * model being exported cannot be deleted yet, and the entry says why (#1759).
+ * @param {object} m The model.
+ * @param {object} env What the step gives the table (see `modelsTable`).
+ * @returns {HTMLElement} The menu button.
+ */
+function rowMenu(m, env) {
+  return menuButton('more', t('md.actions', { n: m.number }), () => {
+    const trigger = /** @type {HTMLElement} */ (document.activeElement);
+    return [
+      { label: t('md.edit_note'), onclick: () => env.editNote(m, trigger) },
+      { separator: true },
+      env.busy(m) ? { label: t('md.delete'), disabled: true, reason: t('md.delete_exporting') } : { label: t('md.delete'), onclick: () => env.remove(m) },
+    ];
+  }, 'md-menu');
 }
 
 /**
@@ -115,7 +127,7 @@ function columnsOf(chosen, env, models = []) {
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => (m.size ? fmtBytes(m.size) : '—') },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => deleteButton(m, env) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => rowMenu(m, env) },
   ];
 }
 
@@ -147,6 +159,7 @@ export function sortedModels(models, env) {
  * @param {(number: number, on: boolean) => void} env.choose Chooses a model for the comparison, or leaves it out.
  * @param {(m: object) => void} env.makeCurrent Makes a model the current one.
  * @param {(m: object) => void} env.remove Deletes a model (after asking).
+ * @param {(m: object, trigger: HTMLElement) => void} env.editNote Opens the dialog of the model's note (the focus goes back to `trigger`).
  * @returns {HTMLElement} The table in its scrolling box.
  */
 export function modelsTable(chosen, models, env) {

@@ -215,5 +215,5 @@ export function exportItems(state, m) {
  * @returns {HTMLElement} The menu button.
  */
 export function exportMenu(state, m) {
-  return menuButton('download', t('md.export_menu_aria', { n: m.number }), () => exportItems(state, m), 'md-export-menu', { text: `${t('md.export_menu')} ▾` });
+  return menuButton('download', t('md.export_menu_aria', { n: m.number }), () => exportItems(state, m), 'md-export-menu', { text: `${t('md.export_menu')} ▾`, icon: true });
 }

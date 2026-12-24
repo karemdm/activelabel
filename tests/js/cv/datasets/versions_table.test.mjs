@@ -32,7 +32,7 @@ test('versionsTable: a row has the version, the date, the total of images and a 
   assert.deepEqual(rows.map((r) => r.dataset.key), ['2', '1']);
   assert.match(rows[0].querySelector('.ds-version').textContent, /v2/);
   assert.equal(rows[0].querySelector('td.num').textContent, '60');
-  assert.equal(rows[0].querySelector('.ds-parts-n').textContent, '30 / 15 / 15');
+  assert.equal(rows[0].querySelector('.ds-parts-n'), null, 'the parts are in the detail, said once (#2636)');
   assert.ok(rows[0].querySelector('.ds-train-with').classList.contains('primary'), 'the lead version has the primary');
   assert.ok(!rows[1].querySelector('.ds-train-with').classList.contains('primary'));
   assert.equal(rows[1].querySelector('.ds-train-with').getAttribute('title'), null, 'no tooltip that repeats the label');
@@ -57,7 +57,7 @@ test('versionsTable: the checks cell counts the warnings, says a version is inco
   const empty = version(2, { sizes: { train: 30, val: 0, test: 15 } });
   const incomplete = version(1, { incomplete: true });
   const box = versionsTable(fm, [warned, empty, incomplete], env);
-  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(6)`);
+  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(5)`);
   assert.match(cell(3).querySelector('.ds-badge.warn').textContent, /\d/);
   assert.ok(cell(3).querySelector('.ds-badge.warn').title.length > 0);
   assert.ok(cell(1).querySelector('.ds-badge.bad'));

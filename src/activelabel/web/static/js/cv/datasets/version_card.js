@@ -552,9 +552,8 @@ export function versionDetail(step, v) {
         cardTargets(items, v.stats, step.projectId),
         cardPixels(items, v.stats)),
       el('div', { class: 'ds-detail-side' },
-        warns.length ? el('details', { class: 'ds-warn-group' },
-          el('summary', null, icon('warning', 14), warnSummary(cleaned)),
-          el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
+        /* the count is the Checks column of the row: the warnings themselves, without a second count (#2636) */
+        warns.length ? el('ul', { class: 'ds-badges ds-warns', 'aria-label': t('ds.warnings') }, ...warns) : null,
         sharedAlert(sharedVideos(v.warnings)),
         leakPanel(v.leaks, step.projectId, true),
         infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,

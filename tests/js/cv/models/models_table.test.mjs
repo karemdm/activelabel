@@ -21,7 +21,7 @@ function envOf(over = {}) {
   const env = {
     open: new Set(), sort: null, arch: (m) => `arch ${m.number}`, detail: (m) => Object.assign(document.createElement('div'), { id: `model-${m.number}` }), busy: () => false,
     toggle: (n) => calls.push(['toggle', n]), onSort: (s) => calls.push(['sort', s.key]), choose: (n, on) => calls.push(['choose', n, on]),
-    makeCurrent: (m) => calls.push(['current', m.number]), remove: (m) => calls.push(['remove', m.number]), ...over,
+    makeCurrent: (m) => calls.push(['current', m.number]), remove: (m) => calls.push(['remove', m.number]), editNote: (m) => calls.push(['note', m.number]), ...over,
   };
   return { env, calls, chosen: new Set([2]) };
 }
@@ -64,20 +64,30 @@ test('modelsTable: a row has the name, kind, architecture, result and size; only
   box.remove();
 });
 
-test('modelsTable: an unfolded model shows its detail under the row; Delete is a button, not a menu, and a busy model cannot be deleted (#1635)', () => {
+test('modelsTable: an unfolded model shows its detail under the row; the menu edits the note and deletes, and a busy model cannot be deleted (#2636, #1759)', () => {
   const { env, chosen, calls } = envOf({ open: new Set([2]), busy: (m) => m.number === 3 });
   const box = modelsTable(chosen, [trained(1, { current: true }), trained(2), trained(3)], env);
+  document.body.appendChild(box);
   assert.equal(box.querySelectorAll('tr.dt-detail').length, 1);
   assert.ok(box.querySelector('tr.dt-detail #model-2'));
-  assert.equal(box.querySelector('.menu-wrap'), null, 'one action: no menu');
-  const remove = (n) => /** @type {HTMLButtonElement} */ (box.querySelector(`tr[data-key="${n}"] .md-delete`));
-  assert.equal(remove(1).getAttribute('aria-label'), 'Delete model m1');
-  remove(2).click();
-  assert.equal(remove(3).disabled, true, 'a model being exported is not deleted');
-  assert.match(remove(3).title, /cancel it/, 'and the button says why (#1759)');
-  assert.match(remove(3).getAttribute('aria-label'), /m3 .*exported/);
-  remove(3).click();
-  assert.deepEqual(calls, [['remove', 2]]);
+  assert.equal(box.querySelector('.md-delete'), null, 'no loose trash button: the menu, as in the other steps');
+  const entries = (n) => {
+    const trigger = /** @type {HTMLButtonElement} */ (box.querySelector(`tr[data-key="${n}"] .md-menu`));
+    trigger.focus();
+    trigger.click();
+    return [...box.querySelectorAll(`tr[data-key="${n}"] [role="menuitem"]`)];
+  };
+  assert.equal(box.querySelector('tr[data-key="1"] .md-menu').getAttribute('aria-label'), 'Actions of model m1');
+  const two = entries(2);
+  assert.equal(two.length, 2);
+  two[1].click();
+  entries(2)[0].click();
+  const three = entries(3);
+  assert.ok(three[1].getAttribute('aria-disabled') === 'true' || three[1].disabled, 'a model being exported is not deleted');
+  assert.match(three[1].textContent, /cancel it/, 'and the entry says why (#1759)');
+  three[1].click();
+  assert.deepEqual(calls, [['remove', 2], ['note', 2]]);
+  box.remove();
 });
 
 test('modelsTable: the heads sort by result', () => {

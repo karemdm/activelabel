@@ -22,6 +22,6 @@ export function addModelMenu(ways) {
       { label: t('md.add_own'), reason: t('md.add_own_hint'), onclick: () => ways.onOwn(trigger) },
       { label: t('md.add_package'), reason: t('md.add_package_hint'), onclick: () => ways.onPackage(trigger) },
     ];
-  }, 'primary add-model-menu', { text: `${t('md.add_model')} ▾` });
+  }, 'primary add-model-menu', { text: `${t('md.add_model')} ▾`, icon: true });
   return wrap;
 }

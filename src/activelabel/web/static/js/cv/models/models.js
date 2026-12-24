@@ -130,9 +130,8 @@ function assemblePanel(state) {
     onOwn: (trigger) => addOwn(state, trigger),
     onPackage: (trigger) => importPackage(state, trigger),
   };
-  state.mdActions = el('div', { class: 'md-head-actions' },
-    addModelMenu(state.addWays),
-    el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
+  /* the one way to get a model, at the right as the primary action of every step (#2636); Training is in the sidebar */
+  state.mdActions = el('div', { class: 'md-head-actions' }, addModelMenu(state.addWays));
   add(state.node,
     el('div', { class: 'ds-head' },
       el('div', null, el('p', { class: 'muted' }, t('md.intro'))),
@@ -293,6 +292,7 @@ function modelDetail(state, m) {
   const test = (res.test || {})[m.metric];
   const id = `model-${m.number}`;
   const evaluated = evaluationResult(m, state.evals.get(m.number), state.evalWays);
+  const qualified = isImported(m) || isBestFold(m) || !!replicaText(res.replicas, m.metric);
   return el('div', { class: `md-detail${evaluated ? ' has-eval' : ''}`, id },
     isOwn(m) ? ownMeta(m) : isPublic(m)
       ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
@@ -307,19 +307,20 @@ function modelDetail(state, m) {
       : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
         /* the metric value leads the card in mono (#867); the words around it stay in the text font */
         /* one name for the metric, then the part each number comes from (#2360) */
-        val != null ? el('strong', null, `${metricName(m.metric)}: `, el('span', { class: 'muted md-part-name' }, t('md.val_label')), ' ', el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
+        /* the plain validation and test values are the columns of the row (#2636): said again only with what qualifies them */
+        /* with no qualified value the hash leads the line, so it starts without a separator */
+        m.sha256 && !qualified ? el('span', { class: 'muted md-sha', title: m.sha256 }, t('md.sha256', { hash: m.sha256.slice(0, 8) })) : null,
+        val != null && qualified ? el('strong', null, `${metricName(m.metric)}: `, el('span', { class: 'muted md-part-name' }, t('md.val_label')), ' ', el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
         val != null && isImported(m) ? el('span', { class: 'muted', 'data-testid': 'md-measured-origin' }, ` (${t('md.measured_origin')})`) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,
         isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null, res.fold_epoch === 'last'), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
         replicaText(res.replicas, m.metric) ? el('span', { class: 'muted', 'data-testid': 'md-replicas' }, ` · ${replicaText(res.replicas, m.metric)}`) : null,
-        test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
+        test != null ? el('span', { class: qualified ? null : 'md-phone-only' }, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
         el('span', { class: 'muted md-phone-only' }, ` · ${fmtBytes(m.size || 0)}`),   // the Size column has it, except on a phone (#2087)
-        m.sha256 ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
+        m.sha256 && qualified ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
-    el('p', { class: 'md-note' },
-      m.note ? el('span', { translate: 'no' }, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
-      el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: (e) => editNote(state, m, e.currentTarget) }, icon('edit', 16))),
+    m.note ? el('p', { class: 'md-note', translate: 'no' }, m.note) : null,   // edited from the row's menu, as a version's note (#2636)
     el('div', { class: 'tr-actions' },
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
       canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('wand', 14), t('md.preannotate')) : null,
@@ -341,7 +342,7 @@ function modelDetail(state, m) {
  */
 function batchButton(state, m) {
   if (!canAct(m)) return null;
-  return el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, t('md.batch_predict'));
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: state.projectId, model: m, trigger: e.currentTarget }) }, icon('images', 14), t('md.batch_predict'));
 }
 /**
  * Shows in the gallery the images of a model's heat maps (#1763).
@@ -513,6 +514,7 @@ function tableEnv(state) {
     choose: (n, on) => choose(state, [n], on),
     makeCurrent: (m) => change(state, m, { current: true }, t('md.made_current', { n: m.number })),
     remove: (m) => removeModel(state, m),
+    editNote: (m, trigger) => editNote(state, m, trigger),
   };
 }
 /**
