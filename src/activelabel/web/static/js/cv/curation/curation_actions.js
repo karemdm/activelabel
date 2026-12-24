@@ -9,6 +9,7 @@ import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { withTask } from './curation_scope.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
 
@@ -29,7 +30,7 @@ export function suggestionKinds(data) {
  *  and an undo (#1735). @param {CurationState} state The step. */
 export async function excludeSuggested(state) {
   let kinds;
-  try { kinds = suggestionKinds(await api('GET', `/projects/${state.projectId}/curation/suggested`)); } catch (err) { toastError(err); return; }
+  try { kinds = suggestionKinds(await api('GET', withTask(`/projects/${state.projectId}/curation/suggested`, state.task))); } catch (err) { toastError(err); return; }
   const total = kinds.reduce((sum, k) => sum + k.n, 0);
   if (!total) { toast(t('cur.suggested_none'), 'info', 4000); return; }
   const chosen = await askExclusion({ projectId: state.projectId, title: tn('cur.suggested_title', total, { n: num(total) }), kinds });

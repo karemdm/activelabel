@@ -50,3 +50,13 @@ test('the other steps take the filter of Curation out of the address and keep wh
   assert.equal(withoutCuration('?lang=en&problem=exact_duplicate&low=1&view=excluded'), '?lang=en');
   assert.equal(withoutCuration('?problem=any'), '');
 });
+
+test('the task scope of Curation is kept in `scope`, apart from the gallery\'s `task`, and goes with the step (#2422)', () => {
+  assert.equal(withCuration('?task=2', state({ issue: 'blurry', decided: true, task: 5 })), '?task=2&scope=5&problem=blurry');
+  assert.equal(withCuration('', state({ task: 5 })), '?scope=5', 'a task alone is written even before a problem was chosen');
+  assert.deepEqual(curationFromSearch('?scope=5'), state({ task: 5 }));
+  assert.deepEqual(curationFromSearch('?scope=5&problem=any'), state({ issue: '*', decided: true, task: 5 }));
+  assert.equal(curationFromSearch('?scope=abc'), null);
+  assert.equal(curationFromSearch('?scope=0'), null);
+  assert.equal(withoutCuration('?lang=en&scope=5&problem=any'), '?lang=en', 'the other steps do not carry the scope');
+});

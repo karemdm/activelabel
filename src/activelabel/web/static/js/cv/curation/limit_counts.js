@@ -22,9 +22,10 @@ export function limitField(k, v) {
  * Put a count line under every limit field of the form and keep it up to date.
  * @param {HTMLFormElement} form The thresholds form (its inputs are named after the limits).
  * @param {number} projectId The project.
+ * @param {number|null} [task] Count only the images of this task (#2422).
  * @returns {void}
  */
-export function mountLimitCounts(form, projectId) {
+export function mountLimitCounts(form, projectId, task = null) {
   const names = [...Object.values(HIST_LIMITS).flat(), ...MAP_LIMITS];
   /** @type {Map<string, HTMLElement>} */
   const lines = new Map();
@@ -45,6 +46,7 @@ export function mountLimitCounts(form, projectId) {
       const value = /** @type {HTMLInputElement} */ (form.querySelector(`input[name="${name}"]`)).value.trim();
       if (value !== '' && Number.isFinite(Number(value))) query.set(name, value);
     }
+    if (task != null) query.set('task', String(task));
     const turn = ++latest;
     try {
       const counts = await api('GET', `/projects/${projectId}/curation/limit-counts?${query}`);

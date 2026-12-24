@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 import numpy as np
@@ -46,11 +47,12 @@ def _histogram(values: list[float]) -> dict[str, list[float]]:
     return {"edges": [round(float(e), 3) for e in edges], "counts": [int(c) for c in counts]}
 
 
-def summary(manifest: Manifest) -> dict[str, Any]:
+def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[str, Any]:
     """Overview of the quality of a project (excluded images are not counted in issues or charts).
 
     Args:
         manifest: images of the project.
+        members: only these images (a task's, #2422); every image when None.
 
     Returns:
         ``{"totals": {images, active, excluded, measured}, "issues": {name: count}, "flagged": count,
@@ -58,7 +60,7 @@ def summary(manifest: Manifest) -> dict[str, Any]:
         informative check alone is not one, see :func:`has_problem`); the ids of an issue are read from the
         image list (``issue`` with ``ids_only``), not sent here (#1743).
     """
-    records = manifest.all_readonly()  # only read (#1959)
+    records = [r for r in manifest.all_readonly() if members is None or r.id in members]  # only read (#1959)
     active = [r for r in records if r.status == "active"]
     counts: dict[str, int] = dict.fromkeys(ISSUES, 0)
     for record in active:
@@ -136,7 +138,7 @@ def _suggestion_kind(record: ImageRecord, exact: set[str]) -> str | None:
     return None
 
 
-def suggest_exclusions(manifest: Manifest) -> dict[str, list[str]]:
+def suggest_exclusions(manifest: Manifest, members: Collection[str] | None = None) -> dict[str, list[str]]:
     """Ids of active images the user will most likely want to remove, by kind (never excludes anything).
 
     Conservative: exact copies and near duplicates of the image kept in their group, and blurry images
@@ -144,11 +146,12 @@ def suggest_exclusions(manifest: Manifest) -> dict[str, list[str]]:
 
     Args:
         manifest: images of the project.
+        members: only these images (a task's, #2422); every image when None.
 
     Returns:
         ``{kind: [ids]}`` for every kind of :data:`SUGGESTION_KINDS` (possibly empty).
     """
-    active = manifest.active()
+    active = [r for r in manifest.active() if members is None or r.id in members]
     exact = exact_copies(load_duplicate_of(manifest.project_dir), active)
     kinds: dict[str, list[str]] = {kind: [] for kind in SUGGESTION_KINDS}
     for record in active:

@@ -8,6 +8,7 @@ first; every analysis applies the choice again.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -203,11 +204,13 @@ def _kept_of(
     return next((i for i in reversed(by_hand) if i in members), None) or choose_kept(group, objects, problems)
 
 
-def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
+def duplicate_groups(manifest: Manifest, members: Collection[str] | None = None) -> list[dict[str, Any]]:
     """The duplicate groups of the last analysis with the image kept and why (active images only).
 
     Args:
         manifest: images of the project.
+        members: only the images of this set (a task's, #2422): a group keeps the members that are in it; when
+            None, every image.
 
     Returns:
         One ``{"kept", "images", "reason"}`` per group of at least two active images with the kept one
@@ -215,11 +218,15 @@ def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
         :data:`MANUAL`. Empty before the first analysis.
     """
     project_dir = manifest.project_dir
-    active = {r.id: r for r in manifest.all_readonly() if r.status == ACTIVE}  # only read (#1959)
-    members: dict[str, list[str]] = {}
+    active = {
+        r.id: r
+        for r in manifest.all_readonly()
+        if r.status == ACTIVE and (members is None or r.id in members)
+    }  # only read (#1959)
+    groups: dict[str, list[str]] = {}
     for image_id, kept in load_duplicate_of(project_dir).items():
         if image_id in active and kept in active:
-            members.setdefault(kept, []).append(image_id)
+            groups.setdefault(kept, []).append(image_id)
     objects = reviewed_objects(project_dir)
     problems = {i: r.issues for i, r in active.items()}
     by_hand = set(load_kept_by_hand(project_dir))
@@ -231,7 +238,7 @@ def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
             if kept in by_hand
             else keep_reason(active[kept], [active[i] for i in others], objects, problems),
         }
-        for kept, others in members.items()
+        for kept, others in groups.items()
     ]
 
 

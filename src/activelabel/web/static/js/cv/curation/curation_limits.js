@@ -43,17 +43,18 @@ export function histogram(metric, data, thresholds) {
 /**
  * The signature of what the form is drawn from: the form is drawn again only when it changes, so typing is kept.
  * @param {object|null} summary The curation summary.
+ * @param {number|null} [task] The task the step is limited to.
  * @returns {string} The signature.
  */
-export function limitsSig(summary) {
-  return JSON.stringify([(summary && summary.histograms) || {}, (summary && summary.thresholds) || {}]);
+export function limitsSig(summary, task = null) {
+  return JSON.stringify([(summary && summary.histograms) || {}, (summary && summary.thresholds) || {}, task]);
 }
 
 /**
  * The form of the limits: the histograms with their limits, then the other limits, and Apply. Apply checks the
  * values (numbers, low below high) before it saves them.
- * @param {{summary: object|null, projectId: number, open: () => void, saved: (summary: object) => Promise<void>}} o
- *   The curation summary, the project, what opens the folded panel on an error and what runs with the new summary.
+ * @param {{summary: object|null, projectId: number, task?: number|null, open: () => void, saved: (summary: object) => Promise<void>}} o
+ *   The curation summary, the project, the task the counts are limited to (#2422), what opens the folded panel on an error and what runs with the new summary.
  * @returns {HTMLFormElement|null} The form, or null when there is neither a histogram nor a limit.
  */
 export function limitsForm(o) {
@@ -76,7 +77,7 @@ export function limitsForm(o) {
     others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v))) : null, formError,
     el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help')))));
   form.addEventListener('input', () => { apply.disabled = false; });
-  mountLimitCounts(form, o.projectId);
+  mountLimitCounts(form, o.projectId, o.task ?? null);
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(o, form, formError); });
   return form;
 }
@@ -109,7 +110,7 @@ async function submit(o, form, formError) {
     return;
   }
   try {
-    const summary = await api('PUT', `/projects/${o.projectId}/curation/thresholds`, { json: body });
+    const summary = await api('PUT', `/projects/${o.projectId}/curation/thresholds${o.task != null ? `?task=${o.task}` : ''}`, { json: body });
     toast(t('cur.thresholds_saved'), 'success', 3000);
     await o.saved(summary);
   } catch (err) {

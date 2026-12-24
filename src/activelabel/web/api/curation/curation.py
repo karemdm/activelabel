@@ -28,6 +28,7 @@ from activelabel.labels.model import annotations_path, load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
+from activelabel.workspace import task_images
 from activelabel.workspace.projects import ProjectNotFound
 
 LOG = logging.getLogger(__name__)
@@ -50,6 +51,23 @@ class Keep(Body):
     image: str
 
 
+def _scope(state: AppState, project_id: int, task: int | None) -> set[str] | None:
+    """The images of the task a Curation request is limited to (#2422).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        task: Id of the task, or None for the whole project.
+
+    Returns:
+        The ids of the task's images, or None for the whole project.
+
+    Raises:
+        NotFoundError: 404 ``task_not_found``.
+    """
+    return None if task is None else task_images.task_image_ids(state.store.dir(project_id), task)
+
+
 def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
     """How many active images have a uniqueness below :data:`LOW_UNIQUENESS`.
 
@@ -69,26 +87,28 @@ def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
     return sum(1 for i, score in scores.items() if i in active and score < LOW_UNIQUENESS)
 
 
-def _suspicious(state: AppState, project_id: int) -> int | None:
+def _suspicious(state: AppState, project_id: int, members: set[str] | None = None) -> int | None:
     """How many active images the label check puts under suspicion and are still to review (#1742).
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
+        members: Only the images of this set (a task's), or all.
 
     Returns:
         The count, or ``None`` when no label check was ever run.
     """
-    rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id))
+    rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id), members)
     return None if rows is None else len(rows)
 
 
-def _curation(state: AppState, project_id: int) -> dict[str, Any]:
-    """The curation summary of a project with its thresholds and duplicates.
+def _curation(state: AppState, project_id: int, task: int | None = None) -> dict[str, Any]:
+    """The curation summary of a project (or of one of its tasks) with its thresholds and duplicates.
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
+        task: Limit the counts, groups and histograms to the images of this task (#2422).
 
     Returns:
         The curation summary with the thresholds, their defaults, the duplicate groups with the image kept and
@@ -98,19 +118,22 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
-    records = [r for r in manifest.all_readonly() if r.status == ACTIVE]  # only read (#1959)
+    members = _scope(state, project_id, task)
+    records = [
+        r for r in manifest.all_readonly() if r.status == ACTIVE and (members is None or r.id in members)
+    ]  # only read (#1959)
     active = {r.id for r in records}
-    summary = curation_summary.summary(manifest)
+    summary = curation_summary.summary(manifest, members)
     exact = sorted(curation_record.exact_copies(curation_record.load_duplicate_of(project_dir), records))
     return {
         **summary,
         "thresholds": asdict(curation_record.load_thresholds(project_dir)),
         "defaults": asdict(curation_record.Thresholds()),
-        "duplicate_groups": issues.duplicate_groups(manifest),
+        "duplicate_groups": issues.duplicate_groups(manifest, members),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
             "exact_duplicates": len(exact),
-            "suspicious_annotations": _suspicious(state, project_id),
+            "suspicious_annotations": _suspicious(state, project_id, members),
             "low_uniqueness": _low_uniqueness(project_dir, active),
         },
         "low_uniqueness_below": LOW_UNIQUENESS,
@@ -212,21 +235,24 @@ def reset_curation(project_id: int, state: AppState = STATE) -> dict[str, int]:
 
 
 @router.get("/projects/{project_id}/curation")
-def curation_overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def curation_overview(project_id: int, task: int | None = None, state: AppState = STATE) -> dict[str, Any]:
     """Counts per issue, ids per issue, histograms and thresholds.
 
     Args:
         project_id: Id of the project.
+        task: Only the images of this task (#2422); the whole project without it.
         state: The shared state of the application.
 
     Returns:
         The curation summary (see :func:`_curation`).
     """
-    return _curation(state, project_id)
+    return _curation(state, project_id, task)
 
 
 @router.post("/projects/{project_id}/curation/keep")
-def keep_image(project_id: int, body: Keep, state: AppState = STATE) -> dict[str, Any]:
+def keep_image(
+    project_id: int, body: Keep, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Keep this image of its duplicate group instead of the one the rule chose.
 
     The choice is saved and applied again by every analysis; the images are flagged again at once (no new
@@ -235,6 +261,7 @@ def keep_image(project_id: int, body: Keep, state: AppState = STATE) -> dict[str
     Args:
         project_id: Id of the project.
         body: The image to keep.
+        task: Return the summary of this task only (#2422).
         state: The shared state of the application.
 
     Returns:
@@ -257,7 +284,7 @@ def keep_image(project_id: int, body: Keep, state: AppState = STATE) -> dict[str
     except CodedError as exc:
         raise ApiError(400, exc.code, str(exc), **exc.params) from exc
     issues.flag_issues(manifest, curation_record.load_thresholds(project_dir))
-    return _curation(state, project_id)
+    return _curation(state, project_id, task)
 
 
 @router.get("/projects/{project_id}/summary")
@@ -280,6 +307,7 @@ def curation_distributions(
     dataset: int | None = None,
     part: str | None = None,
     fold: int | None = None,
+    task: int | None = None,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """Class balance, objects per image and box sizes of the annotations of the active images (#623).
@@ -292,6 +320,7 @@ def curation_distributions(
         dataset: Number of a dataset version to count only its images.
         part: With ``dataset``: ``train``, ``val`` or ``test``.
         fold: With ``dataset``: a fold (0-based).
+        task: Only the images of this task (#2422); with ``dataset``, the images of both.
         state: The shared state of the application.
 
     Returns:
@@ -301,12 +330,15 @@ def curation_distributions(
     project_dir = state.store.dir(project_id)
     if (part is not None or fold is not None) and dataset is None:
         raise ApiError(400, "dataset_required", "Give the dataset version of the part or fold.")
-    members = None
+    members: Collection[str] | None = None
     if dataset is not None:
         try:
             members = DatasetStore(project_dir).image_ids(dataset, part, fold)
         except ValueError as error:
             raise bad_request(error) from None
+    scope = _scope(state, project_id, task)
+    if scope is not None:
+        members = scope if members is None else scope & set(members)
     if members is not None:
         return _distributions(state, project_id, members)
     return cached_build(
@@ -364,12 +396,15 @@ def _distributions(
 
 
 @router.put("/projects/{project_id}/curation/thresholds")
-def set_thresholds(project_id: int, body: dict[str, float], state: AppState = STATE) -> dict[str, Any]:
+def set_thresholds(
+    project_id: int, body: dict[str, float], task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Change thresholds and flag the images again (no new measuring).
 
     Args:
         project_id: Id of the project.
         body: The thresholds to change.
+        task: Return the summary of this task only (#2422).
         state: The shared state of the application.
 
     Returns:
@@ -392,7 +427,7 @@ def set_thresholds(project_id: int, body: dict[str, float], state: AppState = ST
         raise bad_request(exc) from exc
     curation_record.save_thresholds(project_dir, thresholds)
     issues.flag_issues(manifest, thresholds)
-    return _curation(state, project_id)
+    return _curation(state, project_id, task)
 
 
 @router.get("/projects/{project_id}/curation/limit-counts")
@@ -405,6 +440,7 @@ def curation_limit_counts(
     blur_relative: float | None = None,
     blur_ceiling: float | None = None,
     embedding_distance: float | None = None,
+    task: int | None = None,
     state: AppState = STATE,
 ) -> dict[str, int]:
     """How many images each quality limit finds, trying the given values (nothing is saved or flagged).
@@ -418,6 +454,7 @@ def curation_limit_counts(
         blur_relative: Fraction of the typical sharpness below which an image can be blurry.
         blur_ceiling: Sharpness limit of the relative rule.
         embedding_distance: Images this close on the similarity map are near duplicates.
+        task: Count only the images of this task (#2422).
         state: The shared state of the application.
 
     Returns:
@@ -440,16 +477,19 @@ def curation_limit_counts(
         )
     except (TypeError, ValueError) as exc:
         raise bad_request(exc) from exc
-    return limit_counts(manifest, thresholds)
+    return limit_counts(manifest, thresholds, _scope(state, project_id, task))
 
 
 @router.get("/projects/{project_id}/curation/suggested")
-def suggested(project_id: int, count: bool = False, state: AppState = STATE) -> dict[str, Any]:
+def suggested(
+    project_id: int, count: bool = False, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Images that are probably worth excluding (never excluded automatically).
 
     Args:
         project_id: Id of the project.
         count: Only the numbers (the step shows how many; the ids are read when the person acts, #1743).
+        task: Only the images of this task (#2422).
         state: The shared state of the application.
 
     Returns:
@@ -457,7 +497,7 @@ def suggested(project_id: int, count: bool = False, state: AppState = STATE) -> 
         ``near_duplicate``, ``blurry``) so each kind can be chosen apart; with ``count``, ``{total, kinds}``
         with how many images in all (each once) and in each kind.
     """
-    kinds = curation_summary.suggest_exclusions(state.manifest(project_id))
+    kinds = curation_summary.suggest_exclusions(state.manifest(project_id), _scope(state, project_id, task))
     if count:
         total = len({i for ids in kinds.values() for i in ids})
         return {"total": total, "kinds": {kind: len(ids) for kind, ids in kinds.items()}}
