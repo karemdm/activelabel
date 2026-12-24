@@ -13,6 +13,7 @@ from activelabel.labels.model import (
     is_preannotation,
     load_annotations,
     load_annotations_readonly,
+    revision,
     same_value,
     save_annotations,
     task_of,
@@ -370,3 +371,18 @@ def test_a_hole_of_fewer_than_3_points_is_a_problem():
         "cat", polygons=[[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], holes=[[[0.4, 0.4], [0.5, 0.5]]]
     )
     assert labels.geometry_problem(Task.SEGMENTATION, label) == "polygon_too_few_points"
+
+
+def test_revision_changes_with_any_field():
+    box = [0.1, 0.1, 0.3, 0.3]
+    base = [Label("cat", bbox=box)]
+    assert revision(base) == revision([Label("cat", bbox=list(box))])
+    assert len(revision(base)) == 16
+    for other in (
+        [],
+        [Label("dog", bbox=box)],
+        [Label("cat", bbox=[0.1, 0.1, 0.3, 0.31])],
+        [Label("cat", bbox=box, score=0.5)],
+        [Label("cat", bbox=box, track=3)],
+    ):
+        assert revision(other) != revision(base)

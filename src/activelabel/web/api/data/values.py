@@ -7,13 +7,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel.annotations.edit import revision
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
     image_values,
     load_annotations,
+    revision,
     save_annotations,
 )
 from activelabel.labels.tasks import Task
