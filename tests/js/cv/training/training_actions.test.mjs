@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { cancelButton, repeatButton, replicasButton, resumeRun, saveModel } = await import(JS + 'cv/training/training_actions.js');
+const { cancelButton, repeatButton, replicasButton, resumeButton, resumeRun, saveModel } = await import(JS + 'cv/training/training_actions.js');
 
 const state = { projectId: 5, ctx: { weightless: new Set() }, modelOf: () => undefined, load: async () => {} };
 
@@ -24,6 +24,16 @@ test('repeatButton: the button of a run opens the new-run dialog filled with it'
   const button = repeatButton(state, { number: 3 });
   assert.equal(button.dataset.act, 'again');
   assert.equal(button.textContent, 'Repeat');
+});
+
+test('resumeButton: only a failed or cancelled single run with a checkpoint offers to go on, and its epoch is the hint', () => {
+  const can = { ...state, resumable: (r) => r.status === 'failed' && !!r.checkpoint_epoch };
+  assert.equal(resumeButton(can, { number: 3, status: 'done', checkpoint_epoch: 2 }, () => {}), null);
+  assert.equal(resumeButton(can, { number: 3, status: 'failed' }, () => {}), null);
+  const button = resumeButton(can, { number: 3, status: 'failed', checkpoint_epoch: 2 }, () => {});
+  assert.equal(button.dataset.act, 'resume');
+  assert.equal(button.textContent, 'Resume');
+  assert.match(button.title, /epoch 2/);
 });
 
 test('replicasButton: only a finished single run offers to repeat with several seeds', () => {

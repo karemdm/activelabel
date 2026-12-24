@@ -28,7 +28,7 @@ async function open(run, over = {}) {
   const calls = [];
   const env = {
     ctx: { weightless: new Set() }, projectId: 3, modelOf: () => null, load: (...a) => calls.push(['load', ...a]), configError: () => null,
-    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, replicasButton: () => null, saveModel: () => {},
+    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, replicasButton: () => null, resumeButton: () => null, saveModel: () => {},
     badge: () => document.createElement('span'), keepFocus: (box, redraw) => redraw(), ...over,
   };
   try {
@@ -188,4 +188,14 @@ test('the seed and the deterministic mode are said once, in "Reproducibility"', 
   assert.ok(!chips.some((c) => c.startsWith(en['tr.p.seed']) || c.startsWith(en['tr.p.deterministic'])), 'no seed or deterministic chip');
   assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
   dialog.close();
+});
+
+test('a failed run that can be resumed has Resume in the header of its detail, as in its row menu', async () => {
+  const button = () => { const b = document.createElement('button'); b.dataset.act = 'resume'; return b; };
+  const failed = { ...RUN, status: 'failed', checkpoint_epoch: 2 };
+  const withResume = await open(failed, { resumeButton: button });
+  assert.ok(withResume.dialog.querySelector('.tr-detail-actions [data-act="resume"]'));
+  withResume.dialog.close();
+  const without = await open(failed);
+  assert.equal(without.dialog.querySelector('[data-act="resume"]'), null);
 });

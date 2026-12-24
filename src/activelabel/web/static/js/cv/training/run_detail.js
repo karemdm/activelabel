@@ -134,7 +134,7 @@ function logButton(d, r) {
 }
 
 /**
- * "Save as model", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from
+ * "Save as model", "Resume", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from
  * the table (#1106, #1772)
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
@@ -147,7 +147,7 @@ function actionsBlock(d, r) {
   const save = !done ? null : r.model_number
     ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('box', 14), t('md.saved_as', { n: r.model_number }))
     : el('button', { type: 'button', class: 'btn small primary', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'));
-  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
+  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.resumeButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
 }
 
 /**
@@ -456,7 +456,7 @@ async function read(d) {
  * Opens the detail dialog of a run and keeps it up to date while the run is going.
  * @param {object} env What the Training step gives the dialog: `ctx`, `projectId`, `modelOf`, `load` and the
  *   blocks and actions it shares with the cards (`configError`, `warningsBlock`, `alertsBlock`, `runError`,
- *   `repeatButton`, `replicasButton`, `cancelButton`, `saveModel`, `badge`, `keepFocus`).
+ *   `repeatButton`, `replicasButton`, `cancelButton`, `resumeButton`, `saveModel`, `badge`, `keepFocus`).
  * @param {number} number The run.
  * @param {string} [section] The id of the heading to show first (the alerts badge of a card opens the details at the alerts).
  * @returns {void}

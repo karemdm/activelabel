@@ -26,7 +26,7 @@ import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../s
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
-import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeRun, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeButton, resumeRun, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -89,7 +89,7 @@ function assemblePanel(state) {
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   state.openDetail = (number, section = '') => openRunDetail({
-    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
+    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
   }, number, section);
   // ---------------------------------------------------------------- assemble
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));

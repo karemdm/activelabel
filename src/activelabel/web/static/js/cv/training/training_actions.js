@@ -16,8 +16,9 @@ import { isComposite } from './run_format.js';
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
+ * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
  */
-export async function resumeRun(state, r) {
+export async function resumeRun(state, r, onDone = null) {
   const ok = await confirmDialog({
     title: t('tr.resume_title', { n: r.number }), text: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }),
     confirmLabel: t('tr.resume'), danger: false, cancelLabel: t('tr.keep_back'),
@@ -27,7 +28,21 @@ export async function resumeRun(state, r) {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/resume`);
     toast(t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }), 'success', 4000);
   } catch (err) { toastError(err); }
+  if (onDone) onDone();
   await state.load(true);
+}
+
+/**
+ * "Resume" in the detail dialog of a failed or cancelled run that has a checkpoint: the same question as in the row's menu.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @param {() => void} onDone Called after the answer.
+ * @returns {HTMLElement|null} The button; null for a run that cannot be resumed.
+ */
+export function resumeButton(state, r, onDone) {
+  if (!state.resumable(r)) return null;
+  return el('button', { type: 'button', class: 'btn small primary', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(state, r, onDone) }, t('tr.resume'));
 }
 
 /**
