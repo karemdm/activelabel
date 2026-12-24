@@ -229,6 +229,32 @@ function selectionBar(body, items, rows, ways) {
 }
 
 /**
+ * What holds the keyboard inside the list, to give it back after the list is drawn again (a checkbox ticked with Space).
+ * @param {HTMLElement} body Where the list goes.
+ * @returns {string} 'all' for the select-all box, the id of the row whose box it is, or '' when the focus is elsewhere.
+ */
+function focusKey(body) {
+  const now = document.activeElement;
+  if (!now || !body.contains(now)) return '';
+  if (now.id === 'trash-pick-all') return 'all';
+  const row = now.classList.contains('trash-pick') ? now.closest('[data-trash]') : null;
+  return row ? /** @type {HTMLElement} */ (row).dataset.trash || '' : '';
+}
+
+/**
+ * Puts the focus back on the box it was on before the list was drawn again.
+ * @param {HTMLElement} body Where the list goes.
+ * @param {string} key What `focusKey` gave.
+ */
+function refocus(body, key) {
+  if (!key) return;
+  const box = key === 'all'
+    ? body.querySelector('#trash-pick-all')
+    : [...body.querySelectorAll('[data-trash]')].find((row) => /** @type {HTMLElement} */ (row).dataset.trash === key)?.querySelector('.trash-pick');
+  if (box) /** @type {HTMLElement} */ (box).focus();
+}
+
+/**
  * Draws the list from the trash as read: the search, the selection bar, one page of rows and the pager.
  * @param {HTMLElement} body Where the list goes.
  * @param {{projects: Trashed[], bytes: number}} answer The trash as read.
@@ -238,7 +264,11 @@ function paintTrash(body, answer, redraw) {
   const items = answer.projects;
   const view = viewOf(body);
   keepPicked(view.picked, items);
-  const again = () => paintTrash(body, answer, redraw);
+  const again = () => {
+    const key = focusKey(body);
+    paintTrash(body, answer, redraw);
+    refocus(body, key);
+  };
   const found = filterItems(items, view.query);
   const { rows, page } = pageOf(found, view.page);
   view.page = page;
