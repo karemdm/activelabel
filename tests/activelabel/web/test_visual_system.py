@@ -447,6 +447,12 @@ def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block()
     assert ":is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled" in CSS
 
 
+def test_the_label_check_name_wraps_inside_its_cell():
+    """At 1024 px the nowrap table cell let the file name run over the label column."""
+    rule = re.search(r"^\.lcs-name \{[^}]*\}", CSS, re.M).group(0)
+    assert "white-space: normal" in rule and "overflow-wrap: anywhere" in rule
+
+
 def test_media_queries_use_only_the_documented_breakpoints():
     """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
     allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
