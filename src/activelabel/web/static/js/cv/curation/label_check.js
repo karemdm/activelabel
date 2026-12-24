@@ -185,7 +185,7 @@ function draw(lc) {
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
     el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
-    models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t('lc.needs_model') : t('lc.no_models')),
+    models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t(lc.models.length ? 'lc.cannot_predict' : 'lc.needs_model') : t('lc.no_models')),
     waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
     el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     lc.live,

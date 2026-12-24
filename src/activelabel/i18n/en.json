@@ -4489,6 +4489,7 @@
   "lc.estimate": "Initial estimate: made from the similarity map, without a trained model. When a model is trained, the check uses it and this note goes away.",
   "lc.estimate_stale": "Initial estimate, made without a trained model. There is a model now: click Check again to use it.",
   "lc.no_models": "Save a model to check with its predictions. Without one, an initial estimate from the similarity map is used (classification only).",
+  "lc.cannot_predict": "The saved models of this project cannot predict here yet, so this project type cannot be checked.",
   "lc.needs_model": "Without a saved model this project type cannot be checked: save a model to check the labels with its predictions.",
   "lc.needs_embeddings": "Without a trained model, the check uses the embeddings of the similarity map.",
   "lc.out_of_fold": "Out-of-fold",
