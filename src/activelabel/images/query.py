@@ -12,12 +12,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.edit import revision
 from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.labels.model import AnnotationSet, image_values, is_preannotation
+from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, revision
 from activelabel.labels.tasks import Task
 
 

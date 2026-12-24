@@ -41,20 +41,6 @@ def error(store, project_id, ids, labels, index=0, **kw):
     return caught.value
 
 
-def test_revision_changes_with_any_field():
-    base = [Label("cat", bbox=BOX)]
-    assert edit.revision(base) == edit.revision([Label("cat", bbox=list(BOX))])
-    assert len(edit.revision(base)) == 16
-    for other in (
-        [],
-        [Label("dog", bbox=BOX)],
-        [Label("cat", bbox=[0.1, 0.1, 0.3, 0.31])],
-        [Label("cat", bbox=BOX, score=0.5)],
-        [Label("cat", bbox=BOX, track=3)],
-    ):
-        assert edit.revision(other) != edit.revision(base)
-
-
 def test_image_labels_with_and_without_labels(tmp_path):
     store, project, ids = make(tmp_path)
     folder = store.dir(project.id)

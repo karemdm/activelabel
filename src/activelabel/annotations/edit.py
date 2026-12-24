@@ -14,8 +14,6 @@ conflict, even when the change is smaller than the comparison's tolerance.
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 import math
 from collections import Counter
 from dataclasses import dataclass
@@ -35,6 +33,7 @@ from activelabel.labels.model import (
     is_preannotation,
     load_annotations,
     load_annotations_readonly,
+    revision,
     save_annotations,
     saved_geometry_problem,
 )
@@ -77,19 +76,6 @@ class Saved:
     labels: list[Label]
     revision: str
     classes_added: list[str]
-
-
-def revision(labels: list[Label]) -> str:
-    """Revision of the labels of one image: changes whenever any field of any label changes.
-
-    Args:
-        labels: the labels of the image, in their stored order.
-
-    Returns:
-        The first 16 hex digits of the SHA-256 of their JSON form.
-    """
-    body = json.dumps([lb.as_dict() for lb in labels], sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
 
 
 def project_schema(project: Project) -> dict[str, Any]:

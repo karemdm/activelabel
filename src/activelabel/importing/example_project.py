@@ -10,11 +10,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.edit import revision, save_image_labels
+from activelabel.annotations.edit import save_image_labels
 from activelabel.core.errors import CodedError
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import Label
+from activelabel.labels.model import Label, revision
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import TaskStore
 

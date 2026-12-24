@@ -10,6 +10,7 @@ A project keeps its ground truth in ``<project>/annotations.json``::
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import math
 import threading
@@ -661,6 +662,19 @@ def annotations_lock(project_dir: Path) -> threading.RLock:
         The same lock for the same folder every time.
     """
     return _annotation_lock_for(Path(project_dir))
+
+
+def revision(labels: list[Label]) -> str:
+    """Revision of the labels of one image: changes whenever any field of any label changes.
+
+    Args:
+        labels: the labels of the image, in their stored order.
+
+    Returns:
+        The first 16 hex digits of the SHA-256 of their JSON form.
+    """
+    body = json.dumps([lb.as_dict() for lb in labels], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
 
 
 def save_annotations(
