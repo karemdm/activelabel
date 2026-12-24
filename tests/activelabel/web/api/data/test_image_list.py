@@ -1,6 +1,5 @@
 """Tests of the image list endpoint (``activelabel.web.api.data.image_list``)."""
 
-import time
 from functools import partial
 
 import numpy as np
@@ -13,16 +12,6 @@ from activelabel.images import similarity_index as similarity
 from activelabel.images.curation_record import save_duplicate_of
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-
-
-def wait_job(client, project_id, job_id, timeout=10):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
 
 
 def setup_project(tmp_path, task="detection"):

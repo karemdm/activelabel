@@ -1,10 +1,9 @@
 """Tests of the integrity check endpoints (``activelabel.web.api.workspace.integrity``)."""
 
 import threading
-import time
 from functools import partial
 
-from api_client import make_client, upload
+from api_client import make_client, upload, wait_job
 from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
@@ -42,16 +41,6 @@ def test_integrity_lists_missing_files_broken_versions_and_stray_annotations(tmp
 def test_integrity_of_an_unknown_project_is_404(tmp_path):
     client, _ = make_client(tmp_path)
     assert client.get("/api/projects/9/integrity").status_code == 404
-
-
-def wait_job(client, project_id, job_id, timeout=10):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
 
 
 def _project(tmp_path, n=10):

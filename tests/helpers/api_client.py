@@ -1,5 +1,6 @@
 """A test client for the API alone (no pages), on a temporary workspace."""
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -165,3 +166,24 @@ def make_projects(tmp_path: Path, count: int = 2) -> tuple[TestClient, AppState]
     for n in range(count):
         assert client.post("/api/projects", json={"name": f"P{n}", "task": "detection"}).status_code == 200
     return client, state
+
+
+def wait_job(client: TestClient, project_id: int, job_id: str, timeout: float = 30) -> dict[str, Any]:
+    """Poll the project's job list until the job ends.
+
+    Args:
+        client: The test client of the app.
+        project_id: The project that owns the job.
+        job_id: The id of the job to wait for.
+        timeout: The seconds to wait before the test fails.
+
+    Returns:
+        The job entry once it is done, failed or cancelled.
+    """
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
+        if job["status"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
