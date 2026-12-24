@@ -1,11 +1,13 @@
 import hashlib
 import json
 import textwrap
-from functools import partial
+from functools import partial, partialmethod
 
 import pytest
-from training_fakes import FAKE_WORKER, FakeEnv, tmp_dirs, wait_for
+from runner_cases import FAKE_EXPORT_PARTIAL, composite, new_run, save_model
+from training_fakes import FAKE_WORKER, FakeEnv, finished, settled, tmp_dirs, wait_for
 
+from activelabel.datasets.store import DatasetStore
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import (
     ModelError,
@@ -401,3 +403,137 @@ def test_a_model_is_shown_by_the_value_its_run_was_selected_by(models):
     )
     card = client.post("/api/projects/1/models", json={"run": n}).json()
     assert card["metric"] == "rmse_norm"
+
+
+def test_run_records_classes_and_survives_deleted_version(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, epochs=2)
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done" and run["classes"] == ["a", "b"]
+    DatasetStore(state.store.dir(1)).delete(1)
+    resp = client.post("/api/projects/1/models", json={"run": n})
+    assert resp.status_code == 200 and resp.json()["classes"] == ["a", "b"]
+
+
+def test_old_run_without_classes_and_deleted_version_is_a_readable_error(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, epochs=2)
+    runner.enqueue(1, n)
+    wait_for(settled(store, n))  # the runner writes run.json once more after "done"
+    run = json.loads((store.path(n) / "run.json").read_text())
+    del run["classes"]
+    (store.path(n) / "run.json").write_text(json.dumps(run))
+    DatasetStore(state.store.dir(1)).delete(1)
+    resp = client.post("/api/projects/1/models", json={"run": n})
+    assert resp.status_code == 400 and "deleted" in resp.json()["detail"]
+
+
+def test_old_run_without_classes_reads_the_version(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, epochs=2)
+    runner.enqueue(1, n)
+    wait_for(settled(store, n))  # the runner writes run.json once more after "done"
+    run = json.loads((store.path(n) / "run.json").read_text())
+    del run["classes"]
+    (store.path(n) / "run.json").write_text(json.dumps(run))
+    resp = client.post("/api/projects/1/models", json={"run": n})
+    assert resp.status_code == 200 and resp.json()["classes"] == ["a", "b"]
+
+
+def test_composite_keeps_mean_and_best_fold_value(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, dataset=2, fold="all", mode="grid", params={"epochs": 2}, grid={"score": [0.8, 0.4]})
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert run["best"]["value"] == pytest.approx(0.805)
+    assert run["best"]["best_fold_value"] == pytest.approx(0.81)  # fold 2 of the best combination
+    results = store.results(n)
+    assert results["best_value"] == pytest.approx(0.805) and results["best_fold_value"] == pytest.approx(0.81)
+    card = client.post("/api/projects/1/models", json={"run": n}).json()
+    assert card["value"] == pytest.approx(0.805) and card["best_fold_value"] == pytest.approx(0.81)
+
+
+def test_export_missing_files_and_stale_files(setup, tmp_path):
+    client, state, runner = setup
+    save_model(client, state, runner)
+    store = ModelStore(state.store.dir(1))
+    folder = store.path(1)
+    (tmp_path / "export_onnx.py").write_text(FAKE_EXPORT_PARTIAL)
+    (folder / "model.onnx").write_bytes(b"old")
+    runner.enqueue_export(1, 1, "onnx")
+    failed = wait_for(lambda: (e := store.get(1)["exports"]["onnx"])["status"] == "failed" and e)
+    assert failed["error"] == "disk full"
+    assert not (folder / "model.onnx").exists() and not (folder / "model.part").exists()
+    assert wait_for(lambda: tmp_dirs(runner) == [])
+
+    (folder / "config.yaml").unlink()
+    runner.enqueue_export(1, 1, "onnx")
+    failed = wait_for(
+        lambda: (e := store.get(1)["exports"]["onnx"])["status"] == "failed" and "missing" in e["error"] and e
+    )
+    assert "best.pt" in failed["error"] and "FileNotFound" not in failed["error"]
+
+
+def _get_vanishing(self, calls, original, number):
+    """``ModelStore.get`` where the model is "deleted" after the first read."""
+    calls["n"] += 1
+    if calls["n"] == 2:  # the first read is inside set_export(running); the model is then "deleted"
+        raise ModelNotFound(number)
+    return original(self, number)
+
+
+def _set_export_noting_part(self, folder, seen, original, number, fmt, **fields):
+    """``ModelStore.set_export`` that notes whether the partial file is still there when a failure is set."""
+    if fields.get("status") == "failed":
+        seen.append((folder / "model.part").exists())
+    return original(self, number, fmt, **fields)
+
+
+def test_export_of_a_model_deleted_midway_is_readable(setup, monkeypatch):
+    client, state, runner = setup
+    save_model(client, state, runner)
+    store = ModelStore(state.store.dir(1))
+    calls = {"n": 0}
+    monkeypatch.setattr(ModelStore, "get", partialmethod(_get_vanishing, calls, ModelStore.get))
+    runner._export(1, 1, "onnx", _NoProgress())
+    monkeypatch.undo()
+    failed = store.get(1)["exports"]["onnx"]
+    assert failed["status"] == "failed" and failed["error"] == "This model was deleted."
+
+
+class _NoProgress:
+    def check(self):
+        pass
+
+    def update(self, **kwargs):
+        pass
+
+
+def test_save_note_is_capped(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, epochs=2)
+    runner.enqueue(1, n)
+    wait_for(finished(store, n))
+    card = client.post("/api/projects/1/models", json={"run": n, "note": "  " + "x" * 900}).json()
+    assert card["note"] == "x" * 500
+
+
+def test_partial_export_is_gone_before_the_failure_is_recorded(setup, tmp_path, monkeypatch):
+    client, state, runner = setup
+    save_model(client, state, runner)
+    store = ModelStore(state.store.dir(1))
+    folder = store.path(1)
+    (tmp_path / "export_onnx.py").write_text(FAKE_EXPORT_PARTIAL)
+    seen: list = []
+    watching = partialmethod(_set_export_noting_part, folder, seen, ModelStore.set_export)
+    monkeypatch.setattr(ModelStore, "set_export", watching)
+    runner.enqueue_export(1, 1, "onnx")
+    wait_for(lambda: store.get(1)["exports"]["onnx"]["status"] == "failed")
+    assert seen == [False]
