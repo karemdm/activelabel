@@ -16,7 +16,7 @@ from activelabel.annotations import (
     stage,
     validate,
 )
-from activelabel.annotations.importer import _attribute_changes
+from activelabel.annotations.importer import _attribute_changes, _completed
 from activelabel.annotations.models import ParseResult
 from activelabel.core.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
@@ -366,7 +366,7 @@ def test_previews_count_a_mapped_column_under_the_target_of_the_project(tmp_path
         "objects_skipped": 1,
         "objects_repeated": 0,
     }  # a.png has brilho already
-    assert mapped["completion"] == {"images_skipped": 1, "labels_skipped": 1}
+    assert mapped["completion"] == {"images_skipped": 1, "labels_skipped": 1, "labels_repeated": 0}
     assert mapped["replacement"] == {"labels_removed": 1, "images_removed": 1, "labels_entering": 2}
     again = apply(store, project.id, manifest, token, "import", mode="add", targets={"VALUE": "Brilho"})
     assert again["labels_imported"] == mapped["addition"]["objects_added"]
@@ -632,8 +632,12 @@ def test_completion_preview_counts_the_annotated_images_and_their_new_labels():
         "b": [Label("dog")],
         "c": [],
     }
-    assert completion_preview(existing, new) == {"images_skipped": 1, "labels_skipped": 2}
-    assert completion_preview(None, new) == {"images_skipped": 0, "labels_skipped": 0}
+    assert completion_preview(existing, new) == {
+        "images_skipped": 1,
+        "labels_skipped": 2,
+        "labels_repeated": 0,
+    }
+    assert completion_preview(None, new) == {"images_skipped": 0, "labels_skipped": 0, "labels_repeated": 0}
 
 
 def test_apply_merge_with_other_classes_for_annotated_images_adds_nothing(proj):
@@ -688,6 +692,24 @@ def test_addition_counts_the_repeats_of_the_file_apart_and_writes_them_once(proj
         "objects_skipped": 1,
         "objects_repeated": 2,
     }
+
+
+def test_completion_counts_and_writes_the_repeats_of_the_file_once_like_addition(proj):
+    """#2579: Complete and Add objects treat an object the file repeats for one image the same way."""
+    ids = _annotated_a_and_b(proj)
+    store, project, manifest = proj
+    existing = load_annotations(store.dir(project.id))
+    box = [0.6, 0, 0.1, 0.1]
+    new = {
+        ids["c.png"]: [Label("cat", bbox=box), Label("cat", bbox=box), Label("cat", bbox=[0, 0, 0.2, 0.2])]
+    }
+    assert completion_preview(existing, new) == {
+        "images_skipped": 0,
+        "labels_skipped": 0,
+        "labels_repeated": 1,
+    }
+    merged = _completed("merge", Task.DETECTION, new, existing)
+    assert (merged.n_labels, merged.repeated) == (2, 1)
 
 
 def test_replacement_preview_counts_what_goes_and_what_enters(proj):

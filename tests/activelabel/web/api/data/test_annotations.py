@@ -489,7 +489,7 @@ def test_the_check_says_what_complete_leaves_out(tmp_path):
     _save_labels(state, [[Label("car", bbox=box)], []])
     files = [("files", ("instances.json", coco(["0.png", "1.png"]).encode()))]
     report = client.post("/api/projects/1/annotations", files=files).json()
-    assert report["completion"] == {"images_skipped": 1, "labels_skipped": 1}
+    assert report["completion"] == {"images_skipped": 1, "labels_skipped": 1, "labels_repeated": 0}
     summary = client.post(
         f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "merge"}
     ).json()
@@ -525,6 +525,7 @@ def test_the_check_of_a_project_without_annotations_leaves_nothing_out(tmp_path)
     assert client.post("/api/projects/1/annotations", files=files).json()["completion"] == {
         "images_skipped": 0,
         "labels_skipped": 0,
+        "labels_repeated": 0,
     }
 
 

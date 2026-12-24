@@ -47,7 +47,10 @@ MODES = ("replace", "merge", "add", "update")  # "update" is for regression valu
 
 
 def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
-    """What the ``merge`` mode (shown as "Complete") would leave out because the images already have labels.
+    """What the ``merge`` mode (shown as "Complete") would leave out of the files.
+
+    Left out are the labels of images that already have labels, and an object the files repeat for one image
+    (written once, as "Add objects" does).
 
     Args:
         existing: the labels the project has now, or None.
@@ -55,12 +58,22 @@ def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[La
 
     Returns:
         ``images_skipped`` (images of the files that have labels and are already annotated, so they
-        keep the current ones) and ``labels_skipped`` (the labels of those images that would not enter).
+        keep the current ones), ``labels_skipped`` (the labels of those images that would not enter) and
+        ``labels_repeated`` (labels left out of the other images because the files repeat them).
     """
     if existing is None:
-        return {"images_skipped": 0, "labels_skipped": 0}
+        return {"images_skipped": 0, "labels_skipped": 0, "labels_repeated": 0}
     skipped = [items for key, items in labels.items() if items and existing.images.get(key)]
-    return {"images_skipped": len(skipped), "labels_skipped": sum(len(items) for items in skipped)}
+    repeated = sum(
+        add_labels(existing.task, [], [replace(lb) for lb in items])[1]
+        for key, items in labels.items()
+        if items and not existing.images.get(key)
+    )
+    return {
+        "images_skipped": len(skipped),
+        "labels_skipped": sum(len(items) for items in skipped),
+        "labels_repeated": repeated,
+    }
 
 
 def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -823,7 +836,7 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
             else:
                 final.setdefault(key, [])
             continue
-        if mode == "add":  # an object the files repeat for one image is written once
+        if mode in ("add", "merge"):  # an object the files repeat for one image is written once
             items, again = add_labels(task, [], items)
             merged.repeated += again
         entering, left_out = add_labels(task, reviewed, items) if mode == "add" and current else (items, 0)

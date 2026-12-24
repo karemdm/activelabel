@@ -1899,7 +1899,7 @@
   "tr.yaml_failed": "Não foi possível copiar. Selecione o texto e copie.",
   "tr.curves": "Progresso por epoch",
   "tr.log": "Log",
-  "tr.log_title": "Log do treino {n}",
+  "tr.log_title": "Log do treino #{n}",
   "tr.log_help": "As últimas {n} linhas do que este treino escreveu: downloads, avisos, epochs e erros. Atualiza sozinho enquanto o treino roda.",
   "tr.log_empty": "Este treino ainda não escreveu log.",
   "tr.log_download": "Baixar o log inteiro",

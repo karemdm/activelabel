@@ -142,6 +142,23 @@ export function drawCpuWarning(state) {
   fill(state.cpuWarning, ...(show ? [icon('warning', 16), t('tr.cpu_large', { model: modelName(m), params: nf1.format(m.params_m) })] : []));
 }
 
+/** How many changes of the settings the line under the model names; the rest is counted (#2579). */
+const CHANGES_SHOWN = 2;
+
+/**
+ * The line that says what a change of model did to the settings: the first changes, then how many more.
+ * Two lines at most, so the form of the dialog does not start to scroll when it appears.
+ *
+ * @param {string} model The new model's name.
+ * @param {string[]} notes One sentence per setting that changed.
+ * @returns {string} The line; empty when nothing changed.
+ */
+export function changesLine(model, notes) {
+  if (!notes.length) return '';   // nothing changed: nothing to say
+  const shown = notes.length > CHANGES_SHOWN ? [...notes.slice(0, CHANGES_SHOWN), t('tr.params_more', { n: notes.length - CHANGES_SHOWN })] : notes;
+  return `${t('tr.chg_title', { model })} ${shown.join(' · ')}`;
+}
+
 /**
  * Shows the model chosen: its note, metrics, way to start and settings. Another size of the same architecture (`sizeOnly`) keeps every value the person chose and says nothing, unless a value had to go back to its default (#312, #632).
  *
@@ -162,8 +179,7 @@ export function drawModel(state, sizeOnly = false) {
   if (state.shownModel && state.st.start !== start) notes.push(t('tr.chg_default', { p: t('tr.start'), v: startName(state.st.start) }));
   if (state.shownModel && sizeOnly && !notes.resets) state.modelChanges.textContent = '';
   else if (state.shownModel) {
-    const shown = notes.length > 4 ? [...notes.slice(0, 4), t('tr.params_more', { n: notes.length - 4 })] : notes;
-    state.modelChanges.textContent = notes.length ? `${t('tr.chg_title', { model: modelName(m) })} ${shown.join(' · ')}` : '';   // nothing changed: nothing to say
+    state.modelChanges.textContent = changesLine(modelName(m), notes);
   }
   state.shownModel = m;
   drawCpuWarning(state);
