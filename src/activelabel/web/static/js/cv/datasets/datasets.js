@@ -3,7 +3,7 @@
  * with its checks, and what changed in the labels since a version was made. */
 import { downloadFinished } from './export.js';
 import { api, errorParams } from '../../shell/api.js';
-import { confirmDialog, once } from '../../shell/dialogs.js';
+import { confirmDialog, once, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -116,7 +116,7 @@ function draw(state) {
   fill(state.listBox, state.versions.length
     ? el('div', null, versionsTable(state, state.versions, {
       open: state.open, sort: state.sort, lead,
-      toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); },
+      toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); returnFocus(state.listBox.querySelector(`.ds-toggle[aria-controls="ds-v${n}"]`)); },
       onSort: (sort) => { state.sort = sort; draw(state); },
     }), nextTraining(state))
     : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },

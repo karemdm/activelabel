@@ -126,7 +126,7 @@ export function scopeName(scope) {
  */
 export function message(root, text, back, go = t('annotator.back')) {
   root.removeAttribute('aria-busy');
-  fill(root, el('div', { class: 'annot-message' }, emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));
+  fill(root, el('main', { class: 'annot-message' }, el('h1', { class: 'sr-only' }, t('annotator.title')), emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));   // a page of its own: one main landmark and one heading
 }
 
 /**
@@ -161,7 +161,7 @@ function build(root, project, queue, scope, back) {
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
   const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
-  const body = el('div', { class: 'annot-body' });
+  const body = el('main', { class: 'annot-body' });
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);
   root.removeAttribute('aria-busy');

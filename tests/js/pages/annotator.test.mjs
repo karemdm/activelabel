@@ -374,6 +374,7 @@ test('#1419: another project type and an empty queue get a message with the way 
   assert.equal(root.querySelector('a.btn.primary').getAttribute('href'), '/projects/5#images');
   assert.equal(root.querySelector('a.btn.primary').textContent, 'Open Images');
   assert.ok(root.querySelector('.annot-message .ds-empty.card'), 'the same empty state as the app');
+  assert.ok(root.querySelector('main.annot-message h1.sr-only'), 'a main landmark with one heading (a11y round 2)');
   serve(undefined, []);
   root = mount();
   await initAnnotator();

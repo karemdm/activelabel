@@ -101,7 +101,7 @@ function build(root, project, review, scope, back) {
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
-  fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  fill(root, a.top.element, a.bar.element, a.notice, el('main', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
   a.float.setUndo(false, false);
   refreshUnsent(a);

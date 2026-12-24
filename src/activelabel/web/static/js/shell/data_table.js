@@ -79,6 +79,26 @@ export function nextSort(sort, column) {
   return { key: column.key, dir: column.numeric ? 'descending' : 'ascending' };
 }
 
+/** The head button just used to sort: the table is drawn again (maybe after a server answer), and its new button of the same column gets the keyboard back. */
+let sortFocus = null;
+
+/**
+ * Gives the focus to the new sort button of the column that was just sorted, when the redraw left it on the page body.
+ * @param {HTMLElement} button The new button.
+ * @param {string} key Its column.
+ * @param {string} className The class of its table (it tells two tables apart).
+ */
+function keepSortFocus(button, key, className) {
+  const wanted = sortFocus;
+  if (!wanted || wanted.key !== key || wanted.className !== className || Date.now() - wanted.at > 5000) return;
+  /* a step may draw its table more than once for one click: each new button tries, the one on the page wins */
+  setTimeout(() => {
+    if (!button.isConnected || sortFocus !== wanted || (document.activeElement && document.activeElement !== document.body)) return;
+    sortFocus = null;
+    button.focus();
+  }, 0);
+}
+
 /**
  * Draws the table.
  *
@@ -105,8 +125,11 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
     const on = !!sort && sort.key === c.key;
     const th = el('th', { scope: 'col', class: kind(c), 'data-col': c.key, 'aria-sort': on ? sort.dir : null });
     if (!c.value || !onSort) return add(th, c.label);
-    return add(th, el('button', { type: 'button', class: 'dt-sort', 'data-sort': c.key, 'data-dir': on ? sort.dir : null, onclick: () => onSort(nextSort(sort, c)) },
-      c.label, on ? icon('chevron', 14) : null));
+    const button = el('button', { type: 'button', class: 'dt-sort', 'data-sort': c.key, 'data-dir': on ? sort.dir : null,
+      onclick: () => { sortFocus = { key: c.key, className, at: Date.now() }; onSort(nextSort(sort, c)); } },
+    c.label, on ? icon('chevron', 14) : null);
+    keepSortFocus(button, c.key, className);
+    return add(th, button);
   }));
   const bodyRow = (row) => el('tr', { class: rowClass ? rowClass(row) || null : null, 'data-key': rowKey ? rowKey(row) : null },
     ...columns.map((c) => {
