@@ -87,3 +87,27 @@ test('#2251: at the whole map a drag with Select is no pan; a small move is a cl
   pointer(canvas, 'pointermove', 260, 200);
   assert.deepEqual(views, []);
 });
+
+test('Shift + an arrow pans a zoomed map from the keyboard; the arrows alone are left to the clusters', () => {
+  const { canvas, state } = zoomed();
+  state.view = { zoom: 2, x: 0.5, y: 0.5 };
+  const press = (key, shiftKey) => canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+  press('ArrowRight', false);
+  assert.equal(state.view.x, 0.5, 'the arrow alone does not pan');
+  press('ArrowRight', true);
+  assert.ok(state.view.x > 0.5 && state.view.y === 0.5, 'the view moves right');
+  press('ArrowDown', true);
+  assert.ok(state.view.y > 0.5);
+  assert.ok(mapKeys().some(([key]) => key.startsWith('Shift')));
+});
+
+test('Esc on the "?" button closes the list of the keys and keeps the focus on the button', () => {
+  const { zoom } = zoomed();
+  document.body.append(zoom.node);
+  const keys = zoom.node.querySelector('button[aria-controls="sim-keys-panel"]');
+  keys.click();
+  assert.equal(zoom.node.querySelector('#sim-keys-panel').hidden, false);
+  keys.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(zoom.node.querySelector('#sim-keys-panel').hidden, true);
+  assert.equal(keys.getAttribute('aria-expanded'), 'false');
+});

@@ -73,7 +73,7 @@ test('a large map draws small squares, one fill colour at a time, and the canvas
   const labelled = mapCanvas();
   labelled.show({ xy: [[0, 0], [1, 1]], group: [0, 0] });
   assert.equal(labelled.getAttribute('aria-label'), 'Map of 2 images');
-  assert.equal(labelled.getAttribute('role'), 'img');
+  assert.equal(labelled.getAttribute('role'), 'application');   // it takes the keys: an image would hide that
   drawMap(document.createElement('canvas'), null);   // no 2-D context (jsdom): nothing is drawn, nothing breaks
 });
 

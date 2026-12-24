@@ -184,7 +184,7 @@ function setHover(state, group) {
 /** @param {MapPickState} state */
 function onKey(state, e) {
   const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-  if (e.key in steps) {
+  if (e.key in steps && !e.shiftKey) {   // Shift + an arrow pans the zoomed map (map_zoom.js)
     const group = steppedGroup(state.o.info(), state.hover, steps[e.key]);
     setHover(state, group);
     state.live.textContent = group == null ? '' : groupTip(group, state.o.info(), true);

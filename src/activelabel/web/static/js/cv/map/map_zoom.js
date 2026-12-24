@@ -7,6 +7,12 @@ import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { HOME, ZOOM_STEP, panView, sameView, zoomView } from './map_view.js';
 
+/** One press of Shift + an arrow moves the zoomed map by this fraction of the canvas. */
+const KEY_PAN = 0.2;
+
+/** What Shift + an arrow does to the view: how far the map moves across and down (the map follows the arrow). */
+const PAN_KEYS = { ArrowLeft: [KEY_PAN, 0], ArrowRight: [-KEY_PAN, 0], ArrowUp: [0, KEY_PAN], ArrowDown: [0, -KEY_PAN] };
+
 /** A move shorter than this (CSS pixels) is a click, not a pan. */
 export const PAN_PX = 4;
 
@@ -39,7 +45,7 @@ export function mapKeys() {
     ['V', t('groups.select')], ['B', t('sel.box')], ['L', t('groups.draw')], ['H', t('sel.pan')],
     [t('sim.key_space'), t('sel.pan')], [t('sim.key_wheel'), `${t('sim.zoom_in')} / ${t('sim.zoom_out')}`],
     ['+', t('sim.zoom_in')], ['−', t('sim.zoom_out')], ['0', t('sim.zoom_fit')],
-    [t('sim.key_arrows'), t('sim.key_step')], ['Enter', t('sim.key_pick')], ['Esc', t('sim.key_clear')],
+    [t('sim.key_arrows'), t('sim.key_step')], [`Shift + ${t('sim.key_arrows')}`, t('sel.pan')], ['Enter', t('sim.key_pick')], ['Esc', t('sim.key_clear')],
   ];
 }
 
@@ -68,7 +74,6 @@ function keysPanel() {
   const button = zoomButton('help', t('sim.keys_title'), '?', toggle);
   button.setAttribute('aria-expanded', 'false');
   button.setAttribute('aria-controls', 'sim-keys-panel');
-  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggle(); button.focus(); } });
   const close = () => { if (!panel.hidden) toggle(); };
   return { button, panel, toggle, close };
 }
@@ -95,6 +100,12 @@ export function mapZoom(o) {
   o.box.addEventListener('pointermove', (e) => move(z, e));
   o.box.addEventListener('pointerup', () => up(z));
   o.box.addEventListener('pointercancel', () => up(z));
+  node.addEventListener('keydown', (e) => {   // Esc with the focus on the "?" button or inside the list closes the list
+    if (e.key !== 'Escape' || keys.panel.hidden) return;
+    e.stopPropagation();
+    keys.toggle();
+    keys.button.focus();
+  });
   o.canvas.addEventListener('keydown', (e) => onKey(z, keys, e));
   o.box.addEventListener('keydown', (e) => holdSpace(z, e));
   o.box.addEventListener('keyup', (e) => { if (e.key === ' ') { z.space = false; o.box.classList.toggle('is-pan', o.panning()); } });
@@ -157,6 +168,12 @@ function up(z) {
  */
 function onKey(z, keys, e) {
   if (e.key === 'Escape') keys.close();
+  if (e.shiftKey && e.key in PAN_KEYS) {   // the keyboard pans a zoomed map (the arrows alone go through the clusters)
+    e.preventDefault();
+    const [du, dv] = PAN_KEYS[e.key];
+    show(z, panView(z.o.view(), du, dv));
+    return;
+  }
   const what = zoomKey(e);
   if (!what) return;
   e.preventDefault();

@@ -358,7 +358,7 @@ function hookTheme() {
  *  saying what stands out (see groupAlpha); the canvas
  *  redraws itself when its box changes size or the theme changes. Built once per block. */
 export function mapCanvas() {
-  const canvas = el('canvas', { class: 'sim-canvas', role: 'img' });
+  const canvas = el('canvas', { class: 'sim-canvas', role: 'application' });
   let shown = null;
   let marks = null;
   let seen = {};
