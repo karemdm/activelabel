@@ -4,7 +4,7 @@ import io
 import threading
 import time
 import zipfile
-from functools import partial
+from functools import partial, partialmethod
 from typing import Any
 
 import pytest
@@ -171,20 +171,22 @@ def test_video_task_meta_lists_every_frame():
     assert meta_frames(images) == images["frames"]
 
 
+def _second_upload_fails(self: FakeCvat, uploads: list[str], real: Any, kw: dict[str, Any], t: str) -> Resp:
+    """``post_data`` that answers with a server error from the second upload on."""
+    uploads.append(t)
+    return real(self, kw, t) if len(uploads) == 1 else Resp(500, {})
+
+
 def test_failed_upload_of_a_later_batch_deletes_only_that_task(
     cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(cvat_api, "BATCH", 1)
     monkeypatch.setattr(upload, "BATCH", 1)
-    real = FakeCvat.post_data
     uploads: list[str] = []
-
-    def second_upload_fails(self: FakeCvat, kw: dict[str, Any], t: str) -> Resp:
-        uploads.append(t)
-        return real(self, kw, t) if len(uploads) == 1 else Resp(500, {})
-
-    monkeypatch.setattr(FakeCvat, "post_data", second_upload_fails)
+    monkeypatch.setattr(
+        FakeCvat, "post_data", partialmethod(_second_upload_fails, uploads, FakeCvat.post_data)
+    )
     before = set(cvat.tasks)
     with pytest.raises(ToolError, match="error 500"):
         CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg", "b.jpg"]))

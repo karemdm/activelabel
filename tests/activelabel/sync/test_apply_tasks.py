@@ -2,6 +2,7 @@
 
 import copy
 import tempfile
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from engine_tasks_cases import (  # noqa: F401  (pytest fixtures)
     synced,
     task_of,
 )
+from raisers import Raises
 from sync_fakes import SETTINGS, box
 
 from activelabel.annotations import links
@@ -295,11 +297,7 @@ def test_remote_video_task_falls_back_to_images(synced, how, monkeypatch):
     if how == "none":
         env.remote.videos.clear()
     if how == "raises":
-
-        def boom(*a, **k):
-            raise ToolError("backup refused")
-
-        monkeypatch.setattr(env.remote, "video_source", boom)
+        monkeypatch.setattr(env.remote, "video_source", Raises(ToolError("backup refused")))
     result = apply(env, plan(env)["plan_id"])
     assert result["tasks_imported"] == 1
     task = TaskStore(env.dir).load()[-1]
@@ -390,6 +388,14 @@ def test_task_deleted_in_the_tool_excludes_its_images_here(synced):
     assert (again["tasks_create"], again["remove_local"], again["push"], again["add"]) == ([], 0, 0, 0)
 
 
+def _cvat_like_write(env, real_write, settings, rid, project, updates):
+    """``write`` that, like CVAT, renumbers a written track and re-interpolates its neighbours."""
+    real_write(settings, rid, project, updates)
+    for index in (0, 1):  # new track id; frame 1 re-interpolated towards the new keyframe
+        item = env.remote.projects[rid]["items"][env.key(index)]
+        item.labels = [Label("cat", bbox=[0.2 if index == 0 else 0.15, 0.1, 0.3, 0.3], track=8)]
+
+
 def test_tracked_frames_are_read_again_after_a_push(synced, monkeypatch):
     """Writing a tracked object makes CVAT renumber the track and re-interpolate its neighbours."""
 
@@ -401,15 +407,7 @@ def test_tracked_frames_are_read_again_after_a_push(synced, monkeypatch):
     annotations = load_annotations(env.dir)
     annotations.images[env.ids[0]] = [Label("cat", bbox=[0.2, 0.1, 0.3, 0.3], track=7)]  # edited here
     save_annotations(env.dir, AnnotationSet(annotations.task, annotations.classes, annotations.images, {}))
-    real_write = env.remote.write
-
-    def cvat_like_write(settings, rid, project, updates):
-        real_write(settings, rid, project, updates)
-        for index in (0, 1):  # new track id; frame 1 re-interpolated towards the new keyframe
-            item = env.remote.projects[rid]["items"][env.key(index)]
-            item.labels = [Label("cat", bbox=[0.2 if index == 0 else 0.15, 0.1, 0.3, 0.3], track=8)]
-
-    monkeypatch.setattr(env.remote, "write", cvat_like_write)
+    monkeypatch.setattr(env.remote, "write", partial(_cvat_like_write, env, env.remote.write))
     p = plan(env)
     assert p["push"] == 1
     apply(env, p["plan_id"])
@@ -564,10 +562,7 @@ def test_a_task_rename_that_fails_is_a_warning(synced, monkeypatch):
     env = synced
     TaskStore(env.dir).rename(1, "Alpha two")
 
-    def refuse(settings, task_id, name):
-        raise ToolError("CVAT refused the name.")
-
-    monkeypatch.setattr(env.remote, "rename_task", refuse)
+    monkeypatch.setattr(env.remote, "rename_task", Raises(ToolError("CVAT refused the name.")))
     result = apply(env, plan(env)["plan_id"])
     assert result["tasks_renamed"] == 0
     assert "Alpha two" in result["warnings"][0] and "CVAT refused" in result["warnings"][0]
@@ -612,10 +607,7 @@ def test_a_project_rename_that_fails_is_a_warning_and_stays_to_send(synced, monk
     env = synced
     env.store.update(env.project.id, name="Renamed here")
 
-    def refuse(settings, project_id, name):
-        raise ToolError("CVAT refused the name.")
-
-    monkeypatch.setattr(env.remote, "rename_project", refuse)
+    monkeypatch.setattr(env.remote, "rename_project", Raises(ToolError("CVAT refused the name.")))
     result = apply(env, plan(env)["plan_id"])
     assert result["project_renamed"] is False and "CVAT refused" in result["warnings"][0]
     assert plan(env)["project_rename"]["direction"] == "push"

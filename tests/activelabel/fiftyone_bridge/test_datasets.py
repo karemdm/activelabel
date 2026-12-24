@@ -3,6 +3,7 @@
 import fiftyone as fo
 import pytest
 from fiftyone_cases import _sample, _video_manifest, attribute_project, build, plain_dataset
+from raisers import Raises
 
 from activelabel.core.storage import write_json
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -153,11 +154,8 @@ def test_polygons_are_written_closed_and_filled_and_new_ones_default_to_that(tmp
 def test_sync_stops_when_the_progress_callback_raises(tmp_path, project):
     manifest = build(tmp_path, 3)
 
-    def stop(done, total):
-        raise RuntimeError("cancelled")
-
     with pytest.raises(RuntimeError, match="cancelled"):
-        push.sync_dataset(project, manifest, None, stop)
+        push.sync_dataset(project, manifest, None, Raises(RuntimeError("cancelled")))
 
 
 def test_label_origins_of_a_classification_are_empty(tmp_path, project):

@@ -4,6 +4,7 @@ from importlib import metadata
 from pathlib import Path
 
 import pytest
+from raisers import Raises
 
 from activelabel import cli
 from activelabel.annotate.fiftyone_tool import view_name
@@ -81,10 +82,9 @@ def test_the_verified_version_logs_nothing(isolated, monkeypatch, caplog):
 
 
 def test_no_fiftyone_installed_reads_as_none(monkeypatch):
-    def missing(name):
-        raise metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(fiftyone_plugin.metadata, "version", missing)
+    monkeypatch.setattr(
+        fiftyone_plugin.metadata, "version", Raises(metadata.PackageNotFoundError("fiftyone"))
+    )
     assert fiftyone_plugin.installed_fiftyone() is None
 
 
