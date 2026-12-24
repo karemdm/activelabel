@@ -25,7 +25,7 @@ import { readItem, writeItem } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
@@ -33,7 +33,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -376,14 +376,15 @@ async function go(a, at) {
 /** Goes to the first, previous, next or last image. */
 async function goBy(a, where) {
   if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
-  const to = { first: 0, prev: a.at - 1, next: a.at + 1, last: a.items.length - 1 }[where];
-  if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
+  const to = placeFor(where, a.at, a.items.length);
+  if (to >= 0) go(a, to);
 }
 
 /** Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them. */
 async function goTo(a, at) {
   if (at >= a.items.length) await a.rest;
-  if (at !== a.at && at >= 0 && at < a.items.length) go(a, at);
+  const to = placeFor(at, a.at, a.items.length);
+  if (to >= 0) go(a, to);
 }
 
 /** Shows the class of the image now on the canvas and in the list. */
@@ -538,8 +539,7 @@ function annotatorKeys(a) {
   keys.register('annotator', [
     ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
     ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),
-    { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
-    { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
+    ...stepBindings((where) => goBy(a, where)),
     ...endBindings((where) => goBy(a, where)),
     ...historyBindings((way) => travel(a, way)),
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),

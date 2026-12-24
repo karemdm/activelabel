@@ -62,6 +62,18 @@ export function viewBindings({ fit, full }) {
 }
 
 /**
+ * The keys of the steps through the queue: → or D go to the next image, ← or A to the previous one (held, they repeat).
+ * @param {(where: 'prev'|'next') => void} go What they do.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function stepBindings(go) {
+  return [
+    { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => go('next') },
+    { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => go('prev') },
+  ];
+}
+
+/**
  * The keys of the ends of the queue (#1662): Home goes to the first image, End to the last.
  * @param {(where: 'first'|'last') => void} go What they do.
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.

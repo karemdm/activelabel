@@ -131,7 +131,12 @@ export function acceptPlaces(labels, selected, threshold) {
  */
 export const scoreBucket = (score) => Math.min(BUCKETS - 1, Math.max(0, Math.floor(Math.round(score * 1e8) / 1e6)));
 
-/** The key of a model and a class in a score table. */
+/**
+ * The key of a model and a class in a score table.
+ * @param {string|null} model The model (null for a label with none).
+ * @param {string} label The class.
+ * @returns {string} The key.
+ */
 const keyOf = (/** @type {string|null} */ model, /** @type {string} */ label) => `${model ?? ''}\u0000${label}`;
 
 /**

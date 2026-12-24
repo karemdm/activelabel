@@ -86,17 +86,33 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
 /** The largest body sent with fetch keepalive (browsers allow 64 KiB in all); a larger one is sent as usual. */
 const KEEPALIVE_MAX = 60000;
 
-/** The address of the labels of an image. */
+/**
+ * The address of the labels of an image.
+ * @param {{projectId: number|string}} s The state of the session.
+ * @param {string} imageId The image.
+ * @returns {string} The address under the API.
+ */
 const path = (s, imageId) => `/projects/${s.projectId}/images/${encodeURIComponent(imageId)}/labels`;
 
-/** Sets the state and tells the page. */
+/**
+ * Sets the state and tells the page.
+ * @param {*} s The state of the session.
+ * @param {SaveState} state The new state.
+ * @param {string|null} imageId The image the state is about.
+ */
 function setState(s, state, imageId) {
   s.state = state;
   s.onState(state, imageId);
 }
 
-/** The labels of an image: read from the server the first time, or again after a conflict (whose state stays until
- * the refused labels are settled). */
+/**
+ * The labels of an image: read from the server the first time, or again after a conflict (whose state stays until
+ * the refused labels are settled).
+ * @param {*} s The state of the session.
+ * @param {string} imageId The image.
+ * @param {boolean} again Whether to ask the server even when the image was read.
+ * @returns {Promise<ImageData>} Its labels and revision.
+ */
 async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
@@ -107,14 +123,28 @@ async function read(s, imageId, again) {
   return data;
 }
 
-/** Puts a save after the ones already running. `record`: `new` (a change: undo history, redo cleared) or `none`. */
+/**
+ * Puts a save after the ones already running.
+ * @param {*} s The state of the session.
+ * @param {string} imageId The image.
+ * @param {Array<{label: string}>} labels The labels to write.
+ * @param {string} record `new` (a change: undo history, redo cleared) or `none`.
+ * @returns {Promise<boolean>} Whether the save worked.
+ */
 function queue(s, imageId, labels, record) {
   s.queued += 1;
   s.chain = s.chain.then(() => write(s, imageId, labels, record)).finally(() => { s.queued -= 1; });
   return s.chain;
 }
 
-/** Writes the labels of one image with the revision read, and keeps the change for Undo. */
+/**
+ * Writes the labels of one image with the revision read, and keeps the change for Undo.
+ * @param {*} s The state of the session.
+ * @param {string} imageId The image.
+ * @param {Array<{label: string}>} labels The labels to write.
+ * @param {string} record `new` or `none`, as for `queue`.
+ * @returns {Promise<boolean>} Whether it worked (a conflict or a failure leaves the state to say so).
+ */
 async function write(s, imageId, labels, record) {
   setState(s, 'saving', imageId);
   try {
@@ -141,7 +171,14 @@ async function write(s, imageId, labels, record) {
   }
 }
 
-/** Undo or redo: takes the last change of `from`, writes its `side` and moves it to `to` when it worked. */
+/**
+ * Undo or redo: takes the last change of `from`, writes its `side` and moves it to `to` when it worked.
+ * @param {*} s The state of the session.
+ * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} from The changes to take from.
+ * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} to Where a done change goes.
+ * @param {'before'|'after'} side The labels to write: those before the change (undo) or after it (redo).
+ * @returns {Promise<string|null>} The image of the change, or null when there was none or the write failed.
+ */
 async function travel(s, from, to, side) {
   const change = from.pop();
   if (!change) return null;
@@ -151,7 +188,11 @@ async function travel(s, from, to, side) {
   return ok ? change.id : null;
 }
 
-/** After a conflict: reads the image as it is saved now (its revision) and sends the refused labels over it. */
+/**
+ * After a conflict: reads the image as it is saved now (its revision) and sends the refused labels over it.
+ * @param {*} s The state of the session.
+ * @returns {Promise<boolean>} Whether they were saved (false with nothing refused or when the read failed).
+ */
 async function keepMine(s) {
   const mine = s.refused;
   if (!mine) return false;
@@ -165,7 +206,11 @@ async function keepMine(s) {
   return queue(s, mine.id, mine.labels, 'new');
 }
 
-/** After a conflict: drops the refused labels and reads the image as it is saved now. */
+/**
+ * After a conflict: drops the refused labels and reads the image as it is saved now.
+ * @param {*} s The state of the session.
+ * @returns {Promise<{id: string, data: ImageData}|null>} The image and what is saved, or null with nothing refused.
+ */
 async function keepSaved(s) {
   const mine = s.refused;
   if (!mine) return null;

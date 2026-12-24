@@ -126,13 +126,20 @@ export function createClassPicker(o) {
   };
 }
 
-/** The recent classes that exist and are worth showing: with nine classes or fewer every class is already on screen. */
+/**
+ * The recent classes that exist and are worth showing: with nine classes or fewer every class is already on screen.
+ * @param {*} s The state of the picker.
+ * @returns {string[]} The names, the latest first.
+ */
 function recentNames(s) {
   if (s.classes.length <= KEYED) return [];
   return s.recent.filter((n) => s.classes.includes(n)).slice(0, RECENT_MAX);
 }
 
-/** Clears the text of the search box and shows every class again. */
+/**
+ * Clears the text of the search box and shows every class again.
+ * @param {*} s The state of the picker.
+ */
 function clear(s) {
   s.query = '';
   s.input.value = '';
@@ -140,19 +147,34 @@ function clear(s) {
   render(s);
 }
 
-/** Picks a class: clears the search, gives the focus back to the page (so the number keys work) and tells the caller. */
+/**
+ * Picks a class: clears the search, gives the focus back to the page (so the number keys work) and tells the caller.
+ * @param {*} s The state of the picker.
+ * @param {string} name The class.
+ * @param {string} how `number`, `recent`, `key` or `click`.
+ */
 function pick(s, name, how) {
   clear(s);
   s.input.blur();
   s.onPick(name, how);
 }
 
-/** The colour of a class in the picker: the one the project gave it, else by its place in the list. */
+/**
+ * The colour of a class in the picker: the one the project gave it, else by its place in the list.
+ * @param {*} s The state of the picker.
+ * @param {string} name The class.
+ * @returns {{color: string, dashed: boolean}} The colour and whether it is drawn dashed.
+ */
 function chipColour(s, name) {
   return classColour({ classes: s.classes, class_colors: s.colors }, name, s.dark);
 }
 
-/** The row of a class. */
+/**
+ * The row of a class.
+ * @param {*} s The state of the picker.
+ * @param {string} name The class.
+ * @returns {HTMLElement} The row.
+ */
 function option(s, name) {
   const index = s.classes.indexOf(name);
   const { color, dashed } = chipColour(s, name);
@@ -168,7 +190,10 @@ function option(s, name) {
   el('span', { class: 'picker-count', 'aria-hidden': 'true' }, num(count)));
 }
 
-/** Draws the recent row, the list, the empty message and the sentence for screen readers. */
+/**
+ * Draws the recent row, the list, the empty message and the sentence for screen readers.
+ * @param {*} s The state of the picker.
+ */
 function render(s) {
   s.shown = filterClasses(s.classes, s.query);
   const recent = s.query ? [] : recentNames(s);
@@ -187,7 +212,11 @@ function render(s) {
   else s.input.removeAttribute('aria-activedescendant');
 }
 
-/** The keys of the search box: a digit with nothing typed picks that class, arrows move through the matches, Enter picks, Esc clears. */
+/**
+ * The keys of the search box: a digit with nothing typed picks that class, arrows move through the matches, Enter picks, Esc clears.
+ * @param {*} s The state of the picker.
+ * @param {KeyboardEvent} e The key.
+ */
 function onKey(s, e) {
   const number = /^[1-9]$/.test(e.key) && !s.input.value && !e.ctrlKey && !e.altKey && !e.metaKey ? Number(e.key) : 0;
   if (number && number <= Math.min(s.classes.length, KEYED)) {
@@ -212,7 +241,11 @@ function onKey(s, e) {
   }
 }
 
-/** A click on a row picks its class. */
+/**
+ * A click on a row picks its class.
+ * @param {*} s The state of the picker.
+ * @param {MouseEvent} e The click.
+ */
 function onClick(s, e) {
   const row = e.target instanceof Element ? e.target.closest('.picker-option') : null;
   const name = row?.getAttribute('data-name');

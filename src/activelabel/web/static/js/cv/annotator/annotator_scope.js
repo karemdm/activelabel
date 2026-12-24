@@ -30,7 +30,11 @@ export function scopeControl({ projectId, scope, scopeName, onScope }) {
   return { node: s.node, setScope: (now) => setScope(s, now) };
 }
 
-/** Shows a queue: the task by its name when known (else read by its id), and the job picker for a task of several jobs. */
+/**
+ * Shows a queue: the task by its name when known (else read by its id), and the job picker for a task of several jobs.
+ * @param {*} s The state of the control (its pickers, the tasks known and the queue now).
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]|null}} now The queue to show.
+ */
 function setScope(s, now) {
   s.now = now;
   const task = now.task != null ? s.known.get(now.task) : null;
@@ -40,7 +44,12 @@ function setScope(s, now) {
   if (now.task != null && !task) readTask(s, now.task);
 }
 
-/** Reads a task named by the address, then shows its name (unless another queue was chosen meanwhile). */
+/**
+ * Reads a task named by the address, then shows its name (unless another queue was chosen meanwhile).
+ * @param {*} s The state of the control.
+ * @param {number} id The task.
+ * @returns {Promise<void>} Resolves when the name is shown (or the task could not be read).
+ */
 async function readTask(s, id) {
   let found;
   try { [found] = await tasksById(s.projectId, [id]); } catch { return; }   // the bar keeps "Task 2"

@@ -141,3 +141,15 @@ test('#1678: the images chosen in the gallery are a queue of their own, in the a
   assert.equal(q.withScope('http://x/projects/5/annotate?ids=a,b&image=a', { task: 2, job: null }), '/projects/5/annotate?task=2');
   assert.equal(q.withScope('http://x/projects/5/annotate?task=2', { task: null, job: null, ids: ['a'] }), '/projects/5/annotate?ids=a');
 });
+
+test('area8 r2: placeFor gives the place a move goes to, or -1 when it goes nowhere', () => {
+  assert.equal(q.placeFor('next', 1, 4), 2);
+  assert.equal(q.placeFor('prev', 0, 4), -1);
+  assert.equal(q.placeFor('next', 3, 4), -1);
+  assert.equal(q.placeFor('first', 2, 4), 0);
+  assert.equal(q.placeFor('last', 2, 4), 3);
+  assert.equal(q.placeFor('last', 3, 4), -1);
+  assert.equal(q.placeFor(2, 0, 4), 2);
+  assert.equal(q.placeFor(4, 0, 4), -1, 'a place past the images read');
+  assert.equal(q.placeFor(1, 1, 4), -1, 'the place now');
+});
