@@ -10,15 +10,15 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE_SIZE, labelsText, levelText, pageQuery, reasonsText, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+const { PAGE_SIZE, labelsText, levelText, pageQuery, scoreCell, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
 
 setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
   'lcs.open': 'Open', 'lcs.accepted': '{name}: now {label}', 'lcs.kept': '{name}: kept', 'lcs.none_of_class': 'None here',
   'lcs.level': '≥ {score} ({n})', 'lcs.level_all': 'All ({n})', 'lcs.level_label': 'Lowest suspicion', 'bulk.undo': 'Undo',
   'bulk.undone_one': '{n} restored', 'bulk.undone_other': '{n} restored', 'lcs.accept_all_one': 'Accept {n}',
-  'lcs.accept_all_other': 'Accept the {n} ≥ {bar}', 'lcs.accept_none': 'None reaches {bar}', 'lcs.reason_score': 'High',
-  'lcs.reason_issue': 'Confident learning', 'lcs.reason_missing': 'Missing: {n}', 'lcs.reason_spurious': 'Extra: {n}', 'lcs.accepted_all_one': '{n} replaced', 'lcs.accepted_all_other': '{n} replaced',
+  'lcs.accept_all_other': 'Accept the {n} ≥ {bar}', 'lcs.accept_none': 'None reaches {bar}',
+  'lcs.reason_issue': 'Confident learning', 'lcs.reason_issue_help': 'Another class is more likely', 'lcs.reason_missing': 'Missing: {n}', 'lcs.reason_spurious': 'Extra: {n}', 'lcs.accepted_all_one': '{n} replaced', 'lcs.accepted_all_other': '{n} replaced',
 }, 'en');
 
 
@@ -151,8 +151,11 @@ test('#2305: Accept shows Undo, which puts the labels back and reads the list ag
 });
 
 test('a row says why it is suspect; Accept all is a note when no suggestion reaches the bar', async () => {
-  assert.equal(reasonsText({ reasons: ['issue', 'missing'], missing: 2 }), 'Confident learning · Missing: 2');
-  assert.equal(reasonsText({}), '—');
+  const cell = scoreCell({ score: 0.347, reasons: ['issue', 'missing'], missing: 2 });
+  assert.deepEqual([...cell.children].map((x) => x.textContent), ['Confident learning', 'Missing: 2']);
+  assert.match(cell.textContent, /^34\.7%/);
+  assert.equal(cell.children[0].getAttribute('title'), 'Another class is more likely');
+  assert.equal(scoreCell({ score: 0.9, reasons: ['score'] }).textContent, '90%');   // the number says it
   serve(() => ({ ...page(rows), suggestions: 23, acceptable: 0, accept_confidence: 0.5 }));
   const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await list.load();
