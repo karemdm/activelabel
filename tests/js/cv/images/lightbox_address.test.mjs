@@ -36,7 +36,7 @@ test('a gallery lightbox puts the image in the address, follows the arrows in th
   assert.equal(where(), '/projects/3?lang=pt&image=i1#images');
   assert.equal(window.history.length, before + 1);   // moving between images adds no Back stop
   window.history.back();
-  await wait(() => !lightboxIsOpen());
+  await wait(() => !lightboxIsOpen() && !window.location.search.includes('image='));   // the address follows Back a turn after the window closes
   assert.equal(where(), '/projects/3?lang=pt#images');
 });
 

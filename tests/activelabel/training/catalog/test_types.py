@@ -35,9 +35,9 @@ def test_error_metrics_are_better_lower():
 
 
 def test_the_interface_knows_the_same_error_metrics():
-    """The comparison table (compare.js) marks the same metrics best when lowest, plus the loss."""
+    """The comparison table (model_quality.js) marks the same metrics best when lowest, plus the loss."""
     text = (
-        Path(catalog.__file__).parents[2] / "web" / "static" / "js" / "cv" / "models" / "compare.js"
+        Path(catalog.__file__).parents[2] / "web" / "static" / "js" / "cv" / "common" / "model_quality.js"
     ).read_text("utf-8")
     listed = re.search(r"LOWER_IS_BETTER = \[([^\]]*)\]", text).group(1)
     assert set(re.findall(r"'(\w+)'", listed)) == set(catalog_types.LOWER_IS_BETTER) | {"loss"}

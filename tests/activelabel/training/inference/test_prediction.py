@@ -164,7 +164,7 @@ def test_preannotate_end_to_end(pre):
         }
         and run["done"] == 6
     )
-    assert run["model_label"] == "ResNet-18" and run["scope"] == "unlabeled" and run["threshold"] == 0.4
+    assert run["model_label"] == "ResNet 18" and run["scope"] == "unlabeled" and run["threshold"] == 0.4
     spec = json.loads((state.store.dir(1) / "models" / "m1" / "predict_spec.json").read_text())
     assert spec["model"] == "m1" and spec["classes"] == ["a", "b"] and spec["worker"] == "fake_worker"
     assert sorted(i["id"] for i in spec["items"]) == sorted(empty) and spec["threshold"] == 0.4
