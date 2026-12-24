@@ -1,27 +1,20 @@
 // @ts-check
 /* The project page: its header (open in CVAT and FiftyOne), the step bar, the activity strip, the seven steps and the page
- * object they share, and the address (#step) that follows the current step. */
+ * object they share, and the address (#step) that follows the current step. Each step's module loads the first time the
+ * step is needed (cv/project/lazy_steps.js, #2463). */
 import { createActivities } from './project_jobs.js';
 import { followHash } from './project_hash.js';
-import { annotationsPanel } from '../cv/annotations/annotations.js';
 import { pendingNotice, readPending } from '../cv/annotations/pending_notice.js';
-import { curationPanel } from '../cv/curation/curation.js';
-import { datasetsPanel } from '../cv/datasets/datasets.js';
-import { explorePanel } from '../cv/explore/explore.js';
 import { openLightbox } from '../cv/images/lightbox.js';
-import { imagesPanel } from '../cv/images/images.js';
 import { scopeInfo } from '../cv/map/cluster_scope.js';
-import { modelsPanel } from '../cv/models/models.js';
 import { issueName, taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { projectSkeleton } from '../cv/project/project_skeleton.js';
+import { lazyPanel, preloadStep } from '../cv/project/lazy_steps.js';
 import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages } from '../cv/project/package_export.js';
-import { overviewPanel } from '../cv/project/overview.js';
 import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from '../cv/project/stepper.js';
 import { syncPageTitle } from '../cv/project/page_title.js';
-import { settingsPanel } from '../cv/project/project_settings.js';
-import { trainingPanel } from '../cv/training/training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
 import { watchQuickEdits } from '../integrations/quick_apply.js';
@@ -167,6 +160,7 @@ function newContext(projectId) {
     runCount: null,
     countsRead: false,  // the version and run counts were asked (the Training gate waits for them, #1955)
     runActive: 0,
+    firstReads: { runs: {}, models: {} },  // the first read of each list, shared by the count and the step (#2112)
     runs: null,
     modelCount: null,
     models: null,
@@ -219,9 +213,9 @@ function buildPage(view) {
   Object.assign(view.page, sync);
   // ---- assemble
   const page = view.page;
-  view.ctx.panels = { [OVERVIEW]: overviewPanel(page), images: imagesPanel(page), explore: explorePanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page), [SETTINGS]: settingsPanel(page) };
-  Object.values(view.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
-  add(panelsBox, view.loadingLine, gateNode, gateDatasetNode, view.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => view.ctx.panels[s].node), view.ctx.panels[SETTINGS].node);
+  const order = [OVERVIEW, ...STEPS, SETTINGS];
+  view.ctx.panels = Object.fromEntries(order.map((step) => [step, lazyPanel(step, page)]));   // each a stand-in until its step is needed
+  add(panelsBox, view.loadingLine, gateNode, gateDatasetNode, ...order.map((s) => view.ctx.panels[s].node));
   if (view.sideSlot) fill(view.sideSlot, stepper);
   fill(view.root, view.headerBox, el('div', { class: 'project-body' }, view.sideSlot ? null : stepper, panelsBox), jobsBox);
   renderJobs();
@@ -233,6 +227,9 @@ function buildPage(view) {
 function startPage(view) {
   /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
   view.ctx.tab = STEPS.includes(view.startStep) || view.startStep === SETTINGS ? view.startStep : OVERVIEW;
+  /* the step's modules are asked for now, while the project is read; the step is built when they arrive */
+  preloadStep(view.ctx.tab);
+  view.ctx.panels[view.ctx.tab].ready().catch(() => { /* said; the step asks again when it is shown */ });
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
   view.ctx.editedWatchers.push(() => { if (view.ctx.project) renderHeader(view); });
   refreshEdited(view.page).catch(() => { /* the count is a hint: the Annotations step asks again */ });

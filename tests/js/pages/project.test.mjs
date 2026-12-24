@@ -140,7 +140,7 @@ test('#817, #1392: the header has no Delete button; Delete is the last section o
     await settle();
     const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(confirm, 'the confirmation dialog opens');
-    assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
+    assert.equal(confirm.querySelector('input'), null, 'moving it to the trash does not ask for the name (#2367)');
     /* Cancel gives the focus back to the button, not to the page body */
     [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
     await settle();
@@ -172,7 +172,9 @@ test('#1103: before the project is read no step is stacked on screen: the panels
     release();
     await settle();
     assert.equal(root.querySelector('.panels > [role="status"]'), null);
-    assert.equal(panels.filter((p) => !p.hidden).length, 1, 'only the current step shows');
+    const now = [...root.querySelectorAll('.panels > section')];   // the open step's module arrived and took its place (#2463)
+    assert.equal(now.length, panels.length);
+    assert.equal(now.filter((p) => !p.hidden).length, 1, 'only the current step shows');
   } finally {
     globalThis.fetch = real;
     root.remove();

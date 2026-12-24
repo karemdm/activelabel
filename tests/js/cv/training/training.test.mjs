@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle, until } from '../../helpers/wait.mjs';
@@ -89,6 +89,8 @@ function menuLabels(panel, n) {
 }
 
 const ctx = { project: { id: 5, task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+/* one page per test: the first read of the runs is kept in ctx for the step of that page only (#2112) */
+beforeEach(() => { delete ctx.firstReads; });
 
 test('the Training step counts the runs for the step bar', async () => {
   let stepper = 0;

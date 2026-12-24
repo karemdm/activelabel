@@ -18,6 +18,7 @@ import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog
 import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
+import { countModels, firstRead } from '../project/step_counts.js';
 import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, once, openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -149,15 +150,7 @@ function assemblePanel(state) {
     state.publicAvailable = null;
     if (state.panel.mounted) load(state, true);
   };
-  state.panel.count = async () => {
-    try {
-      const d = await readOnce(state, !state.loaded, () => api('GET', `/projects/${state.projectId}/models`));   // the first read of the panel shares it (#2112)
-      state.ctx.models = d.models || [];
-      state.ctx.modelCount = state.ctx.models.length;
-      state.ctx.currentModel = d.current;
-      state.renderStepper();
-    } catch (err) { /* the status stays "no models" */ }
-  };
+  state.panel.count = () => countModels(state, !state.loaded);   // the first read of the panel shares it (#2112)
 }
 
 /**
@@ -548,7 +541,7 @@ async function read(state) {
     await ensureLabels(state);
     await ensurePublic(state);
     const only = state.full ? [] : busyNumbers(state);   // while one waits, only the busy models are read again
-    const d = await readOnce(state, !only.length && !state.loaded, () => api('GET', `/projects/${state.projectId}/models${only.length ? `?numbers=${only.join(',')}` : ''}`));   // shared with the status line's read (#2112)
+    const d = await readOnce(firstRead(state.ctx, 'models'), !only.length && !state.loaded, () => api('GET', `/projects/${state.projectId}/models${only.length ? `?numbers=${only.join(',')}` : ''}`));   // shared with the status line's read (#2112)
     keepModels(state, d.models || [], only);
     state.full = false;
     state.loaded = true;

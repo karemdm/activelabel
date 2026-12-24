@@ -66,7 +66,7 @@ export interface Ctx {
   /** The title row slot of the page for the way on of the overview (project.js writes; null when the page has none). */
   primarySlot: () => HTMLElement | null;
   /** Opens the settings of the project (project.js writes; the sidebar button calls it). */
-  /** The mounted step panels by name (stepper.js writes; all read). */
+  /** The step panels by name: a stand-in until the step's module loads, then the panel (lazy_steps.js writes; all read). */
   panels: Record<string, Panel>;
   /** The tabs inside each step by step name, each with `select(id)` and `current()` (stepper.js writes; project.js reads). */
   subtabs: Record<string, { select: (id: string, focus?: boolean, address?: boolean) => void; current: () => string | null; currentLabel?: () => string }>;
@@ -99,21 +99,23 @@ export interface Ctx {
   pollFailing: boolean;
   /** Whether the version and run counts were asked, even if one failed (project.js writes; stepper reads). */
   countsRead: boolean;
-  /** Number of runs, null until read (training.js writes; stepper, datasets read). */
+  /** Number of runs, null until read (step_counts.js writes; stepper, datasets read). */
   runCount: number | null;
-  /** Number of runs queued or running (training.js writes; stepper reads). */
+  /** Number of runs queued or running (step_counts.js writes; stepper reads). */
   runActive: number;
-  /** The runs, null until read (training.js writes; overview reads). */
+  /** The first read of the runs and of the models, shared by the count and the step (step_counts.js keeps it, #2112). */
+  firstReads: { runs: object, models: object };
+  /** The runs, null until read (step_counts.js writes; overview reads). */
   runs: object[] | null;
-  /** Number of models, null until read (models.js writes; stepper reads). */
+  /** Number of models, null until read (step_counts.js writes; stepper reads). */
   modelCount: number | null;
-  /** The models, null until read (models.js writes; overview reads). */
+  /** The models, null until read (step_counts.js writes; overview reads). */
   models: object[] | null;
-  /** Number of the current model (models.js writes; stepper reads). */
+  /** Number of the current model (step_counts.js writes; stepper reads). */
   currentModel: number | null;
-  /** Number of dataset versions (datasets.js writes; stepper reads). */
+  /** Number of dataset versions (step_counts.js writes; stepper reads). */
   datasetCount: number | null;
-  /** The dataset versions, null until read (datasets.js writes; overview reads). */
+  /** The dataset versions, null until read (step_counts.js writes; overview reads). */
   versions: object[] | null;
   /** The tasks of the project, null until read (external.js writes; sync, external read). */
   taskNames: Map<number, string>;

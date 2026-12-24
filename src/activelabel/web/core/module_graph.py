@@ -3,7 +3,9 @@
 ``main.js`` imports the shell statically and the module of each page with ``import()`` (only on that
 page). The page preloads (``<link rel="modulepreload">``) the static graph of ``main.js`` and of its own
 page module, so the browser asks for all of them at once instead of discovering them one import level at a
-time, and asks for none of the modules of the other pages.
+time, and asks for none of the modules of the other pages. The project page loads each of its steps the
+same way (``cv/project/lazy_steps.js``): the page gets the list of each step's modules
+(:func:`step_modules`) and preloads the list of a step when the step is first needed (#2463).
 """
 
 from __future__ import annotations
@@ -26,6 +28,20 @@ PAGE_MODULES: dict[str, tuple[str, ...]] = {
     "settings.html": ("pages/settings.js",),
     "activity.html": ("pages/activity.js",),
     "annotate.html": ("pages/annotator.js", "pages/annotator_review.js"),
+}
+
+#: The module of each step of the project page, which ``cv/project/lazy_steps.js`` loads with
+#: ``import()`` the first time the step is needed.
+PROJECT_STEPS: dict[str, str] = {
+    "overview": "cv/project/overview.js",
+    "images": "cv/images/images.js",
+    "explore": "cv/explore/explore.js",
+    "curation": "cv/curation/curation.js",
+    "annotations": "cv/annotations/annotations.js",
+    "datasets": "cv/datasets/datasets.js",
+    "training": "cv/training/training.js",
+    "models": "cv/models/models.js",
+    "settings": "cv/project/project_settings.js",
 }
 
 
@@ -80,3 +96,20 @@ def page_modules(base: Path, template: str) -> list[str]:
         The modules, relative to ``base``, sorted.
     """
     return static_closure(base, ["main.js", *PAGE_MODULES.get(template, ())])
+
+
+def step_modules(base: Path) -> dict[str, list[str]]:
+    """The modules each step of the project page adds to what the page already preloads.
+
+    Args:
+        base: The ``static/js`` folder.
+
+    Returns:
+        For each step of :data:`PROJECT_STEPS`, the modules of its static graph that are not in
+        ``page_modules(base, "project.html")``, relative to ``base`` and sorted.
+    """
+    shared = set(page_modules(base, "project.html"))
+    return {
+        step: [m for m in static_closure(base, [root]) if m not in shared]
+        for step, root in PROJECT_STEPS.items()
+    }

@@ -7,8 +7,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { api, readOnce } = await import('../../../../src/activelabel/web/static/js/shell/api.js');
 const L = await import('../../../../src/activelabel/web/static/js/cv/training/runs_list.js');
+const { PAGE_SIZE } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_query.js');
+const { countRuns } = await import('../../../../src/activelabel/web/static/js/cv/project/step_counts.js');
 
 setMessages({
   'rs.best': 'Best {metric}', 'rs.runs': 'Runs', 'rs.time': 'Time', 'rs.running': '{n} running', 'rs.failed': '{n} failed',
@@ -28,16 +29,6 @@ async function withApi(answer, fn) {
   return asked;
 }
 
-test('#1775: the query of a page carries the paging, the sort, the words, the status and every tag', () => {
-  const q = new URLSearchParams(L.listQuery({ text: '  lr ', tags: new Set(['a', 'b']), status: 'failed' }, { key: 'best', dir: 'ascending' }, 2));
-  assert.equal(q.get('limit'), String(L.PAGE_SIZE));
-  assert.equal(q.get('offset'), String(2 * L.PAGE_SIZE));
-  assert.deepEqual([q.get('sort'), q.get('desc'), q.get('q'), q.get('status')], ['best', 'false', 'lr', 'failed']);
-  assert.deepEqual(q.getAll('tag'), ['a', 'b']);
-  assert.equal(new URLSearchParams(L.listQuery(FILTER, SORT, 0)).has('q'), false);
-  assert.equal(L.filterParams({ status: 'done' }, { key: 'name', dir: 'descending' }).toString(), 'sort=name&desc=true&status=done', 'the CSV: no page');
-});
-
 test('#1775: the summary of an answer, and of an old answer with the runs only', () => {
   assert.deepEqual(L.summaryOf({ runs: [{ number: 2, status: 'running' }, { number: 1, status: 'done' }] }),
     { total: 2, matched: 2, counts: {}, active: [2], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 } });
@@ -55,7 +46,7 @@ test('#1775: the light read puts the fresh runs in their place and is due only b
 });
 
 test('#1775: readRuns reads the page, then only the active runs, then the page again when one ended', async () => {
-  const state = { projectId: 5, runs: [], info: L.NO_RUNS, pageNo: 0, full: true, loaded: false, lightReads: 0, runFilter: FILTER, runSort: SORT };
+  const state = { projectId: 5, ctx: {}, runs: [], info: L.NO_RUNS, pageNo: 0, full: true, loaded: false, lightReads: 0, runFilter: FILTER, runSort: SORT };
   let status = 'running';
   const answer = (url) => (url.includes('numbers=')
     ? { runs: [{ number: 2, status, epoch: 3 }] }
@@ -74,7 +65,7 @@ test('#1775: readRuns reads the page, then only the active runs, then the page a
 });
 
 test('#1958: a light read whose total differs (runs created elsewhere) reads the whole page', async () => {
-  const state = { projectId: 5, runs: [{ number: 2, status: 'running' }], info: { ...L.NO_RUNS, total: 2, active: [2] }, pageNo: 0, full: false, loaded: true, lightReads: 0, runFilter: FILTER, runSort: SORT };
+  const state = { projectId: 5, ctx: {}, runs: [{ number: 2, status: 'running' }], info: { ...L.NO_RUNS, total: 2, active: [2] }, pageNo: 0, full: false, loaded: true, lightReads: 0, runFilter: FILTER, runSort: SORT };
   const answer = (url) => (url.includes('numbers=')
     ? { runs: [{ number: 2, status: 'running' }], total: 150 }
     : { runs: [{ number: 2, status: 'running' }], total: 150, matched: 150, active: [2] });
@@ -85,10 +76,10 @@ test('#1958: a light read whose total differs (runs created elsewhere) reads the
 });
 
 test('#1775: a page past the last one (runs deleted) reads the last page with runs', async () => {
-  const state = { projectId: 5, runs: [], info: L.NO_RUNS, pageNo: 3, full: true, runFilter: FILTER, runSort: SORT };
+  const state = { projectId: 5, ctx: {}, runs: [], info: L.NO_RUNS, pageNo: 3, full: true, runFilter: FILTER, runSort: SORT };
   const asked = await withApi(() => ({ runs: [], total: 60, matched: 60, active: [] }), () => L.readRuns(state));
   assert.equal(state.pageNo, 1);
-  assert.match(asked.at(-1), new RegExp(`offset=${L.PAGE_SIZE}`));
+  assert.match(asked.at(-1), new RegExp(`offset=${PAGE_SIZE}`));
 });
 
 test('#1775: the filter, the default view and the time trained', () => {
@@ -147,13 +138,14 @@ test('#1775: the tag chips come from every run and a chosen tag stays', () => {
 
 test('#2112: the first read of the table shares the page the status line asked for, in either order, and a later read asks again', async () => {
   const answer = () => ({ runs: [{ number: 1, status: 'done' }], total: 1, matched: 1, active: [] });
-  const fresh = () => ({ projectId: 5, runs: [], info: L.NO_RUNS, pageNo: 0, full: true, loaded: false, lightReads: 0, runFilter: FILTER, runSort: SORT });
-  const ask = (state) => () => api('GET', `/projects/5/runs?${L.listQuery(state.runFilter, state.runSort, 0)}`);
+  const fresh = () => ({ projectId: 5, ctx: {}, runs: [], info: L.NO_RUNS, pageNo: 0, full: true, loaded: false, lightReads: 0, runFilter: FILTER, runSort: SORT });
+  const line = (state) => countRuns({ projectId: 5, ctx: state.ctx, renderStepper: () => {} });   // the status line
   const lineFirst = fresh();
   const asked = await withApi(answer, async () => {
-    await readOnce(lineFirst, !lineFirst.loaded, ask(lineFirst));   // the status line
+    await line(lineFirst);
     await L.readRuns(lineFirst);                                    // the table
     assert.deepEqual(lineFirst.runs.map((r) => r.number), [1]);
+    assert.equal(lineFirst.ctx.runCount, 1);
     lineFirst.loaded = true;
     lineFirst.full = true;
     await L.readRuns(lineFirst);
@@ -162,7 +154,7 @@ test('#2112: the first read of the table shares the page the status line asked f
   const tableFirst = fresh();
   const other = await withApi(answer, async () => {
     const reading = L.readRuns(tableFirst);
-    await readOnce(tableFirst, !tableFirst.loaded, ask(tableFirst));
+    await line(tableFirst);
     await reading;
   });
   assert.equal(other.length, 1, 'the line takes the read the table already sent');
