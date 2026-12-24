@@ -399,7 +399,6 @@ def add_own_model(
     label: TEXT = "",
     licence: TEXT = "",
     origin: TEXT = "",
-    note: TEXT = "",
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """Add a model trained elsewhere (a weights file, or a Hugging Face Hub id) and queue its check (#728).
@@ -415,7 +414,6 @@ def add_own_model(
         label: The name shown.
         licence: The licence of the model, as the person declares it.
         origin: Where the model comes from (who trained it, on what).
-        note: Free text.
         state: The shared state of the application.
 
     Returns:
@@ -435,7 +433,7 @@ def add_own_model(
         else:
             raise ApiError(400, "own_model_no_file", "Send a weights file or a Hugging Face model id.")
         own_models.check_fits(fields, project.task)
-        given = {"label": label, "licence": licence, "origin": origin, "note": note, "original_name": name}
+        given = {"label": label, "licence": licence, "origin": origin, "original_name": name}
         kinds = own_models.kinds_for(project.task, str(fields["format"]))
         card = store.add_own(own_models.new_card(fields, given, kinds), files)
     except CodedError as error:

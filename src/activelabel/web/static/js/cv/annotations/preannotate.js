@@ -256,7 +256,7 @@ async function acceptTask(block, task) {
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/accept`, { json: { task: task.id } });
-    toast(tn('pre.accepted', r.accepted), 'success', 3500);
+    toast(tn('pre.accepted', r.images), 'success', 3500);
   } catch (err) { toastError(err); }
   block.hooks.changed();
   await load(block);
@@ -268,7 +268,7 @@ async function rejectTask(block, task) {
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/reject`, { json: { task: task.id } });
-    toast(tn('pre.rejected', r.rejected), 'success', 3500);
+    toast(tn('pre.rejected', r.images), 'success', 3500);
   } catch (err) { toastError(err); }
   block.hooks.changed();
   await load(block);

@@ -1,4 +1,4 @@
-"""Review the pre-annotations of a project (``GET .../review``, ``POST .../review/accept`` and ``/reject``).
+"""Review the pre-annotations of a project (``GET .../review``, ``POST .../preannotations/accept|reject``).
 
 A pre-annotation is a label with a ``model`` or a ``score``. Accepting it is the person's action: the label
 loses both (it becomes ground truth) and the images are saved with
@@ -50,14 +50,27 @@ class AcceptResult:
     backup: str = ""
 
 
-def matches(label: Label, min_score: float, model: str | None, name: str | None) -> bool:
+def _in_classes(label: Label, classes: Iterable[str] | None) -> bool:
+    """Whether a label is of one of some classes (compared ignoring case).
+
+    Args:
+        label: the label.
+        classes: the classes taken (None: any).
+
+    Returns:
+        True when ``classes`` is None or names the class of the label.
+    """
+    return classes is None or label.label.lower() in {c.lower() for c in classes}
+
+
+def matches(label: Label, min_score: float, model: str | None, classes: Iterable[str] | None) -> bool:
     """Whether a label is a pre-annotation that a batch accept takes.
 
     Args:
         label: the label.
         min_score: the lowest score taken (a pre-annotation without a score, as a regression value, has none).
         model: only the pre-annotations of this model (None: any).
-        name: only this class (None: any), compared ignoring case.
+        classes: only these classes (None: any), compared ignoring case.
 
     Returns:
         True for a pre-annotation of that model and class with a score of at least ``min_score``.
@@ -66,7 +79,7 @@ def matches(label: Label, min_score: float, model: str | None, name: str | None)
         return False
     if model is not None and label.model != model:
         return False
-    return name is None or label.label.lower() == name.lower()
+    return _in_classes(label, classes)
 
 
 def accepted(labels: list[Label], taken: list[bool]) -> list[Label]:
@@ -135,14 +148,14 @@ def score_summary(images: dict[str, list[Label]], image_ids: list[str]) -> list[
     return [[m, n, b, c] for (m, n, b), c in rows]
 
 
-def below(label: Label, max_score: float, model: str | None, name: str | None) -> bool:
+def below(label: Label, max_score: float, model: str | None, classes: Iterable[str] | None) -> bool:
     """Whether a label is a pre-annotation that a batch reject takes (its score is under ``max_score``).
 
     Args:
         label: the label.
         max_score: the score a pre-annotation must be under (a pre-annotation without a score is never taken).
         model: only the pre-annotations of this model (None: any).
-        name: only this class (None: any), compared ignoring case.
+        classes: only these classes (None: any), compared ignoring case.
 
     Returns:
         True for a pre-annotation of that model and class with a score under ``max_score``.
@@ -151,7 +164,7 @@ def below(label: Label, max_score: float, model: str | None, name: str | None) -
         return False
     if model is not None and label.model != model:
         return False
-    return name is None or label.label.lower() == name.lower()
+    return _in_classes(label, classes)
 
 
 def accept_above(
@@ -160,7 +173,7 @@ def accept_above(
     image_ids: list[str],
     min_score: float,
     model: str | None = None,
-    name: str | None = None,
+    classes: Iterable[str] | None = None,
     dry_run: bool = False,
 ) -> AcceptResult:
     """Accept every pre-annotation with a score of at least ``min_score`` in some images.
@@ -174,7 +187,7 @@ def accept_above(
         image_ids: the images to look at (the caller checks that they are in the project).
         min_score: the lowest score accepted (0 to 1).
         model: only the pre-annotations of this model (None: any).
-        name: only this class (None: any).
+        classes: only these classes (None: any).
         dry_run: only count what would be accepted (``images`` and ``labels``), write nothing.
 
     Returns:
@@ -189,7 +202,7 @@ def accept_above(
         store,
         project_id,
         image_ids,
-        lambda lb: matches(lb, min_score, model, name),
+        lambda lb: matches(lb, min_score, model, classes),
         accept=True,
         dry_run=dry_run,
     )
@@ -201,7 +214,7 @@ def reject_below(
     image_ids: list[str],
     max_score: float,
     model: str | None = None,
-    name: str | None = None,
+    classes: Iterable[str] | None = None,
     dry_run: bool = False,
 ) -> AcceptResult:
     """Remove every pre-annotation with a score under ``max_score`` in some images (#1807).
@@ -215,7 +228,7 @@ def reject_below(
         image_ids: the images to look at (the caller checks that they are in the project).
         max_score: the score the removed pre-annotations are under (0 to 1).
         model: only the pre-annotations of this model (None: any).
-        name: only this class (None: any).
+        classes: only these classes (None: any).
         dry_run: only count what would be removed (``images`` and ``labels``), write nothing.
 
     Returns:
@@ -230,7 +243,7 @@ def reject_below(
         store,
         project_id,
         image_ids,
-        lambda lb: below(lb, max_score, model, name),
+        lambda lb: below(lb, max_score, model, classes),
         accept=False,
         dry_run=dry_run,
     )

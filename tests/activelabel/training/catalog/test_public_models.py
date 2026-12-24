@@ -118,7 +118,9 @@ def test_add_public_model_and_preannotate(det):
     model = overview["models"][0]
     assert model["supported"] and model["public"] and model["label"].endswith("(COCO)")
     task = overview["tasks"][0]["id"]
-    resp = client.post("/api/projects/2/preannotations", json={"model": 1, "task": task, "threshold": 0.3})
+    resp = client.post(
+        "/api/projects/2/preannotations", json={"model": 1, "task": task, "options": {"confidence": 0.3}}
+    )
     assert resp.status_code == 200, resp.text
     run = wait_for(
         lambda: (
@@ -154,17 +156,21 @@ def test_public_model_has_no_export_or_download_and_can_leave_the_catalogue(det,
     model = client.get("/api/projects/2/preannotations").json()["models"][0]
     assert model["missing"] and not model["supported"]
     task = client.get("/api/projects/2/preannotations").json()["tasks"][0]["id"]
-    start = client.post("/api/projects/2/preannotations", json={"model": 1, "task": task, "threshold": 0.3})
+    start = client.post(
+        "/api/projects/2/preannotations", json={"model": 1, "task": task, "options": {"confidence": 0.3}}
+    )
     assert start.status_code == 400 and "catalogue" in start.json()["detail"]
 
 
-def test_threshold_is_checked_as_stored_and_model_delete_waits(det):
+def test_confidence_is_checked_as_stored_and_model_delete_waits(det):
     client, state, runner = det
     body = {"public": "coco_fasterrcnn_mobilenet_v3", "mapping": {"person": "person"}}
     client.post("/api/projects/2/models/public", json=body)
     task = client.get("/api/projects/2/preannotations").json()["tasks"][0]["id"]
     for bad in (0.0004, 0.9996, 0, 1):
-        r = client.post("/api/projects/2/preannotations", json={"model": 1, "task": task, "threshold": bad})
+        r = client.post(
+            "/api/projects/2/preannotations", json={"model": 1, "task": task, "options": {"confidence": bad}}
+        )
         assert r.status_code == 400, bad
 
     PreannotationStore(state.store.dir(2)).create(model=1, task=task, scope="unlabeled", threshold=0.3)
@@ -192,7 +198,8 @@ def test_a_keypoint_model_with_another_skeleton_is_refused(det):
     assert card["num_keypoints"] == 17
     task = client.get("/api/projects/3/preannotations").json()["tasks"][0]["id"]
     client.post(
-        "/api/projects/3/preannotations", json={"model": card["number"], "task": task, "threshold": 0.3}
+        "/api/projects/3/preannotations",
+        json={"model": card["number"], "task": task, "options": {"confidence": 0.3}},
     )
     run = wait_for(
         lambda: (

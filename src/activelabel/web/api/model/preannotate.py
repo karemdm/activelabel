@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import Field
 
 from activelabel.annotations import review
 from activelabel.core.constants import UNFINISHED
@@ -22,6 +24,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model.run_detail import tail_lines
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -38,7 +41,6 @@ class StartBody(Body):
     job: int | None = None  # a job (1-based) of the task; None: the whole task
     images: list[str] | None = None  # the images of a selection (the gallery's) instead of a task
     scope: str = "unlabeled"
-    threshold: float | None = None  # the minimum confidence of older clients: ``options.confidence`` wins
     device: str = "auto"
     options: dict[str, Any] | None = None  # inference parameters (see preannotate_options); missing: defaults
     classes: list[str] | None = None  # classes to write; None: every class of the model the project has
@@ -58,14 +60,27 @@ class ReviewBody(Body):
 
     Attributes:
         task: the task whose pre-annotations are reviewed (every task when omitted).
-        images: these images instead of a task (for example one image of the Images screen).
+        images: these images instead of a task (for example one image of the Images screen, or the
+            gallery's selection).
         classes: only the pre-annotations of these classes (regression: of these targets); every one when
             omitted.
+        job: with ``task``: only this job (the review screen).
+        round: only the images of this round of active learning (the review screen).
+        model: only the pre-annotations of this model (the review screen; a batch by score).
+        min_score: accept only the pre-annotations with a score of at least this one (0 to 1).
+        max_score: reject only the pre-annotations with a score under this one (0 to 1).
+        dry_run: with a score: only count what would change, write nothing.
     """
 
     task: int | None = None
     images: list[str] | None = None
     classes: list[str] | None = None
+    job: int | None = None
+    round: int | None = None
+    model: str | None = None
+    min_score: float | None = Field(default=None, ge=0, le=1)
+    max_score: float | None = Field(default=None, ge=0, le=1)
+    dry_run: bool = False
 
 
 def _why_not(missing: bool, blocker_text: str, kind: str, project_task: Any) -> str:
@@ -275,14 +290,9 @@ def _resolved(
         ``(options, classes, prompts)``; ``prompts`` is None for a model that takes none.
 
     Raises:
-        ApiError: 400 ``threshold_range`` or the refusal of the options, classes or prompts.
+        ApiError: the refusal of the options, classes or prompts (400).
     """
     given = dict(body.options or {})
-    if body.threshold is not None and "confidence" not in given:
-        threshold = round(body.threshold, 3)
-        if not 0.0 < threshold < 1.0:  # also refuses NaN
-            raise ApiError(400, "threshold_range", "The minimum confidence must be between 0.001 and 0.999.")
-        given["confidence"] = threshold
     try:
         kind = str(info.get("task_kind") or "")
         trained = preannotate_options.trained_tiles(card)  # a model trained on tiles starts from them (#331)
@@ -382,7 +392,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         body: The task (none: every task), optionally one of its ``job``, or the ``images`` of a selection
             instead of a task, the model, the device
             (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
-            (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
+            (inference parameters) and the
             ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
             project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
             takes the ``prompts`` of each class (checked by ``preannotate_options.resolve_prompts``; saved on
@@ -482,7 +492,8 @@ def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
-        body: The images, or the task (every task when neither is given).
+        body: The images, or the task (every task when neither is given); with a job, a round or a score the
+            active images of that scope (the images named narrow it down).
 
     Returns:
         The image ids: those named, or the images of the task waiting for review.
@@ -491,6 +502,16 @@ def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
         ApiError: ``task_not_found`` (404) for an unknown task.
     """
     state.project(project_id)
+    scored = (body.job, body.round, body.min_score, body.max_score)
+    if any(v is not None for v in scored):
+        if body.images == []:
+            return []
+        wanted: dict[str, Any] = {
+            k: v for k, v in (("task", body.task), ("job", body.job), ("round", body.round)) if v is not None
+        }
+        if body.images:
+            wanted["ids"] = ",".join(body.images)
+        return filtered_ids(state, project_id, wanted)
     if body.images is not None:
         return list(body.images)  # an image without pre-annotations is left as it is
     try:
@@ -499,9 +520,30 @@ def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
         raise ApiError(404, error.code, str(error), **error.params) from None
 
 
+def _answer(result: review.AcceptResult) -> dict[str, Any]:
+    """The body of the answer of an accept or a reject.
+
+    Args:
+        result: what the batch did.
+
+    Returns:
+        ``{images, labels, skipped, backup}``: images written, pre-annotations accepted (or removed), the
+        images left alone with their reason and the safety copy made ("" when nothing changed).
+    """
+    return {
+        "images": result.images,
+        "labels": result.labels,
+        "skipped": result.skipped,
+        "backup": result.backup,
+    }
+
+
 @router.post("/projects/{project_id}/preannotations/accept")
 def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
     """Keep pre-annotations as they are, marked as reviewed: of a task, of every task or of some images.
+
+    With ``min_score`` only those with a score of at least it are kept (the review screen, ``model`` and
+    ``dry_run`` narrow it and count).
 
     Args:
         project_id: Id of the project.
@@ -509,17 +551,30 @@ def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         state: The shared state of the application.
 
     Returns:
-        ``{accepted, backup}``: how many images changed and the safety copy made before (restored from
-        Annotations > Summary; "" when nothing changed).
+        See :func:`_answer`.
+
+    Raises:
+        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.accept_above`.
     """
     images = _reviewed(state, project_id, body)
-    result = review.accept_preannotations(state.store, project_id, images, body.classes)
-    return {"accepted": result.images, "backup": result.backup}
+    if body.min_score is None:
+        return _answer(review.accept_preannotations(state.store, project_id, images, body.classes))
+    try:
+        with nullcontext() if body.dry_run else state.idle(project_id):
+            result = review.accept_above(
+                state.store, project_id, images, body.min_score, body.model, body.classes, body.dry_run
+            )
+    except CodedError as error:
+        raise bad_request(error) from None
+    return _answer(result)
 
 
 @router.post("/projects/{project_id}/preannotations/reject")
 def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
     """Remove pre-annotations (the labels people made or accepted stay): of a task, every task or some images.
+
+    With ``max_score`` only those with a score under it go (the review screen, ``model`` and ``dry_run``
+    narrow it and count).
 
     Args:
         project_id: Id of the project.
@@ -527,9 +582,19 @@ def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[s
         state: The shared state of the application.
 
     Returns:
-        ``{rejected, backup}``: how many images changed and the safety copy made before ("" when nothing
-        changed).
+        See :func:`_answer`.
+
+    Raises:
+        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.reject_below`.
     """
     images = _reviewed(state, project_id, body)
-    result = review.reject_preannotations(state.store, project_id, images, body.classes)
-    return {"rejected": result.images, "backup": result.backup}
+    if body.max_score is None:
+        return _answer(review.reject_preannotations(state.store, project_id, images, body.classes))
+    try:
+        with nullcontext() if body.dry_run else state.idle(project_id):
+            result = review.reject_below(
+                state.store, project_id, images, body.max_score, body.model, body.classes, body.dry_run
+            )
+    except CodedError as error:
+        raise bad_request(error) from None
+    return _answer(result)
