@@ -210,7 +210,9 @@ def unwrap(data: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     else:
         key = next((k for k in STATE_KEYS if isinstance(data, dict) and _is_weights(data.get(k))), None)
         if key is None:
-            raise ValueError("No weights (state_dict) were found in this file.")
+            raise run_failures.CodedValueError(
+                "No weights (state_dict) were found in this file.", "own_model_no_weights"
+            )
         weights, meta = data[key], {k: data[k] for k in META_KEYS if k in data and k != key}
     if all(k.startswith("module.") for k in weights):
         weights = {k[len("module.") :]: v for k, v in weights.items()}
@@ -232,16 +234,23 @@ def load_weights(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """
     if path.suffix == ".safetensors":
         if load_safetensors is None or safe_open is None:
-            raise ImportError("safetensors is not installed in the training environment.")
+            raise run_failures.CodedImportError(
+                "safetensors is not installed in the training environment.",
+                "train_package_missing",
+                package="safetensors",
+            )
         with safe_open(str(path), framework="pt") as handle:
             meta = dict(handle.metadata() or {})
         return load_safetensors(str(path)), {k: v for k, v in meta.items() if k in META_KEYS}
     try:
         data = torch.load(path, map_location="cpu", weights_only=True)
     except Exception as exc:  # noqa: BLE001 - an unpickling error says the file holds code or objects
-        raise ValueError(
+        detail = str(exc).splitlines()[0][:300]
+        raise run_failures.CodedValueError(
             "This file holds more than weights (Python objects or code), which are not opened. Save the "
-            f"state_dict (or use safetensors). Detail: {str(exc).splitlines()[0][:300]}"
+            f"state_dict (or use safetensors). Detail: {detail}",
+            "own_model_not_plain_weights",
+            detail=detail,
         ) from None
     return unwrap(data)
 
@@ -321,13 +330,25 @@ def open_checkpoint(own: dict[str, Any]) -> Opened:
         result = network.load_state_dict(weights, strict=False)
     except RuntimeError as exc:  # tensors of another shape (another number of categories, another variant)
         first = next((line.strip() for line in str(exc).splitlines() if "size mismatch" in line), "")
-        raise ValueError(f"{unlike}: {first[:300]}") from None
+        raise run_failures.CodedValueError(
+            f"{unlike}: {first[:300]}",
+            "own_model_weights_mismatch",
+            model=own["build"]["model"],
+            categories=len(categories),
+            detail=first[:300],
+        ) from None
     bad = [k for k in result.missing_keys if not k.endswith("num_batches_tracked")]
     unexpected = [k for k in result.unexpected_keys if not k.startswith("aux_classifier.")]
     if bad or unexpected:
-        raise ValueError(
+        raise run_failures.CodedValueError(
             f"{unlike}: {len(bad)} missing and {len(unexpected)} unexpected tensors "
-            f"(first: {(bad + unexpected)[0]})."
+            f"(first: {(bad + unexpected)[0]}).",
+            "own_model_weights_tensors",
+            model=own["build"]["model"],
+            categories=len(categories),
+            missing=len(bad),
+            unexpected=len(unexpected),
+            first=(bad + unexpected)[0],
         )
     settings = input_of(own, found.get("input", {}).get("size"), int(build["params"]["image_size"]))
     opened.network, opened.worker = network, worker
@@ -363,7 +384,12 @@ def yolo_kind(own: dict[str, Any], task_name: str) -> str:
             "own_model_obb_project",
         )
     if kind != task_name:
-        raise ValueError(f"This YOLO model makes {task_name} labels, not {kind} labels.")
+        raise run_failures.CodedValueError(
+            f"This YOLO model makes {task_name} labels, not {kind} labels.",
+            "own_model_yolo_kind",
+            expected=kind,
+            found=task_name,
+        )
     return kind
 
 
@@ -389,8 +415,10 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
         str((data.get("train_args") or {}).get("task"))
     )
     if task_name is None:
-        raise ValueError(
-            f"Pre-annotation does not support this Ultralytics model ({type(network).__name__})."
+        raise run_failures.CodedValueError(
+            f"Pre-annotation does not support this Ultralytics model ({type(network).__name__}).",
+            "own_model_ultralytics_unsupported",
+            model=type(network).__name__,
         )
     names = getattr(network, "names", None) or {}
     categories = (
@@ -450,7 +478,11 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
             file without any input (``own_model_onnx_no_input``).
     """
     if onnxruntime is None:
-        raise ImportError("onnxruntime is not installed in the training environment.")
+        raise run_failures.CodedImportError(
+            "onnxruntime is not installed in the training environment.",
+            "train_package_missing",
+            package="onnxruntime",
+        )
     wanted = [
         p
         for p in PROVIDERS
@@ -531,7 +563,11 @@ def ultralytics_metadata(meta: dict[str, str], fixed: int | None) -> dict[str, A
     names = ast.literal_eval(meta["names"])
     task_kind = YOLO_TASKS.get(str(meta.get("task")), "")
     if not task_kind:
-        raise ValueError(f"Pre-annotation does not support this Ultralytics task ({meta.get('task')}).")
+        raise run_failures.CodedValueError(
+            f"Pre-annotation does not support this Ultralytics task ({meta.get('task')}).",
+            "own_model_ultralytics_task",
+            task=str(meta.get("task")),
+        )
     side = ast.literal_eval(meta["imgsz"]) if "imgsz" in meta else fixed
     found: dict[str, Any] = {
         "task_kind": task_kind,
@@ -560,7 +596,11 @@ def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:
         ValueError: an architecture ActiveLabel cannot run, or a detector without an image processor.
     """
     if transformers is None:
-        raise ImportError("transformers is not installed in the training environment.")
+        raise run_failures.CodedImportError(
+            "transformers is not installed in the training environment.",
+            "train_package_missing",
+            package="transformers",
+        )
     source = str(own.get("path") or own.get("hub"))
     config = transformers.AutoConfig.from_pretrained(source, trust_remote_code=False)
     architecture = str((getattr(config, "architectures", None) or [""])[0])
@@ -574,8 +614,10 @@ def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:
     }
     kind = str(own.get("task") or task_name)
     if kind not in HF_AUTO:
-        raise ValueError(
-            f"Pre-annotation does not support this Hugging Face model ({architecture or 'unknown'})."
+        raise run_failures.CodedValueError(
+            f"Pre-annotation does not support this Hugging Face model ({architecture or 'unknown'}).",
+            "own_model_hf_unsupported",
+            architecture=architecture or "?",
         )
     categories = list(own.get("categories") or found["categories"])
     opened = Opened(kind, categories, found, missing_settings(own, kind, categories))
@@ -588,7 +630,10 @@ def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:
     except (OSError, ValueError):
         processor = None
     if kind == "detection" and processor is None:
-        raise ValueError("A Hugging Face detector needs its preprocessor_config.json (image processor).")
+        raise run_failures.CodedValueError(
+            "A Hugging Face detector needs its preprocessor_config.json (image processor).",
+            "own_model_hf_no_processor",
+        )
     opened.engine = HfEngine(model, processor, kind, input_of(own, None, 224), ids, threshold)
     return opened
 
@@ -617,4 +662,6 @@ def open_model(own: dict[str, Any], device: str, threshold: float) -> Opened:
         return open_onnx(own, device, threshold)
     if fmt == "hf":
         return open_hf(own, device, threshold)
-    raise ValueError(f"Unknown model format '{fmt}'.")
+    raise run_failures.CodedValueError(
+        f"Unknown model format '{fmt}'.", "own_model_format_unknown", format=str(fmt)
+    )
