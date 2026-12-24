@@ -180,6 +180,8 @@ function warningLines(host, d, items, blocked, driftSaid) {
   const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
     .filter((w) => !(driftSaid && w.code === 'drift'))  // the real shares are said under the fields
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
+    .filter((w) => !(w.code === 'no_curation' && d.leaks))   // the leak report already says that near-identical images were not checked (#2578)
+    .filter((w) => !['unlabelled_left_out', 'unreviewed_left_out'].includes(w.code))   // said once, above the table
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnLine(w, items)));
   const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
   if (d.inherit) infos.unshift(el('li', { class: 'report-line ds-info' }, icon('info'), inheritText(d.inherit)));
