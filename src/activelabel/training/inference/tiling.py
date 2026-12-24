@@ -11,7 +11,7 @@ a piece less than ``MIN_PIXELS`` wide or high.
 Training tiles: every tile with an object, and as many tiles without one (at least one per photo), drawn
 with the run's seed, so the model also sees background without drowning in it. Validation and test tiles:
 all of them, so the metrics also count false detections on the background; they are metrics of tiles, while
-evaluating the saved model (``curation/evaluation_job.py``) measures whole photos predicted by tiles.
+evaluating the saved model (``curation/evaluation/job.py``) measures whole photos predicted by tiles.
 
 The worker trains on tiles like on any photo. The run records what was done (``tiling`` in ``run.json``:
 size, overlap, smallest visible share, photos and tiles per part) and a model saved from it keeps it on its

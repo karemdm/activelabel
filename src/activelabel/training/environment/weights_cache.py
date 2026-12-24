@@ -1,7 +1,8 @@
 """An optional cache of the pretrained weights the workers download, and the offline mode (#891).
 
 By default every run, pre-annotation and export downloads its pretrained weights into its own temporary
-folder and deletes them when it ends (:mod:`activelabel.training.downloads`, #643). Two settings change that:
+folder and deletes them when it ends (:mod:`activelabel.training.environment.downloads`, #643).
+Two settings change that:
 
 * **The weights cache**, off by default for training (a choice in the settings of the workspace,
   ``settings.json``, under ``weights_cache``): the PyTorch and Hugging Face download folders of the workers
@@ -127,7 +128,7 @@ def weight_files(folder: Path) -> list[Path]:
         folder: The folder.
 
     Returns:
-        The files whose ending is one of :data:`activelabel.training.downloads.WEIGHT_SUFFIXES`.
+        The files whose ending is one of :data:`activelabel.training.environment.downloads.WEIGHT_SUFFIXES`.
     """
     if not folder.is_dir():
         return []
