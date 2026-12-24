@@ -234,3 +234,23 @@ test('a short Trash has no search; the selection restores or deletes the chosen 
   });
   assert.ok(asked.includes(`DELETE /api/trash/${c.id} {"confirm":true}`));
 });
+
+test('ticking a checkbox keeps the keyboard on it after the list is drawn again', async () => {
+  const [a, b] = many(2);
+  await withApi({ 'GET /api/trash': { projects: [a, b], bytes: 2000 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    const row = section.querySelector('[data-trash] .trash-pick');
+    row.focus();
+    row.checked = true;
+    row.dispatchEvent(new window.Event('change'));
+    assert.notEqual(document.activeElement, row, 'the list was drawn again');
+    assert.ok(document.activeElement.classList.contains('trash-pick'), 'the row box keeps the focus');
+    assert.equal(document.activeElement.closest('[data-trash]').dataset.trash, row.closest('[data-trash]').dataset.trash);
+    const all = section.querySelector('#trash-pick-all');
+    all.focus();
+    all.dispatchEvent(new window.Event('change'));
+    assert.notEqual(document.activeElement, all);
+    assert.equal(document.activeElement.id, 'trash-pick-all');
+  });
+});
