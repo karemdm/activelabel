@@ -35,13 +35,21 @@ from PIL import Image
 from torchvision.transforms import functional as tf
 
 try:
-    from activelabel.training.workers import common, hf_models, image_text, options, parent_watch
+    from activelabel.training.workers import (
+        common,
+        hf_models,
+        image_text,
+        options,
+        parent_watch,
+        run_failures,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import common  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
 
 read_image = common.read_image
 emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
@@ -106,10 +114,14 @@ def build_backbone(name: str) -> Any:
         return image_text.ImageFeatures(image_text.load_model(name))
     if name in HF_BACKBONES:
         if hf_models.transformers is None:
-            raise ValueError("DINOv2 needs the 'transformers' package in the training environment.")
+            raise run_failures.CodedValueError(
+                "DINOv2 needs the 'transformers' package in the training environment.",
+                "train_package_missing",
+                package="transformers",
+            )
         return ClassToken(hf_models.transformers.AutoModel.from_pretrained(HF_BACKBONES[name]))
     if name not in BACKBONES:
-        raise ValueError(f"Unknown backbone '{name}'.")
+        raise run_failures.CodedValueError(f"Unknown backbone '{name}'.", "embed_backbone_unknown", name=name)
     builder, weights = BACKBONES[name]
     model = getattr(torchvision.models, builder)(weights=getattr(torchvision.models, weights).DEFAULT)
     if hasattr(model, "fc"):  # ResNet
@@ -219,7 +231,7 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
             elif step == len(items):
                 emit("progress", step=step, steps=len(items))
     if not ids:
-        raise ValueError("None of the images could be read.")
+        raise run_failures.CodedValueError("None of the images could be read.", "embed_no_images")
     vectors = normalise(np.concatenate(rows))
     output = Path(spec["output"])
     output.mkdir(parents=True, exist_ok=True)

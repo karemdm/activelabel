@@ -9,9 +9,10 @@ import torch
 from PIL import Image
 
 try:
-    from activelabel.training.workers import augment
-except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from activelabel.training.workers import augment, run_failures
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
 Array = Any
 RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")
 #: Policy of a saved model that does not record one: classification and segmentation always stretched.
@@ -20,6 +21,24 @@ LEGACY_RESIZE = "stretch"
 FILL = (124, 116, 104)
 #: Grey of the bands of Ultralytics' letterbox (``LetterBox.padding_value``): what a YOLO network learns on.
 YOLO_FILL = 114
+
+
+def check_policy(policy: str) -> None:
+    """Refuse a resize policy that is not one of :data:`RESIZE_POLICIES`.
+
+    Args:
+        policy: the policy to check.
+
+    Raises:
+        run_failures.CodedValueError: ``resize_policy_unknown`` for an unknown policy.
+    """
+    if policy not in RESIZE_POLICIES:
+        raise run_failures.CodedValueError(
+            f"Unknown resize policy '{policy}': use one of {', '.join(RESIZE_POLICIES)}.",
+            "resize_policy_unknown",
+            policy=policy,
+            options=", ".join(RESIZE_POLICIES),
+        )
 
 
 def fit_layout(width: int, height: int, size: int, policy: str) -> tuple[int, int, int, int]:
@@ -40,8 +59,7 @@ def fit_layout(width: int, height: int, size: int, policy: str) -> tuple[int, in
     """
     if policy == "stretch":
         return size, size, 0, 0
-    if policy not in RESIZE_POLICIES:
-        raise ValueError(f"Unknown resize policy '{policy}': use one of {', '.join(RESIZE_POLICIES)}.")
+    check_policy(policy)
     side = max(width, height) if policy == "letterbox" else min(width, height)
     scale = size / side
     new_w, new_h = max(1, round(width * scale)), max(1, round(height * scale))
@@ -227,8 +245,7 @@ class Fit:
         Raises:
             ValueError: an unknown policy.
         """
-        if policy not in RESIZE_POLICIES:
-            raise ValueError(f"Unknown resize policy '{policy}': use one of {', '.join(RESIZE_POLICIES)}.")
+        check_policy(policy)
         self.size = size
         self.policy = policy
 
