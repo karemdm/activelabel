@@ -2,7 +2,7 @@
 
 After the map is computed, the project's dataset gets the brain run ``BRAIN_KEY`` (the same 2-D points as the
 map of the curation, so both show the same picture) and every mapped sample gets ``GROUP_FIELD``, its group
-numbered from 1, to colour the points or filter the grid by group. With the embeddings, it also gets the
+numbered from 1, to color the points or filter the grid by group. With the embeddings, it also gets the
 similarity index ``SIMILAR_KEY`` (scikit-learn backend, the saved embeddings): the App's "sort by similarity"
 works on it (#613). Nothing here needs PyTorch.
 """

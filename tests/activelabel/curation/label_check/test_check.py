@@ -132,7 +132,7 @@ def test_objects_give_the_counts_and_the_flagged_ones():
         "i0": [box("car", 0.1, score=0.9), box("car", 0.6, y=0.6, score=0.99)],  # a car the labels lack
         "i1": [box("dog", 0.1, score=0.9)],  # the wrong class
         "i2": [box("car", 0.1, score=0.9)],  # the model does not see the dog label
-        "i3": [box("car", 0.1, score=0.9)],  # not labelled: left out
+        "i3": [box("car", 0.1, score=0.9)],  # not labeled: left out
     }
     rows = label_check.score(Task.DETECTION, truth, predictions)
     assert set(rows) == {"i0", "i1", "i2"}

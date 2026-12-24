@@ -35,7 +35,7 @@ def check(search: Any, models: list[ModelSpec], fixed: Collection[str]) -> dict[
 
     Args:
         search: the ``search`` option of the configuration.
-        models: the run's catalogue entries.
+        models: the run's catalog entries.
         fixed: the names of the fixed hyperparameters (a name cannot be fixed and searched).
 
     Returns:

@@ -36,7 +36,7 @@ BASE = "http://cvat.local"
 SETTINGS = ToolSettings("cvat", BASE, "user", "pw-secret")
 
 
-# Stand-ins for FiftyOne labels: they are recognised by class name.
+# Stand-ins for FiftyOne labels: they are recognized by class name.
 class Detection:
     def __init__(self, label, box):
         self.label, self.bounding_box, self.mask = label, box, None
@@ -332,7 +332,7 @@ def test_real_fiftyone_dataset(cvat, tmp_path, monkeypatch):
     assert made and made[0] not in fo.list_datasets()  # the temporary dataset is gone
 
 
-# -- project import through the synchronisation engine ----------------------------------
+# -- project import through the synchronization engine ----------------------------------
 @pytest.fixture
 def tasks_remote(cvat, monkeypatch):
     """A CVAT-like in-memory remote (id 1): task A (4 frames, job size 2, 2 boxes) and task B (1 frame)."""

@@ -139,7 +139,7 @@ def test_kfold_with_a_split_video(tmp_path):
         found = [s for s in video["segments"] if s.get("fold") == n]
         assert len(found) >= 2
         for before, after in zip(found, found[1:], strict=False):
-            assert after["first_frame"] - before["last_frame"] > 1  # a neighbour belongs to another part
+            assert after["first_frame"] - before["last_frame"] > 1  # a neighbor belongs to another part
     info = next(w for w in p.warnings if w["code"] == "video_split")
     assert info["parts"] == ["test", "fold"]
     # only one video and five folds: whole cannot even be built, auto cuts the video

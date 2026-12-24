@@ -16,9 +16,9 @@ from activelabel.workspace.tasks_store import ImageTask, TaskStore
 def plan_project_rename(
     project: Project, link: dict[str, Any] | None, info: RemoteInfo | None, direction: str
 ) -> tuple[dict[str, str] | None, dict[str, str] | None, str]:
-    """Compare the name of the project with its remote project (docs/SYNC.md, *Synchronise*).
+    """Compare the name of the project with its remote project (docs/SYNC.md, *Synchronize*).
 
-    Three-way against the remote name recorded in the link at the last synchronisation: only here changed
+    Three-way against the remote name recorded in the link at the last synchronization: only here changed
     -> sent; only there changed -> taken; both changed to different names -> kept and reported. ``push``
     always sends the local name, ``pull`` always takes the remote one. A project made here is called
     ``ActiveLabel <id> - <name>`` in the tool; a project imported from it keeps the plain name there (the
@@ -28,7 +28,7 @@ def plan_project_rename(
 
     Args:
         project: The project.
-        link: The existing link, or None (nothing to compare before the first synchronisation).
+        link: The existing link, or None (nothing to compare before the first synchronization).
         info: The remote project, or None when it does not exist yet.
         direction: ``both``, ``pull`` or ``push``.
 
@@ -86,7 +86,7 @@ def before_renames(labels: dict[str, list[Label]], renames: list[dict[str, str]]
 def renamed_classes(
     project: Project, before: dict[str, str] | None, now: dict[str, str]
 ) -> list[dict[str, str]]:
-    """Classes renamed in the tool since the last synchronisation, found by their id there.
+    """Classes renamed in the tool since the last synchronization, found by their id there.
 
     A class counts as renamed when the tool still has its id under another name (not only another case),
     the old name is a class of this project and the new one is not (else it would be two classes merged,
@@ -94,7 +94,7 @@ def renamed_classes(
 
     Args:
         project: The project (its classes).
-        before: ``{class id: name}`` stored in the link at the last synchronisation, or None when unknown.
+        before: ``{class id: name}`` stored in the link at the last synchronization, or None when unknown.
         now: ``{class id: name}`` as the tool has them now.
 
     Returns:
@@ -122,8 +122,8 @@ def plan_renames(
 ) -> tuple[list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
     """Compare the name of each linked task with its remote task (docs/TASKS.md).
 
-    Like the rest of the synchronisation it is three-way, against the name recorded in the link at the
-    last synchronisation: only here changed -> sent; only there changed -> pulled; both changed to
+    Like the rest of the synchronization it is three-way, against the name recorded in the link at the
+    last synchronization: only here changed -> sent; only there changed -> pulled; both changed to
     different names -> kept as they are and reported. ``push`` always sends the local name, ``pull`` always
     takes the remote one.
 

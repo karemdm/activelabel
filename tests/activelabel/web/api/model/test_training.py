@@ -40,7 +40,7 @@ def test_create_list_get_delete(tmp_path):
 
 
 def test_the_place_in_the_queue_comes_from_the_runner_not_from_the_run_file(tmp_path):
-    """Cancelling many queued runs wrote every waiting run again: the place is now kept in memory."""
+    """Canceling many queued runs wrote every waiting run again: the place is now kept in memory."""
     client, state = training_project(tmp_path)
     assert client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}).status_code == 200
     RunStore(state.store.dir(1)).update(1, queue_position=9)  # written by an older version

@@ -7,7 +7,7 @@ import numpy as np
 
 
 def make_video(path: Path, frames: int = 60, fps: float = 30.0, same: bool = False) -> Path:
-    """Write a 64x48 video; each frame has its own colour unless ``same``. Returns the path.
+    """Write a 64x48 video; each frame has its own color unless ``same``. Returns the path.
 
     Tries mp4v in .mp4 and falls back to MJPG in .avi when the platform lacks the first codec.
     """

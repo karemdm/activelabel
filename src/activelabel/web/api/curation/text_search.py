@@ -212,7 +212,7 @@ def start_zero_shot(
     """Queue a zero-shot classification of the images with the project's classes (CPU lane).
 
     The suggestions are kept apart from the labels (``zero_shot.json`` and the FiftyOne field
-    ``zero_shot``): nothing the person labelled changes.
+    ``zero_shot``): nothing the person labeled changes.
 
     Args:
         project_id: Id of the project.
@@ -245,7 +245,7 @@ def zero_shot_preannotate(project_id: int, state: AppState = STATE) -> dict[str,
     """Write the zero-shot suggestions as pre-annotations of the images without labels (#1741).
 
     Each image gets its suggested class with the confidence as ``score``: a pre-annotation to review in the
-    annotator, like a model's. Images a person labelled (or reviewed as empty) are never touched.
+    annotator, like a model's. Images a person labeled (or reviewed as empty) are never touched.
 
     Args:
         project_id: Id of the project.

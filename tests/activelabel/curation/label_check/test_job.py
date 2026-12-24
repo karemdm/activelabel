@@ -31,7 +31,7 @@ class Spy:
 
 @pytest.fixture
 def project(tmp_path):
-    """A project with 8 labelled images and a saved model m1, whose runner has fake workers."""
+    """A project with 8 labeled images and a saved model m1, whose runner has fake workers."""
     client, state, runner = saved_model_project(tmp_path)
     yield client, state, runner
     runner.shutdown()

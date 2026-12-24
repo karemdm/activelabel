@@ -185,7 +185,7 @@ class ImageDataset:
 
 
 def eval_transform(size: int, policy: str, mean: Any = MEAN, std: Any = STD) -> Any:
-    """Transform of validation, test and pre-annotated images: the resize policy, then normalisation.
+    """Transform of validation, test and pre-annotated images: the resize policy, then normalization.
 
     Args:
         size: Side of the square input.
@@ -194,7 +194,7 @@ def eval_transform(size: int, policy: str, mean: Any = MEAN, std: Any = STD) -> 
         std: Per-channel standard deviation the network's weights were trained with.
 
     Returns:
-        The composed transform (PIL image in, normalised tensor out).
+        The composed transform (PIL image in, normalized tensor out).
     """
     return transforms.Compose(
         [fitting.Fit(size, policy), transforms.ToTensor(), transforms.Normalize(tuple(mean), tuple(std))]
@@ -352,7 +352,7 @@ def _loader_of(spec: dict[str, Any], batch: int, workers: int, generator: Any) -
     sampling = str(p.get("sampling", "uniform"))
     draws = sampling_weights.sample_weights([[item["label"]] for item in spec["parts"]["train"]], sampling)
     emit("log", message=sampling_weights.describe_sampling(sampling, draws))
-    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
+    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favor rare classes twice
     return partial(make_loader, batch_size=batch, workers=workers, generator=generator, weights=draws)
 
 
@@ -417,7 +417,7 @@ def _meta(spec: dict[str, Any], normalised: tuple[Any, Any]) -> dict[str, Any]:
         normalised: The ``(mean, std)`` of the images.
 
     Returns:
-        The classes, model, family, image size, resize policy and normalisation.
+        The classes, model, family, image size, resize policy and normalization.
     """
     return {
         "classes": spec["classes"],

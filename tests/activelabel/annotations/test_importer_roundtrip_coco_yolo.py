@@ -131,7 +131,7 @@ def kp_ann(image: str, cls: str, bbox: list[float], pts: list[tuple[float, float
 
 def test_coco_keypoints_visibility_and_edit(tmp_path):
     rig = make_rig(tmp_path, task="keypoints")
-    p1 = [(10, 10, 2), (20, 30, 1), (0, 0, 0)]  # visible, hidden, not labelled
+    p1 = [(10, 10, 2), (20, 30, 1), (0, 0, 0)]  # visible, hidden, not labeled
     p2 = [(40, 5, 2), (50, 6, 2), (45, 40, 2)]
     v1 = coco_doc(
         [kp_ann("a.png", "cat", [5, 5, 30, 30], p1), kp_ann("b.png", "dog", [30, 2, 25, 40], p2)],

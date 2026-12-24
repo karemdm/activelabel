@@ -63,7 +63,7 @@ def _tag_then_fail(progress):
 
 
 def _run_until_cancelled(started, progress):
-    """Work that runs, announcing itself in ``started``, until the job is cancelled."""
+    """Work that runs, announcing itself in ``started``, until the job is canceled."""
     started.set()
     while True:
         progress.check()
@@ -85,7 +85,7 @@ def _stages(jobs, seen, progress):
 def _cancel_in_a_stage(jobs, progress):
     """Work that cancels its own job and then reports a stage."""
     jobs.cancel(jobs.list(1)[0].id)
-    progress.share(0, 50)(1, 2)  # raises Cancelled
+    progress.share(0, 50)(1, 2)  # raises Canceled
 
 
 class _Coded(RuntimeError):

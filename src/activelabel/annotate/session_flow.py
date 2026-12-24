@@ -188,7 +188,7 @@ def pull_session(
     session: dict[str, Any],
     session_id: str,
 ) -> dict[str, Any]:
-    """Read the annotations back, summarise the changes and keep them for applying.
+    """Read the annotations back, summarize the changes and keep them for applying.
 
     Args:
         project_dir: Folder of the project.

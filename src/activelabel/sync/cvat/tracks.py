@@ -290,7 +290,7 @@ def write_tracks(
 
     * A tracked label that differs from what the track shows on that frame becomes a keyframe there
       (replacing the keyframe of that frame or inserted between the others). Frames between keyframes
-      are interpolated again by CVAT, so editing one frame moves its neighbours as in CVAT's editor.
+      are interpolated again by CVAT, so editing one frame moves its neighbors as in CVAT's editor.
     * A track visible on a frame but missing from the new labels of that frame gets an ``outside``
       keyframe there (and a keyframe on the frame before when that one was interpolated).
     * When such an edit changes whether the next frame shows the object, a keyframe at the next frame

@@ -307,7 +307,7 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
 
     Near duplicates are grouped by perceptual hash, chaining (A~B, B~C make one group); pairs the
     similarity map found almost the same (``embedding_distance``, see :func:`map_links`) join those
-    groups: crops, brightness changes and neighbouring video frames the hash misses. In each group
+    groups: crops, brightness changes and neighboring video frames the hash misses. In each group
     :func:`choose_kept` picks the image to keep (a choice made with :func:`keep_image` wins), and only the
     images within ``phash_distance`` of it (or linked to it by the map) get ``near_duplicate``: the far end
     of a chain is not suggested against it (#874). The whole group, flagged or not, is saved in
@@ -425,6 +425,6 @@ def reset_curation(manifest: Manifest) -> int:
     cleared = [r.id for r in records if r.metrics or r.issues or r.phash]
     manifest.update({r.id: {"metrics": {}, "issues": [], "phash": ""} for r in records})
     data = read_json(curation_path(manifest.project_dir), {})
-    data.pop("duplicate_of", None)  # "not analysed" again: a new data split warns about it
+    data.pop("duplicate_of", None)  # "not analyzed" again: a new data split warns about it
     write_json(curation_path(manifest.project_dir), data)
     return len(cleared)

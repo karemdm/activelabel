@@ -33,7 +33,7 @@ def test_fill_rings_takes_the_pixels_whose_centre_is_inside(common):
     square = [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6], [0.5, 0.6]]
     mask = common.fill_rings([square], 100, 100)
     assert mask.dtype == bool and mask.sum() == 100 and mask[50:60, 50:60].all()
-    # right triangle (0, 0) (4, 0) (0, 4) on 4 x 4: the centres (c + 0.5, r + 0.5) with c + r < 3 -> rows of
+    # right triangle (0, 0) (4, 0) (0, 4) on 4 x 4: the centers (c + 0.5, r + 0.5) with c + r < 3 -> rows of
     # 3, 2, 1 and 0 pixels = 6, as pycocotools
     assert common.fill_rings([[[0, 0], [1, 0], [0, 1]]], 4, 4).sum() == 6
     # a ring inside another is not a hole; points outside the image are clamped; under 3 points fill nothing

@@ -35,7 +35,7 @@ TOLERANCES = {
     "labels": 0.0,
 }
 RUNS = 10
-NORMALISED = ("classification", "semantic")  # the graph takes normalised images; detectors take 0..1
+NORMALISED = ("classification", "semantic")  # the graph takes normalized images; detectors take 0..1
 
 
 def picture(path: str | None, size: int, seed: int = 0) -> np.ndarray:
@@ -65,11 +65,11 @@ def model_input(task: str, pixels: np.ndarray, mean: list[float], std: list[floa
     Args:
         task: Kind of task.
         pixels: The picture (3×S×S, 0..1).
-        mean: Mean per channel of the normalisation (empty: the network normalises itself).
+        mean: Mean per channel of the normalization (empty: the network normalizes itself).
         std: Its standard deviation per channel.
 
     Returns:
-        ``1×3×S×S`` normalised for a classifier or a segmentation model, else the picture as it is.
+        ``1×3×S×S`` normalized for a classifier or a segmentation model, else the picture as it is.
     """
     if task not in NORMALISED:
         return pixels

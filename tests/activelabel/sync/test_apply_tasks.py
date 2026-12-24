@@ -389,7 +389,7 @@ def test_task_deleted_in_the_tool_excludes_its_images_here(synced):
 
 
 def _cvat_like_write(env, real_write, settings, rid, project, updates):
-    """``write`` that, like CVAT, renumbers a written track and re-interpolates its neighbours."""
+    """``write`` that, like CVAT, renumbers a written track and re-interpolates its neighbors."""
     real_write(settings, rid, project, updates)
     for index in (0, 1):  # new track id; frame 1 re-interpolated towards the new keyframe
         item = env.remote.projects[rid]["items"][env.key(index)]
@@ -397,7 +397,7 @@ def _cvat_like_write(env, real_write, settings, rid, project, updates):
 
 
 def test_tracked_frames_are_read_again_after_a_push(synced, monkeypatch):
-    """Writing a tracked object makes CVAT renumber the track and re-interpolate its neighbours."""
+    """Writing a tracked object makes CVAT renumber the track and re-interpolate its neighbors."""
 
     env = synced
     tracked = [Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], track=7)]

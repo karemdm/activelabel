@@ -122,7 +122,7 @@ def select_images(
     elif scope == "selected":
         wanted = set(ids or [])
         chosen = [r.id for r in active if r.id in wanted]
-    elif scope == "preannotated":  # labelled by a model, not reviewed yet
+    elif scope == "preannotated":  # labeled by a model, not reviewed yet
         pending = set(unreviewed_images(manifest.project_dir))
         chosen = [r.id for r in active if r.id in pending]
     elif scope == "task":

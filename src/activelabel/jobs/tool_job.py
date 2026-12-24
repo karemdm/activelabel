@@ -94,7 +94,7 @@ class ToolJob:
             lock: The lock of the state file (held around every read-change-write of the entry).
             read: Returns the entry (``{}`` before the first job).
             write: Changes some fields of the entry (keyword arguments) and returns the whole entry.
-            worker: Name of the job's worker process (what cancelling kills).
+            worker: Name of the job's worker process (what canceling kills).
             running: Code of the :class:`JobRunning` error of a second start.
         """
         self.lock = lock
@@ -211,7 +211,7 @@ def tool_state(lifecycle: Lifecycle, runner: ToolRunner, project_dir: Path, *key
 def cancel_tool(
     lifecycle: Lifecycle, runner: ToolRunner, project_id: int, project_dir: Path, *key: Any
 ) -> dict[str, Any]:
-    """Cancel a job if it is queued or running, for the modules that do nothing else when it is cancelled.
+    """Cancel a job if it is queued or running, for the modules that do nothing else when it is canceled.
 
     A module binds this to its ``lifecycle`` with :func:`functools.partial` (``cancel = partial(cancel_tool,
     lifecycle)``).

@@ -225,7 +225,7 @@ def test_a_new_map_flags_its_near_pairs_as_near_duplicates_when_the_images_were_
     client, state, runner, published = setup
     project_dir = state.store.dir(1)
     manifest = Manifest(project_dir)
-    similarity_job.refresh_duplicates(manifest)  # never analysed: nothing to flag
+    similarity_job.refresh_duplicates(manifest)  # never analyzed: nothing to flag
     assert all(not r.issues for r in manifest.active())
     first, second = [r.id for r in manifest.active()][:2]
     measured = {"metrics": {"brightness": 128.0}}

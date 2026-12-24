@@ -28,7 +28,7 @@ def test_every_declared_parameter_is_read_by_the_worker(model):
 
 
 def test_error_metrics_are_better_lower():
-    """#619: the selection metrics where lower is better; the catalogue says which a model has."""
+    """#619: the selection metrics where lower is better; the catalog says which a model has."""
     assert catalog_types.lower_is_better("rmse") and catalog_types.lower_is_better("mae")
     assert not catalog_types.lower_is_better("accuracy") and not catalog_types.lower_is_better("r2")
     assert get_model("resnet50").as_dict()["lower_metrics"] == []

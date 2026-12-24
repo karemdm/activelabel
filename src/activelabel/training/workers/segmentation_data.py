@@ -208,7 +208,7 @@ class SegmentationDataset:
         return len(self.items)
 
     def __getitem__(self, index: int) -> tuple[Any, Any]:
-        """The normalised image and its class mask at ``index``.
+        """The normalized image and its class mask at ``index``.
 
         Args:
             index: Position in the part.

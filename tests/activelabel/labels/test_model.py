@@ -278,7 +278,7 @@ def _many(n: int) -> dict[str, list[Label]]:
 
 
 def test_a_handed_over_save_writes_the_same_text_and_reuses_the_text_of_unchanged_images(tmp_path):
-    """#1957: saving one image of a big project serialises only that image; the file is the same."""
+    """#1957: saving one image of a big project serializes only that image; the file is the same."""
     save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat", "ação"], _many(30), {"format": "x"}))
     shared = load_annotations_readonly(tmp_path)
     save_annotations(  # the first one after a read from disk makes every text
@@ -338,7 +338,7 @@ def test_a_save_that_names_the_changed_images_writes_the_same_text_without_a_pas
 
 
 def test_a_save_kept_by_the_caller_never_reuses_a_text(tmp_path):
-    """A set the caller may still change is serialised in full; a later handed-over save does not trust it."""
+    """A set the caller may still change is serialized in full; a later handed-over save does not trust it."""
     mine = AnnotationSet(Task.DETECTION, ["cat"], _many(5), {})
     save_annotations(tmp_path, mine)
     assert labels._TEXTS[annotations_path(tmp_path).resolve()] == {}

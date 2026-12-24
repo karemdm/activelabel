@@ -143,7 +143,7 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         "start": config.start,
         "mode": config.mode,
         # the value the run is selected and shown by: a regression of two targets or more is ranked by its
-        # normalised error (``rmse_norm``, #2598), the error in mixed units would weigh grams over years
+        # normalized error (``rmse_norm``, #2598), the error in mixed units would weigh grams over years
         "metric": run.get("selection") or config.metric,
         "augmentations": config.augmentations,
     }
@@ -167,13 +167,13 @@ def dataset_version(state: AppState, project: Project, number: int) -> dict[str,
 
 
 def checked_config(state: AppState, project: Project, config: RunConfig, licences: bool = True) -> RunConfig:
-    """Validate against the catalogue and the dataset version; fill in its fingerprint.
+    """Validate against the catalog and the dataset version; fill in its fingerprint.
 
     Args:
         state: The shared state of the application.
         project: The project.
         config: The configuration to check.
-        licences: whether the licences of the models must have been accepted (the plan of a run reports
+        licences: whether the licenses of the models must have been accepted (the plan of a run reports
             them apart).
 
     Returns:
@@ -200,7 +200,7 @@ def checked_config(state: AppState, project: Project, config: RunConfig, licence
             raise bad_request(error) from None
     specs = [m for i in checked.model_ids() if (m := get_model(i)) is not None]
     needed = [lc for m in specs if (lc := licence_of_model(m)) is not None]
-    if needed and licences:  # every model of a grid needs its licence accepted (#730)
+    if needed and licences:  # every model of a grid needs its license accepted (#730)
         try:
             LicenceStore(state.settings.workspace).require(list({lc.id: lc for lc in needed}.values()))
         except LicenceNotAccepted as error:

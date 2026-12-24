@@ -48,7 +48,7 @@ def test_the_free_images_get_the_class_of_their_neighbours_as_a_pre_annotation(t
     names = [labels_of(client, i)[0] for i in ids[12:]]
     assert [n["label"] for n in names] == ["cat", "cat", "dog", "dog"]
     assert all(n["model"] == "neighbours" and 0.9 <= n["score"] <= 1 for n in names)
-    assert labels_of(client, ids[0]) == [{"label": "cat"}]  # a labelled image is not touched
+    assert labels_of(client, ids[0]) == [{"label": "cat"}]  # a labeled image is not touched
     queue = client.get("/api/projects/1/review").json()["items"]
     assert [i["id"] for i in queue] == ids[12:]  # they wait in the review, nothing is accepted
     assert (

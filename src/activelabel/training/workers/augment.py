@@ -1,7 +1,7 @@
 """Data augmentation of the training workers (docs/TRAINING.md): applies the techniques the run chose.
 
 The runner resolves the ``augmentation`` level into a list ``[{"name", "params"}]`` (see
-``activelabel/training/catalog/augmentations.py``, the catalogue) and puts it in
+``activelabel/training/catalog/augmentations.py``, the catalog) and puts it in
 ``spec["augmentations"]``; the
 workers apply exactly that list, in its order, to the training images only (validation and test images are
 only resized). Standalone like the workers: it runs in the training environment, which has no ActiveLabel.
@@ -127,19 +127,19 @@ def _classification_step(name: str, params: dict[str, Any], size: int) -> Any:
 def classification_transform(
     entries: Entries, size: int, mean: tuple[float, ...], std: tuple[float, ...], resize: Any = None
 ) -> Any:
-    """Training transform of a classifier: the chosen techniques, tensor conversion and normalisation.
+    """Training transform of a classifier: the chosen techniques, tensor conversion and normalization.
 
     Without ``random_resized_crop`` the image is first resized to ``size`` x ``size`` by ``resize``.
 
     Args:
         entries: the resolved techniques.
         size: side of the square input, in pixels.
-        mean: normalisation mean per channel.
-        std: normalisation standard deviation per channel.
+        mean: normalization mean per channel.
+        std: normalization standard deviation per channel.
         resize: transform from a photo to the square input (the run's resize policy); by default a stretch.
 
     Returns:
-        The composed transform (PIL image in, normalised tensor out).
+        The composed transform (PIL image in, normalized tensor out).
 
     Raises:
         AugmentError: a technique the classification worker does not know.
@@ -229,7 +229,7 @@ def _translation(tx: float, ty: float) -> Array:
 
 
 def _about_centre(matrix: Array, width: int, height: int) -> Array:
-    """A linear map applied around the image centre.
+    """A linear map applied around the image center.
 
     Args:
         matrix: 3 x 3 matrix of the map about the origin.
@@ -237,7 +237,7 @@ def _about_centre(matrix: Array, width: int, height: int) -> Array:
         height: image height in pixels.
 
     Returns:
-        The 3 x 3 matrix about the centre.
+        The 3 x 3 matrix about the center.
     """
     return _translation(width / 2, height / 2) @ matrix @ _translation(-width / 2, -height / 2)
 
@@ -477,7 +477,7 @@ def move_target(
 
 
 def photometric(image: Any, entries: Entries, rng: Any = random) -> Any:
-    """Colour, blur and grey techniques on a PIL image (labels do not change).
+    """Color, blur and gray techniques on a PIL image (labels do not change).
 
     Args:
         image: RGB PIL image.

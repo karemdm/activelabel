@@ -8,7 +8,7 @@ from PIL import Image
 from worker_loader import load_worker
 
 WIDTH, HEIGHT = 96, 72
-LEFT, RIGHT = (20, 30), (70, 30)  # pixel centres of keypoints 0 and 1
+LEFT, RIGHT = (20, 30), (70, 30)  # pixel centers of keypoints 0 and 1
 FLIP = [{"name": "hflip", "params": {"p": 1.0, "flip_pairs": [[0, 1]]}}]
 GREY = (90, 90, 90)
 HALF = [[[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]]]  # the left half of the image
@@ -22,7 +22,7 @@ def worker():
 
 @pytest.fixture
 def photo(tmp_path):
-    """A grey photo on disk."""
+    """A gray photo on disk."""
     path = tmp_path / "photo.png"
     Image.new("RGB", (WIDTH, HEIGHT), GREY).save(path)
     return path
@@ -47,7 +47,7 @@ def spec_of(path, kind, out, **extra):
 
 
 def near(picture, xy, rgb):
-    """Whether the pixel at ``xy`` has the colour ``rgb``."""
+    """Whether the pixel at ``xy`` has the color ``rgb``."""
     return np.abs(np.asarray(picture)[xy[1], xy[0]].astype(int) - rgb).max() <= 2
 
 

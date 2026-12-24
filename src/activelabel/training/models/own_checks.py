@@ -39,7 +39,7 @@ from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "own_check"
-WORKER = "own-check"  # name of the worker process (what cancelling kills)
+WORKER = "own-check"  # name of the worker process (what canceling kills)
 NEEDS = "needs"
 
 
@@ -221,7 +221,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, number: int
         progress: Progress handle of the job (checked for cancellation).
     """
     store = ModelStore(project_dir)
-    if (store.get(number).get("check") or {}).get("status") != QUEUED:  # cancelled while waiting
+    if (store.get(number).get("check") or {}).get("status") != QUEUED:  # canceled while waiting
         return
     store.set_check(number, status=RUNNING, started=now())
     events = _Events()

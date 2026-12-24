@@ -11,11 +11,11 @@ The network is rebuilt without its pretrained weights (a ``transformers`` model 
 from the Hugging Face Hub, as in training) and the saved weights are loaded into it. Inputs and outputs
 (ONNX names; a TorchScript module returns the same tensors, in the same order):
 
-- classification: ``images`` (N×3×S×S, normalised with the ``mean`` and ``std`` of the metadata) →
+- classification: ``images`` (N×3×S×S, normalized with the ``mean`` and ``std`` of the metadata) →
   ``logits`` (N×classes);
 - semantic segmentation: ``images`` → ``logits`` (N×(classes+1)×S×S, class 0 is the background);
 - detection, instance segmentation and keypoints (torchvision, and DETR, RT-DETR and Mask2Former of
-  ``transformers``): one image ``image`` (3×S×S, RGB values 0..1: the network normalises it) →
+  ``transformers``): one image ``image`` (3×S×S, RGB values 0..1: the network normalizes it) →
   ``boxes`` (K×4, ``x1, y1, x2, y2`` in pixels of the S×S input), ``labels`` (K, int64, 1 = the first
   class), ``scores`` (K, best first); instance models add ``masks`` (K×1×S×S, probabilities: inside where
   above 0.5); keypoint models add ``keypoints`` (K×P×3: ``x``, ``y``, visibility) and ``keypoints_scores``
@@ -24,7 +24,7 @@ from the Hugging Face Hub, as in training) and the saved weights are loaded into
 - Ultralytics (YOLO) models are exported by Ultralytics itself (``yolo.export_weights``), in its own format.
 
 The photo becomes the S×S input outside the graph, by the resize policy the model was trained with
-(``options.py``: stretch, letterbox or centre crop). The ONNX file records it in its metadata (``resize``,
+(``options.py``: stretch, letterbox or center crop). The ONNX file records it in its metadata (``resize``,
 ``image_size``, ``mean``, ``std``, ``task``, ``outputs``, ``classes`` and ``output_classes``: the class of
 each index of the outputs), the TorchScript file in its extra file ``activelabel.json``, and the export
 results give it too. An Ultralytics ONNX file gets the same keys next to Ultralytics' own, and a
@@ -194,7 +194,7 @@ def onnx_metadata(
     """What a program needs to turn a photo into the graph's input and read its outputs, as metadata.
 
     Args:
-        checkpoint: The saved weights and their meta (``mean`` and ``std`` when the model normalises).
+        checkpoint: The saved weights and their meta (``mean`` and ``std`` when the model normalizes).
         size: Side of the square input.
         policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
         task: Kind of task (adds ``task`` and the output names when given).
@@ -202,7 +202,7 @@ def onnx_metadata(
 
     Returns:
         ``{"resize", "image_size", "mean", "std"}`` (``mean`` and ``std`` as JSON lists: empty when the
-        network normalises the image itself), with ``task`` and ``outputs`` (a JSON list) for a task, and
+        network normalizes the image itself), with ``task`` and ``outputs`` (a JSON list) for a task, and
         ``classes`` and ``output_classes`` (JSON lists, see :func:`output_classes`) for the classes. Text
         values.
     """
@@ -426,8 +426,8 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     Returns:
         ``{"size", "inputs", "outputs", "opset", "image_size", "resize", "mean", "std"}``: file size in
         bytes, the input shape and output names of the graph, the ONNX opset (``None`` for TorchScript), the
-        input image side, the resize policy that makes a photo that input and the normalisation (empty
-        lists when the network normalises the image itself); an ONNX file adds ``onnx_check`` and
+        input image side, the resize policy that makes a photo that input and the normalization (empty
+        lists when the network normalizes the image itself); an ONNX file adds ``onnx_check`` and
         ``onnx_ms`` (:mod:`onnx_check`: compared with PyTorch on ``check_image``, and timed). An Ultralytics
         export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``, and its ONNX
         file the ``onnx_check`` and ``onnx_ms`` of ``yolo.check_onnx``.

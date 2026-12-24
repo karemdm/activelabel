@@ -1,7 +1,7 @@
 """The job that scores the uniqueness of a project's images (global queue, CPU lane; #605, #610).
 
 It needs the embeddings of the similarity map (compute the map first). Phases: ``scoring`` (in chunks:
-cancelling stops between two of them) and ``fiftyone`` (the scores written to the field ``uniqueness`` of
+canceling stops between two of them) and ``fiftyone`` (the scores written to the field ``uniqueness`` of
 the project's FiftyOne dataset; a failure there keeps the scores and is only reported as
 ``fiftyone_error``). The state is kept in ``uniqueness.json``
 (:class:`~activelabel.curation.uniqueness.scores. UniquenessStore`).
@@ -42,7 +42,7 @@ def lifecycle(project_dir: Path) -> ToolJob:
         project_dir: Folder of the project.
 
     Returns:
-        The lifecycle (the scoring has no worker process: cancelling stops it between two chunks).
+        The lifecycle (the scoring has no worker process: canceling stops it between two chunks).
     """
     return ToolJob.of(uniqueness.UniquenessStore(project_dir), KIND, "uniqueness_running")
 
@@ -98,7 +98,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
     """
     store = uniqueness.UniquenessStore(project_dir)
     with store.lock:
-        if store.read().get("status") != QUEUED:  # cancelled while waiting
+        if store.read().get("status") != QUEUED:  # canceled while waiting
             return
         store.update(status=RUNNING, started=now(), phase="scoring")
     try:
@@ -133,7 +133,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
 
 
 def _report(progress: Progress, done: int, total: int) -> None:
-    """Report the rows scored so far (and stop here when the job was cancelled).
+    """Report the rows scored so far (and stop here when the job was canceled).
 
     Args:
         progress: Progress handle of the job.

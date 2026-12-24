@@ -39,7 +39,7 @@ def test_groups_do_not_chain_pairs():
     hood = _hood()
     cutoff = 1 - np.cos(np.radians(9))  # one step of the chain, not two
     groups = group_images(hood, cutoff, {})
-    assert all(len(g["ids"]) <= 3 for g in groups)  # a centre and its two neighbours at most
+    assert all(len(g["ids"]) <= 3 for g in groups)  # a center and its two neighbors at most
     together = [set(g["ids"]) for g in groups]
     assert not any({"a", "d"} <= g for g in together)  # the ends of the chain never meet
     assert {"x", "y"} in together
@@ -58,7 +58,7 @@ def test_cutoffs_follow_the_spread_of_the_map():
     assert cutoffs(tight, 0.0)["default"] < cutoffs(wide, 0.0)["default"]
     offered = cutoffs(wide, 0.0)
     assert offered["min"] <= offered["default"] <= offered["max"]
-    assert cutoffs(wide, 5.0) == {"default": 5.0, "min": 5.0, "max": 5.0}  # every neighbour is a copy
+    assert cutoffs(wide, 5.0) == {"default": 5.0, "min": 5.0, "max": 5.0}  # every neighbor is a copy
 
 
 def test_similar_groups_page_and_clamp_the_cut_off(tmp_path):

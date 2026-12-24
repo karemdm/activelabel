@@ -49,7 +49,7 @@ class FakeEvaluate:
 
 @pytest.fixture
 def project(tmp_path):
-    """A project with 8 labelled images, a version 1 (test and val: 2 images each) and a saved model m1."""
+    """A project with 8 labeled images, a version 1 (test and val: 2 images each) and a saved model m1."""
     client, state, runner = saved_model_project(tmp_path)
     yield client, state, runner
     runner.shutdown()

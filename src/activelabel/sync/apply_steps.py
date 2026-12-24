@@ -577,7 +577,7 @@ def saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
 
     Raises:
         SyncError: ``plan_not_found``.
-        RemoteChanged: another synchronisation (or a send) ran after this comparison.
+        RemoteChanged: another synchronization (or a send) ran after this comparison.
     """
     plan = load_plan(project_dir, plan_id)
     if plan is None or plan.get("tool") != tool:

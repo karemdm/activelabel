@@ -31,7 +31,7 @@ def test_move_object_follows_the_fit(yolo_data):
         100,
     )
     assert out["bbox"][0] == 0.0 and out["bbox"][2] == pytest.approx(0.5)  # cut at the left edge
-    assert out["keypoints"][0] == [0.0, 0.0, 0]  # outside the crop: not labelled
+    assert out["keypoints"][0] == [0.0, 0.0, 0]  # outside the crop: not labeled
     assert out["keypoints"][1] == pytest.approx([0.5, 0.5, 1])
     assert all(0.0 <= v <= 1.0 for ring in out["polygons"] for p in ring for v in p)
 

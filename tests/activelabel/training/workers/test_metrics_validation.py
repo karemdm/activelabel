@@ -135,7 +135,7 @@ def add_image(
 
 
 def keypoint_loader(torch: Any) -> list[Any]:
-    """One image whose ground truth has two persons, the second without any labelled point.
+    """One image whose ground truth has two persons, the second without any labeled point.
 
     Args:
         torch: the torch module.
@@ -418,7 +418,7 @@ def test_oks_worked_example():
     # point 1: d^2 = 2^2 + 4^2 = 20 -> exp(-20 / 200) = exp(-0.1); point 2 is exact -> exp(0) = 1
     oks = coco_metrics.oks_matrix(pred, gt, areas, sigmas=sigmas)[0, 0]
     assert oks == pytest.approx((math.exp(-0.1) + 1) / 2)
-    # point 2 not labelled (visibility 0): only point 1 counts -> OKS = exp(-0.1)
+    # point 2 not labeled (visibility 0): only point 1 counts -> OKS = exp(-0.1)
     hidden = gt.copy()
     hidden[0, 1, 2] = 0
     assert coco_metrics.oks_matrix(pred, hidden, areas, sigmas=sigmas)[0, 0] == pytest.approx(math.exp(-0.1))
@@ -428,7 +428,7 @@ def test_oks_worked_example():
 
 
 def test_keypoint_map_ignores_objects_without_points(det):
-    """An object with no labelled keypoint should not count as a missed object in the keypoint mAP."""
+    """An object with no labeled keypoint should not count as a missed object in the keypoint mAP."""
     torch = pytest.importorskip("torch")
     model = FakeModel(
         [

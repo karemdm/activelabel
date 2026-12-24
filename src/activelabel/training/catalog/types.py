@@ -1,4 +1,4 @@
-"""What a model of the catalogue is: parameter specs, model specs and the parameters every model shares."""
+"""What a model of the catalog is: parameter specs, model specs and the parameters every model shares."""
 
 from __future__ import annotations
 
@@ -155,17 +155,17 @@ EXPORT_FORMATS = ("onnx", "torchscript")
 EXPORT_KINDS = ("classification", "semantic", "detection", "instance", "keypoints")
 
 
-#: Deep networks without batch normalisation: with Adam or AdamW at 1e-3 they often settle on predicting one
+#: Deep networks without batch normalization: with Adam or AdamW at 1e-3 they often settle on predicting one
 #: class, so they start at 1e-4 too and the new-run dialog warns about a higher rate (#981).
 _NO_BATCH_NORM = ("VGG", "AlexNet")
 
 
 def without_batch_norm(arch: str, variant: str) -> bool:
-    """Whether a classification network is one of the deep ones without batch normalisation (#981).
+    """Whether a classification network is one of the deep ones without batch normalization (#981).
 
     Args:
         arch: the architecture (``VGG``, ``AlexNet``...).
-        variant: its variant (``16``, ``16 BN``...): a ``BN`` variant has batch normalisation.
+        variant: its variant (``16``, ``16 BN``...): a ``BN`` variant has batch normalization.
 
     Returns:
         True for AlexNet and the VGG variants without ``BN``.
@@ -187,7 +187,7 @@ class ModelSpec:
         packages: pip requirement names the training environment needs.
         image_size: default input size (pixels, square).
         supports_pretrained: whether transfer learning / fine-tuning are possible.
-        notes: one line (licence, caveats).
+        notes: one line (license, caveats).
         params: model-specific hyperparameters.
         defaults: replacements for the default of common parameters (for example ``lr``).
         limits: replacements for the (min, max) of common parameters, where the model accepts less

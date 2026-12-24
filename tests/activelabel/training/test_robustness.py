@@ -376,7 +376,7 @@ def test_yolo_is_rejected_before_the_environment_until_the_licence_is_accepted(t
     assert client.get("/api/projects/1/runs").json()["runs"] == []
 
 
-# -- catalogue and configuration -----------------------------------------------------------------------
+# -- catalog and configuration -----------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), 10**400])

@@ -125,7 +125,7 @@ def test_probabilities_add_up_to_one():
 
 def test_a_mislabelled_image_is_flagged_with_its_true_class():
     ids, vectors, labels = clusters()
-    labels[3] = "c2"  # an image of c0 labelled c2
+    labels[3] = "c2"  # an image of c0 labeled c2
     rows = estimate.estimate_rows(ids, vectors, labels, ids)
     assert rows is not None and set(rows) == set(ids)
     assert rows[ids[3]]["issue"] is True and rows[ids[3]]["suggested"] == "c0"

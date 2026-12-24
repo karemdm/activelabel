@@ -125,7 +125,7 @@ class _Placement:
 
         With a ``rest`` part, every other part gets its share of the segments (at most what it still
         needs, at least one when it has nothing yet), placed by :meth:`place_spread`; without one
-        (K-fold), every segment goes to a part in time order, neighbours to different parts.
+        (K-fold), every segment goes to a part in time order, neighbors to different parts.
 
         Args:
             segs: the segments of the video, sorted by ``index``.
@@ -215,7 +215,7 @@ class _Placement:
         preferred over the aimed position (classes that live only in one stretch of the video still
         reach every part); then a segment not next to one already taken; then the closest to the aim.
         The part of each chosen segment follows the class stratification (:meth:`pick`), avoiding the
-        parts of its neighbours.
+        parts of its neighbors.
 
         Args:
             segs: the segments of the video, sorted by ``index``.
@@ -298,7 +298,7 @@ def assign(
     per class it would otherwise lack), spread over the video's timeline and never adjacent when
     avoidable, never taking the last frames of a class ``rest`` lacks (see ``_Placement.place_spread``);
     the other segments go to ``rest``. With ``rest=None`` (K-fold) every segment is shared among the parts the
-    same way, neighbours going to different parts. Which part gets which chosen segment follows the
+    same way, neighbors going to different parts. Which part gets which chosen segment follows the
     class stratification.
 
     Args:

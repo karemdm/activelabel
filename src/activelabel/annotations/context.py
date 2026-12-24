@@ -471,7 +471,7 @@ class ParseContext:
         Args:
             x: horizontal position.
             y: vertical position.
-            v: visibility (0 not labelled, 1 hidden, 2 visible); the integer part is kept.
+            v: visibility (0 not labeled, 1 hidden, 2 visible); the integer part is kept.
             width: image width in the unit of x.
             height: image height in the unit of y.
             where: image name, shown as the example of any problem.

@@ -1,4 +1,4 @@
-"""The example project: real photos of four breeds, part of them already labelled (#1457).
+"""The example project: real photos of four breeds, part of them already labeled (#1457).
 
 The images ship with the package (``example_data/``: resized JPEGs of the Oxford-IIIT Pet Dataset, CC BY-SA
 4.0; see ``example_data/SOURCES.md``), so the example works offline and needs no download.
@@ -58,7 +58,7 @@ def _create(store: ProjectStore, name: str, description: str, classes: list[str]
 
 
 def create_example_project(store: ProjectStore, name: str, description: str) -> Project:
-    """Create the example project with its images and the labels of the images that come labelled.
+    """Create the example project with its images and the labels of the images that come labeled.
 
     Args:
         store: The project store.

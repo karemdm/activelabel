@@ -7,7 +7,7 @@ from activelabel.curation.label_check import folds
 
 @pytest.fixture
 def project(tmp_path):
-    """A project with 8 labelled images, model m1 (no folds) and a 2-fold version 2."""
+    """A project with 8 labeled images, model m1 (no folds) and a 2-fold version 2."""
     client, state, runner = saved_model_project(tmp_path)
     created = client.post(
         "/api/projects/1/datasets", json={"kfold": 2, "split": {"train": 0, "val": 0, "test": 0}}

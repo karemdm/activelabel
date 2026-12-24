@@ -9,7 +9,7 @@ from activelabel.images import similarity_index as similarity
 
 
 def blobs(sizes, dims=16, seed=0):
-    """Rows around one far-apart centre per group, with the true group of each row."""
+    """Rows around one far-apart center per group, with the true group of each row."""
     rng = np.random.default_rng(seed)
     rows, truth = [], []
     for group, size in enumerate(sizes):
@@ -141,7 +141,7 @@ def saved_map():
 
 
 def test_a_map_outdated_only_by_removed_images_is_kept_without_them(tmp_path):
-    """#1535: clusters, colours and outlines stay valid, so the map is shown without the excluded image."""
+    """#1535: clusters, colors and outlines stay valid, so the map is shown without the excluded image."""
     found = similarity.without_removed(saved_map(), {"a", "c", "d"})
     assert found["points"]["ids"] == ["a", "c", "d"] and found["points"]["group"] == [0, 1, 1]
     assert found["points"]["xy"][0] == [0.1, 0.1]  # the same coordinates

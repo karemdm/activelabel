@@ -165,7 +165,7 @@ def _analyze_job(
 
 @router.post("/projects/{project_id}/curation/analyze")
 def analyze(project_id: int, body: Analyze | None = None, state: AppState = STATE) -> dict[str, Any]:
-    """Measure the images and flag issues, as a job (it can be cancelled).
+    """Measure the images and flag issues, as a job (it can be canceled).
 
     Args:
         project_id: Id of the project.

@@ -4,7 +4,7 @@ The person picks a model, a part of its dataset version (validation or test) and
 first ones, only those the model gets wrong, or images named one by one. At most ``count`` images with a
 file are explained by ``workers/gradcam.py`` in the training environment, on the model's
 ``best.pt``: one picture of where the model looked for the class it predicted, and one for the class the image
-is labelled with when it is another. Only the convolutional families with a target layer in the catalogue
+is labeled with when it is another. Only the convolutional families with a target layer in the catalog
 (:mod:`activelabel.training.catalog.gradcam_layers`) are offered; the others are refused with a reason.
 
 One set of maps per project (the last asked for); its state is ``gradcam.json`` and its pictures are in
@@ -100,7 +100,7 @@ def picture(project_dir: Path, name: str) -> Path:
 
 
 def explained_model(project_dir: Path, number: int) -> tuple[dict[str, Any], ModelSpec, str]:
-    """The card, the catalogue entry and the target layer of a model that can be explained.
+    """The card, the catalog entry and the target layer of a model that can be explained.
 
     Args:
         project_dir: Folder of the project.
@@ -146,7 +146,7 @@ def explains(card: dict[str, Any]) -> bool:
 def items_of(
     project_dir: Path, config: RunConfig, part: str, count: int | None, names: set[str] | None = None
 ) -> list[dict[str, Any]]:
-    """The images of a part of the model's version, in its order, with their file and labelled class.
+    """The images of a part of the model's version, in its order, with their file and labeled class.
 
     Args:
         project_dir: Folder of the project.
@@ -377,7 +377,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
     state = store(project_dir)
     with state.lock:
         entry = state.read()
-        if entry.get("status") != QUEUED:  # cancelled while waiting
+        if entry.get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now())
     tmp: Path | None = None

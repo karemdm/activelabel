@@ -1,7 +1,7 @@
 """The networks of the image classification worker (``classification.py``), also built by the regression one.
 
 torchvision's and timm's networks with a new last layer (the head, trained alone in a transfer training),
-their normalisation, the ImageNet networks as published and the optimizer of the training.
+their normalization, the ImageNet networks as published and the optimizer of the training.
 """
 
 from __future__ import annotations

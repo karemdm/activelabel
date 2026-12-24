@@ -1,4 +1,4 @@
-"""The regression worker (#619): its metrics, normalisation and loss, and a short training on CPU."""
+"""The regression worker (#619): its metrics, normalization and loss, and a short training on CPU."""
 
 import json
 
@@ -112,12 +112,12 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     epochs = [f for e, f in seen if e == "epoch"]
     assert {"val_rmse", "val_mae", "val_r2", "val_rmse_norm", "val_mae_norm"} <= set(epochs[0])
     assert epochs[0]["selection"] == "rmse_norm"  # two targets: the run is shown by it (#2598)
-    # two targets: the best epoch is the one of the lowest normalised error (#885), not of the plain RMSE
+    # two targets: the best epoch is the one of the lowest normalized error (#885), not of the plain RMSE
     assert results["selection"] == "rmse_norm" and "rmse_norm" in results["val"]
     assert results["best_epoch"] in {f["epoch"] for f in epochs}
     state = worker.torch.load(tmp_path / "out" / "best.pt", weights_only=False)
     assert state["task"] == "regression" and state["target_mean"] == pytest.approx([21.5, 1.65])
-    # the spread of each target in the training part, that an evaluation normalises by too (#2598)
+    # the spread of each target in the training part, that an evaluation normalizes by too (#2598)
     assert results["target_std"] == pytest.approx(
         dict(zip(["age", "height"], state["target_std"], strict=True))
     )

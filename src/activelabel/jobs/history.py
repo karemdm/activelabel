@@ -1,6 +1,6 @@
 """The finished jobs of the workspace, kept on disk so that the Activity outlives a restart.
 
-Every job that ends (done, failed or cancelled), of the job manager and of the training runner alike, is
+Every job that ends (done, failed or canceled), of the job manager and of the training runner alike, is
 added as one JSON line to ``<workspace>/jobs/history.jsonl``. The lines are read once, when first needed, and
 kept in memory; past ``keep`` jobs the file is rewritten with the newest ``keep`` only, so it never grows
 without end.

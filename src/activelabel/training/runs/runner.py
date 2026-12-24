@@ -182,7 +182,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             was_waiting = key in self._waiting
             if was_waiting:
                 self._waiting.remove(key)
-                self._job_ids.pop(key, None)  # the job is cancelled below and will never run
+                self._job_ids.pop(key, None)  # the job is canceled below and will never run
             proc = self._procs.get(key)
         if job_id:
             self._jobs.cancel(job_id)
@@ -316,9 +316,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
     def cancel_job(self, job_id: str) -> bool:
         """Cancel one of the runner's jobs by its id (the global queue's cancel button).
 
-        Every kind is cancelled as from its own page: a training run, a pre-annotation or a tool queued with
+        Every kind is canceled as from its own page: a training run, a pre-annotation or a tool queued with
         ``on_cancel`` (the similarity map...) has its process killed and its state updated, and an export is
-        recorded cancelled on its model card (a running one stops at its next check).
+        recorded canceled on its model card (a running one stops at its next check).
 
         Args:
             job_id: id of the job.
@@ -346,7 +346,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         return True
 
     def _cancel_export_card(self, job: Job, number: int) -> None:
-        """Cancel an export through its model card, so the card says cancelled (see :meth:`cancel_export`).
+        """Cancel an export through its model card, so the card says canceled (see :meth:`cancel_export`).
 
         Args:
             job: the export's job.
@@ -371,7 +371,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
     def queue_positions(self, project_id: int) -> dict[int, int]:
         """Place in the queue of every waiting run of a project, counted inside the run's device lane.
 
-        Kept in memory, not in ``run.json``: a change of the queue (cancelling many runs) wrote every waiting
+        Kept in memory, not in ``run.json``: a change of the queue (canceling many runs) wrote every waiting
         run again, one file each, under the lock of the queue.
 
         Args:
@@ -386,9 +386,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         return {number: places[job] for number, job in jobs.items() if job and job in places}
 
     def _execute(self, key: tuple[int, int], progress: Progress) -> None:
-        """Job of a training run: mark it running, call ``_run`` and record done, cancelled or failed.
+        """Job of a training run: mark it running, call ``_run`` and record done, canceled or failed.
 
-        A run deleted or cancelled while waiting is skipped. The process and temporary folder are
+        A run deleted or canceled while waiting is skipped. The process and temporary folder are
         always released.
 
         Args:
@@ -404,7 +404,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             waiting = store.get(number)["status"] == QUEUED
         except RunNotFound:
             waiting = False
-        if not waiting:  # deleted, or cancelled while waiting
+        if not waiting:  # deleted, or canceled while waiting
             with self._lock:
                 self._job_ids.pop(key, None)
             return
@@ -452,7 +452,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
 
         Raises:
             RunnerError: unknown or not yet supported model, or the dataset version was deleted.
-        LicenceNotAccepted: the model's package needs a licence the person has not accepted (``ensure``).
+        LicenceNotAccepted: the model's package needs a license the person has not accepted (``ensure``).
         """
         project_id, number = key
         run_dir = store.path(number)

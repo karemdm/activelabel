@@ -7,7 +7,7 @@ is kept in a cache on disk; each click then runs only the decoder, in the warm w
 
 Models (``MODELS``): SAM 2.1 Tiny (Meta, Apache-2.0), read with ``transformers`` like the masks from boxes,
 the default; and MobileSAM (code Apache-2.0, weights MIT, the ``mobile_sam`` package), a faster encoder. The
-weights are downloaded only after the person confirmed their size and licence (the API answers 409 until
+weights are downloaded only after the person confirmed their size and license (the API answers 409 until
 then), from a fixed revision, and each file is checked against its SHA-256 before it is kept, in
 ``<workspace>/training/sam-click/<model>/``. The embeddings are kept in
 ``<workspace>/training/sam-click/cache/<model>/<project>/<image>.npz``; past :data:`CACHE_FILES` files the
@@ -71,7 +71,7 @@ class ClickModel:
     Attributes:
         key: identifier (also the worker's ``model``).
         label: name shown in the interface (model names are not translated).
-        licence: licence of the weights.
+        licence: license of the weights.
         packages: what the worker needs in the training environment.
         files: the weight files; the first one is what the worker loads when ``folder`` is False.
         folder: the worker loads the whole folder (``transformers``) instead of the first file.
@@ -237,7 +237,7 @@ def download_file(item: WeightFile, target: Path, check: Any) -> None:
     Args:
         item: the file.
         target: where it is kept.
-        check: called between chunks; raises to stop (a cancelled job).
+        check: called between chunks; raises to stop (a canceled job).
 
     Raises:
         CodedError: ``sam_weights_mismatch`` when the download is not the expected file.
@@ -474,7 +474,7 @@ def run(
     """
     state = store(project_dir)
     with state.lock:
-        if state.read().get("status") != QUEUED:  # cancelled while waiting
+        if state.read().get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now(), phase="environment")
     try:

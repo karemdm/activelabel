@@ -7,12 +7,12 @@ wanted, thinned out by hand.
 How close is "similar" depends on the network that made the embeddings (a text-image network such as SigLIP
 puts every photo of a flower close to the others, a small CNN spreads them out). So the cut-off is not a fixed
 number: by default it is a low percentile (:data:`DEFAULT_PERCENTILE`) of each image's distance to its
-nearest neighbour, and it can be moved (between :data:`MIN_PERCENTILE` and :data:`MAX_PERCENTILE`) with the
+nearest neighbor, and it can be moved (between :data:`MIN_PERCENTILE` and :data:`MAX_PERCENTILE`) with the
 count of groups shown at once.
 
-Groups are not chains of pairs (A near B, B near C, so A with C): each group has a centre image and only the
-images within the cut-off of that centre, so a group never spreads over a whole class. The densest images are
-centres first; an image belongs to one group at most; a group keeps at most :data:`NEIGHBOURS` images.
+Groups are not chains of pairs (A near B, B near C, so A with C): each group has a center image and only the
+images within the cut-off of that center, so a group never spreads over a whole class. The densest images are
+centers first; an image belongs to one group at most; a group keeps at most :data:`NEIGHBOURS` images.
 """
 
 from __future__ import annotations
@@ -30,22 +30,22 @@ import numpy as np
 from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore, unit_vectors
 
-NEIGHBOURS = 50  # nearest neighbours of each image looked at: the most images a group may have
+NEIGHBOURS = 50  # nearest neighbors of each image looked at: the most images a group may have
 DEFAULT_PERCENTILE = 10  # default cut-off: this percentile of the nearest-neighbour distances
 MIN_PERCENTILE = 1  # the lowest cut-off offered
 MAX_PERCENTILE = 60  # the highest cut-off offered
 PAGE = 12  # groups per page
-CACHED = 2  # neighbourhoods kept in memory (one per map and set of images)
+CACHED = 2  # neighborhoods kept in memory (one per map and set of images)
 
 
 @dataclass(frozen=True)
 class Neighbourhood:
-    """The nearest neighbours of every image of a map.
+    """The nearest neighbors of every image of a map.
 
     Attributes:
         ids: Image id of each row.
-        near: Row numbers of the neighbours of each row, nearest first (``rows x k``).
-        distance: Cosine distance to each of those neighbours (``rows x k``).
+        near: Row numbers of the neighbors of each row, nearest first (``rows x k``).
+        distance: Cosine distance to each of those neighbors (``rows x k``).
         model: The network that made the embeddings.
     """
 
@@ -60,16 +60,16 @@ _cache_guard = threading.Lock()
 
 
 def neighbourhood(ids: list[str], vectors: np.ndarray, model: str, k: int = NEIGHBOURS) -> Neighbourhood:
-    """Find the ``k`` nearest neighbours of each image (cosine distance), a block of rows at a time.
+    """Find the ``k`` nearest neighbors of each image (cosine distance), a block of rows at a time.
 
     Args:
         ids: Image id of each row.
         vectors: Embeddings, one row per image.
         model: The network that made them.
-        k: How many neighbours per image (fewer when there are fewer other images).
+        k: How many neighbors per image (fewer when there are fewer other images).
 
     Returns:
-        The neighbourhood; with fewer than two images it has no neighbours.
+        The neighborhood; with fewer than two images it has no neighbors.
     """
     rows = len(ids)
     k = max(0, min(k, rows - 1))
@@ -81,7 +81,7 @@ def neighbourhood(ids: list[str], vectors: np.ndarray, model: str, k: int = NEIG
         for start in range(0, rows, chunk):
             stop = min(rows, start + chunk)
             block = np.maximum(1.0 - unit[start:stop] @ unit.T, 0.0)
-            block[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbour
+            block[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbor
             columns = np.argpartition(block, k - 1, axis=1)[:, :k]
             values = np.take_along_axis(block, columns, axis=1)
             order = np.argsort(values, axis=1, kind="stable")
@@ -91,7 +91,7 @@ def neighbourhood(ids: list[str], vectors: np.ndarray, model: str, k: int = NEIG
 
 
 def _key(store: SimilarityStore, active: set[str]) -> str:
-    """The key of a neighbourhood in the cache: the embeddings file as it is now and the active images.
+    """The key of a neighborhood in the cache: the embeddings file as it is now and the active images.
 
     Args:
         store: The similarity files of the project.
@@ -108,14 +108,14 @@ def _key(store: SimilarityStore, active: set[str]) -> str:
 
 
 def map_neighbourhood(project_dir: Path, active: set[str]) -> Neighbourhood | None:
-    """The neighbourhood of the active images on the project's similarity map, kept in memory while it holds.
+    """The neighborhood of the active images on the project's similarity map, kept in memory while it holds.
 
     Args:
         project_dir: Folder of the project.
         active: Ids of the active images; others are left out.
 
     Returns:
-        The neighbourhood, or None without the map's embeddings.
+        The neighborhood, or None without the map's embeddings.
     """
     store = SimilarityStore(project_dir)
     if not store.vectors_path.exists():
@@ -156,12 +156,12 @@ def cutoffs(hood: Neighbourhood, near: float) -> dict[str, float]:
     Distances at or below the near-duplicate limit are left out of the percentiles: those images are copies.
 
     Args:
-        hood: The neighbourhood of the map.
+        hood: The neighborhood of the map.
         near: The near-duplicate limit (``Thresholds.embedding_distance``).
 
     Returns:
         ``{"default", "min", "max"}`` cosine distances rounded up to 4 decimals (all equal to ``near`` when no
-        image has a neighbour farther than it).
+        image has a neighbor farther than it).
     """
     nearest = hood.distance[:, 0] if hood.distance.size else np.zeros(0)
     apart = nearest[nearest > near]
@@ -173,15 +173,15 @@ def cutoffs(hood: Neighbourhood, near: float) -> dict[str, float]:
 
 
 def group_images(hood: Neighbourhood, cutoff: float, duplicate_of: dict[str, str]) -> list[dict[str, Any]]:
-    """Group the images around centres, each image within ``cutoff`` of its group's centre.
+    """Group the images around centers, each image within ``cutoff`` of its group's center.
 
-    The image with the most neighbours within the cut-off is a centre first and takes those that are in no
+    The image with the most neighbors within the cut-off is a center first and takes those that are in no
     group yet; then the next one. A group needs images of at least two different duplicate groups (two copies
     of one photo are a near duplicate, not a group of similar images).
 
     Args:
-        hood: The neighbourhood of the map.
-        cutoff: The largest cosine distance between an image and its group's centre.
+        hood: The neighborhood of the map.
+        cutoff: The largest cosine distance between an image and its group's center.
         duplicate_of: Duplicate id -> id of the image it repeats (:func:`load_duplicate_of`).
 
     Returns:

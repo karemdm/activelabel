@@ -174,7 +174,7 @@ def selection_key(metric: str, targets: list[str]) -> str:
     """The value of the results that picks the best epoch, stops early and ranks a grid (#885).
 
     With more than one target the mean RMSE or MAE in real units lets a target of large scale (a mass in
-    grams) hide a small one (an age in years); the normalised mean (``rmse_norm``, ``mae_norm``) weighs them
+    grams) hide a small one (an age in years); the normalized mean (``rmse_norm``, ``mae_norm``) weighs them
     alike, as the training loss does. With one target, and for R² (already without unit), the metric itself.
 
     Args:

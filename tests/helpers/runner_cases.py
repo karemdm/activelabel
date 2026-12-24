@@ -30,7 +30,7 @@ def new_run(state, **params):
 
 
 class LicensedEnv(FakeEnv):
-    """The fake environment with the licence check of the real one."""
+    """The fake environment with the license check of the real one."""
 
     def ensure(self, packages, check, step):
         LicenceStore(self.workspace).require(licences_of_packages(packages))
@@ -198,7 +198,7 @@ def _broken_store(**_fields):
 
 
 def add_own_model(state, mapping=None, **changes):
-    """An own checkpoint of a catalogue architecture, with the settings a person gave; returns its number."""
+    """An own checkpoint of a catalog architecture, with the settings a person gave; returns its number."""
     card = new_card({"format": "checkpoint", "file": "weights.pt"}, {"licence": "MIT"})
     card.update(model="resnet18", task_kind="classification", categories=["a", "b"], input={"size": 160})
     card.update(mapping=mapping or {}, classes=sorted(set((mapping or {}).values())), **changes)

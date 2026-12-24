@@ -127,7 +127,7 @@ def apply_plan(
         store, project_id, remote, settings, plan, rid, tmap, run.warnings
     )
 
-    # Writing tracked objects makes the tool re-interpolate their neighbouring frames (and a tool may
+    # Writing tracked objects makes the tool re-interpolate their neighboring frames (and a tool may
     # give a track a new id): read the touched tasks again and take their tracked frames as they are now
     refreshed = _refresh_tracked(
         remote, settings, rid, run.project, decisions, push_ids, items, run.local, pull_ids, final_action
@@ -281,7 +281,7 @@ def _refresh_tracked(
     """Tracked frames of the tasks a push touched, as the tool has them now: ``{image_id: labels}``.
 
     Only frames with a tracked object (here or there) are taken, and only when they had no pending
-    change here (pushed now, or equal to their labels at the last synchronisation), so nothing made
+    change here (pushed now, or equal to their labels at the last synchronization), so nothing made
     here is lost.
 
     Args:

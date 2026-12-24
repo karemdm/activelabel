@@ -6,7 +6,7 @@ CENTERS = np.array([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]])
 
 
 def clusters(per_cluster=4, seed=0):
-    """Points around three far-apart centres (cluster of row k: ``k // per_cluster``), cluster 0 first."""
+    """Points around three far-apart centers (cluster of row k: ``k // per_cluster``), cluster 0 first."""
     rng = np.random.default_rng(seed)
     rows = [centre + rng.normal(0, 0.05, 3) for centre in CENTERS for _ in range(per_cluster)]
     return np.array(rows)
@@ -155,7 +155,7 @@ def blob_and_outlier():
 def test_typical_pick_is_the_dense_point_not_the_one_closest_to_the_centre():
     points = blob_and_outlier()
     closest_to_centre = int(np.argmin(np.linalg.norm(points - points.mean(axis=0), axis=1)))
-    assert closest_to_centre == 30  # what a k-means centre pick would take: the lone point
+    assert closest_to_centre == 30  # what a k-means center pick would take: the lone point
     pick = diversity.typical_by_cluster(points, np.zeros(len(points), dtype=int), 1)
     assert pick[0] < 30  # a point of the dense blob
 

@@ -245,7 +245,7 @@ def spec_of(scene: Scene, number: int, model_id: str) -> dict[str, Any]:
     Args:
         scene: the project.
         number: dataset version.
-        model_id: catalogue model.
+        model_id: catalog model.
 
     Returns:
         The spec.
@@ -349,8 +349,8 @@ def poly(*rings: Ring, bbox: tuple[float, float, float, float] | None = None, cl
 def paint(rings: tuple[Ring, ...], width: int, height: int, value: int = 1) -> np.ndarray:
     """An independent rendering of rings (absolute pixels, pixel-edge convention) with PIL.
 
-    PIL takes an integer coordinate as a pixel centre: the rings are drawn four times larger and each pixel
-    reads the sub-pixel at its centre (4c + 2 is 4 (c + 0.5)), so a pixel is inside when its centre is.
+    PIL takes an integer coordinate as a pixel center: the rings are drawn four times larger and each pixel
+    reads the sub-pixel at its center (4c + 2 is 4 (c + 0.5)), so a pixel is inside when its center is.
 
     Args:
         rings: the rings.
@@ -450,7 +450,7 @@ def edit_pose(truth: Truth) -> Truth:
 # classification
 # ---------------------------------------------------------------------------------------------------
 def tag_truth() -> dict[int, str]:
-    """Image 0..8 labelled in turn cat, dog, bird; image 9 is not labelled."""
+    """Image 0..8 labeled in turn cat, dog, bird; image 9 is not labeled."""
     return {k: CLASSES[k % 3] for k in range(9)}
 
 

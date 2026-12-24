@@ -1,7 +1,7 @@
 """Summary of a replicas run (#965): one configuration trained with several seeds.
 
 The spread between seeds says how much of a difference between two trainings is luck. Each metric of the
-validation and test results is summarised by its mean over the seeds, the sample standard deviation and the
+validation and test results is summarized by its mean over the seeds, the sample standard deviation and the
 95 % confidence interval of the mean (Student's t, two-sided). With K-fold, a seed's value is the mean over
 its folds.
 """
@@ -18,7 +18,7 @@ T95 = (
     2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
     2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
 )  # fmt: skip
-#: the parts of a training's results that are summarised
+#: the parts of a training's results that are summarized
 SPLITS = ("val", "test")
 
 
@@ -54,7 +54,7 @@ def mean_ci(values: list[float]) -> dict[str, Any]:
 
 
 def summarize(entries: list[dict[str, Any]], results: dict[str, dict[str, Any] | None]) -> dict[str, Any]:
-    """Summarise the metrics of the replicas of a run.
+    """Summarize the metrics of the replicas of a run.
 
     Args:
         entries: the ``children`` of ``run.json`` (``id``, ``values`` with the child's ``seed``).

@@ -110,7 +110,7 @@ class _ZipTooLarge(Exception):
 
 
 #: Pillow modes of images with more than 8 bits per channel that it cannot turn into RGB faithfully (#620);
-#: 16-bit colour PNGs open as 8-bit RGB and are fine. CMYK, palette and alpha images convert well.
+#: 16-bit color PNGs open as 8-bit RGB and are fine. CMYK, palette and alpha images convert well.
 HIGH_DEPTH_MODES = frozenset({"I;16", "I;16B", "I;16L", "I;16N", "I", "F"})
 
 
@@ -127,7 +127,7 @@ def _is_project_package(names: set[str]) -> bool:
 
 
 def _clean_name(name: str) -> str | None:
-    """Normalised relative name, or None when it is absolute (``/``, ``C:/``) or climbs out with ``..``.
+    """Normalized relative name, or None when it is absolute (``/``, ``C:/``) or climbs out with ``..``.
 
     A colon elsewhere in the name (``a:b.png``) is fine: files are stored under their id.
 
@@ -243,7 +243,7 @@ def read_image(path: Path) -> tuple[int, int, str]:
         raise ValueError("corrupt") from exc
     if extension is None:
         raise ValueError("unsupported")
-    if mode in HIGH_DEPTH_MODES:  # 16-bit grey or 32-bit: turned into RGB as is, it would become all white
+    if mode in HIGH_DEPTH_MODES:  # 16-bit gray or 32-bit: turned into RGB as is, it would become all white
         raise ValueError("high_bit_depth")
     if orientation in (5, 6, 7, 8):
         width, height = height, width
@@ -283,7 +283,7 @@ class _Ingester:
             message: what is being done (the name of the file).
 
         Raises:
-            Cancelled: the user cancelled.
+            Cancelled: the user canceled.
         """
         if self.progress is not None:
             self.progress.update(self.done, self.total, message)
@@ -550,7 +550,7 @@ def ingest_files(
         What was added, skipped as duplicate, rejected, and annotation files found in zips.
 
     Raises:
-        Cancelled: the user cancelled; images stored so far stay in the manifest.
+        Cancelled: the user canceled; images stored so far stay in the manifest.
     """
     ingester = _Ingester(manifest, progress)
     try:
@@ -584,7 +584,7 @@ def ingest_frames(
 
     Raises:
         ValueError: a frame could not be stored (unreadable or already present).
-        Cancelled: the user cancelled; the frames stored so far are removed again.
+        Cancelled: the user canceled; the frames stored so far are removed again.
     """
     ingester = _Ingester(manifest, progress)
     items = list(frames)
@@ -681,7 +681,7 @@ def ingest_folder(
 
     Raises:
         ValueError: see :func:`check_folder`.
-        Cancelled: the user cancelled; images stored so far stay in the manifest.
+        Cancelled: the user canceled; images stored so far stay in the manifest.
     """
     target = check_folder(folder, import_root)
     assert import_root is not None  # check_folder refused otherwise

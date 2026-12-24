@@ -3,7 +3,7 @@
 Draws a few random variants of one training image with the techniques a run would apply, through the same
 functions as the training workers (``augment.py``, with the targets of ``detection.py`` and the class masks
 of ``segmentation.py``), and the labels moved with them: boxes, instance masks, class masks and keypoints.
-Each keypoint keeps the colour of its index, so a horizontal flip that swaps the left/right pairs shows.
+Each keypoint keeps the color of its index, so a horizontal flip that swaps the left/right pairs shows.
 Standalone like the workers: it runs in the training environment, outside the queue, and trains nothing.
 
 Spec: ``kind`` (a kind of task), ``item`` (the item of a run's spec: ``path`` and ``objects``), ``classes``,
@@ -77,14 +77,14 @@ def load_spec(path: str | Path) -> dict[str, Any]:
 
 
 def colour(index: int, total: int) -> tuple[int, int, int]:
-    """A colour of its own for each index (evenly spread hues).
+    """A color of its own for each index (evenly spread hues).
 
     Args:
         index: Index of the class or keypoint.
         total: How many there are.
 
     Returns:
-        The RGB colour.
+        The RGB color.
     """
     red, green, blue = colorsys.hsv_to_rgb((index / max(total, 1)) % 1.0, 0.85, 1.0)
     return round(red * 255), round(green * 255), round(blue * 255)
@@ -108,12 +108,12 @@ def shrink(image: Any, max_side: int) -> tuple[Any, float]:
 
 
 def tint(image: Any, mask: Array, rgb: tuple[int, int, int]) -> Any:
-    """The image with the pixels of a mask tinted by a colour.
+    """The image with the pixels of a mask tinted by a color.
 
     Args:
         image: RGB PIL image (already at the size shown).
         mask: Boolean or 0/1 array of the image before it was shrunk.
-        rgb: The colour.
+        rgb: The color.
 
     Returns:
         The tinted image.
@@ -129,7 +129,7 @@ def draw_objects(image: Any, target: dict[str, Array], classes: int, max_side: i
     Args:
         image: RGB PIL image the target is in.
         target: ``boxes`` (N, 4) in pixels, ``labels`` (N,) = class + 1, maybe ``masks`` and ``keypoints``.
-        classes: How many classes the project has (for the colours).
+        classes: How many classes the project has (for the colors).
         max_side: Longest side of the picture.
 
     Returns:

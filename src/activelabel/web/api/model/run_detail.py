@@ -221,7 +221,7 @@ def delete_run(
 
 @router.post("/projects/{project_id}/runs/{number}/resume")
 def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Queue a failed or cancelled run again: it goes on from its last checkpoint (same number, same folder).
+    """Queue a failed or canceled run again: it goes on from its last checkpoint (same number, same folder).
 
     Args:
         project_id: Id of the project.

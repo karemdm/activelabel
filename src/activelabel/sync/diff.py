@@ -604,7 +604,7 @@ def apply(
         image_ids: the images of the session.
         new_labels: labels brought back from the tool, by image id.
         reason: why the backup is made (see :data:`activelabel.workspace.backups.REASONS`): ``apply`` for a
-            FiftyOne session, ``sync`` for a CVAT synchronisation.
+            FiftyOne session, ``sync`` for a CVAT synchronization.
         last_session: the edit session applied (``{tool, session, at}``), recorded in the annotations'
             ``source`` as ``last_session`` next to the original import information; None records nothing.
         image_tags: the image tags brought back from the tool, by image id: they become the tags of those

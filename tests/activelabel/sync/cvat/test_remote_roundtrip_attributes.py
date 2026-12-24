@@ -105,7 +105,7 @@ def test_a_value_changed_in_cvat_is_a_remote_change(attributed: Env) -> None:
     srv.edit_attribute(env.tid, shape["id"], "size", "3")
     p, _ = sync(env)
     assert (p["pull"], p["push"], p["conflicts"]) == (1, 0, [])
-    assert cat_of(env).attributes == {"checked": True, "size": 3.0}  # the default colour is not stored
+    assert cat_of(env).attributes == {"checked": True, "size": 3.0}  # the default color is not stored
     again = plan(env)
     assert (again["pull"], again["push"], again["conflicts"]) == (0, 0, [])
 

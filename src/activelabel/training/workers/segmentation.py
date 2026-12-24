@@ -321,7 +321,7 @@ def _loader_of(spec: dict[str, Any], batch: int, workers: int, generator: Any) -
     groups = [sorted({o["label"] for o in item["objects"]}) for item in spec["parts"]["train"]]
     draws = sampling_weights.sample_weights(groups, sampling)
     emit("log", message=sampling_weights.describe_sampling(sampling, draws))
-    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
+    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favor rare classes twice
     loader = partial(
         make_loader,
         classes=spec["classes"],

@@ -1,9 +1,9 @@
 """The label check of a classification without a trained model (#1295): an initial estimate (NumPy only).
 
-It uses the embeddings of the similarity map. For each labelled image two guesses are made *without* it, and
+It uses the embeddings of the similarity map. For each labeled image two guesses are made *without* it, and
 averaged:
 
-- a **neighbour vote**: the weighted vote of the ``K`` most similar labelled images (cosine), leaving out the
+- a **neighbor vote**: the weighted vote of the ``K`` most similar labeled images (cosine), leaving out the
   image itself and every image of its own near-duplicate group, so a copy never vouches for its twin;
 - a **cross-validated head**: a ridge regression to the one-hot classes fitted on the other folds, the folds
   being whole near-duplicate groups (group k-fold), so the image is scored by a head that never saw it or a
@@ -26,7 +26,7 @@ from activelabel.curation.label_check import scores as label_scores
 
 Array = np.ndarray
 
-K = 5  # neighbours that vote
+K = 5  # neighbors that vote
 FOLDS = 5  # folds of the cross-validated head (fewer when there are fewer groups)
 MIN_GROUPS = 3  # near-duplicate groups a class needs to count
 MIN_CLASSES = 2  # classes with enough groups needed for the check
@@ -43,7 +43,7 @@ def unit_rows(matrix: Array) -> Array:
         matrix: The rows.
 
     Returns:
-        The normalised rows, float64.
+        The normalized rows, float64.
     """
     values = np.asarray(matrix, dtype=np.float64)
     norms = np.linalg.norm(values, axis=1, keepdims=True)
@@ -66,7 +66,7 @@ def one_hot(y: Array, classes: int) -> Array:
 
 
 def ridge_fit(x: Array, y: Array, classes: int, lam: float = RIDGE) -> tuple[Array, Array]:
-    """Fit a ridge regression to the one-hot classes in closed form (the intercept is not penalised).
+    """Fit a ridge regression to the one-hot classes in closed form (the intercept is not penalized).
 
     Args:
         x: The examples, ``(n, dim)``.
@@ -98,10 +98,10 @@ def knn_votes(sims: Array, y: Array, classes: int, k: int = K) -> Array:
         sims: Cosine of each query to each example, ``(m, n)``; ``-inf`` for an example that must not vote.
         y: The class index of each example.
         classes: The number of classes.
-        k: The neighbours that vote.
+        k: The neighbors that vote.
 
     Returns:
-        ``(m, classes)`` shares adding up to 1 (an even split when no example may vote); when every neighbour
+        ``(m, classes)`` shares adding up to 1 (an even split when no example may vote); when every neighbor
         has a cosine of 0 or less they vote with the same weight.
     """
     order = np.argsort(-sims, axis=1, kind="stable")[:, : min(k, sims.shape[1])]
@@ -205,7 +205,7 @@ def head_probabilities(x: Array, y: Array, classes: int, groups: Sequence[str]) 
 
 
 def neighbour_probabilities(x: Array, y: Array, classes: int, groups: Sequence[str]) -> tuple[Array, Array]:
-    """Vote the class of every image from its labelled neighbours outside its own near-duplicate group.
+    """Vote the class of every image from its labeled neighbors outside its own near-duplicate group.
 
     Args:
         x: The unit embeddings, ``(n, dim)``.
@@ -214,7 +214,7 @@ def neighbour_probabilities(x: Array, y: Array, classes: int, groups: Sequence[s
         groups: The near-duplicate group of each image.
 
     Returns:
-        The vote shares ``(n, classes)`` and whether each image has a neighbour to vote ``(n,)`` (an image
+        The vote shares ``(n, classes)`` and whether each image has a neighbor to vote ``(n,)`` (an image
         whose whole group is the data set has none).
     """
     names = {name: code for code, name in enumerate(sorted(set(groups)))}
@@ -231,7 +231,7 @@ def neighbour_probabilities(x: Array, y: Array, classes: int, groups: Sequence[s
 
 
 def probabilities(vectors: Array, y: Array, classes: int, groups: Sequence[str]) -> tuple[Array, Array]:
-    """The estimated probability of each class for every image: the mean of the neighbour vote and the head.
+    """The estimated probability of each class for every image: the mean of the neighbor vote and the head.
 
     Args:
         vectors: The embeddings, ``(n, dim)``.
@@ -240,8 +240,8 @@ def probabilities(vectors: Array, y: Array, classes: int, groups: Sequence[str])
         groups: The near-duplicate group of each image.
 
     Returns:
-        ``(n, classes)`` probabilities (an even split for an image with no neighbour) and whether each image
-        has a neighbour.
+        ``(n, classes)`` probabilities (an even split for an image with no neighbor) and whether each image
+        has a neighbor.
     """
     x = unit_rows(vectors)
     votes, has_neighbour = neighbour_probabilities(x, y, classes, groups)
@@ -256,14 +256,14 @@ def estimate_rows(
     """The rows of the label check estimated without a model, as :mod:`.check` makes them with one.
 
     Args:
-        ids: The labelled images, one per row of ``vectors``.
+        ids: The labeled images, one per row of ``vectors``.
         vectors: Their embeddings, ``(n, dim)``.
         labels: The class of each image.
         groups: The near-duplicate group of each image (an image alone is its own group).
 
     Returns:
         Image id to its row (``mistakenness``, ``missing``, ``spurious``, ``hardness``, ``issue``,
-        ``suggested`` and ``confidence``) for every image that has a neighbour outside its group; None when
+        ``suggested`` and ``confidence``) for every image that has a neighbor outside its group; None when
         there is not enough data (see :func:`enough`).
     """
     if not enough(labels, groups):

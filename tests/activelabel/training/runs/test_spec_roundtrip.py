@@ -242,7 +242,7 @@ def test_keypoint_box_covers_the_points_when_a_point_was_moved_outside_the_store
 
 
 def test_regression_edits_reach_the_values_the_worker_trains_on(tmp_path: Path) -> None:
-    """A value changed after version 1 is in version 2's spec, and the worker reads it normalised."""
+    """A value changed after version 1 is in version 2's spec, and the worker reads it normalized."""
     reg = load_worker("regression")
     client, state = make_client(tmp_path)
     made = client.post("/api/projects", json={"name": "R", "task": "regression", "classes": ["age"]})

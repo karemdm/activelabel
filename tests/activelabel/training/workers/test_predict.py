@@ -200,9 +200,9 @@ def test_a_classification_sends_its_logits_on_request(module, tmp_path, capsys, 
 
 
 class _ColourNet:
-    """A tiny ImageNet-like classifier: four outputs, fixed weights of the mean colour; remembers its inputs.
+    """A tiny ImageNet-like classifier: four outputs, fixed weights of the mean color; remembers its inputs.
 
-    Output 1 follows blue and output 2 red (after the ImageNet normalisation), the others stay at zero.
+    Output 1 follows blue and output 2 red (after the ImageNet normalization), the others stay at zero.
     """
 
     def __init__(self):
@@ -223,7 +223,7 @@ class _ColourNet:
 def test_a_public_imagenet_network_writes_the_mapped_class_of_its_best_category(
     module, tmp_path, capsys, monkeypatch
 ):
-    """#728, end to end in the worker: built by the classification worker, centre-cropped, mapped."""
+    """#728, end to end in the worker: built by the classification worker, center-cropped, mapped."""
     if torch is None:
         pytest.skip("needs torch")
     monkeypatch.syspath_prepend(str(WORKERS))  # predict imports the worker that builds the network
@@ -401,7 +401,7 @@ def test_tta_halves_an_off_centre_box_only_one_view_agrees_with(module):
 def test_tta_swaps_the_left_and_right_keypoints_back(module):
     if torch is None:
         pytest.skip("needs torch")
-    # a centred box whose point 0 (left) is at x=180 and point 1 (right) at x=220, on any photo
+    # a centered box whose point 0 (left) is at x=180 and point 1 (right) at x=220, on any photo
     model = _BoxAt([150.0, 35.0, 250.0, 45.0], [[180.0, 40.0, 1.0], [220.0, 40.0, 1.0]])
     image = Image.new("RGB", (400, 200))
     swapped = module.infer_views(_detector_run(module, model, "keypoints", [[0, 1]]), image)

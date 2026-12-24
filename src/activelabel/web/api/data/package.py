@@ -44,7 +44,7 @@ def start_project_export(project_id: int, body: PackageBody, state: AppState = S
     The package holds the images, annotations, tasks and dataset versions, and optionally the saved models
     and the ended runs.
 
-    The job reports the files written and can be cancelled; when it is done, :func:`download_project_export`
+    The job reports the files written and can be canceled; when it is done, :func:`download_project_export`
     serves the zip.
 
     Args:
@@ -86,7 +86,7 @@ def _export_job(
         runs: Also the ended runs.
         target: The zip to write.
         filename: The name the download gets.
-        progress: The handle of the job (cancelling it stops the export and removes the zip).
+        progress: The handle of the job (canceling it stops the export and removes the zip).
 
     Returns:
         The package's ``counts`` and ``contents``, with ``file`` (the zip's name in the exports folder) and

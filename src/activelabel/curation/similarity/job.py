@@ -240,7 +240,7 @@ def run(
     """
     store = similarity.SimilarityStore(project_dir)
     with store.lock:
-        if store.read().get("status") != QUEUED:  # cancelled while waiting
+        if store.read().get("status") != QUEUED:  # canceled while waiting
             return
         store.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     tmp: Path | None = None
@@ -337,7 +337,7 @@ def _apply_grouping(
 def refresh_duplicates(manifest: Manifest) -> None:
     """Flag the issues again after a new map, so its near pairs join the near duplicates (#608).
 
-    Nothing is done for a project whose images were never analysed (they have no measures yet). A failure
+    Nothing is done for a project whose images were never analyzed (they have no measures yet). A failure
     is logged: the map is ready either way.
 
     Args:

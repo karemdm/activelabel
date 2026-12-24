@@ -50,5 +50,5 @@ def test_trimmed_keeps_the_first_classes_their_colours_and_the_total():
     names = [f"c{i}" for i in range(30)]
     item = pl.trimmed({"id": 1, "classes": names, "class_colors": {"c0": "#111", "c29": "#999"}})
     assert item["classes"] == names[: pl.CLASSES_SHOWN] and item["class_count"] == 30
-    assert item["class_colors"] == {"c0": "#111"}  # the colour of a class that is not listed goes with it
+    assert item["class_colors"] == {"c0": "#111"}  # the color of a class that is not listed goes with it
     assert pl.trimmed({"id": 2})["class_count"] == 0

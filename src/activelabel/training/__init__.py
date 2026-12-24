@@ -1,1 +1,1 @@
-"""Training of models: catalogue, runs, environment and runner (see docs/TRAINING.md)."""
+"""Training of models: catalog, runs, environment and runner (see docs/TRAINING.md)."""

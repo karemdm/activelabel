@@ -2,7 +2,7 @@
 
 Unique project name, task inference (majority vote, polygon -> box conversion, kinds that do not
 fit are dropped and counted), creation of the project and its rollback when the import fails or is
-cancelled, and the final report. Secrets never reach this module.
+canceled, and the final report. Secrets never reach this module.
 """
 
 from __future__ import annotations
@@ -194,7 +194,7 @@ class FixedMessage(Progress):
         self._inner.update(done, total, self._message)
 
     def check(self) -> None:
-        """Raise Cancelled when the job was cancelled."""
+        """Raise Canceled when the job was canceled."""
         self._inner.check()
 
     def tag(self, **params: Any) -> None:
@@ -210,7 +210,7 @@ class FixedMessage(Progress):
 def new_project(
     store: ProjectStore, origin: Origin, name: str, description: str, hint: Task
 ) -> Iterator[Project]:
-    """Create the project; delete it again when the block fails or the job is cancelled.
+    """Create the project; delete it again when the block fails or the job is canceled.
 
     Args:
         store: Where the project is created.

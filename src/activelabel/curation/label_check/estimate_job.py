@@ -6,7 +6,7 @@ with the embeddings of the similarity map and the near-duplicate groups of the c
 (:mod:`activelabel.curation.label_check.estimate`, ``source`` ``estimate``). Both keep their state and rows in
 the same ``mistakenness.json``, with the same shape; the estimate has no model, no device and no data split
 part. It runs in the CPU lane of the global queue. The labels are never changed. Limited to a scope of the map
-(#1339), the estimate still compares every labelled image but keeps the rows of the scope only.
+(#1339), the estimate still compares every labeled image but keeps the rows of the scope only.
 """
 
 from __future__ import annotations
@@ -82,10 +82,10 @@ def _predicts(runner: TrainingRunner, project_id: int, number: int) -> bool:
 
 
 def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, list[str], list[str]]:
-    """What the estimate looks at: the labelled images that have an embedding, their class and group.
+    """What the estimate looks at: the labeled images that have an embedding, their class and group.
 
     Args:
-        project: The project (an image labelled with a class it no longer has is left out).
+        project: The project (an image labeled with a class it no longer has is left out).
         project_dir: Folder of the project.
 
     Returns:
@@ -94,7 +94,7 @@ def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, 
     Raises:
         CodedError: ``label_check_needs_model`` for a task other than classification;
             ``similarity_map_needed`` without the embeddings of the similarity map; ``no_labelled_images``
-            when no active labelled image has one.
+            when no active labeled image has one.
     """
     if project.task is not Task.CLASSIFICATION:
         raise CodedError(
@@ -191,7 +191,7 @@ def start(
 
 
 def run(project: Project, project_dir: Path, progress: Progress) -> None:
-    """Body of the job: estimate the rows of the labelled images, then show them in FiftyOne if installed.
+    """Body of the job: estimate the rows of the labeled images, then show them in FiftyOne if installed.
 
     Args:
         project: The project.
@@ -201,7 +201,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
     state = label_check_job.store(project_dir)
     with state.lock:
         data = state.read()
-        if data.get("status") != QUEUED:  # cancelled while waiting
+        if data.get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now(), phase="scoring", done=0, total=0, message="")
     try:

@@ -144,7 +144,7 @@ def rename_classes(project_dir: Path, renames: dict[str, str]) -> dict[str, int]
 
 
 def rename_project_classes(store: ProjectStore, project_id: int, renames: list[dict[str, str]]) -> str:
-    """Rename classes of a project: its list, colours, ground truth (after a backup) and models.
+    """Rename classes of a project: its list, colors, ground truth (after a backup) and models.
 
     The saved models, training runs and pre-annotation runs follow the new name (see
     :mod:`activelabel.workspace.renames`).

@@ -130,7 +130,7 @@ def get_labels(
     Args:
         project_id: Id of the project.
         image_id: Id of the image.
-        schema: Whether to add the classes, colours, keypoints and attributes of the project (``false``: a
+        schema: Whether to add the classes, colors, keypoints and attributes of the project (``false``: a
             reader that already has them, such as the annotator, #1957).
         state: The shared state of the application.
 

@@ -245,7 +245,7 @@ def settled(store, n):
 
 
 def saved_model_project(tmp_path, images=8):
-    """A classification project (classes a, b; every image labelled) with a saved model m1 and fake workers.
+    """A classification project (classes a, b; every image labeled) with a saved model m1 and fake workers.
 
     Args:
         tmp_path: A folder of the test.

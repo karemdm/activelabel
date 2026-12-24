@@ -79,7 +79,7 @@ def test_mask_polygons_drop_specks():
 
 @pytest.mark.parametrize("side", [5, 10, 32])
 def test_mask_polygons_follow_the_pixel_edges(side):
-    """#879: the ring of a square of pixels runs on its edges (CVAT/COCO), not through the border centres."""
+    """#879: the ring of a square of pixels runs on its edges (CVAT/COCO), not through the border centers."""
     mask = np.zeros((50, 60), dtype=bool)
     mask[7 : 7 + side, 9 : 9 + side] = True
     (ring,) = preannotate.mask_polygons(mask, min_region=0)

@@ -2,10 +2,10 @@
 
 Everything comes from the embeddings of the similarity map (:mod:`activelabel.images.similarity_index`): no
 new model runs. For a classification project, each image with exactly one class is compared with every other
-such image (cosine distance of the normalised embeddings, a block of rows at a time, as
+such image (cosine distance of the normalized embeddings, a block of rows at a time, as
 :func:`~activelabel.images.similarity_index.near_pairs` does). Two measures per pair of classes A and B:
 
-- the neighbour share: the fraction of the images of A whose nearest image is one of B (and of B whose
+- the neighbor share: the fraction of the images of A whose nearest image is one of B (and of B whose
   nearest is one of A), which says how often a nearest-neighbour classifier would answer the other class;
 - the centroid similarity: the cosine of the mean embeddings of A and B.
 
@@ -95,7 +95,7 @@ def neighbours(vectors: np.ndarray, names: list[str]) -> Neighbours:
         distances = unit[start:stop] @ grouped.T
         np.subtract(1.0, distances, out=distances)
         np.clip(distances, 0.0, 2.0, out=distances)
-        distances[np.arange(stop - start), column[start:stop]] = np.inf  # not its own neighbour
+        distances[np.arange(stop - start), column[start:stop]] = np.inf  # not its own neighbor
         nearest[start:stop] = order[np.argmin(distances, axis=1)]
         to_class[start:stop] = np.minimum.reduceat(distances, starts, axis=1)
     return Neighbours(classes, labels, nearest, to_class)
@@ -105,7 +105,7 @@ def _pair(found: Neighbours, ids: list[str], a: int, b: int) -> dict[str, Any]:
     """The measures and the border of one pair of classes.
 
     Args:
-        found: The neighbours of the rows.
+        found: The neighbors of the rows.
         ids: Image id of each row.
         a: Index of the first class.
         b: Index of the second class.
@@ -141,10 +141,10 @@ def _pair(found: Neighbours, ids: list[str], a: int, b: int) -> dict[str, Any]:
 
 
 def centroid_similarity(vectors: np.ndarray, labels: np.ndarray, a: int, b: int) -> float:
-    """Cosine similarity of the mean (normalised) embeddings of two classes.
+    """Cosine similarity of the mean (normalized) embeddings of two classes.
 
     Args:
-        vectors: Embeddings, one row per image, normalised to length 1.
+        vectors: Embeddings, one row per image, normalized to length 1.
         labels: The class index of each row.
         a: Index of the first class.
         b: Index of the second class.

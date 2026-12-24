@@ -106,7 +106,7 @@ class APAccumulator:
 
     AP is averaged over IoU thresholds .50:.05:.95 (``ap50_95``) and also reported at .50 (``ap50``);
     the mean is taken over the classes that have ground truth. Ground-truth objects marked as ignored
-    (as COCO does for a pose without labelled points) are not counted, and a detection that only
+    (as COCO does for a pose without labeled points) are not counted, and a detection that only
     matches an ignored object is dropped (neither a true nor a false positive); so is a detection marked
     as ignored that matches nothing (COCO's ``areaRng``: one outside the size being measured).
     """
@@ -296,8 +296,8 @@ def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None, sigmas
     ``pred`` and ``gt`` are ``(N, K, 3)`` absolute ``[x, y, visibility]``; ``areas`` is the scale
     ``s**2`` of each ground-truth object (:class:`DetectionEvaluation` gives ``0.53 x`` its box area). Point
     ``k`` has the tolerance ``sigmas[k]`` (the default, :data:`DEFAULT_KEYPOINT_SIGMA` for every point, does
-    not depend on the number of points, #878); only the ground truth's labelled points count. An object
-    without labelled points has OKS 0, or, with ``boxes``, COCO's value: every predicted point is measured to
+    not depend on the number of points, #878); only the ground truth's labeled points count. An object
+    without labeled points has OKS 0, or, with ``boxes``, COCO's value: every predicted point is measured to
     the object's box enlarged to three times its size (0 inside it), so a detection on such an object can
     match it and be ignored with it.
 
@@ -356,7 +356,7 @@ class DetectionEvaluation:
 
     The torchvision/transformers worker and the YOLO worker give their predictions here, so their numbers
     come from the same matching and the same AP: box AP always, mask AP for instances (``task`` ``instance``)
-    and OKS AP for keypoints (a pose without labelled points is ignored, as COCO does). The curves follow the
+    and OKS AP for keypoints (a pose without labeled points is ignored, as COCO does). The curves follow the
     objects the task draws (masks for instances, boxes otherwise) and so does the confusion matrix.
 
     Attributes:
@@ -387,7 +387,7 @@ class DetectionEvaluation:
             pred: the detections: ``boxes`` (xyxy pixels), ``scores``, ``labels`` (0-based) and, by task,
                 ``masks`` (``(N, H, W)``, above 0 inside) or ``keypoints`` (``(N, K, 3)`` pixels).
             gt: the objects: ``boxes``, ``labels`` (0-based) and, by task, ``masks`` or ``keypoints``
-                (``(M, K, 3)``, visibility 0 for a point not labelled).
+                (``(M, K, 3)``, visibility 0 for a point not labeled).
             size: ``(width, height)`` of the image, for the box AP by object size (None: not counted there).
         """
         ious = box_iou(pred["boxes"], gt["boxes"])
@@ -403,7 +403,7 @@ class DetectionEvaluation:
             boxes = np.asarray(gt["boxes"], dtype=np.float64).reshape(-1, 4)
             areas = KEYPOINT_AREA_FACTOR * (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
             oks = oks_matrix(pred["keypoints"], gt["keypoints"], areas, boxes, self.sigmas)
-            # COCO ignores poses without labelled points
+            # COCO ignores poses without labeled points
             unlabelled = ~(np.asarray(gt["keypoints"])[..., 2] > 0).any(1)
             self._points.add(pred["scores"], pred["labels"], gt["labels"], oks, unlabelled)
 

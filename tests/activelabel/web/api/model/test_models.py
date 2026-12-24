@@ -89,7 +89,7 @@ def test_public_catalog_lists_models_with_the_project_classes(env: tuple[TestCli
 
 
 def test_the_public_catalog_can_say_only_how_many_models_it_has(env: tuple[TestClient, int]) -> None:
-    """#1765: the screen asks only whether there are public models, not the whole catalogue."""
+    """#1765: the screen asks only whether there are public models, not the whole catalog."""
     client, pid = env
     whole = client.get(f"/api/projects/{pid}/models/public-catalog").json()
     assert client.get(f"/api/projects/{pid}/models/public-catalog", params={"count": True}).json() == {
@@ -144,7 +144,7 @@ class FakeJob:
 
 
 class FakeQueue:
-    """Stands for the queue of the runner: a job is accepted and stays queued until it is cancelled."""
+    """Stands for the queue of the runner: a job is accepted and stays queued until it is canceled."""
 
     def __init__(self) -> None:
         self.on_cancel: Any = None
@@ -497,7 +497,7 @@ def test_deleting_a_model_removes_its_pre_annotation_runs_and_their_files(
 
 
 def test_a_queued_export_lists_its_place_and_can_be_cancelled(own: tuple[TestClient, AppState, int]) -> None:
-    """#1759: the list says where a queued export waits; cancelling it marks it cancelled."""
+    """#1759: the list says where a queued export waits; canceling it marks it canceled."""
     client, state, pid = own
     add_onnx(client, pid)
     ModelStore(state.store.dir(pid)).set_export(1, "onnx", status="queued", job="gone")

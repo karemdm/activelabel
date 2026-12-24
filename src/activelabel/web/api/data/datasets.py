@@ -446,7 +446,7 @@ def start_dataset_export(
     """Start writing the version as a zip in YOLO, COCO or CSV format (see docs/DATASETS.md).
 
     The version is checked first, so a refusal (a format the task cannot have, images gone from the project)
-    is answered here and no job starts. The job reports the images written and can be cancelled; when it is
+    is answered here and no job starts. The job reports the images written and can be canceled; when it is
     done, :func:`download_dataset_export` serves the zip.
 
     Args:
@@ -505,7 +505,7 @@ def _export_job(
         images: Whether the image files go into the zip.
         target: The zip to write.
         filename: The name the download gets.
-        progress: The handle of the job (cancelling it stops the export and removes the zip).
+        progress: The handle of the job (canceling it stops the export and removes the zip).
 
     Returns:
         The summary of :func:`check_export` with ``file`` (the zip's name in the exports folder) and

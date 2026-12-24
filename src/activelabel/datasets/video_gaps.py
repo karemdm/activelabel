@@ -101,7 +101,7 @@ def gap_ids(
     Args:
         frames_of: video id -> its candidate frames.
         times: image id -> time in its video in seconds (None = unknown).
-        protected: frames that keep their neighbourhood (val/test).
+        protected: frames that keep their neighborhood (val/test).
         droppable: frames that may be left out (train or the folds).
         seconds: video id -> its safety gap in seconds (absent, 0 or less = no frame is dropped).
 
@@ -143,7 +143,7 @@ def find_video_gaps(
     """The safety gap of each cut video, in seconds: never less than the requested one.
 
     The gap grows to one frame interval (the median time between consecutive frames: a sparse video
-    still loses its direct neighbours) and to the longest time between two frames of the video that the
+    still loses its direct neighbors) and to the longest time between two frames of the video that the
     curation found to be near duplicates (scenes that barely change are guarded as far as they look the
     same), but no more than a tenth of the video's duration, so every part keeps most of its frames.
     ``seconds`` of 0 turns the gap off.

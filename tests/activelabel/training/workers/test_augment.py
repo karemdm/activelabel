@@ -13,7 +13,7 @@ SEEDS = (0, 1, 2, 3)
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 WIDTH, HEIGHT = 96, 72
 RECT = (24, 18, 72, 54)  # x1, y1, x2, y2 of the white rectangle
-DOTS = {"red": (30, 24), "green": (64, 46)}  # centres of the 3 x 3 coloured dots
+DOTS = {"red": (30, 24), "green": (64, 46)}  # centers of the 3 x 3 colored dots
 CHANNEL = {"red": 0, "green": 1}
 
 
@@ -105,7 +105,7 @@ def dots_target():
 
 
 def dot_centre(image, colour):
-    """Centroid of a coloured dot (pixels weighted by their channel), or ``None`` when it is gone."""
+    """Centroid of a colored dot (pixels weighted by their channel), or ``None`` when it is gone."""
     data = np.asarray(image).astype(np.float64)
     weight = data[:, :, CHANNEL[colour]] - data[:, :, 2]
     weight = np.clip(weight, 0, None)

@@ -26,7 +26,7 @@ class NewExample(Body):
 
 @router.post("/projects/example")
 def create_example(body: NewExample, state: AppState = STATE) -> dict[str, Any]:
-    """Create the example project: real photos in four classes, part of them already labelled.
+    """Create the example project: real photos in four classes, part of them already labeled.
 
     Args:
         body: The name wanted (a number is added when it is taken) and the description.

@@ -13,7 +13,7 @@ torchvision's models:
 
 A ``model`` id is ``<architecture>:<checkpoint>``, for example ``detr:facebook/detr-resnet-50``: the
 checkpoint on the Hugging Face Hub gives the pretrained weights, or only the configuration for a start from
-scratch. Images are normalised as the processor of the architecture does: with the ImageNet mean and standard
+scratch. Images are normalized as the processor of the architecture does: with the ImageNet mean and standard
 deviation, except RT-DETR, whose processor only rescales them to 0..1 (``do_normalize`` is False). They are
 padded (bottom and right) to a common side that is a multiple of ``PAD_TO``; ``pixel_mask`` marks the padding.
 
@@ -99,26 +99,26 @@ def build_network(model_id: str, num_labels: int, pretrained: bool) -> Any:
 
 
 def imagenet_input(arch: str, recorded: bool | None = None) -> bool:
-    """Whether a detector of the architecture gets its images normalised with the ImageNet mean and deviation.
+    """Whether a detector of the architecture gets its images normalized with the ImageNet mean and deviation.
 
     Args:
         arch: the architecture.
         recorded: what the checkpoint of a trained model says (``None``: a new model, use the processor's).
 
     Returns:
-        ``recorded`` when given, else whether the processor of the architecture normalises.
+        ``recorded`` when given, else whether the processor of the architecture normalizes.
     """
     return arch not in RESCALE_ONLY if recorded is None else bool(recorded)
 
 
 def normalise(images: Any) -> Any:
-    """Images 0..1 normalised with the ImageNet mean and standard deviation.
+    """Images 0..1 normalized with the ImageNet mean and standard deviation.
 
     Args:
         images: ``(N, 3, H, W)`` tensor.
 
     Returns:
-        The normalised tensor.
+        The normalized tensor.
     """
     mean = torch.tensor(MEAN, device=images.device, dtype=images.dtype).view(1, 3, 1, 1)
     std = torch.tensor(STD, device=images.device, dtype=images.dtype).view(1, 3, 1, 1)
@@ -130,7 +130,7 @@ def batch_images(images: list[Any], imagenet: bool = True) -> tuple[Any, Any, tu
 
     Args:
         images: ``(3, h, w)`` tensors with values 0..1.
-        imagenet: normalise them with the ImageNet mean and deviation (else they stay 0..1).
+        imagenet: normalize them with the ImageNet mean and deviation (else they stay 0..1).
 
     Returns:
         ``(pixel_values, pixel_mask, (H, W))``: the batch, 1 where an image is and 0 in the
@@ -220,7 +220,7 @@ class HfSemantic(torch.nn.Module):
         """Logits at the size of the input.
 
         Args:
-            x: normalised images ``(N, 3, H, W)`` (the worker normalises them).
+            x: normalized images ``(N, 3, H, W)`` (the worker normalizes them).
 
         Returns:
             ``{"out": logits}``, ``(N, classes + 1, H, W)``.
@@ -262,7 +262,7 @@ class HfDetector(torch.nn.Module):
         backbone: the image encoder (frozen in ``transfer``).
         score_thresh: lowest score an evaluated detection needs.
         detections_per_img: most detections per image.
-        imagenet: whether the images are normalised with the ImageNet mean and deviation (see
+        imagenet: whether the images are normalized with the ImageNet mean and deviation (see
             :func:`imagenet_input`).
     """
 
@@ -281,7 +281,7 @@ class HfDetector(torch.nn.Module):
             arch: its architecture.
             score_thresh: lowest score an evaluated detection needs.
             detections_per_img: most detections per image.
-            imagenet: normalise the images with the ImageNet mean and deviation (``None``: as the processor
+            imagenet: normalize the images with the ImageNet mean and deviation (``None``: as the processor
                 of the architecture does).
         """
         super().__init__()

@@ -61,7 +61,7 @@ def test_classification_margin_and_classes_not_chosen(module):
 
 
 def test_regression_labels_give_the_values_back_in_their_units(module):
-    """#712: outputs are normalised targets; a value has no score, only the model."""
+    """#712: outputs are normalized targets; a value has no score, only the model."""
     out = module.regression_labels(
         [0.5, -1.0, 2.0], ["age", "", "h"], [30.0, 0.0, 1.0], [10.0, 1.0, 0.5], "m4"
     )

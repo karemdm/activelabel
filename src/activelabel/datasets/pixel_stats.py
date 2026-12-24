@@ -2,7 +2,7 @@
 
 Computed from the polygons and the image sizes, without opening an image, by the pixel rule of the
 training of a semantic segmentation model (``training.workers.common.fill_rings``): a pixel belongs to a
-ring when its centre lies inside it and in none of the object's holes (even-odd rule, rings joined, points
+ring when its center lies inside it and in none of the object's holes (even-odd rule, rings joined, points
 clamped to the image), an object
 without a polygon is its filled box, and a later object paints over an earlier one. Per part: the share of
 the pixels of each class and of the background, and a histogram of the coverage of the images (their share
@@ -59,7 +59,7 @@ def ring_window(rings: list[list[list[float]]], width: int, height: int) -> tupl
 def fill_window(
     rings: list[list[list[float]]], width: int, height: int, holes: list[list[list[float]]] | None = None
 ) -> tuple[int, int, Any]:
-    """The pixels whose centre lies inside some ring and in no hole, inside the window of the rings.
+    """The pixels whose center lies inside some ring and in no hole, inside the window of the rings.
 
     The same pixels as ``fill_rings`` of the training workers, computed only where the rings are.
 
@@ -86,7 +86,7 @@ def fill_window(
 def _window_mask(
     rings: list[list[list[float]]], width: int, height: int, window: tuple[int, int, int, int]
 ) -> Any:
-    """The pixels of a window whose centre lies inside some ring (each ring by the even-odd rule).
+    """The pixels of a window whose center lies inside some ring (each ring by the even-odd rule).
 
     Args:
         rings: Rings of relative ``[x, y]`` points, 3 points or more each.

@@ -240,7 +240,7 @@ def test_an_export_whose_model_became_unexportable_fails_in_its_job(models):
 
 
 class NoProgress:
-    """A job progress handle that is never cancelled."""
+    """A job progress handle that is never canceled."""
 
     def check(self) -> None:
         """Never raises."""
@@ -391,7 +391,7 @@ def test_a_grid_is_saved_with_the_configuration_of_its_best_child(models):
 
 
 def test_a_model_is_shown_by_the_value_its_run_was_selected_by(models):
-    """#2598: a regression of two targets is shown by its normalised error, not the mean in mixed units."""
+    """#2598: a regression of two targets is shown by its normalized error, not the mean in mixed units."""
     client, state, runner = models
     n = finished_run(state, runner)
     runs = RunStore(state.store.dir(1))

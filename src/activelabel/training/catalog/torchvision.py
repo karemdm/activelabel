@@ -136,7 +136,7 @@ def _classifier_defaults(arch: str, millions: float, variant: str = "") -> dict[
     Args:
         arch: the architecture (``ResNet``, ``ViT``...).
         millions: its parameters, in millions.
-        variant: its variant (``16 BN``...): VGG without batch normalisation starts at a lower rate.
+        variant: its variant (``16 BN``...): VGG without batch normalization starts at a lower rate.
 
     Returns:
         The replacements for the defaults of the common parameters.
@@ -341,7 +341,7 @@ def _timm_classifier(entry: tuple[str, str, str, str, float, int, bool], taken: 
 def regressor(classifier: ModelSpec) -> ModelSpec:
     """The regression model of a classification network (#619): the same network, one output per target.
 
-    Regression models have ids of their own (``reg_<id of the classifier>``): a catalogue entry has one kind
+    Regression models have ids of their own (``reg_<id of the classifier>``): a catalog entry has one kind
     of task, which decides its worker, metrics and parameters.
 
     Args:

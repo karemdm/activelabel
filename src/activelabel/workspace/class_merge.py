@@ -2,7 +2,7 @@
 
 The labels of the source class take the name of the target in every label type (image classes, boxes,
 polygons, keypoints), an image that ends up with the same class twice keeps one image class, and the source
-class and its colour are removed. A backup of ``annotations.json`` is kept first.
+class and its color are removed. A backup of ``annotations.json`` is kept first.
 
 Saved models, training runs and pre-annotation runs are not rewritten: a model's class list is the order of
 the outputs of its weights, and two outputs cannot take one name. They keep the source name in their own
@@ -31,7 +31,7 @@ def _is_image_class(label: Label) -> bool:
 def merge_project_classes(
     store: ProjectStore, project_id: int, source: str, target: str
 ) -> dict[str, object]:
-    """Merge ``source`` into ``target``: labels, class list and colours, after a backup.
+    """Merge ``source`` into ``target``: labels, class list and colors, after a backup.
 
     Args:
         store: The projects.

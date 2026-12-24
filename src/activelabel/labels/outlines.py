@@ -16,7 +16,7 @@ import numpy
 def pixel_edge_outlines(mask: Any) -> list[Any]:
     """Outer outlines of the regions of a boolean mask along the pixel edges, in pixels.
 
-    OpenCV traces the centres of the border pixels. On the mask doubled in size every pixel edge lies between
+    OpenCV traces the centers of the border pixels. On the mask doubled in size every pixel edge lies between
     an odd and an even sub-pixel, and a border sub-pixel on the left or top of a region is even, on the right
     or bottom odd: ``ceil(p / 2)`` takes each traced point to the pixel corner on the outer side.
 

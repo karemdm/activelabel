@@ -79,7 +79,7 @@ class _Progress:
 
 
 def test_an_epoch_that_names_its_selection_keeps_that_value_as_the_best(tmp_path):
-    """#2598: a regression of two targets is shown by its normalised error, not the mean of mixed units."""
+    """#2598: a regression of two targets is shown by its normalized error, not the mean of mixed units."""
     store = RunStore(tmp_path / "runs")
     n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
     runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)

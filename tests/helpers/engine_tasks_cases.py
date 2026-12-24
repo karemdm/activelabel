@@ -55,7 +55,7 @@ def set_remote(env, index, labels):
 
 
 def build(tmp_path):
-    """8 images in two local tasks: Alpha (img0-4, 2 per job) and Beta (img5-7, one job), all labelled."""
+    """8 images in two local tasks: Alpha (img0-4, 2 per job) and Beta (img5-7, one job), all labeled."""
     e = Env()
     e.store, e.project, e.ids = make_project(tmp_path, 8, dict.fromkeys(range(8), CAT))
     e.dir = e.store.dir(e.project.id)
@@ -75,7 +75,7 @@ def env(tmp_path):
 
 @pytest.fixture
 def synced(env):
-    """The project sent whole to CVAT (both tasks created) and synchronised once."""
+    """The project sent whole to CVAT (both tasks created) and synchronized once."""
     first = plan(env, create=True)
     assert len(first["tasks_create"]) == 2
     apply(env, first["plan_id"])

@@ -1,6 +1,6 @@
 """FiftyOne labels -> internal labels (the inverse of ``fiftyone_bridge.fields._ground_truth``).
 
-FiftyOne is not imported here: labels are recognised by their class name, so the module is
+FiftyOne is not imported here: labels are recognized by their class name, so the module is
 cheap to import and easy to test with stand-in objects.
 
 Labels of ``ground_truth`` are read as reviewed labels (no score). Labels of the pre-annotation field

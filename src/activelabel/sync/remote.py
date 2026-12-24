@@ -1,4 +1,4 @@
-"""Contract of a remote project in CVAT, as seen by the synchronisation (docs/SYNC.md)."""
+"""Contract of a remote project in CVAT, as seen by the synchronization (docs/SYNC.md)."""
 
 from __future__ import annotations
 

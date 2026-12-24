@@ -3,7 +3,7 @@
 A semantic model answers a class for every pixel; the worker sends, for each class it found, the mask of its
 pixels (at most ``MAX_MASK_SIDE`` pixels on the longer side of the photo, the grid where the model's argmax is
 made). Each image is compared on that grid: the ground truth is drawn there by the rule of the training
-(:mod:`activelabel.datasets.pixel_stats`: a pixel belongs to an object when its centre is inside, an object
+(:mod:`activelabel.datasets.pixel_stats`: a pixel belongs to an object when its center is inside, an object
 without a polygon is its box, a later object paints over an earlier one) and the pixels are counted in a
 confusion matrix (real class in rows, predicted in columns, the background first). The scores are those of
 the training (``training/workers/segmentation_eval.py``): the IoU and Dice of each class, their mean over the

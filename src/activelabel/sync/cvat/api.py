@@ -74,7 +74,7 @@ def task_pattern(name: str) -> str:
 
 
 def wait_between_checks(seconds: float) -> None:
-    """Wait ``seconds`` between two checks of CVAT; a cancelled job stops waiting at once.
+    """Wait ``seconds`` between two checks of CVAT; a canceled job stops waiting at once.
 
     A function of its own so tests can replace it.
 
@@ -82,7 +82,7 @@ def wait_between_checks(seconds: float) -> None:
         seconds: How long to wait, in seconds.
 
     Raises:
-        Cancelled: the job running this wait was cancelled (:func:`activelabel.jobs.jobs.pause`).
+        Cancelled: the job running this wait was canceled (:func:`activelabel.jobs.jobs.pause`).
     """
     pause(seconds)
 

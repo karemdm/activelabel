@@ -97,7 +97,7 @@ def _metric_of(run: dict[str, Any]) -> str:
         run: The run, as the list gives it.
 
     Returns:
-        The metric, empty when unknown (a damaged configuration, a model that left the catalogue).
+        The metric, empty when unknown (a damaged configuration, a model that left the catalog).
     """
     if run.get("metric"):
         return str(run["metric"])
@@ -371,13 +371,13 @@ def _plan_version(state: AppState, project_id: int, dataset: Any) -> dict[str, A
 
 
 def _plan_licences(options: dict[str, Any]) -> list[Licence]:
-    """The licences the models of a selection need.
+    """The licenses the models of a selection need.
 
     Args:
         options: the selection (``models``, else ``model``).
 
     Returns:
-        Each licence once (unknown model ids are left out).
+        Each license once (unknown model ids are left out).
     """
     models = options.get("models")
     ids: list[Any] = models if isinstance(models, list) else [options.get("model")]

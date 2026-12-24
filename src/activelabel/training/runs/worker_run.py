@@ -42,7 +42,7 @@ def failure_fields(exc: BaseException) -> dict[str, Any]:
 def applied_params(spec: dict[str, Any]) -> dict[str, Any]:
     """The hyperparameters a training starts with, defaults included, for ``run.json``.
 
-    ``config.yaml`` keeps only what was set; the catalogue defaults of the day fill the rest, so the values
+    ``config.yaml`` keeps only what was set; the catalog defaults of the day fill the rest, so the values
     the training really used are recorded here (``applied_params``).
 
     Args:

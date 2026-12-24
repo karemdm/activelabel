@@ -25,7 +25,7 @@ RESULT = {
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """A project with 8 labelled images and a saved model m1 (fake workers; FiftyOne replaced)."""
+    """A project with 8 labeled images and a saved model m1 (fake workers; FiftyOne replaced)."""
     test_client, state, runner = saved_model_project(tmp_path)
     monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "evaluate", lambda *args: dict(RESULT))
     monkeypatch.setattr(evaluation_job.push, "sync_dataset", lambda *args: "dataset")

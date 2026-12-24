@@ -75,7 +75,7 @@ def similarity_requirements(
         ``{packages, missing, install_needed, devices, images, min_images, models, default_model}``:
         ``missing`` are the packages of ``model`` the training environment lacks (all of them before it
         exists); ``devices`` the device choices of this computer; ``images`` the active images; ``models``
-        the embedding models (key, label, licence, download size, packages; see
+        the embedding models (key, label, license, download size, packages; see
         :mod:`activelabel.curation.similarity.embedding_models`).
 
     Raises:
@@ -254,7 +254,7 @@ def cluster_summary_of(
 def similarity_marks(
     project_id: int, model: str | None = None, task: int | None = None, state: AppState = STATE
 ) -> dict[str, Any]:
-    """Which images are annotated and the class of each, to colour the dots of the map (#1403).
+    """Which images are annotated and the class of each, to color the dots of the map (#1403).
 
     One small number per point of the map the same ``model`` and ``task`` show (see
     :func:`similarity_state`), not the ids again (#1743).

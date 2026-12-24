@@ -18,7 +18,7 @@ needs). For a public pretrained model the spec has ``public`` (``builder``, ``ca
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
 categories missing from the mapping are dropped. A public classification network (#728) also has ``build``
 (``model``, ``family``, ``image_size``): the classification worker builds it with its ImageNet weights
-(torchvision or timm) and every photo is centre-cropped to its input, as ImageNet is evaluated; a public
+(torchvision or timm) and every photo is center-cropped to its input, as ImageNet is evaluated; a public
 semantic segmentation network has one too, built by the segmentation worker with torchvision's COCO-VOC
 weights, the photo letterboxed to its input. A public Mask R-CNN (instance masks) is a detector here. An
 open-vocabulary public model (#625) has ``queries`` (the
@@ -43,14 +43,14 @@ every label a ``mask`` (``size`` and run-length ``counts`` of a binary mask of a
 ``MAX_MASK_SIDE`` pixels on its longer side, relative to the whole image): this process has no
 OpenCV, ActiveLabel turns the masks into polygons. Preprocessing is the one used to evaluate the
 model in training: the resize policy saved with the weights (``options.py``) brings the photo to the model's
-input size, with ImageNet normalisation for classification and segmentation and values 0..1 for detection;
+input size, with ImageNet normalization for classification and segmentation and values 0..1 for detection;
 boxes, keypoints and masks are taken back to the photo with the same policy. A model saved before the policy
 existed is read as it was trained: stretched (classification, segmentation), or the photo as it is
 (detection, which resized inside the network), like a public model.
 
 With the ``tta`` option (test-time augmentation, #325) every photo is also run flipped left to right and the
 two answers are merged (``tta.py``: probabilities and logits averaged, boxes fused, keypoints swapped with
-``flip_pairs``); the ``signals`` then summarise the merged answer. A detection checkpoint of Ultralytics
+``flip_pairs``); the ``signals`` then summarize the merged answer. A detection checkpoint of Ultralytics
 uses Ultralytics' own augmentation instead (``augment=True``, flips and scales). A regression model has no
 test-time augmentation.
 
@@ -203,14 +203,14 @@ def semantic_logits(
 
     The image is resized to the training size by the resize policy, like in evaluation, and the logits are
     taken back to the (reduced) size of the photo, where the argmax is made (``own_decode.semantic_maps``;
-    pixels a centre crop cut are background).
+    pixels a center crop cut are background).
 
     Args:
         model: The segmentation network, already on ``device`` and in eval mode.
         image: RGB ``PIL`` image.
         size: Side of the square the image is resized to for the network.
-        mean: Per-channel mean used to normalise the image.
-        std: Per-channel standard deviation used to normalise the image.
+        mean: Per-channel mean used to normalize the image.
+        std: Per-channel standard deviation used to normalize the image.
         device: Torch device name the model is on.
         policy: The resize policy the model was trained with (one of ``fitting.RESIZE_POLICIES``).
 
@@ -510,7 +510,7 @@ class Loaded:
 
 
 def _public_model(spec: dict[str, Any], device: str, threshold: float) -> Loaded:
-    """A public model of the catalogue: open-vocabulary, ImageNet, COCO-VOC semantic or a detector.
+    """A public model of the catalog: open-vocabulary, ImageNet, COCO-VOC semantic or a detector.
 
     Args:
         spec: The job spec (``public`` is set).
@@ -535,9 +535,9 @@ def _public_model(spec: dict[str, Any], device: str, threshold: float) -> Loaded
         )
         return Loaded(task, classes, engine=engine)
     if public.get("task") == "classification":
-        # an ImageNet network of the catalogue (#728): built by the classification worker
+        # an ImageNet network of the catalog (#728): built by the classification worker
         # (classification_model.py), which downloads its weights; it sees the photo as ImageNet is evaluated
-        # (centre crop), and its 1000 categories become project classes through the mapping
+        # (center crop), and its 1000 categories become project classes through the mapping
         networks = importlib.import_module("classification_model")
         model = networks.imagenet_network(public["build"])
         mean, std = networks.normalisation(model)
@@ -547,9 +547,9 @@ def _public_model(spec: dict[str, Any], device: str, threshold: float) -> Loaded
         classes = [public["mapping"].get(c) for c in public["categories"]]
         return Loaded(task, classes, model, None, worker, checkpoint)
     if public.get("task") == "semantic":
-        # a semantic network of the catalogue with torchvision's COCO-VOC weights (#728): built by the
+        # a semantic network of the catalog with torchvision's COCO-VOC weights (#728): built by the
         # segmentation worker (segmentation_model.py), which downloads them; the photo is letterboxed (its
-        # shape kept) with the ImageNet normalisation, and channel 0 is the background, so the categories
+        # shape kept) with the ImageNet normalization, and channel 0 is the background, so the categories
         # after it become project classes
         data = importlib.import_module("segmentation_data")
         model = importlib.import_module("segmentation_model").voc_network(public["build"])
@@ -648,7 +648,7 @@ def _load(spec: dict[str, Any], device: str, threshold: float) -> Loaded | None:
 
 
 def _inference(spec: dict[str, Any], loaded: Loaded, device: str, opts: dict[str, Any]) -> Inference:
-    """How the photos go through the model: size, resize policy, normalisation, flips, tiles and masks.
+    """How the photos go through the model: size, resize policy, normalization, flips, tiles and masks.
 
     Args:
         spec: The job spec.
@@ -716,7 +716,7 @@ def _answer(
     if task == "semantic":
         labels = semantic_labels(found["classes_map"], found["confidence"], classes, threshold, name)
         extra["signals"] = {"confidence": round(float(np.mean(found["confidence"])), SIGNAL_DIGITS)}
-    elif task in DETECTION_KINDS:  # the signals summarise the merged answer too
+    elif task in DETECTION_KINDS:  # the signals summarize the merged answer too
         labels, extra["signals"] = detection_answer(run, image, classes, threshold, name, opts)
     elif task == "regression":
         checkpoint = loaded.checkpoint

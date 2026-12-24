@@ -201,7 +201,7 @@ class History:
         """The rate of a model: its own, else that of similar models scaled by size.
 
         Args:
-            model: catalogue entry.
+            model: catalog entry.
 
         Returns:
             ``(rate, basis)``; the rate is ``None`` when no finished training can tell.
@@ -222,7 +222,7 @@ class History:
         """How many finished trainings of these models the history has.
 
         Args:
-            ids: catalogue ids.
+            ids: catalog ids.
 
         Returns:
             The number of finished trainings of those models (of any model when none of them has one).

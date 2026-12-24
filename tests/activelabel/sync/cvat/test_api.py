@@ -90,7 +90,7 @@ def test_a_cancelled_job_does_not_poll_cvat_again(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(FakeCvat, "get_request", still_processing)
-    # the job is cancelled during the first pause; the pause waits until the job is known
+    # the job is canceled during the first pause; the pause waits until the job is known
     submitted: dict[str, Any] = {}
     known = threading.Event()
     cancel_on_pause = lambda seconds: known.wait(5) and jobs.cancel(submitted["job"].id)  # noqa: E731

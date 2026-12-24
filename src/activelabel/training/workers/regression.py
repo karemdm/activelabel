@@ -2,7 +2,7 @@
 
 A regression model predicts one number per target of the project for each image (an age, a count, a
 grade). It is a classification network (torchvision or timm, built by ``classification.build_model``) whose
-last layer gives one output per target instead of one per class. The targets are normalised with the mean
+last layer gives one output per target instead of one per class. The targets are normalized with the mean
 and standard deviation of the training part (kept in the checkpoint), so targets of very different scales
 weigh alike in the loss; the metrics are computed on the real values.
 
@@ -106,7 +106,7 @@ def target_stats(items: list[dict[str, Any]], n: int) -> tuple[list[float], list
 
     Returns:
         ``(means, stds)``; a target without values has mean 0, and a target without spread (or without
-        values) standard deviation 1, so normalising it never divides by zero.
+        values) standard deviation 1, so normalizing it never divides by zero.
     """
     means: list[float] = []
     stds: list[float] = []
@@ -124,12 +124,12 @@ def target_stats(items: list[dict[str, Any]], n: int) -> tuple[list[float], list
 
 
 class ValueDataset:
-    """Map-style dataset of ``{"path", "values"}`` items: the image, its normalised values and their mask."""
+    """Map-style dataset of ``{"path", "values"}`` items: the image, its normalized values and their mask."""
 
     def __init__(
         self, items: list[dict[str, Any]], transform: Any, means: list[float], stds: list[float]
     ) -> None:
-        """Keep the items, the transform and the normalisation of the targets.
+        """Keep the items, the transform and the normalization of the targets.
 
         Args:
             items: The images of one part (``path``, and ``values`` with one number or None per target).
@@ -148,7 +148,7 @@ class ValueDataset:
         return len(self.items)
 
     def __getitem__(self, index: int) -> tuple[Any, Any, Any]:
-        """The transformed image, its normalised values (0 where missing) and the mask of the known ones.
+        """The transformed image, its normalized values (0 where missing) and the mask of the known ones.
 
         Args:
             index: Position in the part.
@@ -192,7 +192,7 @@ class MaskedLoss(torch.nn.Module):
 
         Args:
             output: Predictions, ``(batch, targets)``.
-            target: Normalised values, ``(batch, targets)``.
+            target: Normalized values, ``(batch, targets)``.
             mask: 1 where the value is known, 0 elsewhere.
 
         Returns:
@@ -334,7 +334,7 @@ def _prepare(spec: dict[str, Any]) -> tuple[str, Any]:
 
 
 def _network(spec: dict[str, Any]) -> tuple[Any, Any, tuple[Any, Any], tuple[Any, Any]]:
-    """The network of the training, its head, its normalisation and the transforms of the images.
+    """The network of the training, its head, its normalization and the transforms of the images.
 
     Args:
         spec: The checked job spec.
@@ -360,7 +360,7 @@ def _network(spec: dict[str, Any]) -> tuple[Any, Any, tuple[Any, Any], tuple[Any
 
 
 def _targets(spec: dict[str, Any]) -> tuple[tuple[list[float], list[float]], str]:
-    """The normalisation of the targets and the score that selects the best epoch, reported.
+    """The normalization of the targets and the score that selects the best epoch, reported.
 
     Args:
         spec: The checked job spec.
@@ -425,7 +425,7 @@ def _meta(
         stats: The means and standard deviations of the targets.
 
     Returns:
-        The task, targets, model, family, image size, resize policy and both normalisations.
+        The task, targets, model, family, image size, resize policy and both normalizations.
     """
     return {
         "task": "regression",
@@ -446,7 +446,7 @@ def _report_epoch(
 ) -> None:
     """The ``epoch`` event: the losses and the validation scores of the epoch.
 
-    With the normalised means (``val_rmse_norm``, ``val_mae_norm``): with two targets or more they are the
+    With the normalized means (``val_rmse_norm``, ``val_mae_norm``): with two targets or more they are the
     number shown for the run (#2598), named by ``selection`` (the runner keeps its value as the best one).
 
     Args:
@@ -494,7 +494,7 @@ def _results(
     results: dict[str, Any] = {
         "metric": metric,
         "selection": key,
-        # the spread of each target in the training part: an evaluation normalises by it too (#2598)
+        # the spread of each target in the training part: an evaluation normalizes by it too (#2598)
         "target_std": dict(zip(targets, stats[1], strict=True)),
         "best_epoch": best["epoch"],
         "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)

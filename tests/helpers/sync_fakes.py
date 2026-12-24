@@ -1,4 +1,4 @@
-"""An in-memory remote project (RemoteProject) and project builders for the synchronisation tests."""
+"""An in-memory remote project (RemoteProject) and project builders for the synchronization tests."""
 
 import copy
 import io

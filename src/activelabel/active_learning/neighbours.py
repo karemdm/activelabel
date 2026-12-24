@@ -1,10 +1,10 @@
-"""Suggest the class of unlabelled images from their labelled neighbours (#1427).
+"""Suggest the class of unlabelled images from their labeled neighbors (#1427).
 
 Served by ``POST /projects/{id}/suggest/neighbours``.
 For a classification project with a similarity map: every image of the scope that has no label gets one
-pre-annotation, the class most of its ``K`` most similar labelled images (cosine of the map's embeddings)
+pre-annotation, the class most of its ``K`` most similar labeled images (cosine of the map's embeddings)
 vote for, with the weighted share of the vote as its ``score``. Nothing is computed beyond one matrix product
-per block of images: the embeddings are the ones the map saved. A class needs ``MIN_PER_CLASS`` labelled
+per block of images: the embeddings are the ones the map saved. A class needs ``MIN_PER_CLASS`` labeled
 images
 to vote and at least ``MIN_CLASSES`` classes must; below that nothing is written and the refusal says how many
 each class has. A suggestion is a pre-annotation like a model's (``model`` is ``MODEL``): the review screen
@@ -29,7 +29,7 @@ from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
 
 MODEL = "neighbours"  # the ``model`` of a suggestion
-MIN_PER_CLASS = 5  # labelled images a class needs to vote
+MIN_PER_CLASS = 5  # labeled images a class needs to vote
 MIN_CLASSES = 2  # classes that must have enough
 DIGITS = 3
 
@@ -43,7 +43,7 @@ class Suggested:
         considered: images of the scope without any label (the ones a suggestion could go to).
         no_embedding: of those, how many are not on the similarity map (not suggested).
         classes: the classes that voted.
-        short: the classes left out for having fewer than ``MIN_PER_CLASS`` labelled images, with their count.
+        short: the classes left out for having fewer than ``MIN_PER_CLASS`` labeled images, with their count.
         skipped: images left alone because their labels changed meanwhile or could not be saved
             (``[{id, problem}]``).
         backup: file name of the safety copy ("" when nothing was written).
@@ -75,7 +75,7 @@ def voters(labelled: dict[str, str], known: set[str]) -> tuple[list[str], dict[s
     """The classes that may vote and those that have too few images.
 
     Args:
-        labelled: the class of each labelled image that is on the map.
+        labelled: the class of each labeled image that is on the map.
         known: the classes the project has.
 
     Returns:
@@ -95,7 +95,7 @@ def vote(
 
     Args:
         targets: embeddings of the images to suggest for, ``(m, dim)``.
-        examples: embeddings of the labelled images, ``(n, dim)``.
+        examples: embeddings of the labeled images, ``(n, dim)``.
         y: the class index of each example.
         classes: the number of classes.
 
@@ -127,7 +127,7 @@ def suggest(store: ProjectStore, project_id: int, scope_ids: list[str]) -> Sugge
         CodedError: ``neighbours_not_classification`` (another project type), ``neighbours_no_embeddings``
             (no similarity map, or one of another model: compute it first) or ``neighbours_few_examples``
             (``needed``, ``classes`` and ``counts``: fewer than ``MIN_CLASSES`` classes have
-            ``MIN_PER_CLASS`` labelled images).
+            ``MIN_PER_CLASS`` labeled images).
     """
     project_dir = store.dir(project_id)
     project = store.get(project_id)

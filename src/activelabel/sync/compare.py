@@ -63,7 +63,7 @@ def their_labels(
         project: The project whose classes and task apply.
         item: The image in the tool, with its labels and size.
         mine: The labels of the image in the project.
-        base: The labels at the last synchronisation, or None when unknown.
+        base: The labels at the last synchronization, or None when unknown.
 
     Returns:
         The cleaned labels, with the boxes of unchanged poses and the polygons of unchanged masks carried
@@ -120,7 +120,7 @@ def _decide(entry: dict[str, Any] | None, local: list[Label], remote: list[Label
     changed here even when the edit is within the tolerance.
 
     Args:
-        entry: Link entry of the image (its base labels or hash), or None when never synchronised.
+        entry: Link entry of the image (its base labels or hash), or None when never synchronized.
         local: The labels of the image in the project.
         remote: The cleaned labels of the item in the tool.
 
@@ -265,8 +265,8 @@ def _image_action(
     Args:
         project: The project.
         item: The image's item in the tool, or None when it is not there.
-        entry: The link entry of the image, or None when never synchronised.
-        base: The labels at the last synchronisation, or None when unknown.
+        entry: The link entry of the image, or None when never synchronized.
+        base: The labels at the last synchronization, or None when unknown.
         mine: The labels of the image here.
         theirs: The cleaned labels of the item in the tool.
         here: Whether the image is active in the project.

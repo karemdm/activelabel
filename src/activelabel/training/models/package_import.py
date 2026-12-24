@@ -1,7 +1,7 @@
 """Import the package of a model (see :mod:`activelabel.training.models.package`) into a project (#889).
 
 Nothing is added until every check has passed: the zip holds only the files of a package (no folders, links
-or other names), the card names a model of the catalogue, the SHA-256 of the weights and of each export match
+or other names), the card names a model of the catalog, the SHA-256 of the weights and of each export match
 their files, the weights ask for nothing but tensors and network layers
 (:mod:`activelabel.core.checkpoint_scan`), the kind of task fits the project and every class of the model is a
 class of the project. The model is then created with ``source: "imported"``; where it came from (run, data
@@ -116,7 +116,7 @@ def _check_members(archive: zipfile.ZipFile, free_bytes: int) -> None:
 
 
 def check_fits(card: dict[str, Any], task: Task, classes: list[str]) -> None:
-    """Check that the model fits the project: a catalogue model, its kind of task, and its classes.
+    """Check that the model fits the project: a catalog model, its kind of task, and its classes.
 
     Args:
         card: the card of the package.

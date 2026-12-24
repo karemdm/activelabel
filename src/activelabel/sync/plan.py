@@ -81,7 +81,7 @@ class FrameCounter:
         progress.update(0, total, "Downloading images")
 
     def __call__(self) -> None:
-        """One more frame was downloaded: report ``done / total`` and stop here when cancelled."""
+        """One more frame was downloaded: report ``done / total`` and stop here when canceled."""
         self.done += 1
         self.progress.update(self.done, self.total, "Downloading images")
         self.progress.check()
@@ -446,7 +446,7 @@ def make_plan(
         The plan summary (docs/SYNC.md).
 
     Raises:
-        SyncError: nothing to synchronise with, unknown task/job.
+        SyncError: nothing to synchronize with, unknown task/job.
         ToolError: the tool's own problems (readable message).
     """
     if direction not in DIRECTIONS:

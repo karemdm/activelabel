@@ -17,9 +17,9 @@ Array = Any
 RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")
 #: Policy of a saved model that does not record one: classification and segmentation always stretched.
 LEGACY_RESIZE = "stretch"
-#: Colour of the bands a letterbox adds (the ImageNet mean, so it is about zero after normalisation).
+#: Color of the bands a letterbox adds (the ImageNet mean, so it is about zero after normalization).
 FILL = (124, 116, 104)
-#: Grey of the bands of Ultralytics' letterbox (``LetterBox.padding_value``): what a YOLO network learns on.
+#: Gray of the bands of Ultralytics' letterbox (``LetterBox.padding_value``): what a YOLO network learns on.
 YOLO_FILL = 114
 
 
@@ -110,7 +110,7 @@ def yolo_letterbox(image: Any, size: int, stride: int = 0) -> tuple[Array, tuple
     """The input of a YOLO network trained with a letterbox, as Ultralytics' ``predict`` builds it.
 
     The photo is scaled as by :func:`fit_layout` with ``bilinear`` interpolation without antialias (OpenCV's
-    ``INTER_LINEAR``) and centred on grey :data:`YOLO_FILL` bands. With a ``stride`` the bands are cut to the
+    ``INTER_LINEAR``) and centered on gray :data:`YOLO_FILL` bands. With a ``stride`` the bands are cut to the
     smallest multiple of it (Ultralytics' minimum rectangle for a PyTorch network), so the input may be
     narrower or lower than ``size``; everything it gives comes back to the square letterbox by the shift.
 
@@ -200,7 +200,7 @@ def unfit_map(
     """Per-pixel maps ``(N, C, size, size)`` of the input taken back to a grid over the photo.
 
     The part of the input that shows the photo is scaled (bilinear) onto the grid; grid cells the input did
-    not show (the edges a centre crop cut) get ``fill``.
+    not show (the edges a center crop cut) get ``fill``.
 
     Args:
         maps: tensor of the network's maps (logits or probabilities).

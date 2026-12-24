@@ -1,4 +1,4 @@
-"""A strict in-memory CVAT server (REST API v2) for end-to-end synchronisation tests.
+"""A strict in-memory CVAT server (REST API v2) for end-to-end synchronization tests.
 
 ``FakeCvatServer`` stands in for ``requests.Session``: install it with :meth:`FakeCvatServer.install` and
 every call of :class:`activelabel.sync.cvat.remote.CvatRemote` is answered from memory (nothing leaves the

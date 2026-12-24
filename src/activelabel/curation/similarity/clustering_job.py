@@ -4,7 +4,7 @@ The map keeps its points; only the groups change (k-means with a chosen number o
 groups of free size and noise, or ``auto``, the map's own choice). The state of the job is the
 ``clustering`` entry of ``similarity.json``: ``{status, job, method, groups, min_size, created, started,
 finished, error}``. A new similarity map resets it to ``{}`` (its groups are ``auto`` again). The groups
-are written to the FiftyOne dataset as the map's are (field ``similarity_group``). Cancelling stops between
+are written to the FiftyOne dataset as the map's are (field ``similarity_group``). Canceling stops between
 the steps (reading, grouping, writing); a running scikit-learn fit is not interrupted.
 """
 
@@ -71,7 +71,7 @@ def lifecycle(project_dir: Path) -> ToolJob:
         project_dir: Folder of the project.
 
     Returns:
-        The lifecycle (the regrouping runs in the app's process: cancelling stops it between two steps).
+        The lifecycle (the regrouping runs in the app's process: canceling stops it between two steps).
     """
     store = similarity.SimilarityStore(project_dir)
     return ToolJob(store.lock, partial(_state, store), partial(_set, store), KIND, "clustering_running")
@@ -183,7 +183,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
     store = similarity.SimilarityStore(project_dir)
     with store.lock:
         entry = _state(store)
-        if entry.get("status") != QUEUED:  # cancelled while waiting
+        if entry.get("status") != QUEUED:  # canceled while waiting
             return
         _set(store, status=RUNNING, started=now())
     try:
