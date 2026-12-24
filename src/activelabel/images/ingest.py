@@ -603,7 +603,12 @@ def ingest_frames(
                 )
             if len(ingester.report.ids) == before:
                 reason = ingester.report.rejected[-1]["reason"] if ingester.report.rejected else "duplicate"
-                raise ValueError(f"Frame {index} could not be stored ({reason}).")
+                raise CodedError(
+                    "frame_not_stored",
+                    f"Frame {index} could not be stored ({reason}).",
+                    index=index,
+                    reason=reason,
+                )
         if items:
             ingester.tick(items[-1][0])  # the last frame is stored: the job ends at "n of n", not "n-1 of n"
     except BaseException:
@@ -640,16 +645,20 @@ def check_folder(folder: Path, import_root: Path | None) -> Path:
         The folder, resolved.
 
     Raises:
-        ValueError: importing by path is off, or the folder is not a folder inside the root.
+        CodedError: importing by path is off, or the folder is not a folder inside the root.
     """
     if import_root is None:
         raise CodedError("import_path_off", "Importing by path is off: set ACTIVELABEL_IMPORT_ROOT.")
     root = import_root.resolve()
     target = Path(folder).resolve()
     if target != root and root not in target.parents:
-        raise ValueError(f"The folder must be inside the import root ({root}).")
+        raise CodedError(
+            "import_folder_outside_root",
+            f"The folder must be inside the import root ({root}).",
+            root=str(root),
+        )
     if not target.is_dir():
-        raise ValueError(f"Not a folder: {target}")
+        raise CodedError("import_not_a_folder", f"Not a folder: {target}", path=str(target))
     return target
 
 
