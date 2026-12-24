@@ -249,7 +249,7 @@ class ModelSpec:
         """The formats a saved model of this kind can be exported to (docs/TRAINING.md, Export).
 
         Returns:
-            ``EXPORT_FORMATS`` for the kinds of ``EXPORT_KINDS``, else nothing (regression comes later).
+            ``EXPORT_FORMATS`` for the kinds of ``EXPORT_KINDS``, else nothing (none for regression models).
         """
         return EXPORT_FORMATS if self.task_kind in EXPORT_KINDS else ()
 

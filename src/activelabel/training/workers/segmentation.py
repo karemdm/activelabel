@@ -131,7 +131,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     if spec["task"] not in ("semantic", "segmentation"):
         raise SpecError(f"This worker trains semantic segmentation, not {spec['task']}.")
     if spec.get("fold") == "all":
-        raise SpecError("Training all folds comes later: choose one fold.")
+        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] == "smp":
         if str(spec["model"]).count(":") != 1:
             raise SpecError(f"Unknown segmentation_models_pytorch model '{spec['model']}'.")

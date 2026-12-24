@@ -230,7 +230,11 @@ def test_an_export_whose_model_became_unexportable_fails_in_its_job(models):
     before = len(runner.environment.ensured)
     runner._export(1, 1, "onnx", NoProgress())
     failed = export_state(client, 1)
-    assert failed["status"] == "failed" and "comes later" in failed["error"] and "PyTorch" in failed["error"]
+    assert (
+        failed["status"] == "failed"
+        and "is not supported" in failed["error"]
+        and "PyTorch" in failed["error"]
+    )
     assert len(runner.environment.ensured) == before  # nothing installed
 
 

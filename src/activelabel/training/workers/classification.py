@@ -107,7 +107,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     if spec["task"] != "classification":
         raise SpecError(f"This worker trains classification, not {spec['task']}.")
     if spec.get("fold") == "all":
-        raise SpecError("Training all folds comes later: choose one fold.")
+        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] not in ("timm", "torchvision"):
         raise SpecError(f"Unknown model family '{spec['family']}'.")
     if spec["start"] not in ("transfer", "finetune", "scratch"):

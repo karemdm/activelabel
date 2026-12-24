@@ -18,7 +18,7 @@ from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import TILE_PARAM_NAMES, ModelSpec, lower_is_better
 from activelabel.training.environment.packages import PINNED_VERSIONS, normalize
-from activelabel.training.environment.processes import COMES_LATER, RunnerError
+from activelabel.training.environment.processes import NOT_SUPPORTED, RunnerError
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, FAILED, RunStore
 
@@ -446,12 +446,16 @@ def _check_items(
         raise RunnerError(
             f"{len(unusable)} image(s) of this dataset version have labels without the shape a "
             f"{model.task_kind} model trains on (for example {', '.join(unusable[:3])}): make a new "
-            "version, which leaves such labels out."
+            "version, which leaves such labels out.",
+            "run_labels_unusable",
+            {"count": len(unusable), "kind": model.task_kind, "examples": ", ".join(unusable[:3])},
         )
     if not out_parts["train"]:
-        raise RunnerError("The training part has no labelled images.")
+        raise RunnerError("The training part has no labelled images.", "run_train_empty")
     if not out_parts["val"]:
-        raise RunnerError("The validation part has no labelled images: make a version with validation.")
+        raise RunnerError(
+            "The validation part has no labelled images: make a version with validation.", "run_val_empty"
+        )
 
 
 def _object_extra(
@@ -479,11 +483,11 @@ def _object_extra(
         return extra
     for name in ("train", "val"):
         if not any(i["objects"] for i in out_parts[name]):
-            raise RunnerError(f"The {name} part has no labelled objects.")
+            raise RunnerError(f"The {name} part has no labelled objects.", f"run_{name}_no_objects")
     if model.task_kind == "keypoints":
         extra["num_keypoints"] = expected_points or 0
         if not extra["num_keypoints"]:
-            raise RunnerError("The labels have no keypoints.")
+            raise RunnerError("The labels have no keypoints.", "run_no_keypoints")
         # the OKS tolerance of each point in the keypoint mAP (#878)
         extra["keypoint_sigmas"] = sigmas_for(version.get("keypoints"), extra["num_keypoints"])
     return extra
@@ -541,7 +545,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
         raise RunnerError("Only a failed or cancelled run can be resumed.", "run_not_resumable")
     config = store.config(number)
     if config.is_composite():
-        raise RunnerError(f"Resuming a grid or all-folds run {COMES_LATER}.", "resume_composite")
+        raise RunnerError(f"Resuming a grid or all-folds run {NOT_SUPPORTED}.", "resume_composite")
     run_dir = store.path(number)
     if not run.get("checkpoint_epoch") or not run.get("digest") or not (run_dir / "last.pt").exists():
         raise RunnerError("This run has no checkpoint to resume from.", "resume_no_checkpoint")

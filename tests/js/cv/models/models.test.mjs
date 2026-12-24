@@ -254,7 +254,7 @@ test('a model card says which classes were renamed since training (#521)', async
 test('a model card offers each export format it has and downloads the finished ones (#326)', async () => {
   setMessages({
     'md.export_as': 'Export {format}', 'md.retry_export': 'Export {format} again', 'md.export_queued': '{format} export queued',
-    'md.exporting': 'Exporting {format}…', 'md.export_later': 'Export comes later', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
+    'md.exporting': 'Exporting {format}…', 'md.export_later': 'These models cannot be exported', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
   }, 'en');
   const ctx = { project: { id: 5, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });
@@ -285,7 +285,7 @@ test('a model card offers each export format it has and downloads the finished o
     assert.match(labels.join('|'), /md\.download_pt · 10 B\|ONNX · 2.*\|.*TorchScript.*\|md\.download_package/);
     assert.match(first.textContent, /TorchScript failed: boom/);
     closeMenu(first);
-    assert.match(panel.node.querySelector('#model-2').textContent, /Export comes later/);
+    assert.match(panel.node.querySelector('#model-2').textContent, /These models cannot be exported/);
     const third = panel.node.querySelector('#model-3');
     assert.match(third.querySelector('[data-format="torchscript"]').textContent, /TorchScript export queued/);
     // a queued export reads the weights only later: the actions that read them stay, and it can be cancelled (#1759)
