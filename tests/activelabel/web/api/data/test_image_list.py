@@ -328,3 +328,15 @@ def test_the_image_list_filters_by_part_of_the_file_name(tmp_path):
     assert _ids(client, name=".png", classes="dog", size="large") == {b, c}  # with the other filters
     answer = client.get("/api/projects/1/images", params={"name": ".png", "limit": 2, "offset": 2}).json()
     assert answer["total"] == 4 and len(answer["items"]) == 2
+
+
+def test_images_accept_every_sort_the_gallery_offers_and_newest_first_reverses_oldest_first(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(3)]
+    assert upload(client, 1, paths).status_code == 200
+    url = "/api/projects/1/images"
+    for sort in ("", "added", "added_desc", "name", "objects"):
+        assert client.get(f"{url}?sort={sort}").status_code == 200, sort
+    oldest = _ids_in_order(client, url, "sort=added")
+    assert _ids_in_order(client, url, "sort=added_desc") == oldest[::-1]

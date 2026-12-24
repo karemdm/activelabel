@@ -99,7 +99,7 @@ def sort_records(
     if sort == "added":
         return sorted(records, key=lambda r: r.added)
     if sort == "added_desc":
-        return sorted(records, key=lambda r: r.added, reverse=True)
+        return sorted(records, key=lambda r: r.added)[::-1]  # the exact reverse: a batch added together too
     if sort == "objects":
         return sorted(records, key=lambda r: -facts[r.id].objects)
     sign = -1 if sort == "uniqueness_desc" else 1
