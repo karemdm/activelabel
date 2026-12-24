@@ -51,6 +51,32 @@ test('without a CVAT login the page offers the setup and does not ask CVAT for p
   assert.equal(card.querySelector('button'), null, 'no second form of the connection here');
 });
 
+test('until the list of tools answers the line says Checking, not Set up', async () => {
+  const root = document.createElement('div');
+  root.id = 'import-root';
+  document.body.appendChild(root);
+  const real = globalThis.fetch;
+  let answer = () => {};
+  globalThis.fetch = (url) => new Promise((resolve) => {
+    if (url === '/api/annotation-tools') answer = () => resolve({ ok: true, status: 200, text: async () => JSON.stringify([{ tool: 'cvat', configured: false }]) });
+    else resolve({ ok: false, status: 404, text: async () => '{}' });
+  });
+  try {
+    initImport();
+    await settle();
+    const line = root.querySelector('.import-source-line[data-tool="cvat"]');
+    assert.equal(line.querySelector('.ready-badge').textContent, 'Checking…');
+    assert.equal(line.querySelector('a'), null, 'no Set up link before the answer');
+    answer();
+    await settle();
+    assert.equal(root.querySelector('.ready-badge').textContent, 'Not set up');
+    assert.equal(root.querySelector('.import-source-line a').textContent, 'Set up');
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+  }
+});
+
 test('with a login it lists the remote projects', async () => {
   const { root, asked } = await render({
     '/api/annotation-tools': [{ tool: 'cvat', configured: true }],
