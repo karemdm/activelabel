@@ -369,3 +369,33 @@ def test_the_image_list_keeps_only_the_images_of_a_round_in_their_order(setup):
     body = client.get(f"/api/projects/1/images?round={number}").json()
     assert body["total"] == 2 and [i["id"] for i in body["items"]] == [ids[4], ids[1]]
     assert client.get("/api/projects/1/images?round=99").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("extra", "code"),
+    [
+        ({"diversity": "zzz"}, "al_diversity_invalid"),
+        ({"run": 1, "strategy": "zzz"}, "al_strategy_invalid"),
+    ],
+)
+def test_a_round_refuses_a_choice_the_suggestion_would_refuse(setup, extra, code):
+    client, project_dir, ids = setup
+    add_run(project_dir, ids)
+    response = client.post(f"{URL}/rounds", json={"images": [ids[3]], **extra})
+    assert response.status_code == 400 and response.json()["code"] == code
+    assert client.get(URL).json()["rounds"] == []
+
+
+def test_a_round_refuses_an_empty_share_outside_zero_to_one(setup):
+    client, _, ids = setup
+    for share in (5, -0.5):
+        assert (
+            client.post(f"{URL}/rounds", json={"images": [ids[3]], "empty_share": share}).status_code == 422
+        )
+    assert client.get(URL).json()["rounds"] == []
+
+
+def test_a_round_without_run_keeps_no_strategy(setup):
+    client, _, ids = setup
+    entry = client.post(f"{URL}/rounds", json={"images": [ids[3]], "strategy": "entropy"}).json()["round"]
+    assert entry["strategy"] == ""
