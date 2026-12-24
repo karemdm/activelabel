@@ -38,6 +38,17 @@ function previewOf(stats, warnings = [], items = ITEMS) {
   drawReport(host, { options: {}, stats, warnings, leaks: null }, { train: 30, val: 15, test: 15 }, items);
   return previewBox;
 }
+test('the preview says how many images of the tasks stay out, next to the count (#2522)', () => {
+  const box = previewOf({}, [{ code: 'unlabelled_left_out', images: 19 }]);
+  assert.match(box.querySelector('h3 + p').textContent, /19 images of the chosen tasks stay out/);
+  assert.equal(previewOf({}, []).querySelector('h3 + p'), null);
+});
+
+test('the class table header says what its percentages are a share of (#2522)', () => {
+  const box = previewOf({ train: { images: 3, objects: { a: 2 } }, val: { images: 1, objects: { a: 2 } } });
+  assert.match(box.querySelector('tr.sub th').textContent, /% = share of the class in each part/);
+});
+
 const STATS = {
   train: { images: 30, objects: { common: 500, rare: 400, tiny: 2 } },
   val: { images: 15, objects: { common: 200, rare: 0, tiny: 1 } },

@@ -134,7 +134,7 @@ function cardBalance(items, stats) {
   };
   const ranked = names.map(rank).sort((a, b) => (Number(b.zero) - Number(a.zero)) || (a.sum - b.sum) || a.c.localeCompare(b.c));
   const chart = partBalance(items, per, ranked.slice(0, CARD_CLASSES).map((r) => r.c));
-  return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), chart) : null;
+  return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), el('p', { class: 'muted ds-help' }, t('dist.balance_help')), chart) : null;
 }
 
 /**
@@ -531,9 +531,10 @@ export function versionDetail(step, v) {
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
   if (v.inherit) infoBadges.push(el('li', { class: 'ds-badge', title: inheritText(v.inherit) }, inheritBadge(v.inherit)));
   if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
-  if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0)) {   // only identical copies were compared without the Curation (#1771)
-    const exactOnly = !(v.leaks.checked || []).includes('phash');
-    infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: checkedText(v.leaks) }) }, icon('check', 14), t(exactOnly ? 'leaks.badge_none_exact' : 'leaks.badge_none')));
+  /* "no leakage" only when the perceptual hashes were compared too: with only identical copies compared, the
+     duplicates are "not checked" and a "none found" next to that contradicts it (#2522) */
+  if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0) && (v.leaks.checked || []).includes('phash')) {
+    infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: checkedText(v.leaks) }) }, icon('check', 14), t('leaks.badge_none')));
   }
   const id = `ds-v${v.version}`;
   const noTrain = trainBlockReason(sizes);

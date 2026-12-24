@@ -199,8 +199,10 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
   const emptyNote = emptyPartNote(host, blocked, trainBlockReason(sizes));
   const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, can(host.step.ctx.project, 'numeric_targets'));
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
+  const leftOut = (d.warnings || []).filter((w) => ['unlabelled_left_out', 'unreviewed_left_out'].includes(w.code)).reduce((a, w) => a + (w.images || 0), 0);
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),
+    leftOut ? el('p', { class: 'muted ds-help' }, tn('ds.preview_left_out', leftOut, { n: num(leftOut) })) : null,
     partsBar(items, barLabel(items)),
     el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, head), table.body)),
     table.more,

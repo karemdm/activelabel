@@ -83,8 +83,9 @@ export function leakPanel(report, projectId, compact = false) {
   if (!(report.pairs > 0) && groups) return el('div', { class: 'ds-shared leak-alert', role: 'alert' }, icon('warning', 16), el('div', null, groups));
   if (!(report.pairs > 0)) {
     if (compact) return null;
-    return el('div', { class: 'report-line ds-ok leak-none' }, icon('check'),
-      el('div', null, el('p', null, t('leaks.none')),
+    const exactOnly = !(report.checked || []).includes('phash');   // "none found" would contradict "duplicates not checked" (#2522)
+    return el('div', { class: `report-line leak-none ${exactOnly ? 'ds-info' : 'ds-ok'}` }, icon(exactOnly ? 'info' : 'check'),
+      el('div', null, el('p', null, t(exactOnly ? 'leaks.none_exact' : 'leaks.none')),
         el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`))));
   }
   const between = (report.by_parts || []).map((x) => el('li', null, `${leakPartName(x.parts[0])} × ${leakPartName(x.parts[1])}: `, el('strong', null, num(x.pairs))));
