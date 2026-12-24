@@ -614,9 +614,13 @@ test('Exclude and Restore on a selection run once however often they are clicked
   try {
     const { panel, posted } = await withSelection('active');
     const exclude = panel.node.querySelector('[data-act="exclude"]');
+    assert.equal(exclude.disabled, false, 'enabled with a selection');
     exclude.click(); exclude.click();
     await wait();
     assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
+    panel.node.querySelector('[data-act="clear"]').click();
+    await wait();
+    for (const act of ['clear', 'exclude']) assert.equal(panel.node.querySelector(`[data-act="${act}"]`).disabled, true, `${act} stays in the row, disabled, with nothing selected`);
     panel.node.remove();
     const second = await withSelection('excluded');
     const restore = second.panel.node.querySelector('[data-act="restore"]');

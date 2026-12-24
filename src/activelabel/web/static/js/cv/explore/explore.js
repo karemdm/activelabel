@@ -419,8 +419,8 @@ function drawToolbar(state) {
   const n = state.grid.selected.size;
   redraw(state.toolbar,
     el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
-    n ? el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => state.grid.setSelected([]) }, t('cur.clear')) : null,
-    n ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')) : null);
+    el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),   // disabled, not absent: the row keeps its size
+    el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
 }
 /* the images changed (excluded, tagged, a value set): the project, this grid and the Curation step follow */
 /** @param {ExploreState} state The step. */
