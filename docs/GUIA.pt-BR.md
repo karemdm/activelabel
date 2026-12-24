@@ -36,9 +36,19 @@ a mesma palavra nos dois idiomas, como no CVAT. Os documentos em inglês
 
 ## Instalar
 
-Python 3.12 ou mais novo. O ActiveLabel não está no PyPI; há duas formas de instalar.
+Python 3.12 ou mais novo. Há três formas de instalar; a primeira é a usual.
 
-**A partir de um release** (para usar): baixe `activelabel-<versão>-py3-none-any.whl` na página
+**Pelo PyPI** (para usar):
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+python -m pip install activelabel             # o núcleo
+python -m pip install "activelabel[fiftyone]"  # o núcleo mais o FiftyOne
+activelabel serve --open
+```
+
+**A partir do wheel de um release** (o mesmo, a partir de um arquivo): baixe `activelabel-<versão>-py3-none-any.whl` na página
 [Releases](https://github.com/karemdm/activelabel/releases) e, na pasta do arquivo:
 
 ```bash
