@@ -671,6 +671,24 @@ test('#2191: the list of the import report is "Targets found" in a regression pr
   }
 });
 
+test('a regression file column with no valid value is counted as a column, not as a class', async () => {
+  setMessages({ 'ann.classes_unused_one': '{n} class left out', 'ann.classes_unused_other': '{n} classes left out',
+    'ann.targets_unused_one': '{n} column left out', 'ann.targets_unused_other': '{n} columns left out' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['width'] };
+  const report = mkReport({
+    format: 'regression', inferred_task: 'regression', can_import: true, options: ['import', 'discard'],
+    counts: { labels_total: 4, labels_per_class: { width: 4 } }, classes_found: ['width', 'notes'], targets_found: { width: { values: 4, min: 1, max: 9 } },
+  });
+  await withFetch(() => ({ report }), async () => {
+    const panel = await mountPanel(page);
+    const hints = [...panel.node.querySelectorAll('.ann-report p.hint:not([data-role])')].map((p) => p.textContent);
+    assert.deepEqual(hints, ['1 column left out']);
+    panel.node.remove();
+  });
+});
+
 /** What `GET /annotations/backups` answers for one copy (the API test of the safety copies names the same fields). */
 const COPY = { name: 'classes-1.bak.json', reason: 'classes', created: '2026-11-28T10:00:00Z', valid: true, images: 4, labels: 9 };
 
