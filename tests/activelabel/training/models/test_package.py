@@ -86,7 +86,7 @@ def test_the_readme_says_the_input_side_and_the_normalisation():
         "exports": {"onnx": {"image_size": 224, "mean": [0.485], "std": [0.229]}},
     }
     side, values = package._input_lines(torchvision)
-    assert side == "Input: an RGB image made 224x224 pixels by the resize policy stretch."
+    assert side == "Input: an RGB image resized to 224x224 pixels with the resize policy stretch."
     assert (
         values == "Values: RGB values 0..1, then (value - mean) / std per channel: mean [0.485], std [0.229]."
     )
@@ -95,7 +95,7 @@ def test_the_readme_says_the_input_side_and_the_normalisation():
     yolo = {"exports": {"onnx": {"image_size": 640, "exporter": "ultralytics"}}}
     assert package._input_lines(yolo)[1] == "Values: RGB values 0..1, no mean or std."
     bare = package._input_lines({})
-    assert "image_size of config.yaml" in bare[0] and "keys mean and std" in bare[1]
+    assert "image_size in best.pt" in bare[0] and "keys mean and std" in bare[1]
 
 
 def test_the_readme_names_the_onnx_class_keys_only_with_an_onnx_export():

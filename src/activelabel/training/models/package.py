@@ -62,7 +62,11 @@ def _input_lines(card: dict[str, Any]) -> list[str]:
     """
     exports = [entry for entry in (card.get("exports") or {}).values() if isinstance(entry, dict)]
     size = next((e["image_size"] for e in exports if e.get("image_size")), None)
-    side = f"{size}x{size} pixels" if size else "the image_size of config.yaml"
+    side = (
+        f"{size}x{size} pixels"
+        if size
+        else "the side it was trained with (image_size in best.pt, imgsz in train_args for Ultralytics)"
+    )
     policy = card.get("resize") or "as in config.yaml"
     norm = next(((e["mean"], e.get("std") or []) for e in exports if isinstance(e.get("mean"), list)), None)
     if any(e.get("exporter") == "ultralytics" for e in exports):
@@ -73,7 +77,7 @@ def _input_lines(card: dict[str, Any]) -> list[str]:
         values = "RGB values 0..1: the network normalises them itself."
     else:
         values = "RGB values 0..1, then the mean and std of best.pt (keys mean and std), when it has them."
-    return [f"Input: an RGB image made {side} by the resize policy {policy}.", f"Values: {values}"]
+    return [f"Input: an RGB image resized to {side} with the resize policy {policy}.", f"Values: {values}"]
 
 
 def _readme(card: dict[str, Any]) -> str:
