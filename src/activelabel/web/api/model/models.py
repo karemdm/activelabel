@@ -170,7 +170,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
             "run_deleted": isinstance(card.get("run"), int) and card["run"] not in runs,
             **_dataset_view(versions, card),
             **_own_view(state, project_id, card, classes),
-            **_config_view(store.path(card["number"])),
+            **_config_view(store.path(card["number"]), card),
         }
         for card in store.list()
         if wanted is None or card["number"] in wanted
@@ -179,11 +179,12 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     return {"models": models, "current": store.current(), "evaluating": evaluating}
 
 
-def _config_view(folder: Path) -> dict[str, Any]:
+def _config_view(folder: Path, card: dict[str, Any]) -> dict[str, Any]:
     """The training configuration of a trained model, so that a comparison shows what differs (resize, size…).
 
     Args:
         folder: The model's folder.
+        card: The model's card: its ``resize`` stands for the default its configuration left unset.
 
     Returns:
         ``{params, augmentations}`` of its ``config.yaml`` (the hyperparameters set explicitly, and the custom
@@ -193,7 +194,8 @@ def _config_view(folder: Path) -> dict[str, Any]:
         config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
     except (OSError, ConfigError):
         return {}
-    return {"params": dict(config.params), "augmentations": config.augmentations}
+    resize = {"resize": card["resize"]} if card.get("resize") else {}
+    return {"params": {**resize, **config.params}, "augmentations": config.augmentations}
 
 
 def _list_results(results: dict[str, Any]) -> dict[str, Any]:

@@ -114,11 +114,14 @@ def test_the_list_gives_the_training_configuration_of_a_trained_model(tmp_path: 
     (tmp_path / "config.yaml").write_text(
         "dataset: 1\nmodel: yolo26n\nparams:\n  resize: letterbox\n  image_size: 320\n", encoding="utf-8"
     )
-    assert models_api._config_view(tmp_path) == {
+    assert models_api._config_view(tmp_path, {"resize": "stretch"}) == {
         "params": {"resize": "letterbox", "image_size": 320},
         "augmentations": None,
     }
-    assert models_api._config_view(tmp_path / "public") == {}  # a public or own model has no configuration
+    (tmp_path / "config.yaml").write_text("dataset: 1\nmodel: yolo26n\n", encoding="utf-8")
+    default = models_api._config_view(tmp_path, {"resize": "stretch"})["params"]
+    assert default == {"resize": "stretch"}  # the resize the configuration left unset
+    assert models_api._config_view(tmp_path / "public", {}) == {}  # a public or own model has none
 
 
 def test_unknown_public_model_is_a_404(env: tuple[TestClient, int]) -> None:
