@@ -23,9 +23,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.safe_paths import normalise_relative
-from activelabel.core.storage import read_json
+from activelabel.core.storage import PROJECT_FILE, THUMBS_DIR, read_json
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.images.ingest import thumbnail
+from activelabel.images.ingest import thumb_path, thumbnail
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
@@ -172,7 +172,7 @@ def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
     Returns:
         The ``thumbs/<id>.jpg`` files whose id is not in the project.
     """
-    thumbs = project_dir / "thumbs"
+    thumbs = project_dir / THUMBS_DIR
     try:
         with os.scandir(thumbs) as entries:  # names only: no ``stat`` per thumbnail (#2143)
             names = [entry.name for entry in entries]
@@ -266,7 +266,7 @@ def keypoint_mismatches(project_dir: Path, annotations: AnnotationSet) -> list[s
     Returns:
         The ids, sorted; empty when the project has no named points or its labels are of another task.
     """
-    data = read_json(project_dir / "project.json")
+    data = read_json(project_dir / PROJECT_FILE)
     points = Project.from_dict(data).keypoint_count() if data else None
     if points is None or annotations.task is not Task.KEYPOINTS:
         return []
@@ -360,7 +360,7 @@ def rebuild_thumbnails(project_dir: Path, progress: Progress) -> dict[str, int]:
     for path in _stray_thumbnails(project_dir, set(records)):
         path.unlink(missing_ok=True)
         removed += 1
-    todo = [r for r in records.values() if not (project_dir / "thumbs" / f"{r.id}.jpg").exists()]
+    todo = [r for r in records.values() if not thumb_path(project_dir, r.id).exists()]
     made = failed = 0
     progress.update(0, len(todo))
     for done, record in enumerate(todo, 1):

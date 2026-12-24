@@ -18,7 +18,15 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
-from activelabel.core.storage import DamagedFile, known_fields, now, read_json, retry, write_json
+from activelabel.core.storage import (
+    PROJECT_FILE,
+    DamagedFile,
+    known_fields,
+    now,
+    read_json,
+    retry,
+    write_json,
+)
 from activelabel.core.textcheck import has_control_characters
 from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
 from activelabel.labels.keypoints import check_schema
@@ -342,7 +350,7 @@ class ProjectStore:
         Returns:
             Its path.
         """
-        return self.dir(project_id) / "project.json"
+        return self.dir(project_id) / PROJECT_FILE
 
     def _folders(self) -> dict[int, Path]:
         """Project folders by id (a folder counts even when its project.json is damaged).
@@ -363,7 +371,7 @@ class ProjectStore:
         projects = []
         for folder in self._folders().values():
             try:
-                data = read_json(folder / "project.json")
+                data = read_json(folder / PROJECT_FILE)
             except DamagedFile:
                 continue
             if data:
@@ -379,7 +387,7 @@ class ProjectStore:
         out: dict[int, str] = {}
         for project_id, folder in self._folders().items():
             try:
-                read_json(folder / "project.json")
+                read_json(folder / PROJECT_FILE)
             except DamagedFile as exc:
                 out[project_id] = str(exc)
         return out
@@ -662,7 +670,7 @@ class ProjectStore:
             PermissionError: the folder could not be moved back.
         """
         with self._lock:
-            data = read_json(folder / "project.json")
+            data = read_json(folder / PROJECT_FILE)
             if not data:
                 raise ProjectNotFound(project_id)
             if self.dir(project_id).exists():

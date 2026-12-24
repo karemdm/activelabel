@@ -35,7 +35,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.progress import ignore_progress
 from activelabel.core.safe_paths import normalise_relative
-from activelabel.core.storage import FORMAT_KEY, read_json, write_json
+from activelabel.core.storage import FORMAT_KEY, PROJECT_FILE, read_json, write_json
 from activelabel.workspace import migrations
 from activelabel.workspace.package_export import FORMAT_FILE, PACKAGE_FILE, PACKAGE_KIND, ROOT
 from activelabel.workspace.package_paths import check_stored_paths
@@ -221,7 +221,7 @@ def check_required(members: list[tuple[zipfile.ZipInfo, PurePosixPath]]) -> None
     """
     present = {m[1].as_posix() for m in members}
     top = {m[1].parts[0] for m in members if len(m[1].parts) > 1}
-    needed = ["project.json"]
+    needed = [PROJECT_FILE]
     needed += [f"{kind}.json" for kind in ("images", "videos") if kind in top]
     missing = [name for name in needed if name not in present]
     if missing:
@@ -263,12 +263,12 @@ def _create(store: ProjectStore, folder: Path) -> Project:
     Raises:
         CodedError: ``package_invalid`` when its ``project.json`` is missing or has no task.
     """
-    data = read_json(folder / "project.json", None)
+    data = read_json(folder / PROJECT_FILE, None)
     try:
         old = Project.from_dict(data)
     except (TypeError, KeyError, ValueError):
         raise CodedError(
-            "package_invalid", "The package has no readable project.json.", file="project.json"
+            "package_invalid", f"The package has no readable {PROJECT_FILE}.", file=PROJECT_FILE
         ) from None
     name = free_name(old.name, {p.name.casefold() for p in store.list()})
     project = store.create(
@@ -284,7 +284,7 @@ def _create(store: ProjectStore, folder: Path) -> Project:
     )
     try:
         for entry in sorted(folder.iterdir()):
-            if entry.name != "project.json":
+            if entry.name != PROJECT_FILE:
                 shutil.move(str(entry), store.dir(project.id) / entry.name)
     except BaseException:
         store.delete(project.id)  # no half project is left in the workspace

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import RecordNotFound
-from activelabel.core.storage import DamagedFile, read_json, retry
+from activelabel.core.storage import PROJECT_FILE, DamagedFile, read_json, retry
 from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.training.storage import folder_size
 from activelabel.workspace.projects import DELETED_NAME, STAMP_FORMAT, TRASH_PREFIX, Project, ProjectStore
@@ -83,7 +83,7 @@ def read_copy(folder: Path, sizes: bool = True) -> TrashedProject | None:
     except ValueError:
         return None
     try:
-        data = read_json(folder / "project.json")
+        data = read_json(folder / PROJECT_FILE)
     except DamagedFile:  # still listed, by its id, so it can be deleted for good
         data = None
     project_id = int(match["project"])
