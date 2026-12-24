@@ -489,7 +489,7 @@ export function warnSummary(list) {
  */
 export function trainButton(step, v, lead = false) {
   const noTrain = trainBlockReason(normSizes(v));
-  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || t('ds.train_with'),
+  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
     onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
 }
 
