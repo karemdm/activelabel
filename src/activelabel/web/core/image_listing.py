@@ -97,7 +97,7 @@ class ImageQuery:
     dataset: int | None = None
     part: str | None = None
     fold: int | None = None
-    sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|objects)$")
+    sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|added_desc|objects)$")
     unique_below: float | None = Query(None, ge=0, le=1)
     group: int | None = Query(None, ge=-1)
     drawn: str = ""
