@@ -12,7 +12,7 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
-  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, confidence {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, confidence {score}', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
+  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, confidence {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, confidence {score}', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
 }, 'en');
 
 test('#1422: the review bar shows the count and the batch button, which is off with nothing above', () => {
@@ -104,7 +104,7 @@ test('#1807: the panel says "Loading" while the labels of an image are read, and
 test('#1807: the bar has "Reject under" with its count, the hide choice and the note that the threshold is the model\'s', () => {
   setMessages({
     'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.reject_below': 'Reject under {score} ({n})',
-    'review.hide_low': 'Hide', 'review.threshold_suggested': 'suggested by the model', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes',
+    'review.hide_low': 'Hide', 'review.threshold_suggested': 'suggested by the model', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
   }, 'en');
   const seen = [];
   const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.6, hideLow: true, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {}, onRejectBelow: () => seen.push('reject'), onHideLow: (on) => seen.push(on) });
@@ -123,4 +123,19 @@ test('#1807: the bar has "Reject under" with its count, the hide choice and the 
   assert.equal(note.hidden, true);
   bar.setSuggested(true);
   assert.equal(note.hidden, false);
+});
+
+test('#1674: each suggestion says where it comes from (model, network, dataset version), and so does the model filter', () => {
+  const origins = { m1: { number: 1, arch: 'yolo26n', version: 2 }, m2: { number: 2, arch: '', version: null } };
+  assert.equal(v.originText(origins, 'm1'), 'm1 · yolo26n · version 2');
+  assert.equal(v.originText(origins, 'm2'), 'm2', 'a card without a version says only the name');
+  assert.equal(v.originText(origins, 'm9'), 'm9', 'a deleted model keeps its name');
+  assert.equal(v.originText(origins, null), '');
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  panel.render([{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog' }], ['cat', 'dog'], 0.5, null, {}, origins);
+  const rows = panel.element.querySelectorAll('.review-row');
+  assert.equal(rows[0].querySelector('.review-row-origin').textContent, 'm1 · yolo26n · version 2');
+  assert.equal(rows[1].querySelector('.review-row-origin'), null, 'a label of a person has no origin');
+  const bar = v.reviewBar({ projectId: 1, models: ['m1'], origins, classes: ['cat'], threshold: 0.5, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
+  assert.deepEqual([...bar.element.querySelectorAll('select option')].map((o) => [o.value, o.textContent]).slice(1), [['m1', 'm1 · yolo26n · version 2']]);
 });
