@@ -34,6 +34,10 @@ try:
     from activelabel.training.workers.checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS, direct_calls
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     from checkpoint_classes import LAYER_CLASSES, PLAIN_GLOBALS, direct_calls  # type: ignore[no-redef]
+try:
+    from activelabel.training.workers import run_failures
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import run_failures  # type: ignore[no-redef]
 
 #: numpy's dtype classes (``numpy.dtypes.Float64DType``...): a numpy value names ``numpy.dtype``
 #: and the unpickler then meets its class, which ``get_unsafe_globals_in_checkpoint`` does not list.
@@ -85,8 +89,23 @@ def called_classes(path: Path | str) -> list[str]:
             pickles = [archive.read(n) for n in archive.namelist() if n.endswith(".pkl")]
         called = set().union(*(direct_calls(data, LAYER_CLASSES) for data in pickles))
     except (zipfile.BadZipFile, OSError, ValueError) as exc:
-        raise ValueError(f"These are not valid model weights: {str(exc).splitlines()[0][:200]}") from None
+        raise invalid_weights(exc) from None
     return sorted(f"{name}(...)" for name in called)
+
+
+def invalid_weights(exc: BaseException) -> run_failures.CodedValueError:
+    """The failure for a file that cannot be read as weights.
+
+    Args:
+        exc: the error the reading raised.
+
+    Returns:
+        A ``ValueError`` with the code ``own_model_weights_invalid`` and the first line of the cause.
+    """
+    detail = str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__
+    return run_failures.CodedValueError(
+        f"These are not valid model weights: {detail}", "own_model_weights_invalid", detail=detail
+    )
 
 
 def check_globals(path: Path | str) -> list[Any]:
@@ -105,11 +124,14 @@ def check_globals(path: Path | str) -> list[Any]:
     try:
         names = torch.serialization.get_unsafe_globals_in_checkpoint(str(path))
     except Exception as exc:  # noqa: BLE001 - an old pickle or a damaged file: never unpickled
-        raise ValueError(f"These are not valid model weights: {str(exc).splitlines()[0][:200]}") from None
+        raise invalid_weights(exc) from None
     allowed = {name: allowed_global(name) for name in names}
     refused = sorted(name for name, found in allowed.items() if found is None) + called_classes(path)
     if refused:
-        raise ValueError(f"{REFUSED}: {', '.join(refused[:5])}.")
+        names_text = ", ".join(refused[:5])
+        raise run_failures.CodedValueError(
+            f"{REFUSED}: {names_text}.", "own_model_weights_refused", detail=names_text
+        )
     return list(allowed.values())
 
 
@@ -135,7 +157,9 @@ def load_checkpoint(path: Path | str) -> Any:
         lines = [line for line in str(exc).splitlines() if line.strip()]
         hits = [line for line in lines if "got" in line or "Unsupported" in line]
         reason = (hits or lines or [""])[0]
-        raise ValueError(f"{REFUSED}: {reason[:200]}") from None
+        raise run_failures.CodedValueError(
+            f"{REFUSED}: {reason[:200]}", "own_model_weights_refused", detail=reason[:200]
+        ) from None
 
 
 def load_ultralytics(path: Path) -> dict[str, Any]:
@@ -152,5 +176,7 @@ def load_ultralytics(path: Path) -> dict[str, Any]:
     """
     data = load_checkpoint(path)
     if not isinstance(data, dict) or not isinstance(data.get("ema") or data.get("model"), torch.nn.Module):
-        raise ValueError("This is not an Ultralytics checkpoint: it holds no network.")
+        raise run_failures.CodedValueError(
+            "This is not an Ultralytics checkpoint: it holds no network.", "own_model_not_ultralytics"
+        )
     return data

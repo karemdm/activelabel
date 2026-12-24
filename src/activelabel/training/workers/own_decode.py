@@ -12,6 +12,10 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
 try:
+    from activelabel.training.workers import run_failures
+except ImportError:  # run as a script in the training environment: the sibling file
+    import run_failures  # type: ignore[no-redef]
+try:
     from activelabel.training.workers import tiles
 except ImportError:  # run as a script in the training environment: the sibling file
     import tiles  # type: ignore[no-redef]
@@ -35,7 +39,7 @@ def first_tensor(value: Any) -> Any:
     """
     found = _tensors(value)
     if not found:
-        raise ValueError("The model gave no output.")
+        raise run_failures.CodedValueError("The model gave no output.", "own_output_empty")
     return found[0]
 
 
@@ -103,8 +107,11 @@ def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any,
         four, scores, labels, rest = array[:, :4], array[:, 4], array[:, 5].astype(int), array[:, 6:]
         centred = False
     else:
-        raise ValueError(
-            f"The output {list(np.shape(pred))} is not that of a YOLO model with {count} categories."
+        raise run_failures.CodedValueError(
+            f"The output {list(np.shape(pred))} is not that of a YOLO model with {count} categories.",
+            "own_output_not_yolo",
+            shape=str(list(np.shape(pred))),
+            categories=count,
         )
     keep = (scores >= threshold) & (labels >= 0) & (labels < count)
     return four[keep], labels[keep], scores[keep], rest[keep], centred
@@ -202,9 +209,11 @@ def find_protos(raw: Any, pred_shape: tuple[int, ...], count: int) -> Any:
         k = int(tensor.shape[1]) if len(tensor.shape) == 4 else 0
         if k and (4 + count + k == dims[0] or 6 + k == dims[-1]):
             return tensor
-    raise ValueError(
+    raise run_failures.CodedValueError(
         "A YOLO segmentation model gives mask prototypes (1, 32, h, w) next to its detections "
-        f"(1, 4 + {count} + 32, anchors): this output has none."
+        f"(1, 4 + {count} + 32, anchors): this output has none.",
+        "own_output_no_prototypes",
+        categories=count,
     )
 
 

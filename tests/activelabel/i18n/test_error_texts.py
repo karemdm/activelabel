@@ -17,6 +17,8 @@ CODED = {
     "AugmentationError": 0,
     "CodedError": 0,
     "CodedFailure": 1,
+    "CodedImportError": 1,
+    "CodedValueError": 1,
     "ConfigError": 0,
     "ModelError": 0,
     "RemoteChanged": 1,

@@ -35,6 +35,17 @@ class CodedFailure(Exception):
         self.params = params
 
 
+class CodedValueError(CodedFailure, ValueError):
+    """A ``ValueError`` of a worker with a code, so the interface shows a translated text.
+
+    Callers that catch ``ValueError`` still catch it.
+    """
+
+
+class CodedImportError(CodedFailure, ImportError):
+    """An ``ImportError`` of a worker with a code (a package the training environment lacks)."""
+
+
 class DeviceError(CodedFailure, ValueError):
     """The device asked for is not available to the training environment (the message is readable)."""
 
