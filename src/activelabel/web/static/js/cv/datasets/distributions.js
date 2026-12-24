@@ -66,7 +66,8 @@ export function distributionsBlock(data, colourOf) {
   fillBars(block);
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
-    el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(block.data.without_annotations) })),
+    el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(block.data.without_annotations) }),
+      block.data.preannotated ? ` ${tn('dist.waiting', block.data.preannotated)}` : ''),   // not ground truth yet: said, so the numbers add up
     el('div', { class: 'dist-grid' },
       el('div', null, block.classBox, block.more),
       block.classification ? null : chart(t('dist.per_image'), block.perImage, t('dist.per_image_note')),
