@@ -80,7 +80,7 @@ X and Y* and disables the start button.
 
 | Parameter | Kinds | Default (range) | What it does |
 | --- | --- | --- | --- |
-| `confidence` (minimum confidence) | all but regression | 0.5 classification, 0.25 the others (0.001–0.999) | detections, segments and classes below it are left out; a classified image below it stays without a label |
+| `confidence` (minimum confidence) | all but regression | 0.25 (0.001–0.999) | detections, segments and classes below it are left out; a classified image below it stays without a label |
 | `margin` | classification | 0 (0–0.9) | no label when the two most likely classes are closer than this |
 | `nms_iou` | detection, keypoints, instance | 0.5 (0.05–0.95) | boxes of a class overlapping more than this become one |
 | `max_detections` | detection, keypoints, instance | 100 (1–1000) | the most confident objects kept per image |
