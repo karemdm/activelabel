@@ -1,14 +1,6 @@
 /* Step 2, Annotations: the tools of CVAT and FiftyOne and the sections of the step.
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- annotate in external tools ---- */
-.tool-cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.tool-card { display: flex; flex-direction: column; border: 2px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
-.tool-card:hover { border-color: var(--accent); }
-.tool-card.selected { border-color: var(--accent); background: var(--accent-soft); }
-.tool-card:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: 2px; }
-.field .tool-card-main, .tool-card-main { display: flex; flex-direction: column; gap: var(--space-1); padding: 0.9rem 0.9rem 0.4rem; cursor: pointer; flex: 1; margin: 0; font-weight: 400; }
-.tool-card .icon { color: var(--accent-text); }
-.tool-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0.4rem 0.9rem 0.8rem; flex-wrap: wrap; }
 .ready-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--text-sm); font-weight: 700; }
 .ready-badge.ok { color: var(--success-text); }
 .ready-badge.todo { color: var(--warning-text); }
@@ -114,7 +106,6 @@
 .scope-row select:disabled { opacity: 0.6; }
 
 @media (max-width: 480px) {
-  .tool-cards { grid-template-columns: 1fr; }
   .send-row .btn.big { width: 100%; }
   .session-actions .btn { flex: 1 1 100%; }
 }
