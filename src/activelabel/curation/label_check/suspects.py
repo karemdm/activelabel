@@ -9,7 +9,7 @@ leaves the list when its labels already hold the suggestion (it was accepted) or
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -90,12 +90,15 @@ def open_rows(
     return rows
 
 
-def pending(project_dir: Path, manifest: Manifest) -> list[dict[str, Any]] | None:
+def pending(
+    project_dir: Path, manifest: Manifest, members: Collection[str] | None = None
+) -> list[dict[str, Any]] | None:
     """The suspicious rows of the last check still to review, among the active images.
 
     Args:
         project_dir: Folder of the project.
         manifest: Images of the project.
+        members: Only these images (a task's, #2422); every active image when None.
 
     Returns:
         The rows (:func:`open_rows`), or None when no check was ever run.
@@ -106,7 +109,11 @@ def pending(project_dir: Path, manifest: Manifest) -> list[dict[str, Any]] | Non
         return None
     annotations = load_annotations_readonly(project_dir)
     given = annotations.images if annotations is not None else {}
-    labels = {r.id: [lb.label for lb in given.get(r.id, [])] for r in manifest.active()}
+    labels = {
+        r.id: [lb.label for lb in given.get(r.id, [])]
+        for r in manifest.active()
+        if members is None or r.id in members
+    }
     return open_rows(scores, labels, data["kept"])
 
 

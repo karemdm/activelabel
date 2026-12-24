@@ -43,3 +43,21 @@ test('#1333: a count line sits under each limit and follows the value half a sec
     globalThis.fetch = real;
   }
 });
+
+test('#2422: with a task chosen the counts are asked for that task only', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ dark: 1, bright: 0, low_contrast: 0, blur_floor: 0, blur_relative: 0, blur_ceiling: 0, embedding_distance: 0 }) };
+  };
+  try {
+    const form = document.createElement('form');
+    form.append(limitField('dark', 40));
+    mountLimitCounts(form, 6, 4);
+    await until(() => asked.length === 1, { message: 'the counts are read' });
+    assert.ok(asked[0].includes('task=4'));
+  } finally {
+    globalThis.fetch = real;
+  }
+});

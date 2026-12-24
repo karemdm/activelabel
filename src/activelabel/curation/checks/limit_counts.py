@@ -6,6 +6,8 @@ matches the number of images the filter shows once the limit is applied.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from activelabel.curation.checks.issues import map_links, typical_sharpness
 from activelabel.images.curation_record import Thresholds
 from activelabel.images.manifest import Manifest
@@ -23,7 +25,9 @@ COUNTED = (
 )
 
 
-def limit_counts(manifest: Manifest, thresholds: Thresholds) -> dict[str, int]:
+def limit_counts(
+    manifest: Manifest, thresholds: Thresholds, members: Collection[str] | None = None
+) -> dict[str, int]:
     """Count the active, measured images each limit would flag.
 
     ``blur_relative`` and ``blur_ceiling`` work together (an image is relatively blurry when it is below
@@ -34,15 +38,17 @@ def limit_counts(manifest: Manifest, thresholds: Thresholds) -> dict[str, int]:
     Args:
         manifest: Images of the project.
         thresholds: The limits to try (they are not saved).
+        members: Count only these images (a task's, #2422); the typical sharpness stays the project's.
 
     Returns:
         The number of images per limit in :data:`COUNTED`.
     """
-    measured = [r.metrics for r in manifest.active() if r.metrics]
+    scoped = [r for r in manifest.active() if members is None or r.id in members]
+    measured = [r.metrics for r in scoped if r.metrics]
     sharpness = [m["sharpness"] for m in measured if "sharpness" in m]
     typical = typical_sharpness(manifest)
     relative = sum(s < thresholds.blur_relative * typical and s < thresholds.blur_ceiling for s in sharpness)
-    active = {r.id for r in manifest.active()}
+    active = {r.id for r in scoped}
     links = map_links(manifest.project_dir, thresholds.embedding_distance)
     paired = {i for pair in links if set(pair) <= active for i in pair}
     return {

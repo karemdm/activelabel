@@ -59,7 +59,7 @@ function groupImage(state, group, id, i) {
 /** @param {CurationState} state The step. */
 async function keepImage(state, id) {
   try {
-    state.summary = await api('POST', `/projects/${state.projectId}/curation/keep`, { json: { image: id } });
+    state.summary = await api('POST', `/projects/${state.projectId}/curation/keep${state.task != null ? `?task=${state.task}` : ''}`, { json: { image: id } });
     toast(t('cur.kept_done'), 'success', 3000);
     state.draw();
     state.grid.reload();

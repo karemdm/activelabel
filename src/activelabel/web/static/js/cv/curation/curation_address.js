@@ -2,11 +2,11 @@
 /* What the Curation step keeps in the address, so a reload (F5), Back and Forward, or a link reopen the step with the
  * same tile pressed: the problem (`problem=near_duplicate`, `dark,bright` for a tile of several problems, `any` for
  * "only with issues", `none` for every image), the low-uniqueness tile (`low=1`) and the Excluded tab
- * (`view=excluded`). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
+ * (`view=excluded`) and the task the step is limited to (`scope=2`, #2422; `task` stays the gallery's own). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
  * step does not know is ignored. */
 
 /** The parameters of the step. */
-const KEYS = ['problem', 'low', 'view'];
+const KEYS = ['problem', 'low', 'view', 'scope'];
 
 /** The quick filter "only with issues" in the step's state (the server filter `issue=any`), and its name in the address. */
 const ANY = '*';
@@ -16,7 +16,7 @@ const NONE_NAME = 'none';
 
 /**
  * What the step keeps in the address.
- * @typedef {{issue: string, low: boolean, view: string, decided: boolean}} CurationAddress
+ * @typedef {{issue: string, low: boolean, view: string, decided: boolean, task?: number|null}} CurationAddress
  *   `issue`: a key, `*` for only with issues or empty; `low`: the low-uniqueness tile is pressed; `view`: `active` or
  *   `excluded`; `decided`: the person (or an address) chose the filter, so an empty `issue` is "every image" and not
  *   "not looked at yet".
@@ -31,6 +31,7 @@ const NONE_NAME = 'none';
 export function withCuration(search, state) {
   const params = new URLSearchParams(search);
   KEYS.forEach((key) => params.delete(key));
+  if (state.task != null) params.set('scope', String(state.task));
   if (state.view === 'excluded') params.set('view', 'excluded');
   else if (state.low) params.set('low', '1');
   else if (state.issue) params.set('problem', state.issue === ANY ? ANY_NAME : state.issue);
@@ -51,10 +52,23 @@ export function withoutCuration(search) {
 /**
  * The filter of the step an address asks for.
  * @param {string} search The query string (`location.search`).
- * @returns {CurationAddress|null} The filter, or null when the address says nothing about it (the step starts as always).
+ * @returns {CurationAddress|null} The filter (with `task` when the address names one), or null when the address says nothing about it (the step starts as always).
  */
 export function curationFromSearch(search) {
   const params = new URLSearchParams(search);
+  const scope = params.get('scope');
+  const task = scope && /^\d+$/.test(scope) && Number(scope) > 0 ? Number(scope) : null;
+  const filter = problemFromSearch(params);
+  if (task == null) return filter;
+  return { ...(filter || { issue: '', low: false, view: 'active', decided: false }), task };
+}
+
+/**
+ * The problem filter of an address, without the task.
+ * @param {URLSearchParams} params The query.
+ * @returns {CurationAddress|null} The filter, or null when the address says nothing (or something unknown) about it.
+ */
+function problemFromSearch(params) {
   if (params.get('view') === 'excluded') return { issue: '', low: false, view: 'excluded', decided: true };
   if (params.get('low') === '1') return { issue: '', low: true, view: 'active', decided: true };
   const problem = params.get('problem') || '';

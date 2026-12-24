@@ -344,3 +344,39 @@ def test_suspicious_annotations_count_issues_and_missing_objects_like_the_label_
 def test_the_overview_no_longer_carries_the_similar_images(tmp_path):
     client, _, _ = duplicate_project(tmp_path)
     assert "similar" not in client.get("/api/projects/1/curation").json()
+
+
+def test_the_curation_numbers_follow_the_task_chosen(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    assert (
+        upload(client, 1, [make_image(tmp_path / f"a/{i}.png", seed=i) for i in range(3)]).json()["added"]
+        == 3
+    )
+    assert (
+        upload(client, 1, [make_image(tmp_path / f"b/{i}.png", seed=10 + i) for i in range(2)]).json()[
+            "added"
+        ]
+        == 2
+    )
+    job = client.post("/api/projects/1/curation/analyze", json={}).json()
+    assert wait_job(client, 1, job["id"])["status"] == "done"
+    tasks = client.get("/api/projects/1/tasks").json()["tasks"]
+    first, second = tasks[0]["id"], tasks[1]["id"]
+    sizes = {t["id"]: t["images"] for t in tasks}
+    whole = client.get("/api/projects/1/curation").json()
+    assert whole["totals"]["active"] == 5
+    for task in (first, second):
+        scoped = client.get("/api/projects/1/curation", params={"task": task}).json()
+        assert scoped["totals"]["active"] == sizes[task]
+        assert sum(scoped["histograms"]["brightness"]["counts"]) == sizes[task]
+        dists = client.get("/api/projects/1/curation/distributions", params={"task": task}).json()
+        assert dists["without_annotations"] == sizes[task]
+        assert (
+            client.get("/api/projects/1/curation/suggested", params={"task": task, "count": True}).status_code
+            == 200
+        )
+        tried = {"task": task, "dark": 255, "bright": 255}
+        assert client.get("/api/projects/1/curation/limit-counts", params=tried).json()["dark"] == sizes[task]
+    missing = client.get("/api/projects/1/curation", params={"task": 99})
+    assert missing.status_code == 404 and missing.json()["code"] == "task_not_found"
