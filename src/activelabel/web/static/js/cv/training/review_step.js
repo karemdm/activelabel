@@ -3,7 +3,7 @@
  * its config.yaml will hold (the model's own defaults included), what to know before it starts, and the
  * config.yaml itself to download. The server's plan (`review` of POST /training/plan) gives everything. */
 import { el, icon } from '../../shell/dom.js';
-import { listSeparator, t, tr } from '../../shell/i18n.js';
+import { listSeparator, num, t, tr } from '../../shell/i18n.js';
 import { modelFullName } from '../models/model_picker.js';
 import { choiceName, paramName, paramValueText } from './run_format.js';
 
@@ -29,6 +29,21 @@ export const reviewModelName = (models) => (child) => {
   const spec = (models || []).find((m) => m.id === child.model);
   return spec ? modelFullName(spec) : child.label;
 };
+
+/**
+ * What the first run of a workspace downloads: the environment is installed first, and the weights of the models.
+ * @param {{exists?: boolean}|null|undefined} env The training environment (null until it answers).
+ * @param {number|null|undefined} downloadMb Size of the weights the run downloads (0: none, null: not known).
+ * @returns {Array<[string, string]>} `[name, value]` pairs for the facts of the review; none when the environment
+ *   is there (or not known yet), so nothing is claimed.
+ */
+export function setupFacts(env, downloadMb) {
+  if (!env || env.exists !== false) return [];
+  const facts = [[t('tr.review_env'), t('tr.review_env_missing')]];
+  if (downloadMb == null) facts.push([t('tr.downloads'), t('tr.review_weights_unknown')]);
+  else if (downloadMb > 0) facts.push([t('tr.downloads'), t('tr.review_weights_size', { mb: num(Math.round(downloadMb * 10) / 10) })]);
+  return /** @type {Array<[string, string]>} */ (facts);
+}
 
 /** One cell of a training: its value, "(default)" when the model's own default is used. */
 function cell(child, name) {
