@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from raisers import Raises
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.datasets.store import DatasetStore
@@ -135,15 +136,12 @@ def test_the_cancelling_mark_is_cleared_once_the_cancel_completes(tmp_path, monk
     store = own_model(tmp_path / "project")
     runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
 
-    def stop(*args, **kwargs):
-        raise Cancelled()
-
     try:
         config = RunConfig(dataset=1, model="resnet18")
         (store.path(1) / "config.yaml").write_text(config.to_yaml(), encoding="utf-8")
         store.set_export(1, "onnx", status="running", cancelling=True)
         monkeypatch.setattr(export_module, "get_model", lambda model_id: get_model("resnet18"))
-        monkeypatch.setattr(runner.environment, "ensure", stop)
+        monkeypatch.setattr(runner.environment, "ensure", Raises(Cancelled()))
         runner._export(1, 1, "onnx", SimpleNamespace(check=lambda: None))
         entry = store.get(1)["exports"]["onnx"]
         assert entry["status"] == "cancelled" and entry["cancelling"] is False
