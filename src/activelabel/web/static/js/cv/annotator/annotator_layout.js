@@ -1,9 +1,13 @@
 // @ts-check
 /* What the label and review screens of the annotator share in their layout (#1661): the queue column, open at the
  * start only on a wide screen and as the person left it there (on a narrower one it opens over the canvas, closed at
- * the start), and the keys of the view as in Continuous Learning: 0 fits the image, F enters or leaves full screen. */
+ * the start), and the keys both screens share: the view as in Continuous Learning (0 fits the image, F enters or leaves
+ * full screen, + and − zoom), the ends of the queue, and undo and redo. */
 import { t } from '../../shell/i18n.js';
 import { readItem, removeItem, writeItem } from '../../shell/storage.js';
+
+/** The two redo keys, listed in one row of the help. */
+export const REDO_LIST = 'Ctrl / ⌘ + Shift + Z, Ctrl / ⌘ + Y';
 
 /** Where the choice "queue closed" of a wide screen is kept. */
 const QUEUE_KEY = 'al-annotator-queue';
@@ -40,7 +44,7 @@ export function setQueueOpen(queue, float, open, { remember = false, storage = u
  */
 export function viewBindings({ fit, full }) {
   return [
-    { id: 'annotator.fit', codes: ['Digit0', 'Numpad0'], label: '0', description: () => t('annotator.fit_named'), handler: () => fit() },
+    { id: 'annotator.fit', codes: ['Digit0', 'Numpad0'], label: '0', description: () => t('annotator.key_fit'), handler: () => fit() },
     { id: 'annotator.full', codes: ['KeyF'], label: 'F', description: () => t('annotator.key_full'), handler: () => full() },
   ];
 }
@@ -54,5 +58,30 @@ export function endBindings(go) {
   return [
     { id: 'annotator.first', codes: ['Home'], label: 'Home / End', description: () => t('annotator.key_ends'), handler: () => go('first') },
     { id: 'annotator.last', codes: ['End'], label: 'End', listLabel: () => '', description: () => t('annotator.key_ends'), handler: () => go('last') },
+  ];
+}
+
+/**
+ * The keys of the zoom: + zooms in and − out, towards the centre.
+ * @param {(direction: 1|-1) => void} zoomBy What they do.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function zoomBindings(zoomBy) {
+  return [
+    { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => zoomBy(1) },
+    { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => zoomBy(-1) },
+  ];
+}
+
+/**
+ * The keys of the history: Ctrl + Z undoes, Ctrl + Shift + Z and Ctrl + Y redo (one row of the help for both).
+ * @param {(way: 'undo'|'redo') => void} travel What they do.
+ * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function historyBindings(travel) {
+  return [
+    { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel('undo') },
+    { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, listLabel: REDO_LIST, description: () => t('annotator.redo'), handler: () => travel('redo') },
+    { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, listLabel: '', description: () => t('annotator.redo'), handler: () => travel('redo') },
   ];
 }

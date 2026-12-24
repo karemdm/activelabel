@@ -171,4 +171,7 @@ test('#2489: the warning sits before the batch buttons, which stay together; a n
   assert.equal(select.options[2].textContent, 'm3 · rtdetr · version 3');
   assert.equal(bar.setModels(['m3'], origins), '', 'a model gone from the queue is no longer chosen');
   assert.equal(select.value, '');
+  assert.equal(select.hidden, true, 'one model: no choice to offer');
+  bar.setModels(['m2', 'm3'], origins);
+  assert.equal(select.hidden, false);
 });

@@ -33,6 +33,7 @@ export const SIMPLIFY = 0.004;
  * @property {string} message The text of an error.
  * @property {Set<string>} ready The images prepared.
  * @property {boolean} consented Whether the download was confirmed.
+ * @property {boolean} asking Whether the consent dialog is open (the panel then offers nothing behind it).
  * @property {*} job The prepare job.
  * @property {number} timer The next poll.
  * @property {number} asked The number of the last decode (older answers are dropped).
@@ -94,7 +95,8 @@ function render(s) {
   if (!s.on) return;
   ui.status.textContent = statusText(s);
   ui.cancel.hidden = s.phase !== 'preparing' || !s.job?.job;
-  ui.retry.hidden = s.phase !== 'consent' && s.phase !== 'error';
+  ui.retry.hidden = s.asking || (s.phase !== 'consent' && s.phase !== 'error');
+  ui.retry.textContent = t(s.phase === 'consent' ? 'shapes.sam_download' : 'shapes.sam_retry');   // after a No, the download is asked again
   const many = s.candidates.length;
   const crop = thumbCrop(s.candidates.map((c) => c.mask));   // the same square in every thumbnail, so they compare
   fill(ui.thumbs, ...s.candidates.map((c, i) => el('button', {
@@ -172,8 +174,12 @@ async function prepare(s, asking = true) {
   } catch (err) {
     if (/** @type {any} */ (err).code !== 'sam_consent_required') { fail(s, err); return; }
     s.phase = 'consent';
+    s.asking = asking;
     render(s);
-    if (asking && await (s.o.ask ?? askConsent)(/** @type {any} */ (err))) { s.consented = true; prepare(s); }
+    const yes = asking && await (s.o.ask ?? askConsent)(/** @type {any} */ (err));
+    s.asking = false;
+    render(s);
+    if (yes) { s.consented = true; prepare(s); }
     return;
   }
   settle(s, image);
@@ -414,12 +420,12 @@ function listen(s) {
  * @param {() => ({place: number, label: any}|null)} [o.target] The model's suggestion to refine when the tool is
  *   picked (a selected polygon with a `model` or `score`), or null.
  * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
- * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
- *   The tool: its panel (to place over the canvas) and its commands.
+ * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, classChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
+ *   The tool: its panel (to place over the canvas) and its commands (`classChanged`: the panel names the new class).
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
   s.ui = panel(s);
   listen(s);
   return {
@@ -433,6 +439,7 @@ export function createSamTool(o) {
       if (on) { seed(s); prepare(s); } else { clearTimeout(s.timer); render(s); }
     },
     imageChanged() { clear(s); if (s.on) { s.phase = 'idle'; prepare(s); } },
+    classChanged() { if (s.on) render(s); },
     clear: () => clear(s),
     close() { clearTimeout(s.timer); s.on = false; o.api.close().catch(() => {}); },
   };
