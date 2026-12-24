@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import job as similarity_job
@@ -69,7 +70,7 @@ def _available(state: AppState, project_id: int) -> dict[str, Any]:
         classes = []
     known = {m.key: m.label for m in embedding_models.MODELS}
     computing = similarity_job.state(state.runner, project_dir, set(state.manifest(project_id).active_ids()))
-    running = computing.get("status") in similarity_job.ACTIVE
+    running = computing.get("status") in UNFINISHED
     return {
         "map_job": {"status": computing["status"], "phase": computing.get("phase", "")} if running else {},
         "ready": not reason,
@@ -118,10 +119,10 @@ def _refuse_while_busy(state: AppState, project_id: int, kind: str) -> None:
             embeddings are being replaced).
     """
     project_dir = state.store.dir(project_id)
-    if text_search_job.state(state.runner, project_dir, kind).get("status") in text_search_job.ACTIVE:
+    if text_search_job.state(state.runner, project_dir, kind).get("status") in UNFINISHED:
         raise ApiError(409, f"{kind}_running", "This is already being computed.")
     active = set(state.manifest(project_id).active_ids())
-    if similarity_job.state(state.runner, project_dir, active).get("status") in similarity_job.ACTIVE:
+    if similarity_job.state(state.runner, project_dir, active).get("status") in UNFINISHED:
         raise ApiError(409, "similarity_running", "The similarity map is being computed.")
 
 
@@ -262,7 +263,7 @@ def zero_shot_preannotate(project_id: int, state: AppState = STATE) -> dict[str,
         raise ApiError(400, "zero_shot_preannotate_classification", "Only a classification project.")
     project_dir = state.store.dir(project_id)
     if text_search_job.state(state.runner, project_dir, text_search_job.ZERO_SHOT).get("status") in (
-        text_search_job.ACTIVE
+        UNFINISHED
     ):
         raise ApiError(409, "zero_shot_running", "This is already being computed.")
     suggested = text_search.suggestions(project_dir)

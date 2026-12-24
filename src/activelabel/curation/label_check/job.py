@@ -52,7 +52,6 @@ WORKER = "predict"  # name of the worker process (what cancelling kills)
 #: Lowest confidence of a prediction kept: low, so the comparison also sees the doubtful ones.
 CONFIDENCE = 0.05
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
-ACTIVE = (QUEUED, RUNNING)
 
 
 #: The label-check file of a project.

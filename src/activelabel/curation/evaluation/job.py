@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core import optional
-from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
@@ -57,7 +57,6 @@ WORKER = "evaluate"  # name of the worker process (what cancelling kills; the la
 #: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
 CONFIDENCE = 0.05
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
-ACTIVE = (QUEUED, RUNNING)
 
 
 def confidence_for(kind: str) -> float:
@@ -156,7 +155,7 @@ def active_model(project_dir: Path) -> int | None:
         The model number, or None.
     """
     for number, entry in store(project_dir).read().get("models", {}).items():
-        if isinstance(entry, dict) and entry.get("status") in ACTIVE:
+        if isinstance(entry, dict) and entry.get("status") in UNFINISHED:
             return int(number)
     return None
 

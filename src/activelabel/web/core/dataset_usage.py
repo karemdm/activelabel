@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.core.constants import QUEUED, RUNNING
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.models.store import ModelStore
@@ -32,7 +32,7 @@ def runs_using(state: AppState, project_id: int, version: int) -> tuple[list[int
                 continue
         except (OSError, ValueError):
             continue  # a run whose configuration is unreadable cannot name its version
-        (active if run["status"] in (QUEUED, RUNNING) else finished).append(run["number"])
+        (active if run["status"] in UNFINISHED else finished).append(run["number"])
     return active, finished
 
 

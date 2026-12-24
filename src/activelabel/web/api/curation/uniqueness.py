@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.curation.uniqueness import job as uniqueness_job
 from activelabel.curation.uniqueness import scores as uniqueness_scores
@@ -78,7 +79,7 @@ def start_uniqueness(project_id: int, state: AppState = STATE) -> dict[str, Any]
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
-    if uniqueness_job.state(state.runner, project_dir).get("status") in uniqueness_job.ACTIVE:
+    if uniqueness_job.state(state.runner, project_dir).get("status") in UNFINISHED:
         raise ApiError(409, "uniqueness_running", "The uniqueness is already being computed.")
     try:
         with state.starting(project.id):  # a write of the project waits or is waited for

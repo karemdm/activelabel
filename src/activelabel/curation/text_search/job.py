@@ -50,7 +50,6 @@ LOG = logging.getLogger(__name__)
 WORKER = "embed_text"
 SEARCH = "text_search"  # kind of the search job
 ZERO_SHOT = "zero_shot"  # kind of the classification job
-ACTIVE = (QUEUED, RUNNING)
 MIN_CLASSES = 2  # a classification needs at least two classes to choose from
 
 

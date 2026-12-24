@@ -9,12 +9,13 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, Response
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import NotFoundError
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
-from activelabel.training.runs.store import QUEUED, RUNNING, ChildNotFound, RunNotFound
+from activelabel.training.runs.store import QUEUED, ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -277,7 +278,7 @@ def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
             queued nor running (it is left as it is).
     """
     store = run_store(state, project_id)
-    if store.get(number)["status"] not in (QUEUED, RUNNING):
+    if store.get(number)["status"] not in UNFINISHED:
         raise ApiError(409, "run_not_active", "Only a queued or running run can be cancelled.")
     state.runner.cancel(project_id, number)
     return run_summary(store, store.get(number))

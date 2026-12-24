@@ -23,7 +23,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
@@ -41,7 +41,6 @@ LOG = logging.getLogger(__name__)
 KIND = "own_check"
 WORKER = "own-check"  # name of the worker process (what cancelling kills)
 NEEDS = "needs"
-ACTIVE = (QUEUED, RUNNING)
 
 
 def sample(project_dir: Path, count: int = CHECK_IMAGES) -> list[dict[str, str]]:
@@ -171,7 +170,7 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
     card = store.get(number)
     if card.get("source") != "own":
         raise CodedError("own_model_not_own", "Only a model sent as a file or Hub id is checked this way.")
-    if state_of(runner, project_dir, number).get("status") in ACTIVE:
+    if state_of(runner, project_dir, number).get("status") in UNFINISHED:
         raise JobRunning("own_check_running", "This model is being checked.")
     runner.predictor(project.id, number, checking=True)  # refused now rather than in the queue
     if not sample(project_dir, 1):

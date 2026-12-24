@@ -12,6 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.storage import file_sha256, now
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
@@ -101,7 +102,7 @@ class ModelExports(ProcessRunner):
                 f"Models of this kind cannot be exported to {fmt} yet: download the PyTorch weights.",
                 format=fmt,
             )
-        if ((card.get("exports") or {}).get(fmt) or {}).get("status") in (QUEUED, RUNNING):
+        if ((card.get("exports") or {}).get(fmt) or {}).get("status") in UNFINISHED:
             return card
         cleared = {"error": "", "error_code": "", "message": "", "cancelling": False}
         card = store.set_export(number, fmt, status=QUEUED, requested=now(), **cleared)
@@ -145,7 +146,7 @@ class ModelExports(ProcessRunner):
         """
         store = ModelStore(self._project_dir(project_id))
         entry = (store.get(number).get("exports") or {}).get(fmt) or {}
-        if entry.get("status") not in (QUEUED, RUNNING):
+        if entry.get("status") not in UNFINISHED:
             return store.get(number)
         try:
             job_status = self._jobs.cancel(str(entry.get("job") or "")).status

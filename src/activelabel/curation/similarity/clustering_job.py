@@ -33,7 +33,6 @@ from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "clustering"
-ACTIVE = (QUEUED, RUNNING)
 
 
 def _state(store: similarity.SimilarityStore) -> dict[str, Any]:

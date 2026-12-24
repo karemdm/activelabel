@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.catalog.types import lower_is_better
 
@@ -22,7 +23,6 @@ STATUS_ORDER = {RUNNING: 0, QUEUED: 1, DONE: 2, FAILED: 3, CANCELLED: 4, "skippe
 SORT_KEYS = ("number", "name", "status", "model", "best", "duration", "note", "version", "created")
 #: The status filter: one status, or ``active`` for the queued and running runs.
 STATUS_FILTERS = ("active", QUEUED, RUNNING, DONE, FAILED, CANCELLED)
-ACTIVE = (QUEUED, RUNNING)
 #: Most runs one page holds.
 MAX_PAGE = 200
 #: Fields of ``run.json`` only the details of a run show (``GET /runs/{n}``): the list leaves them out of an
@@ -62,7 +62,7 @@ def is_active(run: dict[str, Any]) -> bool:
     Returns:
         True for a queued or running run.
     """
-    return run.get("status") in ACTIVE
+    return run.get("status") in UNFINISHED
 
 
 def slim(run: dict[str, Any]) -> dict[str, Any]:

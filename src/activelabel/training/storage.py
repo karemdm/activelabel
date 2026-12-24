@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from activelabel.jobs.jobs import CANCELLED, DONE, FAILED
+from activelabel.core.constants import FINISHED
 from activelabel.training.models.store import EXPORT_FILES, ModelStore
 from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
 from activelabel.workspace.backups import NAME as BACKUP_NAME
@@ -32,8 +32,6 @@ CATEGORIES = (
     "other",
 )
 CHECKPOINT = "last.pt"
-#: Statuses of a run that has ended (a queued or running run is left alone).
-FINISHED = (DONE, FAILED, CANCELLED)
 IMAGE_FOLDERS = ("images", "videos", "thumbs")
 #: The results of the analyses of the images, at the top of a project folder.
 ANALYSIS_FILES = frozenset(

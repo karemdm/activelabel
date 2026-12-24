@@ -57,7 +57,6 @@ KIND = "box_masks"
 STATE_FILE = "box_masks.json"
 #: Packages the worker needs in the training environment.
 PACKAGES = ("torch", "torchvision", "pillow", "numpy", "transformers")
-ACTIVE = (QUEUED, RUNNING)
 #: Frames of a video a job takes by default from its first frame (the person may choose another limit).
 VIDEO_FRAMES = 300
 #: The box given to a propagated mask so that it is one object (its box is then taken from the mask).

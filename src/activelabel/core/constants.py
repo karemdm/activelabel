@@ -10,6 +10,8 @@ from __future__ import annotations
 # State of a job (a background activity, a training run, a pre-annotation run)
 QUEUED, RUNNING, DONE, FAILED, CANCELLED = "queued", "running", "done", "failed", "cancelled"
 FINISHED = (DONE, FAILED, CANCELLED)
+#: States of a job that has not ended yet: it is waiting in the queue or running.
+UNFINISHED = (QUEUED, RUNNING)
 
 # Scale of the progress bar of a job that prepares the FiftyOne dataset and opens the App: the dataset
 # takes the first DATASET_STEPS of PROGRESS_STEPS, starting or switching the App the rest

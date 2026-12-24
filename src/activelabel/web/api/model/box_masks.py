@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
+from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
 from activelabel.labels.tasks import Task
@@ -123,7 +124,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
     """
     project = _segmentation(state, project_id)
     project_dir = state.store.dir(project_id)
-    if box_masks.current(state.runner, project_dir).get("status") in box_masks.ACTIVE:
+    if box_masks.current(state.runner, project_dir).get("status") in UNFINISHED:
         raise ApiError(409, "box_masks_running", "Masks are already being made from the boxes.")
     try:
         box_masks.get_model(body.model)

@@ -20,14 +20,14 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import CodedError, NotFoundError
 from activelabel.core.storage import now, write_text
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ACTIVE, JobRunning, ToolJob, tell_message
+from activelabel.jobs.tool_job import JobRunning, ToolJob, tell_message
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate.run import decode_mask
 from activelabel.training.environment.shell import remove_tree
@@ -112,7 +112,7 @@ def _refuse_active(project_dir: Path, runner: TrainingRunner) -> None:
     Raises:
         JobRunning: ``batch_prediction_running``.
     """
-    if lifecycle(project_dir).state(runner).get("status") in ACTIVE:
+    if lifecycle(project_dir).state(runner).get("status") in UNFINISHED:
         raise JobRunning("batch_prediction_running", "A batch is being predicted: wait for it or cancel it.")
 
 
@@ -309,7 +309,7 @@ def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     data = lifecycle(project_dir).state(runner)
     if data.get("status") in (DONE, FAILED, CANCELLED) and not data.get("uploading"):
         remove_tree(input_dir(project_dir))  # a job interrupted by a restart never cleaned up
-    waiting = len(_index(project_dir)) if data.get("status") not in ACTIVE else 0
+    waiting = len(_index(project_dir)) if data.get("status") not in UNFINISHED else 0
     return {**data, "waiting": waiting, "result": result_file(project_dir).exists()}
 
 
