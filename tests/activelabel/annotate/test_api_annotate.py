@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from api_client import make_client, upload
+from raisers import Raises
 from sample_images import make_image
 
 from activelabel.annotate import registry
@@ -304,10 +305,7 @@ def test_apply_and_discard_tell_the_tool_and_a_failing_tool_does_not_undo_them(e
     env.tool.pulled = {env.ids[0]: [Label("cat", bbox=[0.1, 0.1, 0.3, 0.3])]}
     assert wait(env, env.client.post(f"{base}/pull").json())["status"] == "done"
 
-    def boom(*args):
-        raise RuntimeError("FiftyOne is down")
-
-    env.tool.applied = boom
+    env.tool.applied = Raises(RuntimeError("FiftyOne is down"))
     assert env.client.post(f"{base}/apply").status_code == 200  # the apply already happened
     listed = env.client.get(f"/api/projects/{env.pid}/annotate").json()["sessions"]
     assert next(s for s in listed if s["id"] == second["id"])["status"] == "applied"

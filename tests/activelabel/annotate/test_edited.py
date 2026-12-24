@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from raisers import Raises
 
 from activelabel.annotate import edited
 from activelabel.fiftyone_bridge import edits, sessions
@@ -48,10 +49,9 @@ def test_tracked_lists_the_fiftyone_sessions_that_may_hold_edits(tmp_path: Path)
 
 
 def test_no_session_means_nothing_edited_and_the_dataset_is_not_opened(tmp_path: Path) -> None:
-    def forbidden() -> Any:
-        raise AssertionError("the dataset must not be opened")
-
-    assert edited.summary(tmp_path, forbidden, Task.DETECTION) == {"edited_count": 0, "edited": {}}
+    assert edited.summary(
+        tmp_path, Raises(AssertionError("the dataset must not be opened")), Task.DETECTION
+    ) == {"edited_count": 0, "edited": {}}
 
 
 def test_without_fiftyone_nothing_is_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,8 +106,8 @@ def test_a_failure_is_logged_and_counts_nothing(
 ) -> None:
     _session(tmp_path, ["a"])
 
-    def broken() -> Any:
-        raise RuntimeError("database down")
-
-    assert edited.summary(tmp_path, broken, Task.DETECTION) == {"edited_count": 0, "edited": {}}
+    assert edited.summary(tmp_path, Raises(RuntimeError("database down")), Task.DETECTION) == {
+        "edited_count": 0,
+        "edited": {},
+    }
     assert "Could not count the images edited" in caplog.text

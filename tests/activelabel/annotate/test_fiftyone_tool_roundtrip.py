@@ -1760,16 +1760,18 @@ def test_attributes_are_sent_declared_and_offered_in_the_app(attr_scene):
     assert "activelabel_model" not in offered and "confidence" not in offered
 
 
+def _change_attributes(sample: Any) -> None:
+    """Change the attributes of the two detections of an image the way the App does."""
+    cat, dog = sample.ground_truth.detections
+    cat.color = "red"  # back to the default: no value is kept
+    dog.parked = True
+    dog.color = "blue"  # cats only: dropped
+
+
 def test_an_attribute_edited_in_the_app_comes_back_and_is_applied(attr_scene):
     session, _ = flow(attr_scene)
 
-    def change(sample: Any) -> None:
-        cat, dog = sample.ground_truth.detections
-        cat.color = "red"  # back to the default: no value is kept
-        dog.parked = True
-        dog.color = "blue"  # cats only: dropped
-
-    edit(attr_scene, 0, change)
+    edit(attr_scene, 0, _change_attributes)
     edit(attr_scene, 1, lambda s: setattr(s.ground_truth.detections[0], "note", "dented"))
     diff = pull(attr_scene, session)
     assert diff["attributes"] == 3
