@@ -4,6 +4,7 @@
  * The server keeps the card (see training/models/own_models.py); this module draws its part of the card and dialogs. */
 import { mappingEditor } from './class_mapping.js';
 import { api, jobFailure } from '../../shell/api.js';
+import { filePicker } from '../../shell/file_picker.js';
 import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -55,7 +56,8 @@ function keepOrMatch(mapping, categories, projectClasses) {
 
 /** The dialog that sends a weights file or a Hub id; resolves after the model was added (or the dialog closed). */
 export function ownUploadDialog({ projectId, trigger, onAdded }) {
-  const file = el('input', { type: 'file', id: 'md-own-file', accept: OWN_ACCEPT });
+  const picker = filePicker({ id: 'md-own-file', accept: OWN_ACCEPT });
+  const file = picker.input;
   const hub = el('input', { type: 'text', id: 'md-own-hub', placeholder: 'organisation/model', autocomplete: 'off', spellcheck: 'false' });
   const label = el('input', { type: 'text', id: 'md-own-label', maxlength: '500' });
   const licence = el('input', { type: 'text', id: 'md-own-licence', maxlength: '500', required: true, placeholder: 'Apache-2.0, MIT, AGPL-3.0…' });
@@ -64,7 +66,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
   const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.own_add'));
   const fromFile = el('input', { type: 'radio', name: 'md-own-way', id: 'md-own-way-file', value: 'file', checked: true });
   const fromHub = el('input', { type: 'radio', name: 'md-own-way', id: 'md-own-way-hub', value: 'hub' });
-  const fileBox = field('md-own-file', t('md.own_file'), file, t('md.own_file_hint'));
+  const fileBox = field('md-own-file', t('md.own_file'), picker.node, t('md.own_file_hint'));
   const hubBox = field('md-own-hub', t('md.own_hub'), hub, t('md.own_hub_hint'));
   const showWay = () => { fileBox.hidden = !fromFile.checked; hubBox.hidden = fromFile.checked; };
   fromFile.addEventListener('change', showWay);
@@ -91,7 +93,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
     err.hidden = true;
     const form = new FormData();
     if (fromFile.checked) {
-      if (!file.files || !file.files.length) { fail(t('md.own_need_file')); file.focus(); return; }
+      if (!file.files || !file.files.length) { fail(t('md.own_need_file')); picker.button.focus(); return; }
       form.append('file', file.files[0]);
     } else {
       if (!hub.value.trim()) { fail(t('md.own_need_hub')); hub.focus(); return; }

@@ -3,6 +3,7 @@
  * the line that tells where an imported model came from. The server checks the zip (training/models/package_import.py). */
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
+import { filePicker } from '../../shell/file_picker.js';
 import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -23,7 +24,8 @@ export function originText(m) {
 
 /** The dialog that sends a package zip; calls `onAdded` after the model was added. */
 export function importPackageDialog({ projectId, trigger, onAdded }) {
-  const file = el('input', { type: 'file', id: 'md-pkg-file', accept: '.zip' });
+  const picker = filePicker({ id: 'md-pkg-file', accept: '.zip' });
+  const file = picker.input;
   const note = el('textarea', { id: 'md-pkg-note', rows: '2', maxlength: String(MAX_MODEL_NOTE), placeholder: t('md.note_placeholder') });
   const err = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.import_add'));
@@ -31,7 +33,7 @@ export function importPackageDialog({ projectId, trigger, onAdded }) {
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'md-pkg-t' }, t('md.import_title')),
       el('p', { class: 'muted' }, t('md.import_help')),
-      el('div', { class: 'field' }, el('label', { for: 'md-pkg-file' }, t('md.import_file')), file),
+      el('div', { class: 'field' }, el('label', { for: 'md-pkg-file' }, t('md.import_file')), picker.node),
       el('div', { class: 'field' }, el('label', { for: 'md-pkg-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
       err,
       el('div', { class: 'form-actions' }, dialogCancelButton(), save)));
@@ -39,7 +41,7 @@ export function importPackageDialog({ projectId, trigger, onAdded }) {
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     err.hidden = true;
-    if (!file.files || !file.files.length) { fail(t('md.own_need_file')); file.focus(); return; }
+    if (!file.files || !file.files.length) { fail(t('md.own_need_file')); picker.button.focus(); return; }
     const form = new FormData();
     form.append('file', file.files[0]);
     form.append('note', note.value);
