@@ -14,7 +14,7 @@ window.document.querySelectorAll = (selector) => {
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createSync } = await import('../../../src/activelabel/web/static/js/integrations/sync.js');
 
-setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.started': 'Comparing with {tool}' }, 'en');
+setMessages({ 'annotate.tool.cvat': 'CVAT' }, 'en');
 
 /** A page object with what the sync reads; `started` collects the jobs handed to jobStarted. */
 function makePage() {
@@ -59,5 +59,5 @@ test('startSync asks for a comparison, remembers its tool and hands the job to t
   assert.equal(asked[0][1].body, '{"task":2}');
   assert.equal(ctx.syncTool.j1, 'cvat');
   assert.deepEqual(page.started.map((j) => j.id), ['j1']);
-  assert.equal(document.getElementById('toasts').lastElementChild.dataset.text, 'Comparing with CVAT');
+  assert.equal(document.getElementById('toasts').children.length, 0, 'the status line and the activity strip say it: no toast (#2642)');
 });

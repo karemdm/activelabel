@@ -123,7 +123,7 @@ export function drawCvatScope(block) {
 function drawOpen(block) {
   const c = block.state.cvat;
   const task = c.scope === 'project' ? null : cvatTask(block);
-  fill(block.cvatOpenBox, cvatOpenRow({ link: cvatLink(block), configured: isReady(block, 'cvat'), task, job: c.scope === 'job' ? c.job : null, gone: !!cvatLink(block) && cvatProjectGone(block.page) }));
+  fill(block.cvatOpenBox, cvatOpenRow({ link: cvatLink(block) || plannedLink(block), configured: isReady(block, 'cvat'), task, job: c.scope === 'job' ? c.job : null, gone: !!cvatLink(block) && cvatProjectGone(block.page) }));
 }
 
 /**
@@ -135,11 +135,22 @@ function cvatLink(block) {
 }
 
 /**
- * Whether a comparison with CVAT is running.
+ * The CVAT project the comparison on screen found, while the project has no link to it yet (an apply that failed after
+ * it created the project): the project exists, so "not in CVAT yet" would be wrong.
+ * @param {ExternalState} block The step's state.
+ * @returns {{tool: string, url?: string}|null} A link to open it by, or null when the comparison found none.
+ */
+function plannedLink(block) {
+  const plan = block.sync.plan();
+  return plan && plan.create === false && plan.remote && plan.remote.id ? { tool: 'cvat', url: plan.remote.url } : null;
+}
+
+/**
+ * Whether a comparison or an apply with CVAT is running: a new comparison waits for it (the server refuses it too).
  * @param {ExternalState} block The step's state.
  */
 function cvatBusy(block) {
-  return block.ctx.jobs.some((j) => j.kind === 'sync_plan' && block.isActive(j));
+  return block.ctx.jobs.some((j) => /^sync_(plan|apply)$/.test(j.kind) && block.isActive(j));
 }
 
 /**
@@ -230,7 +241,7 @@ export function cvatDraw(block, force) {
   if (!block.state.loaded) return;
   const ready = isReady(block, 'cvat');
   if (block.ctx.cvatReady !== ready) { block.ctx.cvatReady = ready; block.sync.draw(); }   // a comparison is not shown while CVAT is not set up
-  const sig = JSON.stringify([block.ctx.links, cvatBusy(block), isReady(block, 'cvat'), cvatProjectGone(block.page), block.ctx.taskTotal || 0, (cvatTask(block) || {}).cvat, block.state.tools.cvat]);
+  const sig = JSON.stringify([block.ctx.links, plannedLink(block), cvatBusy(block), isReady(block, 'cvat'), cvatProjectGone(block.page), block.ctx.taskTotal || 0, (cvatTask(block) || {}).cvat, block.state.tools.cvat]);
   if (!force && sig === block.cvatSig) return;
   block.cvatSig = sig;
   drawCvatInfo(block);

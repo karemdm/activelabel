@@ -28,7 +28,7 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
       return { node: document.createElement('div'), select: (id) => tabs.push(`selected:${id}`), current: () => list[0].id, setCount: () => {} };
     },
     isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
-    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
   };
   const panel = annotationsPanel(page);
   assert.equal(panel.node.id, 'panel-annotations');
@@ -52,7 +52,7 @@ test('a regression project has no CVAT panel, even though the project is read af
       return { node, select: () => {}, hide: (id) => hidden.push(id), current: () => 'summary', setCount: () => {} };
     },
     isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
-    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
   };
   const panel = annotationsPanel(page);
   page.ctx.project = { id: 1, task: 'detection', capabilities: CAPABILITIES.detection, classes: [], counts: {} };
@@ -76,7 +76,7 @@ test('the import report comes back after a reload, with one message for the unma
       return { node, select: () => {}, current: () => list[0].id, setCount: () => {} };
     },
     isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
-    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
   };
   const report = {
     token: 'a'.repeat(16), format: 'coco', inferred_task: 'detection', counts: {}, classes_found: [], options: ['discard'],
@@ -110,7 +110,7 @@ const reportPage = () => ({
     return { node, select: () => {}, hide: () => {}, current: () => list[0].id, setCount: () => {} };
   },
   isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
-  syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
 });
 const mkReport = (extra) => ({
   token: 'b'.repeat(16), format: 'coco', inferred_task: 'detection', counts: {}, classes_found: [], options: ['discard'],
@@ -290,7 +290,7 @@ function summaryPage(selected) {
     },
     showTab: (step) => selected.push(`step:${step}`),
     isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
-    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
   };
 }
 

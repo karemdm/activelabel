@@ -27,7 +27,7 @@ test('the CVAT and FiftyOne tabs load the tools, sessions, tasks, pre-annotation
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const asked = [];
@@ -63,7 +63,7 @@ test('the tools are opened from their own tabs: Open in CVAT on a linked project
   const ctx = { project: { id: 2, task: 'classification', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [link], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const answers = { ...ANSWERS, '/api/annotation-tools': [{ tool: 'cvat', configured: true, url: 'https://cvat.example', username: 'u' }, { tool: 'fiftyone', configured: true }] };
@@ -87,7 +87,7 @@ test('an open FiftyOne session says how to edit with the mouse, a pulled one doe
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const session = (id, status) => ({ id, tool: 'fiftyone', scope: 'all', status, images: 3, links: [{ url: 'http://localhost:5161/datasets/d' }] });
@@ -115,7 +115,7 @@ test('the CVAT card shows no link to a project deleted in CVAT, and the open row
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [failed], links: [link], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, isRemoteGone: (job) => job.error_code === 'remote_gone', jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const answers = { ...ANSWERS, '/api/annotation-tools': [{ tool: 'cvat', configured: true, url: 'http://cvat.test', username: 'u' }, { tool: 'fiftyone', configured: true }] };
@@ -140,7 +140,7 @@ test('#706: "Review before applying" shows the saved choice and saves a change',
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const answers = { ...ANSWERS, '/api/projects/2/annotate/prefs': { review_first: true } };
@@ -179,7 +179,7 @@ test('#2356: a project the App only shows (values, keypoints) has no review choi
       const ctx = { project, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
       const page = {
         ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-        startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+        startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
         diffView: () => null, issueName: (x) => x,
       };
       const block = annotateBlock(page);
@@ -201,7 +201,7 @@ test('#706: an applied session can be undone from its card', async () => {
   let refreshed = 0;
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => { refreshed += 1; return true; },
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const applied = { id: 'a', tool: 'fiftyone', scope: 'selected', status: 'applied', images: 1, links: [], applied: { backup: 'x.json' } };
@@ -245,7 +245,7 @@ test('#700: the FiftyOne tab says how many images were edited in the App and lea
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const session = (id, status) => ({ id, tool: 'fiftyone', scope: 'all', status, images: 3, links: [] });
@@ -287,7 +287,7 @@ test('showing the tab again reads the saved logins: CVAT set up in another tab i
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
   const page = {
     ctx, projectId: 2, isActive: () => false, jobStarted: async () => {}, refreshProject: async () => true,
-    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
     diffView: () => null, issueName: (x) => x,
   };
   const answers = { ...ANSWERS };

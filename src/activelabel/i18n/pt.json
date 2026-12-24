@@ -1122,7 +1122,6 @@
   "sync.unlink_title": "Desvincular do {tool}?",
   "sync.unlink_text": "O projeto no {tool} não é alterado. A próxima comparação cria um projeto novo no {tool}.",
   "sync.unlinked": "Vínculo com o {tool} removido.",
-  "sync.started": "Comparando com o {tool}…",
   "sync.comparing": "Comparando os dois projetos…",
   "sync.plan_ready": "Comparação pronta. Revise na etapa Anotar.",
   "sync.preview_title": "Revise a sincronização com o {tool}",

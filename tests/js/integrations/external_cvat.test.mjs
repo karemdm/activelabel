@@ -15,7 +15,7 @@ function makeBlock(extra = {}) {
   return {
     ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], taskNames: new Map(), curationSelected: () => ['a', 'b'], ...extra.ctx },
     state: { tools: {}, sessions: [], issues: { blur: 2, dark: 0 }, scope: null, issue: '', loaded: true, pre: 2, cvat: { scope: 'project', task: null, job: null, direction: 'both' } },
-    scopeKey: 'al-scope-9', projectId: 9, isActive: () => false, issueName: (x) => x, drawScope: () => {}, drawSend: () => {}, loadSessions: async () => {},
+    sync: { plan: () => null }, scopeKey: 'al-scope-9', projectId: 9, isActive: () => false, issueName: (x) => x, drawScope: () => {}, drawSend: () => {}, loadSessions: async () => {},
     ...extra,
   };
 }
@@ -59,6 +59,28 @@ test('drawCvatSend: nothing before the tools are read; then the button that comp
   assert.ok(block.cvatSendBox.querySelector('#cvat-compare'));
 });
 
+test('drawCvatSend: the compare button is off while a comparison or an apply runs (#2642)', () => {
+  for (const kind of ['sync_plan', 'sync_apply']) {
+    const block = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => true, ctx: { jobs: [{ id: 'j', kind, status: 'running' }] } });
+    cvat.drawCvatSend(block);
+    assert.equal(block.cvatSendBox.querySelector('#cvat-compare').disabled, true, kind);
+  }
+  const idle = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => false, ctx: { jobs: [{ id: 'j', kind: 'sync_apply', status: 'done' }] } });
+  cvat.drawCvatSend(idle);
+  assert.equal(idle.cvatSendBox.querySelector('#cvat-compare').disabled, false);
+});
+
+test('the open row does not say "not in CVAT yet" when the comparison on screen found the project there (#2642)', () => {
+  const plan = { create: false, remote: { id: '7', url: 'http://cvat/projects/7' } };
+  const block = makeBlock({ cvatScopeBox: document.createElement('div'), cvatOpenBox: document.createElement('div'), page: { ctx: { links: [] } }, sync: { plan: () => plan } });
+  cvat.drawCvatScope(block);
+  assert.equal(block.cvatOpenBox.querySelector('#cvat-open-reason'), null);
+  assert.equal(block.cvatOpenBox.querySelector('#cvat-open').getAttribute('href'), 'http://cvat/projects/7');
+  block.sync = { plan: () => ({ create: true, remote: { id: '', url: '' } }) };
+  cvat.drawCvatScope(block);
+  assert.ok(block.cvatOpenBox.querySelector('#cvat-open-reason'));
+});
+
 test('drawCvatDirection: the three directions, with the one chosen checked', () => {
   const block = makeBlock({ cvatDirBox: document.createElement('div') });
   cvat.drawCvatDirection(block);
@@ -92,7 +114,7 @@ test('the CVAT card says "connected" only when CVAT answered, "not answering" wh
     ctx: { cvatTask: task, links: [], jobs: [], taskNames: new Map(), project: { counts: { active: 3 } } },
     cvatInfoBox: document.createElement('div'), cvatCtaBox: document.createElement('div'), cvatCard: document.createElement('div'),
     cvatScopeBox: document.createElement('div'), cvatOpenBox: document.createElement('div'), cvatDirBox: document.createElement('div'), cvatSendBox: document.createElement('div'),
-    page: { ctx: { links: [] } }, sync: { draw: () => {} },
+    page: { ctx: { links: [] } }, sync: { draw: () => {}, plan: () => null },
   });
   const line = (b) => {
     b.state.tools.cvat = { configured: true, url: 'https://cvat.example.org/', username: 'ana' };
