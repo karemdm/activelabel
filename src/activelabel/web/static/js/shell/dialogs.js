@@ -138,7 +138,7 @@ let closeOpenMenu = null;  // the menu that is open, closed when another one ope
  */
 
 /** An icon button that opens a small menu. `getItems()` is read each time it opens and gives
- *  `{label, reason?, disabled?, danger?, href?, onclick?}` (`danger` writes the label in red) (an href that is not http(s) makes it disabled, #903) or
+ *  `{label, reason?, title?, disabled?, danger?, href?, onclick?}` (`danger` writes the label in red) (an href that is not http(s) makes it disabled, #903) or
  *  `{separator: true}`: a disabled item stays in the list (and in the keyboard
  *  order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
  *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it.
@@ -213,7 +213,7 @@ function item(state, it) {
   const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];
   if (it.disabled || (it.href && !safeHref(it.href))) return el('span', { class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', tabindex: '-1' }, ...body);
   if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(state, false) }, ...body);
-  return el('button', { type: 'button', class: it.danger ? 'menu-item is-danger' : 'menu-item', role: 'menuitem', tabindex: '-1', onclick: () => { close(state, true); it.onclick(); } }, ...body);
+  return el('button', { type: 'button', class: it.danger ? 'menu-item is-danger' : 'menu-item', role: 'menuitem', tabindex: '-1', title: it.title || null, onclick: () => { close(state, true); it.onclick(); } }, ...body);
 }
 /** @param {MenuState} state The menu. */
 function open(state) {

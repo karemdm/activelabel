@@ -89,6 +89,9 @@ export function jobName(kind, type = 'other') {
   return tr(key, t(`activity.type_${type}`));
 }
 
+/** The names of the formats a model is exported in, for the name of its export job (#2364). */
+const EXPORT_FORMATS = { onnx: 'ONNX', torchscript: 'TorchScript' };
+
 /** The jobs that have a number of their own in the project (a training, a pre-annotation). */
 const NUMBERED = new Set(['training', 'preannotate']);
 
@@ -98,12 +101,15 @@ const NUMBERED = new Set(['training', 'preannotate']);
  * trainings are then a hundred different lines (#1958).
  * @param {string} kind The kind of the job.
  * @param {string} type The type of the event (`other` when unknown).
- * @param {{number?: number|null, version?: number|null}} [which] Its number and data version, when known (a split
+ * @param {{number?: number|null, version?: number|null, params?: any}} [which] Its number and data version, when known (a split
  *   version job is named by its own version).
+ *   An export also gives its `params`, to name its format.
  * @returns {string} The name; without a number, the plain name.
  */
-export function jobLabel(kind, type, { number = null, version = null } = {}) {
+export function jobLabel(kind, type, { number = null, version = null, params = null } = {}) {
   const name = jobName(kind, type);
+  const format = kind === 'export' && params ? EXPORT_FORMATS[params.format] : null;
+  if (format) return `${name} · ${format}`;   // which file the export makes, as the model's menu names it (#2364)
   if (kind === 'version') return version == null ? name : `${name} v${version}`;   // a split version is named by its version, as a training by its number (#2110)
   if (number == null || !NUMBERED.has(kind)) return name;
   return version == null ? `${name} #${number}` : `${name} #${number} · v${version}`;

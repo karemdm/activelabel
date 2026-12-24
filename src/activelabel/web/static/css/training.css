@@ -414,7 +414,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0 var(--space-3); }
 .md-map[open] { padding-bottom: var(--space-3); }
 .md-map-review { color: var(--accent-text); font-weight: 600; font-size: var(--text-sm); }
-.md-help { display: flex; align-items: center; gap: 0.4rem; margin-top: var(--space-3); }
 .md-formats { display: grid; gap: 0.35rem; border: 0; padding: 0; margin: 0 0 var(--space-3); }
 .md-formats legend { font-weight: 600; margin-bottom: var(--space-1); }
 

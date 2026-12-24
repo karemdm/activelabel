@@ -498,7 +498,6 @@ function draw(state) {
     modelsTable(state.chosen, page.rows, tableEnv(state)),
     ...listFooter({ total: page.total, all: state.models.length, page: page.page, query: state.view.query, onGo: (p) => goTo(state, p), onClear: () => clearSearch(state) }),
     compareBlock(state),
-    state.models.some((m) => !isPublic(m) && exportFormats(state, m).length) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
   ].filter(Boolean)));
 }
 /**

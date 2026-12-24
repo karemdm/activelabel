@@ -3,7 +3,7 @@
  * for ONNX, how it compares with PyTorch (#979). Every way to get a file out of a model is one entry of the "Export"
  * menu (#2085): the PyTorch weights, the package, and each format (download once exported, else export it); the
  * progress, the failure and the ONNX check of a format stay in the line next to the menu. */
-import { fmtBytes, nf3, t } from '../../shell/i18n.js';
+import { fmtBytes, nf, t } from '../../shell/i18n.js';
 import { el, icon } from '../../shell/dom.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { api, jobFailure } from '../../shell/api.js';
@@ -11,7 +11,19 @@ import { toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./models.js').ModelsState} ModelsState */
 
-const FORMAT_NAMES = { onnx: 'ONNX', torchscript: 'TorchScript' };
+export const FORMAT_NAMES = { onnx: 'ONNX', torchscript: 'TorchScript' };
+
+/** What each format is for, under its entry of the menu until it is exported (#2364). */
+const FORMAT_HELP = { onnx: 'md.onnx_help', torchscript: 'md.torchscript_help' };
+
+/**
+ * A SHA-256 short enough for the menu: its first 12 characters, the whole hash in the tooltip (#2364).
+ * @param {string} hash The hash.
+ * @returns {string} The short form.
+ */
+export function shortHash(hash) {
+  return hash.length > 12 ? `${hash.slice(0, 12)}…` : hash;
+}
 
 /**
  * The address that downloads one export of a model.
@@ -104,7 +116,7 @@ export function exportFormats(state, m) {
 export function onnxNote(e) {
   const check = e.onnx_check;
   if (!check) return null;
-  const ms = e.onnx_ms != null ? t('md.onnx_ms', { ms: nf3.format(e.onnx_ms) }) : '';
+  const ms = e.onnx_ms != null ? t('md.onnx_ms', { ms: nf.format(Math.round(e.onnx_ms)) }) : '';   // whole milliseconds: more is noise (#2364)
   if (check.passed) return el('span', { class: 'muted md-onnx-check', 'data-check': 'passed' }, icon('check', 14), ` ${[t('md.onnx_checked'), ms].filter(Boolean).join(' · ')}`);
   if (check.passed == null) return el('span', { class: 'muted md-onnx-check', 'data-check': 'unchecked' }, icon('info', 14), ` ${t('md.onnx_unchecked', { error: check.error || '' })}`);
   const text = check.max_diff == null
@@ -174,18 +186,23 @@ function fetchFile(href) {
  * export; one queued or running is disabled, its progress is in the line beside), then the package.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
- * @returns {{act: string, label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} The entries.
+ * Every entry is named "format · size" once there is a file, and "format · export" before (#2364).
+ * @returns {{act: string, label: string, reason?: string, title?: string, disabled?: boolean, onclick?: () => void}[]} The entries.
  */
 export function exportItems(state, m) {
   const formats = exportFormats(state, m).map((fmt) => {
     const e = (m.exports || {})[fmt] || {};
     const format = FORMAT_NAMES[fmt] || fmt;
     if (e.status === 'queued' || e.status === 'running') return { act: `export-${fmt}`, label: t('md.exporting', { format }), disabled: true };
-    if (e.status === 'done') return { act: fmt, label: `${format} · ${fmtBytes(e.size || 0)}`, reason: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : undefined, onclick: () => fetchFile(download(state, m, fmt)) };
-    return { act: `export-${fmt}`, label: t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format }), onclick: () => exportModel(state, m, fmt) };
+    if (e.status === 'done') {
+      const hash = e.sha256 ? { reason: t('md.sha256', { hash: shortHash(e.sha256) }), title: t('md.sha256', { hash: e.sha256 }) } : {};
+      return { act: fmt, label: `${format} · ${fmtBytes(e.size || 0)}`, ...hash, onclick: () => fetchFile(download(state, m, fmt)) };
+    }
+    const help = FORMAT_HELP[fmt] ? t(FORMAT_HELP[fmt]) : undefined;
+    return { act: `export-${fmt}`, label: t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format }), reason: help, onclick: () => exportModel(state, m, fmt) };
   });
   return [
-    { act: 'pt', label: t('md.download_pt'), reason: t('md.download_pt_help'), onclick: () => fetchFile(download(state, m, 'pytorch')) },
+    { act: 'pt', label: m.size ? `${t('md.download_pt')} · ${fmtBytes(m.size)}` : t('md.download_pt'), reason: t('md.download_pt_help'), onclick: () => fetchFile(download(state, m, 'pytorch')) },
     ...formats,
     { act: 'package', label: t('md.download_package'), reason: t('md.download_package_help'), onclick: () => fetchFile(`/api/projects/${state.projectId}/models/${m.number}/package`) },
   ];
