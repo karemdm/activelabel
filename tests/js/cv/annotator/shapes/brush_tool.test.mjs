@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+/** A stand-in 2D context: what was drawn is kept, and every pixel reads as painted. */
+const drawn = [];
+window.HTMLCanvasElement.prototype.getContext = function getContext() {
+  const canvas = this;
+  return new Proxy({}, {
+    get(target, prop) {
+      if (prop === 'getImageData') return (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) });
+      if (prop in target) return target[prop];
+      return (...args) => drawn.push([canvas, prop, args]);
+    },
+    set(target, prop, value) { target[prop] = value; return true; },
+  });
+};
+const { createBrushTool } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_tool.js');
+const { SIZE_KEY } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_mask.js');
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+/** A tool on a stand-in canvas (200 × 100 px on screen) of a 400 × 200 image. */
+function make({ labels = [], selected = null, editable = true } = {}) {
+  document.body.replaceChildren();   // the tools of earlier tests let the keys go once their canvas is gone
+  const element = document.createElement('div');
+  document.body.append(element);
+  const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
+  for (const layer of Object.values(layers)) { element.append(layer); layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }); }
+  const calls = [];
+  const committed = [];
+  const api = { outline: async (mask, simplify) => { calls.push([mask.size, simplify]); return { objects: [{ polygons: [ring(0.4, 0.4, 0.2, 0.2)], holes: [] }] }; } };
+  const tool = createBrushTool({
+    canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', size: () => ({ width: 400, height: 200 }),
+    labels: () => labels, selected: () => selected, editable: () => editable, currentClass: () => 'dog', commit: (out, last) => committed.push([out, last]),
+  });
+  element.append(tool.panel);
+  return { tool, element, layers, calls, committed };
+}
+const press = (target, type, x, y, button = 0, extra = {}) => {
+  const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y, ...extra });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  target.dispatchEvent(event);
+  return event;
+};
+const key = (code) => window.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true }));
+
+test('#1664: R paints a new polygon in the current class, outlined once on release', async () => {
+  const { tool, element, layers, calls, committed } = make();
+  tool.setTool('brush');
+  assert.equal(element.classList.contains('is-brush'), true);
+  assert.equal(tool.panel.hidden, false);
+  const down = press(element, 'pointerdown', 100, 50);
+  assert.equal(down.defaultPrevented, true, 'the canvas does not pan');
+  press(window, 'pointermove', 120, 60);
+  assert.ok(layers.suggestions.querySelector('.brush-preview'), 'the stroke is shown while painting');
+  assert.ok(layers.suggestions.querySelector('.brush-ring'));
+  press(window, 'pointerup', 120, 60);
+  await settle();
+  assert.deepEqual(calls, [[[200, 400], 0.002]]);
+  assert.equal(committed.length, 1);
+  assert.equal(committed[0][0][0].label, 'dog');
+  assert.equal(committed[0][1], 0, 'the new polygon is selected');
+});
+
+test('#1664: the eraser takes from the polygons under it; on nothing it does nothing', async () => {
+  const labels = [{ label: 'cat', polygons: [ring(0.4, 0.4, 0.2, 0.2)], bbox: [0.4, 0.4, 0.2, 0.2] }];
+  const { tool, element, calls, committed } = make({ labels });
+  tool.setTool('eraser');
+  press(element, 'pointerdown', 10, 10);
+  press(window, 'pointerup', 10, 10);
+  await settle();
+  assert.equal(calls.length, 0);
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(committed[0][0][0].label, 'cat', 'the polygon keeps its class');
+  assert.ok(drawn.some(([, prop]) => prop === 'fill'), 'the polygon was painted on the grid first');
+});
+
+test('#1664: the right button erases with the brush, and the selected polygon is the one painted', async () => {
+  const labels = [{ label: 'cat', polygons: [ring(0, 0, 0.1, 0.1)], bbox: [0, 0, 0.1, 0.1] }];
+  const { tool, element, committed } = make({ labels, selected: 0 });
+  tool.setTool('brush');
+  press(element, 'pointerdown', 100, 50, 2);
+  assert.equal(tool.state.stroke.erase, true);
+  assert.deepEqual(tool.state.stroke.grids.map((g) => g.place), [0]);
+  press(window, 'pointerup', 100, 50, 2);
+  await settle();
+  assert.equal(committed.length, 1);
+});
+
+test('#1664: Shift + click paints a straight line from where the last stroke ended', async () => {
+  const { tool, element } = make();
+  tool.setTool('brush');
+  press(element, 'pointerdown', 20, 20);
+  press(window, 'pointerup', 20, 20);
+  await settle();
+  press(element, 'pointerdown', 180, 80, 0, { shiftKey: true });
+  assert.deepEqual(tool.state.stroke.points, [[0.1, 0.2], [0.9, 0.8]]);
+  press(window, 'pointerup', 180, 80);
+  await settle();
+});
+
+test('#1664: [ and ] change the brush, kept for the next visit; Esc lets a stroke go; other tools and read-only leave the press', () => {
+  const { tool, element } = make();
+  tool.setTool('brush');
+  const before = tool.size();
+  key('BracketRight');
+  assert.ok(tool.size() > before);
+  assert.equal(localStorage.getItem(SIZE_KEY), String(tool.size()));
+  key('BracketLeft');
+  assert.equal(tool.size(), before);
+  press(element, 'pointerdown', 50, 50);
+  key('Escape');
+  assert.equal(tool.state.stroke, null);
+  tool.setTool('select');
+  assert.equal(press(element, 'pointerdown', 50, 50).defaultPrevented, false);
+  assert.equal(tool.panel.hidden, true);
+  const locked = make({ editable: false });   // (the canvas above is gone now)
+  locked.tool.setTool('brush');
+  assert.equal(press(locked.element, 'pointerdown', 50, 50).defaultPrevented, false);
+});

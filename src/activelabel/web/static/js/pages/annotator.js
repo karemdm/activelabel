@@ -44,6 +44,7 @@ import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
+import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { RESIZE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
@@ -155,7 +156,7 @@ function build(root, project, queue, scope, back) {
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.sam?.panel ?? null, a.float.element);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.sam?.panel ?? null, a.brush?.panel ?? null, a.float.element);
   const body = el('div', { class: 'annot-body' });
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);
@@ -192,6 +193,11 @@ function addPolygons(a) {
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels) => a.shapes.add(labels),
   });
+  a.brush = createBrushTool({
+    canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
+    labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => a.cls ?? a.project.classes[0] ?? null,
+    commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
+  });
   window.addEventListener('pagehide', () => a.sam.close());
   addTools(a);
 }
@@ -208,6 +214,7 @@ function pickTool(a, id) {
   a.tools.setCurrent(id);
   a.shapes.setTool(id);
   a.sam?.setOn(id === 'sam');
+  a.brush?.setTool(id);
   a.keyDraw?.toolChanged();
 }
 
@@ -323,6 +330,7 @@ async function go(a, at) {
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.shapes?.show([], { key: item.id });
   a.sam?.imageChanged();
+  a.brush?.imageChanged();
   drawShapes(a);
   drawQueue(a);
   try {
