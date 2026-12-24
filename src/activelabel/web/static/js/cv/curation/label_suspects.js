@@ -5,7 +5,7 @@
  * the annotator. The list can keep the images of one class only (the class picker) and starts from a lowest score
  * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes at once
  * the suggestions of the list shown the model is sure enough of (`accept_confidence`, 50%), and one Undo takes them
- * back; the weaker ones are accepted one by one. Each row says why it is under suspicion (its `reasons`). */
+ * back; the weaker ones are accepted one by one. Each row says what besides its suspicion put it on the list (its `reasons`). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
@@ -115,11 +115,14 @@ function acceptAllButton(s) {
   return button;
 }
 
-/** Why a row is under suspicion, the strongest signal first (#2598 round 2): the suspicion score, confident learning or
- *  its objects. @param {{reasons?: string[], missing?: number, spurious?: number}} row The row. */
-export function reasonsText(row) {
-  const texts = (row.reasons || []).map((code) => t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) }));
-  return texts.length ? texts.join(' · ') : '—';
+/** The suspicion of a row and, under it, what else put the image under suspicion: confident learning or its objects
+ *  (a suspicion under 50% alone would not), each short with its meaning in its title.
+ *  @param {{score: number, reasons?: string[], missing?: number, spurious?: number}} row The row.
+ *  @returns {HTMLElement} The cell. */
+export function scoreCell(row) {
+  const other = (row.reasons || []).filter((code) => code !== 'score');
+  return el('span', { class: 'lcs-score' }, scoreText(row.score), ...other.map((code) => el('span', { class: 'lcs-reason muted', title: t(`lcs.reason_${code}_help`) },
+    t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) }))));
 }
 
 /** The picker of the lowest score shown, each level with its count. @param {SuspectsList} s The list. */
@@ -167,8 +170,7 @@ function columns(s) {
       el('span', { class: 'lcs-name', title: row.name }, row.name)) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
-    { key: 'score', label: t('lcs.score'), numeric: true, cell: (row) => scoreText(row.score) },
-    { key: 'reasons', label: t('lcs.reasons'), cell: reasonsText },
+    { key: 'score', label: t('lcs.score'), numeric: true, cell: scoreCell },
     { key: 'actions', label: el('span', { class: 'sr-only' }, t('lcs.actions')), cell: (row) => actions(s, row) },
   ];
 }
