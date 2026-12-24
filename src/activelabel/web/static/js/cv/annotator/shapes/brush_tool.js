@@ -1,0 +1,298 @@
+// @ts-check
+/* The Brush (R) and the Eraser (E) of a segmentation project (#1664), as in the Continuous Learning. A stroke paints on
+ * the selected polygon (or, with nothing selected, the brush makes a new one in the current class and the eraser takes
+ * from every polygon under the stroke); the right button erases with the brush too. Shift + click paints a straight line
+ * from where the last stroke ended. `[` and `]` make the brush smaller and bigger (1 to 300 pixels of the image, also on
+ * the slider of the panel); Esc lets a stroke in progress go. While painting, the shapes changed are shown as a mask at
+ * half opacity; when the button is let go each mask is outlined again by the server (POST .../sam/outline, the same
+ * outline as Segment by click: one object per separate part, its holes, specks left out) and the labels change once,
+ * so one Ctrl+Z takes the stroke back. The pure part is brush_mask.js. */
+import { el, fill } from '../../../shell/dom.js';
+import { t } from '../../../shell/i18n.js';
+import { readItem, writeItem } from '../../../shell/storage.js';
+import { toastError } from '../../../shell/toast.js';
+import { pointOnImage } from './shape_draw.js';
+import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
+
+/** The simplification of the outlines, as a share of their perimeter (as Segment by click). */
+const SIMPLIFY = 0.002;
+/** The colour the strokes are painted in on the grids (the preview shows it at half opacity). */
+const PAINT = 'rgb(37, 99, 235)';
+
+/**
+ * A stroke in progress: the grids of the shapes it changes (`place` null: a new shape) and where it went.
+ * @typedef {{pointer: number, erase: boolean, points: number[][], grids: Array<{place: number|null, canvas: HTMLCanvasElement}>, grid: {width: number, height: number, scale: number}}} Stroke
+ */
+
+/**
+ * The state of the tool.
+ * @typedef {object} BrushState
+ * @property {*} o What the tool was made with.
+ * @property {'brush'|'eraser'|null} tool The tool in use (null: neither).
+ * @property {number} size The brush, in pixels of the image.
+ * @property {Stroke|null} stroke The stroke in progress.
+ * @property {boolean} busy Whether the last stroke is still being outlined.
+ * @property {number[]|null} last Where the last stroke ended (Shift + click starts there).
+ * @property {number[]|null} at Where the pointer is, relative (for the ring).
+ * @property {HTMLElement} host What the tool draws in, on the `suggestions` layer.
+ * @property {Record<string, any>} ui The panel.
+ */
+
+/**
+ * Half the brush relative to the image, across and down.
+ * @param {BrushState} s The state.
+ * @returns {number[]} `[rx, ry]`.
+ */
+function radius(s) {
+  const size = s.o.size() || {};
+  return [s.size / 2 / (size.width || 1000), s.size / 2 / (size.height || 1000)];
+}
+
+/**
+ * Draws the ring of the brush and the grids of the stroke on the canvas.
+ * @param {BrushState} s The state.
+ */
+function paint(s) {
+  const layer = s.o.canvas.layer('suggestions');
+  if (!layer) return;
+  if (!s.host.isConnected) layer.append(s.host);
+  const [rx, ry] = radius(s);
+  const ring = s.tool && s.at ? [el('div', { class: `brush-ring${s.tool === 'eraser' ? ' is-eraser' : ''}`, 'aria-hidden': 'true', style: `left:${(s.at[0] - rx) * 100}%;top:${(s.at[1] - ry) * 100}%;width:${rx * 200}%;height:${ry * 200}%` })] : [];
+  fill(s.host, ...(s.stroke ? s.stroke.grids.map((g) => g.canvas) : []), ...ring);
+}
+
+/**
+ * A grid with a shape painted on it (its rings, its holes taken out), or empty for a new shape.
+ * @param {{width: number, height: number}} grid The grid.
+ * @param {any} label The shape, or null.
+ * @returns {HTMLCanvasElement} The grid.
+ */
+function shapeGrid(grid, label) {
+  const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', { class: 'brush-preview', width: String(grid.width), height: String(grid.height), 'aria-hidden': 'true' }));
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx || !label) return canvas;
+  ctx.fillStyle = PAINT;
+  for (const [rings, cut] of [[label.polygons || [], false], [label.holes || [], true]]) {
+    ctx.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
+    ctx.beginPath();
+    for (const ring of rings) {
+      ring.forEach((/** @type {number[]} */ p, /** @type {number} */ i) => (i ? ctx.lineTo(p[0] * grid.width, p[1] * grid.height) : ctx.moveTo(p[0] * grid.width, p[1] * grid.height)));
+      ctx.closePath();
+    }
+    ctx.fill('nonzero');
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  return canvas;
+}
+
+/**
+ * Paints one piece of the stroke (from the point before to the last one, or a dot) on every grid.
+ * @param {Stroke} k The stroke.
+ * @param {number} size The brush, in pixels of the image.
+ */
+function paintPiece(k, size) {
+  const { width, height, scale } = k.grid;
+  const to = k.points[k.points.length - 1];
+  const from = k.points[k.points.length - 2] ?? to;
+  for (const g of k.grids) {
+    const ctx = g.canvas.getContext?.('2d');
+    if (!ctx) continue;
+    ctx.globalCompositeOperation = k.erase ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = PAINT;
+    ctx.fillStyle = PAINT;
+    ctx.lineWidth = Math.max(1, size * scale);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(from[0] * width, from[1] * height);
+    ctx.lineTo(to[0] * width, to[1] * height);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(to[0] * width, to[1] * height, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * A press on the canvas: a stroke starts (Shift: a straight line from where the last one ended).
+ * @param {BrushState} s The state.
+ * @param {PointerEvent} event The press.
+ * @returns {boolean} Whether the tool took it.
+ */
+function down(s, event) {
+  if (!s.tool || (event.button !== 0 && event.button !== 2) || s.busy || !s.o.editable()) return false;
+  const at = pointOnImage(event, s.o.canvas.layer('labels'));
+  if (!at) return false;
+  const erase = s.tool === 'eraser' || event.button === 2;
+  const here = [at.x, at.y];
+  const points = event.shiftKey && s.last ? [s.last, here] : [here];
+  const [rx, ry] = radius(s);
+  const labels = s.o.labels();
+  const places = strokeTargets(labels, s.o.selected(), erase, strokeBox(points, rx, ry));
+  if (erase && !places.length) return true;   // nothing under the eraser: the press is still the tool's
+  const grid = gridOf(s.o.size());
+  const grids = places.length ? places.map((place) => ({ place: /** @type {number|null} */ (place), canvas: shapeGrid(grid, labels[place]) })) : [{ place: null, canvas: shapeGrid(grid, null) }];
+  s.stroke = { pointer: event.pointerId, erase, points: [points[0]], grids, grid };
+  paintPiece(s.stroke, s.size);
+  if (points.length > 1) { s.stroke.points.push(here); paintPiece(s.stroke, s.size); }
+  s.at = here;
+  paint(s);
+  return true;
+}
+
+/**
+ * The pointer moves: the ring follows and a stroke in progress paints.
+ * @param {BrushState} s The state.
+ * @param {PointerEvent} event The move.
+ */
+function move(s, event) {
+  if (!s.tool) return;
+  const at = pointOnImage(event, s.o.canvas.layer('labels'));
+  if (!at) return;
+  s.at = [at.x, at.y];
+  const k = s.stroke;
+  if (k && k.pointer === event.pointerId) { k.points.push(s.at); paintPiece(k, s.size); }
+  paint(s);
+}
+
+/**
+ * The button is let go: each grid is outlined and the labels change once.
+ * @param {BrushState} s The state.
+ * @param {PointerEvent} event The release.
+ * @returns {Promise<void>} Resolves when the stroke is saved (or failed).
+ */
+async function up(s, event) {
+  const k = s.stroke;
+  if (!k || k.pointer !== event.pointerId) return;
+  s.stroke = null;
+  s.last = k.points[k.points.length - 1];
+  s.busy = true;
+  const image = s.o.image();
+  try {
+    const results = [];
+    for (const g of k.grids) {
+      const ctx = g.canvas.getContext?.('2d');
+      if (!ctx) continue;
+      const mask = maskRuns(ctx.getImageData(0, 0, k.grid.width, k.grid.height).data, k.grid.width, k.grid.height);
+      const objects = mask.painted ? (await s.o.api.outline({ size: mask.size, counts: mask.counts }, SIMPLIFY)).objects : [];
+      results.push({ place: g.place, objects });
+    }
+    if (image !== s.o.image()) return;   // another image came meanwhile: the stroke is dropped
+    const changed = withStroke(s.o.labels(), results, s.o.currentClass() ?? '');
+    if (results.some((r) => r.place !== null || r.objects.length)) s.o.commit(changed.labels, changed.last);
+  } catch (err) {
+    toastError(err);
+  } finally {
+    s.busy = false;
+    paint(s);
+  }
+}
+
+/**
+ * The keys of the tool, before the page's: `[` and `]` change the brush, Esc lets a stroke go.
+ * @param {BrushState} s The state.
+ * @param {KeyboardEvent} event The key.
+ * @returns {boolean} Whether the tool took it.
+ */
+function key(s, event) {
+  const target = /** @type {HTMLElement|null} */ (event.target);
+  if (!s.tool || event.ctrlKey || event.metaKey || event.altKey || target?.closest?.('input, textarea, select, [contenteditable="true"], dialog')) return false;
+  if (event.code === 'BracketLeft' || event.code === 'BracketRight') { setSize(s, stepSize(s.size, event.code === 'BracketRight')); return true; }
+  if (event.key === 'Escape' && s.stroke) { s.stroke = null; paint(s); return true; }
+  return false;
+}
+
+/**
+ * Sets the brush, keeps it for the next visit and shows it on the panel and the ring.
+ * @param {BrushState} s The state.
+ * @param {number} size The size asked for.
+ */
+function setSize(s, size) {
+  s.size = clampSize(size);
+  writeItem(SIZE_KEY, String(s.size));
+  s.ui.slider.value = String(s.size);
+  s.ui.value.textContent = `${s.size} px`;
+  paint(s);
+}
+
+/**
+ * The panel of the tool: what a stroke does and the size of the brush.
+ * @param {BrushState} s The state.
+ * @returns {Record<string, any>} Its parts.
+ */
+function panel(s) {
+  const ui = /** @type {Record<string, any>} */ ({});
+  ui.hint = el('p', { class: 'brush-hint' });
+  ui.slider = el('input', { type: 'range', min: String(SIZE_MIN), max: String(SIZE_MAX), step: '1', value: String(s.size), 'aria-keyshortcuts': '[ ]', oninput: () => setSize(s, Number(ui.slider.value)) });
+  ui.value = el('output', { class: 'brush-size-value' }, `${s.size} px`);
+  ui.name = el('span');
+  ui.panel = el('section', { class: 'brush-panel', hidden: true },
+    ui.hint, el('label', { class: 'brush-size' }, el('span', {}, ui.name, ' ', ui.value), ui.slider));
+  return ui;
+}
+
+/**
+ * The texts of the panel for the tool in use.
+ * @param {BrushState} s The state.
+ */
+function render(s) {
+  s.ui.panel.hidden = !s.tool;
+  if (!s.tool) return;
+  s.ui.panel.setAttribute('aria-label', t(s.tool === 'eraser' ? 'shapes.tool_eraser' : 'shapes.tool_brush'));
+  s.ui.hint.textContent = t(s.tool === 'eraser' ? 'shapes.eraser_hint' : 'shapes.brush_hint');
+  s.ui.name.textContent = t('shapes.brush_size');
+}
+
+/**
+ * Listens to the pointer and the keys on the canvas (before the canvas pans and the polygons take the press).
+ * @param {BrushState} s The state.
+ */
+function listen(s) {
+  const { element } = s.o.canvas;
+  element.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => { if (down(s, e)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => move(s, e));
+  window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => { up(s, e); });
+  window.addEventListener('pointercancel', () => { s.stroke = null; paint(s); });
+  element.addEventListener('pointerleave', () => { if (!s.stroke) { s.at = null; paint(s); } });
+  element.addEventListener('contextmenu', (/** @type {Event} */ e) => { if (s.tool) e.preventDefault(); });
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (!element.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
+  };
+  window.addEventListener('keydown', onKey, true);
+}
+
+/**
+ * Makes the tool.
+ * @param {object} o What it works with.
+ * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
+ * @param {{outline: (mask: object, simplify: number) => Promise<{objects: any[]}>}} o.api The outline request of the project.
+ * @param {() => string|null} o.image The image on screen.
+ * @param {() => {width?: number, height?: number}|null} o.size The image in pixels.
+ * @param {() => object[]} o.labels The labels of the image on screen.
+ * @param {() => number|null} o.selected The selected shape.
+ * @param {() => boolean} o.editable Whether the shapes can be changed.
+ * @param {() => string|null} o.currentClass The class of a new shape.
+ * @param {(labels: object[], last: number|null) => void} o.commit Hands over the new labels (one change) and the shape to select.
+ * @returns {{panel: HTMLElement, setTool: (id: string) => void, imageChanged: () => void, size: () => number, state: BrushState}}
+ *   The tool: its panel (to place over the canvas) and its commands.
+ */
+export function createBrushTool(o) {
+  /** @type {BrushState} */
+  const s = { o, tool: null, size: clampSize(Number(readItem(SIZE_KEY) ?? NaN)), stroke: null, busy: false, last: null, at: null, host: el('div', { class: 'brush-layer' }), ui: {} };
+  s.ui = panel(s);
+  listen(s);
+  return {
+    panel: s.ui.panel,
+    state: s,
+    setTool(id) {
+      s.tool = id === 'brush' || id === 'eraser' ? id : null;
+      s.stroke = null;
+      o.canvas.element.classList.toggle('is-brush', Boolean(s.tool));
+      render(s);
+      paint(s);
+    },
+    imageChanged() { s.stroke = null; s.last = null; paint(s); },
+    size: () => s.size,
+  };
+}

@@ -304,7 +304,7 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   const screen = await initAnnotator();
   await settle();
   assert.equal(root.querySelectorAll('.shape-poly').length, 1);
-  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon', 'hole', 'sam']);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon', 'hole', 'sam', 'brush', 'eraser']);
   root.querySelector('.shape-poly').focus();
   assert.equal(root.querySelectorAll('.shape-vertex').length, 4);
   root.querySelector('.shape-vertex[data-index="3"]').focus();

@@ -103,3 +103,15 @@
 .sam-thumb-mask { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--gray-900); image-rendering: pixelated; }
 .sam-simplify { display: grid; gap: 2px; }
 .sam-actions { display: flex; gap: var(--space-2); }
+
+/* Brush and Eraser (#1664): the ring of the brush under the pointer, the shapes being painted at half opacity, and the
+   panel with the size at the top right of the canvas */
+.is-brush, .is-brush .shape-poly, .is-brush .shape-vertex, .is-brush .shape-midpoint { cursor: none; }
+.brush-layer { position: absolute; inset: 0; pointer-events: none; }
+.brush-preview { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.5; pointer-events: none; }
+.brush-ring { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 0 1px var(--mark-ink); pointer-events: none; }
+.brush-ring.is-eraser { border-color: var(--danger); }
+.brush-panel { position: absolute; right: var(--space-3); top: var(--space-3); display: grid; gap: var(--space-2); width: min(280px, calc(100% - 2 * var(--space-3))); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); }
+.brush-panel[hidden] { display: none; }
+.brush-hint { margin: 0; }
+.brush-size { display: grid; gap: 2px; }

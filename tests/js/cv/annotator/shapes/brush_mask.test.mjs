@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const m = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_mask.js');
+
+const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+test('#1664: the brush stays between 1 and 300 px and [ ] always move it', () => {
+  assert.equal(m.clampSize(0), m.SIZE_MIN);
+  assert.equal(m.clampSize(999), m.SIZE_MAX);
+  assert.equal(m.clampSize(Number.NaN), m.SIZE_DEFAULT);
+  assert.equal(m.stepSize(1, true), 2, 'a small brush still grows');
+  assert.equal(m.stepSize(2, false), 1);
+  assert.equal(m.stepSize(1, false), 1);
+  assert.equal(m.stepSize(20, true), 25);
+  assert.equal(m.stepSize(300, true), 300);
+});
+
+test('#1664: a big image is painted on a grid of at most 2048 px', () => {
+  assert.deepEqual(m.gridOf({ width: 640, height: 480 }), { width: 640, height: 480, scale: 1 });
+  const big = m.gridOf({ width: 8192, height: 4096 });
+  assert.deepEqual([big.width, big.height, big.scale], [2048, 1024, 0.25]);
+  assert.equal(m.gridOf(null).width, 1000);
+});
+
+test('#1664: the painted pixels become a run-length mask, zeros first', () => {
+  const rgba = new Uint8ClampedArray(3 * 2 * 4);
+  for (const k of [1, 2, 5]) rgba[k * 4 + 3] = 255;
+  assert.deepEqual(m.maskRuns(rgba, 3, 2), { size: [2, 3], counts: [1, 2, 2, 1], painted: 3 });
+  const first = new Uint8ClampedArray(4);
+  first[3] = 255;
+  assert.deepEqual(m.maskRuns(first, 1, 1).counts, [0, 1]);
+});
+
+test('#1664: the brush changes the selected polygon or makes a new one; the eraser takes from every polygon under it', () => {
+  const labels = [{ label: 'a', polygons: [ring(0, 0, 0.2, 0.2)], bbox: [0, 0, 0.2, 0.2] }, { label: 'b', polygons: [ring(0.5, 0.5, 0.2, 0.2)], bbox: [0.5, 0.5, 0.2, 0.2] }];
+  const box = m.strokeBox([[0.1, 0.1], [0.55, 0.55]], 0.01);
+  assert.deepEqual(m.strokeTargets(labels, 1, false, box), [1]);
+  assert.deepEqual(m.strokeTargets(labels, null, false, box), [], 'the brush makes a new shape');
+  assert.deepEqual(m.strokeTargets(labels, null, true, box), [0, 1]);
+  assert.deepEqual(m.strokeTargets(labels, null, true, m.strokeBox([[0.9, 0.1]], 0.01)), [], 'nothing under the eraser');
+});
+
+test('#1664: a stroke replaces the shapes it changed by their parts, keeps their fields and adds a new shape in the class', () => {
+  const labels = [{ label: 'a', polygons: [ring(0, 0, 0.2, 0.2)], holes: [ring(0.05, 0.05, 0.02, 0.02)], bbox: [0, 0, 0.2, 0.2], attributes: { hidden: true } }, { label: 'b', polygons: [ring(0.5, 0.5, 0.2, 0.2)], bbox: [0.5, 0.5, 0.2, 0.2] }];
+  const split = [{ polygons: [ring(0, 0, 0.1, 0.2)] }, { polygons: [ring(0.15, 0, 0.05, 0.2)], holes: [] }];
+  const out = m.withStroke(labels, [{ place: 0, objects: split }, { place: 1, objects: [] }], 'c');
+  assert.equal(out.labels.length, 2, 'b was erased away, a became two parts');
+  assert.deepEqual(out.labels[0], { label: 'a', polygons: split[0].polygons, bbox: [0, 0, 0.1, 0.2], attributes: { hidden: true } }, 'no hole left: no holes field');
+  assert.deepEqual(out.labels[1], { label: 'a', polygons: split[1].polygons, bbox: [0.15, 0, 0.05, 0.2] });
+  assert.equal(out.last, 1);
+  const added = m.withStroke(labels, [{ place: null, objects: [{ polygons: [ring(0.8, 0.8, 0.1, 0.1)], holes: [ring(0.82, 0.82, 0.01, 0.01)] }] }], 'c');
+  assert.equal(added.labels.length, 3);
+  assert.equal(added.labels[2].label, 'c');
+  assert.equal(added.labels[2].holes.length, 1);
+  assert.equal(added.last, 2);
+  assert.equal(m.withStroke(labels, [{ place: 1, objects: [] }], 'c').last, null);
+});
