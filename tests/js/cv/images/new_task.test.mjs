@@ -228,6 +228,30 @@ test('Esc while uploading does not hide the dialog', async () => {
   }
 });
 
+test('the dialog keeps the height of its form while the upload runs, and frees it for the next form (#2291)', async () => {
+  const { dialog } = makeClassification();
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, options = {}) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  });
+  try {
+    dialog.open();
+    const dlg = document.querySelector('dialog.new-task-dialog');
+    Object.defineProperty(dlg, 'offsetHeight', { value: 431, configurable: true });
+    choose('a.png');
+    document.getElementById('new-task-create').click();
+    await settle();
+    assert.equal(dlg.style.minHeight, '431px');
+    document.getElementById('upload-cancel').click();
+    await settle();
+    dialog.open();
+    assert.equal(dlg.style.minHeight, '', 'a new form is as tall as its content');
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
 test('images that came in class folders offer the folder names as classes', async () => {
   const { dialog } = makeClassification();
   const real = globalThis.fetch;

@@ -410,6 +410,9 @@ function syncCreate(dialog) {
 }
 /** @param {NewTaskDialog} dialog */
 function setStage(dialog, stage) {
+  /* the dialog keeps the height of its form while the upload and its report follow, so it does not jump (#2291) */
+  if (stage === 'uploading' && dialog.stageNow === 'form' && dialog.newDlg.offsetHeight > 0) dialog.newDlg.style.minHeight = `${dialog.newDlg.offsetHeight}px`;
+  else if (stage === 'form') dialog.newDlg.style.minHeight = '';
   dialog.stageNow = stage;
   syncCreate(dialog);
   dialog.formBox.hidden = stage !== 'form';
