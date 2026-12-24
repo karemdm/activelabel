@@ -2,10 +2,10 @@
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- curation ---- */
 .sim, .uniq, .lc, .ts { margin: var(--space-6) 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
-.sim h3, .uniq h3, .lc h3, .ts h3 { margin: 0 0 var(--space-2); }
+.sim h2, .uniq h2, .lc h2, .ts h2, .sim h3, .uniq h3, .lc h3, .ts h3 { margin: 0 0 var(--space-2); }
 .sim .cur-actions, .uniq .cur-actions, .lc .cur-actions, .ts .cur-actions { margin: var(--space-3) 0; }
 .ts-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--space-6); }
-.ts-part h4 { margin: var(--space-3) 0 0; }
+.ts-part h3 { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
 .ts-form input[type="text"] { flex: 1 1 240px; min-width: 0; }
 .sim-device { display: inline-flex; gap: var(--space-2); align-items: center; }
 .sim-note { display: flex; gap: var(--space-2); align-items: flex-start; color: var(--warning-text); }
@@ -26,7 +26,7 @@
 .sim-fold > summary { display: none; } /* the fold is for the narrow screen (map_fold.js) */
 .sim-panel { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
 .sim-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); min-height: 44px; }
-.sim-panel-head h4 { margin: 0; min-width: 0; font-size: var(--text-md); }
+.sim-panel-head h2 { margin: 0; min-width: 0; font-size: var(--text-md); }
 .sim-panel-head .count { color: var(--text-secondary); font-size: var(--text-xs); }
 .sim-panel-body { padding: var(--space-2); }
 .sim-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); max-height: 22rem; overflow: auto; }
@@ -60,7 +60,7 @@
 /* the summary of the cluster picked (#1289) */
 .sim-sum { display: grid; gap: var(--space-3); padding: var(--space-3); }
 .sim-sum-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.sim-sum-head h3 { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
+.sim-sum-head h2 { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
 /* the groups drawn on the map (#1290): a square outlined in the colour of the group, a state on the row */
 .sim-lists { display: grid; gap: var(--space-3); min-width: 0; }
 .sim-swatch.is-square { border-radius: 2px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
@@ -136,7 +136,7 @@
 .sim-stat { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface-2); min-width: 0; }
 .sim-stat dt { font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; } /* the whole label: it wraps, no ellipsis (#1353) */
 .sim-stat dd { margin: 0; font-family: var(--font-sans); font-size: var(--text-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
-.sim-sum h4 { margin: 0 0 var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-secondary); }
+.sim-sum h3 { margin: 0 0 var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-secondary); }
 .mix, .sim-values { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .mix li { display: grid; grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr) 3.2rem; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
 .mix .mix-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -181,12 +181,12 @@
 .thumb-uniq { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* video clips (#628) */
 .vclips { margin: var(--space-6) 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
-.vclips h3 { margin: 0 0 var(--space-2); }
+.vclips h2 { margin: 0 0 var(--space-2); }
 .vclip-distance, .vclip-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; }
 .vclip-distance label { font-weight: 600; }
 .vclip-distance input { width: 6rem; }
 .vclip-card { margin: var(--space-4) 0 0; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
-.vclip-card h4 { margin: 0; overflow-wrap: anywhere; }
+.vclip-card h3 { margin: 0; overflow-wrap: anywhere; }
 .vclip-stats { margin: var(--space-1) 0 var(--space-2); }
 .vclip-details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .vstrip { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; margin: var(--space-2) 0; }

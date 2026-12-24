@@ -50,7 +50,7 @@ function seeAll(total, step, showTab) {
  */
 function cardHead(title, badge, link, showTab) {
   return el('div', { class: 'ov-card-h' },
-    el('div', { class: 'ov-card-t' }, el('h3', null, title), badge),
+    el('div', { class: 'ov-card-t' }, el('h2', null, title), badge),
     link ? el('button', { type: 'button', class: 'btn small', 'data-step': link.step, onclick: () => showTab(link.step) },
       link.label, icon('chevron', 14)) : null);
 }

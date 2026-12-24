@@ -188,7 +188,7 @@ function draw(block) {
     if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: block.state.fiftyone_error })));
   }
   fill(block.node,
-    el('h3', { id: 'h-uniq' }, t('uniq.title')),
+    el('h2', { id: 'h-uniq' }, t('uniq.title')),
     el('p', { class: 'muted' }, t('uniq.intro')),
     actions,
     blocked ? el('p', { class: 'hint', id: 'uniq-reason' }, t('uniq.needs_map')) : null,

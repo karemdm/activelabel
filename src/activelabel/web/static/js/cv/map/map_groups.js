@@ -76,7 +76,7 @@ export function clusterList(o) {
       el('span', { class: 'sim-row-count' }, num(c.count))))));
   const pages = choices.length > CLUSTER_PAGE && o.onPage ? pager({ page, size: CLUSTER_PAGE, total: choices.length, onGo: o.onPage, id: 'sim-cluster-pager' }) : null;
   return el('section', { class: 'sim-panel sim-clusters' },
-    el('div', { class: 'sim-panel-head' }, el('h4', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
+    el('div', { class: 'sim-panel-head' }, el('h2', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
       o.stats.size ? orderControl({ order: o.order, orders: ordersOf(o.stats), onOrder: o.onOrder }) : null),
     el('div', { class: 'sim-panel-body' }, list, pages));
 }
@@ -127,7 +127,7 @@ export async function loadDrawn(projectId) {
  */
 export function drawnList(o) {
   const groups = o.info.drawn || [];
-  const head = el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)));
+  const head = el('div', { class: 'sim-panel-head' }, el('h2', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)));
   if (!groups.length) {
     return el('section', { class: 'sim-panel sim-drawn' }, head,
       el('div', { class: 'sim-panel-body' }, el('p', { class: 'muted sim-empty' }, t('groups.empty')), el('p', { class: 'hint' }, t('groups.empty_hint'))));

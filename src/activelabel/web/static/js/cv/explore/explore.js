@@ -9,6 +9,7 @@ import { clearOnEscape } from '../curation/clear_key.js';
 import { excludeIds } from '../images/bulk_exclude.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
+import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
 import { scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
 import { openMapGallery, scopeImageIds } from '../map/map_gallery.js';
@@ -117,7 +118,7 @@ export function explorePanel(page) {
     similar: null, // {id, name}: the neighbours of an image (#613); {pair}: the border of two classes (#969)
     textFilter: null, // a text search or the images of one zero-shot class (#624)
     mapKey: '', // the map and its model: the text search and the class pairs depend on them
-    scope: ALL, // the cluster or drawn group the grid shows (#1288), see cluster_scope.js
+    scope: exploreScopeFromSearch(window.location.search), // the cluster or drawn group the grid shows (#1288), see cluster_scope.js; a reload keeps it in the address (#2440)
     task: null, // the task whose map and images are shown (#1293; null: every image), see map_task.js
     mapInfo: { total: 0, clusters: [], noise: 0 },
     mapPromise: null,
@@ -287,9 +288,10 @@ function takeMap(state, { ready, noise, model, version, total, clusters, drawn }
   if (state.mapMade !== undefined && made !== state.mapMade) reloadBand(state);   // a map was (re)computed: its groups of similar images are new (#1541)
   state.mapMade = made;
   state.mapInfo = { total, clusters, noise, drawn };
-  if (!scopeExists(state.scope, state.mapInfo)) {
+  if (ready && !scopeExists(state.scope, state.mapInfo)) {
     if (state.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
     state.scope = ALL;
+    exploreScopeToUrl(ALL);
     if (state.grid) state.grid.reload();   // the block reports its first map while the step is built, before the grid
   }
   const shown = { ready: !!ready, clusters: (clusters || []).length };
@@ -305,6 +307,7 @@ function drawScopes(state) {
 /** Shows the images of one scope of the map (#1288). @param {ExploreState} state The step. */
 function setScope(state, scope) {
   state.scope = scope;
+  exploreScopeToUrl(scope);
   drawScopes(state);
   state.grid.reload();
 }

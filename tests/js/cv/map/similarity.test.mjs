@@ -144,8 +144,9 @@ test('a finished map shows its bar, groups and the lists', async () => {
   const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
   const asked = await withApi(state, () => block.load());
   assert.deepEqual(asked.map((a) => a.slice(0, 2)), [
+    ['GET', '/api/projects/3/curation/similarity/requirements'],   // the first read asks for the packages, the grouping and the state at once, then the points, then what hangs on them at once (#2440)
     ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
-    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/clusters'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
+    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/clusters'], ['GET', '/api/projects/3/curation/groups']]);
   const text = block.node.textContent;
   assert.match(text, /Outdated/);
   assert.match(text, /Cluster 1\s*2/);

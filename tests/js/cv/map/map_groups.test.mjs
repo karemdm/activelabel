@@ -35,7 +35,7 @@ function mounted() {
 test('#1289: one row per cluster then the images without one, with the typical image and the count', () => {
   const { panel, buttons } = mounted();
   assert.deepEqual([...panel.querySelectorAll('.sim-row')].map((r) => r.getAttribute('data-scope')), ['cluster:0', 'cluster:1', 'none']);
-  assert.equal(panel.querySelector('h4').textContent, 'Clusters');
+  assert.equal(panel.querySelector('h2').textContent, 'Clusters');
   assert.equal(buttons[0].getAttribute('aria-label'), 'Cluster 1, 3 images');
   assert.equal(panel.querySelector('.sim-row-thumb').getAttribute('src'), '/api/projects/3/images/a/thumb');
   assert.equal(panel.querySelectorAll('.sim-row-thumb').length, 1);   // no typical image: no thumbnail
@@ -91,7 +91,7 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
   document.body.replaceChildren(panel);
   const rows = [...panel.querySelectorAll('.sim-row')];
   assert.deepEqual(rows.map((r) => r.getAttribute('data-scope')), ['group:g1', 'group:g2', 'group:g3']);
-  assert.equal(panel.querySelector('h4').textContent, 'Drawn groups');
+  assert.equal(panel.querySelector('h2').textContent, 'Drawn groups');
   assert.ok(rows.every((r) => !r.querySelector('.badge, .sim-row-fix')), 'no state to fix on any row');
   assert.equal(rows[0].querySelector('.sim-row-name').getAttribute('title'), 'Night');
   assert.equal(panel.querySelector('.sim-filter'), null);   // few groups: no filter
