@@ -8,6 +8,7 @@ import { dataTable, dateCell } from '../../shell/data_table.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { scrollToNode } from '../../shell/motion.js';
+import { qualityWarning, qualityWarnings } from '../common/model_quality.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { onLanguage } from '../../shell/language.js';
@@ -249,7 +250,9 @@ async function cancel(block, run) {
 }
 /** @param {PreannotateState} block */
 async function acceptTask(block, task) {
-  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: tn(tk(block, 'pre.accept_text'), task.unreviewed), confirmLabel: t('pre.accept'), danger: false });
+  const cards = (task.models || []).map((m) => [m, (block.data.models || []).find((c) => `m${c.number}` === m && !c.public)]);
+  const warn = qualityWarnings(cards.filter(([, c]) => c));   // one more line when a model of these labels is poor (#2489)
+  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: [tn(tk(block, 'pre.accept_text'), task.unreviewed), warn].filter(Boolean).join(' '), confirmLabel: t('pre.accept'), danger: false });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/accept`, { json: { task: task.id } });
@@ -317,6 +320,8 @@ function formBlock(block) {
     el('div', { class: 'pre-form' },
       el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
         model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
+        /* a model with a poor or missing test result: its labels need a close look (#2489) */
+        model && !model.public && qualityWarning(model) ? el('p', { class: 'hint model-warning', id: 'pre-model-quality', role: 'status' }, qualityWarning(model)) : null,
         /* an open-vocabulary model (#625) looks for the chosen classes by their names */
         model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
         /* what a public model downloads and installs the first time, before it starts (#1809) */

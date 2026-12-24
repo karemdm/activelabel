@@ -1,0 +1,44 @@
+// @ts-check
+/* Whether the test result of a model is too poor to trust its pre-annotations (#2489). */
+import { fmtMetric, t } from '../../shell/i18n.js';
+import { metricName } from './names.js';
+
+/** Metrics where a lower value is better: no fixed limit tells a poor one from a good one. */
+const ERROR_METRICS = ['loss', 'mae', 'rmse'];
+/** A score under this is poor for the metrics that go from 0 to 1 (mAP, accuracy, F1, mIoU, R2). */
+export const WEAK_BELOW = 0.3;
+
+/**
+ * Says whether a model's test result is poor or missing.
+ * @param {{metric?: string|null, value?: number|null}|null|undefined} model The model card (`metric`: its selection metric, `value`: the result on the test images).
+ * @returns {'weak'|'unknown'|null} `weak` under the limit, `unknown` when the model has no test result, null when it is fine (or an error metric, which has no fixed limit).
+ */
+export function modelQuality(model) {
+  if (!model) return null;
+  if (typeof model.value !== 'number' || !model.metric) return 'unknown';
+  if (ERROR_METRICS.includes(model.metric)) return null;
+  return model.value < WEAK_BELOW ? 'weak' : null;
+}
+
+/**
+ * The one-line warning for a model whose test result is poor or missing, with the result shown.
+ * @param {{metric?: string|null, value?: number|null}|null|undefined} model The model card.
+ * @param {string} [name] The name of the model (`Model 2`), said when several are warned about.
+ * @returns {string} The sentence, or '' when there is nothing to warn about.
+ */
+export function qualityWarning(model, name = '') {
+  const q = modelQuality(model);
+  if (!q || !model) return '';
+  const prefix = name ? `${name}: ` : '';
+  if (q === 'unknown') return prefix + t('quality.unknown');
+  return prefix + t('quality.weak', { metric: metricName(model.metric), value: fmtMetric(/** @type {number} */ (model.value)) });
+}
+
+/**
+ * The warnings of several models (those of the review queue), one per line.
+ * @param {Array<[string, {metric?: string|null, value?: number|null}|undefined]>} models `[name, card]` pairs.
+ * @returns {string} The sentences joined by a space, '' when every model is fine.
+ */
+export function qualityWarnings(models) {
+  return models.map(([name, card]) => qualityWarning(card, models.length > 1 ? name : '')).filter(Boolean).join(' ');
+}

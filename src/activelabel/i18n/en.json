@@ -2628,6 +2628,8 @@
   "pre.why.mismatch": "{model}: it makes {kind} labels, which this project does not use.",
   "pre.why.more": "and {n} more",
   "pre.result_at_limit": "{n} of {total} images reached the maximum of {max} detections, so some objects may be missing. Raise \"Most objects per image\" in the settings and run again.",
+  "quality.weak": "Warning: the test result of this model is low ({metric} {value}), so most of its labels are likely wrong. Review them before accepting.",
+  "quality.unknown": "Warning: this model has no test result, so its quality is unknown. Review its labels before accepting.",
   "pre.model_result": "Result of this model: {metric} {value}",
   "pre.model_open_vocab": "Open vocabulary: the model looks for each chosen class by a text, its name by default (English texts work best).",
   "pre.weights_download": "The weights of this model (about {size} MB) are downloaded on the first run and kept for the next ones.",
