@@ -15,7 +15,7 @@ import { clearOnEscape } from './clear_key.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
-import { analyzed, flaggedCount } from './curation_summary.js';
+import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
@@ -481,8 +481,6 @@ function showExcluded(state) {
   bring();
   setTimeout(() => { if (state.view === 'excluded') bring(); }, SETTLE_MS);   // the blocks above the tabs grow as they load
 }
-/** How many images of the project are excluded, as the project says now. @param {CurationState} state The step. @returns {number} The count. */
-function excludedCount(state) { return ((state.ctx.project || {}).counts || {}).excluded || 0; }
 /** @param {CurationState} state The step. */
 function drawTabs(state) {
   const excluded = excludedCount(state);
