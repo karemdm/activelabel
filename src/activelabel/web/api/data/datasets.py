@@ -19,11 +19,9 @@ from activelabel.core.safe_paths import download_label
 from activelabel.datasets.group_csv import keep_upload, parse_group_csv, uploaded
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
-from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.splitter import SplitStopped, plan_split
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
-from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.dataset_usage import models_using, prune_kept_versions, runs_using
@@ -320,10 +318,7 @@ def dataset_sizes(project_id: int, number: int, state: AppState = STATE) -> dict
     Returns:
         See :func:`activelabel.datasets.size_stats.size_stats`.
     """
-    store = _store(state, project_id)
-    labels = store.read(number).get("labels") or {}
-    records = Manifest(state.store.dir(project_id)).load()
-    return size_stats({i: (r.width, r.height) for i, r in records.items()}, labels)
+    return _store(state, project_id).sizes(number)
 
 
 @router.get("/projects/{project_id}/datasets/{number}/runs")
@@ -341,7 +336,8 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
         ``models`` is ``{models, count}`` for the saved models trained on the version (they stay
         and keep working).
     """
-    _store(state, project_id).read(number)
+    if not _store(state, project_id).exists(number):  # not read: a version of 20,000 images is 20 MB
+        raise DatasetNotFound(number)
     active, finished = runs_using(state, project_id, number)
     saved = models_using(state, project_id, [number], finished)
     return {

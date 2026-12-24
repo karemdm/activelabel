@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import copy
 import json
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import cached_read, now, read_json, write_json
+from activelabel.core.storage import cached_build, cached_read, now, read_json, write_json
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
+from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.stale import FRESH, version_ids, versions_stale
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.tasks import Task
@@ -176,6 +178,24 @@ def _ids_of(data: dict[str, Any], part: str | None, fold: int | None) -> list[st
     if part == "train":
         return [i for n, f in enumerate(folds) if n != fold for i in f]
     return list(folds[fold])
+
+
+def _sizes_in(path: Path, project_dir: Path) -> dict[str, Any] | None:
+    """The image and object sizes of a version file, kept while it and the manifest do not change.
+
+    Args:
+        path: the version file.
+        project_dir: folder of the project (its manifest gives the width and height of each image).
+
+    Returns:
+        See :func:`activelabel.datasets.size_stats.size_stats` (shared: copy it before changing it); None
+        when the file is gone or empty.
+    """
+    data = read_json(path)
+    if not data:
+        return None
+    records = Manifest(project_dir).load()
+    return size_stats({i: (r.width, r.height) for i, r in records.items()}, data.get("labels") or {})
 
 
 class DatasetStore:
@@ -395,6 +415,28 @@ class DatasetStore:
         stale = self._stale(number)
         data.pop("labels", None)
         return {**data, **_summary(data, self._manifest_ids(), stale)}
+
+    def sizes(self, number: int) -> dict[str, Any]:
+        """Median sizes of the images and objects of a version, for the size suggestions of training (#977).
+
+        A version of 20,000 images is a file of about 20 MB: the answer is kept while the file and the
+        manifest do not change, so the training dialog does not parse it again at each visit.
+
+        Args:
+            number: the version number.
+
+        Returns:
+            See :func:`activelabel.datasets.size_stats.size_stats`.
+
+        Raises:
+            DatasetNotFound: unknown number.
+        """
+        path = self._file(number)
+        paths = (path, Manifest(self.project_dir).path)
+        found = cached_build(paths, partial(_sizes_in, path, self.project_dir), "version_sizes")
+        if found is None:
+            raise DatasetNotFound(number)
+        return copy.deepcopy(found)
 
     def delete(self, number: int) -> None:
         """Remove a version (its number is not reused); its parts stay in ``datasets/deleted/``.
