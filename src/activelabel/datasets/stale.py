@@ -21,9 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp, read_json
 from activelabel.datasets.plan import common_count, usable_items
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, annotations_path, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 

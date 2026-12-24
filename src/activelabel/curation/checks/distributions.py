@@ -12,8 +12,9 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.core.constants import ACTIVE
 from activelabel.images.filters import AREA_BUCKETS, COUNT_BUCKETS
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, has_pending
 from activelabel.labels.tasks import Task
 

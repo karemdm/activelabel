@@ -9,6 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import CANCELLED, DONE, FAILED, RUNNING
 from activelabel.core.storage import now, write_json, write_text
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.training.catalog.types import ModelSpec
@@ -26,7 +27,7 @@ from activelabel.training.runs.ranking import (
 )
 from activelabel.training.runs.replicas import summarize as replica_summary
 from activelabel.training.runs.spec import build_spec
-from activelabel.training.runs.store import CANCELLED, DONE, FAILED, RUNNING, RunStore
+from activelabel.training.runs.store import RunStore
 from activelabel.training.runs.worker_run import WorkerTraining, failure_fields
 
 LOG = logging.getLogger(__name__)

@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import now, write_json
-from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE
 from activelabel.sync import diff as diffing

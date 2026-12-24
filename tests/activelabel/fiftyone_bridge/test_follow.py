@@ -3,9 +3,9 @@
 import pytest
 from fiftyone_cases import build
 
+from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.fiftyone_bridge import follow, push
 from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG
-from activelabel.images.manifest import ACTIVE, EXCLUDED
 
 pytestmark = pytest.mark.integration
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED
 from activelabel.core.storage import write_text
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.training.catalog.registry import get_model
@@ -23,7 +24,7 @@ from activelabel.training.runs.spec import (
     TOP_FIELDS,
     QueueKey,
 )
-from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RunStore
+from activelabel.training.runs.store import RunStore
 
 
 @dataclass

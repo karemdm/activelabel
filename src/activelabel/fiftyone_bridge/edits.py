@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from activelabel.annotations.links import label_hash
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.optional import F, fo
 from activelabel.fiftyone_bridge.fields import (
     GROUND_TRUTH,
@@ -21,7 +22,7 @@ from activelabel.fiftyone_bridge.fields import (
     write_truth,
 )
 from activelabel.fiftyone_bridge.labels import labels_and_notes
-from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.tags import image_tags
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task

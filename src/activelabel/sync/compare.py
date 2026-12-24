@@ -7,8 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.core.constants import ACTIVE
 from activelabel.exporting.masks import cvat_mask_points
-from activelabel.images.manifest import ACTIVE, ImageRecord
+from activelabel.images.manifest import ImageRecord
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, load_annotations
 from activelabel.sync import diff as diffing

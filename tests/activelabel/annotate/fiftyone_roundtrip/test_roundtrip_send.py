@@ -32,8 +32,8 @@ from fiftyone_roundtrip_rig import (
 )
 from mongoengine.errors import ValidationError
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.fiftyone_bridge import edits, push
-from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task

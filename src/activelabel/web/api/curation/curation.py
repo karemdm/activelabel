@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import cached_build
 from activelabel.curation import summary as curation_summary
@@ -21,7 +22,7 @@ from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record
-from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import annotations_path, load_annotations_readonly

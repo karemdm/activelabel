@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from activelabel.annotations import links
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.storage import DamagedFile
 from activelabel.images.ingest import ingest_files
-from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
 from activelabel.jobs.jobs import Cancelled
 from activelabel.labels.model import Label

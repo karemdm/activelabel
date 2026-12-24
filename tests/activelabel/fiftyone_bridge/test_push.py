@@ -8,8 +8,8 @@ import fiftyone as fo
 import pytest
 from fiftyone_cases import build
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.fiftyone_bridge import edits, fields, push
-from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task

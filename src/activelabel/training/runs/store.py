@@ -14,11 +14,10 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CHECKPOINT
+from activelabel.core.constants import CANCELLED, CHECKPOINT, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import keep_number, next_number, now, read_json, retry, write_json, write_text
-from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.runs.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)

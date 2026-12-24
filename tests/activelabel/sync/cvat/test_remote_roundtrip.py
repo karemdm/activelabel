@@ -35,7 +35,8 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
     two_part_env,
 )
 
-from activelabel.images.manifest import ACTIVE, EXCLUDED, Manifest
+from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 

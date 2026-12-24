@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
@@ -30,7 +31,7 @@ from activelabel.datasets.video_gaps import (
     video_report,
 )
 from activelabel.images.curation_record import curation_path, load_duplicate_of
-from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations_readonly, reviewed_images
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project

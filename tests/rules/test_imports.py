@@ -67,3 +67,31 @@ def test_no_module_imports_a_private_name_of_another():
 def test_private_import_list_has_no_stale_entries():
     stale = sorted(set(PRIVATE_IMPORTS) - _private_imports())
     assert not stale, f"fixed or moved: remove from PRIVATE_IMPORTS: {stale}"
+
+
+TESTS = Path(__file__).resolve().parents[1]
+#: The job and image states live in ``core/constants.py``; no other module re-exports them for import.
+STATE_NAMES = {
+    "QUEUED",
+    "RUNNING",
+    "DONE",
+    "FAILED",
+    "CANCELLED",
+    "FINISHED",
+    "UNFINISHED",
+    "ACTIVE",
+    "EXCLUDED",
+}
+
+
+def test_the_job_and_image_states_are_imported_from_core_constants_only():
+    """A state name comes from ``activelabel.core.constants``, not from the module that uses it (#2611)."""
+    found = []
+    for root in (SOURCE, TESTS):
+        for path in sorted(root.rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and node.module != "activelabel.core.constants":
+                    names = {alias.name for alias in node.names} & STATE_NAMES
+                    if names and (node.module or "").startswith("activelabel"):
+                        found.append(f"{path.relative_to(root.parent)}:{node.lineno} {sorted(names)}")
+    assert found == []

@@ -11,10 +11,10 @@ from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 from worker_loader import load_worker
 
 from activelabel.annotations import review
+from activelabel.core import constants
 from activelabel.datasets.options import DatasetOptions
 from activelabel.datasets.splitter import plan_split
 from activelabel.fiftyone_bridge.sessions import select_images
-from activelabel.jobs import jobs
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate
@@ -446,13 +446,13 @@ def test_preannotation_errors_have_codes_and_accept_of_an_unknown_task_is_404(pr
 
 
 def test_status_constants_are_shared():
-    assert preannotate.QUEUED is jobs.QUEUED
-    assert runs.RUNNING is jobs.RUNNING and runs.STATUSES == (
-        jobs.QUEUED,
-        jobs.RUNNING,
-        jobs.DONE,
-        jobs.FAILED,
-        jobs.CANCELLED,
+    assert preannotate.QUEUED is constants.QUEUED
+    assert runs.RUNNING is constants.RUNNING and runs.STATUSES == (
+        constants.QUEUED,
+        constants.RUNNING,
+        constants.DONE,
+        constants.FAILED,
+        constants.CANCELLED,
     )
 
 

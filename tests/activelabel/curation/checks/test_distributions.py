@@ -1,7 +1,7 @@
 from curation_images import build
 
+from activelabel.core.constants import EXCLUDED
 from activelabel.curation.checks.distributions import distributions
-from activelabel.images.manifest import EXCLUDED
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 

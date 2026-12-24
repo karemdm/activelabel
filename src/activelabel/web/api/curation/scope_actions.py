@@ -11,7 +11,8 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import Field
 
-from activelabel.images.manifest import EXCLUDED, active_among
+from activelabel.core.constants import EXCLUDED
+from activelabel.images.manifest import active_among
 from activelabel.images.tags import add_tag, remove_tag
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError

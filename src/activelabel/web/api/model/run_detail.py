@@ -9,13 +9,13 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, Response
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import QUEUED, UNFINISHED
 from activelabel.core.errors import NotFoundError
 from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.spec import check_resume
-from activelabel.training.runs.store import QUEUED, ChildNotFound, RunNotFound
+from activelabel.training.runs.store import ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state

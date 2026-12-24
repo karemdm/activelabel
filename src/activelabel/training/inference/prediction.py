@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import UNFINISHED
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -44,7 +44,6 @@ from activelabel.training.models.own_models import blocker, effective, input_def
 from activelabel.training.models.own_models import packages as own_packages
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 
 LOG = logging.getLogger(__name__)
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"

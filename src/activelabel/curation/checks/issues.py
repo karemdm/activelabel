@@ -13,6 +13,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
 from activelabel.curation.checks.quality import hamming
@@ -38,7 +39,7 @@ from activelabel.images.curation_record import (
     load_thresholds,
     save_duplicate_of,
 )
-from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import is_preannotation, load_annotations_readonly

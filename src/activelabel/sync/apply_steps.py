@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import links
-from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
+from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
