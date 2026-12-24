@@ -30,7 +30,9 @@ class FakeEvaluate:
         self.truth = []
         self.thresholds = []
 
-    def __call__(self, dataset, task, model, predictions, truth=None, threshold=None, pixels=None):
+    def __call__(
+        self, dataset, task, model, predictions, truth=None, threshold=None, pixels=None, spreads=None
+    ):
         self.calls.append((dataset, task, model, predictions))
         self.truth.append(truth)
         self.thresholds.append(threshold)

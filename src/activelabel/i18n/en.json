@@ -3993,7 +3993,7 @@
   "md.eval_poses_other": "{n} poses drawn by a person, each paired with the model's most confident pose that overlaps it.",
   "md.eval_worst_keypoints": "The worst images are those with the lowest mean OKS over their poses; a pose the model did not find counts as 0.",
   "md.eval_fo_hint_keypoints": "In FiftyOne, sort or filter by the field {key} (the mean OKS of the image).",
-  "md.eval_worst_regression": "The worst images are those with the largest error: the mean, over their targets, of the absolute error divided by the target's standard deviation in the evaluated images.",
+  "md.eval_worst_regression": "The worst images are those with the largest error: the mean, over their targets, of the absolute error divided by the target's standard deviation in the training part (the same normalized MAE as in training).",
   "md.eval_worst": "See the worst images ({n})",
   "md.eval_no_worst": "No image with errors.",
   "md.eval_worst_chip": "Worst images of m{n} · {count}",

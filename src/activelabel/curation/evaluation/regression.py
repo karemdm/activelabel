@@ -2,8 +2,10 @@
 
 FiftyOne has no evaluation of numbers, so :mod:`activelabel.curation.evaluation.fiftyone` computes it with
 these functions and writes the errors next to the ground truth. The error of an image is the mean, over the
-targets it has, of the absolute error divided by the target's standard deviation in the evaluated images: a
-target in grams does not hide one in years. A target that does not vary there is divided by 1.
+targets it has, of the absolute error divided by the target's standard deviation in the training part of the
+model (:func:`training_spreads`, the one its training normalised by, #2598): a target in grams does not hide
+one in years, and the normalised MAE is the training's. A target without it falls back to its standard
+deviation in the evaluated images (1 when it does not vary there).
 """
 
 from __future__ import annotations
@@ -47,6 +49,43 @@ def spreads(truth: dict[str, Values]) -> Values:
         std = math.sqrt(sum((v - mean) ** 2 for v in numbers) / len(numbers))
         out[target] = std if std > 0 else 1.0
     return out
+
+
+def training_spreads(results: dict[str, Any]) -> Values:
+    """The standard deviation of each target in the training part of a model, from its ``results.json``.
+
+    ``target_std`` holds it (#2598); results written before it give it back as MAE / normalised MAE of a part.
+
+    Args:
+        results: The model's ``results.json``.
+
+    Returns:
+        ``{target: spread}`` of the targets it can tell (none for results without them).
+    """
+    given = results.get("target_std")
+    if isinstance(given, dict):
+        return {str(t): float(v) for t, v in given.items() if _positive(v)}
+    out: Values = {}
+    for part in ("val", "test"):
+        for target, row in ((results.get(part) or {}).get("per_target") or {}).items():
+            mae, nmae = row.get("mae"), row.get("nmae")
+            if target not in out and _positive(mae) and _positive(nmae):
+                out[target] = float(mae) / float(nmae)
+    return out
+
+
+def _positive(value: Any) -> bool:
+    """Whether a value read from a JSON file is a finite number above 0.
+
+    Args:
+        value: The value.
+
+    Returns:
+        True for such a number.
+    """
+    return (
+        isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+    )
 
 
 def image_errors(real: Values, predicted: Values) -> Values:
