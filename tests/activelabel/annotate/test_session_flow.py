@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from raisers import Raises
 
 from activelabel.annotate import session_flow as flow
 from activelabel.fiftyone_bridge import sessions
@@ -139,10 +140,7 @@ def test_tell_tool_never_raises(tmp_path):
     store, project, folder = _setup(tmp_path)
     session = {"id": "s", "image_ids": ["a"]}
 
-    def broken():
-        raise RuntimeError("tool gone")
-
-    flow.tell_tool(folder, project, session, broken, lambda: None, applied=True)
+    flow.tell_tool(folder, project, session, Raises(RuntimeError("tool gone")), lambda: None, applied=True)
     tool = Tool()
     flow.tell_tool(folder, project, session, lambda: tool, lambda: None, applied=False)
     assert tool.told == ["discarded"]

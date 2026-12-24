@@ -3,6 +3,7 @@ import logging
 
 import pytest
 from keyring.errors import KeyringError
+from raisers import Raises
 
 from activelabel.annotate import credentials
 from activelabel.annotate import credentials as cred
@@ -181,10 +182,9 @@ def test_a_keyring_that_cannot_read_is_logged_and_the_tool_is_unconfigured(
 ):
     cred.save_settings(tmp_path, "cvat", "http://c", "u", "s3cret-value")
 
-    def no_backend(service, key):
-        raise KeyringError("No recommended backend was available")
-
-    monkeypatch.setattr(fake_keyring, "get_password", no_backend)
+    monkeypatch.setattr(
+        fake_keyring, "get_password", Raises(KeyringError("No recommended backend was available"))
+    )
     with caplog.at_level("WARNING", logger="activelabel.annotate.credentials"):
         settings = cred.load_settings(tmp_path, "cvat")
     assert settings.secret == ""
