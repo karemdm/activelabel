@@ -201,3 +201,24 @@ test('#2362: each map has a square frame of its own before it loads, a lone one 
   assert.equal(img.getAttribute('width'), '256');
   assert.equal(img.getAttribute('height'), '256');
 });
+
+test('#2362: rowState tells the job on the row of its model, nothing for another model or no maps', () => {
+  assert.equal(mod.rowState(null, 2), null);
+  assert.equal(mod.rowState({ status: 'running', model: 3, done: 1, total: 4 }, 2), null);
+  assert.deepEqual(mod.rowState({ status: 'queued', model: 2 }, 2), { kind: 'running', text: 'Maps queued' });
+  assert.deepEqual(mod.rowState({ status: 'running', model: 2, done: 3, total: 8 }, 2), { kind: 'running', text: 'Maps 3/8' });
+  assert.equal(mod.rowState({ status: 'failed', model: 2 }, 2).kind, 'failed');
+  assert.equal(mod.rowState({ status: 'done', model: 2, images: [{}] }, 2).text, 'Maps ready');
+  assert.equal(mod.rowState({ status: 'done', model: 2, images: [] }, 2), null, 'no image: nothing to open');
+  assert.equal(mod.rowState({ status: 'cancelled', model: 2 }, 2), null);
+});
+
+test('#2362: the dialog tells the panel each state it reads, so the row says it after the dialog closes', async () => {
+  const calls = [];
+  const seen = [];
+  fakeFetch([[200, { status: 'running', model: 2, job: 'j2', done: 1, total: 4 }]], calls);
+  const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, onChange: (s) => seen.push(s.status) });
+  await settle();
+  gx.dlg.close();
+  assert.deepEqual(seen, ['running']);
+});

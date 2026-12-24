@@ -72,7 +72,14 @@ function nameCell(m, env) {
     el('button', { type: 'button', class: 'icon-btn small md-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `model-${m.number}`,
       'aria-label': `${open ? t('ds.hide_details') : t('ds.show_details')}: m${m.number}`, title: open ? t('ds.hide_details') : t('ds.show_details'),
       onclick: () => env.toggle(m.number) }, icon('chevron', 16)),
-    el('strong', null, `m${m.number}`));
+    el('strong', null, `m${m.number}`),
+    mapsBadge(m, env));
+}
+
+/** The state of the model's heat maps, on its row (#2362): running, queued, failed or ready. */
+function mapsBadge(m, env) {
+  const s = env.maps ? env.maps(m) : null;
+  return s ? el('span', { class: `tr-badge small ${s.kind} md-maps`, 'data-testid': 'md-maps', title: t('gc.title', { n: m.number }) }, s.text) : null;
 }
 
 /** The current model's badge, or the button that makes a model the current one. */
@@ -135,6 +142,7 @@ export function sortedModels(models, env) {
  * @param {(m: object) => string} env.arch The architecture of a model, by its name.
  * @param {(m: object) => Node} env.detail What a model unfolds.
  * @param {(m: object) => boolean} env.busy Whether a model is being exported.
+ * @param {(m: object) => ({kind: string, text: string}|null)} [env.maps] The state of the model's heat maps for its row.
  * @param {(number: number) => void} env.toggle Unfolds or folds a model.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} env.onSort Called when a head is clicked.
  * @param {(number: number, on: boolean) => void} env.choose Chooses a model for the comparison, or leaves it out.

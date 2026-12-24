@@ -342,6 +342,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 /* the evaluation of a model (#611): a card with a result takes the whole row; the class table and the matrix side by side */
 .md-detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .md-name { display: flex; align-items: center; gap: var(--space-1); }
+.tr-badge.small.md-maps { padding: 0 var(--space-2); font-size: var(--text-xs); white-space: nowrap; }   /* the heat maps' job, on the row (#2362) */
 .md-arch-cell { display: block; overflow-wrap: anywhere; }
 table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .models-table td.dt-menu .menu-wrap { vertical-align: middle; }
@@ -639,7 +640,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .gc-shot img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--bg-surface-2); border-radius: var(--radius-sm, 4px); }
 /* the colours of the maps, cold to hot, as the server paints them (#2362) */
 .gc-legend { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm, 0.85rem); }
-.gc-scale { flex: 0 1 12rem; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, #000080, #0000ff 12.5%, #00ffff 37.5%, #ffff00 62.5%, #ff0000 87.5%, #800000); }
+.gc-scale { flex: 0 1 12rem; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, var(--heat-0), var(--heat-1) 12.5%, var(--heat-2) 37.5%, var(--heat-3) 62.5%, var(--heat-4) 87.5%, var(--heat-5)); }
 .gc-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .gc-figure figcaption .link-btn { margin-top: 0; min-height: 0; padding: 0; }   /* the image's name opens it in the grid (#1763) */
 .pre-row-buttons { display: inline-flex; gap: var(--space-2); }
