@@ -138,11 +138,13 @@ def page_of(
 
     Returns:
         ``{items, total, all, tasks}``: the page, the projects that pass the search and type, every
-        project, and how many projects each type has (over all of them, so the type chips keep their numbers).
+        project, and how many projects of each type pass the search (the type chips follow the search, not the
+        type chosen, so a chip says what choosing it would show).
     """
     tasks: dict[str, int] = {}
     for base in bases:
-        tasks[base["task"]] = tasks.get(base["task"], 0) + 1
+        if matches(base, query, ""):
+            tasks[base["task"]] = tasks.get(base["task"], 0) + 1
     found = [b for b in bases if matches(b, query, task)]
     read: dict[int, dict[str, Any]] = {}
     counts = partial(_count, state, overview, read, "active" if sort == "images" else "annotated")

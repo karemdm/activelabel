@@ -18,15 +18,15 @@ const TYPING_MS = 250;
 /**
  * The search, the type chips, the order and the view. Each change updates `state` and calls `onChange`.
  * @param {object} o
- * @param {Record<string, number>} o.tasks How many projects each type of task has, over all projects.
- * @param {number} o.all The projects in all.
+ * @param {Record<string, number>} o.tasks How many projects of each type of task pass the search.
  * @param {Chosen} o.state What is chosen.
  * @param {(refetch: boolean) => void} o.onChange Called after a change; true when the server has to be asked again
  *   (a new search, type or order, from the first page), false when only the view changed.
- * @returns {{node: HTMLElement, reset: () => void, sync: () => void}} The toolbar, a way to clear the search and the
- *   type, and one to show the order of `state` again (a click on a head of the table changed it).
+ * @returns {{node: HTMLElement, reset: () => void, sync: () => void, count: (tasks: Record<string, number>) => void}} The
+ *   toolbar, a way to clear the search and the type, one to show the order of `state` again (a click on a head of the
+ *   table changed it) and one to draw the type chips again with the counts of the search.
  */
-export function projectToolbar({ tasks, all, state, onChange }) {
+export function projectToolbar({ tasks, state, onChange }) {
   const search = el('input', { type: 'search', id: 'projects-search', placeholder: t('projects.search_placeholder'), autocomplete: 'off', value: state.query });
   let timer = /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined);
   const ask = () => { clearTimeout(timer); state.query = search.value; state.page = 0; onChange(true); };
@@ -41,8 +41,13 @@ export function projectToolbar({ tasks, all, state, onChange }) {
   const chip = (task, label, count) => el('button', {
     type: 'button', class: 'chip-btn', 'data-task': task, onclick: () => { state.task = task; state.page = 0; mark(); onChange(true); },
   }, label, el('span', { class: 'count' }, num(count)));
-  fill(chips, chip('', t('projects.all'), all), ...TASKS.filter((task) => tasks[task]).map((task) => chip(task, taskName(task), tasks[task])));
-  mark();
+  /* the chips say how many projects of each type pass the search; the chosen type stays even when the search leaves none */
+  const count = (found) => {
+    const total = Object.values(found).reduce((sum, n) => sum + n, 0);
+    fill(chips, chip('', t('projects.all'), total), ...TASKS.filter((task) => found[task] || task === state.task).map((task) => chip(task, taskName(task), found[task] || 0)));
+    mark();
+  };
+  count(tasks);
   const sort = el('select', { id: 'projects-sort' }, ...SORTS.map((s) => el('option', { value: s }, t(`projects.sort_${s}`))));
   sort.value = state.sort;
   sort.addEventListener('change', () => {
@@ -70,5 +75,5 @@ export function projectToolbar({ tasks, all, state, onChange }) {
     el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', { class: 'sr-only' }, t('projects.sort')), sort),
     views);
   const reset = () => { clearTimeout(timer); search.value = ''; state.query = ''; state.task = ''; state.page = 0; mark(); };
-  return { node, reset, sync: () => { sort.value = state.sort; } };
+  return { node, reset, sync: () => { sort.value = state.sort; }, count };
 }
