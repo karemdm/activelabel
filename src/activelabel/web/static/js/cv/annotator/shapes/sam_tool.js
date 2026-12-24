@@ -1,0 +1,404 @@
+// @ts-check
+/* Segment by click (#1666), the S tool of a segmentation project, on SAM (#1665). A click puts a point inside the
+ * object, a right click or Alt + click a point outside it, a drag of more than 4 px a box around it; a click on a point
+ * takes it away and Backspace the last one. Each change asks the server for up to three candidates (part, piece,
+ * whole; the best one is chosen), shown at half opacity over the image and as thumbnails in the panel; `,` and `.`
+ * switch between them. Enter turns the chosen mask into polygons of the current class (one per separate part, with its
+ * holes, simplified as the panel's slider says) in one change, so one Ctrl+Z takes them back; Esc lets the prompt go.
+ * The image on screen and the next ones of the queue are prepared ahead (the encoder runs in a job of the queue); the
+ * first time, a dialog says the size and the licence of the weights and what will be installed, and nothing is
+ * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. */
+import { el, fill } from '../../../shell/dom.js';
+import { confirmDialog } from '../../../shell/dialogs.js';
+import { t, tn } from '../../../shell/i18n.js';
+import { cancelById } from '../../../shell/job_cancel.js';
+import { pointOnImage } from './shape_draw.js';
+import { candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, withSamObjects } from './sam_mask.js';
+
+/** How long to wait before asking again whether the image is prepared, in milliseconds. */
+export const POLL_MS = 1500;
+/** How many images after the one on screen are prepared ahead. */
+export const AHEAD = 2;
+/** The default simplification of the outlines, as a share of their perimeter (as the server's). */
+export const SIMPLIFY = 0.004;
+
+/**
+ * The state of the tool.
+ * @typedef {object} SamState
+ * @property {*} o What the tool was made with.
+ * @property {boolean} on Whether the tool is in use.
+ * @property {'idle'|'consent'|'preparing'|'ready'|'decoding'|'error'} phase Where it stands.
+ * @property {string} message The text of an error.
+ * @property {Set<string>} ready The images prepared.
+ * @property {boolean} consented Whether the download was confirmed.
+ * @property {*} job The prepare job.
+ * @property {number} timer The next poll.
+ * @property {number} asked The number of the last decode (older answers are dropped).
+ * @property {number[][]} points The points, `[x, y, 1|0]`.
+ * @property {number[]|null} box The box.
+ * @property {*} gesture The press in progress.
+ * @property {any[]} candidates The masks.
+ * @property {number} chosen The chosen one.
+ * @property {number} simplify The simplification.
+ * @property {Record<string, HTMLElement>} ui The panel.
+ */
+
+/**
+ * Paints the prompt and the chosen mask on the `suggestions` layer.
+ * @param {SamState} s The state.
+ */
+function paint(s) {
+  const host = s.o.canvas.layer('suggestions');
+  if (!host) return;
+  if (!s.on) { fill(host); return; }
+  const marks = s.points.map((p, i) => el('button', { type: 'button', class: `sam-point${p[2] ? '' : ' is-negative'}`, 'data-index': String(i), style: `left:${p[0] * 100}%;top:${p[1] * 100}%`, 'aria-label': t(p[2] ? 'shapes.sam_point_in' : 'shapes.sam_point_out'), tabindex: '-1' }));
+  const box = s.box ? [el('div', { class: 'sam-box', style: `left:${s.box[0] * 100}%;top:${s.box[1] * 100}%;width:${(s.box[2] - s.box[0]) * 100}%;height:${(s.box[3] - s.box[1]) * 100}%`, 'aria-hidden': 'true' })] : [];
+  const mask = s.candidates[s.chosen];
+  fill(host, ...(mask ? [maskCanvas(mask.mask, 'sam-preview')] : []), ...box, ...marks);
+}
+
+/**
+ * A mask drawn on a canvas, in the colour of the tool.
+ * @param {{size: number[], counts: number[]}} mask The mask.
+ * @param {string} cls The class of the canvas.
+ * @returns {HTMLCanvasElement} The canvas (empty where it cannot draw).
+ */
+function maskCanvas(mask, cls) {
+  const [height, width] = mask.size;
+  const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', { class: cls, width: String(width), height: String(height), 'aria-hidden': 'true' }));
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx) return canvas;
+  const image = ctx.createImageData(width, height);
+  maskPixels(mask).forEach((on, k) => { if (on) image.data.set([37, 99, 235, 255], k * 4); });
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+/**
+ * Draws the panel again: the status, the candidates and the buttons.
+ * @param {SamState} s The state.
+ */
+function render(s) {
+  const { ui } = s;
+  ui.panel.hidden = !s.on;
+  if (!s.on) return;
+  ui.status.textContent = statusText(s);
+  ui.cancel.hidden = s.phase !== 'preparing' || !s.job?.job;
+  ui.retry.hidden = s.phase !== 'consent' && s.phase !== 'error';
+  const many = s.candidates.length;
+  fill(ui.thumbs, ...s.candidates.map((c, i) => el('button', {
+    type: 'button', class: 'sam-thumb', 'aria-pressed': String(i === s.chosen), title: `${t(candidateName(i, many))} · ${Math.round(c.score * 100)}%`,
+    onclick: () => { choose(s, i); s.ui.accept.focus(); },
+  }, maskCanvas(c.mask, 'sam-thumb-mask'), el('span', {}, t(candidateName(i, many))))));
+  const mask = s.candidates[s.chosen];
+  ui.warning.hidden = !(mask && mask.area > MOST_OF_IMAGE);
+  /** @type {HTMLButtonElement} */ (ui.accept).disabled = !mask;
+  /** @type {HTMLButtonElement} */ (ui.discard).disabled = !s.points.length && !s.box;
+}
+
+/**
+ * The status line of the panel.
+ * @param {SamState} s The state.
+ * @returns {string} The text.
+ */
+function statusText(s) {
+  if (s.phase === 'consent') return t('shapes.sam_needs_consent');
+  if (s.phase === 'error') return s.message;
+  if (s.phase === 'preparing') return s.job?.phase === 'environment' || s.job?.phase === 'weights' ? t('shapes.sam_installing') : t('shapes.sam_preparing');
+  if (s.phase === 'decoding') return t('shapes.sam_decoding');
+  if (s.phase === 'idle') return t('shapes.sam_preparing');
+  if (s.candidates.length) return t('shapes.sam_choose', { label: s.o.currentClass() ?? '' });
+  return t('shapes.sam_hint');
+}
+
+/**
+ * Chooses a candidate.
+ * @param {SamState} s The state.
+ * @param {number} index Its place.
+ */
+function choose(s, index) {
+  if (!s.candidates.length) return;
+  s.chosen = (index + s.candidates.length) % s.candidates.length;
+  paint(s);
+  render(s);
+}
+
+/**
+ * Asks whether the download may start: the size and licence of the weights and the packages to install.
+ * @param {{params?: Record<string, any>}} err The 409 answer.
+ * @returns {Promise<boolean>} True when confirmed.
+ */
+function askConsent(err) {
+  const p = err.params || {};
+  const parts = [p.weights_mb ? t('shapes.sam_consent_weights', { model: p.model || '', mb: p.weights_mb, licence: p.licence || '' }) : '',
+    p.packages?.length ? tn('shapes.sam_consent_packages', p.packages.length, { packages: p.packages.map((x) => String(x).split(' @')[0]).join(', ') }) : ''];
+  return confirmDialog({ title: t('shapes.sam_consent_title'), text: parts.filter(Boolean).join(' '), confirmLabel: t('shapes.sam_consent_ok'), danger: false });
+}
+
+/**
+ * Makes sure the image on screen is prepared (and the next ones are on their way); polls until it is.
+ * @param {SamState} s The state.
+ * @param {boolean} [asking] Whether the consent dialog may open (not on a poll).
+ */
+async function prepare(s, asking = true) {
+  clearTimeout(s.timer);
+  const image = s.o.image();
+  if (!s.on || !image) return;
+  const ahead = s.o.upcoming().filter((id) => id !== image && !s.ready.has(id)).slice(0, AHEAD);
+  if (s.ready.has(image)) {
+    if (s.phase !== 'decoding') s.phase = 'ready';
+    render(s);
+    if (!ahead.length) return;   // otherwise the next ones are still asked for, while this one is used
+  }
+  const images = [image, ...ahead];
+  try {
+    const answer = await s.o.api.prepare(images, s.consented);
+    for (const [id, done] of Object.entries(answer.ready || {})) if (done) s.ready.add(id);
+    s.job = answer.job || null;
+  } catch (err) {
+    if (/** @type {any} */ (err).code !== 'sam_consent_required') { fail(s, err); return; }
+    s.phase = 'consent';
+    render(s);
+    if (asking && await (s.o.ask ?? askConsent)(/** @type {any} */ (err))) { s.consented = true; prepare(s); }
+    return;
+  }
+  settle(s, image);
+}
+
+/**
+ * After a prepare answer: ready, still preparing (poll again), or failed.
+ * @param {SamState} s The state.
+ * @param {string} image The image asked for.
+ */
+function settle(s, image) {
+  if (image !== s.o.image()) return;   // another image came meanwhile: its own prepare follows
+  if (s.ready.has(image)) { s.phase = 'ready'; render(s); return; }
+  const status = s.job?.status;
+  if (status === 'failed') { fail(s, { message: s.job.error || t('shapes.sam_failed') }); return; }
+  if (status === 'cancelled') { s.phase = 'error'; s.message = t('shapes.sam_cancelled'); render(s); return; }
+  s.phase = 'preparing';
+  render(s);
+  s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));
+}
+
+/**
+ * Shows a failure in the panel.
+ * @param {SamState} s The state.
+ * @param {*} err The error.
+ */
+function fail(s, err) {
+  s.phase = 'error';
+  s.message = err?.message || t('shapes.sam_failed');
+  render(s);
+}
+
+/**
+ * Asks for the candidates of the prompt (an empty prompt clears them).
+ * @param {SamState} s The state.
+ */
+async function decode(s) {
+  const image = s.o.image();
+  const asked = ++s.asked;
+  if (!s.points.length && !s.box) { s.candidates = []; paint(s); render(s); return; }
+  if (!image || !s.ready.has(image)) { render(s); return; }
+  s.phase = 'decoding';
+  render(s);
+  try {
+    const answer = await s.o.api.decode(image, { points: s.points, box: s.box });
+    if (asked !== s.asked) return;
+    s.candidates = answer.candidates || [];
+    s.chosen = Math.max(0, answer.best ?? 0);
+    s.phase = 'ready';
+  } catch (err) {
+    if (asked !== s.asked) return;
+    if (/** @type {any} */ (err).code === 'sam_not_prepared') { s.ready.delete(image); s.phase = 'idle'; prepare(s); return; }
+    fail(s, err);
+    return;
+  }
+  paint(s);
+  render(s);
+}
+
+/**
+ * Turns the chosen mask into polygons of the current class, in one change.
+ * @param {SamState} s The state.
+ * @returns {Promise<boolean>} Whether polygons were added.
+ */
+async function accept(s) {
+  const mask = s.candidates[s.chosen];
+  const name = s.o.currentClass();
+  if (!mask || !name) return false;
+  const image = s.o.image();
+  let objects;
+  try {
+    ({ objects } = await s.o.api.outline(mask.mask, s.simplify));
+  } catch (err) {
+    fail(s, err);
+    return false;
+  }
+  if (image !== s.o.image()) return false;
+  if (!objects.length) { s.phase = 'error'; s.message = t('shapes.sam_nothing'); render(s); return false; }
+  s.o.commit(withSamObjects(s.o.labels(), name, objects));
+  clear(s);
+  return true;
+}
+
+/**
+ * Lets the prompt and the candidates go.
+ * @param {SamState} s The state.
+ * @returns {boolean} Whether there was one.
+ */
+function clear(s) {
+  const had = s.points.length > 0 || s.box !== null || s.candidates.length > 0;
+  s.points = [];
+  s.box = null;
+  s.candidates = [];
+  s.asked += 1;
+  if (s.phase === 'decoding' || (s.phase === 'error' && s.ready.has(s.o.image() ?? ''))) s.phase = 'ready';
+  paint(s);
+  render(s);
+  return had;
+}
+
+/**
+ * A press on the canvas: a point (taken away when it is on one) or the start of a box.
+ * @param {SamState} s The state.
+ * @param {PointerEvent} event The press.
+ * @returns {boolean} Whether the tool took it.
+ */
+function down(s, event) {
+  if (!s.on || (event.button !== 0 && event.button !== 2)) return false;
+  const marker = /** @type {HTMLElement} */ (event.target)?.closest?.('.sam-point');
+  if (marker) {
+    s.points = s.points.filter((_, i) => i !== Number(/** @type {HTMLElement} */ (marker).dataset.index));
+    paint(s);
+    decode(s);
+    return true;
+  }
+  const at = pointOnImage(event, s.o.canvas.layer('labels'));
+  if (!at) return false;
+  s.gesture = { id: event.pointerId, screen: [event.clientX, event.clientY], at, positive: event.button === 0 && !event.altKey, dragging: false };
+  return true;
+}
+
+/**
+ * The pointer moves: a press that went far enough draws a box.
+ * @param {SamState} s The state.
+ * @param {PointerEvent} event The move.
+ */
+function move(s, event) {
+  const g = s.gesture;
+  if (!g || g.id !== event.pointerId) return;
+  if (!g.dragging && !isDrag(g.screen, [event.clientX, event.clientY])) return;
+  const at = pointOnImage(event, s.o.canvas.layer('labels'));
+  if (!at) return;
+  g.dragging = true;
+  s.box = dragBox(g.at, at);
+  paint(s);
+}
+
+/**
+ * The press ends: a point, or the box drawn.
+ * @param {SamState} s The state.
+ * @param {PointerEvent} event The release.
+ */
+function up(s, event) {
+  const g = s.gesture;
+  if (!g || g.id !== event.pointerId) return;
+  s.gesture = null;
+  if (!g.dragging) s.points = [...s.points, [g.at.x, g.at.y, g.positive ? 1 : 0]];
+  else if (!(s.box && s.box[2] > s.box[0] && s.box[3] > s.box[1])) s.box = null;
+  paint(s);
+  decode(s);
+}
+
+/**
+ * The keys of the tool, before the page's: Enter, Esc, Backspace, `,` and `.`.
+ * @param {SamState} s The state.
+ * @param {KeyboardEvent} event The key.
+ * @returns {boolean} Whether the tool took it.
+ */
+function key(s, event) {
+  const target = /** @type {HTMLElement|null} */ (event.target);
+  if (!s.on || event.ctrlKey || event.metaKey || target?.closest?.('input, textarea, select, [contenteditable="true"], dialog')) return false;
+  if (event.key === 'Enter' && s.candidates.length) { accept(s); return true; }
+  if (event.key === 'Escape') return clear(s);
+  if (event.key === 'Backspace' && s.points.length) { s.points = s.points.slice(0, -1); paint(s); decode(s); return true; }
+  if ((event.key === ',' || event.key === '.') && s.candidates.length > 1) { choose(s, s.chosen + (event.key === '.' ? 1 : -1)); return true; }
+  return false;
+}
+
+/**
+ * The panel of the tool (status, candidates, slider and buttons).
+ * @param {SamState} s The state.
+ * @returns {Record<string, HTMLElement>} Its parts.
+ */
+function panel(s) {
+  const ui = /** @type {Record<string, any>} */ ({});
+  ui.status = el('p', { class: 'sam-status', role: 'status', 'aria-live': 'polite' });
+  ui.thumbs = el('div', { class: 'sam-thumbs', role: 'group', 'aria-label': t('shapes.sam_candidates') });
+  ui.warning = el('p', { class: 'sam-warning', hidden: true }, t('shapes.sam_most_of_image'));
+  ui.slider = el('input', { type: 'range', min: '0', max: '0.02', step: '0.001', value: String(SIMPLIFY), oninput: () => { s.simplify = Number(ui.slider.value); } });
+  ui.accept = el('button', { type: 'button', class: 'btn primary', onclick: () => accept(s) }, `${t('shapes.sam_accept')} (Enter)`);
+  ui.discard = el('button', { type: 'button', class: 'btn', onclick: () => clear(s) }, `${t('shapes.sam_discard')} (Esc)`);
+  ui.cancel = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => cancelById(s.job?.job).then(() => prepare(s, false)).catch((err) => fail(s, err)) }, t('shapes.sam_cancel'));
+  ui.retry = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => { s.ready.delete(s.o.image() ?? ''); s.job = null; prepare(s); } }, t('shapes.sam_retry'));
+  ui.panel = el('section', { class: 'sam-panel', 'aria-label': t('shapes.tool_sam'), hidden: true },
+    ui.status, ui.cancel, ui.retry, ui.thumbs, ui.warning,
+    el('label', { class: 'sam-simplify' }, t('shapes.sam_simplify'), ui.slider),
+    el('div', { class: 'sam-actions' }, ui.accept, ui.discard));
+  return ui;
+}
+
+/**
+ * Listens to the pointer and the keys on the canvas (before the canvas pans and the polygons take the press).
+ * @param {SamState} s The state.
+ */
+function listen(s) {
+  const { element } = s.o.canvas;
+  element.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => { if (down(s, e)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => move(s, e));
+  window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => up(s, e));
+  window.addEventListener('pointercancel', () => { s.gesture = null; s.box = null; paint(s); });
+  element.addEventListener('contextmenu', (/** @type {Event} */ e) => { if (s.on) e.preventDefault(); });
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (!element.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
+  };
+  window.addEventListener('keydown', onKey, true);
+}
+
+/**
+ * Makes the tool.
+ * @param {object} o What it works with.
+ * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
+ * @param {ReturnType<typeof import('./sam_api.js').samApi>} o.api The requests of the project.
+ * @param {() => string|null} o.image The image on screen.
+ * @param {() => string[]} o.upcoming The next images of the queue.
+ * @param {() => string|null} o.currentClass The class of the new polygons.
+ * @param {() => object[]} o.labels The labels of the image on screen.
+ * @param {(labels: object[]) => void} o.commit Hands over the new labels (one change).
+ * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
+ * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
+ *   The tool: its panel (to place over the canvas) and its commands.
+ */
+export function createSamTool(o) {
+  /** @type {SamState} */
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, ui: {} };
+  s.ui = panel(s);
+  listen(s);
+  return {
+    panel: s.ui.panel,
+    state: s,
+    setOn(on) {
+      if (on === s.on) return;
+      s.on = on;
+      o.canvas.element.classList.toggle('is-sam', on);
+      clear(s);
+      if (on) prepare(s); else { clearTimeout(s.timer); render(s); }
+    },
+    imageChanged() { clear(s); if (s.on) { s.phase = 'idle'; prepare(s); } },
+    clear: () => clear(s),
+    close() { clearTimeout(s.timer); s.on = false; o.api.close().catch(() => {}); },
+  };
+}

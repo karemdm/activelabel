@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const m = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/sam_mask.js');
+
+test('#1666: a run-length mask becomes its pixels, zeros first, row by row', () => {
+  assert.deepEqual([...m.maskPixels({ size: [2, 3], counts: [1, 2, 2, 1] })], [0, 1, 1, 0, 0, 1]);
+  assert.deepEqual([...m.maskPixels({ size: [1, 2], counts: [0, 2] })], [1, 1]);
+});
+
+test('#1666: a press is a drag past 4 px and the box of a drag stays in the image', () => {
+  assert.equal(m.isDrag([0, 0], [3, 2]), false);
+  assert.equal(m.isDrag([0, 0], [4, 3]), true);
+  assert.deepEqual(m.dragBox({ x: 0.8, y: 1.2 }, { x: -0.1, y: 0.3 }), [0, 0.3, 0.8, 1]);
+});
+
+test('#1666: three candidates are part, piece and whole; one alone is the mask', () => {
+  assert.deepEqual([0, 1, 2].map((i) => m.candidateName(i, 3)), ['shapes.sam_part', 'shapes.sam_piece', 'shapes.sam_whole']);
+  assert.equal(m.candidateName(0, 1), 'shapes.sam_mask');
+});
+
+test('#1666: the objects of a mask are added as polygons of the class, holes kept, in one new list', () => {
+  const before = [{ label: 'cat', bbox: [0, 0, 0.1, 0.1], polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]] }];
+  const ring = [[0.2, 0.2], [0.2, 0.6], [0.6, 0.6], [0.6, 0.2]];
+  const hole = [[0.3, 0.3], [0.3, 0.4], [0.4, 0.4]];
+  const after = m.withSamObjects(before, 'dog', [{ polygons: [ring], holes: [hole] }, { polygons: [[[0.7, 0.7], [0.9, 0.7], [0.9, 0.9]]], holes: [] }]);
+  assert.equal(after.length, 3);
+  assert.equal(before.length, 1, 'the list given is not changed');
+  assert.deepEqual(after[1], { label: 'dog', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [ring], holes: [hole] });
+  assert.equal('holes' in after[2], false);
+});

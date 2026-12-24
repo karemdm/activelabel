@@ -103,10 +103,12 @@ def test_prepare_encodes_once_then_each_click_decodes(setup):
     with pytest.raises(CodedError) as caught:
         sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {"points": [[0.5, 0.5, 1]]}, fake=True)
     assert caught.value.code == "sam_not_prepared"
+    assert not sam_click.settled(runner, project_dir, ws, TINY, 1, ids), "#1666: nothing cached, no job"
     first = sam_click.prepare(runner, project, project_dir, ws, ids, TINY, "cpu", fake=True)
     assert first["ready"] == {ids[0]: False, ids[1]: False} and first["job"]["status"] == "queued"
     done = wait_for(lambda: (s := sam_click.store(project_dir).read()).get("status") == "done" and s)
     assert done["done"] == 2 and done["total"] == 2
+    assert sam_click.settled(runner, project_dir, ws, TINY, 1, ids), "#1666: every image is cached"
     again = sam_click.prepare(runner, project, project_dir, ws, ids, TINY, "cpu", fake=True)
     assert again["ready"] == {ids[0]: True, ids[1]: True} and again["job"]["status"] == "done"
     answer = sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {"points": [[0.5, 0.5, 1]]}, fake=True)

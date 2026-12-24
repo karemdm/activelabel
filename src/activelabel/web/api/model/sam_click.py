@@ -165,8 +165,10 @@ def prepare(project_id: int, body: PrepareBody, state: AppState = STATE) -> dict
     project = _segmentation(state, project_id)
     model, device = _model_and_device(state, body)
     workspace = state.settings.workspace
-    needs = sam_click.needs(state.runner, workspace, model)
-    if (needs["weights_mb"] or needs["packages"]) and not body.consent:
+    project_dir = state.store.dir(project_id)
+    ready = sam_click.settled(state.runner, project_dir, workspace, model, project_id, body.images)
+    needs = {} if ready or body.consent else sam_click.needs(state.runner, workspace, model)
+    if needs.get("weights_mb") or needs.get("packages"):
         raise ApiError(
             409,
             "sam_consent_required",
@@ -176,7 +178,6 @@ def prepare(project_id: int, body: PrepareBody, state: AppState = STATE) -> dict
             licence=needs["licence"],
             packages=needs["packages"],
         )
-    project_dir = state.store.dir(project_id)
     return sam_click.prepare(state.runner, project, project_dir, workspace, body.images, model, device)
 
 
