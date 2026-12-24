@@ -588,7 +588,8 @@ def test_a_yolo_model_trained_here_predicts_with_the_engine_of_a_yolo_file(pre):
     card_file = ModelStore(state.store.dir(1)).path(1) / "model.json"
     card = json.loads(card_file.read_text(encoding="utf-8"))
     card_file.write_text(
-        json.dumps({**card, "model": "yolo26n-cls", "classes": ["a", "y"]}), encoding="utf-8"
+        json.dumps({**card, "model": "yolo26n-cls", "classes": ["a", "y"], "resize": "stretch"}),
+        encoding="utf-8",
     )
     predictor = runner.predictor(1, 1)
     spec = runner.prediction_spec(predictor, predict_items(state), {"confidence": 0.3}, None, "cpu")
@@ -596,8 +597,12 @@ def test_a_yolo_model_trained_here_predicts_with_the_engine_of_a_yolo_file(pre):
     assert (
         own["format"] == "ultralytics" and own["path"].endswith("best.pt") and own["task"] == "classification"
     )
-    assert own["mapping"] == {"a": "a"} and own["categories"] == [] and own["input"]["resize"] == "letterbox"
+    # the photos are fitted as in its training: a stretched model read letterboxed loses objects
+    assert own["mapping"] == {"a": "a"} and own["categories"] == [] and own["input"]["resize"] == "stretch"
     assert "checkpoint" not in spec and "public" not in spec
+    predictor.card.pop("resize")
+    spec = runner.prediction_spec(predictor, predict_items(state), {"confidence": 0.3}, None, "cpu")
+    assert spec["own"]["input"]["resize"] == "letterbox"  # a model saved before the policy: Ultralytics' own
 
 
 def test_the_prediction_spec_is_what_the_worker_reads(pre):

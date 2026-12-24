@@ -82,3 +82,20 @@ def test_an_onnx_keypoint_detector_gives_each_point_its_confidence(own_engines):
         _Session(), {k: v for k, v in roles.items() if k != "keypoints_scores"}, "keypoints", settings, 0.5
     )
     assert [p[2] for p in without.run(Image.new("RGB", (64, 64)))["keypoints"][0]] == [1.0, 1.0]
+
+
+def test_a_yolo_network_reads_photos_with_the_resize_it_was_trained_with(own_engines):
+    seen = []
+    rows = np.array([[[2.0, 2.0, 6.0, 6.0, 0.9, 0.0]]], dtype="float32")
+    photo = Image.new("RGB", (40, 20), (255, 255, 255))
+    forward = lambda a: seen.append(a) or rows  # noqa: E731 - keeps each input it is given
+    stretched = own_engines.YoloEngine(forward, "detection", 1, 8, 0, 0.5, None, "stretch")
+    assert stretched.policy == "stretch"
+    assert stretched.run(photo)["boxes"] == [[10.0, 5.0, 30.0, 15.0]]
+    assert seen[-1].min() == 1.0  # the whole input is the photo: no letterbox band
+    boxed = own_engines.YoloEngine(forward, "detection", 1, 8, 0, 0.5)
+    assert boxed.policy == "letterbox" and boxed.run(photo)["boxes"] == [[10.0, 0.0, 30.0, 20.0]]
+    assert seen[-1].min() < 1.0  # the grey bands above and below the photo
+    assert own_engines.YoloEngine(lambda a: a, "classification", 2, 8, 0, 0.5, None, "letterbox").policy == (
+        "center_crop"
+    )

@@ -112,7 +112,7 @@ def test_find_protos_needs_the_prototypes_of_the_coefficients(own_decode):
 def test_yolo_masks_are_cut_to_their_box_and_brought_to_the_photo(own_decode):
     protos = np.full((1, 1, 8, 8), 10.0)
     boxes = np.array([[0.0, 0.0, 16.0, 32.0], [0.0, 0.0, 32.0, 32.0]])
-    masks = own_decode.yolo_masks(np.array([[1.0], [-1.0]]), protos, boxes, (64, 32), 32)
+    masks = own_decode.yolo_masks(np.array([[1.0], [-1.0]]), protos, boxes, (64, 32), (32, "letterbox"))
     assert [m.shape for m in masks] == [(32, 64), (32, 64)]
     # letterbox: the 64 x 32 photo fills the middle rows of the 32 px input; the box is its left half
     assert masks[0][:, :32].all() and not masks[0][:, 32:].any() and not masks[1].any()

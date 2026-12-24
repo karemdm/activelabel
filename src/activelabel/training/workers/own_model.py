@@ -418,6 +418,7 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
             (lambda array: network(torch.from_numpy(array).to(device), augment=True))
             if kind == "detection" and native_augment(network)
             else None,
+            str((own.get("input") or {}).get("resize") or ""),
         )
     return opened
 
