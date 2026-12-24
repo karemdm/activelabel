@@ -339,7 +339,8 @@ test('#1808: any type can reject its suggestions, and what waits for review stay
     await withApi({ models, tasks: [task], runs: [run] }, () => pre.load());
     const text = pre.node.textContent;
     assert.match(text, /2 images by m3/, `review shown (${reviewable})`);
-    assert.ok([...pre.node.querySelectorAll('button')].some((x) => x.textContent === 'Reject'));
+    pre.node.querySelector('.pre-review-menu').click();   // Reject is the last item of the menu (#2281)
+    assert.ok([...document.querySelectorAll('[role="menuitem"]')].some((x) => x.textContent === 'Reject'));
     assert.match(text, /4 earlier suggestions removed/);
     if (!reviewable) assert.equal(pre.node.querySelector('a[href="#models"]').textContent, 'Go to Models');
     pre.node.remove();
@@ -788,9 +789,11 @@ test('#2307: a run that left images without a label says how many and offers a l
     assert.match(pre.node.textContent, /44 of 53 got no label at 0\.5/);
     const lower = pre.node.querySelector('[data-act=repeat-lower]');
     assert.equal(lower.textContent, 'Repeat at 0.25');
-    const cvat = [...pre.node.querySelectorAll('button')].find((b) => b.textContent.includes('Review in CVAT'));
-    assert.equal(cvat.disabled, true);
-    assert.equal(cvat.title, 'CVAT is not set up');
+    assert.equal(pre.node.querySelector('.pre-row-actions a.primary.pre-review-app') != null, true, 'the app is the primary action');
+    pre.node.querySelector('.pre-review-menu').click();
+    const cvat = [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes('Review in CVAT'));
+    assert.equal(cvat.getAttribute('aria-disabled'), 'true');
+    assert.match(cvat.textContent, /CVAT is not set up/);
   } finally {
     globalThis.fetch = real;
     pre.node.remove();
