@@ -19,7 +19,7 @@ from activelabel.sync.cvat.attributes import (
     read_attributes,
     visibility_specs,
 )
-from activelabel.sync.cvat.http import RemoteNotFound
+from activelabel.sync.cvat.http import RemoteNotFound, not_api
 from activelabel.sync.cvat.media import CvatMedia
 from activelabel.sync.cvat.merge import (
     ACTIONS,
@@ -91,7 +91,9 @@ class CvatRemote(CvatMedia, CvatUpload):
             The message ``Connected to <url> as <user>``.
         """
         api = self._api(settings)
-        who = api.get("/api/users/self") or {}
+        who = api.get("/api/users/self")
+        if not isinstance(who, dict) or not who:  # an answer that is not the account of CVAT: not CVAT
+            raise not_api(api.url)
         return f"Connected to {api.url} as {who.get('username') or settings.username}"
 
     def audit(self, settings: ToolSettings) -> dict[str, Any]:

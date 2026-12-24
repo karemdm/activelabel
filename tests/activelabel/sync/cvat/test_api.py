@@ -209,3 +209,27 @@ def test_video_source_streams_the_backup_to_disk_in_chunks(
     assert sent and sent[0].get("stream") is True
     assert cvat.last_download.chunk_sizes == [64 * 1024] and cvat.last_download.closed
     assert not (tmp_path / "dl" / "backup.zip").exists()
+
+
+class _Page(Resp):
+    """A 200 answer that is an HTML page, as a web app or a login page of a proxy gives."""
+
+    def __init__(self, content_type: str) -> None:
+        super().__init__(200, None)
+        self.content = b"<html>Welcome</html>"
+        self.headers = {"Content-Type": content_type}
+
+    def json(self) -> Any:
+        raise ValueError("not json")
+
+
+def test_a_web_page_is_not_the_cvat_api(cvat: FakeCvat, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An address that answers 200 with an HTML page is refused, not reported as connected."""
+    page = _Page("text/html; charset=utf-8")
+    monkeypatch.setattr(FakeCvat, "request", lambda self, method, url, **kw: page)
+    with pytest.raises(ToolError) as caught:
+        CvatRemote().check(SETTINGS)
+    assert caught.value.code == "cvat_not_api"
+    with pytest.raises(ToolError) as caught:
+        CvatRemote().audit(SETTINGS)
+    assert caught.value.code == "cvat_not_api"

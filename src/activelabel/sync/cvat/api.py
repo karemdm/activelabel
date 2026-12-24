@@ -103,11 +103,12 @@ class Api(Http):
             **kw: Extra arguments of the HTTP call (``params``, ``json``, ``data``, ``files``).
 
         Returns:
-            The decoded JSON of the answer, or None when it has no body or the body is not JSON.
+            The decoded JSON of the answer, or None when it has no body or the body is not JSON (a web page
+            is refused, see below).
 
         Raises:
             ToolError: Creating a task without a project, no connection, a 401, 403, 429 or other
-                error status of CVAT.
+                error status of CVAT, or an HTML page where the API should answer (``cvat_not_api``).
             RemoteNotFound: CVAT answered 404.
         """
         if method.upper() == "POST" and path.split("?", 1)[0].rstrip("/") == "/api/tasks":
@@ -137,6 +138,8 @@ class Api(Http):
         try:
             return r.json()
         except ValueError:
+            if "html" in str((getattr(r, "headers", None) or {}).get("Content-Type", "")).lower():
+                raise cvat_http.not_api(self.url) from None  # a web page or a login page, not the API
             return None
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
