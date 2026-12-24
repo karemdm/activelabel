@@ -453,6 +453,12 @@ def test_the_label_check_name_wraps_inside_its_cell():
     assert "white-space: normal" in rule and "overflow-wrap: anywhere" in rule
 
 
+def test_the_runs_table_columns_shrink_on_a_laptop():
+    """At 1024 px the status and result columns kept their widths of a wide screen and cut the row menu."""
+    block = re.search(r"@media \(max-width: 1279px\) \{   /\* at 1024 px[^\n]*\n([^}]*\}[^}]*\})", CSS)
+    assert block and 'td[data-col="status"]' in block.group(1) and 'td[data-col="best"]' in block.group(1)
+
+
 def test_media_queries_use_only_the_documented_breakpoints():
     """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
     allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
