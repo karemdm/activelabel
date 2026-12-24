@@ -1,6 +1,7 @@
 import collections
 import threading
 import time
+from functools import partial, partialmethod
 from io import BytesIO
 
 from api_client import make_client
@@ -134,18 +135,29 @@ def test_identical_frames_are_all_stored(tmp_path):
     assert [len(t.images) for t in tasks] == [6, 6] and not set(tasks[0].images) & set(tasks[1].images)
 
 
+def _tick_cancelling_at_six(self, state, calls, real, message):
+    """``_Ingester.tick`` that cancels the job at the sixth report."""
+    calls.append(message)
+    if len(calls) == 6:
+        state.jobs.cancel(state.jobs.list(1)[0].id)
+    real(self, message)
+
+
+def _extract_cancelling(state, real, video, start, stop, step, target, progress=None):
+    """``extract_frames`` that cancels the job first."""
+    state.jobs.cancel(state.jobs.list(1)[0].id)
+    return real(video, start, stop, step, target, progress)
+
+
+def _extract_short(real, video, start, stop, step, target, progress=None):
+    """``extract_frames`` that gives only three frames: the file ended early."""
+    return real(video, start, stop, step, target, progress)[:3]
+
+
 def test_cancel_leaves_nothing(tmp_path, monkeypatch):
     client, state, path = _setup(tmp_path)
     vid = _upload(client, path).json()["id"]
-    real = ingest._Ingester.tick
-    calls = []
-
-    def tick(self, message):
-        calls.append(message)
-        if len(calls) == 6:
-            state.jobs.cancel(state.jobs.list(1)[0].id)
-        real(self, message)
-
+    tick = partialmethod(_tick_cancelling_at_six, state, [], ingest._Ingester.tick)
     monkeypatch.setattr(ingest._Ingester, "tick", tick)
     job = _make_task(client, video=vid, step=2)
     assert job["status"] == "cancelled"
@@ -159,12 +171,7 @@ def test_cancel_leaves_nothing(tmp_path, monkeypatch):
 def test_cancel_during_extraction(tmp_path, monkeypatch):
     client, state, path = _setup(tmp_path)
     vid = _upload(client, path).json()["id"]
-    real = video_module.extract_frames
-
-    def extract(video, start, stop, step, target, progress=None):
-        state.jobs.cancel(state.jobs.list(1)[0].id)
-        return real(video, start, stop, step, target, progress)
-
+    extract = partial(_extract_cancelling, state, video_module.extract_frames)
     monkeypatch.setattr("activelabel.web.api.data.video.extract_frames", extract)
     assert _make_task(client, video=vid)["status"] == "cancelled"
     assert TaskStore(state.store.dir(1)).load() == []
@@ -208,11 +215,7 @@ def test_delete_unused_video(tmp_path):
 def test_early_end_stores_the_real_last_frame(tmp_path, monkeypatch):
     client, state, path = _setup(tmp_path)
     vid = _upload(client, path).json()["id"]
-    real = video_module.extract_frames
-
-    def short(video, start, stop, step, target, progress=None):
-        return real(video, start, stop, step, target, progress)[:3]  # the file ended early
-
+    short = partial(_extract_short, video_module.extract_frames)
     monkeypatch.setattr("activelabel.web.api.data.video.extract_frames", short)
     job = _make_task(client, video=vid, start=0, stop=50, step=10)
     assert job["status"] == "done", job

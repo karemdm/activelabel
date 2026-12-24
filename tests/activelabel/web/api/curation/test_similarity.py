@@ -1,6 +1,7 @@
 import json
 import threading
 import uuid
+from functools import partial
 
 import fiftyone as fo
 import numpy as np
@@ -215,24 +216,24 @@ def test_one_regrouping_at_a_time_and_cancel(mapped):
     assert test_client.post(URL, json={}).status_code == 200  # nothing regroups any more
 
 
-def slow_start(real, inside, proceed):
+def slow_start(real, inside, proceed, *args, **kwargs):
     """``clustering_job.start`` that holds for a moment first, so a second request comes in meanwhile.
+
+    Put in place of ``start`` with ``functools.partial(slow_start, real, inside, proceed)``.
 
     Args:
         real: The real ``clustering_job.start``.
         inside: Set when the regrouping has passed its checks and is about to be queued.
         proceed: The regrouping goes on when this is set (or after a few seconds, so a test never hangs).
+        *args: Passed to ``real``.
+        **kwargs: Passed to ``real``.
 
     Returns:
-        The function to put in place of ``start``.
+        What ``real`` gives.
     """
-
-    def start(*args, **kwargs):
-        inside.set()
-        proceed.wait(5)
-        return real(*args, **kwargs)
-
-    return start
+    inside.set()
+    proceed.wait(5)
+    return real(*args, **kwargs)
 
 
 def test_a_map_and_a_regrouping_asked_at_once_never_both_start(mapped, monkeypatch):
@@ -243,7 +244,7 @@ def test_a_map_and_a_regrouping_asked_at_once_never_both_start(mapped, monkeypat
         1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30), device="cpu"
     )
     inside, proceed = threading.Event(), threading.Event()
-    monkeypatch.setattr(clustering_job, "start", slow_start(clustering_job.start, inside, proceed))
+    monkeypatch.setattr(clustering_job, "start", partial(slow_start, clustering_job.start, inside, proceed))
     answers: list[int] = []
     regroup = threading.Thread(
         target=lambda: answers.append(test_client.post(CLUSTERING, json={"method": "auto"}).status_code)

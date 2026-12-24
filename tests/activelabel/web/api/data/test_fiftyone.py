@@ -1,5 +1,7 @@
 """Tests of the FiftyOne endpoints (``activelabel.web.api.data.fiftyone``)."""
 
+from functools import partial
+
 import pytest
 from api_client import make_client, upload
 from fastapi.testclient import TestClient
@@ -63,16 +65,17 @@ def test_open_fiftyone_and_pull_exclusions_answer_501_without_fiftyone(tmp_path,
     _assert_not_installed(client.post("/api/projects/1/fiftyone/pull-exclusions"))
 
 
+def _sync_noting_progress(seen, project, manifest, annotations, on_progress=None):
+    """``sync_dataset`` that notes the progress callback it is given."""
+    seen["on_progress"] = on_progress
+    return "dataset"
+
+
 def test_opening_fiftyone_reports_stages_up_to_the_whole_bar(tmp_path, monkeypatch):
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "p", "task": "detection", "classes": ["cat"]})
-    seen = {}
-
-    def sync(project, manifest, annotations, on_progress=None):
-        seen["on_progress"] = on_progress
-        return "dataset"
-
-    monkeypatch.setattr(push, "sync_dataset", sync)
+    seen: dict = {}
+    monkeypatch.setattr(push, "sync_dataset", partial(_sync_noting_progress, seen))
     monkeypatch.setattr(app, "launch_app", lambda *args, **kwargs: "http://localhost:5183/datasets/x")
     progress = Recorder()
     project, manifest = state.project(1), state.manifest(1)

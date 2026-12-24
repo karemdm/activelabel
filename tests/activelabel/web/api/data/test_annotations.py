@@ -5,6 +5,7 @@ import json
 import os
 import time
 import zipfile
+from functools import partial
 
 import pytest
 from api_client import make_client, upload
@@ -319,6 +320,14 @@ def test_annotations_named_after_a_repeated_upload_reach_the_image(tmp_path):
     assert state.manifest(1).all()[0].aliases == ["same-as-0.png"]
 
 
+def _import_replace(client, files):
+    """Stage the annotation ``files`` and apply them as an import; gives the staging report."""
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    done = client.post(f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import"})
+    assert done.status_code == 200, done.text
+    return report
+
+
 def test_replace_keeps_the_labels_of_excluded_images_and_backs_up(tmp_path):
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "detection"})
@@ -327,13 +336,7 @@ def test_replace_keeps_the_labels_of_excluded_images_and_backs_up(tmp_path):
     names = [f"{i}.png" for i in range(4)]
     files = [("files", ("instances.json", coco_all(names).encode()))]
 
-    def import_replace():
-        report = client.post("/api/projects/1/annotations", files=files).json()
-        done = client.post(f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import"})
-        assert done.status_code == 200, done.text
-        return report
-
-    import_replace()
+    _import_replace(client, files)
     ids = [r["id"] for r in client.get("/api/projects/1/images").json()["items"]][:2]
     assert client.post("/api/projects/1/images/exclude", json={"ids": ids}).json()["changed"] == 2
     report = client.post("/api/projects/1/annotations", files=files).json()
@@ -347,14 +350,17 @@ def test_replace_keeps_the_labels_of_excluded_images_and_backs_up(tmp_path):
     assert list(state.store.dir(1).glob("annotations.*.bak.json"))  # and the old file was backed up
 
 
+def _staging_error_code(client, files):
+    """The code of the 400 that staging ``files`` gives."""
+    response = client.post("/api/projects/1/annotations", files=files)
+    assert response.status_code == 400, response.text
+    return response.json()["code"]
+
+
 def test_upload_errors_of_the_staging_have_codes(tmp_path):
     client, state = setup_project(tmp_path)
 
-    def code(files):
-        response = client.post("/api/projects/1/annotations", files=files)
-        assert response.status_code == 400, response.text
-        return response.json()["code"]
-
+    code = partial(_staging_error_code, client)
     assert code([("files", ("notes.docx", b"nothing useful"))]) == "annotation_files_missing"
     assert code([("files", ("data.zip", b"this is not a zip"))]) == "annotation_zip_invalid"
     assert code([("files", ("../up.json", b"{}"))]) == "annotation_path_unsafe"

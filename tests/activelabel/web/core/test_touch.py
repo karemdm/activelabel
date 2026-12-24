@@ -1,5 +1,7 @@
 """Tests of the ``updated`` time of a project (``activelabel.web.core.touch``, #1636)."""
 
+from types import SimpleNamespace
+
 import pytest
 from api_client import upload
 from fastapi.testclient import TestClient
@@ -78,15 +80,7 @@ def test_a_finished_job_moves_updated(tmp_path):
     client.post("/api/projects", json={"name": "P", "task": "classification"})
     _age(state)
 
-    class Done:
-        project_id = 1
-        kind = "similarity"
-
-    class Exported:
-        project_id = 1
-        kind = "project_export"
-
-    state.scheduler.finished(Exported())
+    state.scheduler.finished(SimpleNamespace(project_id=1, kind="project_export"))
     assert state.store.get(1).updated == OLD, "an export only reads the project"
-    state.scheduler.finished(Done())
+    state.scheduler.finished(SimpleNamespace(project_id=1, kind="similarity"))
     assert state.store.get(1).updated != OLD

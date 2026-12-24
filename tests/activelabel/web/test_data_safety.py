@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from functools import partialmethod
 
 import pytest
 from api_client import make_client, upload
@@ -158,19 +159,20 @@ def test_deleting_a_task_while_training_changes_nothing(tmp_path):
     assert [t.id for t in tasks.load()] == [2, 3]  # no task id used up by the delete
 
 
+def _unlink_unless_locked(self, locked_id, real_unlink, missing_ok=False):
+    """``Path.unlink`` that fails, as Windows does for a file in use, for the files of ``locked_id``."""
+    if self.name.startswith(locked_id):
+        raise PermissionError("in use")
+    return real_unlink(self, missing_ok=missing_ok)
+
+
 def test_manifest_delete_saves_even_if_a_file_is_locked(tmp_path, monkeypatch):
     client, state = make_client(tmp_path)
     pid = _project(client, "A")
     upload(client, pid, [make_image(tmp_path / f"{k}.png", seed=40 + k, fmt="PNG") for k in range(2)])
     manifest = Manifest(state.store.dir(pid))
     ids = [r.id for r in manifest.all()]
-    real_unlink = type(tmp_path).unlink
-
-    def locked(self, missing_ok=False):
-        if self.name.startswith(ids[0]):
-            raise PermissionError("in use")
-        return real_unlink(self, missing_ok=missing_ok)
-
+    locked = partialmethod(_unlink_unless_locked, ids[0], type(tmp_path).unlink)
     monkeypatch.setattr(type(tmp_path), "unlink", locked)
     assert manifest.delete(ids) == 2
     assert manifest.all() == []

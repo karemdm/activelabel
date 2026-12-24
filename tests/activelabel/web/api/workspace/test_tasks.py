@@ -1,9 +1,11 @@
 import json
 import threading
 import time
+from functools import partial
 from unittest.mock import MagicMock
 
 from api_client import make_client, upload
+from raisers import Raises
 from sample_images import make_image
 from sync_fakes import FakeRemote
 
@@ -262,15 +264,18 @@ def test_tasks_show_cvat_jobs_when_linked(tmp_path, monkeypatch, remotes, fake_k
     assert client.get("/api/projects/1/tasks").status_code == 200
 
 
+def _cvat_reasons(client, monkeypatch):
+    """What each task of the list says about opening it in CVAT, read afresh."""
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
+    return [t["cvat"] for t in client.get("/api/projects/1/tasks").json()["tasks"]]
+
+
 def test_a_task_says_why_it_cannot_be_opened_in_cvat(tmp_path, monkeypatch, remotes, fake_keyring):
     client, state, paths = _setup(tmp_path, 4)
     client.post("/api/projects/1/tasks", files=_files(paths[:2]), data={"name": "A", "open": "false"})
     client.post("/api/projects/1/tasks", files=_files(paths[2:]), data={"name": "B", "open": "false"})
 
-    def reasons():
-        monkeypatch.setattr(remote_status, "_remote_cache", {})
-        return [t["cvat"] for t in client.get("/api/projects/1/tasks").json()["tasks"]]
-
+    reasons = partial(_cvat_reasons, client, monkeypatch)
     assert reasons() == ["not_configured"] * 2
     body = {"url": "http://cvat", "username": "u", "secret": "pw"}
     assert client.put("/api/annotation-tools/cvat", json=body).status_code == 200
@@ -303,17 +308,35 @@ def _link_cvat(client, state, fake):
     assert client.put("/api/annotation-tools/cvat", json=body).status_code == 200
 
 
+class _BrokenRemote(FakeRemote):
+    """A remote whose list of tasks fails, noting each try in ``calls``."""
+
+    def __init__(self, name, calls):
+        super().__init__(name)
+        self.calls = calls
+
+    def tasks(self, settings, remote_id):
+        self.calls.append(1)
+        raise RuntimeError("connection reset")
+
+
+class _SlowRemote(FakeRemote):
+    """A remote whose list of tasks waits for ``release``."""
+
+    def __init__(self, name, release):
+        super().__init__(name)
+        self.release = release
+
+    def tasks(self, settings, remote_id):
+        self.release.wait(5)
+        return []
+
+
 def test_unreachable_cvat_is_cached_and_never_breaks_the_list(tmp_path, monkeypatch, remotes, fake_keyring):
     client, state, paths = _setup(tmp_path, 2)
     client.post("/api/projects/1/tasks", files=_files(paths), data={"name": "A", "open": "false"})
-    calls = []
-
-    class Broken(FakeRemote):
-        def tasks(self, settings, remote_id):
-            calls.append(1)
-            raise RuntimeError("connection reset")
-
-    fake = Broken("cvat")
+    calls: list = []
+    fake = _BrokenRemote("cvat", calls)
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
     monkeypatch.setattr(remote_status, "_remote_cache", {})
     _link_cvat(client, state, fake)
@@ -328,12 +351,7 @@ def test_slow_cvat_does_not_hang_the_list(tmp_path, monkeypatch, remotes, fake_k
     client.post("/api/projects/1/tasks", files=_files(paths), data={"name": "A", "open": "false"})
     release = threading.Event()
 
-    class Slow(FakeRemote):
-        def tasks(self, settings, remote_id):
-            release.wait(5)
-            return []
-
-    fake = Slow("cvat")
+    fake = _SlowRemote("cvat", release)
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
     monkeypatch.setattr(remote_status, "_remote_cache", {})
     monkeypatch.setattr(remote_status, "REMOTE_TIMEOUT", 0.2)
@@ -454,10 +472,9 @@ def test_a_cvat_that_does_not_answer_is_unreachable_not_deleted(tmp_path, monkey
 def test_a_failing_project_read_keeps_the_old_reason(tmp_path, monkeypatch, remotes, fake_keyring):
     client, _, fake, _ = _linked_task_without_remote(tmp_path, monkeypatch)
 
-    def broken(settings, remote_id):
-        raise ToolError("CVAT is busy")
-
-    monkeypatch.setattr(fake, "get", broken)  # the tasks answer (none), the project does not
+    monkeypatch.setattr(
+        fake, "get", Raises(ToolError("CVAT is busy"))
+    )  # the tasks answer (none), the project does not
     assert _listed(client, monkeypatch)["cvat"] == "unreachable"
 
 

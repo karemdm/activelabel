@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -55,14 +56,15 @@ def lane() -> Iterator[threading.Event]:
     gate.set()
 
 
+def _wait_for_gate(gate: threading.Event, progress: Progress) -> dict[str, Any]:
+    """Work that waits for ``gate`` and gives nothing."""
+    gate.wait(30)
+    return {}
+
+
 def hold_cpu(state: AppState, gate: threading.Event, project_id: int = 0) -> Job:
     """Occupy the processor lane with a job that waits for ``gate``; returns it once it runs."""
-
-    def work(progress: Progress) -> dict[str, Any]:
-        gate.wait(30)
-        return {}
-
-    job = state.jobs.submit(project_id, "blocker", work, device=CPU)
+    job = state.jobs.submit(project_id, "blocker", partial(_wait_for_gate, gate), device=CPU)
     wait_for(lambda: job.status == "running")
     return job
 

@@ -52,13 +52,19 @@ def test_prepare_asks_for_consent_before_any_download(client):
     assert test_client.post(f"{URL}/prepare", json={"images": []}).status_code == 422
 
 
+class _FailInTurn:
+    """A callable that fails, each time, with the next code of the list."""
+
+    def __init__(self, codes):
+        self.codes = iter(codes)
+
+    def __call__(self, *args):
+        raise CodedError(next(self.codes), "no")
+
+
 def test_decode_maps_the_errors_of_the_worker(client, monkeypatch):
     test_client, _, _ = client
-    errors = iter(["sam_not_prepared", "sam_unavailable", "sam_bad_prompt"])
-
-    def fail(*args):
-        raise CodedError(next(errors), "no")
-
+    fail = _FailInTurn(["sam_not_prepared", "sam_unavailable", "sam_bad_prompt"])
     monkeypatch.setattr(sam_click_api.sam_click, "decode", fail)
     body = {"image": "i1", "points": [[0.5, 0.5, 1]]}
     assert [test_client.post(f"{URL}/decode", json=body).status_code for _ in range(3)] == [409, 503, 400]

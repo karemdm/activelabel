@@ -338,15 +338,16 @@ def test_a_run_of_a_selection_is_stored_with_its_images_and_listed_by_their_numb
     assert stored["images"] == ["a", "b"] and stored["task"] is None
 
 
+def _targets(project_dir, task, scope, job=None, images=None):
+    """The images a run covers: the ones named, or those of the job (or the rest, with no job)."""
+    taken = {("t", 1): ["a", "b"], ("t", None): ["c"]}
+    return list(images) if images is not None else taken[(("t", job) if task else ("t", None))]
+
+
 def test_a_selection_overlaps_a_going_run_only_when_they_share_an_image(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    taken = {("t", 1): ["a", "b"], ("t", None): ["c"]}
-
-    def targets(project_dir, task, scope, job=None, images=None):
-        return list(images) if images is not None else taken[(("t", job) if task else ("t", None))]
-
-    monkeypatch.setattr(preannotate_api.preannotate, "targets", targets)
+    monkeypatch.setattr(preannotate_api.preannotate, "targets", _targets)
     body = preannotate_api.StartBody(model=1, images=["b", "z"])
     task_run = {"status": "running", "scope": "unlabeled", "task": 1, "job": 1}
     selection_run = {"status": "queued", "scope": "unlabeled", "task": None, "images": ["z"]}

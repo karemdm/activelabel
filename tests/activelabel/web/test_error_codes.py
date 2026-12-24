@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from api_client import make_client
+from raisers import Raises
 
 from activelabel.sync.contract import ToolError
 from activelabel.web.core import annotation_tools
@@ -46,13 +47,9 @@ def test_training_and_model_errors_have_codes(tmp_path) -> None:
 
 
 def test_a_tool_error_keeps_its_code_or_becomes_tool_error(monkeypatch) -> None:
-    def refuse(code: str):
-        def get(name: str):
-            raise ToolError("Cannot reach it", code, url="http://x") if code else ToolError("odd")
-
-        return get
-
-    monkeypatch.setattr(annotation_tools, "get_tool", refuse("cvat_unreachable"))
+    monkeypatch.setattr(
+        annotation_tools, "get_tool", Raises(ToolError("Cannot reach it", "cvat_unreachable", url="http://x"))
+    )
     with pytest.raises(ApiError) as coded:
         annotation_tools.tool_adapter("cvat")
     assert (coded.value.status_code, coded.value.code, coded.value.params) == (
@@ -60,7 +57,7 @@ def test_a_tool_error_keeps_its_code_or_becomes_tool_error(monkeypatch) -> None:
         "cvat_unreachable",
         {"url": "http://x"},
     )
-    monkeypatch.setattr(annotation_tools, "get_tool", refuse(""))
+    monkeypatch.setattr(annotation_tools, "get_tool", Raises(ToolError("odd")))
     with pytest.raises(ApiError) as plain:
         annotation_tools.tool_adapter("cvat")
     assert (plain.value.status_code, plain.value.code) == (400, "tool_error")
