@@ -152,12 +152,13 @@ function build(root, project, queue, scope, back) {
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => a.shapes.select(place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); } }) : null;
   const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
+  a.panel.element.prepend(...[a.sam?.panel, a.brush?.panel].filter((x) => x !== undefined));   // the options of Segment by click and Brush head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.sam?.panel ?? null, a.brush?.panel ?? null, a.float.element);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
   const body = el('div', { class: 'annot-body' });
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);

@@ -91,11 +91,12 @@ function build(root, project, review, scope, back) {
   if (project.task === 'segmentation') addSam(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
+  if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: `/projects/${project.id}#annotations` }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.sam?.panel ?? null, a.decide.element, a.float.element, a.end);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);

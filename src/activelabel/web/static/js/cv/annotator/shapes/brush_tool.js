@@ -275,7 +275,7 @@ function listen(s) {
  * @param {() => string|null} o.currentClass The class of a new shape.
  * @param {(labels: object[], last: number|null) => void} o.commit Hands over the new labels (one change) and the shape to select.
  * @returns {{panel: HTMLElement, setTool: (id: string) => void, imageChanged: () => void, size: () => number, state: BrushState}}
- *   The tool: its panel (to place over the canvas) and its commands.
+ *   The tool: its panel (placed at the top of the side panel) and its commands.
  */
 export function createBrushTool(o) {
   /** @type {BrushState} */

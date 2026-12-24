@@ -356,7 +356,8 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   assert.equal(root.querySelector('.shape-tool[data-tool="polygon"]').getAttribute('aria-pressed'), 'true', 'M again goes back to Polygon');
   press('KeyS');
   assert.equal(root.querySelector('.shape-tool[data-tool="sam"]').getAttribute('aria-pressed'), 'true', '#1666: S picks Segment by click');
-  assert.equal(root.querySelector('.sam-panel').hidden, false, 'its panel shows on the canvas');
+  assert.equal(root.querySelector('.sam-panel').hidden, false, 'its panel shows at the top of the side panel');
+  assert.ok(root.querySelector('.annot-panel > .sam-panel'), 'beside the image, not over it');
   assert.ok(root.querySelector('.canvas').classList.contains('is-sam'), 'with the crosshair cursor');
   await settle();
   press('KeyP');

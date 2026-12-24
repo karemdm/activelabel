@@ -86,16 +86,16 @@
 .canvas.is-panning, .canvas.is-panning .shape-box, .canvas.is-panning .shape-poly, .canvas.is-panning .shape-handle, .canvas.is-panning .shape-point { cursor: grab; }
 
 /* Segment by click (#1666): the points (in: accent, out: red), the box of a drag, the chosen mask at half opacity over
-   the image and the panel of the tool at the top right of the canvas, with the candidates as thumbnails */
+   the image and the panel of the tool at the top of the side panel, with the candidates as thumbnails */
 .is-sam, .is-sam .shape-poly, .is-sam .shape-vertex, .is-sam .shape-midpoint { cursor: crosshair; }
 .sam-preview { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.5; image-rendering: pixelated; pointer-events: none; }
 .sam-point { position: absolute; width: 14px; height: 14px; padding: 0; box-sizing: border-box; border-radius: 50%; background: var(--accent); border: 2px solid var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: auto; cursor: pointer; }
 .sam-point.is-negative { background: var(--danger); }
 .sam-box { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
-.sam-panel { position: absolute; right: var(--space-3); top: var(--space-3); display: grid; gap: var(--space-2); width: min(280px, calc(100% - 2 * var(--space-3))); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); }
+.sam-panel { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-size: var(--text-sm); }
 .sam-panel[hidden] { display: none; }
 .sam-status, .sam-warning { margin: 0; }
-.sam-warning { color: var(--amber-400); }
+.sam-warning { color: var(--warning-text); }
 .sam-thumbs { display: flex; gap: var(--space-1); }
 .sam-thumbs:empty { display: none; }
 .sam-thumb { display: grid; flex: 1; gap: 2px; padding: 2px; border: 2px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -105,13 +105,13 @@
 .sam-actions { display: flex; gap: var(--space-2); }
 
 /* Brush and Eraser (#1664): the ring of the brush under the pointer, the shapes being painted at half opacity, and the
-   panel with the size at the top right of the canvas */
+   panel with the size at the top of the side panel */
 .is-brush, .is-brush .shape-poly, .is-brush .shape-vertex, .is-brush .shape-midpoint { cursor: none; }
 .brush-layer { position: absolute; inset: 0; pointer-events: none; }
 .brush-preview { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.5; pointer-events: none; }
 .brush-ring { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 0 1px var(--mark-ink); pointer-events: none; }
 .brush-ring.is-eraser { border-color: var(--danger); }
-.brush-panel { position: absolute; right: var(--space-3); top: var(--space-3); display: grid; gap: var(--space-2); width: min(280px, calc(100% - 2 * var(--space-3))); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); }
+.brush-panel { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-size: var(--text-sm); }
 .brush-panel[hidden] { display: none; }
 .brush-hint { margin: 0; }
 .brush-size { display: grid; gap: 2px; }
