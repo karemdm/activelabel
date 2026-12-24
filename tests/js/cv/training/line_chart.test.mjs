@@ -65,3 +65,11 @@ test('#2365: the x axis says it counts epochs', () => {
   const chart = lineChart({ title: 'Loss', series: [{ name: 'train', points: [[1, 0.5], [2, 0.4]] }] });
   assert.equal(chart.querySelector('.tr-axis-name').textContent, 'epoch');
 });
+
+test('the left margin grows with the longest value of the axis, so a small learning rate is not cut off', () => {
+  const left = (fig) => Number(fig.querySelector('line.tr-grid').getAttribute('x1'));
+  const loss = lineChart({ title: 'loss', series: [{ name: 'a', points: [[1, 1.3], [2, 0.7]] }] });
+  const rate = lineChart({ title: 'lr', series: [{ name: 'a', points: [[1, 2e-5], [2, 8e-5]] }], label: (v) => v.toFixed(5).replace('.', ',') });
+  assert.equal(left(loss), 46);
+  assert.ok(left(rate) >= 14 + 6.6 * '0,00008'.length);
+});
