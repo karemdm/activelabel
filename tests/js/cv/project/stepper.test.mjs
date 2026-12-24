@@ -375,3 +375,12 @@ test('#2086: the primary action of the open tab sits at the right of the tab row
   view.select('a');
   assert.ok(box.contains(add));
 });
+
+test('opening Curation leaves the scope of the Explore map out of its address, and keeps what is its own', () => {
+  history.replaceState(null, '', '/projects/1?group=g1&cluster=2&scope=3&problem=any#explore/map');
+  const { ctx, parts } = makeStepper({ active: 3 });
+  ctx.tab = 'explore';
+  parts.showTab('curation');
+  assert.equal(location.pathname + location.search + location.hash, '/projects/1?scope=3&problem=any#curation');
+  history.replaceState(null, '', '/projects/1');
+});
