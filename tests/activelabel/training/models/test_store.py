@@ -1,6 +1,7 @@
 import hashlib
 import json
 import textwrap
+from functools import partial
 
 import pytest
 from training_fakes import FAKE_WORKER, FakeEnv, tmp_dirs, wait_for
@@ -249,13 +250,16 @@ def test_fake_worker_is_shared():
     assert "best.pt" in FAKE_WORKER
 
 
+def _listed_run(client, run):
+    """The run ``run`` as the run list shows it."""
+    return {r["number"]: r for r in client.get("/api/projects/1/runs").json()["runs"]}[run]
+
+
 def test_the_run_list_says_whether_each_run_still_has_its_weights(models):
     client, state, runner = models
     run = finished_run(state, runner)
 
-    def listed():
-        return {r["number"]: r for r in client.get("/api/projects/1/runs").json()["runs"]}[run]
-
+    listed = partial(_listed_run, client, run)
     assert listed()["has_weights"] is True
     assert client.post("/api/projects/1/models", json={"run": run}).status_code == 200
     assert listed()["has_weights"] is False  # the weights moved to the model

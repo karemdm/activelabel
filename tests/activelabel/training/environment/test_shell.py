@@ -4,6 +4,7 @@ import os
 import stat
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -50,18 +51,20 @@ class Cancelled(Exception):
     pass
 
 
+def _cancel_on_second_call(calls):
+    """A ``check`` that cancels on its second call."""
+    calls.append(1)
+    if len(calls) == 2:
+        raise Cancelled
+
+
 def test_cancel_kills_process_tree(tmp_path, monkeypatch):
     proc = FakeProc()
     killed = []
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: proc)
     monkeypatch.setattr(shell, "kill_tree", killed.append)
-    calls = []
-
-    def check():
-        calls.append(1)
-        if len(calls) == 2:
-            raise Cancelled
-
+    calls: list = []
+    check = partial(_cancel_on_second_call, calls)
     log = tmp_path / "t" / "install.log"
     with pytest.raises(Cancelled):
         shell.run_logged(["pip", "install", "x"], log, check, poll=0.01)
@@ -69,12 +72,15 @@ def test_cancel_kills_process_tree(tmp_path, monkeypatch):
     assert "pip install x" in log.read_text()
 
 
-def test_run_logged_returns_exit_code(tmp_path, monkeypatch):
-    class Done:
-        def wait(self, timeout=None):
-            return 3
+class _Done:
+    """A process that ends with exit code 3."""
 
-    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: Done())
+    def wait(self, timeout=None):
+        return 3
+
+
+def test_run_logged_returns_exit_code(tmp_path, monkeypatch):
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _Done())
     assert shell.run_logged(["x"], tmp_path / "l.log", nothing) == 3
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from api_client import make_client, upload
+from raisers import Raises
 from runner_cases import _flips, _pose_version, composite, detection_version, new_run, record_devices
 from sample_images import make_image
 from training_fakes import finished, wait_for
@@ -242,6 +243,20 @@ def test_build_spec_of_a_regression_model_gives_the_values_of_each_target(tmp_pa
     assert checked.metric == "r2"
 
 
+def _flip_pairs_config(pairs):
+    """The checked config of a keypoints run that flips with ``pairs``."""
+    given = [{"name": "hflip", "params": {"flip_pairs": pairs}}]
+    return validate(
+        RunConfig(
+            dataset=1,
+            model="keypointrcnn_resnet50_fpn",
+            params={"augmentation": "custom"},
+            augmentations=given,
+        ),
+        "keypoints",
+    )
+
+
 def test_build_spec_flip_pair_must_name_a_point_the_labels_have(setup):
     """Flip pairs that name a point past the labels' points stop the run before it starts (#524)."""
     _, state, _ = setup
@@ -253,18 +268,7 @@ def test_build_spec_flip_pair_must_name_a_point_the_labels_have(setup):
     model = get_model("keypointrcnn_resnet50_fpn")
     run_dir = project_dir / "runs" / "r1"
 
-    def config(pairs):
-        given = [{"name": "hflip", "params": {"flip_pairs": pairs}}]
-        return validate(
-            RunConfig(
-                dataset=1,
-                model="keypointrcnn_resnet50_fpn",
-                params={"augmentation": "custom"},
-                augmentations=given,
-            ),
-            "keypoints",
-        )
-
+    config = _flip_pairs_config
     spec = build_spec(project_dir, config([[0, 1]]), model, run_dir, version)
     assert spec["num_keypoints"] == 2
     assert spec["keypoint_sigmas"] == [0.07, 0.07]  # the default tolerance of each point (#878)
@@ -349,9 +353,7 @@ def test_a_child_that_cannot_be_prepared_stops_the_grid(setup, monkeypatch):
     _, state, runner = setup
     store = RunStore(state.store.dir(1))
 
-    def missing(*_args, **_kwargs):
-        raise RunnerError("Images are missing.", "dataset_images_missing", {"count": 2})
-
+    missing = Raises(RunnerError("Images are missing.", "dataset_images_missing", {"count": 2}))
     monkeypatch.setattr(run_children, "build_spec", missing)
     n = composite(state, mode="grid", grid={"score": [0.3, 0.9]})
     runner.enqueue(1, n)

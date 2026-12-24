@@ -1,6 +1,7 @@
 """The children of grid, all-folds and replica runs: training, failures, cancellation, ranking and weights."""
 
 import json
+from functools import partial
 
 import pytest
 from runner_cases import (  # noqa: F401  (pytest fixtures)
@@ -110,17 +111,31 @@ def test_cancel_grid(setup):
     wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
 
 
+def _train_then_cancel(client, n, real_train, *args, **kwargs):
+    """``_train`` after which the run is cancelled: the first child ends normally, the next never starts."""
+    real_train(*args, **kwargs)
+    client.post(f"/api/projects/1/runs/{n}/cancel")
+
+
+def _train_noting_weights(store, n, seen, real_train, *args, **kwargs):
+    """``_train`` that notes the weights the children keep before each child trains."""
+    seen.append(child_weights(store, n))
+    real_train(*args, **kwargs)
+
+
+def _train_then_cancel_at_two(client, n, calls, real_train, *args, **kwargs):
+    """``_train`` that cancels the run once two children have finished."""
+    calls.append(1)
+    real_train(*args, **kwargs)
+    if len(calls) == 2:  # c1 and c2 finished: cancel before c3
+        client.post(f"/api/projects/1/runs/{n}/cancel")
+
+
 def test_cancel_between_two_children(setup, monkeypatch):
     client, state, runner = setup
     store = RunStore(state.store.dir(1))
     n = composite(state, mode="grid", grid={"fake": ["ok"], "epochs": [1, 2, 3]})
-    real_train = runner._train
-
-    def train_then_cancel(*args, **kwargs):
-        real_train(*args, **kwargs)  # the first child ends normally...
-        client.post(f"/api/projects/1/runs/{n}/cancel")  # ...and the run is cancelled before the next
-
-    monkeypatch.setattr(runner, "_train", train_then_cancel)
+    monkeypatch.setattr(runner, "_train", partial(_train_then_cancel, client, n, runner._train))
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "cancelled"
@@ -203,14 +218,8 @@ def test_a_grid_keeps_only_the_weights_of_its_best_child_so_far(setup, monkeypat
     _, state, runner = setup
     store = RunStore(state.store.dir(1))
     n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
-    seen = []
-    real_train = runner._train
-
-    def train(*args, **kwargs):
-        seen.append(child_weights(store, n))
-        real_train(*args, **kwargs)
-
-    monkeypatch.setattr(runner, "_train", train)
+    seen: list = []
+    monkeypatch.setattr(runner, "_train", partial(_train_noting_weights, store, n, seen, runner._train))
     runner.enqueue(1, n)
     assert wait_for(finished(store, n))["status"] == "done"
     assert seen == [[], ["c1/best.pt", "c1/last.pt"], ["c2/best.pt", "c2/last.pt"]]
@@ -221,14 +230,8 @@ def test_the_folds_of_a_combination_keep_their_weights_until_it_closes(setup, mo
     _, state, runner = setup
     store = RunStore(state.store.dir(1))
     n = composite(state, dataset=2, fold="all", mode="grid", grid={"score": [0.4, 0.8]})
-    seen = []
-    real_train = runner._train
-
-    def train(*args, **kwargs):
-        seen.append(child_weights(store, n))
-        real_train(*args, **kwargs)
-
-    monkeypatch.setattr(runner, "_train", train)
+    seen: list = []
+    monkeypatch.setattr(runner, "_train", partial(_train_noting_weights, store, n, seen, runner._train))
     runner.enqueue(1, n)
     assert wait_for(finished(store, n))["status"] == "done"
     # c2 closes combination 1: only its best fold (c2, score 0.41) keeps weights; c3 is in combination 2
@@ -240,16 +243,8 @@ def test_a_cancelled_grid_ranks_the_children_that_finished_and_keeps_the_best_we
     client, state, runner = setup
     store = RunStore(state.store.dir(1))
     n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
-    real_train = runner._train
-    calls = []
-
-    def train_then_cancel(*args, **kwargs):
-        calls.append(1)
-        real_train(*args, **kwargs)
-        if len(calls) == 2:  # c1 and c2 finished: cancel before c3
-            client.post(f"/api/projects/1/runs/{n}/cancel")
-
-    monkeypatch.setattr(runner, "_train", train_then_cancel)
+    calls: list = []
+    monkeypatch.setattr(runner, "_train", partial(_train_then_cancel_at_two, client, n, calls, runner._train))
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "cancelled"

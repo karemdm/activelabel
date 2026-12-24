@@ -145,18 +145,21 @@ def test_save_last_writes_last_pt_with_the_resume_state(common, monkeypatch, tmp
     )
 
 
+class _Net:
+    """A network that only remembers the mode it was put in."""
+
+    def __init__(self):
+        self.mode = None
+
+    def train(self):
+        self.mode = "train"
+
+    def eval(self):
+        self.mode = "eval"
+
+
 def test_train_mode_freezes_the_backbone_when_only_the_head_learns(common):
-    class Net:
-        def __init__(self):
-            self.mode = None
-
-        def train(self):
-            self.mode = "train"
-
-        def eval(self):
-            self.mode = "eval"
-
-    model, head = Net(), Net()
+    model, head = _Net(), _Net()
     common.train_mode(model, head, {"start": "scratch"})
     assert (model.mode, head.mode) == ("train", None)
     common.train_mode(model, head, {"start": "transfer"})

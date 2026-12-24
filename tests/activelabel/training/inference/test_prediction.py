@@ -1,6 +1,7 @@
 import json
 import textwrap
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import pytest
@@ -363,16 +364,18 @@ def test_only_current_classes_and_the_task_shape_are_written(pre):
     assert [lb.label for lb in load_annotations(project_dir).images[empty[0]]] == ["a"]
 
 
+def _export_then_remove_a_class(state, original, *args, **kwargs):
+    """``_run_export`` after which a class of the project is removed, while the model ran."""
+    original(*args, **kwargs)
+    state.store.update(1, classes=["a"])
+
+
 def test_nothing_is_written_when_the_project_changed_during_the_run(pre, monkeypatch):
     client, state, runner, empty = pre
     task_id = TaskStore(state.store.dir(1)).load()[0].id
-    original = runner._run_export
-
-    def changing(*args, **kwargs):
-        original(*args, **kwargs)
-        state.store.update(1, classes=["a"])  # a class was removed while the model ran
-
-    monkeypatch.setattr(runner, "_run_export", changing)
+    monkeypatch.setattr(
+        runner, "_run_export", partial(_export_then_remove_a_class, state, runner._run_export)
+    )
     resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
     run = wait_for(
         lambda: (
@@ -625,6 +628,20 @@ def test_the_prediction_spec_is_what_the_worker_reads(pre):
     assert "public" not in spec
 
 
+def _predict_with_logits(runner, predictor, items, seen, told, log, progress):
+    """The job of a check that asks the worker for the logits."""
+    runner.predict(
+        1, predictor, items, {"confidence": 0.2}, "auto", progress, seen.append, log, told.append, True
+    )
+
+
+def _predict_then_too_strict(runner, predictor, items, seen, log, progress):
+    """The job of a check that predicts, then asks for a confidence so high that nothing is left."""
+    runner.predict(1, predictor, items, {"confidence": 0.2}, "auto", progress, seen.append, log, print)
+    with pytest.raises(RunnerError, match="too strict"):
+        runner.predict(1, predictor, items, {"confidence": 0.99}, "auto", progress, seen.append, log, print)
+
+
 def test_predict_runs_the_worker_and_cleans_its_folder(pre):
     client, state, runner, _ = pre
     predictor = runner.predictor(1, 1)
@@ -632,11 +649,7 @@ def test_predict_runs_the_worker_and_cleans_its_folder(pre):
     seen, told = [], []
     log = state.store.dir(1) / "logs" / "predict.log"
 
-    def body(progress):
-        runner.predict(
-            1, predictor, items, {"confidence": 0.2}, "auto", progress, seen.append, log, told.append, True
-        )
-
+    body = partial(_predict_with_logits, runner, predictor, items, seen, told, log)
     job = runner.enqueue_tool(1, "check", body)
     wait_for(lambda: runner.tool_job(job).status == "done")
     predictions = [e for e in seen if e["event"] == "prediction"]
@@ -655,13 +668,7 @@ def test_predict_without_logits_and_a_failing_worker_still_clean_up(pre):
     seen = []
     log = state.store.dir(1) / "logs" / "predict.log"
 
-    def body(progress):
-        runner.predict(1, predictor, items, {"confidence": 0.2}, "auto", progress, seen.append, log, print)
-        with pytest.raises(RunnerError, match="too strict"):
-            runner.predict(
-                1, predictor, items, {"confidence": 0.99}, "auto", progress, seen.append, log, print
-            )
-
+    body = partial(_predict_then_too_strict, runner, predictor, items, seen, log)
     job = runner.enqueue_tool(1, "check", body)
     wait_for(lambda: runner.tool_job(job).status == "done")
     assert [e for e in seen if e["event"] == "prediction"] and all("logits" not in e for e in seen)
@@ -816,22 +823,31 @@ def test_a_run_whose_worker_sends_no_confidence_keeps_no_file(pre):
     assert not signals.path(state.store.dir(1), number).exists()
 
 
+class _FailingWriter:
+    """An event writer whose flush fails."""
+
+    def flush(self):
+        raise OSError("disk full")
+
+    def totals(self):
+        return {"a": 1}
+
+
+class _Runs:
+    """A run store that notes the last update in ``ended``."""
+
+    def __init__(self, ended):
+        self.ended = ended
+
+    def update(self, number, **fields):
+        self.ended.update(number=number, **fields)
+
+
 def test_keep_written_logs_a_flush_that_fails_and_still_ends_the_run(caplog):
     ended = {}
 
-    class Writer:
-        def flush(self):
-            raise OSError("disk full")
-
-        def totals(self):
-            return {"a": 1}
-
-    class Runs:
-        def update(self, number, **fields):
-            ended.update(number=number, **fields)
-
-    events = type("Events", (), {"writer": Writer()})()
+    events = type("Events", (), {"writer": _FailingWriter()})()
     with caplog.at_level("WARNING", logger=prediction.LOG.name):
-        prediction._keep_written(Runs(), 3, events, "failed", "boom")
+        prediction._keep_written(_Runs(ended), 3, events, "failed", "boom")
     assert ended["status"] == "failed" and ended["counts"] == {"a": 1} and ended["number"] == 3
     assert any(r.exc_info and "could not be written" in r.getMessage() for r in caplog.records)

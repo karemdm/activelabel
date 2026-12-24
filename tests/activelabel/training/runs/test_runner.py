@@ -3,6 +3,7 @@
 import json
 import sys
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -57,19 +58,19 @@ def test_the_summary_takes_the_value_of_the_final_evaluation_when_it_measures_an
     assert store.results(evaluated)["val"]["accuracy"] == 0.7
 
 
+def _slow_install(original, installed, packages, check, step):
+    """``ensure`` that takes a while and notes when it ended."""
+    have = original(packages, check, step)
+    time.sleep(1.2)
+    installed.append(now())
+    return have
+
+
 def test_the_start_of_a_run_is_after_the_environment_was_prepared(setup):
     """#1097: the first training of a workspace installs the environment; its duration must not count it."""
     _, state, runner = setup
-    installed = []
-    original = runner.environment.ensure
-
-    def slow_install(packages, check, step):
-        have = original(packages, check, step)
-        time.sleep(1.2)
-        installed.append(now())
-        return have
-
-    runner.environment.ensure = slow_install
+    installed: list = []
+    runner.environment.ensure = partial(_slow_install, runner.environment.ensure, installed)
     n = new_run(state, epochs=1)
     runner.enqueue(1, n)
     store = RunStore(state.store.dir(1))

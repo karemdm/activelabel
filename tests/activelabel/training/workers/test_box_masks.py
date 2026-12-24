@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -120,12 +121,9 @@ def test_forget_frees_the_pixels_and_old_memory_but_keeps_the_last_prompt(module
         "non_cond_frame_outputs": {1: {"pred_masks": 1}, 30: {"pred_masks": 1, "high_res_masks": 2}},
     }
 
-    class Session:
-        processed_frames = {30: "pixels"}
-        output_dict_per_obj = {0: outputs}
-
-    module.forget(Session, 30)
-    assert Session.processed_frames == {}
+    session = SimpleNamespace(processed_frames={30: "pixels"}, output_dict_per_obj={0: outputs})
+    module.forget(session, 30)
+    assert session.processed_frames == {}
     assert outputs == {
         "cond_frame_outputs": {2: {"pred_masks": 1}},
         "non_cond_frame_outputs": {30: {"pred_masks": 1}},

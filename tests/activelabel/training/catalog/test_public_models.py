@@ -1,5 +1,6 @@
 import json
 import textwrap
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,12 @@ def det(setup, tmp_path):
     return client, state, runner
 
 
+def _post_public(client, first_id, **body):
+    """Add a public model to project 2; ``body`` overrides the model and the mapping."""
+    payload = {"public": first_id, "mapping": {"person": "person"}, **body}
+    return client.post("/api/projects/2/models/public", json=payload)
+
+
 def test_add_public_model_and_preannotate(det):
     client, state, runner = det
     catalog = client.get("/api/projects/2/models/public-catalog").json()
@@ -90,10 +97,7 @@ def test_add_public_model_and_preannotate(det):
     classification = client.get("/api/projects/1/models/public-catalog").json()["models"]
     assert {m["task_kind"] for m in classification} == {"classification"}  # the classification project
 
-    def post(**body):
-        payload = {"public": first["id"], "mapping": {"person": "person"}, **body}
-        return client.post("/api/projects/2/models/public", json=payload)
-
+    post = partial(_post_public, client, first["id"])
     assert post(public="nope").status_code == 404
     assert post(mapping={}).status_code == 400
     assert post(mapping={"unicorn": "person"}).json()["detail"].startswith("The model has no category")

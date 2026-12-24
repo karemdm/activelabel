@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,12 @@ def worker():
     return module
 
 
+def _load_changed_spec(worker, path, spec, **changes):
+    """Write ``spec`` with ``changes`` to ``path`` and load it with the worker."""
+    path.write_text(json.dumps({**spec, **changes}))
+    return worker.load_spec(path)
+
+
 def test_load_spec(worker, tmp_path):
     spec = {
         "task": "semantic",
@@ -34,9 +41,7 @@ def test_load_spec(worker, tmp_path):
     }
     path = tmp_path / "spec.json"
 
-    def check(**changes):
-        path.write_text(json.dumps({**spec, **changes}))
-        return worker.load_spec(path)
+    check = partial(_load_changed_spec, worker, path, spec)
 
     assert check()["model"] == "fcn_resnet50"
     for bad in (
