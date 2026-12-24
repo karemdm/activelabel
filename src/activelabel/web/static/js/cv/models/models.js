@@ -5,7 +5,7 @@ import { openBatchPredict } from './batch_predict.js';
 import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, running } from './model_evaluation.js';
-import { offersMaps, openGradcam } from './model_gradcam.js';
+import { isActive as mapsActive, offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { exportBlocks, exportFormats, exportMenu, exporting, onnxNote } from './model_export.js';
 import { modelName } from './model_picker.js';
@@ -61,6 +61,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {boolean} quiet Whether a read does not toast its error.
  * @property {boolean} full Whether the next read reads every model (else only the busy ones, #1765).
  * @property {boolean} [loaded] Whether the panel read the models once.
+ * @property {object|null} [maps] The state of the project's heat maps (one set), for the model rows (#2362).
  * @property {boolean} [opening] Whether the first read after mounting is not over.
  * @property {{promise: Promise<object>, until: number}|null} [firstRead] The read of the status line, for the first read of the panel to share (#2112).
  * @property {number} rev Counts the changes of the models read, for the signature of what the table shows.
@@ -380,7 +381,27 @@ async function openMaps(state, m, trigger) {
     const own = (d.versions || []).find((v) => v.version === m.dataset);
     sizes = own && own.sizes && !Array.isArray(own.sizes.folds) ? own.sizes : null;   // folds: the part is not one count
   } catch (err) { sizes = null; }
-  openGradcam({ projectId: state.projectId, model: m, trigger, sizes, showImages: (ids) => showMapImages(state, ids, m.number) });
+  openGradcam({ projectId: state.projectId, model: m, trigger, sizes, showImages: (ids) => showMapImages(state, ids, m.number), onChange: (s) => setMaps(state, s) });
+}
+/**
+ * Keeps the state of the heat maps (one set per project) and draws the rows again when it changed (#2362).
+ * @param {ModelsState} state The panel's state.
+ * @param {object|null} s The state the server answered.
+ */
+function setMaps(state, s) {
+  const before = JSON.stringify(state.maps);
+  state.maps = s;
+  if (JSON.stringify(s) === before) return;
+  state.sig = '';
+  if (state.models.length) draw(state);
+}
+/**
+ * Reads the state of the heat maps, for the rows, when some model can have them.
+ * @param {ModelsState} state The panel's state.
+ */
+async function readMaps(state) {
+  if (!state.models.some(offersMaps)) { state.maps = null; return; }
+  try { setMaps(state, await api('GET', `/projects/${state.projectId}/gradcam`)); } catch (err) { /* the rows say nothing about the maps */ }
 }
 /**
  * Reads how many images of each dataset version changed after it was made (#958), once the comparison opens.
@@ -481,6 +502,7 @@ function refocus(state, paint) {
 function tableEnv(state) {
   return {
     open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy: exporting,
+    maps: (m) => rowState(state.maps, m.number),
     toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); shown(state); },
     onSort: (sort) => { state.sort = sort; shown(state); },
     choose: (n, on) => choose(state, [n], on),
@@ -531,6 +553,7 @@ async function read(state) {
     state.full = false;
     state.loaded = true;
     state.evals.setActive(d.evaluating);
+    await readMaps(state);
     openAtFirst(state);
     await state.evals.sync(evaluatedShown(state));
     state.ctx.modelCount = state.models.length;
@@ -541,7 +564,7 @@ async function read(state) {
   } catch (err) { if (!state.quiet) toastError(err); }
   state.quiet = true;
   state.opening = false;
-  return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy());
+  return !state.node.hidden && (busyNumbers(state).length > 0 || state.evals.busy() || mapsActive(state.maps));
 }
 /**
  * Reads the models now, or at the next poll.

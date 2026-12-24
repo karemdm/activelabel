@@ -331,6 +331,12 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--chart-seq-2` | `#9ea4ff` | `#3a3aa0` | sequential scale, second step |
 | `--chart-seq-3` | `#5b5ef0` | `#5b5ef0` | sequential scale, third step |
 | `--chart-seq-4` | `#3a35b5` | `#9ea4ff` | sequential scale, highest step |
+| `--heat-0` | `#000080` | `#000080` | colour scale of the heat maps, step 1 of 6 (the server paints the maps with it; the legend repeats it) |
+| `--heat-1` | `#0000ff` | `#0000ff` | colour scale of the heat maps, step 2 of 6 (the server paints the maps with it; the legend repeats it) |
+| `--heat-2` | `#00ffff` | `#00ffff` | colour scale of the heat maps, step 3 of 6 (the server paints the maps with it; the legend repeats it) |
+| `--heat-3` | `#ffff00` | `#ffff00` | colour scale of the heat maps, step 4 of 6 (the server paints the maps with it; the legend repeats it) |
+| `--heat-4` | `#ff0000` | `#ff0000` | colour scale of the heat maps, step 5 of 6 (the server paints the maps with it; the legend repeats it) |
+| `--heat-5` | `#800000` | `#800000` | colour scale of the heat maps, step 6 of 6 (the server paints the maps with it; the legend repeats it) |
 
 **Annotation type**
 

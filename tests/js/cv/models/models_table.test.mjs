@@ -115,3 +115,13 @@ test('modelsTable: the metric in the Result head never breaks at its hyphen (#17
   const head = resultHead([trained(1, { metric: 'map50_95' })]);
   assert.ok(head.includes('\u2011') && !head.includes('-'), head);
 });
+
+test('modelsTable: the row of a model shows its heat maps job after the dialog closed (#2362)', () => {
+  const { env, chosen } = envOf({ maps: (m) => (m.number === 2 ? { kind: 'running', text: 'Maps 3/8' } : null) });
+  const box = modelsTable(chosen, [trained(1), trained(2)], env);
+  const badges = [...box.querySelectorAll('[data-testid="md-maps"]')];
+  assert.equal(badges.length, 1, 'only the model the maps are for');
+  assert.equal(badges[0].textContent, 'Maps 3/8');
+  assert.ok(badges[0].classList.contains('running'));
+  assert.ok(badges[0].closest('tr').querySelector('[data-col="number"]').contains(badges[0]), 'in the model cell');
+});

@@ -216,6 +216,12 @@
   --chart-seq-2: light-dark(var(--iris-300), #3a3aa0);
   --chart-seq-3: light-dark(var(--iris-500), var(--iris-500));
   --chart-seq-4: light-dark(var(--iris-700), var(--iris-300));
+  --heat-0: light-dark(#000080, #000080);   /* the colours the server paints a heat map with, in both themes */
+  --heat-1: light-dark(#0000ff, #0000ff);   /* the colours the server paints a heat map with, in both themes */
+  --heat-2: light-dark(#00ffff, #00ffff);   /* the colours the server paints a heat map with, in both themes */
+  --heat-3: light-dark(#ffff00, #ffff00);   /* the colours the server paints a heat map with, in both themes */
+  --heat-4: light-dark(#ff0000, #ff0000);   /* the colours the server paints a heat map with, in both themes */
+  --heat-5: light-dark(#800000, #800000);   /* the colours the server paints a heat map with, in both themes */
 
   /* annotation type: the identity of a project (a square and the name, never the colour alone); one per
      task type of TASKS (cv/names.js), apart from each other (CIELAB, test_contrast.py) */

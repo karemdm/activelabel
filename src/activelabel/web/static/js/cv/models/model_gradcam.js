@@ -120,6 +120,21 @@ export function statusText(s) {
 }
 
 /**
+ * The state of the maps on the row of their model, once the dialog is closed (#2362).
+ * @param {object|null} s The state the server answered.
+ * @param {number} n The model of the row.
+ * @returns {{kind: string, text: string}|null} The kind of badge and its text, or null when the row has nothing to say.
+ */
+export function rowState(s, n) {
+  if (!s || s.model !== n) return null;
+  if (s.status === 'queued') return { kind: 'running', text: t('gc.row_queued') };
+  if (s.status === 'running') return { kind: 'running', text: t('gc.row_running', { done: num(s.done || 0), total: num(s.total || 0) }) };
+  if (s.status === 'failed') return { kind: 'failed', text: t('gc.row_failed') };
+  if (s.status === 'done' && (s.images || []).length) return { kind: 'done', text: t('gc.row_done') };
+  return null;
+}
+
+/**
  * The address of one picture of the maps.
  * @param {number} projectId The project.
  * @param {string} name The picture's file name.
@@ -167,13 +182,14 @@ export function figure(projectId, image, stamp, show = null) {
 
 /**
  * Open the dialog of a model.
- * @param {{projectId: number, model: object, trigger?: HTMLElement, showImages?: (ids: string[]) => void, sizes?: {val?: number, test?: number}|null}} args
+ * @param {{projectId: number, model: object, trigger?: HTMLElement, showImages?: (ids: string[]) => void, sizes?: {val?: number, test?: number}|null, onChange?: ((s: object|null) => void)|null}} args
  *   The project, the saved model, the button that opened the dialog (focused again when it closes), what
- *   opens images in the gallery and the images of each part of the model's version, when known.
+ *   opens images in the gallery, the images of each part of the model's version, when known, and what is told
+ *   the state of the maps each time it changes (the model's row shows it after the dialog closes).
  * @returns {object} The state of the dialog (for the tests).
  */
-export function openGradcam({ projectId, model, trigger, showImages, sizes = null }) {
-  const gx = { projectId, model, trigger, sizes, state: null, error: '' };
+export function openGradcam({ projectId, model, trigger, showImages, sizes = null, onChange = null }) {
+  const gx = { projectId, model, trigger, sizes, onChange, state: null, error: '' };
   gx.show = showImages ? (/** @type {string[]} */ ids) => { gx.dlg.close(); showImages(ids); } : null;
   gx.path = `/projects/${projectId}/gradcam`;
   gx.part = el('select', { id: 'gc-part' }, ...PARTS.map((p) => el('option', { value: p, disabled: sizes && sizes[p] === 0 ? '' : null }, partLabel(sizes, p))));
@@ -220,6 +236,7 @@ export async function read(gx) {
     gx.error = String((err && err.message) || '');
   }
   draw(gx);
+  if (gx.onChange) gx.onChange(gx.state);
   if (!isActive(gx.state)) gx.poller.stop();
 }
 
@@ -244,6 +261,7 @@ export async function start(gx) {
     gx.error = String((err && err.message) || '');
   }
   draw(gx);
+  if (gx.onChange) gx.onChange(gx.state);
   if (isActive(gx.state)) gx.poller.start(2000);
 }
 
@@ -260,6 +278,7 @@ export async function cancel(gx) {
     gx.error = String((err && err.message) || '');
   }
   draw(gx);
+  if (gx.onChange) gx.onChange(gx.state);
 }
 
 /**
