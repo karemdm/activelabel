@@ -20,7 +20,7 @@ import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { countModels, firstRead } from '../project/step_counts.js';
 import { api, readOnce } from '../../shell/api.js';
-import { confirmDialog, once, openModal, dialogCancelButton } from '../../shell/dialogs.js';
+import { confirmDialog, once, openModal, dialogCancelButton, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -506,7 +506,7 @@ function tableEnv(state) {
   return {
     open: state.open, sort: state.sort, arch: (m) => archName(state, m), detail: (m) => modelDetail(state, m), busy: exporting,
     maps: (m) => rowState(state.maps, m.number),
-    toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); shown(state); },
+    toggle: async (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); await shown(state); returnFocus(state.box.querySelector(`.md-toggle[aria-controls="model-${n}"]`)); },
     onSort: (sort) => { state.sort = sort; shown(state); },
     choose: (n, on) => choose(state, [n], on),
     makeCurrent: (m) => change(state, m, { current: true }, t('md.made_current', { n: m.number })),

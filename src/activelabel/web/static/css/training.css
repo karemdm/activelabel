@@ -327,7 +327,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .tr-confused-list { margin: 0; padding-left: 1.5rem; columns: 2 24ch; }
 .tr-confused-pair { font-weight: 600; }
 /* errors in the danger colour, hits in the success one: a full cell off the diagonal reads as a problem (#2360) */
-.tr-cell { background: color-mix(in srgb, var(--danger) var(--share, 0%), var(--bg-surface)); }
+.tr-cell { background: color-mix(in srgb, var(--danger) var(--share, 0%), var(--bg-surface)); color: light-dark(var(--text-primary), #fff); }   /* white in the dark theme: the light text fell to 4.4:1 on the green at 55% */
 .tr-cell.diag { font-weight: 700; background: color-mix(in srgb, var(--success) var(--share, 0%), var(--bg-surface)); }
 .tr-cell.zero { color: var(--text-secondary); }
 @media (max-width: 480px) { .tr-actions .btn.small { flex: 1 1 auto; } }

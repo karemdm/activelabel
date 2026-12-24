@@ -68,3 +68,17 @@ test('#2270: subRows put rows under a row with a cell under each head, or one bo
   assert.equal(first.querySelector('[data-col="name"]').textContent, '');
   assert.equal(more.querySelector('td').getAttribute('colspan'), '2');
 });
+
+test('a11y round 2: after a head sort redraws the table, the keyboard returns to the new button of the same column', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  let sort = null;
+  const draw = () => host.replaceChildren(dataTable({ columns: [name, score], rows: ROWS, sort, className: 'focus-table', onSort: (s) => { sort = s; draw(); } }));
+  draw();
+  const button = host.querySelector('[data-sort="score"]');
+  button.focus();
+  button.click();   // the redraw removed the focused button: the focus is on the page body until the next tick
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(document.activeElement, host.querySelector('[data-sort="score"]'));
+  assert.notEqual(document.activeElement, button);
+  host.remove();
+});

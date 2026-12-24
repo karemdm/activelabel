@@ -15,7 +15,7 @@
 .annot-message .ds-empty-actions { margin-top: var(--space-2); }
 
 .annot-top { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); min-width: 0; }
-.annot-back { color: var(--text-primary); text-decoration: none; white-space: nowrap; font-size: var(--text-sm); }
+.annot-back { color: var(--text-primary); text-decoration: none; white-space: nowrap; font-size: var(--text-sm); display: inline-flex; align-items: center; min-height: 24px; }   /* a target of 24 px (WCAG 2.5.8) */
 .annot-back:hover { text-decoration: underline; }
 .annot-crumb { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
 /* the queue: a task picker and, for a task of several jobs, a job picker (#1701); the crumb does not clip their lists */
