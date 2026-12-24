@@ -122,8 +122,8 @@ export function annotateBlock(page) {
     fiftyoneSection: block.fiftyoneSection,
     reveal: (sessionId) => reveal(block, sessionId),
     mount: async () => { block.sync.draw(); await Promise.all([loadTools(block), loadIssues(block), loadTasks(block), loadPre(block), loadPrefs(block)]); await loadSessions(block); },
-    refresh: async () => { block.sync.draw(); await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); await loadSessions(block); },
-    show: async () => { await Promise.all([loadIssues(block), loadTasks(block), loadPre(block)]); drawScope(block); drawSend(block); },
+    refresh: async () => { block.sync.draw(); await Promise.all([loadTools(block), loadIssues(block), loadTasks(block), loadPre(block)]); await loadSessions(block); },
+    show: async () => { await Promise.all([loadTools(block), loadIssues(block), loadTasks(block), loadPre(block)]); drawScope(block); drawSend(block); },
     /** whether the CVAT login is saved (the pre-annotation review button needs it) */
     cvatReady: () => isReady(block, 'cvat'),
     /** the CVAT tab with one task chosen (review of its pre-annotations) */

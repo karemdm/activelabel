@@ -56,6 +56,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {HTMLElement} box Holds the models.
  * @property {HTMLElement} announcer The live region.
  * @property {Record<string, string>} labels The catalogue's name of each model.
+ * @property {string|null} [labelsTask] The project type the names were read for.
  * @property {Map<number, number>|null} staleOf Dataset version to its count of changed images, read when two models are compared.
  * @property {object[]} catalog The catalogue.
  * @property {any[]} models The saved models as last read.
@@ -145,8 +146,7 @@ function assemblePanel(state) {
   state.panel.show = () => (state.opening ? undefined : load(state, true));   // the page shows the step again at once: the first read is on its way (#2112)
   /** The project changed (its task type may have): model names come from the new catalogue. */
   state.panel.refresh = () => {
-    for (const id of Object.keys(state.labels)) delete state.labels[id];
-    state.staleOf = null;
+    state.staleOf = null;   // the names stay until the new catalogue is read: a read on its way draws with them, not with bare ids
     state.publicAvailable = null;
     if (state.panel.mounted) load(state, true);
   };
@@ -185,11 +185,13 @@ async function ensurePublic(state) {
  * @param {ModelsState} state The panel's state.
  */
 async function ensureLabels(state) {
-  if (Object.keys(state.labels).length) return;
+  const task = state.ctx.project.task;
+  if (state.labelsTask === task && Object.keys(state.labels).length) return;
   try {
-    const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}&brief=true`);
+    const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(task)}&brief=true`);
     state.catalog = cat.models || [];
-    state.catalog.forEach((x) => { state.labels[x.id] = modelFullName(x); });
+    state.labels = Object.fromEntries(state.catalog.map((x) => [x.id, modelFullName(x)]));   // replaced whole, never emptied while a read draws
+    state.labelsTask = task;
   } catch (err) { /* the catalogue ids are shown instead */ }
 }
 /**

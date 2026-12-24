@@ -803,3 +803,41 @@ test('deleting an imported model says its package can be imported again, not tha
   assert.equal(deleteWhat({ number: 2, run: 1 }), 'The run stays.');
   assert.equal(deleteWhat({ number: 3, run: 1, run_deleted: true }), 'The run was deleted.');
 });
+
+test('a refresh keeps the catalogue names until the new catalogue is read: a redraw meanwhile never shows the bare model id', async () => {
+  setMessages({ 'step.models': 'Models', 'tr.family.timm': 'timm' }, 'en');
+  const ctx = { project: { id: 9, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 9, renderStepper: () => {}, showTab: () => {} });
+  const m1 = { number: 1, current: true, model: 'mnv3', metric: 'accuracy', results: { val: { accuracy: 0.9 } }, dataset: 1, run: 1, size: 10 };
+  const gate = { hold: false, release: null };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models: [m1], current: 1 };
+    else if (String(url).includes('/training/catalog')) {
+      if (gate.hold) { gate.hold = false; await new Promise((resolve) => { gate.release = resolve; }); }
+      body = { models: [{ id: 'mnv3', arch: 'MobileNetV3', variant: 'Small 1.0', family: 'timm' }] };
+    } else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    panel.mounted = true;   // the page marks it
+    await settle();
+    const cell = () => panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent;
+    assert.equal(cell(), 'MobileNetV3 Small 1.0 (timm)');
+    gate.hold = true;
+    panel.refresh();   // the catalogue is read again and waits
+    await settle();
+    panel.node.querySelector('.md-toggle').click();   // the table is drawn again meanwhile
+    await settle();
+    assert.equal(cell(), 'MobileNetV3 Small 1.0 (timm)');
+    if (gate.release) gate.release();   // the same project type: the names already read are kept, no second read
+    await settle();
+    assert.equal(cell(), 'MobileNetV3 Small 1.0 (timm)');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
