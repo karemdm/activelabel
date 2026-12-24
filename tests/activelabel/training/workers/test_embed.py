@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 import numpy as np
 import pytest
@@ -51,16 +52,16 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     assert events == ["skipped", "progress"]  # one progress per batch, not one per image
 
 
+def _read_image_or_bomb(real, path):
+    """``read_image`` that raises a decompression bomb error for ``bomb.png``."""
+    if path.endswith("bomb.png"):
+        raise Image.DecompressionBombError("too many pixels")  # not an OSError nor a ValueError
+    return real(path)
+
+
 def test_any_error_of_one_image_skips_only_that_image(module, tmp_path, monkeypatch, capsys):
     pytest.importorskip("torch")
-    real = module.read_image
-
-    def bomb(path):
-        if path.endswith("bomb.png"):
-            raise Image.DecompressionBombError("too many pixels")  # not an OSError nor a ValueError
-        return real(path)
-
-    monkeypatch.setattr(module, "read_image", bomb)
+    monkeypatch.setattr(module, "read_image", partial(_read_image_or_bomb, module.read_image))
     good = tmp_path / "a.png"
     Image.new("RGB", (8, 8)).save(good)
     assert module.prepared(module.to_tensor, {"id": "a", "path": str(good)}) is not None

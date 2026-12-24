@@ -4,9 +4,11 @@ import json
 import os
 import stat
 import textwrap
+from functools import partialmethod
 
 import pytest
 from api_client import make_client, upload
+from raisers import Raises
 from sample_images import make_image
 from training_fakes import finished, settled, tmp_dirs, wait_for
 
@@ -136,10 +138,7 @@ def test_recover_never_raises(setup, caplog):
     runner.recover()
     assert store.get(n)["status"] == "failed"
 
-    def boom():
-        raise RuntimeError("no list")
-
-    runner._project_ids = boom
+    runner._project_ids = Raises(RuntimeError("no list"))
     runner.recover()  # nothing to recover, nothing raised
     assert "Could not list the projects" in caplog.text
 
@@ -164,10 +163,7 @@ def test_recover_survives_failing_cleanup(setup, monkeypatch):
     store.update(n, status="running")
     runner.tmp_root.mkdir(parents=True, exist_ok=True)
 
-    def bad_iterdir(self):
-        raise PermissionError("denied")
-
-    monkeypatch.setattr(type(runner.tmp_root), "iterdir", bad_iterdir)
+    monkeypatch.setattr(type(runner.tmp_root), "iterdir", Raises(PermissionError("denied")))
     runner.recover()
     assert store.get(n)["status"] == "failed"
 
@@ -268,20 +264,27 @@ def test_export_missing_files_and_stale_files(setup, tmp_path):
     assert "best.pt" in failed["error"] and "FileNotFound" not in failed["error"]
 
 
+def _get_vanishing(self, calls, original, number):
+    """``ModelStore.get`` where the model is "deleted" after the first read."""
+    calls["n"] += 1
+    if calls["n"] == 2:  # the first read is inside set_export(running); the model is then "deleted"
+        raise ModelNotFound(number)
+    return original(self, number)
+
+
+def _set_export_noting_part(self, folder, seen, original, number, fmt, **fields):
+    """``ModelStore.set_export`` that notes whether the partial file is still there when a failure is set."""
+    if fields.get("status") == "failed":
+        seen.append((folder / "model.part").exists())
+    return original(self, number, fmt, **fields)
+
+
 def test_export_of_a_model_deleted_midway_is_readable(setup, monkeypatch):
     client, state, runner = setup
     save_model(client, state, runner)
     store = ModelStore(state.store.dir(1))
-    original = ModelStore.get
     calls = {"n": 0}
-
-    def vanishing(self, number):
-        calls["n"] += 1
-        if calls["n"] == 2:  # the first read is inside set_export(running); the model is then "deleted"
-            raise ModelNotFound(number)
-        return original(self, number)
-
-    monkeypatch.setattr(ModelStore, "get", vanishing)
+    monkeypatch.setattr(ModelStore, "get", partialmethod(_get_vanishing, calls, ModelStore.get))
     runner._export(1, 1, "onnx", _NoProgress())
     monkeypatch.undo()
     failed = store.get(1)["exports"]["onnx"]
@@ -401,14 +404,8 @@ def test_partial_export_is_gone_before_the_failure_is_recorded(setup, tmp_path, 
     store = ModelStore(state.store.dir(1))
     folder = store.path(1)
     (tmp_path / "export_onnx.py").write_text(FAKE_EXPORT_PARTIAL)
-    seen = []
-    original = ModelStore.set_export
-
-    def watching(self, number, fmt, **fields):
-        if fields.get("status") == "failed":
-            seen.append((folder / "model.part").exists())
-        return original(self, number, fmt, **fields)
-
+    seen: list = []
+    watching = partialmethod(_set_export_noting_part, folder, seen, ModelStore.set_export)
     monkeypatch.setattr(ModelStore, "set_export", watching)
     runner.enqueue_export(1, 1, "onnx")
     wait_for(lambda: store.get(1)["exports"]["onnx"]["status"] == "failed")

@@ -1,5 +1,6 @@
 import hashlib
 import json
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -70,11 +71,19 @@ def test_short_windows_path_stays_in_workspace(tmp_path, monkeypatch):
     assert not env.record.exists()
 
 
-def test_gpu_with_without_and_failing(env, monkeypatch):
-    def fake(cmd, timeout=30):
-        return (0, QUERY) if len(cmd) > 1 else (0, PLAIN)
+def _capture_gpu(cmd, timeout=30):
+    """``capture`` of nvidia-smi: the query gives the name and driver, the plain call the table."""
+    return (0, QUERY) if len(cmd) > 1 else (0, PLAIN)
 
-    monkeypatch.setattr(envmod, "capture", fake)
+
+def _capture_noting(seen, out, cmd, timeout=30):
+    """``capture`` that notes each command and answers ``out``."""
+    seen.append(cmd)
+    return 0, out
+
+
+def test_gpu_with_without_and_failing(env, monkeypatch):
+    monkeypatch.setattr(envmod, "capture", _capture_gpu)
     gpu = env.gpu()
     assert gpu is not None and gpu.name.endswith("3060") and gpu.cuda == "12.4"
     assert gpu.as_dict()["driver"] == "551.61"
@@ -92,13 +101,8 @@ def test_gpu_with_without_and_failing(env, monkeypatch):
     [("NVIDIA A\n", 1), ("NVIDIA A\nNVIDIA B\n", 2), ("NVIDIA A\n\n  \nNVIDIA B", 2), ("", 0), ("\n", 0)],
 )
 def test_gpu_count_counts_the_lines(env, monkeypatch, out, count):
-    seen = []
-
-    def fake(cmd, timeout=30):
-        seen.append(cmd)
-        return 0, out
-
-    monkeypatch.setattr(envmod, "capture", fake)
+    seen: list = []
+    monkeypatch.setattr(envmod, "capture", partial(_capture_noting, seen, out))
     assert env.gpu_count() == count
     assert seen == [["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"]]
 
@@ -112,17 +116,19 @@ def test_gpu_count_is_zero_when_nvidia_smi_fails(env, monkeypatch, code):
 PY = Path("py")
 
 
+def _capture_dists(python, dists, cmd, timeout=30):
+    """``capture`` where only the Python of the environment answers, with a warning line and the packages."""
+    if cmd[0] == python:
+        return 0, "warning line\n" + json.dumps(dists) + "\n"
+    return 1, ""
+
+
 def make_installed(env, monkeypatch, dists):
     py = env.python()
     py.parent.mkdir(parents=True, exist_ok=True)
     py.write_text("")
 
-    def fake(cmd, timeout=30):
-        if cmd[0] == str(py):
-            return 0, "warning line\n" + json.dumps(dists) + "\n"
-        return 1, ""
-
-    monkeypatch.setattr(envmod, "capture", fake)
+    monkeypatch.setattr(envmod, "capture", partial(_capture_dists, str(py), dists))
 
 
 def test_installed_and_missing(env, monkeypatch):
@@ -140,6 +146,12 @@ def test_a_pinned_package_at_another_version_is_missing(env, monkeypatch):
     assert env.missing(["torch", "timm>=0.1", "Torch"]) == ["torch", "Torch"]
 
 
+def _capture_device_info(info, cmd, timeout=30):
+    """``capture`` that answers the package metadata with torch only and any other query with ``info``."""
+    out = {"torch": "2.5.0"} if "metadata" in cmd[2] else info
+    return 0, json.dumps(out) + "\n"
+
+
 def test_device_info(env, monkeypatch):
     assert env.device_info() == {}
     make_installed(env, monkeypatch, {"timm": "1"})
@@ -147,11 +159,7 @@ def test_device_info(env, monkeypatch):
 
     info = {"torch": "2.5.0", "cuda": False, "device_name": None, "mps": False}
 
-    def fake(cmd, timeout=30):
-        out = {"torch": "2.5.0"} if "metadata" in cmd[2] else info
-        return 0, json.dumps(out) + "\n"
-
-    monkeypatch.setattr(envmod, "capture", fake)
+    monkeypatch.setattr(envmod, "capture", partial(_capture_device_info, info))
     assert env.device_info() == info
 
 
@@ -166,6 +174,40 @@ class Recorder:
             py.parent.mkdir(parents=True, exist_ok=True)
             py.write_text("")
         return self.code
+
+
+def _run_leaving_a_folder_then_fail(env, cmd, log, check, poll=0.5):
+    """``run_logged`` that leaves a python and a folder behind, then fails."""
+    Recorder(env)(cmd, log, check)
+    (env.path / "lib").mkdir()
+    return 1
+
+
+def _run_then_cancel(env, cmd, log, check, poll=0.5):
+    """``run_logged`` that leaves a python behind, then is cancelled."""
+    Recorder(env)(cmd, log, check)
+    raise KeyboardInterrupt
+
+
+def _run_and_fix(rec, pip_ok, cmd, log, check, poll=0.5):
+    """``run_logged`` after which the new venv has pip."""
+    code = rec(cmd, log, check)
+    pip_ok["value"] = True
+    return code
+
+
+def _run_venv_only(env, cmd, log, check, poll=0.5):
+    """``run_logged`` where the venv is made and every pip call fails."""
+    if "venv" in cmd:
+        return Recorder(env)(cmd, log, check)
+    return 1
+
+
+def _run_refused_for_a_long_path(cmd, log, check, poll=0.5):
+    """``run_logged`` whose log says Windows refused a path that is too long."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("OSError: [WinError 206] The filename or extension is too long", encoding="utf-8")
+    return 1
 
 
 def test_create_runs_venv_once(env, monkeypatch):
@@ -185,23 +227,14 @@ def test_create_failure_mentions_log(env, monkeypatch):
 
 
 def test_create_failure_removes_half_made_folder(env, monkeypatch):
-    def run(cmd, log, check, poll=0.5):
-        Recorder(env)(cmd, log, check)  # leaves a python behind, then fails
-        (env.path / "lib").mkdir()
-        return 1
-
-    monkeypatch.setattr(envmod, "run_logged", run)
+    monkeypatch.setattr(envmod, "run_logged", partial(_run_leaving_a_folder_then_fail, env))
     with pytest.raises(TrainingEnvError):
         env.create(nothing, lambda s: None)
     assert not env.path.exists()
 
 
 def test_create_cancel_removes_half_made_folder(env, monkeypatch):
-    def run(cmd, log, check, poll=0.5):
-        Recorder(env)(cmd, log, check)
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(envmod, "run_logged", run)
+    monkeypatch.setattr(envmod, "run_logged", partial(_run_then_cancel, env))
     with pytest.raises(KeyboardInterrupt):
         env.create(nothing, lambda s: None)
     assert not env.path.exists()
@@ -218,13 +251,7 @@ def test_venv_without_pip_is_recreated(env, monkeypatch):
     assert not env.exists()
     pip_ok["value"] = False
     steps = []
-
-    def run_and_fix(cmd, log, check, poll=0.5):
-        code = rec(cmd, log, check)
-        pip_ok["value"] = True  # the new venv has pip
-        return code
-
-    monkeypatch.setattr(envmod, "run_logged", run_and_fix)
+    monkeypatch.setattr(envmod, "run_logged", partial(_run_and_fix, rec, pip_ok))
     env.create(nothing, steps.append)
     assert steps == ["train_env_create"] and not (env.path / "stale.txt").exists()
     assert env.exists() and len(rec.cmds) == 1
@@ -237,11 +264,7 @@ def test_ensure_installs_only_missing(env, monkeypatch):
     # the CUDA build is chosen on Linux and Windows, never on macOS
     monkeypatch.setattr(envmod.sys, "platform", "linux")
     state = {"dists": {}}
-
-    def fake(cmd, timeout=30):
-        return 0, json.dumps(state["dists"])
-
-    monkeypatch.setattr(envmod, "capture", fake)
+    monkeypatch.setattr(envmod, "capture", lambda cmd, timeout=30: (0, json.dumps(state["dists"])))
     steps = []
     env.ensure(["torch", "torchvision", "timm"], nothing, steps.append)
     assert steps == ["train_env_create", "train_env_install:torch,torchvision,timm"]
@@ -264,13 +287,8 @@ def test_ensure_on_a_ready_environment_reads_it_once_without_pip(env, monkeypatc
     have = {name: pins[name] for name in ("torch", "timm")}
     env.python().parent.mkdir(parents=True, exist_ok=True)
     env.python().write_text("")
-    calls = []
-
-    def fake(cmd, timeout=30):
-        calls.append(cmd)
-        return 0, json.dumps(have)
-
-    monkeypatch.setattr(envmod, "capture", fake)
+    calls: list = []
+    monkeypatch.setattr(envmod, "capture", partial(_capture_noting, calls, json.dumps(have)))
     monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: None)
     assert env.ensure(["torch", "timm"], nothing, lambda s: None) == have
     assert len(calls) == 2  # does it run (pip found), then what it has
@@ -315,12 +333,7 @@ def test_ensure_fails_before_pip_when_the_disk_has_no_room(env, monkeypatch):
 
 
 def test_ensure_install_failure(env, monkeypatch):
-    def run(cmd, log, check, poll=0.5):
-        if "venv" in cmd:
-            return Recorder(env)(cmd, log, check)
-        return 1
-
-    monkeypatch.setattr(envmod, "run_logged", run)
+    monkeypatch.setattr(envmod, "run_logged", partial(_run_venv_only, env))
     monkeypatch.setattr(envmod, "capture", lambda cmd, timeout=30: (0, "{}"))
     with pytest.raises(TrainingEnvError) as err:
         env.ensure(["timm"], nothing, lambda s: None)
@@ -379,12 +392,7 @@ def test_check_path_refuses_a_missing_environment_in_a_folder_too_long_for_windo
 def test_an_install_that_windows_refused_for_a_long_path_has_a_code(env, monkeypatch):
     Recorder(env)([envmod.sys.executable, "-m", "venv", str(env.path)], env.log, nothing)
 
-    def run(cmd, log, check, poll=0.5):
-        log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_text("OSError: [WinError 206] The filename or extension is too long", encoding="utf-8")
-        return 1
-
-    monkeypatch.setattr(envmod, "run_logged", run)
+    monkeypatch.setattr(envmod, "run_logged", _run_refused_for_a_long_path)
     monkeypatch.setattr(env, "missing", lambda packages, installed=None: list(packages))
     with pytest.raises(TrainingEnvError) as caught:
         env.ensure(["numpy"], nothing, lambda step: None)

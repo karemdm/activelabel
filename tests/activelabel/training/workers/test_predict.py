@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -435,10 +436,7 @@ def test_tta_of_semantic_logits_on_a_flip_invariant_answer_equals_plain_inferenc
 
 
 def test_flips_decides_where_the_augmentation_runs(module):
-    class Native:
-        native_tta, augment = True, False
-
-    engine = Native()
+    engine = SimpleNamespace(native_tta=True, augment=False)
     assert module.flips(True, "detection", engine, None) is False and engine.augment is True
     assert module.flips(False, "detection", None, None) is False
     assert module.flips(True, "regression", None, None) is False  # a value has no mirror image

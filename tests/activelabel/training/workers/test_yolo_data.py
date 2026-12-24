@@ -2,6 +2,7 @@
 
 import pytest
 from PIL import Image
+from raisers import Raises
 from worker_loader import load_worker
 from yolo_cases import make_spec
 
@@ -82,10 +83,7 @@ def test_link_or_copy_falls_back_to_a_copy(yolo_data, tmp_path, monkeypatch):
     source = tmp_path / "a.txt"
     source.write_text("x")
 
-    def refuse(*args):
-        raise OSError("another disk")
-
-    monkeypatch.setattr(yolo_data.os, "link", refuse)
+    monkeypatch.setattr(yolo_data.os, "link", Raises(OSError("another disk")))
     yolo_data.link_or_copy(source, tmp_path / "b.txt")
     assert (tmp_path / "b.txt").read_text() == "x"
 
