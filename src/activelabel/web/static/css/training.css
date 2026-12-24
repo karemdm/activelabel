@@ -55,7 +55,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-stat-v { font-family: var(--font-sans); font-size: var(--text-xl); font-weight: var(--weight-medium); }
 .rt-stat-d { font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .rt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); } .rt-stat { padding: var(--space-2); } .rt-stat-v { font-size: var(--text-lg); } }
-.rt-open { border: 0; padding: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.rt-open { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; margin-block: -2px; border: 0; padding: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .rt-open:hover { text-decoration: underline; }
 .rt-note { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .rt-status { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -74,7 +74,7 @@ table.dt th.num, table.dt td.num { text-align: right; }
 table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; overflow: visible; }
 .tr-table-wrap.dt-wrap { overflow-y: auto; }   /* the plain .tr-table-wrap (hidden, for the short tables) beat .dt-wrap: the 70vh box cut the rows below it with no way to scroll to them */
 .dt-wrap:has(.menu-wrap .menu) { overflow: visible; }   /* a row menu opens over the table: the scrolling box cut it to its first items (#1634) */
-.dt-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.dt-sort { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin-block: -3px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
 .dt-best { margin-left: 4px; color: var(--warning-text); }
 table.dt tr.dt-detail:hover { background: transparent; }

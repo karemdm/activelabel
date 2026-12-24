@@ -88,3 +88,16 @@ test('#2201: the name of the project is marked as a name the person wrote, the s
   assert.ok([...named.querySelectorAll('[role="option"]')].every((o) => o.getAttribute('translate') === 'no'));
   named.remove();
 });
+
+test('a11y round 2: the button is named by the project name it shows, then what it does (WCAG 2.5.3)', () => {
+  const live = projectSwitcher({ projectId: '1', name: 'Cats', step: null, steps: [] });
+  document.body.append(live);
+  const button = live.querySelector('.crumb-switch-btn');
+  const text = (id) => document.getElementById(id).textContent;
+  assert.deepEqual(button.getAttribute('aria-labelledby').split(' ').map(text), ['Cats', 'Switch project']);
+  live.remove();
+  const loading = projectSwitcher({ projectId: '1', name: '', step: null, steps: [] });
+  document.body.append(loading);
+  assert.equal(loading.querySelector('.crumb-switch-btn').getAttribute('aria-labelledby'), 'crumb-switch-act', 'before the name is read: what it does');
+  loading.remove();
+});
