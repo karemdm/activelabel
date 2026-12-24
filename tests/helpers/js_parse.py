@@ -20,6 +20,14 @@ _TOKEN = re.compile(
 )
 
 
+def _blank(match: re.Match[str]) -> str:
+    """Blank out one comment (all of it) or string (its inside), keeping every line break."""
+    token = match.group(0)
+    if token.startswith(("//", "/*")):
+        return re.sub(r"[^\n]", " ", token)
+    return token[0] + re.sub(r"[^\n]", " ", token[1:-1]) + token[-1]
+
+
 def code_only(text: str) -> str:
     """Blank out comments and the inside of string literals, keeping every offset and line break.
 
@@ -29,14 +37,7 @@ def code_only(text: str) -> str:
     Returns:
         The same text with comments replaced by spaces and strings reduced to their quotes.
     """
-
-    def blank(match: re.Match[str]) -> str:
-        token = match.group(0)
-        if token.startswith(("//", "/*")):
-            return re.sub(r"[^\n]", " ", token)
-        return token[0] + re.sub(r"[^\n]", " ", token[1:-1]) + token[-1]
-
-    return _TOKEN.sub(blank, text)
+    return _TOKEN.sub(_blank, text)
 
 
 @lru_cache(maxsize=1)

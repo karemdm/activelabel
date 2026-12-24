@@ -1,4 +1,5 @@
 import uuid
+from functools import partial
 
 import fiftyone as fo
 import fiftyone.brain as fob
@@ -116,9 +117,7 @@ def test_out_of_fold_scores_find_more_swapped_labels_than_in_sample_ones():
     given[swapped] = (real[swapped] + 1) % 3
     truth = {f"i{k}": [Label(names[g])] for k, g in enumerate(given)}
 
-    def found(logits):
-        return _swapped_found(truth, names, swapped, logits)
-
+    found = partial(_swapped_found, truth, names, swapped)
     in_sample = found(_logits_following(rng, real, given, real, 0.8))
     out_of_fold = found(_logits_following(rng, real, given, real, 0.0))
     assert out_of_fold > in_sample and out_of_fold >= 25

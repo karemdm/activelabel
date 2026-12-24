@@ -112,39 +112,38 @@ class FakeCvat:
     def label_id(self, pid: int, name: str) -> int:
         return next(x["id"] for x in self.labels if x["project_id"] == pid and x["name"] == name)
 
+    def get_meta(self, kw: dict[str, Any], t: str) -> Resp:
+        task = self.tasks[int(t)]
+        return Resp(
+            200,
+            {"frames": task["frames"], "deleted_frames": task.get("deleted", []), **task.get("meta", {})},
+        )
+
+    def export_backup(self, kw: dict[str, Any], t: str) -> Resp:
+        self.backup_polls = 0
+        return Resp(202, {"rq_id": f"bk{t}"})
+
+    def get_backup_request(self, kw: dict[str, Any], rq: str) -> Resp:
+        self.backup_polls += 1
+        if self.backup_polls < 2:
+            return Resp(200, {"status": "started"})
+        return Resp(200, {"status": "finished", "result_url": f"{self.backup_origin}/api/backup/{rq}.zip"})
+
+    def get_backup_file(self, kw: dict[str, Any], rq: str) -> Resp:
+        r = Resp(200, {})
+        r.content = self.backup_zip
+        self.last_download = r
+        return r
+
+    def get_ann(self, kw: dict[str, Any], t: str) -> Resp:
+        stored = self.tasks[int(t)]["ann"]
+        for kind in ("tags", "shapes", "tracks"):  # CVAT gives every stored object an id
+            for item in stored.get(kind) or []:
+                item.setdefault("id", self.new_id())
+        return Resp(200, copy.deepcopy(stored))
+
     def routes(self) -> list[tuple[tuple[str, str], Any]]:
-        def meta(kw: dict[str, Any], t: str) -> Resp:
-            task = self.tasks[int(t)]
-            return Resp(
-                200,
-                {"frames": task["frames"], "deleted_frames": task.get("deleted", []), **task.get("meta", {})},
-            )
-
-        def backup_export(kw: dict[str, Any], t: str) -> Resp:
-            self.backup_polls = 0
-            return Resp(202, {"rq_id": f"bk{t}"})
-
-        def backup_request(kw: dict[str, Any], rq: str) -> Resp:
-            self.backup_polls += 1
-            if self.backup_polls < 2:
-                return Resp(200, {"status": "started"})
-            return Resp(
-                200, {"status": "finished", "result_url": f"{self.backup_origin}/api/backup/{rq}.zip"}
-            )
-
-        def backup_file(kw: dict[str, Any], rq: str) -> Resp:
-            r = Resp(200, {})
-            r.content = self.backup_zip
-            self.last_download = r
-            return r
-
-        def ann(kw: dict[str, Any], t: str) -> Resp:
-            stored = self.tasks[int(t)]["ann"]
-            for kind in ("tags", "shapes", "tracks"):  # CVAT gives every stored object an id
-                for item in stored.get(kind) or []:
-                    item.setdefault("id", self.new_id())
-            return Resp(200, copy.deepcopy(stored))
-
+        """The routes the fake answers: ``((method, path pattern), handler)``."""
         return [
             (("GET", r"/api/projects"), self.list_projects),
             (("POST", r"/api/projects"), self.post_project),
@@ -156,17 +155,17 @@ class FakeCvat:
             (("DELETE", r"/api/tasks/(\d+)"), self.delete_task),
             (("GET", r"/api/users/self"), lambda kw: Resp(200, {"username": "ana"})),
             (("GET", r"/api/server/about"), lambda kw: Resp(200, {"name": "CVAT"})),
-            (("GET", r"/api/tasks/(\d+)/data/meta"), meta),
-            (("GET", r"/api/tasks/(\d+)/annotations"), ann),
+            (("GET", r"/api/tasks/(\d+)/data/meta"), self.get_meta),
+            (("GET", r"/api/tasks/(\d+)/annotations"), self.get_ann),
             (("PUT", r"/api/tasks/(\d+)/annotations"), self.put_ann),
             (("PATCH", r"/api/tasks/(\d+)/annotations"), self.patch_ann),
             (("POST", r"/api/tasks/(\d+)/data"), self.post_data),
-            (("POST", r"/api/tasks/(\d+)/backup/export"), backup_export),
-            (("GET", r"/api/requests/(bk\w+)"), backup_request),
-            (("GET", r"/api/backup/(\w+)\.zip"), backup_file),
-            (("POST", r"/api/tasks/(\d+)/backup/export"), backup_export),
-            (("GET", r"/api/requests/(bk\w+)"), backup_request),
-            (("GET", r"/api/backup/(\w+)\.zip"), backup_file),
+            (("POST", r"/api/tasks/(\d+)/backup/export"), self.export_backup),
+            (("GET", r"/api/requests/(bk\w+)"), self.get_backup_request),
+            (("GET", r"/api/backup/(\w+)\.zip"), self.get_backup_file),
+            (("POST", r"/api/tasks/(\d+)/backup/export"), self.export_backup),
+            (("GET", r"/api/requests/(bk\w+)"), self.get_backup_request),
+            (("GET", r"/api/backup/(\w+)\.zip"), self.get_backup_file),
             (("GET", r"/api/requests/(\w+)"), self.get_request),
             (("GET", r"/api/tasks/(\d+)/status"), self.get_status),
         ]
