@@ -30,8 +30,8 @@ from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.processes import (
-    COMES_LATER,
     EXTRA_PACKAGES,
+    NOT_SUPPORTED,
     PROGRESS_EVERY,
     WORKERS_DIR,
     ProcessRunner,
@@ -434,7 +434,7 @@ class Predictions(ProcessRunner):
             raise RunnerError(f"Unknown model '{card['model']}'.")
         kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
         if model is not None and kind not in preannotate.KINDS:
-            raise RunnerError(f"Pre-annotation with {kind} models {COMES_LATER}.")
+            raise RunnerError(f"Pre-annotation with {kind} models {NOT_SUPPORTED}.")
         project = self._project(project_id)
         if not preannotate.fits(kind, project.task):
             raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")

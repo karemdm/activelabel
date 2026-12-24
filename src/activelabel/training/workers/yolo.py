@@ -137,7 +137,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     if spec["task"] not in TASKS:
         raise SpecError(f"This worker trains {', '.join(TASKS)}, not {spec['task']}.")
     if spec.get("fold") == "all":
-        raise SpecError("Training all folds comes later: choose one fold.")
+        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] != "ultralytics":
         raise SpecError(f"This worker trains Ultralytics models, not {spec['family']}.")
     if spec["start"] not in ("transfer", "finetune", "scratch"):

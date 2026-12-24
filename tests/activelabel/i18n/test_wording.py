@@ -38,16 +38,14 @@ def test_the_texts_for_non_technical_people_use_one_name_per_idea():
 
 def test_the_help_texts_state_only_what_is_true():
     """The proposal network is named only for R-CNN, the factor only where it applies, no "Ctrl" to clear a
-    mapping, no promise that segmentation pre-annotation comes later (#653, #650)."""
+    mapping, no promise that something comes later (#653, #650)."""
     for lang in ("pt", "en"):
         messages = _messages(lang)
         general = messages["tr.start_transfer_help"] + messages["tr.start_finetune_help"]
         assert "propost" not in general and "proposal" not in general
         assert "fator" not in general and "factor" not in general
         assert "Ctrl" not in messages["md.mapping_help"]
-        assert not re.search(
-            r"segmentation models comes later|segmentação virá depois", " ".join(messages.values())
-        )
+        assert not re.search(r"comes later|virá depois|fica para depois", " ".join(messages.values()))
         assert "kind_later" not in messages
         assert messages["tr.err_list_sep"].count("{example}") == 1
     assert "ponto e vírgula" in _messages("pt")["tr.mode_grid_help"]

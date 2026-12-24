@@ -29,7 +29,7 @@ def test_worker_spec(worker, tmp_path):
     file.write_text(json.dumps(spec))
     assert worker.load_spec(file)["model"] == "resnet18"
     for change, message in (
-        ({"fold": "all"}, "comes later"),
+        ({"fold": "all"}, "is not supported"),
         ({"task": "detection"}, "classification"),
         ({"metric": "map"}, "metric"),
         ({"parts": {"train": [1], "val": []}}, "validation"),

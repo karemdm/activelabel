@@ -84,11 +84,11 @@ def test_worker_mapping(tmp_path, monkeypatch):
         assert worker_script(kind).name == "detection.py"
     assert worker_script("classification").name == "classification.py"
     monkeypatch.setattr(processes, "WORKERS_DIR", tmp_path)
-    with pytest.raises(RunnerError, match="comes later"):
+    with pytest.raises(RunnerError, match="is not supported"):
         worker_script("semantic")  # no segmentation.py there
     (tmp_path / "segmentation.py").write_text("")
     assert worker_script("semantic").name == "segmentation.py"
-    with pytest.raises(RunnerError, match="comes later"):
+    with pytest.raises(RunnerError, match="is not supported"):
         worker_script("unknown")
 
 

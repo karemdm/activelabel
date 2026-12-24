@@ -46,7 +46,7 @@ WORKER_FILES = {
 #: Worker script of the families that have their own (the others use ``WORKER_FILES`` by kind of task).
 FAMILY_WORKER_FILES = {"ultralytics": "yolo.py"}
 EXTRA_PACKAGES = ("pillow", "numpy")  # the workers need nothing else
-COMES_LATER = "comes later"
+NOT_SUPPORTED = "is not supported"
 PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 
 
@@ -144,7 +144,7 @@ def worker_script(task_kind: str) -> Path:
     name = FAMILY_WORKER_FILES.get(task_kind) or WORKER_FILES.get(task_kind)
     script = WORKERS_DIR / name if name else None
     if script is None or not script.exists():
-        raise RunnerError(f"Training {task_kind} models {COMES_LATER}.")
+        raise RunnerError(f"Training {task_kind} models {NOT_SUPPORTED}.")
     return script
 
 

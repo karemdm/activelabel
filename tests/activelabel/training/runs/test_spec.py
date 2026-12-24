@@ -167,6 +167,24 @@ def test_options_added_later_keep_the_digest_of_older_runs_at_their_default():
     assert runs_spec.spec_digest(changed, neutral) != runs_spec.spec_digest(old)
 
 
+def test_check_items_refuses_empty_parts_and_unusable_labels_with_a_code():
+    """An empty train or validation part, or labels with no trainable shape, stop the run with a code."""
+    model = get_model("resnet18")
+    item = [{"id": "a"}]
+
+    def code(parts, unusable=()):
+        with pytest.raises(RunnerError) as info:
+            runs_spec._check_items(parts, 0, 0, list(unusable), model)
+        return info.value.code, info.value.params
+
+    assert code({"train": [], "val": item}) == ("run_train_empty", {})
+    assert code({"train": item, "val": []}) == ("run_val_empty", {})
+    assert code({"train": item, "val": item}, ["x", "y"]) == (
+        "run_labels_unusable",
+        {"count": 2, "kind": model.task_kind, "examples": "x, y"},
+    )
+
+
 def test_build_spec_refuses_images_missing_or_changed_on_disk_with_a_code(setup):
     """#620: a file deleted or replaced after the import stops the run with a translatable code."""
     _, state, _ = setup

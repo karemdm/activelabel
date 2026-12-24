@@ -19,8 +19,8 @@ from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.jobs.scheduler import CPU
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.processes import (
-    COMES_LATER,
     EXTRA_PACKAGES,
+    NOT_SUPPORTED,
     WORKERS_DIR,
     ProcessRunner,
     RunnerError,
@@ -194,7 +194,7 @@ class ModelExports(ProcessRunner):
                 raise RunnerError(f"Unknown model '{card['model']}'.")
             if fmt not in model.export_formats:
                 raise RunnerError(
-                    f"Export of {model.task_kind} models {COMES_LATER}: download the PyTorch weights."
+                    f"Export of {model.task_kind} models {NOT_SUPPORTED}: download the PyTorch weights."
                 )
             worker = self._scripts(worker_key(model)).stem
             (folder / EXPORT_FILES[fmt]).unlink(missing_ok=True)  # an old export is not kept as the new one

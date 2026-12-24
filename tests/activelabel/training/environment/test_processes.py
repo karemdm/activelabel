@@ -31,7 +31,7 @@ def test_worker_key_and_script_pick_the_yolo_worker_for_its_family():
     assert (
         worker_script("ultralytics").name == "yolo.py" and worker_script("semantic").name == "segmentation.py"
     )
-    with pytest.raises(RunnerError, match="comes later"):
+    with pytest.raises(RunnerError, match="is not supported"):
         worker_script("nothing")
 
 

@@ -87,7 +87,7 @@ def test_load_spec_checks_what_the_worker_trains(worker, tmp_path):
         ({"metric": "accuracy"}, "metric"),
         ({"params": {**base["params"], "loss": "focal"}}, "loss"),
         ({"classes": []}, "target"),
-        ({"fold": "all"}, "comes later"),
+        ({"fold": "all"}, "is not supported"),
         ({"parts": {"train": [1], "val": []}}, "validation"),
     ):
         file.write_text(json.dumps({**base, **change}))
