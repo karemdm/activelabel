@@ -213,12 +213,14 @@ function toggleButton(task, env, cid, open) {
     } }, icon('chevron', 16));
 }
 
-/** The name cell: the unfold button (or its room), the name (or the rename form) and a warning for a task cut off midway (#434). */
-function nameCell(task, env, cid, filtered, open) {
+/** The name cell: the unfold button (or its room, only when another task has one), the name (or the rename form) and a warning
+ *  for a task cut off midway (#434).
+ *  @param {boolean} room Whether some task of the table has an unfold button (else a name starts at the edge, #2636). */
+function nameCell(task, env, cid, filtered, open, room) {
   const src = task.source && task.source.video ? task.source : null;
   const renaming = env.view.renaming === task.id;
   return el('span', { class: 'task-name' },
-    jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }),   // the room of the arrow, so every name starts at the same place
+    jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : room ? el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }) : null,   // the room of the arrow, so every name starts at the same place
     taskTitle(task, env, cid, filtered, src),
     singleJobState(task),
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
@@ -253,9 +255,10 @@ const isBusy = (env, task) => !!env.view.busy && env.view.busy.has(task.id);
 function columns(env, tasks) {
   const share = (x) => (x.active ? x.annotated / x.active : 0);
   const open = (x) => env.expanded.has(x.id);
+  const room = tasks.some((x) => jobCount(x) > 1);
   const filtered = (x) => env.filter().task === x.id;
   return [
-    { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x)) },
+    { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x), room) },
     { key: 'images', label: t('tasks.col_images'), numeric: true, value: (x) => x.active,
       cell: (x) => el('span', { title: taskMeta(x) }, x.images > x.active ? `${num(x.active)} / ${num(x.images)}` : num(x.active)) },
     { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => num(jobCount(x)) },

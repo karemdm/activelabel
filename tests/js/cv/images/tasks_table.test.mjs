@@ -240,3 +240,10 @@ test('#2270: the jobs are rows with the columns of the table, in the same format
   assert.ok(rowOf(table, 't1').querySelector('.task-toggle-spacer'), 'a task without jobs keeps the room of the arrow');
   assert.equal(rowOf(table, 't1').querySelector('.task-toggle'), null);
 });
+
+test('#2636: with no task that unfolds, the names start at the edge, with no room for an arrow', () => {
+  const { env } = envOf({});
+  const table = tasksTable([task({ id: 't1', jobs: [job(1, 1, 10)] })], env);
+  assert.equal(table.querySelector('.task-toggle-spacer'), null);
+  assert.equal(table.querySelector('.task-toggle'), null);
+});
