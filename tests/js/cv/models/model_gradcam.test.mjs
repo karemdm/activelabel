@@ -174,3 +174,30 @@ test('cancel cancels the job by its id and reads the state again', async () => {
   assert.equal(gx.status.textContent, en['gc.cancelled']);
   gx.dlg.close();
 });
+
+test('#2362: the parts say their images, the limit follows the part, Close says the job goes on, the scale is shown', async () => {
+  const calls = [];
+  fakeFetch([[200, { status: 'running', model: 2, done: 1, total: 4, job: 'j9' }]], calls);
+  const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, sizes: { val: 4, test: 30 } });
+  await settle();
+  assert.deepEqual([...gx.part.options].map((o) => o.textContent), ['Validation · 4 images', 'Test · 30 images']);
+  assert.equal(gx.countLabel.textContent, 'Images (up to 4)');
+  assert.equal(gx.count.value, '4', 'the 8 of the start does not fit 4 images');
+  gx.part.value = 'test';
+  gx.part.dispatchEvent(new window.Event('change'));
+  assert.equal(gx.countLabel.textContent, 'Images (up to 24)');
+  assert.equal(mod.countOf('5', mod.limitOf({ val: 4 }, 'val')), null);
+  assert.equal(mod.limitOf(null, 'val'), 24);
+  assert.equal(gx.actions.querySelector('[data-act="cancel"]').textContent, en['gc.cancel']);
+  assert.equal(gx.actions.querySelector('[data-act="close"]').title, en['gc.close_keeps']);
+  assert.ok(gx.dlg.querySelector('.gc-legend .gc-scale'));
+  assert.equal(gx.dlg.classList.contains('wide'), false, 'as wide as Evaluate');
+  gx.dlg.close();
+});
+
+test('#2362: each map has a square frame of its own before it loads, a lone one as big as a pair', () => {
+  const fig = mod.figure(1, { id: 'a', name: 'a.jpg', predicted: 'cat', score: 0.9, truth: 'cat', files: { predicted: 'a_predicted.jpg' } }, 's');
+  const img = fig.querySelector('img');
+  assert.equal(img.getAttribute('width'), '256');
+  assert.equal(img.getAttribute('height'), '256');
+});

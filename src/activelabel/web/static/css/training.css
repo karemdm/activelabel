@@ -632,11 +632,14 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 
 /* Grad-CAM heat maps */
 .gc-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
-.gc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-3); }
+.gc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--space-3); }
 .gc-figure { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.gc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: var(--space-1); }
+.gc-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }   /* a lone map is as big as each of a pair (#2362) */
 .gc-shot { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm, 0.85rem); }
-.gc-shot img { width: 100%; max-width: 100%; height: auto; border-radius: var(--radius-sm, 4px); }
+.gc-shot img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--bg-surface-2); border-radius: var(--radius-sm, 4px); }
+/* the colours of the maps, cold to hot, as the server paints them (#2362) */
+.gc-legend { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm, 0.85rem); }
+.gc-scale { flex: 0 1 12rem; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, #000080, #0000ff 12.5%, #00ffff 37.5%, #ffff00 62.5%, #ff0000 87.5%, #800000); }
 .gc-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .gc-figure figcaption .link-btn { margin-top: 0; min-height: 0; padding: 0; }   /* the image's name opens it in the grid (#1763) */
 .pre-row-buttons { display: inline-flex; gap: var(--space-2); }
