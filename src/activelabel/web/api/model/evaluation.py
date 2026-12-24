@@ -68,6 +68,33 @@ def evaluation_state(project_id: int, model: int, state: AppState = STATE) -> di
     return evaluation_job.state_of(state.runner, project_dir, model)
 
 
+@router.get("/projects/{project_id}/models/{model}/evaluation/images/{image_id}")
+def evaluation_image(project_id: int, model: int, image_id: str, state: AppState = STATE) -> dict[str, Any]:
+    """What the evaluation of a model found on one of its worst images: the objects right and wrong (#2545).
+
+    Args:
+        project_id: Id of the project.
+        model: Number of the saved model.
+        image_id: Id of the image.
+        state: The shared state of the application.
+
+    Returns:
+        ``{"kind", "note"}`` (:func:`activelabel.curation.evaluation.job.image_note`): for objects the
+        ``note`` has ``fp``, ``fn`` and the ``boxes`` (``status`` ``tp``, ``fp`` or ``fn``, ``label``,
+        ``score`` and a relative ``bbox`` or ``polygons``); for a classification the real class, the
+        predicted one and its score.
+
+    Raises:
+        ApiError: 404 ``model_not_found``, or ``evaluation_image_not_found`` when the image is not among the
+            worst images of the saved result.
+    """
+    project_dir = _model_dir(state, project_id, model)
+    found = evaluation_job.image_note(project_dir, model, image_id)
+    if found is None:
+        raise ApiError(404, "evaluation_image_not_found", "The evaluation has nothing on this image.")
+    return found
+
+
 @router.post("/projects/{project_id}/models/{model}/evaluation")
 def start_evaluation(
     project_id: int, model: int, body: StartBody | None = None, state: AppState = STATE

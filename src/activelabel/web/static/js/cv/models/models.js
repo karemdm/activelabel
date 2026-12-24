@@ -35,7 +35,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * What the models panel needs from the project page.
  *
  * @typedef {object} ModelsPage
- * @property {{project: {task: string, classes: string[]}, weightless: Set<number>, models: object[], modelCount: number, currentModel: number|null, panels: {images: {showIds: (ids: string[], n: number, text?: string) => void}, training: {count: () => void, refresh: () => void}, annotations: {preannotateWith: (model: number) => void}}}} ctx
+ * @property {{project: {task: string, classes: string[]}, weightless: Set<number>, models: object[], modelCount: number, currentModel: number|null, panels: {images: {showIds: (ids: string[], n: number, text?: string, evaluation?: boolean) => void}, training: {count: () => void, refresh: () => void}, annotations: {preannotateWith: (model: number) => void}}}} ctx
  *   The project page's shared state.
  * @property {number} projectId The project.
  * @property {() => void} renderStepper Draws the steps again (their counts changed).
@@ -108,7 +108,7 @@ export function modelsPanel(page) {
     if (state.evals.busy()) { state.quiet = true; state.poller.start(1000); }
   });
   state.evalWays = {
-    worst: (ids, n) => { state.ctx.panels.images.showIds(ids, n); state.showTab('images', true); },
+    worst: (ids, n) => { state.ctx.panels.images.showIds(ids, n, '', true); state.showTab('images', true); },
     openApp: (result) => openApp(state.page, result),
     thumb: (id) => `/api/projects/${state.projectId}/images/${encodeURIComponent(id)}/thumb`,
   };

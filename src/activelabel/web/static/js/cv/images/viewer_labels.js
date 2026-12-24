@@ -232,7 +232,7 @@ export function followImage(photo, host, size) {
  * @param {any} projectId The project.
  * @returns {HTMLElement} The button.
  */
-const toggleButton = (host, projectId) => {
+export const toggleButton = (host, projectId) => {
   let on = showAnnotations(projectId);
   /* the name says what a click does (a toggle with a fixed name does not tell its state); the choice is kept for every
      image of the project in this browser, and the tooltip says so */

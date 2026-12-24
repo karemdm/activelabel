@@ -86,6 +86,71 @@ def image_counts(view: Any, task: Task, key: str, field: str, threshold: float) 
     return out
 
 
+def _geometry(task: Task, raw: Any) -> dict[str, Any]:
+    """The shape of one object as the labels API gives it: a relative ``bbox`` or ``polygons``.
+
+    Args:
+        task: Task of the project (detection or segmentation).
+        raw: ``bounding_box`` of a detection, or the ``points`` (a list of rings) of a polyline.
+
+    Returns:
+        ``{"bbox": [...]}`` or ``{"polygons": [[[x, y], ...], ...]}``, coordinates rounded to four decimals.
+    """
+    if task is Task.DETECTION:
+        return {"bbox": [round(float(v), 4) for v in raw or []]}
+    return {"polygons": [[[round(float(x), 4), round(float(y), 4)] for x, y in ring] for ring in raw or []]}
+
+
+def image_boxes(
+    view: Any, task: Task, key: str, field: str, threshold: float
+) -> dict[str, list[dict[str, Any]]]:
+    """What the model got right and wrong on each image, object by object, at a confidence threshold (#2545).
+
+    The counts match :func:`image_counts`: a prediction below ``threshold`` is not listed, and an object only
+    matched by one of those is a miss. An object found is listed once, as the prediction that found it.
+
+    Args:
+        view: The images to read (FiftyOne wrote ``tp``/``fp`` and the matched object on each prediction and
+            ``tp``/``fn`` and the matched prediction on each object under ``key``).
+        task: Task of the project (detection or segmentation).
+        key: The evaluation key.
+        field: The field of the predictions.
+        threshold: Lowest confidence a prediction needs to count.
+
+    Returns:
+        Image id to its objects, each ``{"status", "label", "score", "bbox" | "polygons"}``: ``status`` is
+        ``tp`` (a prediction that found an object), ``fp`` (a prediction with no object) or ``fn`` (an object
+        of the person that no prediction found, with no ``score``).
+    """
+    items = ITEMS[task]
+    shape = "bounding_box" if task is Task.DETECTION else "points"
+    mine, real = f"{field}.{items}", f"{GROUND_TRUTH}.{items}"
+    columns = view.values(
+        ["image_id"]
+        + [f"{mine}.{n}" for n in ("label", "confidence", key, f"{key}_id", shape)]
+        + [f"{real}.{n}" for n in ("id", "label", shape)]
+    )
+    out: dict[str, list[dict[str, Any]]] = {}
+    for image_id, labels, confs, marks, matched, geo, ids, names, geos in zip(*columns, strict=True):
+        found = {
+            m
+            for c, mark, m in zip(confs or [], marks or [], matched or [], strict=True)
+            if mark == "tp" and (c is None or c >= threshold)
+        }
+        boxes = [
+            {"status": "tp" if mark == "tp" else "fp", "label": label, "score": conf, **_geometry(task, g)}
+            for label, conf, mark, g in zip(labels or [], confs or [], marks or [], geo or [], strict=True)
+            if conf is None or conf >= threshold
+        ]
+        boxes += [
+            {"status": "fn", "label": label, "score": None, **_geometry(task, g)}
+            for i, label, g in zip(ids or [], names or [], geos or [], strict=True)
+            if i not in found
+        ]
+        out[str(image_id)] = boxes
+    return out
+
+
 def totals(counts: dict[str, list[int]]) -> dict[str, Any]:
     """Precision, recall and F1 of all the images, with their counts.
 

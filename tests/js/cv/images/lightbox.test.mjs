@@ -328,3 +328,23 @@ test('#2016: the open window is drawn again when the language changes (its label
   assert.match(box.querySelector('.lb-position').textContent, /1 de 2/);
   box.close();
 });
+
+test('#2545: the window of the worst images of a model asks the evaluation, not the labels, for each image', async () => {
+  await tick(); await tick();   // what an earlier test left in flight is done
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/evaluation/') ? { kind: 'classification', note: { truth: 'a', prediction: 'b', score: 0.4 } } : { labels: [], classes: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  openLightbox(3, images(2), 0, { evaluation: 5 });
+  const box = document.querySelector('dialog.lightbox');
+  await tick(); await tick(); await tick();
+  const evaluated = () => asked.filter((url) => url.includes('/evaluation/'));   // a window of an earlier test may still ask for labels
+  assert.deepEqual(evaluated(), ['/api/projects/3/models/5/evaluation/images/i0']);
+  box.close();
+  openLightbox(3, images(2), 1, { evaluation: 5 });
+  await tick(); await tick(); await tick();
+  assert.deepEqual(evaluated().slice(-1), ['/api/projects/3/models/5/evaluation/images/i1']);
+  box.close();
+});

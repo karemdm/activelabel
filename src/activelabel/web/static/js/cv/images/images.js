@@ -147,7 +147,7 @@ function createParts(step) {
   // ---- tasks (cards), and the filter of the grid
   step.tasks = [];
   /** @type {{task: *, job: *, dataset: *, ids?: *}} */
-  step.filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text} the worst images of a model (step 6), or a list named by `text` (next images, #149)
+  step.filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text, evaluation} the worst images of a model (step 6; `evaluation`: the lightbox draws what its evaluation found, #2545), or a list named by `text` (next images, #149)
   /* what the task cards share: the id of the task being renamed, the text typed so far (kept if the cards are redrawn) and
      the selector to focus once the cards are drawn */
   step.view = { renaming: null, renameDraft: null, focusAfter: null, busy: new Set() };
@@ -333,9 +333,9 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     setFilter(step, taskId, null);
   };
   /** Step 6 sends the person here to see the worst images of a model's evaluation (#611); the Next images tab
-   *  (#149) sends a round or the review order, named by `text` (the images keep the order given). */
-  step.panel.showIds = (ids, model, text = '') => {
-    step.filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text } };
+   *  (#149) sends a round or the review order, named by `text` (the images keep the order given); `evaluation` is true for the worst images, whose window says what the model found (#2545). */
+  step.panel.showIds = (ids, model, text = '', evaluation = false) => {
+    step.filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text, evaluation } };
     step.chosenTask = null;
     step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
@@ -412,7 +412,8 @@ function taskSelectSync(step, task, job) {
 /** What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
  *  @param {ImagesStep} step */
 function lightboxOptions(step, where) {
-  return { ...where, gallery: true, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
+  const ids = step.filter.ids;
+  return { ...where, gallery: true, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
     changed: () => { step.refreshCounts(); step.grid.reload(); } };
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
