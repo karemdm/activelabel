@@ -3655,7 +3655,7 @@
   "settings.theme_light": "Light",
   "settings.theme_dark": "Dark",
   "settings.theme_system": "System",
-  "settings.theme_help": "System follows the light or dark theme of the operating system.",
+  "settings.theme_help": "The \"System\" option follows the light or dark theme of the operating system.",
   "settings.workspace_title": "Workspace",
   "settings.workspace_help": "Tools for the whole workspace: the diagnostics package and the integrity check of every project.",
   "settings.licences_title": "Accepted licenses",
